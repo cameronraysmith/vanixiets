@@ -27,7 +27,7 @@ Lead with the conclusion and follow with evidence; closing lines carry the decis
 ## Outward-facing writing
 
 Commit subjects and bodies, pull-request titles, bodies and review comments, Linear issue titles and descriptions, code comments, docs, ADRs, changelogs and messages shown to users are read later by someone who was not there.
-Write each so that a reader with only that text and the repository at that commit understands what changed and why.
+Write each so that a reader with only that text and the repository at that commit understands what changed and why; forge and tracker text follows `preferences-style-and-conventions` §Forge and tracker text on line breaks and on citing other repositories.
 
 Take every noun from the repository — a package, file, option, check, systemd unit, command or host — or from a system that reader can open: a Linear key, a pull-request number, a commit on `main`, an OpenSpec change, an ADR.
 Use a term we coined only where the text says what it means.

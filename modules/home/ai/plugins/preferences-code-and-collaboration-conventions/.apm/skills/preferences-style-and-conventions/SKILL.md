@@ -7,12 +7,27 @@ description: Style and formatting conventions for code, documentation, naming, a
 
 ## Markdown and text formatting
 
-- Write one sentence per line in markdown, text, and documentation files.
+- Write one sentence per line in markdown, text, and documentation files in a repository; text sent to a forge or tracker follows "Forge and tracker text" below.
 - Prefer prose over bullet lists when explaining concepts or providing narrative flow. Reserve bulleted lists for genuinely discrete items or enumerations, not for breaking up what should be continuous explanation.
 - Keep section header nesting shallow. Avoid deeply nested subsections (###, ####) when flatter structure with clear prose transitions would be more readable. Most documents should rarely need headers beyond three levels.
 - Use bold text (`**`) sparingly, primarily for critical emphasis within sentences. Avoid bolding section labels, definitions, or key terms when plain text suffices. Prefer italic (`*`) for subtle emphasis.
 - Avoid using emojis in code, comments, documentation, markdown files, etc unless explicitly requested to do so.
 - For documentation-specific markdown conventions (frontmatter titles, header levels), see "Markdown formatting conventions" in `preferences-documentation`.
+
+## Forge and tracker text
+
+Text sent to a forge or tracker is never hard-wrapped: pull-request and issue titles and bodies, review and issue comments, and Linear descriptions and comments.
+Each paragraph is one line and each list item is one line, because GitHub renders every newline in those bodies as a line break, so wrapped text shows ragged on the web and in notification e-mails.
+One sentence per line applies to markdown files in a repository, not to these bodies.
+Code blocks, tables and preformatted output keep their line breaks.
+Commit messages keep git's convention, a subject of at most 72 characters and a body wrapped at 72 columns, because git and terminals display them; the vanixiets publish script reflows commit bodies into pull-request bodies, but where a pull request is opened by a tool that copies commit bodies verbatim, such as `mergify stack push`, write that commit's body one paragraph per line.
+
+Nothing that lands on GitHub cites an issue, pull request or discussion of another GitHub repository by number or link: neither `owner/repo#123` nor `owner/repo!123`, nor `https://github.com/<owner>/<repo>/issues/<n>` (or `/pull/`, `/discussions/`) under any host prefix, `www.github.com` and `redirect.github.com` included.
+This covers pull-request and issue titles and bodies and review and issue comments; commit messages are covered by the stricter bullet in `preferences-git-version-control` §Commit formatting, which bans every issue and pull-request reference.
+GitHub turns each such mention into a cross-reference event on the other repository's issue, a backlink we cannot manage, which notifies that issue's participants.
+Describe the upstream issue in words instead, by its title or what it says, or name the repository without a number, and put the full reference in the Linear issue: Linear descriptions and comments may and should cite other repositories.
+The repository's own issues and pull requests (`#123`) may be cited in pull-request and issue bodies and comments.
+Files committed to a repository are not mentions, because GitHub creates no autolinked references from file contents, so docs, code comments and READMEs are outside this rule.
 
 ## Naming and case conventions
 

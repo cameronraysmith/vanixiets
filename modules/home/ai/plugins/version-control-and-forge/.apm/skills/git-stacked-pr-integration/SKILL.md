@@ -21,7 +21,7 @@ The worker follows `mergify-stack` for Git-native stack identity, commit, and re
 Each stack delivery step remains one commit and one PR, with exactly one `Change-Id` matching `^I[0-9a-f]{40}$` and the Linear issue id in the commit body.
 Corrections update that delivery commit only; this does not permit rewriting unrelated history.
 `mergify stack` copies each delivery commit's subject and body into its pull request's title and body, so the commit message is the pull request's text.
-Title each member by what it changes, never by its place in the stack or the plan (`wave 3`, `part 2 of 4`), and write the body for a reader who has only that pull request and the repository; the outward-facing writing rule in `agent-context-core` says which terms that reader can resolve.
+Title each member by what it changes, never by its place in the stack or the plan (`wave 3`, `part 2 of 4`), and write the body for a reader who has only that pull request and the repository; the outward-facing writing rule in `agent-context-core` says which terms that reader can resolve, and `preferences-style-and-conventions` §Forge and tracker text sets its line wrapping and references to other repositories.
 The same holds for an ordinary PR and for each of several PRs authorized together.
 
 For delegated work, the orchestrator alone orders returned refs and publishes their pull-request stack through `mergify-stack`, subject to §Fleet upstream overrides.

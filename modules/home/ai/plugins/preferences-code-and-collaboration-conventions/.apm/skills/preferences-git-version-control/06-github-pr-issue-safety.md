@@ -37,11 +37,7 @@ Apply identical safety patterns to `gh issue create`:
 
 ## Cross-reference safety
 
-Include `www` in GitHub URLs to prevent automatic backlinking:
-
-- Use: `https://www.github.com/org/repo/issues/123`
-- Avoid: `https://github.com/org/repo/issues/123` (creates immediate backlink)
-- User removes `www` after confirming reference is intentional
+References to other repositories' issues and pull requests follow `preferences-style-and-conventions` §Forge and tracker text.
 
 ## Uncertainty protocol
 
