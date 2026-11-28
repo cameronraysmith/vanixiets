@@ -264,4 +264,23 @@ reply = ask({"action": "get", "target": "github.com/o/boundary-other", "update":
 if reply["exit"] == 0 or "shallow boundary" in reply["stderr"] or " boundary=" in reply["log"]:
     failures.append(f"an update failing for another reason must say nothing of a boundary: {reply}")
 
+# A promote through the writer, which runs ghq-sync with git and coreutils on its
+# PATH and nothing else, makes whole a blobless clone holding a tag whose commit
+# no branch reaches: its reply says promoted to full and nothing is missing.
+p_tree, p_bare = upstream("boundary-promote")
+git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=p_bare)
+git("checkout", "-q", "-b", "side", cwd=p_tree)
+change(p_tree, "side", g="side\n")
+git("tag", "t-side", cwd=p_tree)
+git("push", "-q", "up", "t-side", cwd=p_tree)
+git("checkout", "-q", "master", cwd=p_tree)
+p_clone = full_clone_of(p_bare, "boundary-promote")
+git("fetch", "-q", "--no-tags", "origin", "refs/tags/t-side:refs/tags/t-side", cwd=p_clone)
+reply = ask({"action": "promote", "path": p_clone}, file_cfg)
+p_missing = [line for line in offline(p_clone, "rev-list", "--objects", "--all", "--missing=print").stdout.splitlines()
+             if line.startswith("?")]
+if (reply["stdout"].strip() != f"promoted to full: {os.path.realpath(p_clone)}" or p_missing
+        or offline(p_clone, "config", "--get", "remote.origin.promisor").stdout.strip()):
+    failures.append(f"a promote through the writer must make the clone whole: missing {p_missing}, {reply}")
+
 report("ghq-writer-handler: every boundary case behaved")

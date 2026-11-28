@@ -4,6 +4,8 @@
   ghq,
   git,
   coreutils,
+  gawk,
+  gnused,
   jq,
   zoxide,
   delegate ? null,
@@ -15,6 +17,8 @@ writeShellApplication {
     ghq
     git
     coreutils
+    gawk
+    gnused
     jq
     zoxide
   ];

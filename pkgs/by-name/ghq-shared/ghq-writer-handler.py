@@ -530,18 +530,25 @@ def shallow_tags(path, env):
 
 
 def tag_targets(path, env):
-    """The commit each of the clone's tags names, by tag name."""
+    """Each of the clone's tags as its object and the commit peeled from it, by tag name."""
     listed = git(path, {**env, "GIT_NO_LAZY_FETCH": "1"}, "for-each-ref",
-                 "--format=%(refname:strip=2) %(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)",
+                 "--format=%(refname:strip=2) %(objectname) "
+                 "%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)",
                  "refs/tags")
-    return dict(line.split(" ", 1) for line in listed.stdout.decode().splitlines() if " " in line)
+    return {name: (obj, commit) for name, obj, commit in
+            (line.split(" ") for line in listed.stdout.decode().splitlines() if line.count(" ") == 2)}
 
 
 def moved_tags(path, before, env):
-    """A line for each tag a fetch moved, naming the commit it named before and the one it names now."""
+    """A line for each tag a fetch moved, or re-made at the same commit as another tag object."""
     after = tag_targets(path, env)
-    lines = "".join(f"tag moved upstream: {path} {name} ({before[name]} -> {after[name]})\n"
-                    for name in sorted(before) if name in after and after[name] != before[name])
+    lines = ""
+    for name in sorted(before.keys() & after.keys()):
+        (old_object, old_commit), (new_object, new_commit) = before[name], after[name]
+        if old_commit != new_commit:
+            lines += f"tag moved upstream: {path} {name} ({old_commit} -> {new_commit})\n"
+        elif old_object != new_object:
+            lines += f"tag re-made upstream: {path} {name} ({old_object} -> {new_object}, at {new_commit})\n"
     return [subprocess.CompletedProcess([], 0, b"", lines.encode())] if lines else []
 
 
@@ -929,7 +936,7 @@ def run_get(request, argv, config, env, session):
     full = path and git(path, env, "rev-parse", "--is-shallow-repository").stdout.strip() == b"false"
     tags_before = tag_targets(path, env) if path and (request.get("tags") is True or (update and full)) else None
     if update and full:
-        results.append(git(path, env, "fetch", "--tags", "--force", "origin"))
+        results.append(git(path, env, "fetch", "origin", "+refs/tags/*:refs/tags/*"))
     results.append(run(argv, env))
     blocked = update and results[-1].returncode and blocking_boundary(path, env)
     if blocked:
@@ -950,7 +957,7 @@ def run_get(request, argv, config, env, session):
             results.append(git(tagged, env, "fetch", "--no-tags", "origin"))
             shallow = tagged if results[-1].returncode == 0 else None
         elif tagged and not (full and update):
-            results.append(git(tagged, env, "fetch", "--tags", "--force", "origin"))
+            results.append(git(tagged, env, "fetch", "origin", "+refs/tags/*:refs/tags/*"))
     if before is not None:
         session.history = walk_history(path, env, config, before)
         if session.history:

@@ -250,14 +250,16 @@ deepen_one() {
   return 0
 }
 
-# A promote that cannot make the clone whole leaves its promisor settings as it
-# found them, so git can still fetch what is missing.
-# The commit each tag of the clone names, one "name commit" line per tag.
+# Each tag of the clone as "name object commit", the commit peeled from the
+# object for an annotated tag.
 tag_targets() {
   git -C "$1" --no-lazy-fetch for-each-ref \
-    --format='%(refname:strip=2) %(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)' refs/tags
+    --format='%(refname:strip=2) %(objectname) %(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)' \
+    refs/tags
 }
 
+# A promote that cannot make the clone whole leaves its promisor settings as it
+# found them, so git can still fetch what is missing.
 promote_restore() {
   local path="$1" filter="$2"
   if [ -n "$filter" ]; then
@@ -278,7 +280,7 @@ promote_missing() {
 }
 
 promote_inplace() {
-  local path="$1" up shallow filter heads tags before missing
+  local path="$1" up shallow filter heads tags before missing key
   filter="$(git -C "$path" config --get remote.origin.partialclonefilter 2>/dev/null)" || filter=""
   git -C "$path" config --replace-all remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' >/dev/null 2>&1 || return 1
   shallow="$(git -C "$path" rev-parse --is-shallow-repository 2>/dev/null)"
@@ -305,7 +307,9 @@ promote_inplace() {
     | git -C "$path" fetch --refetch origin --stdin '+refs/heads/*:refs/remotes/origin/*' >/dev/null 2>&1 \
     || promote_restore "$path" "$filter" || return 1
   LC_ALL=C join <(printf '%s\n' "$before") <(tag_targets "$path" | LC_ALL=C sort) \
-    | awk -v path="$path" '$2 != $3 { printf "tag moved upstream: %s %s (%s -> %s)\n", path, $1, $2, $3 }' >&2
+    | awk -v path="$path" '
+        $3 != $5 { printf "tag moved upstream: %s %s (%s -> %s)\n", path, $1, $3, $5 }
+        $3 == $5 && $2 != $4 { printf "tag re-made upstream: %s %s (%s -> %s, at %s)\n", path, $1, $2, $4, $5 }' >&2
   # What the refetch named is whole; anything else a ref reaches, a remote-tracking
   # ref upstream deleted, another remote's refs or a tag upstream deleted, is
   # fetched by id if missing, and the clone stays partial unless all of it arrives.
@@ -316,10 +320,14 @@ promote_inplace() {
     missing="$(promote_missing "$path" "$heads" "$tags")" || promote_restore "$path" "$filter" || return 1
     [ -z "$missing" ] || promote_restore "$path" "$filter" || return 1
   fi
-  # promisor is unset only after the backfill: dropping it earlier makes the
-  # unshallow/refetch abort on still-missing promisor objects (git exits 128).
-  git -C "$path" config --unset-all remote.origin.promisor >/dev/null 2>&1 || true
-  git -C "$path" config --unset-all remote.origin.partialclonefilter >/dev/null 2>&1 || true
+  # The promisor settings go only once nothing a ref reaches is missing: dropping
+  # them earlier makes the unshallow/refetch abort on still-missing promisor
+  # objects (git exits 128). Every remote's go, with extensions.partialclone, so
+  # a copy whose partial-clone source was another remote is not left partial.
+  while IFS= read -r key; do
+    git -C "$path" config --unset-all "$key" >/dev/null 2>&1 || true
+  done < <(git -C "$path" config --name-only --get-regexp '^remote\..*\.(promisor|partialclonefilter)$' 2>/dev/null)
+  git -C "$path" config --unset-all extensions.partialclone >/dev/null 2>&1 || true
   git -C "$path" gc --quiet >/dev/null 2>&1 || true
   if up="$(git -C "$path" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)"; then
     git -C "$path" merge --ff-only "$up" >/dev/null 2>&1 || true
