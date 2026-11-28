@@ -8,6 +8,7 @@ Usage and what is deliberately not checked: README.md beside this file.
 
 import argparse
 import fcntl
+import json
 import os
 import re
 import subprocess
@@ -229,6 +230,39 @@ class _Lock:
             self.checkout._held = None
 
 
+class PublishingLock:
+    """flock(2) on the publishing lock, held for a whole publish or join rebuild; the holder's pid is the file's content."""
+
+    NOTICE_SECONDS = 30
+
+    def __init__(self, path):
+        self.path = path
+        self.handle = None
+
+    def __enter__(self):
+        self.handle = open(self.path, "a+")
+        last_notice = None
+        while True:
+            try:
+                fcntl.flock(self.handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if last_notice is None or time.monotonic() - last_notice >= self.NOTICE_SECONDS:
+                    self.handle.seek(0)
+                    holder = self.handle.read().strip() or "unknown"
+                    print(f"waiting for the publishing lock held by pid {holder} ({self.path})", file=sys.stderr, flush=True)
+                    last_notice = time.monotonic()
+                time.sleep(1)
+        self.handle.truncate(0)
+        self.handle.write(f"{os.getpid()}\n")
+        self.handle.flush()
+        return self
+
+    def __exit__(self, *_):
+        self.handle.truncate(0)
+        self.handle.close()
+
+
 def say(message):
     print(message, flush=True)
 
@@ -337,6 +371,13 @@ def publish(checkout, args):
         wait_for_merge(checkout, number)
 
 
+def failed_checks(text):
+    """Return `<name> <link>` for each failed or cancelled check in `gh pr checks --json name,bucket,link` output."""
+    if not text.strip():
+        return []
+    return [f"{check['name']} {check['link']}" for check in json.loads(text) if check["bucket"] in ("fail", "cancel")]
+
+
 def wait_for_merge(checkout, number):
     deadline = time.monotonic() + WAIT_LIMIT_SECONDS
     while True:
@@ -346,6 +387,13 @@ def wait_for_merge(checkout, number):
             return
         if state == "CLOSED":
             raise Stop(f"CLOSED: pull request {number} was closed without merging")
+        failed = failed_checks(checkout.gh("pr", "checks", number, "--required", "--json", "name,bucket,link", check=False).stdout)
+        if failed:
+            disabled = checkout.gh("pr", "merge", number, "--disable-auto", check=False).returncode == 0
+            raise Stop(
+                "".join(f"CHECK_FAILED {check}\n" for check in failed)
+                + (f"auto-merge disabled on pull request {number}" if disabled else f"disabling auto-merge on pull request {number} failed")
+            )
         if time.monotonic() >= deadline:
             raise Stop(f"NOT_MERGED: pull request {number} still {state} after {WAIT_LIMIT_SECONDS // 3600} h")
         time.sleep(WAIT_SECONDS)
@@ -361,7 +409,10 @@ def _working_copy(checkout):
 
 
 def rebuild_join(checkout, args):
-    """Restack the join's chains onto main@origin, rebase the join onto main@origin and the chains not yet in main, and describe it `join N=<chains>`."""
+    """Restack the join's chains onto main@origin, rebase the join onto main@origin and the chains not yet in main, and describe it `join N=<chains>`.
+
+    A chain whose root is immutable, pushed to a remote branch but not yet on main, is left where it is.
+    """
     join = args.join
     with checkout.locked():
         checkout.jj("git", "fetch")
@@ -370,7 +421,11 @@ def rebuild_join(checkout, args):
             divergent = _changes(checkout, f"((::change_id({join}) ~ ::{MAIN}) & divergent()) ~ present(change_id({PARKED_DIVERGENT_CHANGE}))")
             if divergent:
                 raise Stop("".join(f"DIVERGENT {change}\n" for change in divergent) + "nothing rebased")
-            checkout.jj("rebase", "-b", join, "-d", MAIN)
+            roots = f"roots((::{join} ~ ::{MAIN}) ~ {join}::)"
+            for change in _changes(checkout, f"{roots} & immutable()"):
+                say(f"skipped {change} (immutable: pushed but not on main)")
+            if checkout.commit_ids(f"{roots} & mutable()"):
+                checkout.jj("rebase", "-s", f"{roots} & mutable()", "-d", MAIN)
         checkout.jj("rebase", "-s", join, "-d", f"heads({MAIN} | (parents({join}) ~ ::{MAIN}))")
         chains = checkout.commit_ids(f"parents({join}) ~ ::{MAIN}")
         checkout.jj("describe", "-r", join, "-m", f"join N={len(chains)}")
@@ -387,6 +442,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     lock = argparse.ArgumentParser(add_help=False)
     lock.add_argument("--lock", default=os.environ.get("VANIXIETS_JJ_LOCK", "/tmp/vanixiets-jj.lock"), help="the checkout's jj lock file (default $VANIXIETS_JJ_LOCK or /tmp/vanixiets-jj.lock)")
+    lock.add_argument("--publish-lock", default=os.environ.get("VANIXIETS_PUBLISH_LOCK", "/tmp/vanixiets-publish.lock"), help="the publishing lock, held for a whole publish or join rebuild (default $VANIXIETS_PUBLISH_LOCK or /tmp/vanixiets-publish.lock)")
     parser = argparse.ArgumentParser(prog="publish")
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("publish", prog="publish", parents=[lock], help="push a change, open its pull request and enqueue it")
@@ -410,7 +466,11 @@ def main(argv=None):
 
     checkout = Checkout(args.lock)
     try:
-        (publish if args.command == "publish" else rebuild_join)(checkout, args)
+        if args.command == "publish" and args.print_body:
+            publish(checkout, args)
+        else:
+            with PublishingLock(args.publish_lock):
+                (publish if args.command == "publish" else rebuild_join)(checkout, args)
     except Stop as stop:
         print(stop, file=sys.stderr)
         return 1

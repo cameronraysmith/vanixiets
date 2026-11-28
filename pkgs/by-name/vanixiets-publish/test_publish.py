@@ -95,6 +95,7 @@ class Scratch(unittest.TestCase):
             "JJ_CONFIG": str(config),
             "FAKE_GH_STATE": str(self.state),
             "VANIXIETS_JJ_LOCK": str(self.root / "jj.lock"),
+            "VANIXIETS_PUBLISH_LOCK": str(self.root / "publish.lock"),
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_AUTHOR_NAME": "Upstream",
@@ -175,6 +176,29 @@ class Publish(Scratch):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(result.stdout.endswith("ENQUEUED\nMERGED\n"), result.stdout)
 
+    def test_wait_stops_on_a_failed_required_check_and_disables_auto_merge(self):
+        (self.state / "checks.json").write_text(json.dumps([
+            {"name": "nixbot/nix-eval", "bucket": "pass", "link": "https://example.invalid/eval"},
+            {"name": "nixbot/nix-build", "bucket": "fail", "link": "https://example.invalid/build"},
+            {"name": "nixbot/effects", "bucket": "pending", "link": "https://example.invalid/effects"},
+        ]))
+        result = self.publish("--wait", self.change, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CHECK_FAILED", result.stderr)
+        self.assertIn("nixbot/nix-build https://example.invalid/build", result.stderr)
+        self.assertNotIn("nixbot/effects", result.stderr)
+        self.assertIn(["pr", "merge", "7", "--disable-auto"], self.gh_calls())
+
+    def test_skipped_and_pending_checks_are_not_failures(self):
+        checks = [
+            {"name": "a", "bucket": "skipping", "link": "l"},
+            {"name": "b", "bucket": "pending", "link": "l"},
+            {"name": "c", "bucket": "pass", "link": "l"},
+            {"name": "d", "bucket": "cancel", "link": "l"},
+        ]
+        self.assertEqual(publish.failed_checks(json.dumps(checks)), ["d l"])
+        self.assertEqual(publish.failed_checks(""), [])
+
     def test_lead_comes_first(self):
         lead = self.root / "lead.md"
         lead.write_text("Lead\nparagraph.\n")
@@ -251,6 +275,35 @@ class Publish(Scratch):
             time.sleep(1)
             self.assertIsNone(waiting.poll())
         self.assertEqual(waiting.communicate(timeout=30)[0], "The body is wrapped.\n")
+
+    def test_publishes_serialise_on_the_publish_lock(self):
+        with open(self.env["VANIXIETS_PUBLISH_LOCK"], "a+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            lock.truncate(0)
+            lock.write("4242\n")
+            lock.flush()
+            waiting = subprocess.Popen(
+                [sys.executable, HERE / "publish.py", "publish", "--hold", self.change, "feature", "feat(x): add x"],
+                cwd=self.work, env=self.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            time.sleep(2)
+            self.assertIsNone(waiting.poll())
+            self.assertIsNone(self.remote_branch("feature"))
+        out, err = waiting.communicate(timeout=60)
+        self.assertEqual(waiting.returncode, 0, err)
+        self.assertIn("waiting for the publishing lock held by pid 4242", err)
+        self.assertEqual(self.remote_branch("feature"), self.commit_of(self.change))
+
+    def test_rebuild_join_takes_the_publish_lock(self):
+        with open(self.env["VANIXIETS_PUBLISH_LOCK"], "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            waiting = subprocess.Popen(
+                [sys.executable, HERE / "publish.py", "rebuild-join", "--no-restack", "@-"],
+                cwd=self.work, env=self.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            time.sleep(2)
+            self.assertIsNone(waiting.poll())
+        waiting.communicate(timeout=60)
 
 
 class RebuildJoin(Scratch):
@@ -331,6 +384,22 @@ class RebuildJoin(Scratch):
         self.assertEqual(self.commit_of(f"{self.change}-"), base)
         self.assertEqual(self.commit_of(f"{other}-"), base)
         self.assertEqual(result.stdout, "join N=2\n")
+
+    def test_skips_a_chain_pushed_but_not_on_main(self):
+        top, other, join = self.join_of_two_chains()
+        self.run_(["git", "push", "-q", "origin", f"{self.commit_of(other)}:refs/heads/pushed"], cwd=self.work)
+        self.jj("git", "fetch")
+        pushed = self.commit_of(other)
+        self.upstream_commit("main.txt", "moved\n", "main moved")
+        result = self.rebuild_join(join)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"skipped {other} feat(y): add y", result.stdout)
+        self.assertTrue(result.stdout.endswith("join N=2\n"), result.stdout)
+        self.assertEqual(self.commit_of(other), pushed)
+        main = self.commit_of("main@origin")
+        self.assertEqual(self.commit_of(f"{self.change}-"), main)
+        parents = set(self.jj("log", "-r", f"parents({join})", "--no-graph", "-T", 'commit_id ++ "\\n"').split())
+        self.assertEqual(parents, {self.commit_of(top), pushed})
 
 
 if __name__ == "__main__":
