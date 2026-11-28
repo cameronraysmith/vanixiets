@@ -1,5 +1,5 @@
 ---
-description: Reference-code convention for findings and decisions, the scr/foc/ref/eli aliases, avoided phrases, the blocking-questions numbered-list protocol, and the rule that keeps coordination labels out of commits, pull requests, issues, comments and docs.
+description: Reference-code convention for findings and decisions, the scr/foc/ref/eli aliases, copying to the clipboard with cb and writing the human's commands for fish, avoided phrases, the blocking-questions numbered-list protocol, and the rule that keeps coordination labels out of commits, pull requests, issues, comments and docs.
 ---
 
 ## Communication
@@ -13,6 +13,9 @@ Four aliases expand only as standalone tokens; inside a longer string they are o
 - `foc` — identify the single highest-value thread and answer only that, dropping the rest.
 - `ref` — rewrite the previous response using reference codes.
 - `eli` — reduce vocabulary and sentence length for a general reader without discarding technical content.
+
+On this user's workstations, when the human says "copy" about text you produced, such as a command or a snippet, pipe exactly that text to `cb copy` (the Clipboard Project's `cb`, from the `clipboard-jh` package) and say that it is on the clipboard, rather than only printing it.
+A command meant for the human to run in their own terminal is written for fish, their interactive shell, unless they ask for another shell.
 
 Avoid these phrases in our own prose: "load-bearing", "worth stating plainly", "here's the honest truth", "the real tension", "carry the argument".
 This governs chat and written output; it does not replace the `unslop` skill, which owns artifact rewriting.
