@@ -88,7 +88,7 @@ if [ "$tags" = 1 ]; then flags+=(--tags); fi
 # against its own ghq.user, which it does not have.
 root_real=$(realpath -m -- "$shared_root")
 normalize() {
-  local target=$1 dir
+  local target=$1 dir parent
   if [ ! -d "$target" ]; then
     case "$target" in
       */*) ;;
@@ -110,8 +110,13 @@ normalize() {
       return 0
       ;;
   esac
+  # This runs inside a command substitution, where errexit does not stop a failed
+  # dirname, so the walk stops itself when dirname fails or gets no further.
   while [ "$dir" != "$root_real" ] && [ ! -d "$dir/.git" ]; do
-    dir=$(dirname -- "$dir")
+    if ! parent=$(dirname -- "$dir") || [ "$parent" = "$dir" ]; then
+      refuse "$target is not inside a repository under $shared_root"
+    fi
+    dir=$parent
   done
   [ "$dir" != "$root_real" ] || refuse "$target is not inside a repository under $shared_root"
   printf '%s\n' "${dir#"$root_real"/}"

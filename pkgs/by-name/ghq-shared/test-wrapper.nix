@@ -1,6 +1,7 @@
 {
   runCommand,
   bash,
+  coreutils,
   git,
   ghq,
   ghq-sync,
@@ -80,6 +81,17 @@ runCommand "ghq-shared-test-wrapper"
     (cd "$work/shared/github.com/o/r/sub/dir" && expect 0 "client get github.com/o/r" get .)
     # bin/ghq puts every program it runs on its own PATH, so it needs none from its caller.
     (cd "$work/shared/github.com/o/r/sub/dir" && PATH= expect 0 "client get github.com/o/r" get .)
+    # Its runtimeInputs come first on its PATH, so a failing dirname is put in their
+    # place in a copy: the walk up to the repository stops, and the name is refused as
+    # one with no repository under the root.
+    mkdir -p "$work/no-dirname"
+    ln -s ${coreutils}/bin/realpath "$work/no-dirname/realpath"
+    printf '#!${bash}/bin/bash\nexit 1\n' > "$work/no-dirname/dirname"
+    chmod +x "$work/no-dirname/dirname"
+    sed "s|${coreutils}/bin|$work/no-dirname|" "$work/ghq" > "$work/ghq-no-dirname"
+    chmod +x "$work/ghq-no-dirname"
+    (cd "$work/shared/github.com/o/r/sub/dir" \
+      && expect_run "$work/ghq-no-dirname" 2 "ghq: . is not inside a repository under $work/shared-link" get .)
     expect 0 "client get github.com/o/r" get "$work/shared/github.com/o/r/sub"
     expect 0 "client get github.com/o/r" get "$work/shared-link/github.com/o/r/sub"
     expect 2 "ghq: $work/outside is outside the shared ghq root $work/shared-link" get "$work/outside"
