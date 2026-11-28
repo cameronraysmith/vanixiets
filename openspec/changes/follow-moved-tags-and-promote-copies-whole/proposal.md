@@ -29,12 +29,12 @@ Decisions tagged `D<n>` are developed in `design.md`.
 
 **A tag upstream moved**
 - From: the writer refuses to move a local tag upstream moved (`It SHALL NOT force a local tag that moved upstream.`); git rejects it, and the request fails with exit 1 every time.
-- To: the tag moves to upstream's target in a `get` with tags, an update of a full copy and a promote, and the answer names it with both commits: `tag moved upstream: <path> <tag> (<old commit> -> <new commit>)` (D1, D2). A tag upstream deleted stays, as today.
+- To: the tag moves to upstream's target in a `get` with tags, an update of a full copy and a promote, and the answer names it with both commits: `tag moved upstream: <path> <tag> (<old commit> -> <new commit>)`, or both tag objects for an annotated tag re-made at the same commit; no ref but tags is forced (D1, D2). A tag upstream deleted stays, as today.
 - Reason: the copies exist to show what upstream has.
 
 **A promoted copy**
 - From: `ghq-sync --full` makes whole only what upstream's branches reach.
-- To: the promote also refetches every tag the copy has that upstream still has, then fetches by id anything else its refs reach that is missing, and removes the promisor settings only when nothing is; otherwise it prints `failed: <path>` and leaves those settings as it found them (D2, D3, D4). Promoting a copy promoted before with missing objects fetches them.
+- To: the promote also refetches every tag the copy has that upstream still has, then fetches by id anything else its refs reach that is missing, and removes every remote's promisor settings and `extensions.partialclone` only when nothing is; otherwise it prints `failed: <path>` and leaves those settings as it found them (D2, D3, D4). Promoting a copy promoted before with missing objects fetches them.
 - Reason: a promoted copy reads every revision its refs name without a further fetch, which is what promoting is for.
 
 ## Capabilities
@@ -46,7 +46,7 @@ None.
 ### Modified Capabilities
 
 - `shared-reference-tree` (stratum: `behavioral`): adds `A reference repository's tags name what upstream's tags name` and `A promoted reference repository reads every revision its refs name`.
-- `shared-reference-tree-interface` (stratum: `interface`): modifies `The writer accepts only constrained requests`, whose sentences on tags, on the grammar of targets, revisions and paths, and on hydrate move unchanged or rewritten into the added requirements `The writer refuses targets, revisions and paths outside its grammar`, `The writer fetches every tag a request asks for`, `The writer moves a tag upstream moved and keeps one upstream deleted` and `A hydrate fetches only what the revision's tree lacks` (D5); adds `A promoted clone holds every object its refs reach`.
+- `shared-reference-tree-interface` (stratum: `interface`): modifies `The writer accepts only constrained requests`, whose sentences on tags, on the grammar of targets, revisions and paths, and on hydrate move unchanged or rewritten into the added requirements `The writer refuses targets, revisions and paths outside its grammar`, `The writer fetches every tag a request asks for`, `The writer moves a tag upstream moved and keeps one upstream deleted` and `A hydrate fetches only what the revision's tree lacks` (D5); adds `A promoted clone holds every object its refs reach` and `A promote removes the partial-clone settings only from a whole clone`.
 
 ## Impact
 

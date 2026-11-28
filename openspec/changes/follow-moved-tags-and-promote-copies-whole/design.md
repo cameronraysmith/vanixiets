@@ -7,13 +7,13 @@ The writer fetches tags in two places: `shallow_tags` fetches, for a `get` with 
 
 ### D1: A tag upstream moved moves
 
-- **Choice**: every tag fetch the writer issues forces tags: `+refs/tags/<tag>:refs/tags/<tag>` in `shallow_tags` and in the promote's refetch, `--tags --force` for a full copy. A tag upstream deleted stays: nothing prunes tags.
+- **Choice**: every tag fetch the writer issues forces tags: `+refs/tags/<tag>:refs/tags/<tag>` in `shallow_tags` and in the promote's refetch, `+refs/tags/*:refs/tags/*` for a full copy. No other refspec is forced: `--tags --force` would also force a refspec a copy carries unforced, such as one configured by hand. A tag upstream deleted stays: nothing prunes tags.
 - **Rationale**: the copies exist to show what upstream has. A tag kept at its old commit answers wrongly what the tag names, and it fails every update of a full copy while it differs. git's default protects tags a person made in a working clone; nobody makes tags in these copies, which only the writer changes. This reverses the decision, taken when the tree was first shared, to mirror git's default.
 - **Alternatives considered**: keeping git's default and reporting the rejection (the copy stays wrong and the request still fails); pruning deleted tags (`--prune-tags`), which would remove tags readers may rely on and which upstream deleting a tag does not require.
 
 ### D2: Saying which tag moved, and from what to what
 
-- **Choice**: the writer, and `ghq-sync --full`, list the clone's tags with the commit each names before the fetch and after it, and print `tag moved upstream: <path> <tag> (<old commit> -> <new commit>)` on standard error for each tag that names another commit. The promote refetches only the tags the clone has that upstream still has, so it creates no tag.
+- **Choice**: the writer, and `ghq-sync --full`, list the clone's tags with the commit each names before the fetch and after it, and print `tag moved upstream: <path> <tag> (<old commit> -> <new commit>)` on standard error for each tag that names another commit, or `tag re-made upstream: <path> <tag> (<old object> -> <new object>, at <commit>)` for an annotated tag re-made at the same commit, so a tag object that changed is never silent. The promote refetches only the tags the clone has that upstream still has, so it creates no tag.
 - **Rationale**: git's own line for a forced tag is ` t [tag update] v1 -> v1`, which names neither commit; two `for-each-ref` listings name both without keeping anything between requests. The old target stays in the object store until git's own gc expires it.
 - **Alternatives considered**: `git fetch --porcelain` (its output replaces the lines readers already see for every other ref); `--tags --force` in the promote (it creates every upstream tag the clone lacks).
 
@@ -25,13 +25,18 @@ The writer fetches tags in two places: `shallow_tags` fetches, for a `get` with 
 
 ### D4: A promote that cannot make the copy whole
 
-- **Choice**: it prints `failed: <path>` and leaves the promisor settings as it found them: `remote.origin.promisor` is removed only after the check passes, and the filter, which the refetch needs unset, is set back to the value it had. It never sets a promisor setting a copy did not have, so a copy promoted before with a hole stays as it was found. The exit status is `ghq-sync --full`'s for any failed promote.
-- **Rationale**: a partial copy with a hole can still fetch what it lacks; a full copy with a hole cannot. Restoring the filter keeps a later update's history fetch working (the requirement `The history fetch keeps the clone's partial-clone filter`).
+- **Choice**: once the check passes it removes every remote's `promisor` and `partialclonefilter` and `extensions.partialclone`; otherwise it prints `failed: <path>` and leaves the promisor settings as it found them: `remote.origin.promisor` is removed only after the check passes, and the filter, which the refetch needs unset, is set back to the value it had. It never sets a promisor setting a copy did not have, so a copy promoted before with a hole stays as it was found. The exit status is `ghq-sync --full`'s for any failed promote.
+- **Rationale**: a partial copy with a hole can still fetch what it lacks; a full copy with a hole cannot. Restoring the filter keeps a later update's history fetch working (the requirement `The history fetch keeps the clone's partial-clone filter`). A copy whose partial-clone source is another remote, as `kanidm`'s `upstream`, would otherwise print `promoted to full:` and stay a partial clone by `extensions.partialclone`; removing that remote's settings too is safe once nothing any ref reaches is missing, and that remote's later fetches are then ordinary full fetches, its filter gone with it. Saying instead that such a copy stays partial would add a status a reader must interpret, for a copy that holds every object.
 
 ### D5: The requirement that forbade forcing
 
 - **Choice**: `The writer accepts only constrained requests` is modified, and its sentences move into four added requirements: the grammar sentence and the hydrate sentence unchanged, the two tag-fetch sentences unchanged in `The writer fetches every tag a request asks for`, and the new rule in `The writer moves a tag upstream moved and keeps one upstream deleted`.
 - **Rationale**: `openspec validate --strict` refuses a requirement over 500 characters, and the modified requirement was 1,447 with the tag sentences; moving only those leaves 1,077. Its four scenarios stay with it, as archive requires of a modified requirement.
+
+### D6: `ghq-sync` declares every program it runs
+
+- **Choice**: `ghq-sync`'s `runtimeInputs` gain `gnused` and `gawk`, which the promote's filters call.
+- **Rationale**: `ghq-sync` is a `writeShellApplication`, whose `runtimeInputs` are prepended to `PATH` when it starts, so it finds exactly what the package declares whatever `PATH` it is given; the writer gives it git and coreutils alone (`ghq-writer-handler.py`, `environment`). The promote's `sed` and `awk` were undeclared, and every promote through the writer failed. Every other command `ghq-sync.sh` runs is declared: `git`, `ghq`, `jq`, `zoxide`, and from coreutils `realpath`, `dirname`, `head`, `wc`, `comm`, `sort`, `cut`, `join`, `stat` and `cat`; `gh` alone is left to the account, for `--audit`, as the package says. The wrapper check runs its promotes with `PATH` set to git and coreutils, and the boundary script runs one through the writer.
 
 ## Risks / Trade-offs
 

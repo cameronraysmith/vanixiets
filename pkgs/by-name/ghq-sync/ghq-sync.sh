@@ -71,11 +71,13 @@ Options:
                    target that is not yet cloned is cloned fully (plain ghq get).
                    The promote refetches upstream's branches and the tags the
                    clone has, then fetches anything else its refs reach that is
-                   missing; if something stays missing it prints "failed:
-                   <path>" and the clone stays partial, its promisor settings
-                   as they were. A tag upstream moved moves, printing "tag
-                   moved upstream: <path> <tag> (<old> -> <new>)"; a tag
-                   upstream deleted stays.
+                   missing, and then removes every remote's promisor settings
+                   and extensions.partialclone; if something stays missing it
+                   prints "failed: <path>" and the clone stays partial, its
+                   promisor settings as they were. A tag upstream moved moves,
+                   printing "tag moved upstream: <path> <tag> (<old> ->
+                   <new>)", or "tag re-made upstream: ..." for an annotated tag
+                   re-made at the same commit; a tag upstream deleted stays.
   --hydrate REV    Make every blob and tree of REV's tree present in each
                    resolved partial clone, keeping its filter and depth, so that
                    `git show REV:PATH` and checkouts of REV need no lazy fetch.
@@ -117,7 +119,8 @@ Options:
                    tag commit stays unhydrated until --hydrate TAG or until an
                    update brings in a branch commit that reaches it (fetch mode).
                    A tag upstream moved moves and the writer names it with both
-                   commits; a tag upstream deleted stays.
+                   commits, or both tag objects for an annotated tag re-made at
+                   the same commit; a tag upstream deleted stays.
   -j, --jobs N     Bounded concurrency for --deepen/--full/--hydrate (default: 6).
   -n, --dry-run    Print intended actions for --deepen/--full/--hydrate/--all/
                    --seed-zoxide; no mutation.

@@ -52,7 +52,7 @@ Witness: `pkgs/by-name/ghq-shared/test_handler.py`, the tags case ("a full clone
 
 ### Requirement: The writer moves a tag upstream moved and keeps one upstream deleted
 
-Every tag fetch the writer runs, in a `get` with every tag, an update of a full clone and `ghq-sync --full`, SHALL move a local tag that upstream moved to upstream's target, and the answer SHALL say `tag moved upstream: <path> <tag> (<old commit> -> <new commit>)` for each tag it moved; a local tag upstream deleted SHALL stay.
+Every tag fetch the writer runs, in a `get` with every tag, an update of a full clone and `ghq-sync --full`, SHALL move a local tag that upstream moved to upstream's target, forcing no ref but tags, and the answer SHALL say `tag moved upstream: <path> <tag> (<old commit> -> <new commit>)`, or `tag re-made upstream: <path> <tag> (<old object> -> <new object>, at <commit>)` for an annotated tag re-made at the same commit; a local tag upstream deleted SHALL stay.
 
 #### Scenario: A get with every tag of a shallow clone
 
@@ -64,9 +64,16 @@ Witness: `pkgs/by-name/ghq-shared/test_handler.py`, the tags case ("a tag upstre
 #### Scenario: An update of a full clone
 
 - **WHEN** upstream moves a tag a full clone holds and an update names it
-- **THEN** the request exits 0, the tag names upstream's commit, and the answer holds the line naming both commits
+- **THEN** the request exits 0, the tag names upstream's commit, and the answer holds the line naming both commits; an annotated tag upstream re-made at the same commit names the new tag object, and the answer holds the line naming both objects
 
 Witness: `pkgs/by-name/ghq-shared/test_handler_history.py`, case "An update of a full clone, or one that brings in nothing, walks no history".
+
+#### Scenario: A full clone carries another, unforced refspec
+
+- **WHEN** a full clone also fetches upstream's branch `topic` into `refs/topic-kept` without forcing it, upstream force-pushes `topic`, and an update names the clone
+- **THEN** `refs/topic-kept` keeps its commit
+
+Witness: `pkgs/by-name/ghq-shared/test_handler_history.py`, case "The tag fetch of a full clone's update forces tags alone".
 
 #### Scenario: A promote
 
@@ -89,18 +96,32 @@ Witness: `pkgs/by-name/ghq-shared/test_handler.py`, case "Hydrate: every object 
 ### Requirement: A promoted clone holds every object its refs reach
 
 After `ghq-sync --full` promotes a clone in place, every object any of the clone's refs reaches, its tags and remote-tracking refs included, SHALL be present, so that `git --no-lazy-fetch rev-list --objects --all --missing=print` lists nothing missing.
-A promote that cannot make it so SHALL print `failed: <path>` and SHALL leave the clone's promisor settings as they were before the promote; it SHALL never set them.
 Promoting a clone already promoted with missing objects SHALL fetch them.
+The promote SHALL need no program but git, coreutils and `ghq-sync`'s own runtime inputs, which is all the writer gives it.
 
 #### Scenario: A tag on a commit no branch reaches
 
-- **WHEN** a blobless clone holds a tag whose commit no branch reaches, and `ghq-sync --full` promotes it
+- **WHEN** a blobless clone holds a tag whose commit no branch reaches, and `ghq-sync --full` promotes it, run directly with `PATH` reduced to git and coreutils or through the writer's `promote` request
 - **THEN** the promote prints `promoted to full: <path>`, nothing its refs reach is missing, the tag's files read with lazy fetching off, and `remote.origin.promisor` is unset
+
+Witness: `pkgs/by-name/ghq-shared/test_handler_boundary.py`, case "A promote through the writer".
 
 #### Scenario: A promoted copy with missing objects
 
 - **WHEN** a clone promoted before this change lacks the blobs of a commit only a tag reaches, and `ghq-sync --full` promotes it again
 - **THEN** those blobs are present and nothing its refs reach is missing
+
+Witness: `pkgs/by-name/ghq-shared/test-wrapper.nix`, case "a promote makes every ref's objects present, moves a tag upstream moved and keeps a deleted one".
+
+### Requirement: A promote removes the partial-clone settings only from a whole clone
+
+Once nothing any ref reaches is missing, a promote SHALL remove every remote's promisor settings and `extensions.partialclone`, so a clone whose partial-clone source was another remote is no longer a partial clone.
+A promote that cannot make the clone whole SHALL print `failed: <path>` and SHALL leave the clone's promisor settings as they were before the promote; it SHALL never set them.
+
+#### Scenario: The partial-clone source is another remote
+
+- **WHEN** a clone's `extensions.partialclone` names a second remote with its own promisor settings, and `ghq-sync --full` makes the clone whole
+- **THEN** it prints `promoted to full: <path>`, and no remote's promisor settings and no `extensions.partialclone` remain
 
 #### Scenario: The promote cannot fetch everything
 

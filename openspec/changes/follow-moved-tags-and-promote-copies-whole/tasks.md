@@ -17,6 +17,16 @@ Group 1 is this change's text; groups 2 and 3 are one commit each, the cases fir
 
 - [x] 4.1 Build the changed ghq checks on magnetite with `nix-build-locked`; the request-half check must not grow. — verify: `logs/cam-tags-promote-magnetite-20261128-110926.log` (build). Done: wrapper 4.4 s, request 49.8 s (49.5 s before this change), history 24.7 s, boundary 10.4 s, acl 2.9 s, the two evaluation tests 2.2 and 3.1 s.
 
+## 6. What the verification found
+
+The verification in `verify.md` found the promote failing through the writer and three gaps; the commit after it closes them, its cases failing against `sxmmonmw`'s handler and `ghq-sync.sh` first.
+
+- [x] 6.1 `ghq-sync` declares `gnused` and `gawk` in its `runtimeInputs`, the programs the promote calls that it did not declare (D6). — verify: the boundary script's promote through the writer, under the writer's own `TOOL_PATH`, answers `failed:` with `sed: command not found` against `sxmmonmw` in `logs/cam144-r1-red-boundary-20261128-112516.log` and `promoted to full:` with nothing missing in `logs/cam144-r1-green-boundary-20261128-112935.log`; the wrapper's promotes, with `PATH` set to git and coreutils alone, fail eleven assertions against `sxmmonmw` in `logs/cam144-r1-red-wrapper-20261128-112933.log` and pass in `logs/cam144-r1-green-wrapper-20261128-112922.log` (build). Done.
+- [x] 6.2 A full copy's tag fetch is `+refs/tags/*:refs/tags/*`, forcing no other refspec (D1). — verify: case "The tag fetch of a full clone's update forces tags alone" fails against `sxmmonmw` in `logs/cam144-r1-red-history-20261128-112535.log` and passes in `logs/cam144-r1-green-history-20261128-112601.log` (build). Done.
+- [x] 6.3 An annotated tag re-made at the same commit is named with both tag objects (D2). — verify: the full-clone update case's `a-full`, in the same logs (build). Done.
+- [x] 6.4 Once nothing is missing the promote removes every remote's promisor settings and `extensions.partialclone` (D4). — verify: the wrapper case "a promote removes another remote's promisor settings once nothing is missing", in the wrapper logs of 6.1 (build). Done.
+- [x] 6.5 Build the changed ghq checks on magnetite. — verify: `logs/cam144-r1-magnetite-20261128-113043.log` (build). Done: wrapper 4.7 s, boundary 11.2 s, history 25.0 s, request 49.8 s, acl 2.6 s, the two evaluation tests 2.2 and 2.1 s.
+
 ## 5. After the deploys
 
 - [ ] 5.1 On stibnite, `ghq-sync --full github.com/schpet/linear-cli` prints `promoted to full:`, and `git --no-lazy-fetch rev-list --objects --all --missing=print` in it lists nothing missing; `ghq-sync -u --tags github.com/can1357/oh-my-pi` exits 0 and names `v19.0.0` if it still differs. — verify: the commands' output (command).
