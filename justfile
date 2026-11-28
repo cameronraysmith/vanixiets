@@ -943,6 +943,20 @@ comment-gate rev:
   esac
   {{nix_cmd}} run .#comment-gate -- --base "$head^" --head "$head"
 
+# Publish a jj change as a pull request with the app as of origin/main, so other sessions'
+# uncommitted files cannot break its evaluation (pkgs/by-name/vanixiets-publish/README.md).
+# Usage: just publish <change> <bookmark> <title> [lead-file] [--hold] [--wait]
+[group('agents')]
+[positional-arguments]
+publish +args:
+  {{nix_cmd}} run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- "$@"
+
+# Rebase a development join onto main@origin and its remaining chains, with the app as of origin/main.
+# Usage: just rebuild-join xsywxmsu
+[group('agents')]
+rebuild-join join:
+  {{nix_cmd}} run "git+file://$PWD?rev=$(git rev-parse origin/main)#rebuild-join" -- '{{join}}'
+
 # Refresh the generated openwiki wiki against the current tree via the openwiki CLI; metered against the configured model provider.
 [group('agents')]
 openwiki-refresh:
