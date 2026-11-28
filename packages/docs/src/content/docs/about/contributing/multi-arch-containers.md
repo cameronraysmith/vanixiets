@@ -34,104 +34,7 @@ CI uses ubuntu-latest (x86_64) runners and builds both architectures through a c
 
 ## Building containers locally
 
-The justfile provides recipes for common container operations.
-
-### Single container, single architecture
-
-Build a specific container for one target architecture:
-
-```bash
-just container-build fd x86_64
-just container-build fd aarch64
-just container-build rg x86_64
-```
-
-Load the container into your local Docker daemon and test it:
-
-```bash
-just container-load fd aarch64
-just container-test fd
-```
-
-Complete workflow in one command:
-
-```bash
-just container-all fd "" aarch64
-just container-all rg "" x86_64
-```
-
-The empty string in the second parameter uses the container name as the binary name.
-Use this parameter when the binary name differs from the container name.
-
-### Single container, both architectures
-
-Build both x86_64 and aarch64 variants of a container:
-
-```bash
-just container-build-all fd
-just container-build-all rg
-```
-
-This creates `result-x86_64` and `result-aarch64` symlinks in the current directory.
-
-Verify the architecture metadata in the built containers:
-
-```bash
-just container-verify fd x86_64
-just container-verify fd aarch64
-```
-
-### All containers
-
-Build every defined container for both architectures:
-
-```bash
-just container-build-all-defs
-```
-
-View the container matrix that CI uses for dynamic job generation:
-
-```bash
-just container-matrix
-```
-
-This shows the same JSON structure that the discover job in `.github/workflows/containers.yaml` evaluates.
-
-### Pushing to registry
-
-Push a multi-architecture manifest list to the container registry:
-
-```bash
-just container-push fd 1.0.0
-just container-push fd 1.0.0 "latest,stable"
-```
-
-The version parameter becomes the primary tag (1.0.0).
-The optional tags parameter accepts comma-separated additional tags applied via crane without re-uploading image data.
-
-Push single-architecture manifests when testing or when multi-arch builds aren't needed:
-
-```bash
-just container-push-x86 fd 1.0.0
-just container-push-arm fd 1.0.0
-```
-
-Push all defined containers in one command:
-
-```bash
-just container-push-all 1.0.0
-just container-push-all 1.0.0 "latest"
-```
-
-Complete release workflow that builds and pushes everything:
-
-```bash
-just container-release 1.0.0 "latest,stable"
-```
-
-## Manual nix commands
-
-If you prefer to use nix commands directly instead of justfile recipes, use these patterns.
+Each container is a flake output, so `nix build` and `nix run` build, load and push it directly.
 
 ### Building containers
 
@@ -145,6 +48,20 @@ nix build '.#rgContainer-aarch64'
 ```
 
 The naming pattern is `{containerName}Container-{architecture}` where architecture is either x86_64 or aarch64.
+
+Build both architectures of a container into `result-x86_64` and `result-aarch64` symlinks:
+
+```bash
+nix build '.#fdContainer-x86_64' -o result-x86_64
+nix build '.#fdContainer-aarch64' -o result-aarch64
+```
+
+Read the architecture and layer count from a built image's JSON manifest:
+
+```bash
+jq -r '.arch' result-aarch64
+jq '.layers | length' result-aarch64
+```
 
 Load a container into your Docker daemon:
 
@@ -227,17 +144,11 @@ After adding a container definition, the module automatically generates:
 - `mytoolManifest-x86_64` and `mytoolManifest-aarch64` for single-arch manifests
 - Entries in the containerMatrix for CI discovery
 
-Update the `_containers` variable in justfile to enable the container-build-all-defs and container-push-all recipes:
-
-```just
-_containers := "fd rg mytool"
-```
-
 Test your new container:
 
 ```bash
-just container-all mytool "" aarch64
-just container-verify mytool aarch64
+nix run '.#mytoolContainer-aarch64.copyToDockerDaemon'
+docker run --rm mytool:latest --help
 ```
 
 ## CI/CD integration
@@ -290,7 +201,7 @@ For running and managing OCI containers, see the Colima configuration documented
 
 ```bash
 # Build on the remote builders
-just container-build fd aarch64
+nix build '.#fdContainer-aarch64'
 
 # Load into the local Docker runtime
 nix run '.#fdContainer-aarch64.copyToDockerDaemon'

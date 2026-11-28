@@ -1,0 +1,12 @@
+mod docs 'justfiles/docs.just'
+
+alias c := lint
+
+lint:
+  prek run --all-files
+
+check-fast:
+  nix flake check
+
+docs-test-unit:
+  bun run test:unit

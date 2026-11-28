@@ -192,7 +192,7 @@ When deferred module composition patterns and clan requirements conflict, apply 
 **Testing before commits**:
 - Always consider testing changes with relevant framework
 - Examples: `cargo test`, `pytest`, `vitest`, `nix build`
-- Use task runner when available: `just test`
+- Use task runner when available: `just check-fast`
 - Condition: Can skip for documentation-only changes
 
 **Performant CLI tools** (from style guide):

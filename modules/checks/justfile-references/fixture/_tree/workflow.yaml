@@ -1,0 +1,5 @@
+jobs:
+  lint:
+    steps:
+      - run: just lint
+      - run: just removed

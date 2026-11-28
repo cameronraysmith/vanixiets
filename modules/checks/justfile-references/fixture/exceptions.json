@@ -1,0 +1,4 @@
+[
+  "pkgs/by-name/excepted/package.nix",
+  "pkgs/by-name/stale/package.nix"
+]

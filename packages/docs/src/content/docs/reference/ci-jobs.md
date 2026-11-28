@@ -338,8 +338,8 @@ A comment the GitHub API refuses can mean nixbot's GitHub App lacks `Pull reques
 **GitHub Actions logs:**
 
 ```bash
-just ci-logs pr-check.yaml
-just ci-logs-failed pr-check.yaml
+gh run list --workflow pr-check.yaml --limit 1
+gh run view <run-id> --log-failed
 ```
 
 ## See also
