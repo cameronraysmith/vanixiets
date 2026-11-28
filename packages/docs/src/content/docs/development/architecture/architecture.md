@@ -6,7 +6,7 @@ Comprehensive architecture specification for the vanixiets multi-machine infrast
 
 ## Scope and Boundaries
 
-This infrastructure manages a heterogeneous fleet of 8 machines across 2 platforms with 5 users through declarative Nix configuration.
+This infrastructure manages a heterogeneous fleet of nix-darwin workstations, a bare-metal NixOS laptop and NixOS cloud servers, with several users, through declarative Nix configuration.
 The system provides unified deployment, configuration management, secrets distribution, and cloud infrastructure provisioning for both personal workstations and cloud servers.
 
 ### System boundary
@@ -18,28 +18,17 @@ These capabilities may run ON the infrastructure but are not managed BY the infr
 
 ### Machine fleet
 
-The infrastructure coordinates 8 machines across two platforms:
+The host registry `flake.fleet.hosts` in `modules/lib/hosts.nix` lists every machine, one record per host carrying its system, class, tags, cloud provider and description; the clan machines and the clan inventory are computed from it.
+A record whose `system` is null (the phones) is a mesh member without a Nix configuration.
 
-- 4 nix-darwin laptops: stibnite (crs58), blackphos (raquel), argentum (christophersmith), rosegold (janettesmith)
-- 4 nixos servers:
-  - cinnabar (Hetzner VPS, zerotier controller, always enabled)
-  - electrum (Hetzner VPS, zerotier peer, disabled by default in terranix)
-  - galena (GCP CPU node e2-standard-8, zerotier peer, toggle-controlled)
-  - scheelite (GCP GPU node n1-standard-8 with T4, zerotier peer, toggle-controlled)
-
-Cloud machines use toggle patterns in terranix for cost control.
-All machines managed through single configuration repository with cross-platform module sharing.
+Cloud machines are declared in `modules/terranix/`, one file per provider, and each carries an `enabled` toggle for cost control, so a machine with a configuration is not necessarily provisioned.
+All machines are managed through a single configuration repository with cross-platform module sharing.
 
 ### User management
 
-The infrastructure manages 5 users across the fleet.
-The crs58 user serves as global admin on machines stibnite and blackphos.
-The cameron user operates as an admin alias on new machines.
-The raquel user is the primary user on blackphos.
-The christophersmith user is the primary user on argentum.
-The janettesmith user is the primary user on rosegold.
-
-User configurations defined once in home-manager modules, deployed across relevant machines.
+The accounts are the directories under `modules/home/users/`.
+Which account lives on which host, and whether it is that host's primary or admin account, is the host-user relation in `modules/lib/host-users.nix`; homes are built from those attachments by `modules/system/home-manager-integration.nix`.
+Older machines use the admin account `crs58`, newer ones `cameron`, an alias of the same person.
 
 ### Architectural principles
 
