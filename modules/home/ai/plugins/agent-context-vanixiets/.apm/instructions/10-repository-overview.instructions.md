@@ -4,9 +4,10 @@ description: vanixiets repository overview — what it manages, its layout, and 
 
 ## Repository overview
 
-vanixiets manages nix-darwin workstations, a bare-metal NixOS laptop, and NixOS cloud servers with [clan](https://clan.lol), using a deferred module composition architecture.
+vanixiets manages nix-darwin workstations, a bare-metal NixOS laptop, and NixOS cloud servers with [clan](https://clan.lol).
 Clan handles multi-machine provisioning and declarative configuration across nix-darwin, NixOS, and home-manager, with sops-nix for secrets and ZeroTier for the private mesh network.
-The flake is built with flake-parts and import-tree, so every module under `modules/` is discovered from the filesystem rather than listed in an explicit import set; adding a file is how a module is registered.
+The flake is a flake-parts and import-tree flake in the dendritic pattern ([mightyiam/dendritic](https://github.com/mightyiam/dendritic)), so every module under `modules/` is discovered from the filesystem rather than listed in an explicit import set; adding a file is how a module is registered.
+Hosts are composed from named aspects over typed entity registries and relation records, terms borrowed from [denful/den](https://github.com/denful/den), which this repository does not use; `modules/README.md` maps where each kind of module lives and where an addition goes.
 
 The repository also publishes an [apm](https://github.com/microsoft/apm) marketplace of agent-skill plugins, which is independent of the Nix configurations and installable on its own.
 
@@ -40,9 +41,7 @@ Check definitions live under `modules/checks/`.
 Many, particularly those built through `mkStructuralCheck` in `validation.nix`, carry a `passthru.meta.description` naming what they validate, but this is not universal — files such as `package-tests.nix`, `aeneas-toolchain.nix`, and `home.nix` define checks without that field, so consult the file directly rather than assuming the annotation is present.
 
 A check is not free once written: nixbot evaluates every check attribute on every system on every pull request, whether or not the derivation is cached, so evaluation rather than building is this repository's binding CI cost.
-Two invariants carry most of that cost and are easy to violate without noticing.
-A check module's attribute names must derive only from static data — literals, the `system` string, clan inventory metadata, flake-level `lib` — and never from an evaluated NixOS, nix-darwin, or home-manager configuration or an instantiated `pkgs`, because attribute sets are strict in their keys and every evaluator worker pays for the whole key set before it can select one check.
-A check whose derivation would be identical on every system belongs to exactly one of them, while a check whose derivation genuinely differs per platform must stay per system.
+Two invariants carry most of that cost, one on the static data a check's attribute names may derive from and one on the single system an identical check belongs to; the `preferences-nix-checks-architecture` skill states them in §Key-set strictness and §System gating.
 Before adding, removing, or restructuring a check, read the `preferences-nix-checks-architecture` skill, whose `references/evaluation-cost.md` carries the measurement protocol and the derivation-path oracle that any evaluation refactor must pass, and whose `references/check-vacuity.md` carries the patterns that decide whether a proposed check can fail at all.
 
 VM and container tests live under `vmTests`, not `checks`, so nixbot never runs them.

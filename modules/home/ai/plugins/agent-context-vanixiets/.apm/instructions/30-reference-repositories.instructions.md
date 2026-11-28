@@ -17,17 +17,19 @@ Prefer the canonical upstream over a personal fork; acquire a personal fork only
 For clan orchestration, secrets, and networking:
 
 - `clan/clan-core` — clan source
-- `clan/clan-infra` — the primary production reference, flake-parts without deferred module composition
+- `clan/clan-infra` — the primary production reference, flake-parts without import-tree
 - `Qubasa/infra`, `Mic92/dotfiles`, `pinpox/nixos` — clan-core maintainers' own clan configurations
 - `jfly/snow`, `Enzime/dotfiles-nix`, `onixcomputer/onix-core` — third-party clan usage
 
-For deferred module composition, a pattern also published under the name "dendritic":
+For the flake's module structure:
 
 - `hercules-ci/flake-parts` — flake-parts source
 - `vic/import-tree` — the auto-discovery mechanism
 - `mightyiam/dendritic` — the original pattern description
 - `vic/dendrix`, `drupol/infra`, `mightyiam/infra`, `GaetanLepage/nix-config` — reference implementations
-- `molybdenumsoftware/nixpkgs.molybdenum.software` — a minimal deferred-module-composition plus clan combination
+- `molybdenumsoftware/nixpkgs.molybdenum.software` — a minimal dendritic plus clan combination
+- `denful/den` and `sini/gen` — vocabulary and principles for aspects, entities, relations and policies; not adopted
+- `https://gist.github.com/sini/23a94fc1265cc973ded1201c7326e7a9` — sini's analysis of how gen could restructure clan-core's inventory resolution and evaluation; upstream proposals, not adopted here
 - `nix-community/nix-unit` and `cameronraysmith/nix-unit-flake-parts` — Nix unit testing
 
 For the build, Kubernetes, and cloud-provisioning layers:

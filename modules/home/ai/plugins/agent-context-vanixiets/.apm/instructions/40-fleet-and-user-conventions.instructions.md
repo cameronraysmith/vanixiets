@@ -18,3 +18,6 @@ Modules that hardcode a username are following one convention or the other, and 
 
 The authoritative fleet inventory is the host registry, `modules/lib/hosts.nix`, one record per machine whose fields include its tags and description; the clan inventory (`modules/clan/inventory/machines.nix`) is computed from those records, and the authoritative user list is the set of directories under `modules/home/users/`.
 This file intentionally does not reproduce either inventory as a table — consult those paths directly rather than a snapshot that will drift.
+Which hosts take a service comes from `flake.fleet.hosts`, the host-user relations in `modules/lib/host-users.nix`, or a clan service role's member list, never from a second hand-written machine list.
+Before adding a host, person, class-wide setting, feature or fleet rule, follow `modules/README.md` §Where an addition goes.
+The `structure-aspect-parts` check fails a class-wide part missing from its class's `base` list, and the `compositionRoutes` fleet obligation fails a named module that reaches a host by none of the routes `modules/lib/composition.nix` names.
