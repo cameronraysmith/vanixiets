@@ -3,15 +3,18 @@ linear_story_id: CAM-140
 linear_story_identifier: CAM-140
 linear_story_title: "ghq-sync -u fails when the update fast-forwards onto a shallow boundary a tag fetch left"
 linear_story_url: https://linear.app/cameronraysmith/issue/CAM-140/ghq-sync-u-fails-when-the-update-fast-forwards-onto-a-shallow-boundary
-linear_story_state: In Review
+linear_story_state: Done
 linear_team: CAM
-last_synced_state: In Review
-last_synced_at: "2026-11-28T09:02:15Z"
+last_synced_state: Done
+last_synced_at: "2026-11-28T22:46:38Z"
 review_round: 0
 max_review_rounds: 3
 attempt_log:
   - { at: "2026-11-28T00:08:32Z", transition: "Backlog->Todo", outcome: "posted", note: "Bound CAM-140 (team CAM, no project) on proposal.md; description seeded from proposal.md, the earlier investigation description saved under logs/; state confirmed Todo by read-only view; milestone comment added" }
   - { at: "2026-11-28T09:02:12Z", transition: "In Progress->In Review", outcome: "posted", note: "Linear already held In Progress, set outside this ledger; verify.md passed for the narrowed change, so moved to In Review; description re-seeded from the narrowed proposal; milestone comment added" }
+  - { at: "2026-11-28T22:46:38Z", transition: "In Review->Done", outcome: "posted", note: "archived after the deployed-host task was done; closing comment added" }
+  - { at: "2026-11-28T22:46:38Z", transition: "archive->mirror", outcome: "dropped", note: "no linear_project bound; spec mirror skipped" }
+  - { at: "2026-11-28T22:54:50Z", transition: "archive->mirror", outcome: "posted", note: "the omnigent-magnetite documents OpenSpec: shared-reference-tree (3eca3d5e) and OpenSpec: shared-reference-tree-interface (5dfa1af5) updated directly from the main specs (as they stand after this change and follow-moved-tags-and-promote-copies-whole); the story stays without a project" }
 ---
 
 ## Why
