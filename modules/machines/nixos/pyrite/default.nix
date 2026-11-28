@@ -75,6 +75,7 @@ in
         deploy-record
         dnscrypt-proxy
         enormous-tests
+        generic-linux-binaries
         kvm-declaration
         memory-pressure-guards
         shared-reference-tree

@@ -12,10 +12,11 @@
     {
       # The development aggregate leaves the package null for headless homes
       # and for the Macs, which take Zed from the zed Homebrew cask in the
-      # darwin base cask list. The FHS variant runs the language servers and
-      # agent binaries Zed downloads. Its command stays `zeditor`: on a ZFS host
-      # `zed` is the ZFS event daemon on the system PATH.
-      programs.zed-editor.package = pkgs.zed-editor.fhs;
+      # darwin base cask list. The language servers and agent binaries Zed
+      # downloads run through the host's nix-ld (the generic-linux-binaries
+      # NixOS aspect). Its command stays `zeditor`: on a ZFS host `zed` is the
+      # ZFS event daemon on the system PATH.
+      programs.zed-editor.package = pkgs.zed-editor;
       programs.calibre.enable = true;
       # Zathura, themed by catppuccin.zathura, is the LaTeX preview and
       # presentation viewer; Papers stays the default for PDFs.
