@@ -14,7 +14,7 @@ Anything classic does not implement, including `nix flake check`, `show`, `lock`
 That line is not an error and its result is stock Nix's: do not retry the command or reshape it to avoid the fallback.
 A call iets evaluates itself prints `setting 'accept-flake-config' is ignored`, which is also harmless, because this flake's `nixConfig` carries only substituters and keys.
 
-Every entry point that produces what a host runs already evaluates with stock Nix internally: nh in the `.#darwin`, `.#os` and `.#home` apps behind `just activate*` and in the dev shell is wrapped by `flake.lib.withFleetNix`, which `checks.x86_64-linux.deploy-stock-nix` asserts; `darwin-rebuild`, `clan` and `nix-fast-build` (`just check-fast`) put their own Nix first; and the operator's publish script (`~/.local/share/vanixiets-publish/publish.sh`, outside this repository) calls `nix-stock`.
+Every entry point that produces what a host runs already evaluates with stock Nix internally: nh in the `.#darwin`, `.#os` and `.#home` apps behind `just activate*` and in the dev shell is wrapped by `flake.lib.withFleetNix`, which `checks.x86_64-linux.deploy-stock-nix` asserts; and `darwin-rebuild`, `clan` and `nix-fast-build` (`just check-fast`) put their own Nix first.
 Do not add `nix-stock` to those recipes, and do not bypass them with a hand-rolled `nix build` of a configuration followed by activation, which would evaluate with iets what then runs on a host.
 
 Use `nix-stock` yourself in three cases:
