@@ -367,7 +367,7 @@ The dataset `zroot/root/greptimedb` SHALL carry `quota=16G`, `reservation=12G` a
 #### Scenario: The dataset properties are applied at boot and confirmed on magnetite
 
 - **WHEN** magnetite boots, and when the operator reads the dataset's properties at first activation
-- **THEN** `zfs-set-root-greptimedb-quota`, `zfs-set-root-greptimedb-reservation` and `zfs-assert-root-greptimedb-noautosnap`, built from magnetite's `greptimedbDataset` binding, whose values the envelope check finds in `disko.nix` as well, succeed or fail visibly, and the operator records `quota`, `reservation` and `com.sun:auto-snapshot` on `zroot/root/greptimedb`
+- **THEN** `zfs-set-root-greptimedb-quota`, `zfs-set-root-greptimedb-reservation` and `zfs-assert-root-greptimedb-noautosnap`, generated from the greptimedb entries of `flake.lib.zfsBootInvariants.magnetite`, whose values the envelope check finds in `disko.nix` as well, `disko.nix` remaining an independent install-time declaration, succeed or fail visibly, and the operator records `quota`, `reservation` and `com.sun:auto-snapshot` on `zroot/root/greptimedb`
 
 ### Requirement: Runtime regulators treat absent evidence as failure
 

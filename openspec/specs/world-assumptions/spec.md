@@ -486,6 +486,17 @@ A term found to denote two distinct phenomena within this repository's vocabular
 | restatement step | — | one delivery step that rewrites the base settings of one kind of host, or the agent tooling, as a parts list, accepted on its own comparison | shared |
 | Homebrew entry | — | one tap, command-line formula or application that a darwin host's configuration asks Homebrew to install, listed among the entries of its kind | shared |
 | group | — | a named set of accounts on a host, identified by a group id, that grants its members shared access | shared |
+| capability | fleet | a service or facility a host provides to people or to other hosts, such as a telemetry store, a reference tree or a provider's network setup | world-only |
+| aspect | nix | a named module under `flake.modules.<class>.<name>` that a host configuration imports to take up one capability or shared shape | machine-only |
+| cloud provider | — | the company whose infrastructure runs a cloud server, Hetzner Cloud or Google Cloud | world-only |
+| network uplink | — | the network interface through which a cloud server reaches the internet | shared |
+| dataset | ZFS | a named file system in a host's storage pool, carrying properties such as quota, reservation and whether it is snapshotted | shared |
+| install-time declaration | — | the statement of a host's disk layout from which it was installed, which later deploys do not reapply | shared |
+| activation step | — | one ordered piece of work a darwin host performs while a new configuration takes effect | shared |
+| uid | — | the number by which a host's operating system identifies an account, which that host alone holds and which decides whose files the account owns | shared |
+| recorded uid | — | the uid the repository records for an account a person holds on a nix-darwin host, which every deploy of that host asks the host to give the account | shared |
+| attached account | — | an account a person holds on a host that the repository records together with that person, as distinct from an account a service uses | shared |
+| deploy check | — | a run on a host of the checks a deploy would make before changing anything; on a nix-darwin host (`darwin-rebuild check`) a run whose checks pass goes on to activate the new configuration without setting the system profile | shared |
 
 #### Scenario: The terms with two senses are read
 
@@ -2256,6 +2267,176 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** flake-parts or Nix starts transforming outputs between `config.flake` and `self`, so a home reading the same name gets a different value
 - **THEN** this assumption is void; the `host-user-attachment` requirement `A person's home configuration does not depend on the order a host's settings are read` keeps its discharge only after the differing derivations are traced and declared
 
+### Requirement: A350 — nix-darwin concatenates postActivation snippets by order priority, stably within a priority
+
+It is true of nix-darwin at the locked revision, independent of what this fleet builds, that `postActivation.text` definitions are ordered by `mkOrder` priority, keeping merge order within a priority, and that `postActivation` runs after every other snippet and before `/run/current-system` is relinked.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nix-darwin `663d8b962a11` `modules/system/activation-scripts.nix:114-151` (the activate script splices every snippet's `text` in a fixed order, `postActivation` at `:140` after the last of the others at `:138`, then relinks `/run/current-system` at `:146`) and `modules/lib/write-text.nix:25-31` (each snippet's `text` is `types.lines`); nixpkgs `bd5b7d01ccc4` (which nix-darwin follows) `lib/types.nix:794-813` (`lines` joins the merged definitions with `"\n"` in list order) and `lib/modules.nix:1417-1422,1652-1668` (when any definition carries `mkOrder`, definitions are sorted by `builtins.sort` on priority, default `1000`, which keeps merge order among equal priorities).
+
+#### Scenario: Read at the source at apply
+
+- **WHEN** nix-darwin `663d8b96` `modules/system/activation-scripts.nix:114-158` and the `lines` merge in nixpkgs `lib/types.nix` and `lib/modules.nix` are read (task 1.5)
+- **THEN** snippets are ordered by priority, then by merge order, and `postActivation` precedes the relink
+
+#### Scenario: nix-darwin reorders activation
+
+- **WHEN** a nix-darwin update moves `postActivation` after the relink, or orders `lines` other than by priority
+- **THEN** this assumption is void; the `host-composition` requirement `A darwin host's deploy record is the last thing its activation writes` loses its discharge until the activation order is restated
+
+### Requirement: A351 — The module system applies a module once per key, and a flake-parts module value carries no key
+
+It is true of the nixpkgs module system and flake-parts at the locked revisions, independent of what this fleet builds, that modules are collected once per `key`, that a module given as a value without one gets a key derived from its importer, and that flake-parts' `flake.modules` values carry no `key`, so one imported from two parents applies twice.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nixpkgs `bd5b7d01ccc4` `lib/modules.nix:543-546` (an imported module gets the fallback key `<importer's key>:anon-<index>`), `:765,783` (a module's own `key` replaces the fallback), `:463-468` (a path import's key is its path) and `:594-614` (`filterModules` keeps one module per key through `builtins.genericClosure`); flake-parts `ea2630b74709` `extras/modules.nix:12-28,72` (every non-`generic` `flake.modules` value is wrapped in a function returning `_class`, `_file` and `imports`, with `# TODO: set key?` at `:24` and no `key`); nixpkgs `lib/types.nix:1992-1998` (a `deferredModule` merges to `{ imports = [ … ]; }`, with no `key`).
+
+#### Scenario: Read at the source at apply
+
+- **WHEN** nixpkgs `lib/modules.nix:602-611` and its anonymous-key assignment, and flake-parts `extras/modules.nix:24-26` (`# TODO: set key?`), are read (task 1.5)
+- **THEN** collection is keyed and the flake-parts values set `_class` and `_file` but no `key`
+
+#### Scenario: Observed by the drvPath diff
+
+- **WHEN** the commit that keys the dual-exported home modules is compared with its parent
+- **THEN** every home's derivation is identical, the modules that stop applying twice having set only booleans
+
+#### Scenario: flake-parts starts keying module values
+
+- **WHEN** a flake-parts update sets a `key` on `flake.modules` values
+- **THEN** this assumption is void; `exportAs`'s keys and the rule that no server aspect imports another are restated, and the `host-composition` requirement `Each host's deployed system is unchanged apart from declared differences` is rechecked by a drvPath diff
+
+### Requirement: A352 — The module system merges definitions in breadth-first import order
+
+It is true of the nixpkgs module system at the locked revision, independent of what this fleet builds, that a configuration's modules are collected breadth-first over the import tree and that definitions merge in that order, so a definition's place in a list option depends on its import depth as well as on its order among its siblings.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nixpkgs `bd5b7d01ccc4` `lib/modules.nix:594-614` (`filterModules` returns the modules in `builtins.genericClosure` order, starting from the top-level imports and expanding each module's `modules`) and `lib/types.nix:1992-1998` (`deferredModuleWith` merges its definitions into one `imports` list in definition order); the breadth-first order is the evaluator's, not nixpkgs': Nix 2.35.6 returns `a b c d` for `genericClosure` over `a → [b c]`, `b → [d]` (evaluated 2026-11-27).
+
+#### Scenario: Measured on this fleet
+
+- **WHEN** `darwin.base`, `nixos.base` and `homeManager.ai` were rewritten on 2026-11-27 as named import lists in path order, which puts each part one or more import levels deeper
+- **THEN** argentum's system packages and every home importing `ai` changed; a key added by wrapping a module (`{ key; imports = [ m ]; }`) changed the claude-sandbox and ubuntu homes, and the same key set on the module itself changed nothing
+
+#### Scenario: Observed by the drvPath diff
+
+- **WHEN** a commit that moves definitions between a host module and its imports, or turns an aggregate into a named import list, is compared with its parent
+- **THEN** a host or home derivation changes wherever a moved list definition now sits at a different import depth, and is identical otherwise
+
+#### Scenario: The merge order changes
+
+- **WHEN** a nixpkgs update changes the order in which modules are collected or a deferred module's definitions merge
+- **THEN** this assumption is void; the `host-composition` requirement `Each host's deployed system is unchanged apart from declared differences` loses its discharge until every commit relying on today's order is re-measured
+
+### Requirement: A353 — nix-darwin writes a list nix setting as one space-joined line, keeping duplicates
+
+It is true of nix-darwin at the locked revision, independent of what this fleet builds, that `nix.settings.substituters` and `trusted-public-keys` are `listOf str`, that every definition's elements are kept, duplicates included, and that `/etc/nix/nix.conf` renders each list as one line of space-joined values.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nix-darwin `663d8b962a11` `modules/nix/default.nix:38-50` (`mkValueString` renders a list with `toString`), `:622-657` (the two options), `:947-949` (nix-darwin's own cache.nixos.org entries).
+
+#### Scenario: Observed at apply
+
+- **WHEN** each Mac's `nix.settings.substituters` is evaluated before and after the duplicate writer is removed
+- **THEN** before it holds each of the ten caches twice and after once
+
+#### Scenario: nix-darwin deduplicates
+
+- **WHEN** a nix-darwin update removes duplicate list entries itself
+- **THEN** this assumption is void, and the `host-composition` requirement `Each darwin host consults each binary cache once` is met without this change's edit, which then changes no derivation
+
+### Requirement: A354 — nix-darwin's activation reloads the Nix daemon when nix.conf changes
+
+It is true of nix-darwin at the locked revision, independent of what this fleet builds, that activation sends `nix-daemon` `HUP` when `/etc/nix/nix.conf` differs from the running system's, so a changed cache list takes effect at the deploy.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nix-darwin `663d8b962a11` `modules/nix/default.nix:935` (the `diff` of `/etc/nix/nix.conf` against the running system's), `:937` (`launchctl kill HUP system/org.nixos.nix-daemon`).
+
+#### Scenario: Observed at deploy
+
+- **WHEN** a Mac is deployed with the single-copy `nix.conf`
+- **THEN** its activation output says it is reloading nix-daemon, and the deployed `nix.conf` lists each cache once
+
+#### Scenario: The daemon is not reloaded
+
+- **WHEN** a deploy's activation does not reload the daemon after `nix.conf` changed
+- **THEN** this assumption is void; the `host-composition` requirement `Each darwin host consults each binary cache once` is discharged only after the daemon restarts
+
+### Requirement: A355 — Neither srvos nor clan-core forces the darwin documentation options or GRUB's enable
+
+It is true of srvos and clan-core at the locked revisions, independent of what this fleet builds, that neither the srvos modules this fleet imports nor clan-core's `clanCore` defaults sets the darwin documentation options, `programs.{info,man}.enable` or `boot.loader.grub.enable` above `mkDefault` priority, so a plain host value wins.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: the srvos modules this fleet imports are `server` (NixOS and darwin), `mixins-nginx`, `hardware-hetzner-cloud` and, in pyrite, the file `shared/common/well-known-hosts.nix` (`rg -n srvos modules lib`, 2026-11-27); of every srvos file those import, at srvos `e151e24ac800`, only these set an option named here: `shared/server.nix:26-29` (`documentation.{enable,doc.enable,info.enable,man.enable}` set with `mkDefault`), `darwin/server/default.nix:14-15` (`programs.{info,man}.enable` set with `mkDefault`); `nixos/hardware/hetzner-cloud/default.nix:16` sets `boot.loader.grub.devices` with `mkDefault`, not `grub.enable`, and `shared/common/well-known-hosts.nix` sets only `programs.ssh.knownHosts`. clan-core `78d5de23bd56` `nixosModules/clanCore/defaults.nix:38-45` (`documentation.{doc,info}.enable = mkDefault false` in a NixOS module, under `enableRecommendedDefaults`).
+
+#### Scenario: Read at the source at apply
+
+- **WHEN** srvos `e151e24a` `shared/server.nix:26-29`, `darwin/server/default.nix:14-15` and `nixos/hardware/hetzner-cloud/default.nix:16`, and clan-core `78d5de23` `nixosModules/clanCore/defaults.nix:42,45`, are read (task 1.5)
+- **THEN** srvos sets those options with `mkDefault`, its Hetzner module sets `grub.devices` and not `grub.enable`, and clan-core's `mkDefault false` documentation settings are a NixOS-only module
+
+#### Scenario: Observed by evaluation
+
+- **WHEN** the documentation options are written plainly once and GRUB's enable without `mkForce`
+- **THEN** every Mac's documentation options and each of electrum's, galena's and scheelite's `boot.loader.grub.enable` evaluate to their values before the change
+
+#### Scenario: An input starts forcing them
+
+- **WHEN** an srvos or clan-core update sets one of these options with a priority above a plain definition
+- **THEN** this assumption is void; evaluation fails with conflicting definitions, or the drvPath diff shows the host changed, and the `host-composition` requirement `A capability several hosts run is declared once` is restated for that option
+
+### Requirement: A356 — import-tree skips paths with an underscore-prefixed component
+
+It is true of import-tree at the locked revision, independent of what this fleet builds, that a file whose path under the imported directory has a component beginning with `_` is not imported as a module.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: import-tree `eb1b52eaecc5` `default.nix:64-68,83-87` (the default filter keeps `.nix` files whose path relative to the imported directory has no `/_` infix, unless the caller replaces the initial filter); `modules/_disabled/` relies on it today.
+
+#### Scenario: Observed at apply
+
+- **WHEN** the flake is evaluated with `clan/services/otel-collector/_shared.nix` present
+- **THEN** it is not evaluated as a flake-parts module, and only the three files that import it read it
+
+#### Scenario: import-tree changes its filter
+
+- **WHEN** an import-tree update imports underscore-prefixed paths
+- **THEN** this assumption is void; evaluation fails on `_shared.nix`'s arguments, and the shared file is moved out of the tree
+
+### Requirement: A357 — Setting a ZFS property to its current value changes nothing
+
+It is true of ZFS, independent of what this fleet builds, that `zfs set <property>=<value> <dataset>` succeeds and changes nothing when the dataset already has that value, and that disko applies dataset options only when it creates the dataset.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: the comment above magnetite's oneshots (`machines/nixos/magnetite/default.nix:152-161` on main at `31d1365a10c3`; `machines/nixos/magnetite/default.nix:222-228` at `ccc1a8db1932`), the table's header (`lib/zfs-boot-invariants.nix:9-12`), and the oneshots' runs at each boot, which succeed.
+
+#### Scenario: A boot oneshot fails on an unchanged value
+
+- **WHEN** a `zfs-set-*` or `zfs-assert-*` oneshot fails on a boot where the dataset already held the value
+- **THEN** this assumption is void; the `host-composition` requirement `magnetite's boot-enforced dataset properties are stated once` keeps its statement but its boot enforcement must be restated
+
+### Requirement: A358 — Each Mac's recorded state version is the one it was first set up with
+
+It is true of argentum, blackphos, rosegold and stibnite, independent of what this repository declares, that each was first activated with nix-darwin state version 4, which fixed defaults (among them the `nixbld` group id) that existing state depends on.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: the registry's values (`modules/lib/hosts.nix:396,416,436,456` on main at `31d1365a10c3`), which replaced the three `mkForce 4` lines this change removed; `darwin/base-essentials.nix:44-54`'s note that every host was installed with the 350 `nixbld` gid.
+
+#### Scenario: A Mac is reinstalled
+
+- **WHEN** a Mac is reinstalled or replaced, so its first-setup version is no longer 4
+- **THEN** this assumption is void for that host; its registry value is changed in the same commit, and the `host-composition` requirement `A Mac's state version is declared once` holds again only after that edit
+
+### Requirement: A359 — The cloud servers run at the providers the registry records
+
+It is true of the fleet, independent of what this repository declares, that cinnabar, electrum and magnetite run on Hetzner Cloud and galena and scheelite on Google Cloud, and that each provider names its servers' uplink interfaces so that `en*` (Hetzner) and `en* eth*` (Google) match them.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: `flake.lib.cloudMachines` (`lib/cloud-machines.nix:19`, galena and scheelite under `gcp` at `:53-70`) and the registry's derived `cloud.provider` (`lib/hosts.nix:28-38`), which `gcp-cloud`'s assertion (`nixos/gcp-cloud.nix:24-31`) and `hetzner-cloud`'s compare with the import; the hosts' working uplinks. The import comments once cited here were removed by `1bc9415a6` (pull request 4453).
+
+#### Scenario: A server moves provider
+
+- **WHEN** a cloud server is moved to another provider, or a provider renames its interfaces
+- **THEN** this assumption is void; the `host-composition` requirement `A cloud server takes its provider's shape from one declaration` holds only after the registry, the host's provider aspect and, if needed, the aspect's match are changed together
+
 ### Requirement: A360 — clan-core is in maintenance mode
 
 It is true, as the operator stated on 2026-11-26 and independent of what this fleet builds, that clan-core receives maintenance but no further feature development, so that the fleet should expect to replace its secret backend or put another composition layer in front of it.
@@ -2340,6 +2521,91 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 - **WHEN** a clan-core update renames `openssh`, `openssh-ca` or `zerotier-network-<instance>`, or stops declaring it
 - **THEN** this assumption is void; the `secret-consumption-seam-interface` requirement `A generator clan's own service declares is read as a provided entry` loses its discharge for that generator, and its provided entry fails when read
+
+### Requirement: A370 — nix-darwin's activation runs its pre-activation step first, and stops at the first failing step
+
+It is true of nix-darwin at the revision this repository locks, independent of what this fleet builds, that `activate` runs `preActivation`, `checks`, then the rest, under `set -e`, and that its own `preActivation` text, removing a leftover `/var/lib/linux-builder`, has the default priority, so a step failing earlier ends it before any change.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nix-darwin `modules/system/activation-scripts.nix:88-89` (`set -e`, `set -o pipefail`) and `:114-140` (the step order), and `modules/nix/linux-builder.nix:163-166` (the removal when the builder is disabled), read at the locked revision; each darwin host's rendered `preActivation`, evaluated at verify, holds nothing else that changes the Mac (a `/run/current-system` read, the uid comparison, the removal, a closure diff).
+
+#### Scenario: Read at the source at apply
+
+- **WHEN** the activation script's template is read at the locked revision
+- **THEN** `preActivation` precedes `checks`, which precede every later step, all under `set -e`, and nix-darwin's own `preActivation` text is the default-priority removal of a leftover `/var/lib/linux-builder`
+
+#### Scenario: nix-darwin reorders activation or drops set -e
+
+- **WHEN** a nix-darwin update runs a step that changes the system before `preActivation`, or stops aborting on a failing step
+- **THEN** this assumption is void; the `darwin-account-uid-agreement` requirement `A host is not deployed while an attached account has a uid other than its recorded uid` and the `darwin-account-uid-agreement-interface` requirement `The comparison runs in pre-activation and fails the activation` lose their discharge
+
+### Requirement: A371 — darwin-rebuild sets the system profile before it activates, and clan deploys darwin with it
+
+It is true of nix-darwin and clan-core at the revisions this repository locks, independent of what this fleet builds, that `darwin-rebuild switch` sets `/nix/var/nix/profiles/system` to the new generation and then runs that generation's `activate`, and that clan-core deploys a nix-darwin machine by running `darwin-rebuild switch` on it.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nix-darwin `pkgs/nix-tools/darwin-rebuild.sh:218-224`; clan-core `pkgs/clan-cli/clan_lib/machines/update.py:713-725` (`_build_darwin_rebuild_cmd`), read at the locked revisions.
+
+#### Scenario: Read at the source at apply
+
+- **WHEN** `darwin-rebuild.sh` and clan-core's darwin update are read at the locked revisions
+- **THEN** the profile is set before `activate` runs, and clan's darwin deploy invokes `darwin-rebuild switch`
+
+#### Scenario: The deploy path changes
+
+- **WHEN** clan-core deploys darwin without `darwin-rebuild` or without running `activate`, or `darwin-rebuild` activates before setting the profile
+- **THEN** this assumption is void; the `darwin-account-uid-agreement` requirement `A host is not deployed while an attached account has a uid other than its recorded uid` loses its discharge for that path, and the design's stated state after a failed deploy no longer holds
+
+### Requirement: A372 — nix-darwin's boot-time activation does not run the pre-activation step
+
+It is true of nix-darwin at the revision this repository locks, independent of what this fleet builds, that the `activate-system` launchd daemon, which runs at load, links `/run/current-system` to the system profile and runs only the `checks`, `etc` and `keyboard` activation steps, not `preActivation`.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nix-darwin `modules/services/activate-system/default.nix:61-70`, read at the locked revision.
+
+#### Scenario: Read at the source at apply
+
+- **WHEN** the daemon's script is read at the locked revision
+- **THEN** it runs `checks`, `etc` and `keyboard` and not `preActivation`
+
+#### Scenario: The boot daemon starts running pre-activation
+
+- **WHEN** a nix-darwin update adds `preActivation` to the boot daemon's script
+- **THEN** this assumption is void; the `darwin-account-uid-agreement-interface` requirement `The comparison runs in pre-activation and fails the activation` loses its discharge for the scenario `A host boots`, because a mismatch would then also stop the boot-time steps
+
+### Requirement: A373 — darwin-rebuild check runs the whole activation without setting the system profile
+
+It is true of nix-darwin at the revision this repository locks, independent of what this fleet builds, that `darwin-rebuild check` runs only as root, builds the configuration, does not set the system profile, and runs `activate`, whose `env -i` line drops the `checkActivation=1` it exports, so every step runs.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nix-darwin `663d8b96` (`nix-darwin_2` in `flake.lock`, the darwin systems' input): `pkgs/nix-tools/darwin-rebuild.sh:149-152` (root only), `:192-202` (the build), `:218-220` (only `switch` sets the profile), `:230-233` (`check` exports `checkActivation=1` and runs `activate`); `modules/system/activation-scripts.nix:84` (`activate` starts `#!/usr/bin/env -i`); `modules/system/checks.nix:320-323` (the exit the variable would select). Observed on stibnite 2026-11-27: after `check` alone, `/run/current-system` pointed at the new closure and a deploy-record entry had been written, with no `ok` line (`logs/stibnite-darwin-rebuild-check-20261127-171145.log`, `logs/stibnite-post-activation-supplement-20261127-171547.log`).
+
+#### Scenario: Read at the source at apply
+
+- **WHEN** the three files are read at the locked revision
+- **THEN** `check` runs `activate` without setting the profile, and `activate` starts with an empty environment, so `checkActivation` is unset and the exit after `checks` is not taken
+
+#### Scenario: check changes what it runs
+
+- **WHEN** a nix-darwin update makes `darwin-rebuild check` set the profile, skip `preActivation`, or stop after `checks`
+- **THEN** this assumption is void; the `darwin-account-uid-agreement` requirement `The operator can run the comparison before a deploy, and a disagreement stops it before the host changes` loses its discharge
+
+### Requirement: A374 — macOS reports an account's identifier through id, and fails for an absent account
+
+It is true of macOS on the fleet's nix-darwin hosts, independent of what this fleet builds, that `id -u <name>` prints the numeric uid that Directory Services holds for the local account `<name>` and exits non-zero when no such account exists, and that nix-darwin decides whether an existing account's uid matches by the same lookup.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nix-darwin `modules/users/default.nix:285-288` and `:197-198` use `id -u` for the comparison it warns on (A346); observed on each host at apply with `id -u <account>` against `dscl . -read /Users/<account> UniqueID`.
+
+#### Scenario: Read and observed at apply
+
+- **WHEN** `id -u` and `dscl . -read /Users/<account> UniqueID` are run for each attached account on a host
+- **THEN** they print the same number
+
+#### Scenario: The lookup resolves elsewhere
+
+- **WHEN** an attached account is resolved from a network directory, or nix-darwin stops using `id -u` for its own comparison
+- **THEN** this assumption is void; the `darwin-account-uid-agreement` requirement `A host is not deployed while an attached account has a uid other than its recorded uid` loses its discharge for that account until the comparison is restated against the lookup nix-darwin uses
 
 ### Requirement: A375 — A module assigned into a deferred-module option is imported through two module levels
 

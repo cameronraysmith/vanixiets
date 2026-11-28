@@ -148,6 +148,12 @@ projects:
         id: "49de908d-f552-434c-b270-7c450ee09388"
       "aspect-parts-interface":
         id: "438c9648-070b-443b-92c7-cab639d95a29"
+      "darwin-account-uid-agreement":
+        id: "3ebb532b-80f8-468a-89d0-e6b5e74ee34b"
+      "darwin-account-uid-agreement-interface":
+        id: "b3a1fcaa-a550-4ef2-af15-d3f77ad410f1"
+      "devloop-collection-interface":
+        id: "c91d44b8-a487-4f28-9ddb-f9c33087c40f"
       "fleet-ingress-interface":
         id: "e530cb24-f8c6-4034-b1f4-e45e621460c5"
       "fleet-obligation-registry-interface":
@@ -158,6 +164,10 @@ projects:
         id: "e4383d41-49c0-478c-9790-ac99fa80d02b"
       "fleet-host-registry-interface":
         id: "324b364f-7b64-437d-a785-bab3253e1a11"
+      "host-composition":
+        id: "209bb7cf-5359-4970-89f0-d552e2a10e65"
+      "host-composition-interface":
+        id: "8540babc-5191-4963-ba23-e3df8631c41e"
       "host-configuration-independence":
         id: "5b5e07bb-e093-4c40-8c38-a73cf7033b14"
       "host-configuration-independence-interface":
@@ -178,5 +188,7 @@ projects:
         id: "0e4ee73d-3bbb-4aca-92d8-f62d6d173141"
       "secret-consumption-seam-interface":
         id: "dd3e50dc-f162-4eca-aa64-2118d67522bc"
+      "telemetry-store-interface":
+        id: "b9f0c7dd-e90a-45f7-9801-758701af7242"
       "world-assumptions":
         id: "69e977af-c46d-48c4-9208-138bbd795ab1"

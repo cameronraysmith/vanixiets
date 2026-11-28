@@ -44,6 +44,8 @@ openspec validate compose-hosts-from-cohesive-aspects --strict -> Change 'compos
 | 9.1, 9.5 | not runnable as written: 23 other commits, several of them changing hosts, are interleaved with the ten, so one diff cannot isolate this change. The ten per-pull-request comparisons stand in its place (F7) |
 | 9.4 | `docs/notes/development/architectural-principles.md` has stale lines outside this change directory (Leftovers 1-2) |
 
+Note (2026-11-28, before archive): tasks 7b.5 and 8.6 carry argentum's deploy from main `65e6a5a9` and rosegold's from main `19e90b2f`. rosegold's first run lost clan's connection when the new system restarted tincd, the mesh that connection ran over; the second run of the same system exited 0. On both Macs `nix.conf` lists each cache once, nix-daemon was reloaded, the record is the activation's last step and names the deployed closure, and `fleet-alerts` was read empty from the deploy's start; rosegold's reads carry a 48-hour control that returned 6 messages. blackphos is kept in the repository as configuration and will not be deployed: it is offline with no return expected. Its evidence is nixbot building `checks.aarch64-darwin.darwin-blackphos` on every pull request and the ten comparisons, each including its toplevel; no on-machine evidence exists for it, so 7b.5 and 8.6 stay open.
+
 Closed or corrected at verify, with evidence:
 
 | Task | Evidence |
@@ -229,6 +231,8 @@ No violation of any assumption was observed.
 - blackphos: not online.
 - cinnabar, magnetite and pyrite: deployed at `d705c39bd6c6` (`logs/fdp-*`). No requirement here asks for evidence from them, and their toplevels were identical across all ten comparisons.
 
+Note (2026-11-28, before archive): argentum (main `65e6a5a9`) and rosegold (main `19e90b2f`) are deployed. On each, `nix.conf` has 11 substituters and 11 keys and the record is the last `postActivation` step (tasks 7b.5, 8.6). blackphos stays undeployed: it is offline with no return expected and kept as configuration.
+
 ## 8. Designation Lint and Discharge Coherence
 
 **8a.** The content nouns of `host-composition` resolve to rows of the world-assumptions delta table or to existing rows: host, capability, cloud provider, provider shape, fleet description, state version, deploy record, activation, binary cache, boot-enforced dataset property, install-time declaration, operator.
@@ -258,3 +262,8 @@ No violation of any assumption was observed.
   - land Leftovers 1-3 outside this directory, or record them as follow-ups.
 
 Tasks 1.2, 7.5, 9.1, 9.4 and 9.5 stay open with their reasons and do not block archive unless the operator decides otherwise.
+
+Archive (2026-11-28): archived with this decision unchanged and 7 of 56 tasks open, each with its reason under it in `tasks.md`: 1.2 (no single baseline file); 7.5 (superseded by name-the-parts-of-base-and-ai); 7b.5 and 8.6 (stibnite, argentum and rosegold deployed; blackphos not deployed); 9.1 and 9.5 (not runnable as written; the ten comparisons stand in their place); 9.4 (`prek run --files` not run). Where each condition above stands:
+- the deploys: argentum and rosegold deployed, and stibnite's failure topic read (F10); blackphos not deployed;
+- F2, F4 and F5 restated, and A357-A359's Evidence lines corrected (Leftover 6);
+- Leftovers 1-3 landed in `9ae946f39` (pull request 4514); Leftovers 4 and 5 are recorded as follow-ups in design.md and not done.

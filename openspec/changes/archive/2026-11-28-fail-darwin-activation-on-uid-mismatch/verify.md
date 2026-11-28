@@ -36,6 +36,8 @@ openspec validate --all --json -> 87 items, 85 passed, 2 failed
 | 4.3 deploy stibnite, blackphos, argentum, rosegold | operator's, on the Macs | yes |
 | 4.4 observe A374 (`id -u` against `dscl`) on each Mac | operator's, on the Macs | yes |
 
+Note (2026-11-28, before archive): stibnite, argentum (main `65e6a5a9`) and rosegold (main `19e90b2f`) are deployed with no `unexpected uid` line, and on each `id` equals `dscl` for every declared account. `sudo darwin-rebuild check` ran on stibnite only; on argentum and rosegold the comparison ran as the first step of the deploy's own activation, and task 4.2 is reworded to that, with the original line kept in a dated correction, and ticked. blackphos is kept in the repository as configuration and will not be deployed: it is offline with no return expected. The comparison has never run on it; its evidence is evaluation only (tasks 1.1, 2.1, 3.1, 4.1, and nixbot building `checks.aarch64-darwin.darwin-blackphos` on every pull request), so 4.3 and 4.4 stay open on it.
+
 Evidence for the closed tasks: `logs/fdaum-1-baseline-20261127T175059Z.log`, `logs/fdaum-1-sources-20261127T175059Z.md`, `logs/fdaum-1-knownusers-20261127T175059Z.log` (every attachment is in its host's `users.knownUsers`), `logs/fdaum-2-order-20261127T175059Z.log`, `logs/fdaum-3-mutants-20261127T175059Z.log` (mutants a, b killed on the mutant-uid case, c on the absent case), `logs/fdaum-4-*`, and the full `just drv-diff 3fea6f9b152e 2d5daa389571 …/drv-delta.txt`: `result: PASS`, exit 0, 991.5 s (`logs/drv-diff-3fea6f9b152e-2d5daa389571-20261127T185003Z/report`). The `darwin-uid-preflight` drvPath at that commit (`fsmdhnmj…-darwin-uid-preflight.drv`) is the one the implementer built; its output `ll3sz3rc…-darwin-uid-preflight` is in the store.
 
 ---
@@ -142,6 +144,8 @@ plan.md has no `[~]` rows. The open operator tasks are listed here because no au
 | Task 4 Step 3 / tasks 4.3 deploy | drv-diff, rendered order | evaluation only | yes: operator deploys |
 | Task 4 Step 4 / tasks 4.4 `id -u` vs `dscl` | none | — | yes: A374 unobserved |
 
+Note (2026-11-28, before archive): the three rows are now observed on stibnite, argentum and rosegold (tasks 4.2-4.4). blackphos is not deployed and has no observation; A374 is unobserved there.
+
 ---
 
 ## 8. Designation Lint and Discharge Coherence
@@ -174,3 +178,5 @@ Correction (2026-11-27): "The operator can learn of a disagreement without chang
 Review (In Review). The operator runs `just darwin-test <host>` and then deploys each of stibnite, blackphos, argentum and rosegold, and records `id -u` against `dscl` for each attachment; then archive.
 
 Correction (2026-11-27): `just darwin-test <host>` stops at nix-darwin's root check; the command is `sudo darwin-rebuild check --flake .#<host>` (task 4.2), and a passing run is itself an activation.
+
+Archive (2026-11-28): archived with this decision unchanged and 2 of 13 tasks open, each with its reason under it in `tasks.md`: 4.3 and 4.4, met on stibnite, argentum and rosegold and not on blackphos, which is not deployed. Task 4.2 is ticked on its reworded line. W5 is addressed by the restated requirement (correction under 8b). W1-W4 stand as written.
