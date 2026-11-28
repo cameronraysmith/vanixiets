@@ -73,7 +73,9 @@ Every module in the infrastructure is a deferred module that delays evaluation u
 - **deferredModule type**: Delayed evaluation enabling modules to reference the final merged result
 - **Option merging**: Type-specific merge functions with priority handling
 
-This foundation explains why the deferred module composition works: deferred modules compose cleanly because they form a monoid under concatenation, and auto-discovery works because import-tree simply adds modules to the imports list without changing evaluation semantics.
+This foundation explains why the deferred module composition works: deferredModule values merge by concatenating their modules, so several files can contribute to one namespace, and auto-discovery works because import-tree simply adds modules to the imports list without changing evaluation semantics.
+Per option, the definitions form a list that the priority filter narrows and the option type's merge folds; the result is independent of module order only for commutative merges, and list, `lines` and module merges follow definition order (modules/README.md, "Where order is written", lists where the repository writes that order).
+Importing a module twice applies it once only when the module has a stable key: a file import is keyed by its path, and an anonymous module needs a `key` attribute, so modules exported through flake.lib.exportAs (modules/lib/export-as.nix) carry the key `vanixiets/<key>` for this reason.
 
 See [Module System Primitives](/concepts/module-system-primitives/) for detailed explanation of deferredModule and evalModules.
 
@@ -96,7 +98,7 @@ The deferred module composition organizes deferred modules by aspect rather than
 **What it provides:**
 
 - Auto-discovery via import-tree (automatic imports list population)
-- Directory-based namespace merging (deferredModule monoid composition)
+- Directory-based namespace merging (deferredModule concatenation)
 - Aspect-oriented structure (modules organized by feature, not host)
 
 ### Deferred module composition subsystem
@@ -124,20 +126,24 @@ modules/
 Each file in modules/home/ai/ defines its own part, flake.modules.homeManager.ai-<harness>; modules/home/ai/default.nix lists the parts in flake.lib.homeAiParts and defines flake.modules.homeManager.ai as their imports, and checks.x86_64-linux.structure-aspect-parts fails on a part in no list.
 The other home aggregates (tools, development, ...) still merge every file in their directory that assigns into them.
 
-**Machine configuration pattern**: Machine configurations import aggregates from namespaces rather than individual files.
+**Machine configuration pattern**: A host's composition is the named module `flake.modules.<class>."machines/<class>/<name>"`, defined in `modules/machines/<class>/<name>/default.nix`, which imports the named modules `flake.modules.<class>.<name>` the host takes.
 This enables feature-based organization where capabilities are defined once and consumed everywhere.
+An account's home reaches a host through an attachment `flake.fleet.hosts.<host>.users.<account>` in modules/lib/host-users.nix, not through the host's imports.
+modules/README.md is the map of the module tree, its named modules and the routes by which they reach a configuration.
 
 ### Clan subsystem
 
 The clan subsystem orchestrates deployment across the machine fleet and manages system-level secrets.
 Clan provides machine registry, inventory system for service coordination, vars/generators for secret generation, and deployment tooling.
 
-**Machine registry**: All machines registered in flake.clan.machines.* with platform specification and configuration imports.
-Registry serves as authoritative list of infrastructure members.
+**Machine registry**: The typed host registry flake.fleet.hosts (modules/lib/hosts.nix) is the authoritative list of fleet members, one record per host.
+flake.clan.machines (modules/clan/machines.nix) and the inventory's machines (modules/clan/inventory/machines.nix) are computed from it: each record whose system is not null becomes a clan machine that imports its host module and sets nixpkgs.hostPlatform to that system.
 
-**Inventory system**: Service instances defined with roles assigned to specific machines.
-Zerotier instance has controller role (cinnabar) and peer roles (all other machines).
-User instances assign user accounts to relevant machines.
+**Inventory system**: Service instances assign roles to machines by inventory tags, by relation records, or by naming a machine for a single-host role.
+The zerotier instance names cinnabar as controller and takes its peers by the peer tag, which only NixOS records carry; darwin hosts and phones join as external members listed from the registry.
+User instances take their machines from the accounts' attachments in modules/lib/host-users.nix (flake.lib.hostsOfAccount).
+
+**Fleet obligations**: Fleet rules are `fleetObligations.<key>` entries (modules/lib/fleet-obligations.nix), and modules/checks/machines.nix folds the entries for a configuration's class into that configuration's machine check.
 
 **Vars and generators (clan vars)**: System-level generated secrets including SSH host keys, zerotier network identities, LUKS/ZFS encryption passphrases, and service credentials.
 Generated via clan vars generate, stored encrypted in vars/ directory with age encryption.
@@ -173,7 +179,7 @@ Platform conditionals isolate fixes to affected systems (isDarwin, isLinux, spec
 **Layer 3 - Custom packages (pkgs/by-name/)**: The third layer provides custom derivations organized in flat pkgs-by-name structure following nixpkgs RFC 140.
 Packages like atuin-format, markdown-tree-parser, starship-jj auto-discovered via pkgs-by-name-for-flake-parts.
 
-**Layer 4 - Per-package overrides (modules/nixpkgs/overlays/overrides.nix)**: The fourth layer applies build modifications using overrideAttrs for test disabling, flag changes, and compilation fixes.
+**Layer 4 - Per-package overrides (one file per package under modules/nixpkgs/overlays/, such as mactop.nix)**: The fourth layer applies build modifications using overrideAttrs for test disabling, flag changes, and compilation fixes.
 
 **Layer 5 - External flake overlays (wrapper modules)**: The fifth layer integrates overlays from flake inputs through wrapper modules in modules/nixpkgs/overlays/.
 Each wrapper module (nuenv.nix) registers its external overlays under its name in nixpkgsOverlaysByName, as every internal overlay file does.
@@ -193,10 +199,10 @@ Adding new module requires only creating file, no flake.nix updates.
 **Namespace aggregation**: Most home aggregates merge every file in their directory that exports to the same namespace.
 The `ai` aggregate and the NixOS and darwin `base` aspects are lists instead: each file defines its own part (modules/home/ai/claude-code/ defines flake.modules.homeManager.ai-claude-code), the list file names it (flake.lib.homeAiParts in modules/home/ai/default.nix), and checks.x86_64-linux.structure-aspect-parts fails on a part in no list.
 
-**Cross-platform module sharing**: Home-manager modules work on both darwin and nixos through namespace imports.
-Same flakeModulesHome.ai imported in darwin (stibnite) and nixos (cinnabar) machine configurations.
+**Cross-platform module sharing**: Home-manager modules work on both darwin and nixos.
+An account's home, `flake.users.<account>.modules`, is composed the same way on every host the account is attached to, darwin or NixOS, through the home-manager-integration module of the host's class (modules/system/home-manager-integration.nix).
 
-**Feature composition**: Machine configurations import aggregates rather than individual modules.
+**Feature composition**: Host modules import named modules rather than individual files.
 Changes to feature modules propagate automatically to all consuming machines.
 
 ### Clan-core functions
@@ -259,7 +265,7 @@ Initial machine installation from bare metal or cloud VM to fully configured sys
 
 **Clan installation (all machines)**:
 
-1. Machine registered in modules/clan/machines.nix importing configuration from namespace
+1. Machine has a record in flake.fleet.hosts (modules/lib/hosts.nix), from which modules/clan/machines.nix generates its clan machine importing the host module from its namespace
 2. Run clan machines install \<machine\> --target-host root@\<ip\>
 3. Clan builds system configuration for target platform
 4. Clan partitions disks and installs NixOS/nix-darwin
@@ -332,7 +338,7 @@ Handling broken nixpkgs packages through overlay composition without system-wide
 
 **Build modification (Layer 4)**:
 
-1. Edit modules/nixpkgs/overlays/overrides.nix
+1. Create modules/nixpkgs/overlays/\<package\>.nix registering nixpkgsOverlaysByName.\<package\>, and append its name to overlayOrder in modules/nixpkgs/compose.nix
 2. Add package = prev.package.overrideAttrs customization
 3. Document issue, reference, TODO, date added
 4. Test with nix build
@@ -372,8 +378,8 @@ Adding new machines to the fleet.
 2. Run terraform apply to provision VM
 3. Create machine module at modules/machines/nixos/\<hostname\>/default.nix
 4. Export to namespace: flake.modules.nixos."machines/nixos/\<hostname\>"
-5. Register in modules/clan/machines.nix importing from namespace
-6. Add to relevant inventory services (zerotier, ssh-known-hosts, users)
+5. Add its record to flake.fleet.hosts in modules/lib/hosts.nix; modules/clan/machines.nix and modules/clan/inventory/machines.nix generate its clan machine and inventory machine from it
+6. Give the record the inventory tags its services select (peer for zerotier), and add an attachment in modules/lib/host-users.nix for each account on it
 7. Run clan machines install \<hostname\> --target-host root@\<ip\>
 8. Machine joins fleet with full configuration
 
@@ -381,7 +387,7 @@ Adding new machines to the fleet.
 
 1. Create machine module at modules/machines/darwin/\<hostname\>/default.nix
 2. Export to namespace: flake.modules.darwin."machines/darwin/\<hostname\>"
-3. Register in modules/clan/machines.nix importing from namespace
+3. Add its record to flake.fleet.hosts in modules/lib/hosts.nix, from which its clan machine and inventory machine are generated
 4. Add to relevant inventory services
 5. Bootstrap with nix-darwin on local machine
 6. Run clan machines update \<hostname\> for subsequent updates
@@ -394,16 +400,16 @@ Integration points where subsystems exchange data and coordinate behavior.
 ### Deferred module composition to clan interface
 
 **Namespace export → clan import pattern**: Machine modules export to flake.modules.\{darwin,nixos\}.* namespaces.
-Clan registry (modules/clan/machines.nix) imports from these namespaces.
+The clan machines (modules/clan/machines.nix) import from these namespaces, one per host registry record whose system is not null.
 
 Integration point: config.flake.modules.\{darwin,nixos\}."machines/\{darwin,nixos\}/\<hostname\>"
 
-This two-step registration enables auto-discovery while maintaining explicit clan registry control.
+A host is registered once, as its record in modules/lib/hosts.nix, while import-tree discovers its module.
 
-**ClanModules importing modules**: Clan inventory instances can import shared configuration from namespaces.
-Service modules reference config.flake.modules.common.* for cross-machine shared configuration.
+**Clan services importing modules**: Clan service roles and inventory instances import named modules from the class namespaces.
+The otel-collector service's agent role (modules/clan/services/otel-collector/service.nix) imports flake.modules.nixos.otel-collector-agent, and the zerotier instance (modules/clan/inventory/services/zerotier.nix) adds flake.modules.nixos.zerotier-mss-clamp through its roles' extraModules.
 
-Integration point: flake.clan.inventory.instances.\<service\>.module imports from namespaces.
+Integration point: a clan service's role modules, and flake.clan.inventory.instances.\<service\>.roles.\<role\>.extraModules, import from namespaces.
 
 ### Terranix to clan interface
 
@@ -682,7 +688,7 @@ Layer 2 stable fallbacks: modules/nixpkgs/overlays/stable-fallbacks.nix with pla
 
 Layer 3 custom packages: pkgs/by-name/ with pkgs-by-name-for-flake-parts integration.
 
-Layer 4 overrides: modules/nixpkgs/overlays/overrides.nix with overrideAttrs patterns.
+Layer 4 overrides: one file per package under modules/nixpkgs/overlays/ (mactop.nix, nixos-facter.nix) with overrideAttrs patterns.
 
 Layer 5 external: modules/nixpkgs/overlays/nuenv.nix registers its external overlay in nixpkgsOverlaysByName.nuenv, ordered by overlayOrder in modules/nixpkgs/compose.nix.
 

@@ -5,12 +5,13 @@ sidebar:
   order: 5
 ---
 
-This infrastructure uses **deferred module composition** (an approach sometimes referred to as the "dendritic" flake-parts pattern), a form of **traced Kleisli module composition**: flake-parts module functions defined in a directory tree of Nix files assign `types.deferredModule` values to `flake.modules.<class>.<name>` namespaces.
+This repository composes its configuration by **deferred module composition**, the flake-parts approach known as the "dendritic" pattern ([mightyiam/dendritic](https://github.com/mightyiam/dendritic)): flake-parts modules defined in a directory tree of Nix files assign `types.deferredModule` values to `flake.modules.<class>.<name>` namespaces.
 Those values are later resolved by consumer `lib.evalModules` calls, which compute:
 
 $$\text{config}^* = f(\text{config}^*) \quad \text{where} \quad f = \text{merge}(m_1(-), \ldots, m_n(-))$$
 
-is the merged effect of all imported modules, and $\text{config}^*$ is the unique [fixed point](https://en.wikipedia.org/wiki/Least_fixed_point) guaranteed given [Scott-continuous](https://en.wikipedia.org/wiki/Scott_continuity) module functions.
+where $f$ is the merged effect of all imported modules, and $\text{config}^*$ is its [least fixed point](https://en.wikipedia.org/wiki/Least_fixed_point).
+Module functions are [Scott-continuous](https://en.wikipedia.org/wiki/Scott_continuity) in `config` in the definedness order, so by Kleene's theorem the fixed point is $\bigsqcup_n f^n(\bot)$, computed on demand by lazy evaluation.
 
 Configuration is organized by *aspect*—a cross-cutting concern that spans multiple configuration classes (NixOS, nix-darwin, home-manager) rather than being confined to a single host.
 See [Why "aspect"](#why-aspect) below for the full rationale behind this terminology.
@@ -55,8 +56,8 @@ This aspect-based organization is the key difference from traditional host-centr
 
 ## Core principle
 
-Every Nix file in the repository is a flake-parts module (evaluated at the top level with class "flake") that exports deferredModule values (evaluated later when consumers import them).
-This means modules delay evaluation until the final configuration is computed, enabling them to reference merged results without circular dependencies.
+Every Nix file in the repository is a flake-parts module (evaluated at the top level with class "flake") that exports deferredModule values (evaluated only when a consumer imports them).
+Inside the consumer's evaluation, `config` is a lazy reference to the merged result, so modules read each other's settings without circular dependencies.
 
 Files are organized by **aspect** (feature) rather than by **host**, enabling cross-cutting configuration that spans NixOS, nix-darwin, and home-manager from a single location.
 The module system's fixpoint computation resolves these cross-cutting references into a coherent configuration.
@@ -71,14 +72,14 @@ The file's top-level function is called immediately during the collection phase 
 **Inner layer (stored values)**: deferredModule values assigned to `flake.modules.<class>.<name>`.
 These values are NOT evaluated by the top-level evalModules—they're collected into an imports list via the deferredModule type's merge function and only evaluated when a consumer (NixOS, nix-darwin, home-manager) imports them into their own `evalModules` call.
 
-Example file `modules/home/tools/bat.nix`:
+Example file `modules/home/terminal/bat.nix`:
 
 ```nix
 # OUTER: This entire file IS a flake-parts module (evaluated immediately)
 { ... }:
 {
   # INNER: This VALUE is a deferredModule (evaluated later by home-manager)
-  flake.modules.homeManager.tools = { ... }: {
+  flake.modules.homeManager.terminal = { ... }: {
     programs.bat.enable = true;
   };
 }
@@ -86,7 +87,7 @@ Example file `modules/home/tools/bat.nix`:
 
 The outer module function executes during flake evaluation.
 The inner value (`{ ... }: { programs.bat.enable = true; }`) is stored without evaluation.
-When a home-manager configuration imports `flakeModulesHome.tools`, *then* that inner module is evaluated with home-manager's `config`, `pkgs`, etc.
+When a home-manager configuration imports `flake.modules.homeManager.terminal`, *then* that inner module is evaluated with home-manager's `config`, `pkgs`, etc.
 
 ### Understanding the mechanism
 
@@ -116,7 +117,10 @@ This deferred module composition pattern adds organizational conventions to flak
 - Aspect-oriented structure (organize by feature, not by host)
 
 The key insight: this is an organizational pattern for deferred modules, not a fundamentally different abstraction.
-The composition works because the module system orchestrates two complementary algebraic structures: at the type level, deferredModule values form a monoid under imports list concatenation (enabling order-independent module collection), while at the semantic level, merged configuration values form a join-semilattice after fixpoint computation (enabling declarative configuration merging with priority overrides).
+The imports are collected into an ordered list, and each option folds its definitions with its type's merge function.
+List, `lines` and module merges keep definition order, so their result depends on import order; only commutative merges (for example `mergeEqualOption` types such as `enum`, `boolByOr`, and `attrsOf` of these) depend on the set of definitions alone.
+`collectModules` deduplicates imports by `key`: a file import is keyed by its path, so importing the same file twice applies it once, while an anonymous module (an inline attribute set or function) is applied once only if it sets `key`, since otherwise it gets a key from the position it was reached at.
+This repository keys a module it exports under several names with `flake.lib.exportAs` (`modules/lib/export-as.nix`), and writes each order that matters in one place (`modules/README.md`, "Where order is written").
 
 For detailed explanation of module system primitives, see [Module System Primitives](/concepts/module-system-primitives/).
 For how flake-parts uses these primitives, see [Flake-parts as Module System Abstraction](/concepts/flake-parts-module-system/).
@@ -139,19 +143,19 @@ Problems: Duplication across hosts, hard to share features, changes require edit
 ```
 modules/
 ├── darwin/
-│   └── defaults.nix       # macOS defaults for ALL darwin hosts
+│   └── darwin-workstation.nix   # what every Mac takes
 ├── home/
-│   ├── ai/                # AI tooling for ALL users
-│   ├── development/       # Dev tools for ALL users
-│   └── shell/             # Shell config for ALL users
+│   ├── ai/                      # AI tooling aggregate
+│   ├── development/             # dev tools aggregate
+│   └── shell/                   # shell aggregate
 ├── nixos/
-│   └── services/          # Services for ALL nixos hosts
+│   └── greptimedb-server.nix    # a feature some NixOS hosts import
 └── machines/
-    ├── darwin/stibnite.nix    # Stibnite-specific only
-    └── nixos/cinnabar.nix     # Cinnabar-specific only
+    ├── darwin/argentum/default.nix  # argentum's import list
+    └── nixos/cinnabar/default.nix   # cinnabar's import list
 ```
 
-Benefits: Features defined once, automatically available across all relevant hosts.
+Benefits: Features defined once, available to every host or home that imports them.
 Machine-specific configs contain only truly unique settings.
 
 ## Module structure and composition
@@ -177,11 +181,11 @@ Every file exports to a namespace under `flake.modules.*`, and files within the 
   };
 }
 
-# modules/home/tools/pandoc.nix
+# modules/home/tools/k9s.nix
 { ... }:
 {
   flake.modules.homeManager.tools = { ... }: {
-    programs.pandoc.enable = true;
+    programs.k9s.enable = true;
   };
 }
 ```
@@ -197,67 +201,68 @@ The key insight:
 
 ### Directory-based aggregation
 
-Related features are automatically grouped by directory structure without requiring explicit aggregate definitions.
-Each directory becomes an aggregate through import-tree's auto-discovery and namespace merging:
+Related features group by directory without an explicit aggregate definition.
+import-tree discovers every file under `modules/`, so a directory such as `modules/home/tools/` needs no import list of its own: each of its files assigns into `flake.modules.homeManager.tools`.
+A person's home names the aggregates it takes in one list, `flake.users.<account>.aggregates`:
 
 ```nix
-# modules/home/configurations.nix - imports directory aggregates
+# modules/home/users/crs58/meta.nix (abridged)
 { config, ... }:
 {
-  # Force module loading order - aggregates processed before homeConfigurations
-  # Multi-aggregate organization (drupol-style):
-  #   - core: base config (catppuccin, fonts, bitwarden, xdg, session-variables, ssh)
-  #   - development: dev environment (git, jujutsu, neovim, wezterm, zed, starship, zsh)
-  #   - ai: AI-assisted tools (claude-code, mcp-servers, glm wrappers, ccstatusline)
-  #   - shell: shell/terminal environment (atuin, yazi, zellij, tmux, bash, nushell)
-  #   - packages: organized package sets (terminal, development, compute, security, database, publishing)
-  #   - terminal: terminal utilities (direnv, fzf, lsd, bat, btop, htop, jq, nix-index, zoxide)
-  #   - tools: additional tools (awscli, k9s, pandoc, nix, gpg, macchina, tealdeer, texlive)
-  imports = [
-    ./core
-    ./development
-    ./ai
-    ./shell
-    ./packages
-    ./terminal
-    ./tools
-    ./users
-  ];
+  flake.users.crs58 = {
+    aggregates = with config.flake.modules.homeManager; [
+      base-sops
+      ai
+      core
+      development
+      shell
+      terminal
+      tools
+    ];
+  };
 }
 ```
 
 How it works:
 
-- Each directory import (e.g., `./ai`) triggers import-tree to discover all `*.nix` files inside
+- `flake.users.<account>.modules` (`modules/home/users/lib.nix`) is the account's aggregates followed by its own content and identity; every home of the account, on a host or standalone, imports that list
 - Each file in `ai/` defines its own part, `flake.modules.homeManager.ai-<harness>`; `modules/home/ai/default.nix` lists the parts in `flake.lib.homeAiParts` and is the one definition of `flake.modules.homeManager.ai`, importing them in list order
 - `checks.x86_64-linux.structure-aspect-parts` fails on an `ai-` part in no list and on a file assigning into `ai` directly; the NixOS and darwin `base` aspects are lists of the same kind (`modules/nixos/base.nix`, `modules/darwin/base.nix`), while the other home aggregates (`tools`, `development`, ...) still merge every file assigning into them
-- Machine configurations can import entire aggregates or specific parts
+- A host or home can import an entire aggregate or one of its parts
 
-Machine configurations import aggregates by referencing the auto-merged namespace:
+A host is an import list of named modules, defined as `flake.modules.<class>."machines/<class>/<name>"` in `modules/machines/<class>/<name>/default.nix`:
 
 ```nix
-# modules/machines/darwin/stibnite/default.nix
+# modules/machines/darwin/argentum/default.nix (abridged)
+{ config, ... }:
 {
-  home-manager.users.crs58.imports = [
-    flakeModulesHome."users/crs58"
-    flakeModulesHome.base-sops
-    # Import aggregate modules for crs58
-    # All aggregates via auto-merge
-    flakeModulesHome.ai             # All files from modules/home/ai/*
-    flakeModulesHome.bioinformatics # All files from modules/home/bioinformatics/*
-    flakeModulesHome.compute        # All files from modules/home/compute/*
-    flakeModulesHome.core           # All files from modules/home/core/*
-    flakeModulesHome.database       # All files from modules/home/database/*
-    flakeModulesHome.development    # All files from modules/home/development/*
-    flakeModulesHome.languages      # All files from modules/home/languages/*
-    flakeModulesHome.publishing     # All files from modules/home/publishing/*
-    flakeModulesHome.security       # All files from modules/home/security/*
-    flakeModulesHome.shell          # All files from modules/home/shell/*
-    flakeModulesHome.terminal       # All files from modules/home/terminal/*
-    flakeModulesHome.tools          # All files from modules/home/tools/*
-  ];
+  flake.modules.darwin."machines/darwin/argentum" = {
+    imports = [ config.flake.modules.darwin.darwin-workstation ];
+
+    networking.hostName = "argentum";
+  };
 }
 ```
+
+A host file names no home modules.
+Every darwin host takes `home-manager-integration` (`modules/system/home-manager-integration.nix`) through `darwin-workstation`, and every NixOS host imports it directly, as `modules/machines/nixos/magnetite/default.nix` does.
+It builds one home per host-user attachment in `modules/lib/host-users.nix`, importing the account's `flake.users.<account>.modules`, then the attachment's `extraImports`, then its `overrides`:
+
+```nix
+# modules/lib/host-users.nix (abridged)
+argentum.users = {
+  christophersmith = {
+    primary = true;
+    uid = 501;
+  };
+  cameron = {
+    admin = true;
+    uid = 502;
+  };
+};
+```
+
+The clan side is computed from the host registry, `flake.fleet.hosts` (`modules/lib/hosts.nix`): `modules/clan/machines.nix` makes each host with a `system` a clan machine importing its `machines/<class>/<name>` module, and `modules/clan/inventory/machines.nix` gives each one its inventory entry with the record's tags, description and class.
 
 ## Auto-discovery via import-tree
 
@@ -267,27 +272,19 @@ This leverages the module system's recursive import expansion: evalModules proce
 ### How it works
 
 ```nix
-# flake.nix
-{
-  imports = [
-    inputs.import-tree.flakeModule
-  ];
-
-  # Auto-discover all modules
-  flake.autoImport = {
-    path = ./modules;
-    exclude = name: name == "README.md";
-  };
-}
+# flake.nix (outputs)
+outputs =
+  inputs@{ flake-parts, ... }:
+  flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
 ```
 
-This scans `modules/` recursively and imports every `.nix` file as a flake-parts module.
+This scans `modules/` recursively and imports every `.nix` file as a flake-parts module, skipping any path containing `/_`, such as `modules/_disabled/`.
 
 **Module system integration**:
 
 What import-tree does:
 
-1. Recursively scans `./modules` for all `.nix` files
+1. Recursively scans `./modules` for all `.nix` files outside paths containing `/_`
 2. Adds them to a top-level `imports` list passed to evalModules
 
 What the module system does:
@@ -312,27 +309,26 @@ The composition is lazy: module functions execute immediately during collection,
 modules/
 ├── clan/              # Clan integration (machines, inventory, services)
 │   ├── core.nix       # Clan flakeModule import
-│   ├── machines.nix   # Machine registry
-│   └── inventory/     # Service instances and roles
-├── darwin/            # nix-darwin modules (per-aspect)
-│   ├── core/          # Core darwin settings
-│   ├── apps/          # Application configurations
-│   └── homebrew/      # Homebrew cask management
-├── home/              # home-manager modules (per-aspect)
+│   ├── machines.nix   # Clan machines, computed from the host registry
+│   ├── inventory/     # Inventory machines and service instances
+│   └── services/      # Clan services and their roles
+├── darwin/            # nix-darwin aspects (base.nix, darwin-workstation.nix, homebrew.nix, ...)
+├── home/              # home-manager aspects
 │   ├── ai/            # AI tools (claude-code, MCP servers)
 │   ├── core/          # Core settings (XDG, SSH, fonts)
 │   ├── development/   # Dev environment (git, editors, languages)
 │   ├── shell/         # Shell configuration (zsh, fish, nushell)
-│   └── users/         # User-specific modules
-├── machines/          # Machine-specific configurations
-│   ├── darwin/        # Darwin hosts (stibnite, blackphos, rosegold, argentum)
-│   └── nixos/         # NixOS hosts (cinnabar, electrum, galena, scheelite)
-├── nixos/             # NixOS modules (per-aspect)
-│   ├── core/          # Core NixOS settings
-│   └── services/      # System services
-├── system/            # Cross-platform system modules
+│   └── users/         # One directory per account: meta record and home content
+├── lib/               # Host registry, host-user and worker relations, helper functions
+├── machines/          # Per-host import lists
+│   ├── darwin/        # Darwin hosts (argentum, blackphos, rosegold, stibnite)
+│   └── nixos/         # NixOS hosts (cinnabar, electrum, galena, magnetite, pyrite, scheelite)
+├── nixos/             # NixOS aspects (base.nix, hetzner-cloud.nix, greptimedb-server.nix, ...)
+├── system/            # Aspects defined for more than one class
 └── terranix/          # Cloud infrastructure (Hetzner, GCP)
 ```
+
+`modules/README.md` maps the whole tree.
 
 ## Comparison with other patterns
 
@@ -375,7 +371,7 @@ See [Clan Integration](/concepts/clan-integration/) for how clan orchestrates de
 
 ## Practical examples
 
-### Adding a new tool to all users
+### Adding a new tool to the tools aggregate
 
 Create `modules/home/tools/newtool.nix`:
 
@@ -393,75 +389,45 @@ Create `modules/home/tools/newtool.nix`:
 ```
 
 That's it!
-The file is automatically discovered by import-tree, merged into the `tools` aggregate with other files in `modules/home/tools/`, and available to all users importing `flakeModulesHome.tools`.
+The file is automatically discovered by import-tree, merged into the `tools` aggregate with other files in `modules/home/tools/`, and available to every home whose account lists `tools` in its `aggregates`.
 No manual aggregate registration needed.
 
 ### Adding a new darwin host
 
-Machine configuration is a two-step process: export as module, then register with clan.
+A host is a registry record, an import list and its account attachments; its clan machine and inventory entry are generated.
+The [host onboarding guide](/guides/host-onboarding/) lists every step, including the generated ones.
 
-**Step 1:** Create `modules/machines/darwin/newhost/default.nix` exporting machine configuration:
+**Step 1:** Add the host's record, `flake.fleet.hosts.newhost`, to `modules/lib/hosts.nix`, following the `argentum` record: `system`, `endpoints`, `deployUser`, `services`, `zerotier`, `memory`, `nixClassic`, `stateVersion`, `tags` and `description`.
 
-```nix
-{ config, ... }:
-let
-  flakeModules = config.flake.modules.darwin;
-  flakeModulesHome = config.flake.modules.homeManager;
-in
-{
-  # Export as flake.modules.darwin."machines/darwin/newhost"
-  flake.modules.darwin."machines/darwin/newhost" =
-    { pkgs, lib, inputs, ... }:
-    {
-      imports = [
-        inputs.home-manager.darwinModules.home-manager
-      ]
-      ++ (with flakeModules; [
-        base
-        ssh-known-hosts
-      ]);
-
-      networking.hostName = "newhost";
-      nixpkgs.hostPlatform = "aarch64-darwin";
-
-      # User configuration
-      users.users.myuser = {
-        home = "/Users/myuser";
-        shell = pkgs.zsh;
-      };
-
-      # Home-Manager for myuser
-      home-manager.users.myuser.imports = [
-        flakeModulesHome."users/myuser"
-        flakeModulesHome.base-sops
-        # Import aggregates
-        flakeModulesHome.ai
-        flakeModulesHome.core
-        flakeModulesHome.development
-        flakeModulesHome.shell
-      ];
-    };
-}
-```
-
-**Step 2:** Register in `modules/clan/machines.nix`:
+**Step 2:** Create `modules/machines/darwin/newhost/default.nix` with the host's import list:
 
 ```nix
 { config, ... }:
 {
-  flake.clan.machines = {
-    # ... existing machines
-    newhost = {
-      imports = [ config.flake.modules.darwin."machines/darwin/newhost" ];
-    };
+  flake.modules.darwin."machines/darwin/newhost" = {
+    imports = [ config.flake.modules.darwin.darwin-workstation ];
+
+    networking.hostName = "newhost";
   };
 }
 ```
 
+The host module sets no `nixpkgs.hostPlatform`; `modules/clan/machines.nix` takes it from the record's `system`.
+
+**Step 3:** Attach each person's account in `modules/lib/host-users.nix`; the account must be a `flake.users` key, defined under `modules/home/users/<account>/`:
+
+```nix
+newhost.users.myuser = {
+  primary = true;
+  admin = true;
+  uid = 501;
+};
+```
+
 The host is now:
 
-- Available as `clan.machines.newhost` for clan orchestration
-- Composed from auto-merged directory aggregates
+- Available as `clan.machines.newhost` for clan orchestration, with its inventory entry from the record
+- Given one home per attachment, built from each account's aggregates
 - Ready for deployment with `clan machines update newhost`
 
 ## External resources

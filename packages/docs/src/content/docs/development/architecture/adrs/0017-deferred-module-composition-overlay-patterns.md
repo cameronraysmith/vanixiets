@@ -29,7 +29,8 @@ The migration from nixos-unified to deferred module composition + clan architect
 **Module system foundation**:
 Overlay composition in this architecture uses the module system's list merge semantics.
 Multiple modules defining the same `flake.nixpkgsOverlays` option automatically merge via list concatenation because the option type is `listOf types.unspecified`.
-This is how the module system handles list-typed options: when multiple modules provide definitions, the merge function concatenates them in order (the join operation in the list semilattice).
+This is how the module system handles list-typed options: the definitions of an option form a list, the priority filter keeps those at the highest priority present, and the list type's merge concatenates what remains in the order the modules were collected.
+Concatenation is associative but neither commutative nor idempotent, so the order of the overlays is the order of the definitions, and a definition that arrives twice appears twice.
 This explains why the pattern of multiple files exporting to the same namespace works without explicit composition code—the module system's evalModules handles the merging during fixpoint computation.
 
 ## Decision
@@ -407,7 +408,7 @@ The Decision text above is left as written; this amendment supersedes it in plac
 # TODO: Remove when the fix reaches nixpkgs-unstable
 { ... }:
 {
-  nixpkgsOverlays = [
+  nixpkgsOverlaysByName.packageName = [
     (final: prev: {
       packageName = prev.packageName.overrideAttrs (old: {
         patches = (old.patches or [ ]) ++ [
@@ -422,7 +423,18 @@ The Decision text above is left as written; this amendment supersedes it in plac
 }
 ```
 
+The overlay's name, `packageName`, is also appended to `overlayOrder` in `modules/nixpkgs/compose.nix`, as the next section describes.
+
 - Layer 2 `stable` fallbacks (`inherit (final.stable) packageName;` in `stable-fallbacks.nix`) are unchanged.
+
+## Current structure
+
+Overlay files do not define `nixpkgsOverlays`.
+Each file under `modules/nixpkgs/overlays/` adds its overlays as `nixpkgsOverlaysByName.<name>` (declared in `modules/nixpkgs/overlays-option.nix`), and `overlayOrder` in `modules/nixpkgs/compose.nix` is the one list of those names, in the order the overlays apply.
+`nixpkgsOverlays` is read-only: `compose.nix` defines it from `overlayOrder`, so overlay order is written in one place instead of following the order in which `import-tree` collects files.
+A name missing from `overlayOrder`, listed there more than once, or listed and defined by no file fails evaluation.
+Layer 4 has no `overrides.nix`: each overridden package has its own file under `modules/nixpkgs/overlays/`, as `mactop.nix` and `nixos-facter.nix` do.
+`modules/README.md` ("Where order is written") is the map of this and every other place where order is written.
 
 ## References
 

@@ -89,71 +89,46 @@ The function executes immediately and returns an attrset containing an unevaluat
 
 ### Formal characterization
 
-A deferred module is a morphism in a Kleisli category over a reader-like effect that provides access to the final configuration.
+A module is either a constant (an attribute set, or a path to a file holding one) or a function of the module arguments: `config`, `options`, `lib`, the `_module.args` values such as `pkgs`, and `specialArgs`.
+The `check` of `deferredModuleWith` accepts all three forms (`isAttrs x || isFunction x || path.check x`).
+A function module reads its arguments the way a reader-monad computation reads its environment, so modules are Reader-like over the module arguments; constant modules ignore them.
+
+Every module yields option declarations and definitions:
 
 $$
-\text{deferredModule} : \text{Env} \to \text{Module}
+m : \text{Args} \to \{ \text{options} : \text{Options}, \text{config} : \text{Definitions} \}
 $$
 
-where $\text{Env}$ is the environment containing the fixpoint configuration $c : \text{Config}$, and $\text{Module}$ is a structure defining options and configuration values.
-
-More precisely, modules form a category $\mathbf{Mod}$ where:
-- Objects are module interfaces (sets of option declarations)
-- Morphisms are module implementations (functions from configurations to definitions)
-
-The deferred module type embeds the Kleisli category $\mathbf{Kl}(T)$ for the reader monad $T(A) = \text{Config} \to A$ into $\mathbf{Mod}$.
-
-A module expression of the form:
-
-$$
-m : \text{Config} \to \{ \text{options} : \text{Options}, \text{config} : \text{Definitions} \}
-$$
-
-awaits the fixpoint-resolved configuration as its function argument:
+where $\text{Args}$ includes the final configuration as `config`:
 
 :::note[Terminology]
 "Least fixpoint" is domain-theoretic (mathematical object). "Fixpoint" or "lazy fixpoint" describes the computational mechanism. Nix does not compute via Kleene iteration—it uses demand-driven thunk evaluation.
 :::
 
 $$
-\text{config}_{\text{final}} = \mu c.\, \bigsqcup_{i} m_i(c)
+\text{config}_{\text{final}} = \mu c.\, \text{merge}(m_1(c), \ldots, m_n(c))
 $$
 
-where $\mu$ denotes the least fixpoint and $\sqcup$ is the join operation in the configuration lattice.
+where $\mu$ denotes the least fixpoint in the definedness order (see evalModules) and $\text{merge}$ is the per-option merge described under option merging.
 
-The module system orchestrates two complementary algebraic structures:
+Modules combine at two stages:
 
-1. **Type-level monoid** (module collection): deferredModule values form a monoid under concatenation of imports lists—identity is the empty list `[]`, operation is list concatenation `++`, and composition happens before fixpoint computation
-2. **Semantic-level join-semilattice** (configuration merging): merged configuration values form a join-semilattice with type-specific merge operations, computed after the fixpoint resolves cross-module references
-
-The transition from monoid (module collection) to semilattice (configuration merging) happens via `evalModules` fixpoint computation.
-Deferred modules enable a traced monoidal category structure where the trace operation implements the fixpoint that ties the configuration back to itself.
+1. **Module collection** (monoid): deferredModule values form a monoid under concatenation of imports lists—identity is the empty list `[]`, operation is list concatenation `++`—and collection happens before any option value is evaluated
+2. **Definition merging** (type-dependent): each option's definitions are filtered by priority and folded by the type's merge, a semilattice for some types and an order-dependent monoid for others
 
 ### Connecting formalism to implementation
 
-The Kleisli category characterization directly corresponds to everyday Nix module syntax for the reader-like operations:
+The Reader-like view corresponds to everyday Nix module syntax:
 
 | Reader Operation | Module System Primitive | Nix Manifestation |
 |------------------|-------------------------|-------------------|
 | `ask` | Config access | `{ config, ... }: config.foo.bar` |
 | `fmap` | Option transformation | Defining values in terms of other options |
 
-The reader monad captures deferred access to configuration: modules are functions awaiting the final `config` value.
-However, the fixpoint computation that *provides* that `config` value requires a different categorical framework.
-
-**Fixpoint as trace**: The equation `config = F(config)` is a *trace* operation in a traced monoidal category, not a Kleisli operation.
-In categorical terms, trace "ties the knot" on an internal state:
-
-$$
-\text{Tr}_C : (A \otimes C \to B \otimes C) \to (A \to B)
-$$
-
-For modules: $A$ is external input (pkgs, lib), $B$ is output configuration, and $C$ is the configuration being computed.
-The trace feeds $C$ back into itself, implementing the recursive `config = F(config)` binding.
-
-These two frameworks work together:
-- **Reader monad** (Kleisli): explains why modules can reference `config` without explicit threading
-- **Traced monoidal category**: explains why the self-referential fixpoint is well-defined
+Function modules read the module arguments the way a reader computation reads its environment.
+The reader view explains how modules see `config` without explicit threading; it does not explain where `config` comes from.
+`evalModules` supplies it by binding `config` to the merge of all module outputs applied to that same `config` (`let config = F config`).
+The fixpoint characterization under evalModules explains why that binding denotes a value.
 
 Concretely:
 
@@ -166,9 +141,9 @@ Concretely:
 }
 ```
 
-This seemingly circular reference works because it combines both structures: the module is a reader computation (accessing `config`), and `evalModules` applies the trace operation to resolve the fixpoint.
-The module doesn't immediately evaluate `config.paths.base`—it constructs a function from `config` to definitions.
-When `evalModules` computes the fixpoint via demand-driven lazy evaluation, it ties the knot: the final `config` becomes the argument to all module functions, resolving `config.paths.processed` without explicit threading.
+This seemingly circular reference works because the module reads `config` as an argument, and `evalModules` binds that argument to the fixpoint.
+Calling the module does not evaluate `config.paths.base`; it returns an attribute set holding an unevaluated thunk.
+When evaluation later demands `config.paths.processed`, the thunk reads the final merged `config.paths.base` without explicit threading.
 
 Note that while this demonstrates the fixpoint mechanism, `paths.base` must still be defined by another module or have a default value.
 The module system resolves the reference to the final merged value, but doesn't create values from nothing.
@@ -231,63 +206,68 @@ config = addErrorContext
 
 This shows `config` is a self-referential binding that relies on lazy evaluation to resolve.
 
+### Module collection as a keyed set
+
+`collectModules` gives every module a `key`.
+A module that sets `key` keeps it, and a module imported from a file is keyed by its path.
+An anonymous module gets a positional key `"<parent key>:anon-<i>"` from its index in its parent's `imports` (`lib/modules.nix:546` on nixpkgs master).
+`builtins.genericClosure` then walks the import graph and keeps the first module it reaches for each key.
+
+Keyed modules therefore form a set under union: a keyed module imported from two parents is included once.
+`disabledModules` removes modules from that set by path or key.
+Anonymous modules are positional, so the same anonymous value imported from two parents is included twice, and its list definitions appear twice.
+`builtins.genericClosure` expands each key once, but `collectStructuredModules` first loads every import occurrence into a tree, and gathering `disabledModules` from that tree (`lib/modules.nix:586` and `:603` on nixpkgs master) forces all of it, so a module imported from many parents is loaded once per import.
+
+flake-parts sets no `key` on `flake.modules.<class>.<name>` values, so this repository keys them with `flake.lib.exportAs` (`modules/lib/export-as.nix`), which adds `key = "vanixiets/<key>"` to the module itself; one module exported under several names is then applied once.
+
 ### Formal characterization
 
-`evalModules` computes the least fixpoint of a module configuration functor in a domain-theoretic framework via demand-driven lazy evaluation, not classical Kleene iteration.
+Order partial configurations by definedness: $c_1 \sqsubseteq c_2$ when $c_2$ agrees with $c_1$ wherever $c_1$ is defined and may be defined in more places.
+The least element $\bot$ is the configuration with nothing defined.
+Every directed set of partial configurations has a least upper bound, so the configurations form a pointed dcpo $\mathcal{C}$.
 
-Let $\mathcal{M}$ be the set of all modules, and define the configuration space $\mathcal{C}$ as a complete lattice of partial configurations ordered by information content (the Smyth order: $c_1 \sqsubseteq c_2$ iff $c_2$ extends $c_1$).
-
-Each module $m_i$ defines a function:
-
-$$
-F_{m_i} : \mathcal{C} \to \mathcal{C}
-$$
-
-that takes a configuration and produces additional definitions.
-The combined module system defines:
+For a fixed list of modules $m_1, \ldots, m_n$, define
 
 $$
-F : \mathcal{C} \to \mathcal{C}, \quad F(c) = \bigsqcup_{i=1}^{n} F_{m_i}(c)
+F : \mathcal{C} \to \mathcal{C}, \quad F(c) = \text{merge}(m_1(c), \ldots, m_n(c))
 $$
 
-where $\sqcup$ is the join operation in the configuration lattice (merging definitions according to type-specific merge functions and priority ordering).
-
-By the Knaster-Tarski theorem, since $F$ is monotone on the complete lattice $\mathcal{C}$, it has a unique least fixpoint:
+which calls every module with `config` set to $c$ and merges the results per option (see option merging below).
+Nix functions are Scott-continuous in the definedness order (`builtins.tryEval` aside), so $F$ is continuous, and Kleene's fixpoint theorem gives its least fixpoint:
 
 $$
-\text{evalModules}(m_1, \ldots, m_n) = \mu F = \text{lfp}(F)
+\text{evalModules}(m_1, \ldots, m_n) = \mu F = \bigsqcup_{k \geq 0} F^k(\bot)
 $$
 
-The classical Kleene characterization $\text{lfp}(F) = \bigsqcup_{k \geq 0} F^k(\bot)$ describes the mathematical object (where $\bot$ is the minimal configuration and $F^k$ denotes $k$ applications of $F$), but Nix does not compute this series directly—it uses demand-driven thunk evaluation instead, computing only the portions of the fixpoint actually demanded.
+A condition such as `mkIf (!config.x)` fits this order: while `x` is $\bot$, the condition is $\bot$, and it becomes defined once `x` is.
 
-**Lattice structure**: The configuration lattice is product of per-option lattices:
+Nix does not compute the chain $F^0(\bot), F^1(\bot), \ldots$.
+Modules receive `config` as an argument (`lib/modules.nix:273` on nixpkgs master), and that argument refers back to the recursive `config` binding of the same `let` in `evalModules` (`lib/modules.nix:282`).
+Together they form a lazy recursive binding, `let config = F config`, and evaluation forces only the parts of $\mu F$ that something demands.
+A strict cycle has least fixpoint $\bot$ at the options it involves, and Nix reports it as infinite recursion.
+
+$F$ is monotone in `config`, not in the set of modules.
+Adding a module can remove definedness: an `mkForce` definition filters out the definitions it outranks, two unequal definitions of a `mergeEqualOption` option conflict and throw, and `disabledModules` removes modules from collection (`isDisabled` at `lib/modules.nix:484-508` and `filterModules` at `lib/modules.nix:594-614` on nixpkgs master).
+
+**Product structure**: The configuration is a product of per-option values:
 
 $$
 \mathcal{C} = \prod_{o \in \text{Options}} \mathcal{L}_o
 $$
 
-where each option's lattice $\mathcal{L}_o$ is determined by:
-- Primitive types (int, string): flat lattice (only $\bot$ and incomparable values)
-- `mkMerge`: forms join of sublattices
-- `mkOverride`: imposes priority ordering (values with priority $p$ dominate those with priority $p' > p$)
-- `submodule`: recursive fixpoint on nested configuration lattice
+where each option's ordering $\mathcal{L}_o$ is determined by its type:
+- Primitive types (int, string): flat (only $\bot$ and incomparable values)
+- `submodule`: a nested configuration with its own fixpoint
+
+How the definitions of one option combine is the type's merge, not the definedness order; priorities, `mkMerge` and `mkOrder` act there.
 
 **Convergence**: Nix reaches the fixpoint without exhaustive iteration because:
 1. Lazy evaluation computes only demanded portions of the configuration space
 2. Each demand resolves more thunks, monotonically increasing defined values
 3. The demanded slice has finite height (no infinite ascending chains in practice)
-4. Stabilization happens per-demanded-value, not globally across the entire lattice
+4. Stabilization happens per-demanded-value, not globally across the entire configuration
 
-Unlike classical Kleene iteration (which computes $F^0(\bot), F^1(\bot), F^2(\bot), \ldots$ until global stabilization), Nix evaluates thunks on demand.
-The mathematical result is identical (the least fixpoint), but the computational path is fundamentally different.
-
-**Category theory perspective**: The fixpoint computation implements a trace operation in a traced monoidal category.
-The module system forms a compact closed category where:
-- Objects are option sets (interfaces)
-- Morphisms are modules (implementations)
-- The trace of a morphism $f : A \otimes C \to B \otimes C$ is $\text{Tr}_C(f) : A \to B$, which "ties the knot" on the internal state $C$ (the configuration being computed)
-
-The equation `config = F(config)` is precisely the trace operation that connects the output configuration back to the input, relying on domain-theoretic fixpoints for well-definedness.
+The mathematical result is the same least fixpoint that Kleene iteration describes, but the computational path is different.
 
 ## Option merging primitives
 
@@ -307,14 +287,17 @@ Lower numeric priorities win.
 This enables the pattern where modules can set sensible defaults (`mkDefault`) that users can override without conflicts.
 
 **`mkIf`**: Conditionally include a value.
-Unlike a plain Nix `if` expression, `mkIf` conditions can reference the final configuration, and `mkIf false` values disappear entirely (don't contribute to merging).
+The module system pushes the condition into each definition it wraps, so the module's attribute set keeps the same structure whatever the condition, and computing that structure does not force `config`.
+A plain `if` around an attribute set that reads `config` forces `config` just to learn which attributes exist, which often causes infinite recursion.
+`mkIf false` values disappear entirely (don't contribute to merging).
 
 **`mkOrder`** (and `mkBefore`/`mkAfter`): Control the order of list elements when merging.
 Useful for ensuring certain items appear first or last in merged lists.
 
 ### Computational explanation
 
-The merging process (`mergeDefinitions`) operates in stages:
+The merging process (`mergeDefinitions`) operates in stages.
+On nixpkgs master, when an option has exactly one definition and that definition carries no property wrapper (no `_type`), `mergeDefinitions` skips stages 1-3 and hands the definition straight to the type's merge ([lib/modules.nix:1373-1389](https://github.com/NixOS/nixpkgs/blob/master/lib/modules.nix#L1373-L1389)).
 
 **Stage 1: Discharge properties**
 ```nix
@@ -371,68 +354,58 @@ Each type defines its own merge function:
 - Integers: must all be equal (or use `mergeEqualOption`)
 - Submodules: recursive `evalModules`
 
-### Formal characterization (semantic-level join-semilattice)
+### Formal characterization
 
-Option merging forms a join-semilattice with priority stratification—this is the semantic-level algebraic structure that operates after fixpoint computation resolves cross-module references.
+For each option, `mergeDefinitions` applies a fixed pipeline to the list of definitions:
 
-**Join-semilattice structure**: For each option of type $\tau$, the set of possible merged values $M_\tau$ forms a join-semilattice $(\mathcal{L}_\tau, \sqcup)$ where:
+1. Discharge `mkMerge` and `mkIf`, giving a flat list of definitions
+2. Keep the definitions at the minimum priority number
+3. If any surviving definition carries `mkOrder`, sort by order priority
+4. Fold the survivors with the type's merge
 
 $$
-\text{merge}([d_1, d_2, \ldots, d_n]) = d_1 \sqcup d_2 \sqcup \cdots \sqcup d_n
+\text{mergeWithPrio}([(p_1, d_1), \ldots, (p_n, d_n)]) = \text{merge}_\tau([\, d_i \mid p_i = \min_j p_j \,])
 $$
 
-The join operation $\sqcup$ is type-dependent:
+The algebra of the type's merge decides whether the result depends on definition order.
 
-**Lists**: $\mathcal{L}_{\text{listOf}\, \alpha} = \text{List}(\alpha)$ with join:
-$$
-xs \sqcup ys = xs \mathbin{+\!\!+} ys
-$$
-(list concatenation, associative with identity $[]$).
+**Semilattice merges** (order-independent and idempotent):
+- `types.boolByOr` folds with `||`, a join on $\text{false} < \text{true}$
+- Types merged by `mergeEqualOption` (`int`, `str`, `bool`, `enum` and others) return the common value when all definitions are equal and throw otherwise: a flat partial semilattice, where equal values join to themselves and unequal values have no join
+- `attrsOf` of these merges pointwise, and the pointwise lift keeps the element type's properties:
 
-**Note**: List concatenation is technically a **monoid** operation, not a true join-semilattice operation (it is not commutative or idempotent). The $\sqcup$ notation here emphasizes the merge semantics rather than strict lattice-theoretic structure.
-
-**Attribute sets**: $\mathcal{L}_{\text{attrsOf}\, \alpha} = \text{Name} \to \mathcal{L}_\alpha$ with pointwise join:
 $$
-(f \sqcup g)(n) = \begin{cases}
-f(n) \sqcup g(n) & \text{if } n \in \text{dom}(f) \cap \text{dom}(g) \\
+(f \oplus g)(n) = \begin{cases}
+f(n) \oplus g(n) & \text{if } n \in \text{dom}(f) \cap \text{dom}(g) \\
 f(n) & \text{if } n \in \text{dom}(f) \setminus \text{dom}(g) \\
 g(n) & \text{if } n \in \text{dom}(g) \setminus \text{dom}(f)
 \end{cases}
 $$
 
-**Submodules**: $\mathcal{L}_{\text{submodule}\, M} = \mu C.\, \text{Eval}(M, C)$ (recursive fixpoint).
-
-**Priority stratification**: Definitions carry a priority $p \in \mathbb{N}$ (lower is higher priority).
-The priority-filtered merge is:
-
-$$
-\text{mergeWithPrio}([(p_1, d_1), \ldots, (p_n, d_n)]) = \bigsqcup \{ d_i \mid p_i = \min_j p_j \}
-$$
-
-This forms a **lexicographic ordering**: first compare priorities, then merge equal-priority values.
-
-Formally, we have a stratified lattice:
+For these types, the merged value depends only on the set of definitions.
+The priority filter keeps that property.
+Order (priority, value) pairs lexicographically:
 $$
 \mathcal{L}_{\text{withPrio}} = \mathbb{N}^{\text{op}} \times \mathcal{L}
 $$
 ordered by $(p_1, v_1) \leq (p_2, v_2)$ iff $p_1 \geq p_2$ and ($p_1 > p_2$ or $v_1 \leq v_2$).
+When the base merge is a semilattice join, the priority filter computes the join in this order: the minimum priority number wins, and the values at that priority are joined.
 
-**Conditional merging** (`mkIf`): The condition mechanism extends the lattice with a bottom element representing "not defined":
+**Monoid merges** (order-dependent):
+- `listOf` concatenates: $xs \oplus ys = xs \mathbin{+\!\!+} ys$, associative with identity $[]$, but neither commutative nor idempotent
+- `lines` and other separated strings concatenate strings
+- `submodule` and `deferredModule` concatenate module lists
 
-$$
-\mathcal{L}_{\text{conditional}} = \mathcal{L} + \{ \bot_{\text{undef}} \}
-$$
+For these types, the result depends on definition order, which follows module collection order unless `mkOrder` fixes it, and a value defined twice appears twice.
 
-with $\bot_{\text{undef}} \sqcup v = v$ and $\bot_{\text{undef}}$ absorbing in the priority ordering.
+**Submodules**: $\mathcal{L}_{\text{submodule}\, M} = \mu C.\, \text{Eval}(M, C)$ (recursive fixpoint).
 
-The `mkIf` operation:
-$$
-\text{mkIf} : \text{Bool} \to \mathcal{L} \to \mathcal{L}_{\text{conditional}}
-$$
+**Conditional merging** (`mkIf`): Discharge resolves the condition before priority filtering, so `mkIf false v` contributes no definition and takes no part in priority comparison:
+
 $$
 \text{mkIf}(b, v) = \begin{cases}
-v & \text{if } b = \text{true} \\
-\bot_{\text{undef}} & \text{if } b = \text{false}
+[v] & \text{if } b = \text{true} \\
+[\,] & \text{if } b = \text{false}
 \end{cases}
 $$
 
@@ -445,13 +418,13 @@ $$
 
 where $\text{sortBy}(\pi_1, \_)$ sorts tuples by their first component.
 
-**Why this matters**: The algebraic structure ensures:
-1. **Associativity**: Order of module evaluation doesn't matter (up to priority ties)
-2. **Commutativity**: Module order doesn't matter (except for lists without order annotations)
-3. **Idempotence**: Importing a module twice has the same effect as once (if no side effects)
-4. **Composability**: Submodules compose cleanly because they use the same merge algebra
+**What this gives modular reasoning**:
+1. **Associativity**: Grouping definitions with nested `mkMerge` does not change the result, because discharge flattens nested `mkMerge` before merging
+2. **Order-independence**: The result is independent of module order exactly for options whose merge is commutative (the semilattice merges above)
+3. **Idempotence**: Importing a module twice equals importing it once only if the module has a `key` (see module collection under evalModules)
+4. **Composability**: Submodules compose with the same pipeline as top-level options
 
-The join-semilattice structure is the key to modular reasoning: you can understand each module's contribution independently and combine them without global analysis.
+For options with semilattice merges, each module's contribution can be read independently; for order-dependent options, the collection order is part of the meaning.
 
 ## Type system and constraints
 
@@ -528,7 +501,7 @@ defaultTypeMerge = f: f':
   else f.type;
 ```
 
-**Submodule nesting** creates recursive lattices:
+**Submodule nesting** creates recursive evaluations:
 ```nix
 types.submoduleWith { modules = [...]; }
 ```
@@ -544,17 +517,14 @@ merge = loc: defs:
 
 ### Formal characterization
 
-The type system forms a category $\mathbf{Type}$ with:
-- **Objects**: Types $\tau$ (potentially infinite sets equipped with merge operations)
-- **Morphisms**: Type refinements (subtyping relations)
-
 Each type $\tau$ defines:
 
-1. **Value space**: $\llbracket \tau \rrbracket \subseteq \text{Value}$ (the set of valid values)
-2. **Merge algebra**: $(\mathcal{M}_\tau, \sqcup_\tau)$ where $\mathcal{M}_\tau$ is a join-semilattice
-3. **Interpretation function**: $\text{merge}_\tau : \text{List}(\llbracket \tau \rrbracket) \to \llbracket \tau \rrbracket$
+1. **Value space**: $\llbracket \tau \rrbracket \subseteq \text{Value}$ (the set of values `check` accepts)
+2. **Merge function**: $\text{merge}_\tau : \text{List}(\llbracket \tau \rrbracket) \to \llbracket \tau \rrbracket$, which may throw; write $\oplus_\tau$ for its binary form
 
-**Type constructors** are functors $\mathbf{Type} \to \mathbf{Type}$:
+Whether $\oplus_\tau$ is a semilattice or an order-dependent monoid depends on the type (see option merging above).
+
+**Type constructors** map types to types and lift the merge:
 
 **ListOf functor**:
 $$
@@ -564,7 +534,7 @@ $$
 \llbracket \text{listOf}\, \alpha \rrbracket = \text{List}(\llbracket \alpha \rrbracket)
 $$
 $$
-\sqcup_{\text{listOf}\, \alpha} = \text{concat} : \text{List}(\llbracket \alpha \rrbracket) \times \text{List}(\llbracket \alpha \rrbracket) \to \text{List}(\llbracket \alpha \rrbracket)
+\oplus_{\text{listOf}\, \alpha} = \text{concat} : \text{List}(\llbracket \alpha \rrbracket) \times \text{List}(\llbracket \alpha \rrbracket) \to \text{List}(\llbracket \alpha \rrbracket)
 $$
 
 **AttrsOf functor**:
@@ -575,8 +545,8 @@ $$
 \llbracket \text{attrsOf}\, \alpha \rrbracket = \text{Name} \to \llbracket \alpha \rrbracket
 $$
 $$
-(f \sqcup_{\text{attrsOf}\, \alpha} g)(n) = \begin{cases}
-f(n) \sqcup_\alpha g(n) & n \in \text{dom}(f) \cap \text{dom}(g) \\
+(f \oplus_{\text{attrsOf}\, \alpha} g)(n) = \begin{cases}
+f(n) \oplus_\alpha g(n) & n \in \text{dom}(f) \cap \text{dom}(g) \\
 f(n) & n \in \text{dom}(f) \setminus \text{dom}(g) \\
 g(n) & n \in \text{dom}(g) \setminus \text{dom}(f)
 \end{cases}
@@ -592,19 +562,14 @@ $$
 
 This is a recursive type equation: the type of a submodule is defined as the fixpoint of evaluating its modules, which may themselves contain submodules.
 
-**Type merging as coproduct**: When two modules declare the same option with different types, the system attempts to merge the types.
-This is a pushout in $\mathbf{Type}$:
-
-$$
-\begin{array}{ccc}
-\tau_1 & \to & \tau_1 \sqcup \tau_2 \\
-\downarrow & & \downarrow \\
-\tau_2 & \to & \tau_1 \sqcup \tau_2
-\end{array}
-$$
-
-For compatible types (e.g., both `listOf int`), the pushout exists.
-For incompatible types (e.g., `int` and `string`), it doesn't, and the system throws an error.
+**Type merging**: When two modules declare the same option, the system attempts to merge the two types with `typeMerge`.
+Type merging is a partial binary operation on type functors:
+- For `enum`, it is a join: the merged type accepts the union of both value lists
+- For container types built with `elemTypeFunctor` (`listOf` and `nullOr`, for example), it merges the element types recursively (`lib/types.nix:101-112` on nixpkgs master), so `listOf (enum [ "a" ])` and `listOf (enum [ "b" ])` merge to `listOf (enum [ "a" "b" ])`
+- For types with another payload, such as `strMatching` and `pathWith`, it succeeds only when the payloads are equal (`lib/types.nix:784` and `:992`)
+- For types without a payload (`bool` and `package`, for example), it succeeds when the type names match (`defaultTypeMerge`, `lib/types.nix:163-178`)
+- For `submodule` and `deferredModule`, it concatenates the module lists
+- For different type names (`int` and `str`, for example), `defaultTypeMerge` returns null, and the system throws an error
 
 **Constraint propagation**: Type checking is interleaved with merging via the v2 merge protocol:
 
@@ -615,14 +580,7 @@ $$
 returning either the merged value or a type error.
 This enables fine-grained error messages pointing to specific problematic definitions.
 
-**Categorical perspective**: The type system implements a **graded monad** where:
-- The grade is the type $\tau$
-- The functor $T_\tau$ maps values to "typed optional values"
-- The join operation $\mu_\tau : T_\tau(T_\tau(A)) \to T_\tau(A)$ is the merge function
-
-The grading ensures type-safe composition: you can only merge values of compatible types.
-
-**Why types matter for composition**: The type constraint lattice ensures:
+**Why types matter for composition**: Types give:
 1. **Local type checking**: Each module's definitions can be checked independently against declared types
 2. **Compositional merging**: Merge operations distribute over type constructors (e.g., merging two `listOf int` gives `listOf int`)
 3. **Submodule isolation**: Submodules can't violate their parent's type constraints
@@ -695,7 +653,7 @@ But conditional recursion works:
 
 As long as the chain of demands terminates before cycling back, lazy evaluation succeeds.
 
-**The practical implication**: You can write modules that make decisions based on what other modules decided, creating a declarative "logic programming" style configuration where the order of module evaluation doesn't matter.
+**The practical implication**: You can write modules that make decisions based on what other modules decided, creating a declarative "logic programming" style configuration where the order in which Nix forces thunks doesn't matter.
 
 ### Formal characterization
 
@@ -705,26 +663,28 @@ Nix does not compute via Kleene iteration `⊥, f(⊥), f²(⊥), ...`—it uses
 
 The fixpoint computation implements a **domain-theoretic least fixpoint** via Nix's lazy evaluation strategy.
 
-**Scott domains**: Nix values form a Scott domain—a partially ordered set where:
-1. Every directed subset has a least upper bound (join)
-2. The ordering represents "information content" ($\bot \sqsubseteq x$ means $\bot$ is "less defined" than $x$)
+**Domains**: Nix values ordered by information content form a pointed dcpo:
+1. Every directed subset has a least upper bound
+2. The ordering represents "information content" ($\bot \sqsubseteq x$ means $\bot$ is "less defined" than $x$), and $\bot$ is the least element
 
-The bottom element $\bot$ represents "not yet evaluated" (a thunk).
-As evaluation proceeds, thunks are replaced with more defined values.
+A Scott domain additionally requires algebraicity and bounded completeness; the fixpoint theorem below needs only a pointed dcpo.
+
+The bottom element $\bot$ is the undefined value: a computation that loops or fails.
+An unevaluated thunk is a representation, not $\bot$ itself: its value may be $\bot$ or defined, and only forcing it finds out which.
 
 **Continuous functions**: Each module defines a continuous function:
 $$
 F_m : \mathcal{D}_{\text{Config}} \to \mathcal{D}_{\text{Config}}
 $$
 
-where $\mathcal{D}_{\text{Config}}$ is the Scott domain of configurations, and continuity means:
+where $\mathcal{D}_{\text{Config}}$ is the domain of partial configurations, and continuity means:
 $$
 F(\bigsqcup_{i \in I} c_i) = \bigsqcup_{i \in I} F(c_i)
 $$
 
 for any directed set $\{c_i\}_{i \in I}$.
 
-**Fixpoint theorem**: For a continuous function $F : \mathcal{D} \to \mathcal{D}$ on a pointed domain $(\mathcal{D}, \sqsubseteq, \bot)$, the least fixpoint exists and equals:
+**Fixpoint theorem** (Kleene): For a continuous function $F : \mathcal{D} \to \mathcal{D}$ on a pointed dcpo $(\mathcal{D}, \sqsubseteq, \bot)$, the least fixpoint exists and equals:
 
 $$
 \mu F = \bigsqcup_{n \geq 0} F^n(\bot)
@@ -736,65 +696,46 @@ Nix's lazy evaluation implements this via **demand-driven thunk resolution** (no
 - Memoization caches evaluated thunks to avoid recomputation
 - No explicit iteration sequence $F^0, F^1, F^2, \ldots$ is constructed
 
-**Well-founded recursion**: The domain has finite height in the demanded slice (the portion of the configuration actually needed).
-This ensures:
+**Demand-driven termination**: The chain $F^0(\bot) \sqsubseteq F^1(\bot) \sqsubseteq \ldots$ need not stabilise globally; a configuration can have infinitely many attributes (lazily generated `attrsOf` names, nested submodules).
+What evaluation needs is stabilisation on the demanded slice: when forcing a finite set $A$ of demanded attributes terminates, it unfolds `config` only finitely often, so
 $$
-\exists n.\, F^n(\bot) = F^{n+1}(\bot)
+\exists n.\, F^n(\bot)|_A = F^{n+1}(\bot)|_A = \mu F|_A
 $$
 
-meaning iteration converges in finitely many steps.
+meaning the demanded values are reached in finitely many steps, while the rest of the configuration stays unevaluated.
 
-**Thunk semantics**: A thunk is a suspended computation—an unevaluated expression in the domain $\mathcal{D}$. Thunks represent the bottom element $\bot$ before evaluation; forcing a thunk either produces a value or another thunk (in case of lazy chains). The partiality aspect comes from non-termination: a thunk that loops forever never produces a value.
+**Thunk semantics**: A thunk is a suspended computation—an unevaluated expression whose value lies in the domain $\mathcal{D}$. An unevaluated thunk is not $\bot$: its value may be $\bot$ or defined, and forcing it either produces a value or another thunk (in case of lazy chains). The partiality aspect comes from non-termination: a thunk that loops forever never produces a value, and its value is $\bot$.
 
-**Infinite recursion as non-termination**: A strict cycle creates a non-continuous function where:
+**Infinite recursion as non-termination**: A strict cycle is still a continuous function; its least fixpoint is $\bot$:
 $$
 F(\bot) = \bot, \quad F(F(\bot)) = \bot, \quad \ldots
 $$
 
-The least fixpoint is $\bot$ (undefined), and Nix's evaluator detects this by tracking the call stack.
+The option is undefined, and Nix's evaluator detects this by blackholing: a thunk under evaluation that is demanded again raises infinite recursion.
 
-**Categorical perspective**: The fixpoint construction is a trace operation in the category of domains and continuous functions:
-$$
-\text{Tr}_C : \mathbf{Dom}(A \otimes C, B \otimes C) \to \mathbf{Dom}(A, B)
-$$
-
-For $f : A \otimes C \to B \otimes C$, the trace $\text{Tr}_C(f) : A \to B$ is the fixpoint of the internal state $C$.
-
-In the module system:
-- $A$ is the external input (module parameters like `pkgs`)
-- $B$ is the output configuration
-- $C$ is the internal state (the configuration being computed)
-- $f$ is the module evaluation function
-- $\text{Tr}_C(f)$ is `evalModules`, which ties the configuration back to itself
-
-The trace operation implements the "knot-tying" that makes self-referential configurations work.
-
-**Why this enables modular reasoning**: The fixpoint is deterministic (least fixpoint is unique) and depends only on the module functions, not evaluation order.
-This means:
-1. Module composition is order-independent (commutative)
-2. Adding modules is monotone (more modules = more defined configuration)
-3. Local reasoning is sound (understand each module in isolation, combine via fixpoint)
-
-The domain-theoretic foundation ensures the module system's declarative semantics are mathematically rigorous, not just "it works because Nix is lazy."
+**What this means for modular reasoning**: For a given list of modules, the least fixpoint is unique, and the order in which Nix forces thunks does not change it.
+Module order still matters where merges are order-dependent: list, string-concatenation and module-valued options follow collection order unless `mkOrder` fixes it.
+Adding a module is not monotone in the resulting configuration: an `mkForce` definition filters out the definitions it outranks, unequal definitions of a `mergeEqualOption` option conflict and throw, and `disabledModules` removes modules from collection.
+Local reasoning is sound for options with semilattice merges: each module's contribution can be read in isolation and combined by the fixpoint.
 
 ## Summary
 
-The Nix module system's algebraic primitives form a coherent mathematical structure:
+The module system's primitives fit together as follows:
 
-1. **Deferred modules** embed Kleisli category morphisms, enabling computation to reference fixpoint results; at the type level, they form a monoid under imports list concatenation
-2. **evalModules** computes the unique least fixpoint in domain-theoretic configuration lattices via demand-driven lazy evaluation, not classical Kleene iteration
-3. **Merging primitives** implement semantic-level join-semilattice operations with priority stratification (after fixpoint resolves references)
-4. **Types** define graded monads constraining merge algebras and enabling compositional reasoning
-5. **Lazy evaluation** realizes domain-theoretic fixpoints via demand-driven thunk evaluation, computing only demanded portions of the configuration
+1. **Deferred modules** are constant attrsets or paths, or functions of the module arguments, Reader-like over those arguments; deferredModule values combine as a monoid under imports list concatenation
+2. **evalModules** collects modules as a keyed set and binds `config` lazily to the merge of all module outputs; that binding denotes Kleene's least fixpoint in the definedness order, computed on demand
+3. **Merging primitives** discharge `mkIf`/`mkMerge`, filter to the minimum priority, sort by `mkOrder` when present, and fold with the type's merge, which is a semilattice for some types and an order-dependent monoid for others
+4. **Types** carry the check and merge functions, and type merging is a partial operation on type functors
+5. **Lazy evaluation** forces only the demanded parts of the fixpoint, and reports strict cycles as infinite recursion
 
-Together, these primitives transform attribute set merging into a powerful typed functional language for declarative configuration, where:
-- Composition is order-independent (associative, commutative)
-- Submodules nest cleanly (recursive fixpoints)
-- Overrides work predictably (priority lattice)
-- Circular dependencies resolve automatically (lazy fixpoint)
+Together, these primitives give:
+- Results independent of module order for options with commutative merges, and order-dependent results for list, string-concatenation and module options
+- Single inclusion of keyed modules, however many times they are imported
+- Nested configurations through submodules (recursive fixpoints)
+- Predictable overrides through priorities
+- Automatic resolution of non-strict circular references (lazy fixpoint)
 
-Understanding these algebraic foundations explains why the module system supports complex patterns (conditional imports, priority overrides, recursive submodules) while maintaining predictable semantics.
-The mathematics isn't just theoretical—it's the reason NixOS configurations compose reliably at scale.
+Understanding these foundations explains why the module system supports complex patterns (conditional imports, priority overrides, recursive submodules), and which of them depend on module order.
 
 ## Further reading
 

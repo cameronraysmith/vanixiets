@@ -65,8 +65,9 @@ It collects all option declarations, collects all configuration definitions, com
 - `perSystem` abstraction (per-architecture evaluation with nested evalModules call)
 
 **Why this matters**: The pattern's compositional properties (namespace merging, auto-discovery, cross-cutting concerns) emerge from module system semantics, not from pattern-specific logic.
-Deferred modules form a monoid under concatenation, which is why multiple files can export to the same namespace and merge correctly.
-Fixpoint computation is why modules can reference each other's configuration decisions without evaluation order mattering.
+Deferred modules merge by concatenation, which is why multiple files can export to the same namespace and merge correctly.
+Lazy fixpoint evaluation is why a module can read another module's configuration without the modules being arranged in dependency order.
+Definition order still decides the result of an option whose merge is order-sensitive, such as a list.
 
 For detailed treatment, see [Module System Primitives](/concepts/module-system-primitives/).
 
@@ -256,11 +257,11 @@ Flake-parts provides the namespace organization and evaluation strategy that mak
 
 ### Positive
 
-**Compositional semantics**: The pattern's benefits derive from module system algebraic structure, not organizational convention alone.
-Deferred modules form a monoid under concatenation, which guarantees composition is associative and has identity.
-This means module evaluation order doesn't matter (associativity), and empty modules don't affect results (identity).
-The fixpoint computation ensures cross-module references resolve consistently regardless of import order.
-These algebraic properties make the pattern's composition reliable at scale.
+**Compositional semantics**: The pattern's benefits derive from module system semantics, not organizational convention alone.
+For each option, the module system collects the definitions into a list, keeps those at the highest priority present, and folds them with the option type's merge function.
+The result is independent of module order only when that merge is commutative, as for types that require all definitions to be equal (`types.bool`, `types.str`), `types.boolByOr`, enums, and `attrsOf` of these; list, `lines` and module merges concatenate in definition order.
+Importing a module twice equals importing it once only when the module has a `key`, which `collectModules` deduplicates; modules exported through `flake.lib.exportAs` (`modules/lib/export-as.nix`) carry the key `vanixiets/<key>` for this reason.
+The fixpoint computation lets cross-module references resolve to the same final configuration whichever module reads them, and `modules/README.md` ("Where order is written") lists the places where the repository writes an order explicitly.
 
 **Feature-based organization**: The deferred module composition pattern's aspect-based organization eliminates the duplication problem that plagued the nixos-unified architecture.
 When we define AI tooling once in `modules/home/ai/`, every machine configuration can import that aggregate and receive the entire suite of tools consistently.
@@ -360,9 +361,21 @@ Result: 8-machine fleet fully operational under deferred module composition arch
 
 The decision above stands; these statements describe the repository as it was in November 2024 and are no longer current.
 
-- The fleet is 10 machines, 6 NixOS (cinnabar, electrum, galena, scheelite, magnetite, pyrite) and 4 darwin (blackphos, stibnite, rosegold, argentum), registered in `modules/clan/machines.nix`, not 8 machines across 4 darwin laptops and 4 NixOS servers.
+- The fleet is 10 machines, 6 NixOS (cinnabar, electrum, galena, scheelite, magnetite, pyrite) and 4 darwin (blackphos, stibnite, rosegold, argentum), not 8 machines across 4 darwin laptops and 4 NixOS servers; "Current structure" below describes how they are registered.
 - The users are those `flake.users` declares (`modules/home/users/`), not a fixed 5.
-- A host no longer imports `flakeModulesHome."users/crs58"` (the machine configuration example above): a user's home modules are `flake.users.<user>.modules`, which a host imports as `home-manager.users.crs58.imports = flakeUsers.crs58.modules ++ …` (`modules/machines/darwin/stibnite/default.nix`).
+- A host does not import `flakeModulesHome."users/crs58"` (the machine configuration example above) or write `home-manager.users` in its body: a user's home modules are `flake.users.<user>.modules`, and a host gains an account's home through an attachment `flake.fleet.hosts.<host>.users.<account>` (`modules/lib/host-users.nix`), from which `flake.modules.{nixos,darwin}.home-manager-integration` (`modules/system/home-manager-integration.nix`) composes `flake.users.<account>.modules`, the attachment's `extraImports` and its `overrides`.
+
+## Current structure
+
+`modules/README.md` is the map of the module tree; this section summarizes how a host is composed from it.
+
+- The unit of composition is a named module, `flake.modules.<class>.<name>`, grouped by concern; the directory tree above, the file paths in the pattern overview (`modules/home/ai/claude-code.nix`, `modules/home/ai/mcp-servers.nix`) and aggregates such as `flakeModulesHome.core` describe the 2024 layout.
+  Each file or directory under `modules/home/ai/` defines its own part, `flake.modules.homeManager.ai-<harness>`, and `modules/home/ai/default.nix` lists the parts in `flake.lib.homeAiParts` and defines `flake.modules.homeManager.ai` as their imports.
+- A host's composition is the named module `flake.modules.<class>."machines/<class>/<name>"`, defined in `modules/machines/<class>/<name>/default.nix`, which imports the named modules the host takes.
+- Each fleet member is one typed record in the host registry `flake.fleet.hosts` (`modules/lib/hosts.nix`); an account on a host is a relation record `flake.fleet.hosts.<host>.users.<account>` (`modules/lib/host-users.nix`).
+- The clan machines (`modules/clan/machines.nix`) and the clan inventory's machines (`modules/clan/inventory/machines.nix`) are computed from the registry, one per record whose `system` is not null.
+- Fleet rules are obligations: each is a `fleetObligations.<key>` entry (`modules/lib/fleet-obligations.nix`), and `modules/checks/machines.nix` folds the entries for a configuration's class into that configuration's machine check.
+- The terms aspect and include follow [den](https://github.com/denful/den); den itself is not a flake input and does not take part in composition.
 
 ## References
 

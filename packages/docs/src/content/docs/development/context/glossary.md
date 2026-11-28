@@ -36,13 +36,13 @@ Synonym: dependency, flake input.
 Related: flake, follows.
 
 **module system**: Nix's configuration composition system (nixpkgs `lib.evalModules`) with options, types, and validation.
-Core primitives: deferredModule (delays evaluation for fixpoint resolution), evalModules (computes configuration fixpoint), option merging (type-specific merge functions).
+Core primitives: deferredModule (a module stored as a value until a consumer imports it), evalModules (computes configuration fixpoint), option merging (type-specific merge functions).
 See [Module System Primitives](/concepts/module-system-primitives/).
 Synonym: none.
 Related: options, types, configuration, deferredModule, evalModules.
 
-**deferredModule**: Module system type that delays evaluation until configuration is computed.
-Enables modules to reference final merged configuration via fixpoint resolution.
+**deferredModule**: Module system type whose values are modules stored unevaluated until a consumer's `evalModules` imports them; merging two definitions concatenates their module lists.
+That `evalModules` calls the module functions eagerly while collecting modules; only `config` is lazy, a reference to the final merged configuration (the fixpoint).
 Foundation of deferred module composition and flake-parts module composition.
 Synonym: none.
 Related: evalModules, module system, flake-parts.
@@ -58,6 +58,12 @@ The module system computes a least fixpoint via lazy evaluation.
 Enables modules to reference each other's configuration without strict circular dependencies.
 Synonym: none.
 Related: evalModules, deferredModule.
+
+**keyed module**: Module with a stable `key`, either one it sets or the path it is imported from, by which `collectModules` applies it once however many times it is imported.
+An anonymous module (an inline attribute set or function) without `key` is keyed by the position it was reached at, so importing it twice applies it twice.
+This repository keys a module exported under several names with `flake.lib.exportAs` (`modules/lib/export-as.nix`).
+Synonym: none.
+Related: module system, deferredModule, evalModules.
 
 **nix-darwin**: System configuration management for macOS using Nix.
 Abbreviation: darwin.

@@ -367,10 +367,21 @@ GCP nodes validated pattern at scale:
 
 The decision above stands; these statements describe the repository as it was in November 2024 and are no longer current.
 
-- Pattern 1's `flakeModulesHome."users/crs58"` is now `flake.users.crs58.modules`: a host imports `home-manager.users.crs58.imports = flakeUsers.crs58.modules ++ …` (`modules/machines/darwin/stibnite/default.nix`).
-- Pattern 2's `nixpkgs.hostPlatform` is not set in `clan.machines`: each entry of `modules/clan/machines.nix` only imports its host module, and the host module sets the platform (`modules/machines/<class>/<host>/default.nix`, or `modules/darwin/laptop.nix:69` for the darwin laptops that import it).
-- Pattern 3's example no longer exists: there is no `modules/clan/inventory/services/ssh-known-hosts.nix` and no `flake.modules.common.ssh-known-hosts`. Known hosts come from `modules/system/ssh-known-hosts.nix`, which exports an `ssh-known-hosts` module that each host imports from its own class's namespace (Pattern 1's `imports = with flakeModules; [ base ssh-known-hosts ]`), not a clan inventory service.
+- Pattern 1's `home-manager.users.crs58.imports` list does not exist: a host gains an account's home through an attachment `flake.fleet.hosts.<host>.users.<account>` (`modules/lib/host-users.nix`), and `flake.modules.{nixos,darwin}.home-manager-integration` (`modules/system/home-manager-integration.nix`) composes `flake.users.<account>.modules`, the attachment's `extraImports` and its `overrides`; no host module writes `home-manager.users`.
+- Pattern 2's `clan.machines` is not written per machine: `modules/clan/machines.nix` computes it from the host registry, setting each machine's `nixpkgs.hostPlatform` to its record's `system`, and no host module sets the platform.
+- Pattern 3's example no longer exists: there is no `modules/clan/inventory/services/ssh-known-hosts.nix` and no `flake.modules.common.ssh-known-hosts`. Known hosts come from `modules/system/ssh-known-hosts.nix`, which exports an `ssh-known-hosts` module in the `nixos` and `darwin` namespaces, imported by each NixOS host module and, on darwin, by `darwin-workstation` (`modules/darwin/darwin-workstation.nix`), not a clan inventory service.
 - The fleet is 10 machines, 6 NixOS and 4 darwin, not the 8 the registry example implies.
+
+## Current structure
+
+`modules/README.md` is the map of the module tree; this section summarizes how the namespace export and clan import fit together in it.
+
+- The unit of composition is a named module, `flake.modules.<class>.<name>`; a host's composition is the named module `flake.modules.<class>."machines/<class>/<name>"`, defined in `modules/machines/<class>/<name>/default.nix`.
+  The file paths in the patterns above (`modules/home/core/git.nix`, `modules/home/ai/claude-code.nix`) describe the 2024 layout.
+- Each fleet member is one typed record in the host registry `flake.fleet.hosts` (`modules/lib/hosts.nix`), and an account on a host is a relation record `flake.fleet.hosts.<host>.users.<account>` (`modules/lib/host-users.nix`).
+- The machine registry clan reads is computed from the host registry: `flake.clan.machines` in `modules/clan/machines.nix` and `flake.clan.inventory.machines` in `modules/clan/inventory/machines.nix`, one entry per record whose `system` is not null, so a host is both a discovered module and a registry entry without being listed twice.
+- Fleet rules are obligations: each is a `fleetObligations.<key>` entry (`modules/lib/fleet-obligations.nix`), and `modules/checks/machines.nix` folds the entries for a configuration's class into that configuration's machine check.
+- The terms aspect and include follow [den](https://github.com/denful/den); den itself is not a flake input and does not take part in composition.
 
 ## References
 

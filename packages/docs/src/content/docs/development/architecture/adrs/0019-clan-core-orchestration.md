@@ -307,7 +307,18 @@ Result: 8-machine fleet fully operational under clan orchestration.
 The decision above stands; these statements describe the repository as it was in November 2024 and are no longer current.
 
 - The fleet is 10 machines, 6 NixOS and 4 darwin, not 8 across 4 darwin laptops and 4 NixOS servers, and its users are those `flake.users` declares (`modules/home/users/`), not a fixed 5.
-- `nixpkgs.hostPlatform` is not set in `clan.machines` (the machine registry example above): each entry of `modules/clan/machines.nix` only imports its host module, and the host module sets the platform, `modules/machines/<class>/<host>/default.nix` for most hosts and `modules/darwin/laptop.nix:69` for the darwin laptops that import it.
+- `clan.machines` (the machine registry example above) is not written per machine: `modules/clan/machines.nix` computes it from the host registry, setting each machine's `nixpkgs.hostPlatform` to its record's `system`, and no host module sets the platform.
+
+## Current structure
+
+`modules/README.md` is the map of the module tree; this section summarizes how clan reads it.
+
+- Each fleet member is one typed record in the host registry `flake.fleet.hosts` (`modules/lib/hosts.nix`), holding its `system`, inventory `tags` and `description`, deploy user and endpoints.
+- `flake.clan.machines` (`modules/clan/machines.nix`) maps every record whose `system` is not null to a clan machine that imports the host's named module `flake.modules.<class>."machines/<class>/<name>"`, defined in `modules/machines/<class>/<name>/default.nix`.
+- `flake.clan.inventory.machines` (`modules/clan/inventory/machines.nix`) is computed from the same records, with their tags, description, `machineClass` and, for NixOS, `deploy.targetHost`.
+- Inventory instances select machines by those tags or by relation records rather than by hand-written machine lists where a relation exists: a user instance's machines are `flake.lib.hostsOfAccount <account>`, read from the attachments `flake.fleet.hosts.<host>.users.<account>` (`modules/lib/host-users.nix`), and the omnigent instance's host roles come from `flake.fleet.workers` (`modules/lib/fleet-workers.nix`).
+  The zerotier controller (cinnabar) and other single-host roles name their machine.
+- Fleet rules are obligations: each is a `fleetObligations.<key>` entry (`modules/lib/fleet-obligations.nix`), and `modules/checks/machines.nix` folds the entries for a configuration's class into that configuration's machine check.
 
 ## References
 
