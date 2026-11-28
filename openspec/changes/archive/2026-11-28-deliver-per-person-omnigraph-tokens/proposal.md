@@ -3,15 +3,17 @@ linear_story_id: CAM-146
 linear_story_identifier: CAM-146
 linear_story_title: "Give cameron his own omnigraph actor, delivered to his homes"
 linear_story_url: https://linear.app/cameronraysmith/issue/CAM-146/give-cameron-his-own-omnigraph-actor-delivered-to-his-homes
-linear_story_state: In Progress
+linear_story_state: Done
 linear_team: CAM
-last_synced_state: In Progress
-last_synced_at: "2026-11-28T20:02:15Z"
+last_synced_state: Done
+last_synced_at: "2026-11-28T23:39:56Z"
 review_round: 0
 max_review_rounds: 3
 attempt_log:
   - { at: "2026-11-28T19:59:14Z", transition: "Backlog->Todo", outcome: "posted", note: "Created CAM-146 in Todo (team CAM, no project) on proposal.md; a new story was asked for; description seeded from proposal.md's Why and What Changes" }
   - { at: "2026-11-28T20:02:15Z", transition: "Todo->In Progress", outcome: "posted", note: "Groups 1 to 5 of tasks.md checked after the evaluations and the builds on magnetite" }
+  - { at: "2026-11-28T23:39:56Z", transition: "In Progress->Done", outcome: "posted", note: "archived after the deployed-host tasks were done; the story had stayed In Progress through verify, so In Review was not posted; closing comment added; state read back as Done" }
+  - { at: "2026-11-28T23:39:56Z", transition: "archive->mirror", outcome: "dropped", note: "no linear_project bound, and openspec/linear.yaml mirrors no graph-store-interface document; spec mirror skipped" }
 ---
 
 ## Why
