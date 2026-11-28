@@ -144,7 +144,7 @@ Generated from them:
 - the standalone home checks of `checks/home.nix`.
 
 A host gains a person's account by adding an attachment, never by writing `home-manager.users` or `hm-sops-bridge.users` in its body.
-Omnigent worker accounts are a separate relation, `flake.fleet.workers.<owner>` (`lib/fleet-workers.nix`), which generates the omnigent inventory's host roles, `flake.lib.workerAccountsOn` and the fleet deployer's requesters.
+Omnigent worker accounts are a separate relation, `flake.fleet.workers.<owner>` (`lib/fleet-workers.nix`), whose records carry each account's uid on a NixOS host; it generates the omnigent inventory's host roles, each NixOS host's worker accounts and groups, `flake.lib.workerAccountsOn` and the fleet deployer's requesters.
 
 ## Secrets
 

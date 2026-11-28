@@ -1,22 +1,33 @@
-{ lib, ... }:
+# Each NixOS host's Omnigent worker accounts and their groups, one per
+# (owner, host) pair of the worker relation (modules/lib/fleet-workers.nix).
+# The uid comes from the pair's record: rootless container access names the
+# worker's user manager and runtime directory by it. Darwin worker hosts keep
+# their accounts in their own machine modules.
+{ config, lib, ... }:
 let
-  # Each host's existing allocation from its /var/lib/nixos/uid-map, pinned
-  # because rootless container access names the worker's user manager and
-  # runtime directory by uid. A new host pins a free uid before first creation.
-  uids = {
-    magnetite = {
-      omnigent-cameron = 1003;
-      omnigent-janettesmith = 1004;
-    };
-    pyrite = {
-      omnigent-cameron = 1002;
-      omnigent-janettesmith = 1003;
-    };
-  };
+  inherit (config.flake.lib) hosts;
+  workers = config.flake.fleet.workers;
+
+  # host -> owner -> the pair's record, for NixOS hosts only.
+  pairsByHost = lib.zipAttrs (
+    lib.concatLists (
+      lib.mapAttrsToList (
+        owner: worker:
+        lib.mapAttrsToList (host: record: { ${host} = { inherit owner record; }; }) (
+          lib.filterAttrs (host: _: hosts.${host}.class == "nixos") worker.hosts
+        )
+      ) workers
+    )
+  );
 in
 {
   flake.clan.machines = lib.mapAttrs (
-    _: hostUids:
+    _: pairs:
+    let
+      accounts = lib.listToAttrs (
+        map (pair: lib.nameValuePair "omnigent-${pair.owner}" pair.record.uid) pairs
+      );
+    in
     { pkgs, ... }:
     {
       users.users = lib.mapAttrs (user: uid: {
@@ -29,8 +40,8 @@ in
         extraGroups = [ ];
         hashedPassword = "!";
         shell = pkgs.bashInteractive;
-      }) hostUids;
-      users.groups = lib.mapAttrs (_: _: { }) hostUids;
+      }) accounts;
+      users.groups = lib.mapAttrs (_: _: { }) accounts;
     }
-  ) uids;
+  ) pairsByHost;
 }
