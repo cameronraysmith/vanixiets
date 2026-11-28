@@ -185,6 +185,24 @@ runCommand "ghq-shared-test-wrapper"
       || { echo "FAIL: ghq-sync --audit without gh: $got"; exit 1; }
     echo "ok: ghq-sync --audit without a token"
 
+    echo "case: a failed deepen prints git's error after its one failed: line"
+    git init -q -b master "$work/deepen-up"
+    for i in 1 2 3; do git -C "$work/deepen-up" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "c$i"; done
+    mkdir -p "$work/deepen-root/github.com/o"
+    git clone -q --depth 1 "file://$work/deepen-up" "$work/deepen-root/github.com/o/deep"
+    D=$(cd "$work/deepen-root/github.com/o/deep" && pwd -P)
+    touch "$D/.git/shallow.lock"
+    status=0
+    got=$(GHQ_ROOT="$work/deepen-root" GHQ_SYNC_NO_ZOXIDE=1 ${ghq-sync}/bin/ghq-sync --deepen 1 "$D" 2>&1) || status=$?
+    case "$status:$got" in
+      "0:failed: $D''${nl}fatal: Unable to create '$D/.git/shallow.lock': File exists."*) ;;
+      *) printf 'FAIL: a deepen with a leftover shallow.lock -> exit %s:\n%s\n' "$status" "$got"; exit 1 ;;
+    esac
+    [ "$(grep -c '^failed:' <<<"$got")" = 1 ] || { printf 'FAIL: failed: printed more than once:\n%s\n' "$got"; exit 1; }
+    echo "ok: ghq-sync --deepen with a leftover shallow.lock prints git's error"
+    rm "$D/.git/shallow.lock"
+    GHQ_ROOT="$work/deepen-root" GHQ_SYNC_NO_ZOXIDE=1 expect_sync 0 "deepened: $D" --deepen 1 "$D"
+
     echo "case: GHQ_ROOT overrides git configuration"
     GHQ_ROOT="$work/other" expect 0 "real get github.com/a/b" get github.com/a/b
 

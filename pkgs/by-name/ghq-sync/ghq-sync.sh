@@ -60,10 +60,11 @@ Options:
                    that limit stops normally leaves the clone's history as it
                    was and can be rerun, starting over; if git had to be
                    killed it can leave .git/shallow.lock, after which each
-                   deepen of that copy prints only "failed: <path>" and a tag
-                   fetch at depth 1 fails with git's "Unable to create
+                   deepen of that copy prints "failed: <path>" and a tag fetch
+                   at depth 1 fails, each with git's "Unable to create
                    '<path>/.git/shallow.lock': File exists.", until the tree's
-                   administrator removes the file once no git runs there.
+                   administrator removes the file once no git runs there. A
+                   failed deepen prints git's error after its "failed:" line.
                    --full is the other repair that hides nothing, at the cost
                    of every blob and a full clone.
   --full           Promote each resolved lazy clone to a full clone in place. A
@@ -230,10 +231,12 @@ deepen_one() {
     "$GHQ_SYNC_DELEGATE" deepen "$deepen_n" "$path" || printf 'failed: %s\n' "$path"
     return 0
   fi
-  if git -C "$path" fetch --deepen="$deepen_n" >/dev/null 2>&1; then
+  local error
+  if error="$(git -C "$path" fetch --deepen="$deepen_n" 2>&1 >/dev/null)"; then
     printf 'deepened: %s\n' "$path"
   else
     printf 'failed: %s\n' "$path"
+    if [ -n "$error" ]; then printf '%s\n' "$error" >&2; fi
   fi
   return 0
 }
