@@ -20,10 +20,8 @@ description: >
 - Use flakes for all nix projects, not channels
 - Use hercules-ci/flake-parts to structure flake.nix files modularly where relevant
   - package: nix/modules/{devshell,containers,packages,overrides}.nix
-- Use nixos-unified for system configurations and autoWire for module discovery
-  - system: modules/{home,darwin,nixos,flake-parts}/
 
-## Dendritic module composition (import-tree)
+## Flake module structure (import-tree, dendritic pattern)
 
 Structure flakes with the dendritic pattern: a thin `flake.nix` whose `outputs` delegate to `flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules)`, so every `.nix` file under the import-tree root is auto-discovered as a flake-parts module and merged into one module-system fixpoint.
 This is the composition model used across vanixiets, ironstar, and python-nix-template.
@@ -38,6 +36,14 @@ Discovery is location-bound: `import-tree ./modules` only finds files under that
 
 Litmus test for a file under the root: it must import to an attrset module or a function module; every config value it defines must target a declared option (or a freeform type such as `flake.*`); and a function form must end in `...` with formals drawn only from flake-level args (`pkgs`/`stdenv` are perSystem-only).
 See `references/dendritic-module-composition.md` for the exact module-validity rules for both forms, the import-tree discovery API, and the common crash causes with fixes.
+
+### Aspect discipline
+
+- One concern per named module (an aspect), which may define its parts for several classes (NixOS, nix-darwin, home-manager) together.
+- Importing a module enables it, so an aspect adds no `enable` option of its own; a host that should not have it does not import it.
+- A host is an import list of named modules plus the values that differ by host, and data about a relation, such as an account's attachment to a host, lives in the relation record, not in the host's body.
+- Settings every configuration of a class takes are named parts in one explicit list that the class's base module imports, so their membership and order are written in one place.
+- A shared module carries a `key`, so a module reached through two import paths (a diamond) applies once.
 
 ## No import-from-derivation
 
@@ -67,7 +73,6 @@ An exception requires an argument in review showing that none of the patterns ab
 - Follow nixpkgs naming conventions and style
 - Do not add `inputs.<x>.inputs.nixpkgs.follows = "nixpkgs"` to upstream flakes; see "Never unify upstream inputs' nixpkgs"
 - Place system-level config in modules/darwin/ or modules/nixos/
-- Place user-level config in modules/home/all/ (cross-platform) or darwin-only.nix/linux-only.nix
 - Use home-manager.sharedModules for platform-specific home configuration
 
 ## Shell scripts and writeShellApplication
@@ -196,7 +201,8 @@ The returned set splits into `options` (declaring the module's configurable inte
 `imports` lists other modules to compose, and the module system merges all imported option declarations and configuration values according to their priority and merge rules.
 
 Separating `options` from `config` keeps the module's public interface distinct from its implementation.
-Reading values from `config` within the same module's `config` block is the standard way to react to user-provided settings, and `lib.mkIf config.services.foo.enable { ... }` is the canonical pattern for conditional activation.
+Reading values from `config` within the same module's `config` block is the standard way to react to user-provided settings.
+In an upstream-style option module, one imported everywhere and switched on through its options, `lib.mkIf config.services.foo.enable { ... }` is the canonical pattern for conditional activation; an aspect is enabled by being imported and takes no `enable` flag (see "Aspect discipline").
 
 ### Platform differences
 
