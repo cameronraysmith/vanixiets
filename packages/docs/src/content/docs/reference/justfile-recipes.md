@@ -18,7 +18,6 @@ Run `just --list` to see available recipes or `just help` for usage information.
 | [clan](#clan) | 7 | Machine building and testing |
 | [docs](#docs) | 18 | Documentation site management |
 | [diagrams](#diagrams) | 3 | Typst diagram compilation |
-| [containers](#containers) | 7 | Container image building |
 | [secrets](#secrets) | 14 | SOPS secrets management |
 | [sops](#sops) | 8 | SOPS key management |
 | [CI/CD](#cicd) | 25 | CI/CD operations and release management |
@@ -141,20 +140,6 @@ Typst diagram compilation and optimization for documentation.
 | `diagrams-watch` | - | Watch typst diagrams for changes and recompile | No |
 
 **Note:** `diagrams-build` is called as a dependency by `docs-build`.
-
-## Containers
-
-Container image building and testing.
-
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `build-container` | `container arch?` | Build container for specified architecture | No |
-| `build-multiarch` | `container` | Build container for both aarch64 and x86_64 | No |
-| `load-container` | - | Load container image from result into docker | No |
-| `load-native` | - | Load native architecture from multi-arch build | No |
-| `test-container` | `binary` | Test container by running binary with --help | No |
-| `container-all` | `container binary arch?` | Complete workflow: build, load, test | No |
-| `container-all-multiarch` | `container binary` | Multi-arch workflow: build both, load native, test | No |
 
 ## Secrets
 
