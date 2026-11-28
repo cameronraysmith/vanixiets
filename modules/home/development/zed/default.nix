@@ -27,10 +27,17 @@
           extensions = [
             "catppuccin"
             "catppuccin-icons"
+            "d2"
+            "haskell"
+            "idris2"
             "just"
+            "lean4"
+            "mermaid"
             "nix"
+            "ocaml"
             "rainbow-csv"
             "toml"
+            "tsgo"
             "xml"
           ];
 
@@ -67,6 +74,19 @@
             languages.Nix.language_servers = [
               "nixd"
               "!nil"
+            ];
+            # The tsgo extension's server in place of vtsls and typescript-language-server, per its README's basic setup.
+            languages.TypeScript.language_servers = [
+              "typescript-ls"
+              "!vtsls"
+              "!typescript-language-server"
+              "..."
+            ];
+            languages.TSX.language_servers = [
+              "typescript-ls"
+              "!vtsls"
+              "!typescript-language-server"
+              "..."
             ];
 
             ui_font_size = 14;

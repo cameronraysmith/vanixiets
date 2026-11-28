@@ -4,6 +4,7 @@
     { pkgs, ... }:
     {
       home.packages = with pkgs; [
+        elan
         idris2
         idris2Packages.idris2Lsp
         rocq-core

@@ -163,7 +163,6 @@ in
           home.packages = [
             pkgs.aeneas
             (lib.hiPrio pkgs.charon)
-            pkgs.elan
           ];
           # Incus k3s profiles (see ADR-004): instance profiles for k3s
           # clusters in Colima.
