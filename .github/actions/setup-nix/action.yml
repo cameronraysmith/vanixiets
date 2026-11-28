@@ -71,7 +71,7 @@ runs:
   steps:
     - name: reclaim space (linux)
       if: runner.os == 'Linux' && inputs.installer == 'full'
-      uses: wimpysworld/nothing-but-nix@c42920bb7515b766b1c69f5db46cb13124270f7e # main
+      uses: wimpysworld/nothing-but-nix@0ef18845238eab0332d1a89b6124a81cc0fbb917 # main
       with:
         hatchet-protocol: ${{ inputs.hatchet }}
         nix-permission-edict: true
