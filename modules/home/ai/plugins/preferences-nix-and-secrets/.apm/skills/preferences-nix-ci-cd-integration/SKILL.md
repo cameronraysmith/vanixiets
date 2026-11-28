@@ -226,6 +226,7 @@ Cross-reference `references/migration-pattern.md` for the detailed recipe includ
 
 Effects are operations with side effects: deploying services, publishing artifacts, sending notifications, updating lock files, running scheduled maintenance.
 Two strategies exist for executing effects, and the choice depends on where the effect's target lives and whether the "verify even when gated off" property adds value.
+Before adding an effect, a CI step or a local pre-flight script, name the fact it establishes that evaluation, a build or an existing check does not, and whether its impure input could instead be a derivation input; if there is no such fact, do not add it.
 
 ### Platform-native effects
 

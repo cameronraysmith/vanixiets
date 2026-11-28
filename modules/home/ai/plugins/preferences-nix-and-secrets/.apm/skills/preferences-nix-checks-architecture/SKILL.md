@@ -96,7 +96,7 @@ buildbot-nix goes further by evaluating the flake once, then scheduling individu
 `effect` means the operation has side effects: deploying, publishing, pushing artifacts, or mutating external state.
 Effect operations never belong in `nix flake check` because they are not hermetic and their success depends on external state.
 Deployment scripts, cache uploads, container registry pushes, and notification triggers are all effects.
-They run in CI pipelines as post-check steps gated by the success of pure checks, but they are not themselves checks.
+They run in CI pipelines as post-check steps gated by the success of pure checks, but they are not themselves checks, and each must first earn its place as `preferences-nix-ci-cd-integration` §Effect execution strategies requires.
 
 `flake-check-native` and `fan-out` compose naturally.
 A check can be both: it runs under `nix flake check` locally and fans out in CI.
