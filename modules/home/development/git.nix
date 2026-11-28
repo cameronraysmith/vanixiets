@@ -74,6 +74,11 @@ let
           };
           merge.conflictstyle = "diff3";
           merge.ff = "only";
+          # git log, git show (and so lazygit's detail pane), tig and gitk
+          # print each commit's note from this ref: the pull request that
+          # landed it on main, recorded by the vanixiets pull-request-notes
+          # effect. Repositories without the ref show nothing extra.
+          notes.displayRef = "refs/notes/pull-requests";
           push = {
             autoSetupRemote = true;
             useForceIfIncludes = true;

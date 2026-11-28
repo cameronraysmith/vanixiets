@@ -34,6 +34,7 @@
         ];
         pi-acp = [ "initialize" ];
         playwright-cli = [ "smoke" ];
+        pull-request-notes = [ "integration" ];
         stack-land = [ "integration" ];
         vanixiets-docs = [
           "e2e"
@@ -130,6 +131,11 @@
             };
             # nixbot: median 39 s, slowest 68 s, all 6 runs 2026-10-01..2026-11-11
             package-playwright-cli-test-smoke.class = "small";
+            # nixbot: 0 runs, too few to class
+            package-pull-request-notes-test-integration = {
+              class = "medium";
+              measured = false;
+            };
             # no nixbot runs yet, too few to class
             package-renovate-test-version = {
               class = "medium";
@@ -198,6 +204,11 @@
             };
             # nixbot: median 123 s, slowest 1260 s, all 4 runs 2026-10-07..2026-11-11
             package-playwright-cli-test-smoke.class = "medium";
+            # nixbot: 0 runs, too few to class
+            package-pull-request-notes-test-integration = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 148 s, slowest 255 s, 4 runs in 30 days
             package-stack-land-test-integration.class = "medium";
             # nixbot: median 8.2 s, slowest 205 s, 125 runs in 30 days

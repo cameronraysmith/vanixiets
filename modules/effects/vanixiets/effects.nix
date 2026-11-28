@@ -61,6 +61,14 @@
 # own copies, and nixbot scopes secrets per repository, not per effect, so
 # any effect declared on main could name these two secrets; this `secrets`
 # list is a convention that review enforces.
+#
+# pull-request-notes notes each commit a push to main added with the pull
+# request that landed it, under refs/notes/pull-requests
+# (./pull-request-notes.nix). It holds the same two secrets, minting a token
+# narrowed to contents write and pull_requests read; its runs share one lock.
+# A failed run marks only that main commit's nixbot/effects status, since
+# pull request and queue builds never run onPush effects (nixbot.toml), and
+# the next push's run catches its commits up.
 { withSystem, ... }:
 {
   vanixiets.effects = withSystem "x86_64-linux" (
@@ -167,6 +175,19 @@
           };
           checkout = true;
           lock = "flake-update";
+          secrets = [
+            "FLAKE_UPDATER_APP_ID"
+            "FLAKE_UPDATER_PRIVATE_KEY"
+          ];
+        };
+      };
+
+      pull-request-notes = {
+        program = config.apps.pull-request-notes-effect.program;
+        rehearsals = [ config.checks.package-pull-request-notes-test-integration ];
+        triggers.main = {
+          args = [ "cameronraysmith/vanixiets" ];
+          lock = "pull-request-notes";
           secrets = [
             "FLAKE_UPDATER_APP_ID"
             "FLAKE_UPDATER_PRIVATE_KEY"

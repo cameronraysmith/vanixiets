@@ -116,6 +116,26 @@ in
             if ! ${lib.getExe self'.packages.mergify-cli-bin} stack setup </dev/null >/dev/null; then
               echo "mergify stack setup: failed; git commits will lack a Change-Id trailer" >&2
             fi
+            # A plain `git fetch` of origin also brings the notes naming each
+            # main commit's pull request (pkgs/by-name/pull-request-notes);
+            # jj's fetch never does. The pattern matches the one ref, and a
+            # pattern, unlike an exact ref, lets the fetch go on while origin
+            # has no such ref. Added once: a later entry finds it in place.
+            # jj reads git's fetch refspecs only while
+            # remotes.origin.fetch-bookmarks is unset, and warns on every
+            # fetch about one outside refs/heads/; the repository setting "*"
+            # fetches the same branches without reading them. A value set in
+            # any jj configuration is left alone.
+            notes_refspec='+refs/notes/pull-requests*:refs/notes/pull-requests*'
+            if git config --get remote.origin.url >/dev/null &&
+              ! git config --local --get-all --fixed-value remote.origin.fetch "$notes_refspec" >/dev/null; then
+              git config --local --add remote.origin.fetch "$notes_refspec"
+            fi
+            unset notes_refspec
+            if [[ -d "$git_common_dir/../.jj" ]] && command -v jj >/dev/null &&
+              ! jj --ignore-working-copy config get remotes.origin.fetch-bookmarks >/dev/null 2>&1; then
+              jj --ignore-working-copy config set --repo remotes.origin.fetch-bookmarks '*'
+            fi
           fi
         ''
         + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''

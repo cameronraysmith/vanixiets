@@ -225,6 +225,11 @@
             package-pi-vim.class = "small";
             # nixbot: median 33 s, slowest 92 s, all 5 runs 2026-10-02..2026-11-11
             package-playwright-cli.class = "small";
+            # nixbot: 0 runs, too few to class
+            package-pull-request-notes = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 45 s, slowest 117 s, all 8 runs 2026-09-12..2026-11-11
             package-quarto-bin.class = "small";
             # nixbot: 0 runs, too few to class (design D4)
@@ -455,6 +460,11 @@
             package-pi-vim.class = "small";
             # nixbot: median 204 s, slowest 827 s, all 3 runs 2026-10-21..2026-11-11
             package-playwright-cli.class = "medium";
+            # nixbot: 0 runs, too few to class
+            package-pull-request-notes = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 270 s, slowest 310 s, all 3 runs 2026-10-07..2026-11-11
             package-quarto-bin.class = "medium";
             # nixbot: median 120 s, slowest 245 s, all 3 runs 2026-10-07..2026-11-11
