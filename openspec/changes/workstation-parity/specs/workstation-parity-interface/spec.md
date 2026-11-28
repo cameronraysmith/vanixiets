@@ -124,13 +124,13 @@ The fifteen fonts currently installed on stibnite as Homebrew cask fonts SHALL b
 
 ### Requirement: Linux has a Zed binary and darwin-only commands stay on Darwin
 
-On Linux the operator's home SHALL set `programs.zed-editor.package` to nixpkgs' FHS Zed package (`zed-editor.fhs`), while on Darwin it MUST remain null so the cask supplies the binary.
+On Linux the operator's home SHALL set `programs.zed-editor.package` to nixpkgs' plain Zed package (`zed-editor`), and pyrite SHALL import the NixOS aspect `generic-linux-binaries`, which enables `programs.nix-ld` so the binaries Zed downloads run; a NixOS server MUST NOT import it, and on Darwin the Zed package MUST remain null so the cask supplies the binary.
 `dnsreset` MUST be installed only on Darwin, and `zerotier-join` MUST print its launchctl hint only on Darwin.
 
 #### Scenario: Evaluate the platform-specific packages
 
-- **WHEN** the operator's home on pyrite and on stibnite is evaluated
-- **THEN** pyrite has Zed's FHS package and no `dnsreset`, stibnite has a null Zed package and `dnsreset`, and pyrite's `zerotier-join` contains no `launchctl`
+- **WHEN** the operator's home on pyrite and on stibnite, and the NixOS configurations of pyrite and of every NixOS server, are evaluated
+- **THEN** pyrite has Zed's plain package, `programs.nix-ld.enable` true and no `dnsreset`, every NixOS server has `programs.nix-ld.enable` false, stibnite has a null Zed package and `dnsreset`, and pyrite's `zerotier-join` contains no `launchctl`
 
 ### Requirement: Zed's command is zeditor on every workstation
 
@@ -166,3 +166,12 @@ Delta's program MUST NOT be on `PATH` as `delta` on any workstation, and jj's `u
 
 - **WHEN** stibnite, rosegold, argentum or blackphos has activated the configuration importing the aspect
 - **THEN** `brew list --cask` lists `zed-delta`, `/opt/homebrew/bin/delta` does not exist, `zed-delta --version` prints Delta's version, and `delta --version` prints the diff pager's
+
+### Requirement: Delta on pyrite accepts its own bare repositories
+
+On pyrite, `pkgs.zed-delta` SHALL set `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=safe.bareRepository` and `GIT_CONFIG_VALUE_0=all` for Delta, through `bin/zed-delta` and through its desktop entry, which MUST exec `bin/zed-delta`; the operator's global `safe.bareRepository` MUST stay `explicit`.
+
+#### Scenario: Build Delta's wrapper on pyrite
+
+- **WHEN** pyrite's `pkgs.zed-delta` is built and the operator's home on pyrite is evaluated
+- **THEN** `bin/zed-delta` exports the three git variables before execing delta-nix's `bin/delta`, every desktop entry under `share/applications` has `Exec=` naming that package's `bin/zed-delta`, and the home's git `safe.bareRepository` is `explicit`

@@ -148,7 +148,9 @@ Observed divergences that the slices close:
 ### D9: shared-layer fixes
 
 - **Choice**: pyrite trusts the caddy `.zt` root CA and the local k8s development CA that stibnite already trusts (`modules/darwin/zt-services-trust.nix`, `modules/machines/darwin/stibnite/default.nix:214-233`).
-  Linux gets a Zed binary, nixpkgs' FHS variant (`zed-editor.fhs`) so the language servers and agent binaries Zed downloads run on NixOS, while the base cask list keeps supplying every Mac's.
+  Linux gets a Zed binary, nixpkgs' plain `zed-editor`, while the base cask list keeps supplying every Mac's.
+  The language servers and agent binaries Zed downloads are built for generic Linux and run on pyrite through nix-ld, which the NixOS aspect `generic-linux-binaries` (`modules/nixos/generic-linux-binaries.nix`) enables with nixpkgs' default library list; servers do not import it.
+  nix-ld replaces nixpkgs' FHS variant (`zed-editor.fhs`) because it is one convention for every generic binary rather than one wrapper per application: Delta's downloaded Claude adapter (`claude-agent-acp`) needs the same loader, and nix.dev's FAQ (`https://nix.dev/permalink/stub-ld`) and Zed's Linux documentation both name nix-ld for these binaries.
   Zed's command is `zeditor` on every workstation: nixpkgs' package provides it on Linux, and the darwin aspect `zeditor` (`modules/darwin/zeditor.nix`), which `darwin-workstation` imports, installs a `zeditor` command that execs the bundle's `Contents/MacOS/cli`; Linux cannot use the name `zed`, because ZFS's event daemon `zed` is on pyrite's system `PATH`, and the cask's own `zed` link on the Macs stays as Homebrew installs it.
   Zed's AI features are on with edit predictions off (`disable_ai = false` written out, `edit_predictions.provider = "none"`), and every home that installs Claude Code declares Zed's Claude Agent as the bare registry entry (`agent_servers.claude-acp`, type `registry`), so the adapter runs its bundled Claude.
   The entry sets no `CLAUDE_CODE_EXECUTABLE`: with it set, the adapter passes a session's MCP servers, their `env` and `headers` included, on a command line other accounts of the machine can read.
@@ -160,6 +162,7 @@ Observed divergences that the slices close:
   The aspect adds the `zed-delta` cask with its binary link suppressed (`args.no_binaries`) and installs a `zed-delta` command that execs the bundle's `Contents/MacOS/delta`, so the command is `zed-delta` on every workstation.
   The cask would otherwise link `bin/delta`, the name of the git diff pager; jj's `ui.pager` and lazygit's pager call that pager by store path, as git's `programs.delta` already does, so no `PATH` order can substitute another `delta`.
   Zed's package rule is unchanged: null on Darwin, where the base cask list supplies Zed on every Mac.
+  Delta keeps the repositories it manages as bare clones under `~/.local/share/delta`, which the operator's `safe.bareRepository = explicit` refuses, so on pyrite `pkgs.zed-delta` is a wrapper that sets `safe.bareRepository = all` through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and `GIT_CONFIG_VALUE_0` for Delta's processes only, and its desktop entry execs that wrapper; the operator's global setting stays `explicit`.
   Boundary: the cask's application is vendored and updates itself (`auto_updates`), so Homebrew's bundle install adopts an existing hand-installed `/Applications/Delta.app` without comparing versions, and the cleanup mode `uninstall` never zaps its data under `~/Library/Application Support/delta`; the command, the suppression and the overlay are first-party.
 
 ### D10: declarative Zen on both machines
