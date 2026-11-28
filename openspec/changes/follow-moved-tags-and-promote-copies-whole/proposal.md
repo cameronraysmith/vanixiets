@@ -3,16 +3,17 @@ linear_story_id: CAM-144
 linear_story_identifier: CAM-144
 linear_story_title: "Reference copies reject a tag upstream moved and promote without every ref's objects"
 linear_story_url: https://linear.app/cameronraysmith/issue/CAM-144/reference-copies-reject-a-tag-upstream-moved-and-promote-without-every
-linear_story_state: In Progress
+linear_story_state: In Review
 linear_team: CAM
-last_synced_state: In Progress
-last_synced_at: "2026-11-28T16:10:19Z"
+last_synced_state: In Review
+last_synced_at: "2026-11-28T17:45:27Z"
 review_round: 0
 max_review_rounds: 3
 attempt_log:
   - { at: "2026-11-28T16:09:40Z", transition: "Backlog->Todo", outcome: "posted", note: "Created CAM-144 in team CAM, no project, state Todo; description seeded from proposal.md" }
   - { at: "2026-11-28T16:10:11Z", transition: "Backlog->Todo", outcome: "dropped", note: "bind comment timed out after 30 s; posted on retry at 2026-11-28T16:10:28Z" }
   - { at: "2026-11-28T16:10:19Z", transition: "Todo->In Progress", outcome: "posted", note: "tasks.md has checked tasks; milestone comment added" }
+  - { at: "2026-11-28T17:45:27Z", transition: "In Progress->In Review", outcome: "posted", note: "the change landed on main as PRs #4533 to #4542 after its second verification passed; description re-synced from the proposal; milestone comment added" }
 ---
 
 ## Why
