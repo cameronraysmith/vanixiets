@@ -3,10 +3,13 @@
 Two commands for publishing a jj change of this repository as a pull request from a shared jj checkout.
 
 ```bash
-nix run .#publish -- <change> <bookmark> <title> [lead-file] [--hold] [--wait]
-nix run .#publish -- --print-body <change> [lead-file]
-nix run .#rebuild-join -- <join>
+just publish <change> <bookmark> <title> [lead-file] [--hold] [--wait]
+just publish --print-body <change> [lead-file]
+just rebuild-join <join>
 ```
+
+The recipes run the apps as of `origin/main`, `nix run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- …` (and `#rebuild-join`), because `nix run .#publish` evaluates the flake from the shared working tree, where another session's half-written uncommitted file can break evaluation.
+Run `jj git fetch` first when `origin/main` may be stale.
 
 `publish` runs in the checkout, in this order:
 

@@ -91,7 +91,7 @@ Two active default-branch rulesets gate it: ours requires `nixbot/nix-eval`, `ni
 `.github/mergify.yml` retains pull-request rules only (self-assign, label-triggered approval) and no queue rules; Mergify no longer lands anything.
 Approving a PR does not land it: no ruleset requires review, and the enqueue signal is the merge authorization.
 For an ordinary trunk-based PR, enqueue with `gh pr merge <PR> --auto --rebase`; for a registered stack, label the topmost intended PR `merge-queue` and never enable auto-merge on any member.
-Agents publish a jj change as a trunk-based PR with `nix run .#publish -- <change> <bookmark> <title> [lead-file]`, which pushes it, opens the PR with a body generated from its commits and enqueues it with `gh pr merge --auto --rebase --match-head-commit` (`pkgs/by-name/vanixiets-publish/README.md`).
+Agents publish a jj change as a trunk-based PR with `just publish <change> <bookmark> <title> [lead-file]`, which runs the publish app as of `origin/main` because `nix run .#publish` would evaluate the shared working tree and other sessions' uncommitted files in it; it pushes the change, opens the PR with a body generated from its commits and enqueues it with `gh pr merge --auto --rebase --match-head-commit` (`pkgs/by-name/vanixiets-publish/README.md`).
 `gh-queue-open-prs` evaluates every open PR against the ruleset-derived required set and enqueues the green ones in bulk; `gh-queue-open-prs -n` reports without acting.
 External handoff follows `git-stacked-pr-integration` §Queue authorization in every local VCS mode.
 
