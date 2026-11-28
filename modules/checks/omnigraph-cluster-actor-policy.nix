@@ -54,8 +54,14 @@
           )
         )
       );
-      # The people with their own actor on the server (flake.lib.omnigraphAccess).
-      people = map self.lib.omnigraphAccess.personOf (lib.attrValues self.lib.omnigraphAccess.instances);
+      # The people with their own actor on the server (flake.lib.omnigraphAccess),
+      # which each policy's `people` group must list exactly.
+      people = lib.sort lib.lessThan (
+        map self.lib.omnigraphAccess.personOf (lib.attrValues self.lib.omnigraphAccess.instances)
+      );
+      policyFiles = lib.unique (
+        lib.mapAttrsToList (_: policy: policy.file) (omnigraph.cluster.settings.policies or { })
+      );
 
       case =
         id: actorName: action: extra: expect:
@@ -176,6 +182,7 @@
               pkgs.gnugrep
               pkgs.gnused
               pkgs.jq
+              pkgs.yq-go
             ];
             meta.description = "behavioural check: magnetite's applied omnigraph policy grants the cluster actor exactly what its units need and keeps admin's access";
           }
@@ -221,6 +228,22 @@
             apply admin-only
 
             render
+
+            # Every policy's `people` group is exactly the omnigraph-access
+            # persons, so a person dropped from the instances but left in a
+            # policy fails; the mutant drops the first person.
+            samePeople() {
+              local expected=$1 file
+              for file in ${lib.escapeShellArgs policyFiles}; do
+                [ "$(yq -o=json -I=0 '(.groups.people // []) | sort' "$TMPDIR/config/$file")" = "$expected" ] || return 1
+              done
+            }
+            samePeople ${lib.escapeShellArg (builtins.toJSON people)} \
+              || fail "a policy's people group is not exactly the omnigraph-access persons ${builtins.toJSON people}"
+            if samePeople ${lib.escapeShellArg (builtins.toJSON (lib.drop 1 people))}; then
+              fail "the people comparison accepts a person left in the policies after leaving the instances"
+            fi
+
             apply deployed
 
             lock=$(timeout 60 omnigraph --target "$root" cluster status --json | jq -r '.lock_id // empty')
