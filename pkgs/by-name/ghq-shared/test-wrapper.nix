@@ -203,6 +203,83 @@ runCommand "ghq-shared-test-wrapper"
     rm "$D/.git/shallow.lock"
     GHQ_ROOT="$work/deepen-root" GHQ_SYNC_NO_ZOXIDE=1 expect_sync 0 "deepened: $D" --deepen 1 "$D"
 
+    echo "case: a promote makes every ref's objects present, moves a tag upstream moved and keeps a deleted one"
+    # An upstream with a branch side, tagged t-side and not merged, and a tag v1 on master.
+    P="$work/promote-root/github.com/o"
+    mkdir -p "$P" "$work/promote-src"
+    pup="$work/promote-up.git"
+    git init -q -b master "$work/promote-src"
+    commit() { printf '%s\n' "$2" > "$work/promote-src/$1"; git -C "$work/promote-src" add "$1"; git -C "$work/promote-src" -c user.name=t -c user.email=t@t commit -q -m "$2"; }
+    commit f one; commit f two
+    git -C "$work/promote-src" tag v1
+    git -C "$work/promote-src" checkout -q -b side; commit g side; git -C "$work/promote-src" tag t-side
+    git -C "$work/promote-src" checkout -q master
+    git clone -q --bare "$work/promote-src" "$pup"
+    git -C "$pup" config uploadpack.allowFilter true
+    git -C "$pup" config uploadpack.allowAnySHA1InWant true
+    git -C "$pup" update-ref -d refs/heads/side
+    # A blobless copy that fetched the tags, so t-side's commit and tree are present and its blob is not.
+    blobless() {
+      git clone -q --filter=blob:none --no-tags "file://$pup" "$P/$1"
+      git -C "$P/$1" fetch -q --no-tags origin 'refs/tags/*:refs/tags/*'
+      (cd "$P/$1" && pwd -P)
+    }
+    missing() { git -C "$1" --no-lazy-fetch rev-list --objects --all --missing=print | grep -c '^?' || true; }
+    whole() {
+      [ "$(missing "$1")" = 0 ] && git -C "$1" --no-lazy-fetch show t-side:g >/dev/null 2>&1 \
+        && [ -z "$(git -C "$1" config --get remote.origin.promisor)" ] \
+        || { printf 'FAIL: %s is not whole after the promote: %s missing\n' "$1" "$(missing "$1")"; exit 1; }
+    }
+    C=$(blobless fresh)
+    [ "$(missing "$C")" != 0 ] || { echo "FAIL: the fixture's copy must lack t-side's blob"; exit 1; }
+    GHQ_ROOT="$work/promote-root" GHQ_SYNC_NO_ZOXIDE=1 expect_sync 0 "promoted to full: $C" --full "$C"
+    whole "$C"
+    echo "ok: a promote fetches the objects of a tag no branch reaches"
+    # A copy an earlier promote left with t-side's blob missing: the branches refetched, then the promisor settings removed.
+    C=$(blobless holed)
+    git -C "$C" config --unset remote.origin.partialclonefilter
+    git -C "$C" fetch -q --refetch origin
+    git -C "$C" config --unset remote.origin.promisor
+    [ "$(missing "$C")" != 0 ] || { echo "FAIL: the fixture's promoted copy must lack t-side's blob"; exit 1; }
+    GHQ_ROOT="$work/promote-root" GHQ_SYNC_NO_ZOXIDE=1 expect_sync 0 "promoted to full: $C" --full "$C"
+    whole "$C"
+    echo "ok: promoting a promoted copy with a hole closes it"
+    # Upstream moves v1 and deletes t-side, whose commit it still holds unreachable: the
+    # promote fetches t-side's blob by id.
+    C=$(blobless moved)
+    old=$(git -C "$C" rev-parse v1)
+    side=$(git -C "$pup" rev-parse t-side)
+    git -C "$pup" update-ref refs/tags/v1 "$(git -C "$pup" rev-parse master~1)"
+    git -C "$pup" update-ref -d refs/tags/t-side
+    new=$(git -C "$pup" rev-parse v1)
+    GHQ_ROOT="$work/promote-root" GHQ_SYNC_NO_ZOXIDE=1 expect_sync 0 \
+      "tag moved upstream: $C v1 ($old -> $new)''${nl}promoted to full: $C" --full "$C"
+    [ "$(git -C "$C" rev-parse v1)" = "$new" ] && [ "$(git -C "$C" rev-parse t-side)" = "$side" ] \
+      || { echo "FAIL: v1 must move to upstream's commit and t-side, deleted upstream, must stay"; exit 1; }
+    whole "$C"
+    echo "ok: a promote moves a tag upstream moved and keeps a tag upstream deleted"
+    # A copy whose tag upstream deleted, its commit gone upstream too, cannot be made whole:
+    # the promote fails and leaves the promisor settings as it found them.
+    git -C "$pup" update-ref refs/tags/t-side "$side"
+    C=$(blobless lost)
+    git -C "$pup" update-ref -d refs/tags/t-side
+    git -C "$pup" reflog expire --expire=now --all
+    git -C "$pup" gc -q --prune=now
+    GHQ_ROOT="$work/promote-root" GHQ_SYNC_NO_ZOXIDE=1 expect_sync 0 "failed: $C" --full "$C"
+    [ "$(git -C "$C" config --get remote.origin.promisor)" = true ] \
+      && [ "$(git -C "$C" config --get remote.origin.partialclonefilter)" = blob:none ] \
+      && git -C "$C" rev-parse -q --verify refs/tags/t-side >/dev/null \
+      || { echo "FAIL: a promote that cannot make the copy whole must keep its promisor settings and tags"; exit 1; }
+    echo "ok: a promote that cannot make the copy whole fails and keeps the copy partial"
+    # An upstream the copy can no longer reach.
+    C=$(blobless gone)
+    mv "$pup" "$pup.away"
+    GHQ_ROOT="$work/promote-root" GHQ_SYNC_NO_ZOXIDE=1 expect_sync 0 "failed: $C" --full "$C"
+    [ "$(git -C "$C" config --get remote.origin.promisor)" = true ] \
+      && [ "$(git -C "$C" config --get remote.origin.partialclonefilter)" = blob:none ] \
+      || { echo "FAIL: a promote whose upstream is unreachable must keep the promisor settings"; exit 1; }
+    echo "ok: a promote whose upstream is unreachable fails and keeps the copy partial"
+
     echo "case: GHQ_ROOT overrides git configuration"
     GHQ_ROOT="$work/other" expect 0 "real get github.com/a/b" get github.com/a/b
 

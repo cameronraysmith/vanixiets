@@ -69,6 +69,13 @@ Options:
                    of every blob and a full clone.
   --full           Promote each resolved lazy clone to a full clone in place. A
                    target that is not yet cloned is cloned fully (plain ghq get).
+                   The promote refetches upstream's branches and the tags the
+                   clone has, then fetches anything else its refs reach that is
+                   missing; if something stays missing it prints "failed:
+                   <path>" and the clone stays partial, its promisor settings
+                   as they were. A tag upstream moved moves, printing "tag
+                   moved upstream: <path> <tag> (<old> -> <new>)"; a tag
+                   upstream deleted stays.
   --hydrate REV    Make every blob and tree of REV's tree present in each
                    resolved partial clone, keeping its filter and depth, so that
                    `git show REV:PATH` and checkouts of REV need no lazy fetch.
@@ -109,6 +116,8 @@ Options:
                    depth 1 without moving their history boundary, and each such
                    tag commit stays unhydrated until --hydrate TAG or until an
                    update brings in a branch commit that reaches it (fetch mode).
+                   A tag upstream moved moves and the writer names it with both
+                   commits; a tag upstream deleted stays.
   -j, --jobs N     Bounded concurrency for --deepen/--full/--hydrate (default: 6).
   -n, --dry-run    Print intended actions for --deepen/--full/--hydrate/--all/
                    --seed-zoxide; no mutation.
@@ -241,8 +250,36 @@ deepen_one() {
   return 0
 }
 
+# A promote that cannot make the clone whole leaves its promisor settings as it
+# found them, so git can still fetch what is missing.
+# The commit each tag of the clone names, one "name commit" line per tag.
+tag_targets() {
+  git -C "$1" --no-lazy-fetch for-each-ref \
+    --format='%(refname:strip=2) %(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)' refs/tags
+}
+
+promote_restore() {
+  local path="$1" filter="$2"
+  if [ -n "$filter" ]; then
+    git -C "$path" config remote.origin.partialclonefilter "$filter" >/dev/null 2>&1 || true
+  fi
+  return 1
+}
+
+# The objects any ref of the clone reaches that it lacks, past what the named
+# upstream heads and tags reach, which the promote's refetch made whole.
+promote_missing() {
+  local path="$1" heads="$2" tags="$3"
+  {
+    printf -- '--not\n'
+    cut -f2 <<<"$heads" | sed -n 's|^refs/heads/|refs/remotes/origin/|p'
+    printf '%s\n' "$tags"
+  } | sed '/^$/d' | git -C "$path" --no-lazy-fetch rev-list --objects --missing=print --all --stdin | sed -n 's/^?//p'
+}
+
 promote_inplace() {
-  local path="$1" up shallow
+  local path="$1" up shallow filter heads tags before missing
+  filter="$(git -C "$path" config --get remote.origin.partialclonefilter 2>/dev/null)" || filter=""
   git -C "$path" config --replace-all remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' >/dev/null 2>&1 || return 1
   shallow="$(git -C "$path" rev-parse --is-shallow-repository 2>/dev/null)"
   # --unshallow errors on a non-shallow repo, so branch on the shallow flag. On a
@@ -253,11 +290,32 @@ promote_inplace() {
   else
     git -C "$path" fetch origin >/dev/null 2>&1 || return 1
   fi
+  heads="$(git -C "$path" ls-remote --heads --refs origin 2>/dev/null)" || return 1
+  tags="$(git -C "$path" ls-remote --tags --refs origin 2>/dev/null)" || return 1
+  # The tags the clone has that upstream still has, forced so that a tag upstream
+  # moved moves; a tag upstream deleted stays, and no tag the clone lacks is made.
+  tags="$(LC_ALL=C comm -12 <(git -C "$path" for-each-ref --format='%(refname)' refs/tags | LC_ALL=C sort) \
+    <(printf '%s\n' "$tags" | cut -f2 | LC_ALL=C sort))"
+  before="$(tag_targets "$path" | LC_ALL=C sort)"
   # An absent key makes `git config --unset-all` exit 5; tolerate it.
   git -C "$path" config --unset-all remote.origin.partialclonefilter >/dev/null 2>&1 || true
   # --refetch (git >= 2.36) with no filter configured backfills every blob across
-  # full history; it must run after the filter is unset above.
-  git -C "$path" fetch --refetch origin >/dev/null 2>&1 || return 1
+  # the history of every ref it names; it must run after the filter is unset above.
+  sed -n 's|^\(refs/tags/.*\)|+\1:\1|p' <<<"$tags" \
+    | git -C "$path" fetch --refetch origin --stdin '+refs/heads/*:refs/remotes/origin/*' >/dev/null 2>&1 \
+    || promote_restore "$path" "$filter" || return 1
+  LC_ALL=C join <(printf '%s\n' "$before") <(tag_targets "$path" | LC_ALL=C sort) \
+    | awk -v path="$path" '$2 != $3 { printf "tag moved upstream: %s %s (%s -> %s)\n", path, $1, $2, $3 }' >&2
+  # What the refetch named is whole; anything else a ref reaches, a remote-tracking
+  # ref upstream deleted, another remote's refs or a tag upstream deleted, is
+  # fetched by id if missing, and the clone stays partial unless all of it arrives.
+  missing="$(promote_missing "$path" "$heads" "$tags")" || promote_restore "$path" "$filter" || return 1
+  if [ -n "$missing" ]; then
+    git -C "$path" fetch --no-tags --no-write-fetch-head --recurse-submodules=no --stdin origin \
+      <<<"$missing" >/dev/null 2>&1 || promote_restore "$path" "$filter" || return 1
+    missing="$(promote_missing "$path" "$heads" "$tags")" || promote_restore "$path" "$filter" || return 1
+    [ -z "$missing" ] || promote_restore "$path" "$filter" || return 1
+  fi
   # promisor is unset only after the backfill: dropping it earlier makes the
   # unshallow/refetch abort on still-missing promisor objects (git exits 128).
   git -C "$path" config --unset-all remote.origin.promisor >/dev/null 2>&1 || true

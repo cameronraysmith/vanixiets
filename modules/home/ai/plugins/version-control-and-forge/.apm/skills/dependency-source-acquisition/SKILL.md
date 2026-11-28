@@ -57,6 +57,7 @@ For the same reason `git ls-remote origin`, `git remote show origin` and `git fe
 lazygit fetches nothing at start-up there: the shared root's `.lazygit.yml` sets `git.autoFetch: false`, which overrides that one key of your own lazygit configuration and leaves the rest in force.
 Git LFS files in the shared tree are pointer files, not their content: git runs no LFS filter there, for the writer or for you, so `git status` stays clean and an LFS-tracked image or binary reads as a three-line pointer; fetch its content from the upstream host if you need it.
 Update a reference copy with `ghq-sync -u <path-or-owner/repo>`, where a path such as `.` inside the repository names it; add `--tags` to fetch every tag, which a full clone does on every update anyway.
+A tag upstream moved moves in the copy, and the answer says `tag moved upstream: <path> <tag> (<old commit> -> <new commit>)`; a tag upstream deleted stays.
 The writer carries out requests for one repository one at a time: a request whose repository is busy prints `ghq-writer: waiting up to 3600 s for <repository>, in use by another request (<holder>)` and waits, and after 3600 s gives up with exit status 75 and a message saying so; try again later.
 It logs every request without its target, at start, while it waits and at exit (`exit status=<n> duration=<s>s`, then `history=hydrated:<n>`, `history=not-hydrated` or `history=failed` when the request walked the history it brought into a blobless clone, whatever happened after, and ` reason: <why>` for a failed request, such as `git fetch exited 128`, `timed out after 3600 s running git fetch`, `gave up waiting for the lock`, `refused` or `not a member of <group>`): in the system journal of the `ghq-writer@` units on magnetite and pyrite (`sudo journalctl -u 'ghq-writer@*'`; the journal files are `root:systemd-journal` 0640), and in `/var/log/ghq-writer/writer.log`, readable by the tree's readers, on stibnite.
 On the shared tree `ghq get` and `ghq-sync` accept a repository as `owner/repo`, `host/owner/repo`, a URL, or a path, and refuse a bare name such as `llm-agents.nix` before contacting the writer.
@@ -105,7 +106,8 @@ Use the `ghq-sync` sibling tool instead, which unshallows the clone, removes the
 ghq-sync --full <host>/<owner>/<repo>   # git unshallow + partial-filter removal + --refetch backfill + submodule init
 ```
 
-The in-place promotion it performs is: unset `remote.origin.partialclonefilter`, set an all-branches fetch refspec, `git fetch --unshallow`, `git fetch --refetch`, unset `remote.origin.promisor` then gc, fast-forward to `@{u}`, and `git submodule update`.
+The in-place promotion it performs is: set an all-branches fetch refspec, `git fetch --unshallow`, unset `remote.origin.partialclonefilter`, `git fetch --refetch` of upstream's branches and of the tags the clone has, a fetch by id of anything else its refs reach that is still missing, unset `remote.origin.promisor` then gc, fast-forward to `@{u}`, and `git submodule update`.
+If anything its refs reach stays missing, it prints `failed: <path>` and the clone stays partial with its promisor settings as they were.
 
 ## Resolving a source URL
 
