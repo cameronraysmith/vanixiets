@@ -36,6 +36,7 @@
       # (modules/lib/fleet-obligations.nix). Literal, so that adding or
       # removing one is a deliberate edit here as well as at its registration.
       registeredObligations = [
+        "cacheNixosOrgObligations"
         "commitSigningObligations"
         "compositionRoutes"
         "deployRecordObligations"

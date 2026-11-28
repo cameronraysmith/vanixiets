@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This capability (stratum: `behavioral`) states that each host's deployed system is unchanged by restating how hosts are composed, apart from the differences declared for it; that a capability several hosts run, a cloud server's provider shape, a Mac's state version and magnetite's boot-enforced dataset properties are each declared once; that a darwin host's deploy record is the last thing its activation writes; and that each darwin host consults each binary cache once.
+This capability (stratum: `behavioral`) states that each host's deployed system is unchanged by restating how hosts are composed, apart from the differences declared for it; that a capability several hosts run, a cloud server's provider shape, a Mac's state version and magnetite's boot-enforced dataset properties are each declared once; that a darwin host's deploy record is the last thing its activation writes; and that each host consults every binary cache the fleet lists.
 Trust boundary: these properties hold of the fleet description and what an evaluation of it builds, and of the deployed Macs where their deploys were observed; that a host runs at the provider recorded for it, and that a Mac keeps the state version it was first set up with, are world assumptions (A357, A358, A359).
 
 ## Requirements
@@ -67,14 +67,31 @@ On every darwin host, the deploy record SHALL be the last step of activation bef
 - **WHEN** a darwin host's activation would run another step after its deploy record and before the new system becomes current
 - **THEN** the fleet's checks of that host fail, naming the step
 
-### Requirement: Each darwin host consults each binary cache once
+### Requirement: Each host consults every binary cache the fleet lists
 
-Each darwin host SHALL be configured with each binary cache it trusts exactly once.
+Each NixOS and darwin host SHALL be configured with every binary cache the fleet's cache list names, with its key, whatever its platform adds.
+A cache MAY appear more than once, as nixpkgs and nix-darwin each add the public nixpkgs cache and its key a second time.
+The fleet obligation `cacheNixosOrgObligations`, asserted by every NixOS and darwin machine check, discharges it for the public nixpkgs cache.
 
-#### Scenario: The caches are read after the change is deployed
+#### Scenario: The caches are read after a deploy
 
-- **WHEN** the operator reads the binary caches a deployed darwin host is configured with
-- **THEN** each appears once, and the set of caches is the one the host had before
+- **WHEN** the operator reads the binary caches a deployed host is configured with
+- **THEN** every cache the fleet's cache list names appears, with its key, at least once
+
+#### Scenario: A host's configuration drops the public nixpkgs cache
+
+- **WHEN** a host's configuration replaces its binary caches with a list that omits the public nixpkgs cache
+- **THEN** the fleet's checks of that host fail, naming the missing cache and that the host would build nixpkgs from source
+
+#### Scenario: A host's configuration drops the public nixpkgs cache's key
+
+- **WHEN** a host's configuration trusts the fleet's other cache keys but not the public nixpkgs cache's
+- **THEN** the fleet's checks of that host fail, naming the missing key and that the host would build nixpkgs from source
+
+#### Scenario: The platform repeats the public nixpkgs cache
+
+- **WHEN** a host lists the public nixpkgs cache and its key both from the fleet's cache list and from its platform
+- **THEN** the fleet's checks of that host pass
 
 ### Requirement: magnetite's boot-enforced dataset properties are stated once
 

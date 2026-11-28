@@ -2343,7 +2343,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: nix-darwin deduplicates
 
 - **WHEN** a nix-darwin update removes duplicate list entries itself
-- **THEN** this assumption is void, and the `host-composition` requirement `Each darwin host consults each binary cache once` is met without this change's edit, which then changes no derivation
+- **THEN** this assumption is void, and each Mac's `nix.conf` lists the public nixpkgs cache once; the `host-composition` requirement `Each host consults every binary cache the fleet lists` holds either way
 
 ### Requirement: A354 — nix-darwin's activation reloads the Nix daemon when nix.conf changes
 
@@ -2360,7 +2360,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: The daemon is not reloaded
 
 - **WHEN** a deploy's activation does not reload the daemon after `nix.conf` changed
-- **THEN** this assumption is void; the `host-composition` requirement `Each darwin host consults each binary cache once` is discharged only after the daemon restarts
+- **THEN** this assumption is void; the `host-composition` requirement `Each host consults every binary cache the fleet lists` is discharged on a Mac only after the daemon restarts
 
 ### Requirement: A355 — Neither srvos nor clan-core forces the darwin documentation options or GRUB's enable
 

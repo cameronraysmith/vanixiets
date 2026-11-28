@@ -407,7 +407,7 @@ On darwin `preActivation` reads it before launchd reloads nix-darwin's `activate
 On darwin the record must also be the last `postActivation` snippet, with only blank or comment lines between it and the relink.
 `checks.x86_64-linux.deploy-record-order` runs that judge over fixtures and its mutants, and runs the record script with and without the earlier read.
 
-### Resolver reload, mesh hosts and network targets
+### Resolver reload, mesh hosts, network targets and the nixpkgs cache
 
 Each of these judges also runs over fixtures and its mutants in its own check on every pull request.
 - `flake.lib.resolverReloadObligations` (`darwin/resolver-reload.nix`; check `checks.x86_64-linux.darwin-resolver-reload`): the darwin machine checks require a `touch -h` of each managed `/etc/resolver` file after the `/etc` link loop in the rendered activation script, so that configd rereads the files.
@@ -416,6 +416,7 @@ Each of these judges also runs over fixtures and its mutants in its own check on
   - every network export clan may reach the machine through logs in as its `flake.lib.hosts.<name>.deployUser`, because clan targeting a darwin host as root over the mesh fails;
   - the machine's `clan.core.networking.targetHost` is `flake.lib.hosts.<name>.targetHost`, the single deploy address the fleet deployer probes first, so a sleeping host fails in seconds;
   - no darwin machine sets an inventory `deploy.targetHost`, which would bypass the network peers.
+- `flake.lib.cacheNixosOrgObligations` (`lib/cache-nixos-org.nix`; check `checks.x86_64-linux.cache-nixos-org-obligations`): every NixOS and darwin machine's `nix.settings` lists `https://cache.nixos.org` and `lib/caches.nix`'s `cache.nixos.org-1` key, so the host keeps that cache whether or not nixpkgs or nix-darwin also appends it.
 
 ### Fleet deployer
 

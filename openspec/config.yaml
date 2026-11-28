@@ -32,6 +32,14 @@ context: |
   `rules.tasks` back until that is fixed upstream; it would look live and
   be inert.
 
+  A requirement in `openspec/specs/` may be edited directly, without a
+  change, to correct it or to restate it to match behaviour already on
+  main, provided the same commit updates that requirement's row in
+  `packages/docs/src/content/docs/development/traceability/satisfaction.md`
+  and passes `openspec validate --specs --strict`, and its commit message
+  says why. New or changed behaviour that needs agreement before code is
+  written still goes through a change.
+
 rules:
   proposal:
     - Tag every capability with its stratum (world | interface | behavioral). Tag honestly; an all-behavioral change is a legitimate outcome, not a gap to pad.
@@ -54,5 +62,5 @@ operations:
   archive:
     guidance:
       - Regenerate packages/docs/src/content/docs/development/traceability/satisfaction.md from the post-sync corpus before the change folder moves, so the PR diff carries it as part of this cycle's state.
-      - Rebuild that projection wholesale; never patch it. A patched discharge table accumulates exactly the staleness the artifact exists to prevent.
+      - At archive, rebuild that projection wholesale rather than patching it; a patched discharge table accumulates exactly the staleness the artifact exists to prevent. A direct edit of a main spec updates only the rows of the requirements it edits.
       - Record undischarged requirements as rows with a follow-up reference. Never omit them and never silently accept them.
