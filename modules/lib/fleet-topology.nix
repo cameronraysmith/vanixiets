@@ -53,23 +53,7 @@ let
     );
   quote = s: "\"" + lib.replaceStrings [ "\\" "\"" ] [ "\\\\" "\\\"" ] s + "\"";
 
-  # A role's `settings` in the declared inventory is a deferred module: the
-  # declared attribute set sits inside `imports`, possibly nested and tagged
-  # with `_file`. Collect every attribute-set layer; function modules carry
-  # no declared literals and are skipped.
-  settingLayers =
-    s:
-    if builtins.isAttrs s then
-      [
-        (removeAttrs s [
-          "imports"
-          "_file"
-        ])
-      ]
-      ++ concatMap settingLayers (s.imports or [ ])
-    else
-      [ ];
-  settingValues = name: s: concatMap (l: lib.optional (l ? ${name}) l.${name}) (settingLayers s);
+  settingValues = config.flake.lib.inventorySettingValues;
   list = xs: if xs == [ ] then "—" else concatStringsSep ", " xs;
 
   mkFleetTopology =

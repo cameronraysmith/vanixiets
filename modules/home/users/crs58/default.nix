@@ -26,6 +26,13 @@ let
         graph = "cookbook-dev-graph";
         inherit query;
       };
+      # The person's own token for magnetite's omnigraph server, delivered to
+      # this home by the omnigraph-access clan service's client role
+      # (flake.lib.omnigraphAccess) on the hosts that role lists; null
+      # elsewhere and in a standalone home.
+      omnigraphTokenFile =
+        config.vanixiets.secrets.${flake.lib.omnigraphTokenGenerator config.home.username}.files.token.path
+        or null;
     in
     {
       home.packages = [
@@ -74,15 +81,16 @@ let
           # its tincr mesh name because Nix-built clients on the Macs cannot
           # reach ZeroTier names. The Caddy internal CA is appended here so
           # the CLI trusts it on hosts that carry no OS trust entry for it.
-          # The token lives in the OS secure store:
-          # `omnigraph credentials set --target magnetite --stdin`.
+          # The token is the person's own actor's, read from its delivered
+          # file where the host has one, and otherwise from the OS secure
+          # store: `omnigraph credentials set --target magnetite --stdin`.
           targets.magnetite = {
             kind = "server";
             endpoint = "https://omnigraph.${flake.lib.fleet.domain}";
             default_graph = "cookbook-dev-graph";
             auth = {
               provider = "token";
-              source.store = { };
+              source = if omnigraphTokenFile == null then { store = { }; } else { file = omnigraphTokenFile; };
             };
             transport.tls.ca = {
               mode = "append";

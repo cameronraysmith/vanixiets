@@ -14,6 +14,9 @@ groups:
   # The bearer-token actor omnigraph-probe reads each graph's snapshot as
   # (GET /graphs/<graph>/snapshot, which checks `read` on `main`).
   monitors: [monitor]
+  # People's own bearer-token actors (the omnigraph-access clan service), one
+  # per person, each named by the person.
+  people: [cameron]
 # Names `main` for the seeder rule's branch scope; protection has no other
 # effect in a policy bundle.
 protected_branches: [main]
@@ -56,3 +59,10 @@ rules:
     allow:
       actors: { group: monitors }
       actions: [read]
+  # A person reads, queries, loads and branches on any branch, and merges
+  # branches; changing a graph's schema, deleting a branch or a graph, export
+  # and maintenance stay with the operators and the cluster actor.
+  - id: people-data
+    allow:
+      actors: { group: people }
+      actions: [read, invoke_query, change, branch_create, branch_merge]

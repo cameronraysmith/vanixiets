@@ -37,6 +37,7 @@
                       }).flake.lib
                       )
                       inventoryMembersIn
+                      inventorySettingValues
                       ;
                   };
                 };

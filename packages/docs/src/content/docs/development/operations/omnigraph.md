@@ -365,6 +365,25 @@ Regenerating the token restarts `omnigraph-server`, which reads it only at start
 clan vars generate magnetite --generator omnigraph-monitor-token --regenerate
 ```
 
+## People's own actors
+
+A person reaches the server as themself, with a bearer token of their own rather than `admin`'s.
+The clan service `omnigraph-access` (`modules/clan/services/omnigraph-access/`, instance `modules/clan/inventory/services/omnigraph-access.nix`) holds one person per instance:
+- its `server` role on magnetite adds the person as a bearer-token actor named by the person, through `services.omnigraph.extraBearerTokenFiles.<person>`;
+- its `client` role delivers the same shared token, the generator `<account>-omnigraph-token`, to each listed host, owned by that host's account of the person.
+
+cameron's instance names stibnite, pyrite, argentum, rosegold and magnetite as clients; his home there reads the token from `/run/secrets/vars/shared/crs58-omnigraph-token/token` as the `magnetite` target's `file` source, so the CLI and Studio need no `omnigraph credentials set`.
+His home on any other host keeps the secure-store source.
+The `people` group of `server.policy.yaml` and `examples.policy.yaml` lists the persons; it may list the graphs and `read`, `invoke_query`, `change`, `branch_create` and `branch_merge` on every example graph, and nothing else, which `checks.x86_64-linux.omnigraph-cluster-actor-policy` holds it to.
+The fleet obligation `omnigraphAccess` fails a machine check when the token's owner, the home's source or the server's actor file disagree.
+
+A new grant reaches the served root only through `cluster apply` (stop `omnigraph-server`, `systemctl restart omnigraph-cluster-apply.service`, start `omnigraph-server`).
+Regenerating a person's token takes a deploy of every client and of magnetite, and a restart of `omnigraph-server`, which a deploy that leaves the file's path unchanged does not do:
+
+```bash
+clan vars generate magnetite --generator crs58-omnigraph-token --regenerate
+```
+
 ## Answering OmnigraphNotServing
 
 The alert fires when `vanixiets_omnigraph_ready == 0 or vanixiets_omnigraph_graphs{state="blocked"} > 0` has held for 5 minutes.

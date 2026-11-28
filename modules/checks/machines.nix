@@ -47,6 +47,7 @@
         "networkTargetObligations"
         "nixEvalJobsObligations"
         "omnigentFleetObligations"
+        "omnigraphAccess"
         "postgresqlBackupObligations"
         "r2UsageObligations"
         "resolverReloadObligations"
@@ -102,6 +103,9 @@
     assert lib.assertMsg (lib.all (name: inventory ? ${name} && hosts.${name}.checked) (
       lib.attrNames self.lib.omnigentFleetObligations.expectedOwners
     )) "every machine carrying Omnigent fleet obligations must have a machine check to assert them";
+    assert lib.assertMsg (
+      self.lib.omnigraphAccess.problems == [ ]
+    ) "flake.lib.omnigraphAccess: ${lib.concatStringsSep "; " self.lib.omnigraphAccess.problems}";
     assert lib.assertMsg (
       self.lib.fleetDeployer.problems == [ ]
     ) "flake.lib.fleetDeployer: ${lib.concatStringsSep "; " self.lib.fleetDeployer.problems}";
