@@ -87,3 +87,56 @@ A copy whose branches were refetched and whose `remote.origin.promisor` is still
 
 - F7's remedy and a promote case under the writer's `PATH`.
 - Task 5.1 after the deploys.
+
+---
+
+## 9. Verification of the promote through the writer and `bin/ghq` built as a shell application, 2026-11-28
+
+**Verified at**: `2026-11-28 17:45` UTC, against `ulxmromt` (`7c76344f`, `ghq-sync`'s runtime inputs, `ghq-sync.sh`, the handler and the wrapper, boundary and history cases), `mtpotvqy` (`2316d881`, design D6 and its updates, proposal, interface delta, tasks, usage text, skill) and `vsqzlrvl` (`cf259f2b`, `bin/ghq` as a `writeShellApplication`).
+Only what these three commits change is checked; §1 to §8 are not repeated.
+
+**Verdict**: PASS WITH WARNINGS.
+F7 is closed: the promote runs through the writer and with an empty `PATH`. W21, W22 and W23 are closed. `bin/ghq` behaves as `main`'s in every invocation compared. One warning: the walk up from a target to its repository still loops for ever if `dirname` ever fails (W24).
+
+### Method
+
+`ghq-sync` and `ghq-shared` built from `cf259f2b`, and `ghq-shared` from `main` (`5422b9fb`), on stibnite (`logs/cam144-r2-build-*.log`); scratch repositories under `/tmp`, nothing inside `/private/var/lib/ghq`.
+
+- §3's tag-shape promote, unchanged, with the built `ghq-sync` and `PATH` exactly the writer's (git and coreutils); kanidm's shape with the fork lacking and then holding upstream's objects, the second remote now also carrying a filter; then, on the promoted copy, a fetch from that remote of a new upstream commit and a `ghq-sync -u` (`logs/cam144-r2-promote-*.log`, script `logs/cam144-r2-promote.py` with `logs/cam144-r2-promote-helpers.py`).
+- §3's moved-tag script against the two built handlers, printing every `tag …` line (`logs/cam144-r2-tags-*.log`, script `logs/cam144-r2-tags.py`).
+- The built `bin/ghq` of `cf259f2b` against `main`'s, each pointed at a scratch shared root, a fake `ghq` and a fake client, over 36 invocations; the built `bin/ghq` and `ghq-sync` with an empty `PATH` (`logs/cam144-r2-ghq-*.log`, script `logs/cam144-r2-ghq.sh`).
+- The history and boundary scripts of `cf259f2b` against the built handler, and `checks.aarch64-darwin.package-ghq-shared-test-wrapper` built from `cf259f2b` (`logs/cam144-r2-suite-*.log`, `logs/cam144-r2-wrapper-build-*.log`).
+
+Read only: the builder's red logs (`logs/cam144-r1-red-*`, `logs/ghq-bin-dirname-red-*`) and magnetite timings.
+
+### F7 and the class of undeclared programs
+
+- §3's reproduction, unchanged, now prints `promoted to full: <path>` with the writer's `PATH`, nothing missing and the promisor settings removed; the same script against `sxmmonmw`'s `ghq-sync` still fails with `sed: command not found`. A promote request through the built handler answers `promoted to full:` and unsets `remote.origin.promisor`.
+- Every external program `ghq-sync.sh` runs is `git`, `ghq`, `jq`, `zoxide`, `sed`, `awk` or a coreutils program (`cut`, `realpath`, `cat`, `head`, `wc`, `dirname`, `stat`), all in its `runtimeInputs` now; `bin/ghq` runs `git`, `ghq`, `realpath`, `rm` and `dirname`, all in its own; the client it runs has its interpreter by absolute path. `gh` stays undeclared and is reached only by `--audit`, which the writer cannot run: its request grammar builds `get`, `deepen`, `promote` and `hydrate` alone, and `--audit` without `gh` says so and exits 0.
+- With an empty `PATH`: the built `bin/ghq` answers `get .` from a repository's subdirectory on a shared root and `root` on another root; the built `ghq-sync` answers `--help`, deepens and promotes a scratch clone, and refuses `--audit` with its message; each exits 0.
+
+### `bin/ghq`
+
+- The 36 invocations, on a shared root and another root, from the work directory, a repository and its subdirectory: no arguments, `--help`, `-v`, `list`, `list -p`, `root`, `get` of a full name, `get -u`, `get -u --tags` of `owner/repo`, a bare name, a path outside the root, a path inside, `create`, `rm`, `migrate`, `look`, `get .` and `get -u .`: each gives the same output and exit status from the built `bin/ghq` of `cf259f2b` as from `main`'s.
+- No `@<name>@` is left in the installed `bin/ghq` (`rg '@[a-zA-Z]+@'` finds nothing); the client's path is substituted; `shared_root` is written by `lib.escapeShellArg`, which leaves `/var/lib/ghq` bare and would quote a root with spaces.
+- W24: the walk from a target up to its repository (`ghq.sh`, the `while` in `normalize`) runs inside a command substitution, where `errexit` does not apply, so a `dirname` that fails leaves `dir` empty and the loop never ends: the builder's red run of the empty-`PATH` case printed `dirname: command not found` 180,274 times until killed. With `coreutils` in `runtimeInputs` that cannot happen now, but a future regression would hang the wrapper check rather than fail it. The script, not the case, should bound it: stop when `dirname` fails or returns the path unchanged (`next=$(dirname -- "$dir") && [ "$next" != "$dir" ] || refuse …`), which also protects a caller, where an iteration bound in the case would protect only the check.
+
+### The warnings of §6
+
+| Warning | Now | Evidence |
+|---|---|---|
+| W21, another remote's promisor settings | Closed: on kanidm's shape, with the fork holding upstream's objects, the promote removes `remote.upstream.promisor`, `remote.upstream.partialclonefilter` and `extensions.partialclone` (`ghq-sync.sh:332-333`) and prints `promoted to full:`; a later fetch from `upstream` brings a new commit's blob, nothing is missing, and a later `ghq-sync -u` exits 0. With the fork lacking them it prints `failed:` and `.git/config` is byte for byte as before | promote log |
+| W22, `--force` | Closed: a full clone's tag fetch is `git fetch origin +refs/tags/*:refs/tags/*` (`ghq-writer-handler.py:939`, `:960`); the full clone's hand-added unforced `refs/topic-kept` keeps its commit, as with `main`, and the history script's new case asserts it | tags log; history script |
+| W23, an annotated tag re-made | Closed: `tag re-made upstream: <path> v-ann (<old object> -> <new object>, at <commit>)` (`:551`, and `ghq-sync.sh:313` for the promote); the lightweight tag that did not move printed nothing | tags log |
+
+### Specs and tests
+
+- The promote requirement is split: "A promoted clone holds every object its refs reach" keeps the wholeness and adds that the promote needs no program but git, coreutils and `ghq-sync`'s runtime inputs; "A promote removes the partial-clone settings only from a whole clone" holds the removal and the failure. Each sentence matches the code as run above; the tag requirement names the re-made line and the forcing of tags alone, with the unforced-refspec scenario. `openspec validate --strict` passes.
+- The builder's red logs: the boundary script's promote through the writer fails against `sxmmonmw` with `sed: command not found`; the history script fails on "a full clone's tag fetch must force no ref but tags" and on the re-made line; the wrapper's promote cases fail under the writer's `TOOL_PATH`.
+- Run here against the built handler: the history script passes (26.8 s), the boundary script passes (9.9 s), and the wrapper check built from `cf259f2b` passes, "a promote removes another remote's promisor settings once nothing is missing" among its cases.
+- No commit of the three touches `test_handler.py`; the request check ran 49.8 and 49.7 s on magnetite (builder's logs).
+
+### What remains
+
+- W24, a bound on the walk in `ghq.sh`.
+- Task 5.1 after the deploys.
