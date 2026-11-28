@@ -184,6 +184,12 @@ Before the fix, evaluating the drvPath of a trivial unrelated check cost about 9
 After it, the same attribute costs 89 MiB and 0.27 s.
 The assertion still fails loudly if clan stops overriding the controller's package, so the change lost no failure mode; it only moved the work from every evaluation to the one that needs it.
 
+### Cross-configuration reads
+
+- A configuration never reads another configuration's evaluated `config`; it reads committed data or registry data, such as the host registry or clan inventory metadata, because each such read evaluates the other configuration inside this one.
+- A value that must cross hosts goes through a shared secret generator (a clan vars generator with `share = true`) or committed data, never through reading another host's configuration or the members of another role.
+- A new fleet-wide rule registers as an obligation in the fleet obligation registry (`fleetObligations`, `modules/lib/fleet-obligations.nix`), which the existing machine checks judge, rather than adding check attributes, so the key set stays static.
+
 ### Per-worker amortization
 
 Stock nix-eval-jobs forks a pool of evaluator workers and recycles any worker whose heap exceeds `--max-memory-size`.
