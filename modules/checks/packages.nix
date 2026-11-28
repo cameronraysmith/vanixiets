@@ -89,6 +89,10 @@
             package-buzz-git-sign-nostr.class = "medium";
             # nixbot: median 2.8 s, slowest 55 s, all 4 runs 2026-09-04..2026-10-02
             package-buzz-source.class = "small";
+            package-clan-update-ask = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: 0 runs, too few to class (design D4)
             package-claude-cloud-session = {
               class = "medium";
@@ -333,6 +337,10 @@
             # nixbot: 0 runs, too few to class (design D4)
             package-buzz-source = {
               class = "medium";
+              measured = false;
+            };
+            package-clan-update-ask = {
+              class = "small";
               measured = false;
             };
             # nixbot: 1 run, too few to class (design D4)

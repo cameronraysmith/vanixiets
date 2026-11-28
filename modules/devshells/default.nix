@@ -184,6 +184,7 @@ in
           (flakeLib.withFleetNix pkgs "nh" pkgs.nh)
           pkgs.omnix
           pkgs.nix-output-monitor
+          pkgs.dix
           self'.packages.nix-fast-build
           pkgs.nix-update
           pkgs.nix-prefetch-github
