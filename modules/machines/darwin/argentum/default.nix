@@ -12,7 +12,6 @@
     ];
 
     services.localDnscryptProxy = {
-      enable = true;
       providers = [
         "quad9"
       ];

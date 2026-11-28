@@ -9,9 +9,10 @@
 # - DoH uses HTTPS (port 443), indistinguishable from normal web traffic
 # - Enterprise DNS proxies typically only intercept port 53, not HTTPS
 #
-# The provider stamps, the dnscrypt-proxy settings, and the `enable` and
-# `providers` options are platform-independent and shared below; each platform
-# module adds only how the operating system is pointed at the local listener.
+# The provider stamps, the dnscrypt-proxy settings, and the `providers` option
+# are platform-independent and shared below. Importing a platform module runs
+# the local listener; each platform module adds only how the operating system
+# is pointed at it.
 #
 # Rollback instructions (no internet required):
 #   darwin: sudo /nix/var/nix/profiles/system-N-link/activate  # where N is previous gen
@@ -125,8 +126,6 @@ let
 
   # Options common to every platform
   sharedOptions = {
-    enable = lib.mkEnableOption "local dnscrypt-proxy for encrypted DNS-over-HTTPS";
-
     providers = lib.mkOption {
       type = lib.types.listOf (lib.types.enum (builtins.attrNames providerConfig));
       default = [
@@ -268,7 +267,7 @@ in
         };
       };
 
-      config = lib.mkIf cfg.enable {
+      config = {
         # Configure dnscrypt-proxy via nix-darwin's module
         services.dnscrypt-proxy = {
           enable = true;
@@ -348,7 +347,7 @@ in
       options.systemd.network.networks = lib.mkOption {
         type = lib.types.attrsOf (
           lib.types.submodule {
-            config = lib.mkIf cfg.enable {
+            config = {
               dhcpV4Config = {
                 UseDNS = lib.mkDefault false;
                 UseDomains = lib.mkDefault false;
@@ -366,7 +365,7 @@ in
         );
       };
 
-      config = lib.mkIf cfg.enable {
+      config = {
         services.dnscrypt-proxy = {
           enable = true;
           # The upstream example config adds [sources] that download resolver

@@ -145,7 +145,6 @@ in
       # DoH uses HTTPS (port 443), invisible to Cisco/enterprise DNS proxies
       # Rollback: sudo /nix/var/nix/profiles/system-N-link/activate (N = previous gen)
       services.localDnscryptProxy = {
-        enable = true;
         providers = [
           "quad9"
           # "cloudflare"

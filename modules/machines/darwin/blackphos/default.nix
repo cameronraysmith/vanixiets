@@ -55,7 +55,6 @@ in
     # Routes all DNS through Quad9 DoH, bypassing enterprise DNS interception
     # DoH uses HTTPS (port 443)
     services.localDnscryptProxy = {
-      enable = true;
       providers = [
         "quad9"
       ];

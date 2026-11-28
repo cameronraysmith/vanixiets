@@ -485,7 +485,6 @@ in
 
       # Encrypted DNS via DoH (DNS-over-HTTPS) on every network interface
       services.localDnscryptProxy = {
-        enable = true;
         providers = [
           "quad9"
         ];
