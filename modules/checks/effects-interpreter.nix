@@ -12,7 +12,8 @@
 # entries themselves, program swapped for the stub, against a secrets file
 # holding every secret, so a trigger that exported another trigger's secret
 # would show it; in particular release-packages' pullRequest run never sees
-# GITHUB_TOKEN, and flake-update's scheduled run sees only the App id and key.
+# GITHUB_TOKEN, and flake-update's scheduled run and pull-request-notes' main
+# run see only the App id and key.
 # The secretsMap every registry trigger is granted is pinned too, through
 # flake.lib.vanixietsEffectSecretsMap, the function mkEffect uses, since that
 # map is what nixbot writes into the secrets file.
@@ -369,6 +370,7 @@ in
         liveMainNames = [
           "browser-evidence"
           "docs"
+          "pull-request-notes"
           "release-packages"
         ];
         liveTagMainNames = [ ];
@@ -532,6 +534,10 @@ in
           pullRequest = [ "GITHUB_FORGE_TOKEN" ];
         };
         flake-update.schedule = [
+          "FLAKE_UPDATER_APP_ID"
+          "FLAKE_UPDATER_PRIVATE_KEY"
+        ];
+        pull-request-notes.main = [
           "FLAKE_UPDATER_APP_ID"
           "FLAKE_UPDATER_PRIVATE_KEY"
         ];
@@ -976,6 +982,24 @@ in
                 secretsJson = removeAttrs everySecret [ "FLAKE_UPDATER_PRIVATE_KEY" ];
                 status = 1;
                 expect = [ "error: FLAKE_UPDATER_PRIVATE_KEY missing from $HERCULES_CI_SECRETS_JSON" ];
+              }
+              {
+                name = "registry: pull-request-notes main receives exactly the App id and key, with the repository and --rev";
+                kind = "main";
+                entry = registry.pull-request-notes;
+                claims = mainClaims;
+                secretsJson = everySecret;
+                status = 0;
+                expect = [ "CI-RUN-CONTEXT: branch=main is_main=true" ];
+                argv = [
+                  "cameronraysmith/vanixiets"
+                  "--rev"
+                  rev
+                ];
+                env = {
+                  FLAKE_UPDATER_APP_ID = "dummy-app-id";
+                  FLAKE_UPDATER_PRIVATE_KEY = "dummy-private-key";
+                };
               }
             ]}
 

@@ -34,12 +34,14 @@
 #     stand-in nix) no FLAKE_UPDATER_* variable or file held the key.
 #
 # x86_64-linux only, the system the effects are bound to.
-{ inputs, lib, ... }:
+{
+  config,
+  inputs,
+  lib,
+  ...
+}:
 let
-  identity = {
-    name = "vanixiets-flake-updater[bot]";
-    email = "246545483+vanixiets-flake-updater[bot]@users.noreply.github.com";
-  };
+  identity = config.flake.lib.flakeUpdaterIdentity;
 
   mkFlakeUpdate =
     pkgs: nix:
@@ -73,6 +75,7 @@ let
         export GIT_AUTHOR_EMAIL=${lib.escapeShellArg identity.email}
         export GIT_COMMITTER_NAME=${lib.escapeShellArg identity.name}
         export GIT_COMMITTER_EMAIL=${lib.escapeShellArg identity.email}
+        ${builtins.readFile ./github-app-token.sh}
         ${builtins.readFile ./flake-update.sh}
       '';
     };
@@ -399,6 +402,13 @@ let
       '';
 in
 {
+  # The commit identity of the App's bot user, which ./pull-request-notes.nix
+  # writes its notes commits as too.
+  flake.lib.flakeUpdaterIdentity = {
+    name = "vanixiets-flake-updater[bot]";
+    email = "246545483+vanixiets-flake-updater[bot]@users.noreply.github.com";
+  };
+
   perSystem =
     { pkgs, system, ... }:
     let
