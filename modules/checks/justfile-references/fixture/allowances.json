@@ -1,0 +1,4 @@
+[
+  { "file": "skill.md", "name": "test", "reason": "generic example in a fleet-wide skill" },
+  { "file": "skill.md", "name": "make", "reason": "an allowance whose example is gone" }
+]

@@ -122,9 +122,9 @@ Trust boundary: the tracked justfile tree; a user's global justfile is outside i
 
 ### Requirement: Every named recipe exists
 
-`checks.x86_64-linux.justfile-references` SHALL extract each `just <name>` and `just <module> <name>` written as a command in `packages/docs`, the READMEs, `modules/`, `pkgs/`, `.github/` and `openspec/specs`, and fail, naming file and line, when one names no recipe or alias.
+`checks.x86_64-linux.justfile-references` SHALL extract each `just <name>` and `just <module> <name>` written as a command in `packages/docs`, the READMEs, `modules/`, `pkgs/`, `.github/` and `openspec/specs`, and fail, naming file and line, when one names no recipe, module or alias.
 
-Trust boundary: tracked text at the checked commit, excluding `.github/deprecated/`, `openspec/changes/archive/` and `docs/notes/`; not text hosts receive at activation.
+Trust boundary: tracked text at the checked commit, excluding `.github/deprecated/`, `openspec/changes/` and `docs/notes/`; not text hosts receive at activation.
 
 #### Scenario: A recipe is renamed without its references
 
@@ -133,13 +133,24 @@ Trust boundary: tracked text at the checked commit, excluding `.github/deprecate
 
 #### Scenario: Prose is not a reference
 
-- **WHEN** a document says "just check that the build passes" outside code, and another writes `` `just nix check` `` in backticks
-- **THEN** the check reads only the second as a reference: a reference is `just` after a backtick, line start, `$ `, `-c `, `run:`, `&&`, `;`, `(` or a quote
+- **WHEN** a document says "just one server" in prose, and writes `` `just no-such-recipe` `` in backticks
+- **THEN** the check passes the prose and fails on the backticked reference, naming its file and line: a reference is `just` after a backtick, line start, `$ `, `-c `, `run:`, `&&`, `;`, `(` or a quote, read in Markdown only in code spans and fenced code blocks, and elsewhere outside `#` comments except their code spans
 
 #### Scenario: The reference judge is mutated
 
 - **WHEN** the check judges its fixture with one dangling reference and one valid reference of each form
 - **THEN** it reports exactly the dangling one, and fails if it reports any other or none
+
+### Requirement: Reference allowances cover examples only
+
+`justfile-references` SHALL excuse a name in a file only through an allowance entry naming the file, the name and a reason, for a generic example in a fleet-wide skill or an illustrative example in a decision record, and SHALL fail on an entry whose file no longer names it.
+
+Trust boundary: the entries in the check module; whether an entry is an example of those two kinds is judged in review.
+
+#### Scenario: An example leaves its skill
+
+- **WHEN** a fleet-wide skill's generic example `just test` is removed and its allowance entry stays
+- **THEN** `justfile-references` fails, naming the entry as no longer needed
 
 ### Requirement: No package calls just
 
