@@ -5,7 +5,7 @@ Two commands for publishing a jj change of this repository as a pull request fro
 ```bash
 just publish <change> <bookmark> <title> [lead-file] [--hold] [--wait]
 just publish --print-body <change> [lead-file]
-just rebuild-join <join>
+just rebuild-join [--no-restack] <join>
 ```
 
 The recipes run the apps as of `origin/main`, `nix run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- …` (and `#rebuild-join`), because `nix run .#publish` evaluates the flake from the shared working tree, where another session's half-written uncommitted file can break evaluation.
@@ -26,7 +26,17 @@ Run `jj git fetch` first when `origin/main` may be stale.
 
 A stop prints its reason (`CONFLICT`, `SIGN_FAILED`, `CHANGED`, `NOT_FAST_FORWARD`, `FOREIGN_REFERENCE`, `PUSH_MISMATCH`) on standard error and exits 1.
 
-`rebuild-join <join>` fetches, rebases the join onto `heads(main@origin | (parents(<join>) ~ ::main@origin))`, so chains that landed drop out, and describes it `join N=<k>`, where k counts the parents not in `main@origin`.
+`rebuild-join <join>` takes the join's change id and, under the lock, fetches and then:
+
+1. It stops with `DIVERGENT <change id> <subject>`, rebasing nothing, when a change in `::<join> ~ ::main@origin` is divergent (the parked `mxptywwq` excepted).
+2. It restacks every chain in the join onto the current main, `jj rebase -b <join> -d main@origin`, keeping change ids.
+   A chain whose parent is the current main publishes as main plus the change, so gitea-mq fast-forwards it without a batch build (`skipQueueIfUpToDate` in `modules/nixos/gitea-mq.nix`) and nixbot reuses main's evaluation; `publish` alone rebases only a change whose own parent is on main, so a multi-commit chain would otherwise keep its old base.
+3. It rebases the join onto `heads(main@origin | (parents(<join>) ~ ::main@origin))`, so chains that landed drop out, and describes it `join N=<k>`, where k counts the parents not in `main@origin`.
+4. It stops with `WORKING_COPY_MOVED` unless `@` keeps its change id and its parent is still the join.
+5. It prints `join N=<k>`, then, when a commit in `::<join> ~ ::main@origin` is conflicted, `CONFLICT <change id> <subject>` for each on standard error and exits 1; nothing is undone, and each change's owner resolves its conflict.
+
+`--no-restack` skips steps 1 and 2, leaving each chain on its base.
+The restack rewrites other sessions' chains in a shared checkout, so announce it to them, and run it after each landing and before starting a new chain.
 
 Both commands take the checkout's jj lock (flock(2) on `$VANIXIETS_JJ_LOCK`, `/tmp/vanixiets-jj.lock` by default, or `--lock <path>`) around their jj commands, so run them bare: wrapping them in `flock` on the same file deadlocks.
 

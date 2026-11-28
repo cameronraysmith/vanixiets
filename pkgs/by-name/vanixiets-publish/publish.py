@@ -19,6 +19,7 @@ OWN_REPOSITORY = "cameronraysmith/vanixiets"
 MAIN = "main@origin"
 WAIT_SECONDS = 60
 WAIT_LIMIT_SECONDS = 3 * 60 * 60
+PARKED_DIVERGENT_CHANGE = "mxptywwq"
 
 _ASCII = re.ASCII
 TRAILER = re.compile(r"[A-Za-z][A-Za-z0-9-]*: \S", _ASCII)
@@ -350,15 +351,36 @@ def wait_for_merge(checkout, number):
         time.sleep(WAIT_SECONDS)
 
 
+def _changes(checkout, revset):
+    out = checkout.jj_read("log", "-r", revset, "--no-graph", "-T", 'change_id ++ " " ++ description.first_line() ++ "\\n"')
+    return list(dict.fromkeys(out.splitlines()))
+
+
+def _working_copy(checkout):
+    return [checkout.jj_read("log", "-r", revset, "--no-graph", "-T", 'change_id ++ "\\n"').split() for revset in ("@", "@-")]
+
+
 def rebuild_join(checkout, args):
-    """Rebase the join onto main@origin and the chains not yet in main, and describe it `join N=<chains>`."""
+    """Restack the join's chains onto main@origin, rebase the join onto main@origin and the chains not yet in main, and describe it `join N=<chains>`."""
     join = args.join
     with checkout.locked():
         checkout.jj("git", "fetch")
+        working_copy = _working_copy(checkout)
+        if args.restack:
+            divergent = _changes(checkout, f"((::change_id({join}) ~ ::{MAIN}) & divergent()) ~ present(change_id({PARKED_DIVERGENT_CHANGE}))")
+            if divergent:
+                raise Stop("".join(f"DIVERGENT {change}\n" for change in divergent) + "nothing rebased")
+            checkout.jj("rebase", "-b", join, "-d", MAIN)
         checkout.jj("rebase", "-s", join, "-d", f"heads({MAIN} | (parents({join}) ~ ::{MAIN}))")
         chains = checkout.commit_ids(f"parents({join}) ~ ::{MAIN}")
         checkout.jj("describe", "-r", join, "-m", f"join N={len(chains)}")
+        moved = _working_copy(checkout)
+        if moved != working_copy:
+            raise Stop(f"WORKING_COPY_MOVED @ and @- were {working_copy}, now {moved}")
+        conflicted = _changes(checkout, f"(::{join} ~ ::{MAIN}) & conflicts()")
     say(f"join N={len(chains)}")
+    if conflicted:
+        raise Stop("".join(f"CONFLICT {change}\n" for change in conflicted) + "left in place for each change's owner to resolve")
 
 
 def main(argv=None):
@@ -376,7 +398,8 @@ def main(argv=None):
     p.add_argument("title", nargs="?")
     p.add_argument("lead_file", nargs="?")
     r = commands.add_parser("rebuild-join", prog="rebuild-join", parents=[lock], help="rebase a development join onto main@origin and its remaining chains")
-    r.add_argument("join")
+    r.add_argument("--no-restack", dest="restack", action="store_false", help="only rebase the join itself, leaving each chain on its base")
+    r.add_argument("join", help="the join's change id")
     args = parser.parse_args(argv)
     if args.command == "publish" and args.print_body:
         if args.title is not None:

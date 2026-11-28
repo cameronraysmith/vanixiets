@@ -262,8 +262,75 @@ class RebuildJoin(Scratch):
         result = self.run_([sys.executable, HERE / "publish.py", "rebuild-join", join], cwd=self.work)
         self.assertEqual(result.stdout, "join N=1\n")
         parents = set(self.jj("log", "-r", f"parents({join})", "--no-graph", "-T", 'commit_id ++ "\\n"').split())
-        self.assertEqual(parents, {self.commit_of("main@origin"), self.commit_of(other)})
+        self.assertEqual(parents, {self.commit_of(other)})
+        self.assertEqual(self.commit_of(f"{other}-"), self.commit_of("main@origin"))
         self.assertEqual(self.jj("log", "-r", join, "--no-graph", "-T", "description"), "join N=1\n")
+
+    def join_of_two_chains(self, other_file="y.txt"):
+        top = self.new_change(self.change, "feat(x): more x\n", "x2.txt", "x2\n")
+        other = self.new_change("main@origin", "feat(y): add y\n", other_file, "y\n")
+        self.jj("new", "--no-edit", top, other, "main@origin", "-m", "join N=2")
+        join = self.jj("log", "-r", f"children({top}) & children({other})", "--no-graph", "-T", "change_id").strip()
+        self.jj("new", join)
+        return top, other, join
+
+    def working_copy(self):
+        return self.jj("log", "-r", "@ | @-", "--no-graph", "-T", 'change_id ++ "\\n"').split()
+
+    def rebuild_join(self, *args):
+        return self.run_([sys.executable, HERE / "publish.py", "rebuild-join", *args], cwd=self.work, check=False)
+
+    def test_restacks_every_chain_onto_the_new_main(self):
+        top, other, join = self.join_of_two_chains()
+        self.upstream_commit("main.txt", "moved\n", "main moved")
+        result = self.rebuild_join(join)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "join N=2\n")
+        main = self.commit_of("main@origin")
+        self.assertEqual(self.commit_of(f"{self.change}-"), main)
+        self.assertEqual(self.commit_of(f"{top}-"), self.commit_of(self.change))
+        self.assertEqual(self.commit_of(f"{other}-"), main)
+        parents = set(self.jj("log", "-r", f"parents({join})", "--no-graph", "-T", 'commit_id ++ "\\n"').split())
+        self.assertEqual(parents, {self.commit_of(top), self.commit_of(other)})
+
+    def test_keeps_the_working_copy_on_the_join(self):
+        top, other, join = self.join_of_two_chains()
+        at, parent = self.working_copy()
+        self.assertEqual(parent, join)
+        self.upstream_commit("main.txt", "moved\n", "main moved")
+        self.assertEqual(self.rebuild_join(join).returncode, 0)
+        self.assertEqual(self.working_copy(), [at, join])
+
+    def test_divergent_change_stops_before_rebasing(self):
+        top, other, join = self.join_of_two_chains()
+        base = self.commit_of("main@origin")
+        operation = self.jj("op", "log", "-n", "1", "--no-graph", "-T", "id").strip()
+        self.jj("describe", "-r", other, "-m", "feat(y): add y, one way\n")
+        self.jj("--at-op", operation, "describe", "-r", other, "-m", "feat(y): add y, another way\n")
+        self.upstream_commit("main.txt", "moved\n", "main moved")
+        result = self.rebuild_join(join)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"DIVERGENT {other}", result.stderr)
+        self.assertEqual(self.commit_of(f"{self.change}-"), base)
+
+    def test_conflicting_chain_stops_with_its_change_id(self):
+        top, other, join = self.join_of_two_chains(other_file="main.txt")
+        self.upstream_commit("main.txt", "moved\n", "main moved")
+        result = self.rebuild_join(join)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CONFLICT", result.stderr)
+        self.assertIn(f"{other} feat(y): add y", result.stderr)
+        self.assertNotIn(self.change, result.stderr)
+
+    def test_no_restack_leaves_chains_on_their_base(self):
+        top, other, join = self.join_of_two_chains()
+        base = self.commit_of("main@origin")
+        self.upstream_commit("main.txt", "moved\n", "main moved")
+        result = self.rebuild_join("--no-restack", join)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commit_of(f"{self.change}-"), base)
+        self.assertEqual(self.commit_of(f"{other}-"), base)
+        self.assertEqual(result.stdout, "join N=2\n")
 
 
 if __name__ == "__main__":

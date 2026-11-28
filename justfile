@@ -951,11 +951,12 @@ comment-gate rev:
 publish +args:
   {{nix_cmd}} run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- "$@"
 
-# Rebase a development join onto main@origin and its remaining chains, with the app as of origin/main.
-# Usage: just rebuild-join xsywxmsu
+# Restack a development join's chains onto main@origin and rebuild the join, with the app as of origin/main.
+# Usage: just rebuild-join [--no-restack] xsywxmsu
 [group('agents')]
-rebuild-join join:
-  {{nix_cmd}} run "git+file://$PWD?rev=$(git rev-parse origin/main)#rebuild-join" -- '{{join}}'
+[positional-arguments]
+rebuild-join +args:
+  {{nix_cmd}} run "git+file://$PWD?rev=$(git rev-parse origin/main)#rebuild-join" -- "$@"
 
 # Refresh the generated openwiki wiki against the current tree via the openwiki CLI; metered against the configured model provider.
 [group('agents')]
