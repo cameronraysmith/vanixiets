@@ -423,7 +423,10 @@ in
             settings = config.programs.claude-code.settings // {
               "$schema" = "https://json.schemastore.org/claude-code-settings.json";
             };
-            externalPaths = [ "hooks" ];
+            externalPaths = [
+              "hooks"
+              "env.CLAUDE_CODE_PLUGIN_DIRS"
+            ];
             replacesHomeFile = "${config.programs.claude-code.configDir}/settings.json";
           };
 
