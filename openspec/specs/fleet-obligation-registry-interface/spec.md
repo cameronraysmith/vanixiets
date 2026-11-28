@@ -23,9 +23,9 @@ The flake-parts option `fleetObligations` SHALL map each key to `{ classes; fail
 - **WHEN** the flake's top-level output names are listed
 - **THEN** none is `fleetObligations`
 
-### Requirement: The registry holds exactly the fleet's twelve judges
+### Requirement: The registry holds exactly the fleet's judges
 
-The keys of `fleetObligations` SHALL be exactly `commitSigningObligations`, `deployRecordObligations`, `fleetDeployer`, `harmoniaGcObligations`, `meshHostsObligations`, `networkTargetObligations`, `nixEvalJobsObligations`, `omnigentFleetObligations`, `postgresqlBackupObligations`, `r2UsageObligations`, `resolverReloadObligations` and `sopsBootInstallObligations`. The last two SHALL have `classes = [ "darwin" ]`; every other entry has both classes.
+The keys of `fleetObligations` SHALL be exactly the names in the literal `registeredObligations` list in `modules/checks/machines.nix`. `resolverReloadObligations` and `sopsBootInstallObligations` SHALL have `classes = [ "darwin" ]` and `hetznerBootLoader` `classes = [ "nixos" ]`; every other entry has both classes.
 
 **Discharged by**: an evaluation-time assertion in `modules/checks/machines.nix` that `attrNames config.fleetObligations` equals that literal list, failing every machine check otherwise; the scenario below's mutant.
 

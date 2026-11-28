@@ -39,10 +39,12 @@ let
 
   hostsOfPerson =
     person:
-    lib.attrNames (
-      lib.filterAttrs (
-        _: host: accountsOfPerson person (lib.attrNames host.users) != [ ]
-      ) config.flake.fleet.hosts
+    lib.sort lib.lessThan (
+      lib.unique (
+        lib.concatMap flakeLib.hostsOfAccount (
+          accountsOfPerson person (lib.attrNames config.flake.users ++ lib.attrNames config.flake.userAliases)
+        )
+      )
     );
 
   problems = lib.concatLists (
