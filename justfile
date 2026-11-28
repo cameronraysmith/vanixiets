@@ -35,18 +35,6 @@ _json-cmd:
 
 ## nix
 
-# Check if a package is cached (substitutable) on the current locked nixpkgs rev
-[group('nix')]
-check-cached package:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    output=$(nix build "path:$(nix eval --raw .#inputs.nixpkgs)#{{package}}" --dry-run 2>&1)
-    if [ -z "$output" ]; then
-        echo "{{package}}: cached"
-    else
-        echo "$output"
-    fi
-
 # Preview uncached derivations for a machine (its class read from flake.lib.hosts)
 [group('nix')]
 check-uncached-machine hostname:
@@ -142,127 +130,6 @@ flake-info:
   {{nix_cmd}} flake metadata
   {{nix_cmd}} flake show --legacy --all-systems
 
-# system="": which system the per-system attrsets (checks, packages, devShells, apps, formatter)
-#   are listed for; defaults to builtins.currentSystem. Answering "what checks exist on
-#   x86_64-linux" from a darwin machine otherwise requires hand-writing the eval. The `systems`
-#   array below is separate and stays fixed: nixidyEnvs and legacyPackages are reported across
-#   all three regardless.
-# Enumerate flake output surface by category (all 20 top-level outputs)
-[group('nix')]
-nix-flake-io system="":
-  #!/usr/bin/env bash
-  set -euo pipefail
-  sys="{{system}}"
-  [ -n "$sys" ] || sys=$(nix eval --impure --raw --expr 'builtins.currentSystem')
-  systems=(aarch64-darwin aarch64-linux x86_64-linux)
-
-  # Per-system attrsets (members listed for the selected system)
-  printf "## checks\n"
-  nix eval ".#checks.${sys}" --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-  printf "\n## packages\n"
-  nix eval ".#packages.${sys}" --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-  printf "\n## devShells\n"
-  nix eval ".#devShells.${sys}" --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-  printf "\n## apps\n"
-  nix eval ".#apps.${sys}" --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-  printf "\n## formatter\n"
-  nix eval ".#formatter.${sys}.name" 2>/dev/null || echo "(empty)"
-
-  # Top-level attrsets
-  printf "\n## overlays\n"
-  overlays_type=$(nix eval --raw .#overlays --apply 'x: builtins.typeOf x' 2>/dev/null || echo "missing")
-  if [ "$overlays_type" = "set" ]; then
-    nix eval .#overlays --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-  elif [ "$overlays_type" = "list" ]; then
-    overlays_len=$(nix eval --raw .#overlays --apply 'x: toString (builtins.length x)' 2>/dev/null || echo "?")
-    echo "(list of ${overlays_len} items)"
-  else
-    echo "(empty)"
-  fi
-
-  printf "\n## nixpkgsOverlays\n"
-  npo_type=$(nix eval --raw .#nixpkgsOverlays --apply 'x: builtins.typeOf x' 2>/dev/null || echo "missing")
-  if [ "$npo_type" = "list" ]; then
-    npo_len=$(nix eval --raw .#nixpkgsOverlays --apply 'x: toString (builtins.length x)' 2>/dev/null || echo "?")
-    echo "(list of ${npo_len} items)"
-  elif [ "$npo_type" = "set" ]; then
-    nix eval .#nixpkgsOverlays --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-  else
-    echo "(empty)"
-  fi
-
-  printf "\n## nixosModules\n"
-  nix eval .#nixosModules --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-  printf "\n## darwinModules\n"
-  nix eval .#darwinModules --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-  printf "\n## nixosConfigurations\n"
-  nix eval .#nixosConfigurations --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-  printf "\n## darwinConfigurations\n"
-  nix eval .#darwinConfigurations --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-
-  # modules: deferred-module-composition namespace (one level of sub-namespaces)
-  printf "\n## modules\n"
-  if nix eval .#modules --apply builtins.attrNames --json 2>/dev/null >/tmp/.nix-flake-io-modules.$$; then
-    for ns in $(jq -r '.[]' /tmp/.nix-flake-io-modules.$$); do
-      printf "### modules.%s\n" "$ns"
-      nix eval ".#modules.${ns}" --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-    done
-    rm -f /tmp/.nix-flake-io-modules.$$
-  else
-    echo "(empty)"
-  fi
-
-  # homeConfigurations: flat <user>@<system> (vanixiets flat-tuple shape)
-  printf "\n## homeConfigurations\n"
-  if entries=$(nix eval ".#homeConfigurations" --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]'); then
-    if [ -n "$entries" ]; then
-      while IFS= read -r e; do
-        printf "%s\n" "$e"
-      done <<< "$entries"
-    fi
-  fi
-
-  # nixidyEnvs: per-system × env
-  printf "\n## nixidyEnvs\n"
-  for s in "${systems[@]}"; do
-    if envs=$(nix eval ".#nixidyEnvs.${s}" --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]'); then
-      if [ -n "$envs" ]; then
-        while IFS= read -r e; do
-          printf "%s.%s\n" "$s" "$e"
-        done <<< "$envs"
-      fi
-    fi
-  done
-
-  # containerMatrix: top-level keys only (members are derivations/lists, not attrsets)
-  printf "\n## containerMatrix\n"
-  nix eval .#containerMatrix --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-
-  # clan / clanInternals: clan-core composition attrsets; enumerate top-level keys
-  printf "\n## clan\n"
-  nix eval .#clan --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-  printf "\n## clanInternals\n"
-  nix eval .#clanInternals --apply builtins.attrNames --json 2>/dev/null | jq -r '.[]' || echo "(empty)"
-
-  # Large re-exports: emit count only (enumerating members pollutes output)
-  printf "\n## lib\n"
-  lib_count=$(nix eval --raw .#lib --apply 'x: toString (builtins.length (builtins.attrNames x))' 2>/dev/null || echo "0")
-  echo "(nixpkgs.lib re-export, ${lib_count} top-level attrs)"
-
-  printf "\n## legacyPackages\n"
-  for s in "${systems[@]}"; do
-    if count=$(nix eval --raw ".#legacyPackages.${s}" --apply 'x: toString (builtins.length (builtins.attrNames x))' 2>/dev/null); then
-      printf "%s: (nixpkgs re-export, %s top-level attrs)\n" "$s" "$count"
-    fi
-  done
-
-  printf "\n## tests\n"
-  tests_count=$(nix eval --raw .#tests --apply 'x: toString (builtins.length (builtins.attrNames x))' 2>/dev/null || echo "0")
-  echo "(${tests_count} top-level test attrs)"
-
-  printf "\n## inputs\n"
-  nix flake metadata --json 2>/dev/null | jq -r '.locks.nodes | keys[] | select(. != "root")'
-
 # Lint nix files
 [group('nix')]
 lint:
@@ -278,21 +145,11 @@ dev:
 clean:
   rm -f ./result
 
-# Preview nix store garbage collection (dry run)
+# Execute nix store garbage collection; --dry previews it
 [group('nix')]
-gc-dry keep="5" keep_since="7d":
-  #!/usr/bin/env bash
-  set -euo pipefail
-  nh clean all -n -k {{keep}} -K {{keep_since}}
-  echo ""
-  echo "This was a dry run. To execute garbage collection:"
-  echo "  just gc {{keep}} {{keep_since}}"
-  echo "  nh clean all -k {{keep}} -K {{keep_since}}"
-
-# Execute nix store garbage collection
-[group('nix')]
-gc keep="5" keep_since="7d":
-  nh clean all -k {{keep}} -K {{keep_since}}
+[arg("dry", long="dry", value="--dry")]
+gc keep="5" keep_since="7d" dry="":
+  nh clean all {{dry}} -k {{keep}} -K {{keep_since}}
 
 # Build nix flake
 [group('nix')]
@@ -497,15 +354,6 @@ bisect-nixpkgs:
 bisect-nixpkgs-manual command="status":
   @./scripts/bisect-nixpkgs.sh {{ command }}
 
-# Shell with bootstrap dependencies
-[group('nix')]
-bootstrap-shell:
-  nix \
-  --extra-experimental-features "nix-command flakes" \
-  shell \
-  "nixpkgs#git" \
-  "nixpkgs#just"
-
 # Idempotent post-nix bootstrap: install direnv if missing, report status
 # Body lives in modules/apps/bootstrap/bootstrap.{nix,sh}.
 # Chicken-and-egg: for first-contact nix install, use `make bootstrap`.
@@ -518,111 +366,6 @@ bootstrap *ARGS:
 [group('bootstrap')]
 bootstrap-verify *ARGS:
   {{nix_cmd}} run --no-warn-dirty .#verify -- {{ARGS}}
-
-# Bootstrap build home-manager with flake
-[group('nix-home-manager')]
-home-manager-bootstrap-build profile="aarch64-linux":
-  nix \
-  --extra-experimental-features "nix-command flakes" \
-  run home-manager -- build \
-  --extra-experimental-features "nix-command flakes" \
-  --flake ".#{{ profile }}" \
-  --show-trace \
-  --print-build-logs
-
-# Bootstrap switch home-manager with flake
-[group('nix-home-manager')]
-home-manager-bootstrap-switch profile="aarch64-linux":
-  nix \
-  --extra-experimental-features "nix-command flakes" \
-  run home-manager -- switch \
-  --extra-experimental-features "nix-command flakes" \
-  --flake ".#{{ profile }}" \
-  --show-trace \
-  --print-build-logs
-
-# Build home-manager with flake
-[group('nix-home-manager')]
-home-manager-build profile="aarch64-linux":
-  home-manager build --flake ".#{{ profile }}"
-
-# Switch home-manager with flake
-[group('nix-home-manager')]
-home-manager-switch profile="aarch64-linux":
-  home-manager switch --flake ".#{{ profile }}"
-
-# Bootstrap nix-darwin with flake
-[group('nix-darwin')]
-darwin-bootstrap profile="aarch64":
-  {{nix_cmd}} run nix-darwin -- switch --flake ".#{{ profile }}"
-
-# Build darwin from flake
-[group('nix-darwin')]
-darwin-build profile="aarch64":
-  just build "darwinConfigurations.{{ profile }}.config.system.build.toplevel"
-
-# Test darwin from flake
-[group('nix-darwin')]
-darwin-test profile="aarch64":
-  darwin-rebuild check --flake ".#{{ profile }}"
-
-# Bootstrap nixos
-[group('nixos')]
-nixos-bootstrap destination username publickey:
-  ssh \
-  -o PubkeyAuthentication=no \
-  -o UserKnownHostsFile=/dev/null \
-  -o StrictHostKeyChecking=no \
-  {{destination}} " \
-      parted /dev/nvme0n1 -- mklabel gpt; \
-      parted /dev/nvme0n1 -- mkpart primary 512MiB -8GiB; \
-      parted /dev/nvme0n1 -- mkpart primary linux-swap -8GiB 100\%; \
-      parted /dev/nvme0n1 -- mkpart ESP fat32 1MiB 512MiB; \
-      parted /dev/nvme0n1 -- set 3 esp on; \
-      sleep 1; \
-      mkfs.ext4 -L nixos /dev/nvme0n1p1; \
-      mkswap -L swap /dev/nvme0n1p2; \
-      mkfs.fat -F 32 -n boot /dev/nvme0n1p3; \
-      sleep 1; \
-      mount /dev/disk/by-label/nixos /mnt; \
-      mkdir -p /mnt/boot; \
-      mount /dev/disk/by-label/boot /mnt/boot; \
-      nixos-generate-config --root /mnt; \
-      sed --in-place '/system\.stateVersion = .*/a \
-          nix.extraOptions = \"experimental-features = nix-command flakes\";\n \
-          security.sudo.enable = true;\n \
-          security.sudo.wheelNeedsPassword = false;\n \
-          services.openssh.enable = true;\n \
-          services.openssh.settings.PasswordAuthentication = false;\n \
-          services.openssh.settings.PermitRootLogin = \"no\";\n \
-          users.mutableUsers = false;\n \
-          users.users.{{username}}.extraGroups = [ \"wheel\" ];\n \
-          users.users.{{username}}.initialPassword = \"{{username}}\";\n \
-          users.users.{{username}}.home = \"/home/{{username}}\";\n \
-          users.users.{{username}}.isNormalUser = true;\n \
-          users.users.{{username}}.openssh.authorizedKeys.keys = [ \"{{publickey}}\" ];\n \
-      ' /mnt/etc/nixos/configuration.nix; \
-      nixos-install --no-root-passwd; \
-      reboot;"
-
-# Copy flake to VM
-[group('nixos')]
-nixos-vm-sync user destination:
-  rsync -avz \
-  --exclude='.direnv' \
-  --exclude='result' \
-  . \
-  {{ user }}@{{ destination }}:~/vanixiets
-
-# Build nixos from flake
-[group('nixos')]
-nixos-build profile="aarch64":
-  just build "nixosConfigurations.{{ profile }}.config.system.build.toplevel"
-
-# Test nixos from flake
-[group('nixos')]
-nixos-test profile="aarch64":
-  nixos-rebuild test --flake ".#{{ profile }}"
 
 # Update nix flake
 [group('nix')]
@@ -955,15 +698,6 @@ publish +args:
 rebuild-join +args:
   {{nix_cmd}} run "git+file://$PWD?rev=$(git rev-parse origin/main)#rebuild-join" -- "$@"
 
-# Refresh the generated openwiki wiki against the current tree via the openwiki CLI; metered against the configured model provider.
-[group('agents')]
-openwiki-refresh:
-  OPENWIKI_PROVIDER=openai-chatgpt \
-  OPENWIKI_MODEL_ID=gpt-5.6-sol \
-  OPENWIKI_REASONING_EFFORT=xhigh \
-  OPENWIKI_TELEMETRY_DISABLED=1 \
-  bunx -p openwiki@0.5.0 openwiki code --update --print
-
 ## terraform/terranix
 
 # Run terraform via terranix flake app (init + apply, arguments not supported)
@@ -996,11 +730,6 @@ terraform-destroy *ARGS: terraform-init
 ## clan
 # Commands for clan-based machine management (deferred module composition+clan architecture)
 
-# Run all tests (nix flake check)
-[group('clan')]
-test:
-  {{nix_cmd}} flake check
-
 # Run fast validation checks (fleet pins, home exports, secrets, terraform)
 [group('clan')]
 test-quick:
@@ -1023,32 +752,6 @@ test-integration:
   {{nix_cmd}} build .#checks.x86_64-linux.vm-boot-all-machines --print-build-logs
   @echo ""
   @echo "All VM integration tests passed!"
-
-# Build all machine configurations using nom
-[group('clan')]
-build-all:
-  @echo "Building all machine configurations..."
-  nom build .#nixosConfigurations.cinnabar.config.system.build.toplevel
-  nom build .#nixosConfigurations.electrum.config.system.build.toplevel
-  nom build .#darwinConfigurations.blackphos.system
-  nom build .#darwinConfigurations.stibnite.system
-  @echo "All machines built successfully"
-
-# Build a specific machine configuration
-[group('clan')]
-build-machine machine:
-  nom build .#nixosConfigurations.{{machine}}.config.system.build.toplevel || \
-  nom build .#darwinConfigurations.{{machine}}.system
-
-# Show flake outputs
-[group('clan')]
-clan-show:
-  {{nix_cmd}} flake show
-
-# Show flake metadata
-[group('clan')]
-clan-metadata:
-  {{nix_cmd}} flake metadata
 
 ## observability
 
@@ -1426,16 +1129,6 @@ k3d-deploy:
   echo "=== Deployment complete ==="
   kubectl get pods -A
 
-# Deploy only foundation layer (Cilium CNI) - use for debugging or manual staging
-[group('k3d')]
-k3d-deploy-foundation:
-  {{nix_cmd}} run .#k8s-deploy-local-k3d-foundation -- --yes
-
-# Deploy only infrastructure layer - use after foundation is ready
-[group('k3d')]
-k3d-deploy-infrastructure:
-  {{nix_cmd}} run .#k8s-deploy-local-k3d-infrastructure -- --yes
-
 # Full k3d workflow: create cluster, bootstrap secrets, deploy all layers
 # Body lives in modules/apps/cluster/k3d-full.{nix,sh}; delegates back to
 # the k3d-down, k3d-up, and k3d-deploy recipes above.
@@ -1536,48 +1229,7 @@ nixidy-sync *ARGS:
 nixidy-bootstrap *ARGS:
   {{nix_cmd}} run --no-warn-dirty .#nixidy-bootstrap -- {{ARGS}}
 
-# Full GitOps workflow: Phase 3 bootstrap + Phase 4 ArgoCD takeover
-# Note: Requires local-k3d repo to exist and ArgoCD to have access credentials
-[group('nixidy')]
-nixidy-full:
-  #!/usr/bin/env bash
-  set -euo pipefail
-
-  echo "=== Phase 3: Bootstrap (easykubenix/kluctl) ==="
-  just k3d-full
-
-  echo ""
-  echo "=== Phase 4: Render and push manifests ==="
-  just nixidy-sync
-
-  echo ""
-  echo "=== Phase 4: GitOps (nixidy/ArgoCD) ==="
-  echo "Waiting for ArgoCD to be fully ready..."
-  kubectl wait --for=condition=Available deployment/argocd-server -n argocd --timeout=120s
-
-  echo ""
-  echo "Applying app-of-apps bootstrap Application..."
-  {{nix_cmd}} run .#nixidy -- bootstrap .#local-k3d | kubectl apply -f -
-
-  echo ""
-  echo "=== GitOps transition complete ==="
-  echo "ArgoCD will now manage all applications via sync waves."
-  echo "Access ArgoCD UI: kubectl port-forward svc/argocd-server -n argocd 8080:80"
-  echo ""
-  echo "NOTE: ArgoCD needs credentials to access the private local-k3d repo."
-  echo "Configure via: argocd repo add https://github.com/cameronraysmith/local-k3d.git --username <user> --password <token>"
-
 ## secrets
-
-# Scan repository for hardcoded secrets (full history)
-[group('secrets')]
-scan-secrets:
-  gitleaks detect --verbose --redact
-
-# Scan staged changes for secrets (pre-commit)
-[group('secrets')]
-scan-staged:
-  gitleaks protect --staged --verbose --redact
 
 # Show existing secrets using sops
 [group('secrets')]
@@ -1597,11 +1249,6 @@ check-secrets:
 # Edit a sops encrypted file
 [group('secrets')]
 edit-secret file:
-  @sops {{ file }}
-
-# Create a new sops encrypted file
-[group('secrets')]
-new-secret file:
   @sops {{ file }}
 
 # Show specific secret value from shared secrets
@@ -1639,24 +1286,11 @@ ghsecrets repo="cameronraysmith/vanixiets": # gitleaks:allow
   @echo
   PAGER=cat gh secret list --repo={{ repo }}
 
-# List all packages in packages/ directory
-[group('CI/CD')]
-list-packages:
-  @ls -1 packages/
-
 # List packages in JSON format, as the release-packages effect enumerates them
 # Body lives in modules/apps/cluster/list-packages-json.{nix,sh}.
 [group('CI/CD')]
 list-packages-json *ARGS:
   @{{nix_cmd}} run --no-warn-dirty .#list-packages-json -- {{ARGS}}
-
-# Validate package structure
-[group('CI/CD')]
-validate-package package:
-  @echo "Validating package: {{ package }}"
-  @test -d "packages/{{ package }}" || (echo "Package directory not found" && exit 1)
-  @test -f "packages/{{ package }}/package.json" || (echo "package.json not found" && exit 1)
-  @echo "✓ Package {{ package }} is valid"
 
 # Test a package (install, unit tests, coverage, build, e2e)
 [group('CI/CD')]
@@ -1912,47 +1546,3 @@ provision-bridge-key identity bw_item=("sops-" + identity + "-user-ssh"):
   bw get item "{{bw_item}}" 2>/dev/null \
     | jq -r '.sshKey.publicKey' \
     | ssh-to-age
-
-# Load SOPS launchd agent for standalone home-manager (darwin only, one-time setup)
-[group('sops')]
-sops-load-agent:
-  #!/usr/bin/env bash
-  set -euo pipefail
-
-  if [[ "$OSTYPE" != "darwin"* ]]; then
-    echo "⚠️  This command is only needed on macOS (darwin)"
-    echo "   Linux uses systemd instead of launchd"
-    exit 0
-  fi
-
-  PLIST="$HOME/Library/LaunchAgents/org.nix-community.home.sops-nix.plist"
-
-  if [ ! -f "$PLIST" ]; then
-    echo "⊘ SOPS plist not found: $PLIST"
-    echo "   Run 'just activate' first to create the plist"
-    exit 1
-  fi
-
-  if launchctl list | grep -q "org.nix-community.home.sops-nix"; then
-    echo "✓ SOPS agent already loaded"
-    echo "  Secrets directory: ~/.config/sops-nix/secrets/"
-    exit 0
-  fi
-
-  echo "Loading SOPS launchd agent..."
-  launchctl load "$PLIST"
-
-  sleep 1
-
-  if launchctl list | grep -q "org.nix-community.home.sops-nix"; then
-    echo "✓ SOPS agent loaded successfully"
-    echo "  Secrets directory: ~/.config/sops-nix/secrets/"
-    echo ""
-    echo "  The agent will:"
-    echo "  • Persist across reboots (plist in ~/Library/LaunchAgents)"
-    echo "  • Automatically decrypt and deploy secrets"
-    echo "  • Create symlinks from module paths to secrets directory"
-  else
-    echo "⊘ Failed to load SOPS agent"
-    exit 1
-  fi

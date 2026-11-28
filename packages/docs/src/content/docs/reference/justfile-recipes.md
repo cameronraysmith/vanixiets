@@ -22,9 +22,6 @@ Run `just --list` to see available recipes or `just help` for usage information.
 | [secrets](#secrets) | 14 | SOPS secrets management |
 | [sops](#sops) | 8 | SOPS key management |
 | [CI/CD](#cicd) | 25 | CI/CD operations and release management |
-| [nix-home-manager](#nix-home-manager) | 4 | Home-manager bootstrap |
-| [nix-darwin](#nix-darwin) | 3 | Darwin bootstrap |
-| [nixos](#nixos) | 4 | NixOS operations |
 
 ## Activation
 
@@ -70,7 +67,6 @@ Core nix operations for building, checking, and managing the flake.
 | `verify` | - | Verify system configuration builds after updates | No |
 | `bisect-nixpkgs` | - | Bisect nixpkgs commits (automatic mode) | No |
 | `bisect-nixpkgs-manual` | `command` | Bisect nixpkgs commits (manual mode) | No |
-| `bootstrap-shell` | - | Shell with bootstrap dependencies | No |
 | `update` | - | Update all nix flake inputs | No |
 | `update-package` | `package version?` | Realize `version` with `nix run .#realize-pin` when `pkgs/by-name/<package>/pin.json` exists (and exit with how to obtain one when `version` is omitted); otherwise run the package's updateScript, which takes no `version` | No |
 
@@ -102,13 +98,8 @@ Commands for clan-based machine management.
 
 | Recipe | Arguments | Description | CI-tested |
 |--------|-----------|-------------|-----------|
-| `test` | - | Run all tests (nix flake check) | No |
 | `test-quick` | - | Build the fleet, home-export, secret-encryption and terraform validation checks | No |
 | `test-integration` | - | Run VM integration tests (Linux only) | No |
-| `build-all` | - | Build all machine configurations using nom | No |
-| `build-machine` | `machine` | Build a specific machine configuration | No |
-| `clan-show` | - | Show flake outputs | No |
-| `clan-metadata` | - | Show flake metadata | No |
 
 ## Docs
 
@@ -171,12 +162,9 @@ SOPS-based secrets management.
 
 | Recipe | Arguments | Description | CI-tested |
 |--------|-----------|-------------|-----------|
-| `scan-secrets` | - | Scan repository for hardcoded secrets (full history) | No |
-| `scan-staged` | - | Scan staged changes for secrets (pre-commit) | No |
 | `show` | - | Show existing secrets using sops | No |
 | `check-secrets` | - | Check secrets are available in sops environment | No |
 | `edit-secret` | `file` | Edit a sops encrypted file | No |
-| `new-secret` | `file` | Create a new sops encrypted file | No |
 | `get-shared-secret` | `key` | Show specific secret value from shared secrets | No |
 | `run-with-secrets` | `+command` | Run command with all shared secrets as env vars | No |
 | `validate-secrets` | - | Validate all sops encrypted files can be decrypted | No |
@@ -189,7 +177,6 @@ Maintenance of the legacy `.sops.yaml` + `secrets/` tree; see the [secrets guide
 |--------|-----------|-------------|-----------|
 | `update-all-keys` | - | Re-apply `.sops.yaml` rules to every file under `secrets/` (`sops updatekeys`) | No |
 | `provision-bridge-key` | `identity bw_item?` | Encrypt a user's Bitwarden-derived age key to the NixOS bridge recipients (`secrets/bridge/<identity>-age-key.enc`) | No |
-| `sops-load-agent` | - | Load SOPS launchd agent (darwin only) | No |
 
 ## CI/CD
 
@@ -198,9 +185,7 @@ CI/CD operations and release management.
 | Recipe | Arguments | Description | CI-tested |
 |--------|-----------|-------------|-----------|
 | `ghsecrets` | `repo?` | Update GitHub secrets from sops | No |
-| `list-packages` | - | List all packages in packages/ directory | No |
 | `list-packages-json` | `*ARGS` | List, as JSON, the packages whose package.json declares a `release` configuration | No |
-| `validate-package` | `package` | Validate package structure | No |
 | `test-package` | `package` | Test package (install, tests, build) | No |
 | `release` | `*args` | Run the `release` flake app with passthrough arguments | No |
 | `release-package` | `package dry_run?` | Release a package with semantic-release; `true` runs `--dry-run` | No |
@@ -208,49 +193,6 @@ CI/CD operations and release management.
 
 **CI:** releases run only in the `release-packages` effect on pushes to `main`, which calls the `release` flake app directly.
 Preview a release locally with `just release-package docs true`: semantic-release's `--dry-run` with the production plugins, so `GITHUB_TOKEN` is required.
-
-## Nix-home-manager
-
-Home-manager bootstrap recipes for initial setup.
-
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `home-manager-bootstrap-build` | `profile?` | Bootstrap build home-manager (before installed) | No |
-| `home-manager-bootstrap-switch` | `profile?` | Bootstrap switch home-manager (before installed) | No |
-| `home-manager-build` | `profile?` | Build home-manager with flake | No |
-| `home-manager-switch` | `profile?` | Switch home-manager with flake | No |
-
-**Note:** Use `activate-home` for normal operations.
-These recipes are for bootstrap scenarios before home-manager is installed.
-
-## Nix-darwin
-
-Darwin bootstrap recipes for initial setup.
-
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `darwin-bootstrap` | `profile?` | Bootstrap nix-darwin with flake | No |
-| `darwin-build` | `profile?` | Build darwin from flake | No |
-| `darwin-test` | `profile?` | Test darwin from flake | No |
-
-**Note:** Use `activate-darwin` for normal operations.
-These recipes are for bootstrap scenarios before nix-darwin is installed.
-
-## NixOS
-
-NixOS operations and bootstrap.
-
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `nixos-bootstrap` | `destination username publickey` | Bootstrap NixOS (physical partitioning) | No |
-| `nixos-vm-sync` | `user destination` | Copy flake to VM via rsync | No |
-| `nixos-build` | `profile?` | Build NixOS from flake | No |
-| `nixos-test` | `profile?` | Test NixOS from flake | No |
-
-**Warning:** `nixos-bootstrap` performs destructive disk operations.
-Only use for initial physical machine setup.
-
-**Note:** Use `activate-os` for normal NixOS activation.
 
 ## See also
 
