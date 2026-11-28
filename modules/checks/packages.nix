@@ -270,6 +270,10 @@
             package-vanixiets-docs-deps.class = "small";
             # nixbot: median 1.6 s, slowest 2.4 s, 4 runs in 30 days
             package-vanixiets-docs-payload.class = "small";
+            package-vanixiets-publish = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 8.4 s, slowest 50 s, all 11 runs 2026-09-03..2026-11-11
             package-worktrunk-bin.class = "small";
             # nixbot: median 127 s, slowest 634 s, all 10 runs 2026-09-04..2026-11-09
@@ -502,6 +506,10 @@
             package-vanixiets-docs-deps.class = "medium";
             # nixbot: median 10 s, slowest 42 s, 14 runs in 30 days
             package-vanixiets-docs-payload.class = "small";
+            package-vanixiets-publish = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 59 s, slowest 337 s, all 3 runs 2026-10-07..2026-11-11
             package-worktrunk-bin.class = "small";
             # nixbot: median 740 s, slowest 1640 s, all 4 runs 2026-10-07..2026-11-13

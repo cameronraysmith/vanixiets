@@ -1,0 +1,18 @@
+Run the check before
+pushing:
+
+```bash
+nix build .#checks.x86_64-linux.foo \
+  --print-out-paths
+```
+
+| col a | col b |
+|-------|-------|
+| 1     | 2     |
+
+## A heading
+Text under the
+heading.
+
+    indented code line one
+    indented code line two

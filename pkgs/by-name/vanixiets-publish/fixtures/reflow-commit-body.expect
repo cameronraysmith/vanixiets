@@ -1,0 +1,7 @@
+The publish script now reflows each commit body into the pull-request body, because GitHub renders every newline in a pull-request body as a line break and text wrapped at 72 columns shows ragged on the web.
+
+A line ending in a markdown hard break  
+keeps its break, and so does a line ending in a backslash\
+before the next one.
+
+Co-authored-by: A Person <person@example.invalid>

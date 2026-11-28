@@ -1,0 +1,6 @@
+{
+  "lead": "Lead paragraph\nwrapped here.\n",
+  "descriptions": [
+    "feat(a): first change\n\nThe first body paragraph\nwraps over two lines.\n\n- item one\n  continues\n- item two\n\nChange-Id: I1111\n"
+  ]
+}

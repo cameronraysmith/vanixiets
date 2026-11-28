@@ -48,6 +48,7 @@
           "typecheck"
           "unit"
         ];
+        vanixiets-publish = [ "self-test" ];
       }
       # pkgs/by-name/renovate is packaged for x86_64-linux only.
       // lib.optionalAttrs (system == "x86_64-linux") {
@@ -163,6 +164,10 @@
             package-vanixiets-docs-test-typecheck.class = "small";
             # nixbot: median 26 s, slowest 163 s, 160 runs in 30 days
             package-vanixiets-docs-test-unit.class = "small";
+            package-vanixiets-publish-test-self-test = {
+              class = "small";
+              measured = false;
+            };
           };
           aarch64-darwin = {
             # nixbot: median 26 s, slowest 92 s, 6 runs in 30 days
@@ -231,6 +236,10 @@
             package-vanixiets-docs-test-typecheck.class = "small";
             # nixbot: median 77 s, slowest 372 s, 140 runs in 30 days
             package-vanixiets-docs-test-unit.class = "medium";
+            package-vanixiets-publish-test-self-test = {
+              class = "small";
+              measured = false;
+            };
           };
         }
         .${system} or { };

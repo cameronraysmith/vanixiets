@@ -1,0 +1,270 @@
+"""Tests of publish.py: the body and reference scan against fixtures, and both commands against a scratch jj checkout, a local remote and fake_gh.py."""
+
+import fcntl
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import publish  # noqa: E402
+
+FIXTURES = HERE / "fixtures"
+
+
+class Body(unittest.TestCase):
+    def test_reflow_fixtures(self):
+        cases = sorted(FIXTURES.glob("reflow-*.in"))
+        self.assertEqual(len(cases), 4)
+        for case in cases:
+            with self.subTest(case.name):
+                expected = case.with_suffix(".expect").read_text()
+                self.assertEqual(publish.reflow(case.read_text()), expected)
+                self.assertEqual(publish.reflow(expected), expected)
+
+    def test_body_fixtures(self):
+        cases = sorted(FIXTURES.glob("body-*.json"))
+        self.assertEqual(len(cases), 2)
+        for case in cases:
+            with self.subTest(case.name):
+                given = json.loads(case.read_text())
+                self.assertEqual(
+                    publish.pull_request_body(given["lead"], given["descriptions"]),
+                    case.with_suffix(".expect").read_text(),
+                )
+
+    def test_subjects_only(self):
+        self.assertEqual(
+            publish.pull_request_body("", ["a: one\n", "b: two\n\nChange-Id: I1\n", "c: three"]),
+            "### a: one\n\n### b: two\n\n### c: three\n",
+        )
+        self.assertEqual(publish.pull_request_body("", ["a: one\n"]), "")
+
+    def test_foreign_references(self):
+        flagged = [
+            "fix(iets): work around numtide/iets#359 in eval",
+            "docs: see https://github.com/zed-industries/zed/issues/58893",
+            "see www.github.com/NumTide/Iets/pull/3",
+            "and redirect.github.com/a/b/discussions/9",
+            "Mirror of Numtide/iets!12",
+        ]
+        allowed = [
+            "Follows https://github.com/cameronraysmith/vanixiets/pull/4548",
+            "Follows CameronRaySmith/Vanixiets#4548 and #12",
+            "Built from https://github.com/numtide/iets without a number",
+            "flake ref github:numtide/iets#packages and nix build .#checks",
+        ]
+        self.assertEqual(
+            publish.foreign_references("commit x", "\n".join(flagged + allowed)),
+            [f"  commit x: {line}" for line in flagged],
+        )
+
+
+class Scratch(unittest.TestCase):
+    """A jj checkout of a local remote whose main has one commit, and a change `C` on it."""
+
+    def setUp(self):
+        self.root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.state = self.root / "gh"
+        self.state.mkdir()
+        (self.state / "state").write_text("OPEN\n")
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        gh = bin_dir / "gh"
+        gh.write_text(f"#!/bin/sh\nexec {sys.executable} {HERE / 'fake_gh.py'} \"$@\"\n")
+        gh.chmod(0o755)
+        self.real_jj = shutil.which("jj")
+        key = self.root / "key"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
+        config = self.root / "jj.toml"
+        config.write_text(
+            'user.name = "Publish Test"\nuser.email = "publish@example.invalid"\n'
+            f'signing.backend = "ssh"\nsigning.key = "{key}"\nsigning.behavior = "drop"\n'
+        )
+        self.env = {
+            **os.environ,
+            "HOME": str(self.root),
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "JJ_CONFIG": str(config),
+            "FAKE_GH_STATE": str(self.state),
+            "VANIXIETS_JJ_LOCK": str(self.root / "jj.lock"),
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "Upstream",
+            "GIT_AUTHOR_EMAIL": "upstream@example.invalid",
+            "GIT_COMMITTER_NAME": "Upstream",
+            "GIT_COMMITTER_EMAIL": "upstream@example.invalid",
+        }
+        self.bin_dir = bin_dir
+        self.remote = self.root / "remote.git"
+        self.run_(["git", "init", "-q", "--bare", "-b", "main", self.remote])
+        self.upstream = self.root / "upstream"
+        self.run_(["git", "clone", "-q", self.remote, self.upstream])
+        self.upstream_commit("base.txt", "base\n", "base")
+        self.work = self.root / "work"
+        self.run_(["jj", "git", "clone", "--colocate", self.remote, self.work], cwd=self.root)
+        self.change = self.new_change("main@origin", "feat(x): add x\n\nThe body is\nwrapped.\n", "x.txt", "x\n")
+
+    def run_(self, argv, cwd=None, check=True):
+        result = subprocess.run([str(a) for a in argv], cwd=cwd or self.root, env=self.env, text=True, capture_output=True)
+        if check and result.returncode != 0:
+            self.fail(f"{argv} exited {result.returncode}: {result.stdout}{result.stderr}")
+        return result
+
+    def jj(self, *args):
+        return self.run_(["jj", *args], cwd=self.work).stdout
+
+    def commit_of(self, revset):
+        return self.jj("log", "-r", revset, "--no-graph", "-T", "commit_id").strip()
+
+    def upstream_commit(self, name, content, message):
+        (self.upstream / name).write_text(content)
+        self.run_(["git", "add", name], cwd=self.upstream)
+        self.run_(["git", "commit", "-q", "-m", message], cwd=self.upstream)
+        self.run_(["git", "push", "-q", "origin", "HEAD:main"], cwd=self.upstream)
+
+    def new_change(self, parent, message, name, content):
+        self.jj("new", parent, "-m", message)
+        (self.work / name).write_text(content)
+        self.jj("new")
+        return self.jj("log", "-r", "@-", "--no-graph", "-T", "change_id").strip()
+
+    def publish(self, *args, check=False):
+        return self.run_([sys.executable, HERE / "publish.py", "publish", *args], cwd=self.work, check=check)
+
+    def remote_branch(self, name):
+        out = self.run_(["git", "ls-remote", "--heads", self.remote, f"refs/heads/{name}"]).stdout.split()
+        return out[0] if out else None
+
+    def gh_calls(self):
+        calls = self.state / "calls.jsonl"
+        return [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
+
+
+class Publish(Scratch):
+    def test_rebases_signs_pushes_the_resolved_commit_and_enqueues(self):
+        self.upstream_commit("main.txt", "moved\n", "main moved")
+        result = self.publish(self.change, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sha = self.commit_of(self.change)
+        self.assertEqual(self.remote_branch("feature"), sha)
+        self.assertEqual(self.commit_of(f"{self.change}-"), self.commit_of("main@origin"))
+        self.assertIn("gpgsig", self.run_(["git", "cat-file", "-p", sha], cwd=self.work).stdout)
+        self.assertEqual((self.state / "body.md").read_text(), "The body is wrapped.\n")
+        calls = self.gh_calls()
+        self.assertIn(["pr", "merge", "7", "--auto", "--rebase", "--match-head-commit", sha], calls)
+        self.assertIn("PR=7 https://example.invalid/pull/7", result.stdout)
+        self.assertIn("ENQUEUED", result.stdout)
+        self.assertNotIn("MERGED", result.stdout)
+
+    def test_hold_opens_without_enqueueing(self):
+        result = self.publish("--hold", self.change, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c[1] for c in self.gh_calls()], ["view", "create", "view"])
+
+    def test_wait_returns_on_merged(self):
+        (self.state / "state").write_text("MERGED\n")
+        result = self.publish("--wait", self.change, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.endswith("ENQUEUED\nMERGED\n"), result.stdout)
+
+    def test_lead_comes_first(self):
+        lead = self.root / "lead.md"
+        lead.write_text("Lead\nparagraph.\n")
+        result = self.publish("--hold", self.change, "feature", "feat(x): add x", lead)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.state / "body.md").read_text(), "Lead paragraph.\n\nThe body is wrapped.\n")
+
+    def test_conflict_stops_before_pushing(self):
+        self.upstream_commit("x.txt", "other\n", "main writes x")
+        result = self.publish(self.change, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CONFLICT", result.stderr)
+        self.assertIsNone(self.remote_branch("feature"))
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_foreign_reference_stops_before_pushing(self):
+        change = self.new_change("main@origin", "fix(y): work around numtide/iets#359\n", "y.txt", "y\n")
+        result = self.publish(change, "feature", "fix(y): work around it")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FOREIGN_REFERENCE", result.stderr)
+        self.assertIn(": fix(y): work around numtide/iets#359", result.stderr)
+        self.assertIsNone(self.remote_branch("feature"))
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_change_rewritten_after_resolving_stops_before_pushing(self):
+        shim = self.bin_dir / "jj"
+        shim.write_text(
+            "#!/bin/sh\n"
+            f'"{self.real_jj}" "$@"; status=$?\n'
+            f'case "$*" in *"-T description"*) [ -e "{self.root}/rewritten" ] || {{ touch "{self.root}/rewritten"; '
+            f'"{self.real_jj}" describe -r {self.change} -m "feat(x): rewritten" >/dev/null 2>&1; }};; esac\n'
+            'exit "$status"\n'
+        )
+        shim.chmod(0o755)
+        result = self.publish(self.change, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"CHANGED {self.change}", result.stderr)
+        self.assertIsNone(self.remote_branch("feature"))
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_published_branch_fast_forwards_without_rebasing_or_a_second_pull_request(self):
+        self.assertEqual(self.publish("--hold", self.change, "feature", "feat(x): add x").returncode, 0)
+        first = self.commit_of(self.change)
+        self.upstream_commit("main.txt", "moved\n", "main moved")
+        top = self.new_change(self.change, "feat(x): more x\n", "x2.txt", "x2\n")
+        result = self.publish("--hold", top, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commit_of(self.change), first)
+        self.assertEqual(self.remote_branch("feature"), self.commit_of(top))
+        self.assertEqual([c[1] for c in self.gh_calls()].count("create"), 1)
+
+    def test_published_branch_never_rewritten(self):
+        self.upstream_commit("other.txt", "other\n", "other")
+        self.run_(["git", "push", "-q", "origin", "HEAD:refs/heads/feature"], cwd=self.upstream)
+        result = self.publish(self.change, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("NOT_FAST_FORWARD", result.stderr)
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_signing_failure_stops_before_pushing(self):
+        (self.root / "key").unlink()
+        result = self.publish(self.change, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("SIGN_FAILED", result.stderr)
+        self.assertIsNone(self.remote_branch("feature"))
+
+    def test_waits_for_the_checkout_lock(self):
+        with open(self.env["VANIXIETS_JJ_LOCK"], "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            waiting = subprocess.Popen(
+                [sys.executable, HERE / "publish.py", "publish", "--print-body", self.change],
+                cwd=self.work, env=self.env, text=True, stdout=subprocess.PIPE,
+            )
+            time.sleep(1)
+            self.assertIsNone(waiting.poll())
+        self.assertEqual(waiting.communicate(timeout=30)[0], "The body is wrapped.\n")
+
+
+class RebuildJoin(Scratch):
+    def test_drops_landed_chains_and_counts_the_rest(self):
+        other = self.new_change("main@origin", "feat(y): add y\n", "y.txt", "y\n")
+        self.jj("new", "--no-edit", self.change, other, "main@origin", "-m", "join N=2")
+        join = self.jj("log", "-r", f"children({self.change}) & children({other})", "--no-graph", "-T", "change_id").strip()
+        self.run_(["git", "push", "-q", "origin", f"{self.commit_of(self.change)}:refs/heads/main"], cwd=self.work)
+        result = self.run_([sys.executable, HERE / "publish.py", "rebuild-join", join], cwd=self.work)
+        self.assertEqual(result.stdout, "join N=1\n")
+        parents = set(self.jj("log", "-r", f"parents({join})", "--no-graph", "-T", 'commit_id ++ "\\n"').split())
+        self.assertEqual(parents, {self.commit_of("main@origin"), self.commit_of(other)})
+        self.assertEqual(self.jj("log", "-r", join, "--no-graph", "-T", "description"), "join N=1\n")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

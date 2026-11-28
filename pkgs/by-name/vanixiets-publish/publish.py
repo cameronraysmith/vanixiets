@@ -1,0 +1,398 @@
+"""Publish a jj change of this repository as a pull request, and rebuild a development join.
+
+publish [--hold] [--wait] [--print-body] <change> <bookmark> <title> [lead-file]
+rebuild-join <join>
+
+Usage and what is deliberately not checked: README.md beside this file.
+"""
+
+import argparse
+import fcntl
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+OWN_REPOSITORY = "cameronraysmith/vanixiets"
+MAIN = "main@origin"
+WAIT_SECONDS = 60
+WAIT_LIMIT_SECONDS = 3 * 60 * 60
+
+_ASCII = re.ASCII
+TRAILER = re.compile(r"[A-Za-z][A-Za-z0-9-]*: \S", _ASCII)
+BLANK = re.compile(r"\s*\Z", _ASCII)
+FENCE = re.compile(r"\s*(`{3,}|~{3,})", _ASCII)
+ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s+\S", _ASCII)
+INDENTED = re.compile(r"(?: {4}|\t)", _ASCII)
+KEPT = re.compile(
+    r"(?: {4}|\t)|\s*(?:\||#{1,6}\s|>|<)|\s*(?:-{3,}|\*{3,}|_{3,}|={3,})\s*\Z", _ASCII
+)
+HARD_BREAK = re.compile(r"(?: {2}|\\)\Z", _ASCII)
+LEADING_SPACE = re.compile(r"\A\s+", _ASCII)
+SHORT_REFERENCE = re.compile(r"(?<![\w./-])([a-z0-9][\w.-]*/[\w.-]+)[#!]\d+", re.I | _ASCII)
+LINK_REFERENCE = re.compile(
+    r"(?<![\w.-])(?:(?:www|redirect)\.)?github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull|discussions)/\d+",
+    re.I | _ASCII,
+)
+
+
+class Stop(Exception):
+    """A reason to stop publishing; the message is printed and the exit status is 1."""
+
+
+def _lines(text):
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return [line[:-1] if line.endswith("\r") else line for line in lines]
+
+
+def _unindent(line):
+    return LEADING_SPACE.sub("", line)
+
+
+def reflow(text):
+    """Return a commit body as a pull-request body.
+
+    GitHub renders every newline of a pull-request body as a line break, so
+    each paragraph and each list item becomes one line. Fenced and indented
+    code, tables, headings, block quotes, rules and lines ending in a markdown
+    hard break keep their lines; a closing block of trailer lines stays one per
+    line, minus Change-Id. Idempotent.
+    """
+    lines = _lines(text)
+    end = len(lines) - 1
+    while end >= 0 and BLANK.match(lines[end]):
+        end -= 1
+    trailers = end + 1
+    while trailers > 0 and TRAILER.match(lines[trailers - 1]):
+        trailers -= 1
+    if trailers > 0 and not BLANK.match(lines[trailers - 1]):
+        trailers = end + 1
+
+    out = []
+    buf = None
+    in_item = False
+    fence = None
+
+    def flush():
+        nonlocal buf, in_item
+        if buf is not None:
+            out.append(buf)
+        buf, in_item = None, False
+
+    for i, line in enumerate(lines):
+        if fence is not None:
+            out.append(line)
+            if re.match(r"\s*" + re.escape(fence) + r"\s*\Z", line, _ASCII):
+                fence = None
+            continue
+        opened = FENCE.match(line)
+        if opened:
+            flush()
+            out.append(line)
+            fence = opened.group(1)
+            continue
+        if i >= trailers:
+            flush()
+            if not line.startswith("Change-Id:"):
+                out.append(line)
+            continue
+        if BLANK.match(line):
+            flush()
+            out.append("")
+            continue
+        if ITEM.match(line) and (in_item or not INDENTED.match(line)):
+            flush()
+            buf, in_item = line, True
+            continue
+        if in_item and line[:1].isspace():
+            buf += " " + _unindent(line)
+            continue
+        if KEPT.match(line):
+            flush()
+            out.append(line)
+            continue
+        if buf is not None and not HARD_BREAK.search(buf):
+            buf += " " + _unindent(line)
+            continue
+        flush()
+        buf = line
+    flush()
+    while out and out[-1] == "":
+        out.pop()
+    return "".join(line + "\n" for line in out)
+
+
+def pull_request_body(lead, descriptions):
+    """Return the body of a pull request carrying commits with these descriptions, oldest first.
+
+    The reflowed lead, when not empty, comes first. One commit contributes its
+    reflowed body; with more, each commit's subject is a `###` heading over its
+    reflowed body.
+    """
+    sections = []
+    if lead.strip():
+        sections.append(reflow(lead).rstrip("\n"))
+    several = len(descriptions) > 1
+    for description in descriptions:
+        subject, _, rest = description.partition("\n")
+        body = reflow(rest.lstrip("\n")).rstrip("\n")
+        if several:
+            sections.append(f"### {subject}" + (f"\n\n{body}" if body else ""))
+        elif body:
+            sections.append(body)
+    return "\n\n".join(sections) + "\n" if sections else ""
+
+
+def foreign_references(label, text):
+    """Return each line of text citing another GitHub repository's issue, pull request or discussion, prefixed by label.
+
+    GitHub turns each such citation into a backlink on that issue, which
+    notifies its participants.
+    """
+    found = []
+    for line in _lines(text):
+        repositories = [m.group(1) for m in SHORT_REFERENCE.finditer(line)]
+        repositories += [m.group(1) for m in LINK_REFERENCE.finditer(line)]
+        if any(r.lower() != OWN_REPOSITORY for r in repositories):
+            found.append(f"  {label}: {line}")
+    return found
+
+
+class Checkout:
+    """The jj checkout in the current directory, its git remote and its forge."""
+
+    def __init__(self, lock_path):
+        self.lock_path = lock_path
+        self._held = None
+
+    def _run(self, argv, check=True, capture=True):
+        result = subprocess.run(argv, text=True, capture_output=capture)
+        if check and result.returncode != 0:
+            detail = (result.stderr or result.stdout or "").strip() if capture else ""
+            raise Stop(f"{' '.join(argv[:3])} failed (exit {result.returncode}): {detail}")
+        return result
+
+    def locked(self):
+        return _Lock(self)
+
+    def jj(self, *args, check=True):
+        """Run jj holding the checkout's lock, the lock other sessions take around their jj commands."""
+        with self.locked():
+            return self._run(["jj", *args], check=check)
+
+    def jj_read(self, *args):
+        return self.jj("--ignore-working-copy", *args).stdout
+
+    def git(self, *args, check=True):
+        return self._run(["git", *args], check=check)
+
+    def gh(self, *args, check=True):
+        return self._run(["gh", *args], check=check)
+
+    def commit_ids(self, revset, reversed_=False):
+        args = ["log", "-r", revset, "--no-graph", "-T", 'commit_id ++ "\\n"']
+        if reversed_:
+            args.append("--reversed")
+        return self.jj_read(*args).split()
+
+    def description(self, commit):
+        return self.jj_read("log", "-r", commit, "--no-graph", "-T", "description")
+
+    def remote_branch(self, name):
+        out = self.git("ls-remote", "--heads", "origin", f"refs/heads/{name}").stdout.split()
+        return out[0] if out else None
+
+
+class _Lock:
+    """flock(2) on the checkout's lock file, re-entrant within this process."""
+
+    def __init__(self, checkout):
+        self.checkout = checkout
+        self.owner = False
+
+    def __enter__(self):
+        if self.checkout._held is None:
+            handle = open(self.checkout.lock_path, "a")
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            self.checkout._held = handle
+            self.owner = True
+        return self
+
+    def __exit__(self, *_):
+        if self.owner:
+            self.checkout._held.close()
+            self.checkout._held = None
+
+
+def say(message):
+    print(message, flush=True)
+
+
+def resolve(checkout, change):
+    ids = checkout.commit_ids(change)
+    if len(ids) != 1:
+        raise Stop(f"CHANGE_UNRESOLVED {change} resolves to {len(ids)} commits, expected one")
+    return ids[0]
+
+
+def rebase_if_main_moved(checkout, change):
+    parents = checkout.commit_ids(f"{change}-")
+    main = checkout.commit_ids(MAIN)
+    on_main = checkout.commit_ids(f"{change}- & ::{MAIN}")
+    if len(parents) == 1 and on_main and parents != main:
+        say(f"main moved ({parents[0][:8]} -> {main[0][:8]}): rebasing {change} onto {MAIN}")
+        checkout.jj("rebase", "-s", change, "-d", MAIN)
+
+
+def sign(checkout, change):
+    """Sign this author's unsigned commits the pull request carries; jj rebases their descendants."""
+    revset = f"({MAIN}..{change}) & mine() & ~signed()"
+    if not checkout.commit_ids(revset):
+        return
+    result = checkout.jj("sign", "-r", revset, check=False)
+    if result.returncode != 0:
+        raise Stop(f"SIGN_FAILED {change}: {(result.stderr or result.stdout).strip()}; nothing pushed")
+    if checkout.commit_ids(revset):
+        raise Stop(f"SIGN_FAILED {change}: commits in {MAIN}..{change} are still unsigned; nothing pushed")
+
+
+def push(checkout, change, rev, bookmark, published):
+    """Push rev itself, never the change's later commit, as refs/heads/<bookmark>."""
+    with checkout.locked():
+        now = checkout.commit_ids(change)
+        if now != [rev]:
+            raise Stop(f"CHANGED {change}: resolved {rev[:12]} at the start, now {' '.join(i[:12] for i in now) or 'unresolvable'}; nothing pushed")
+        if published is None:
+            lease = f"--force-with-lease=refs/heads/{bookmark}:"
+            checkout.git("push", "--quiet", lease, "origin", f"{rev}:refs/heads/{bookmark}")
+        else:
+            checkout.git("push", "--quiet", "origin", f"{rev}:refs/heads/{bookmark}")
+        checkout.jj("git", "import")
+    pushed = checkout.remote_branch(bookmark)
+    if pushed != rev:
+        raise Stop(f"PUSH_MISMATCH {bookmark}: remote {pushed}, local {rev}")
+    say(f"pushed {bookmark} at {rev[:12]}")
+
+
+def publish(checkout, args):
+    lead = ""
+    if args.lead_file:
+        with open(args.lead_file) as handle:
+            lead = handle.read()
+
+    if args.print_body:
+        rev = resolve(checkout, args.change)
+        sys.stdout.write(pull_request_body(lead, [checkout.description(c) for c in checkout.commit_ids(f"::{rev} ~ ::{MAIN}", True)]))
+        return
+
+    published = checkout.remote_branch(args.bookmark)
+    checkout.jj("git", "fetch")
+    if published is None:
+        rebase_if_main_moved(checkout, args.change)
+    else:
+        say(f"{args.bookmark} already pushed at {published[:12]}: not rebasing it")
+    conflicted = checkout.commit_ids(f"(::{args.change} ~ ::{MAIN}) & conflicts()")
+    if conflicted:
+        raise Stop(f"CONFLICT in {', '.join(c[:12] for c in conflicted)}: nothing pushed")
+    sign(checkout, args.change)
+    rev = resolve(checkout, args.change)
+    commits = checkout.commit_ids(f"::{rev} ~ ::{MAIN}", reversed_=True)
+    descriptions = [checkout.description(c) for c in commits]
+
+    found = foreign_references("title", args.title)
+    found += foreign_references("lead", lead)
+    for commit, description in zip(commits, descriptions):
+        found += foreign_references(f"commit {commit[:12]}", description)
+    if found:
+        raise Stop("FOREIGN_REFERENCE: cite another repository's issue or pull request in words, never by number or link\n" + "\n".join(found))
+
+    if published == rev:
+        say(f"{args.bookmark} already at {rev[:12]}")
+    else:
+        if published is not None and checkout.git("merge-base", "--is-ancestor", published, rev, check=False).returncode != 0:
+            raise Stop(f"NOT_FAST_FORWARD {args.bookmark}: remote {published[:12]} is not an ancestor of {rev[:12]}; nothing pushed")
+        push(checkout, args.change, rev, args.bookmark, published)
+
+    view = checkout.gh("pr", "view", args.bookmark, "--json", "number,url", "--jq", '"\\(.number) \\(.url)"', check=False)
+    if view.returncode != 0:
+        with tempfile.NamedTemporaryFile("w", suffix=".md") as body:
+            body.write(pull_request_body(lead, descriptions))
+            body.flush()
+            checkout.gh("pr", "create", "--head", args.bookmark, "--base", "main", "--title", args.title, "--body-file", body.name)
+        view = checkout.gh("pr", "view", args.bookmark, "--json", "number,url", "--jq", '"\\(.number) \\(.url)"')
+    number, url = view.stdout.split()
+    say(f"PR={number} {url}")
+
+    if args.hold:
+        say("held: not enqueued")
+        return
+    checkout.gh("pr", "merge", number, "--auto", "--rebase", "--match-head-commit", rev)
+    say("ENQUEUED")
+    if args.wait:
+        wait_for_merge(checkout, number)
+
+
+def wait_for_merge(checkout, number):
+    deadline = time.monotonic() + WAIT_LIMIT_SECONDS
+    while True:
+        state = checkout.gh("pr", "view", number, "--json", "state", "--jq", ".state").stdout.strip()
+        if state == "MERGED":
+            say("MERGED")
+            return
+        if state == "CLOSED":
+            raise Stop(f"CLOSED: pull request {number} was closed without merging")
+        if time.monotonic() >= deadline:
+            raise Stop(f"NOT_MERGED: pull request {number} still {state} after {WAIT_LIMIT_SECONDS // 3600} h")
+        time.sleep(WAIT_SECONDS)
+
+
+def rebuild_join(checkout, args):
+    """Rebase the join onto main@origin and the chains not yet in main, and describe it `join N=<chains>`."""
+    join = args.join
+    with checkout.locked():
+        checkout.jj("git", "fetch")
+        checkout.jj("rebase", "-s", join, "-d", f"heads({MAIN} | (parents({join}) ~ ::{MAIN}))")
+        chains = checkout.commit_ids(f"parents({join}) ~ ::{MAIN}")
+        checkout.jj("describe", "-r", join, "-m", f"join N={len(chains)}")
+    say(f"join N={len(chains)}")
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    lock = argparse.ArgumentParser(add_help=False)
+    lock.add_argument("--lock", default=os.environ.get("VANIXIETS_JJ_LOCK", "/tmp/vanixiets-jj.lock"), help="the checkout's jj lock file (default $VANIXIETS_JJ_LOCK or /tmp/vanixiets-jj.lock)")
+    parser = argparse.ArgumentParser(prog="publish")
+    commands = parser.add_subparsers(dest="command", required=True)
+    p = commands.add_parser("publish", prog="publish", parents=[lock], help="push a change, open its pull request and enqueue it")
+    p.add_argument("--hold", action="store_true", help="open the pull request without enqueueing it")
+    p.add_argument("--wait", action="store_true", help="after enqueueing, wait until the pull request is merged")
+    p.add_argument("--print-body", action="store_true", help="print the pull-request body of the change and do nothing else")
+    p.add_argument("change")
+    p.add_argument("bookmark", nargs="?")
+    p.add_argument("title", nargs="?")
+    p.add_argument("lead_file", nargs="?")
+    r = commands.add_parser("rebuild-join", prog="rebuild-join", parents=[lock], help="rebase a development join onto main@origin and its remaining chains")
+    r.add_argument("join")
+    args = parser.parse_args(argv)
+    if args.command == "publish" and args.print_body:
+        if args.title is not None:
+            p.error("--print-body takes <change> [lead-file]")
+        args.lead_file = args.bookmark
+    elif args.command == "publish" and (args.bookmark is None or args.title is None):
+        p.error("needs <change> <bookmark> <title> [lead-file]")
+
+    checkout = Checkout(args.lock)
+    try:
+        (publish if args.command == "publish" else rebuild_join)(checkout, args)
+    except Stop as stop:
+        print(stop, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

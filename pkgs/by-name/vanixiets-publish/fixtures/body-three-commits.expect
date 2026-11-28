@@ -1,0 +1,19 @@
+### feat(a): first change
+
+The first body paragraph wraps over two lines.
+
+- item one continues
+- item two
+
+### fix(b): second change
+
+Second body.
+
+Co-authored-by: X <x@example.com>
+
+### docs(c): third change
+
+Third body with code:
+
+    indented code
+    kept

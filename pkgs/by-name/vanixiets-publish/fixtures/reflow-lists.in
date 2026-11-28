@@ -1,0 +1,17 @@
+Three changes to the deploy path:
+
+- The first item is long enough that the author wrapped it onto a
+  second line with an indent.
+- The second item wraps without any indent at all on its
+  continuation line.
+* A star item.
+1. A numbered item that also
+   wraps.
+2. Second numbered.
+  - nested item that
+    wraps too
+
+A closing paragraph that is
+wrapped.
+
+Change-Id: I0123456789abcdef0123456789abcdef01234567

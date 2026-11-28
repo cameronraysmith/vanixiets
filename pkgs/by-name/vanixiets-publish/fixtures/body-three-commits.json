@@ -1,0 +1,8 @@
+{
+  "lead": "",
+  "descriptions": [
+    "feat(a): first change\n\nThe first body paragraph\nwraps over two lines.\n\n- item one\n  continues\n- item two\n\nChange-Id: I1111\n",
+    "fix(b): second change\n\nSecond body.\n\nCo-authored-by: X <x@example.com>\nChange-Id: I2222\n",
+    "docs(c): third change\n\nThird body with code:\n\n    indented code\n    kept\n"
+  ]
+}
