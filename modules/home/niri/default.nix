@@ -7,6 +7,7 @@
 
       programs.niri.settings = {
         layout.focus-ring.enable = false;
+        hotkey-overlay.skip-at-startup = true;
         # stibnite's com.apple.screencapture location; the DMS screenshot binds below use the same directory.
         screenshot-path = "~/Downloads/Screenshot from %Y-%m-%d %H-%M-%S.png";
 
