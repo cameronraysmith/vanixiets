@@ -14,6 +14,10 @@ Anything classic does not implement, including `nix flake check`, `show`, `lock`
 That line is not an error and its result is stock Nix's: do not retry the command or reshape it to avoid the fallback.
 A call iets evaluates itself prints `setting 'accept-flake-config' is ignored`, which is also harmless, because this flake's `nixConfig` carries only substituters and keys.
 
+`nix eval` and `nix derivation show` in iets compute a derivation's path without writing its `.drv` file to the store, whereas stock Nix writes it unless given `--read-only`.
+So the path `nix eval --raw <attr>.drvPath` prints is not valid for a later store operation such as `nix build '<drv>^*'` (with or without `--eval-store auto --store ssh-ng://…`), `nix-store --realise` or `nix copy --derivation`, all of which fail with `path '<drv>' is not valid` or `failed to obtain derivation`.
+Take a drvPath you will hand to such a command from `nix-stock eval --raw <attr>.drvPath`, or from `nix path-info --derivation <installable>`, which always runs stock; `nix build` in iets does write the `.drv` files of what it builds.
+
 Every entry point that produces what a host runs already evaluates with stock Nix internally: nh in the `.#darwin`, `.#os` and `.#home` apps behind `just activate*` and in the dev shell is wrapped by `flake.lib.withFleetNix`, which `checks.x86_64-linux.deploy-stock-nix` asserts; and `darwin-rebuild`, `clan` and `nix-fast-build` (`just check-fast`) put their own Nix first.
 Do not add `nix-stock` to those recipes, and do not bypass them with a hand-rolled `nix build` of a configuration followed by activation, which would evaluate with iets what then runs on a host.
 
