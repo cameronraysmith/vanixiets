@@ -51,7 +51,6 @@ The following recipes are not exercised by CI:
 | `activate*` | Requires physical machine access |
 | `darwin-*` | Requires darwin hardware; nixbot builds the `darwin-<host>` checks and runs none of these recipes |
 | `nixos-bootstrap` | Destructive disk operations |
-| `cache-darwin-system` | Requires darwin hardware |
 | `scan-secrets` | Local gitleaks scan; no CI job runs it |
 | `update-all-keys`, `provision-bridge-key` | Re-encrypt real secrets with the operator identity (and Bitwarden for `provision-bridge-key`); `checks.x86_64-linux.sops-correspondence` checks their result in CI |
 | `docs-deploy-*`, `docs-deployments`, `docs-versions`, `docs-tail` | Run `deploy-docs` locally with `secrets/shared.yaml` credentials; CI deploys through the `docs` effect |
@@ -94,8 +93,8 @@ just docs-test-coverage
 ### GitHub Actions
 
 ```bash
-just ci-status pr-check.yaml
-just ci-logs-failed pr-check.yaml
+gh run list --workflow pr-check.yaml --limit 1
+gh run view <run-id> --log-failed
 ```
 
 ## See also

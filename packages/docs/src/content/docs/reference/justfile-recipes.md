@@ -21,7 +21,7 @@ Run `just --list` to see available recipes or `just help` for usage information.
 | [containers](#containers) | 7 | Container image building |
 | [secrets](#secrets) | 14 | SOPS secrets management |
 | [sops](#sops) | 8 | SOPS key management |
-| [CI/CD](#cicd) | 25 | CI/CD operations and caching |
+| [CI/CD](#cicd) | 25 | CI/CD operations and release management |
 | [nix-home-manager](#nix-home-manager) | 4 | Home-manager bootstrap |
 | [nix-darwin](#nix-darwin) | 3 | Darwin bootstrap |
 | [nixos](#nixos) | 4 | NixOS operations |
@@ -65,8 +65,6 @@ Core nix operations for building, checking, and managing the flake.
 | `dev` | - | Manually enter dev shell | No |
 | `clean` | - | Remove build output link (no garbage collection) | No |
 | `build` | `profile` | Build nix flake (runs lint and check first) | No |
-| `debug-build` | `package` | Build experimental debug package with nom | No |
-| `debug-list` | - | List all available debug packages | No |
 | `check` | - | Run nix flake check (full, including VM tests) | No |
 | `check-fast` | `nom? push? system? remote?` | Build `checks.<system>` via nix-fast-build, skipping cached derivations; a non-native `system` runs on `remote` (`magnetite` default, or `pyrite`) | No |
 | `verify` | - | Verify system configuration builds after updates | No |
@@ -176,10 +174,7 @@ SOPS-based secrets management.
 | `scan-secrets` | - | Scan repository for hardcoded secrets (full history) | No |
 | `scan-staged` | - | Scan staged changes for secrets (pre-commit) | No |
 | `show` | - | Show existing secrets using sops | No |
-| `seed-dotenv` | - | Create empty dotenv from template | No |
-| `export` | - | Export unique secrets to dotenv format | No |
 | `check-secrets` | - | Check secrets are available in sops environment | No |
-| `get-kubeconfig` | - | Save KUBECONFIG to file from sops | No |
 | `edit-secret` | `file` | Edit a sops encrypted file | No |
 | `new-secret` | `file` | Create a new sops encrypted file | No |
 | `get-shared-secret` | `key` | Show specific secret value from shared secrets | No |
@@ -198,25 +193,11 @@ Maintenance of the legacy `.sops.yaml` + `secrets/` tree; see the [secrets guide
 
 ## CI/CD
 
-CI/CD operations, caching, and release management.
+CI/CD operations and release management.
 
 | Recipe | Arguments | Description | CI-tested |
 |--------|-----------|-------------|-----------|
-| `ci-run-watch` | `workflow?` | Trigger a GitHub Actions workflow and wait for result | No |
-| `ci-status` | `workflow?` | View latest workflow run status | No |
-| `ci-logs` | `workflow?` | View latest workflow run logs | No |
-| `ci-logs-failed` | `workflow?` | View only failed logs from latest workflow run | No |
-| `ci-validate` | `workflow? run_id?` | Validate latest workflow run comprehensively | No |
-| `ci-debug-job` | `workflow? job_name?` | Debug specific failed job | No |
 | `ghsecrets` | `repo?` | Update GitHub secrets from sops | No |
-| `list-workflows` | - | List available workflows (via act) | No |
-| `test-flake-workflow` | - | Execute a workflow locally via act | No |
-| `ratchet-pin` | - | Pin GitHub Actions workflow versions to hashes | No |
-| `ratchet-unpin` | - | Unpin workflow versions to semantic values | No |
-| `ratchet-update` | - | Update GitHub Actions to latest versions | No |
-| `ratchet-upgrade` | - | Upgrade GitHub Actions across major versions | No |
-| `test-cachix` | - | Test cachix push/pull with simple derivation | No |
-| `cache-darwin-system` | - | Build darwin system and push to cachix | No |
 | `list-packages` | - | List all packages in packages/ directory | No |
 | `list-packages-json` | `*ARGS` | List, as JSON, the packages whose package.json declares a `release` configuration | No |
 | `validate-package` | `package` | Validate package structure | No |

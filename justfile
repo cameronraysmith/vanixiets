@@ -299,17 +299,6 @@ gc keep="5" keep_since="7d":
 build profile: lint check
   {{nix_cmd}} build --json --no-link --print-build-logs ".#{{ profile }}"
 
-# Build an experimental debug package with nom (isolated from nixpkgs/CI builds)
-[group('nix')]
-debug-build package:
-  nom build '.#debug.{{ package }}'
-
-# List all available debug packages
-[group('nix')]
-debug-list:
-  @echo "Available debug packages:"
-  @{{nix_cmd}} eval .#debug --apply 'builtins.attrNames' --json | jq -r '.[]' | sort
-
 # Check nix flake
 [group('nix')]
 check:
@@ -1599,28 +1588,11 @@ show:
   @echo "=== Test secrets (secrets/test.yaml) ==="
   @sops -d secrets/test.yaml
 
-# Create empty dotenv from template
-[group('secrets')]
-seed-dotenv:
-  @cp .template.env .env
-
-# Export unique secrets to dotenv format using sops
-[group('secrets')]
-export:
-  @echo "# Exported from sops secrets" > .secrets.env
-  @sops exec-env secrets/shared.yaml 'env | grep -E "CACHIX_AUTH_TOKEN|GITHUB_TOKEN"' >> .secrets.env
-  @sort -u .secrets.env -o .secrets.env
-
 # Check secrets are available in sops environment.
 [group('secrets')]
 check-secrets:
   @printf "Check sops environment for secrets\n\n"
-  @sops exec-env secrets/shared.yaml 'env | grep -E "GITHUB|CACHIX" | sed "s/=.*$/=***REDACTED***/"'
-
-# Save KUBECONFIG to file (using sops - requires KUBECONFIG secret to be added)
-[group('secrets')]
-get-kubeconfig:
-  @sops exec-env secrets/shared.yaml 'echo "$KUBECONFIG"' > kubeconfig.yaml || echo "KUBECONFIG not found in secrets/shared.yaml"
+  @sops exec-env secrets/shared.yaml 'env | grep -E "GITHUB" | sed "s/=.*$/=***REDACTED***/"'
 
 # Edit a sops encrypted file
 [group('secrets')]
@@ -1653,58 +1625,6 @@ validate-secrets:
 
 ## CI/CD
 
-# Trigger CI workflow and wait for result (blocking)
-[group('CI/CD')]
-ci-run-watch workflow="ci.yaml":
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    echo "triggering workflow: {{workflow}} on branch: $(git branch --show-current)"
-    gh workflow run {{workflow}} --ref $(git branch --show-current)
-
-    sleep 5
-
-    RUN_ID=$(gh run list --workflow={{workflow}} --limit 1 --json databaseId --jq '.[0].databaseId')
-
-    echo "watching run: $RUN_ID"
-    gh run watch "$RUN_ID" --exit-status
-
-# View latest CI run status and details
-[group('CI/CD')]
-ci-status workflow="ci.yaml":
-    @gh run list --workflow={{workflow}} --limit 1
-
-# View latest CI run logs
-[group('CI/CD')]
-ci-logs workflow="ci.yaml":
-    @RUN_ID=$(gh run list --workflow={{workflow}} --limit 1 --json databaseId --jq '.[0].databaseId'); \
-    gh run view "$RUN_ID" --log
-
-# View only failed logs from latest CI run
-[group('CI/CD')]
-ci-logs-failed workflow="ci.yaml":
-    @RUN_ID=$(gh run list --workflow={{workflow}} --limit 1 --json databaseId --jq '.[0].databaseId'); \
-    gh run view "$RUN_ID" --log-failed
-
-# Validate latest CI run comprehensively
-[group('CI/CD')]
-ci-validate workflow="ci.yaml" run_id="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [ -z "{{run_id}}" ]; then
-        RUN_ID=$(gh run list --workflow={{workflow}} --limit 1 --json databaseId --jq '.[0].databaseId')
-    else
-        RUN_ID="{{run_id}}"
-    fi
-    ./scripts/ci/validate-run.sh "$RUN_ID"
-
-# Debug specific failed job from latest CI run
-[group('CI/CD')]
-ci-debug-job workflow="ci.yaml" job_name="nix (aarch64-darwin)":
-    @RUN_ID=$(gh run list --workflow={{workflow}} --limit 1 --json databaseId --jq '.[0].databaseId'); \
-    JOB_ID=$(gh run view "$RUN_ID" --json jobs --jq ".jobs[] | select(.name == \"{{job_name}}\") | .databaseId"); \
-    gh run view --job "$JOB_ID" --log
-
 # Update github secrets for repo from environment variables
 [group('CI/CD')]
 ghsecrets repo="cameronraysmith/vanixiets": # gitleaks:allow
@@ -1718,112 +1638,6 @@ ghsecrets repo="cameronraysmith/vanixiets": # gitleaks:allow
   @echo secrets after updates:
   @echo
   PAGER=cat gh secret list --repo={{ repo }}
-
-# List available workflows and associated jobs.
-[group('CI/CD')]
-list-workflows:
-  @act -l
-
-# Execute ci.yaml workflow locally via act.
-[group('CI/CD')]
-test-flake-workflow:
-  @sops exec-env secrets/shared.yaml 'act workflow_dispatch \
-  -W ".github/workflows/ci.yaml" \
-  -j nixci \
-  -s GITHUB_TOKEN -s CACHIX_AUTH_TOKEN \
-  --matrix os:ubuntu-latest \
-  --container-architecture linux/amd64'
-
-ratchet_base := "ratchet"
-
-# List of GitHub Actions workflows
-gha_workflows := "./.github/workflows/flake.yaml"
-
-# Pin GitHub Actions workflow versions to commit SHAs
-[group('CI/CD')]
-ratchet-pin:
-    @RATCHET_BASE="{{ratchet_base}}" GHA_WORKFLOWS="{{gha_workflows}}" ./scripts/ci/ratchet-workflow.sh pin
-
-# Unpin GitHub Actions workflow versions to semantic versions
-[group('CI/CD')]
-ratchet-unpin:
-    @RATCHET_BASE="{{ratchet_base}}" GHA_WORKFLOWS="{{gha_workflows}}" ./scripts/ci/ratchet-workflow.sh unpin
-
-# Update GitHub Actions workflow versions to latest
-[group('CI/CD')]
-ratchet-update:
-    @RATCHET_BASE="{{ratchet_base}}" GHA_WORKFLOWS="{{gha_workflows}}" ./scripts/ci/ratchet-workflow.sh update
-
-# Upgrade GitHub Actions workflow versions across major versions
-[group('CI/CD')]
-ratchet-upgrade:
-    @RATCHET_BASE="{{ratchet_base}}" GHA_WORKFLOWS="{{gha_workflows}}" ./scripts/ci/ratchet-workflow.sh upgrade
-
-# Test cachix push/pull with a simple derivation
-[group('CI/CD')]
-test-cachix:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Testing cachix push/pull..."
-
-    STORE_PATH=$({{nix_cmd}} build nixpkgs#hello --no-link --print-out-paths)
-    echo "Built: $STORE_PATH"
-
-    echo "Pushing to cachix..."
-    sops exec-env secrets/shared.yaml "cachix push \$CACHIX_CACHE_NAME $STORE_PATH"
-
-    CACHE_NAME=$(sops exec-env secrets/shared.yaml 'echo $CACHIX_CACHE_NAME')
-    echo "● Push completed. Verify at: https://app.cachix.org/cache/$CACHE_NAME"
-    echo "Store path: $STORE_PATH"
-
-# Build darwin system and push to cachix (run after just verify or just activate)
-[group('CI/CD')]
-cache-darwin-system:
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    HOSTNAME=$(hostname)
-    echo "Building darwin system for $HOSTNAME..."
-    CACHE_NAME=$(sops exec-env secrets/shared.yaml 'echo $CACHIX_CACHE_NAME')
-    echo "Cache: https://app.cachix.org/cache/$CACHE_NAME"
-    echo ""
-
-    FLAKE_OUTPUT=".#darwinConfigurations.$HOSTNAME.system"
-    echo "Checking if system is already cached..."
-    if {{nix_cmd}} path-info --store "https://$CACHE_NAME.cachix.org" "$FLAKE_OUTPUT" &>/dev/null; then
-        CACHED_PATH=$({{nix_cmd}} path-info --store "https://$CACHE_NAME.cachix.org" "$FLAKE_OUTPUT")
-        echo "✓ System already cached: $CACHED_PATH"
-        echo ""
-        read -p "Push again anyway? (y/N) " -n 1 -r
-        echo
-        if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-            echo "Skipping. System is already in cachix."
-            exit 0
-        fi
-    fi
-
-    echo "Building system configuration..."
-    SYSTEM_PATH=$(nom build "$FLAKE_OUTPUT" --no-link --print-out-paths 2>&1 | tail -1)
-
-    if [ -z "$SYSTEM_PATH" ] || [ ! -e "$SYSTEM_PATH" ]; then
-        echo "⊘ Failed to build system or get store path"
-        exit 1
-    fi
-
-    echo "Built: $SYSTEM_PATH"
-    echo ""
-
-    echo "Pushing system and all dependencies to cachix..."
-    echo "(This may take several minutes depending on what's not already cached)"
-    nix-store --query --requisites --include-outputs "$SYSTEM_PATH" | \
-        sops exec-env secrets/shared.yaml "cachix push \$CACHIX_CACHE_NAME"
-
-    echo ""
-    echo "● Successfully pushed darwin system to cachix"
-    echo "   Cache: https://app.cachix.org/cache/$CACHE_NAME"
-    echo "   System: $SYSTEM_PATH"
-    echo ""
-    echo "Other machines can now pull from cachix instead of rebuilding."
 
 # List all packages in packages/ directory
 [group('CI/CD')]
