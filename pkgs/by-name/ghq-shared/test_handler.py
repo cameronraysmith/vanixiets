@@ -147,8 +147,10 @@ if git("cat-file", "-t", "a-side", cwd=shallow) != "tag":
 old = git("rev-parse", "v-in", cwd=shallow)
 git("tag", "-f", "v-in", "HEAD~2", cwd=tagged)
 reply = ask({"action": "get", "target": "github.com/o/tagged", "update": True, "tags": True}, tags_cfg)
-if reply["exit"] == 0 or git("rev-parse", "v-in", cwd=shallow) != old:
-    failures.append(f"a moved tag must be rejected, not forced, as plain git fetch --tags does: {reply}")
+moved = f"tag moved upstream: {os.path.realpath(shallow)} v-in ({old} -> {git('rev-parse', 'v-in', cwd=tagged)})"
+if (reply["exit"] != 0 or git("rev-parse", "v-in", cwd=shallow) != git("rev-parse", "v-in", cwd=tagged)
+        or moved not in reply["stderr"].splitlines()):
+    failures.append(f"a tag upstream moved must move, the reply naming both commits: {reply}")
 
 plain = os.path.join(root, "github.com", "o", "plain")
 git("clone", "-q", "--depth", "1", f"file://{fixture}", plain)

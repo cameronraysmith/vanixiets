@@ -490,8 +490,8 @@ def shallow_tags(path, env):
     absent are fetched at depth 1. The caller fetches the tracked branches first:
     a tag ahead of the local tip would otherwise land as a depth-1 boundary inside
     the branch's future history, where the next update's fetch stops, leaving no
-    merge base and failing its fast-forward. A tag that moved upstream is not
-    forced, matching plain `git fetch --tags`, which rejects it as clobbering.
+    merge base and failing its fast-forward. A tag that moved upstream moves; a
+    tag deleted upstream stays.
     """
     results = []
     listed = git(path, env, "ls-remote", "--tags", "origin")
@@ -524,9 +524,25 @@ def shallow_tags(path, env):
     far = [ref for ref in wanted if tag_commit[ref] not in present]
     for refs, depth in ((near, []), (far, ["--depth=1"])):
         if refs:
-            spec = "".join(f"{ref}:{ref}\n" for ref in refs).encode()
+            spec = "".join(f"+{ref}:{ref}\n" for ref in refs).encode()
             results.append(git(path, env, "fetch", "--no-tags", *depth, "--stdin", "origin", stdin=spec))
     return results
+
+
+def tag_targets(path, env):
+    """The commit each of the clone's tags names, by tag name."""
+    listed = git(path, {**env, "GIT_NO_LAZY_FETCH": "1"}, "for-each-ref",
+                 "--format=%(refname:strip=2) %(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)",
+                 "refs/tags")
+    return dict(line.split(" ", 1) for line in listed.stdout.decode().splitlines() if " " in line)
+
+
+def moved_tags(path, before, env):
+    """A line for each tag a fetch moved, naming the commit it named before and the one it names now."""
+    after = tag_targets(path, env)
+    lines = "".join(f"tag moved upstream: {path} {name} ({before[name]} -> {after[name]})\n"
+                    for name in sorted(before) if name in after and after[name] != before[name])
+    return [subprocess.CompletedProcess([], 0, b"", lines.encode())] if lines else []
 
 
 def note(text):
@@ -911,8 +927,9 @@ def run_get(request, argv, config, env, session):
     if update:
         results.extend(follow_default_branch(path, env))
     full = path and git(path, env, "rev-parse", "--is-shallow-repository").stdout.strip() == b"false"
+    tags_before = tag_targets(path, env) if path and (request.get("tags") is True or (update and full)) else None
     if update and full:
-        results.append(git(path, env, "fetch", "--tags", "origin"))
+        results.append(git(path, env, "fetch", "--tags", "--force", "origin"))
     results.append(run(argv, env))
     blocked = update and results[-1].returncode and blocking_boundary(path, env)
     if blocked:
@@ -933,13 +950,15 @@ def run_get(request, argv, config, env, session):
             results.append(git(tagged, env, "fetch", "--no-tags", "origin"))
             shallow = tagged if results[-1].returncode == 0 else None
         elif tagged and not (full and update):
-            results.append(git(tagged, env, "fetch", "--tags", "origin"))
+            results.append(git(tagged, env, "fetch", "--tags", "--force", "origin"))
     if before is not None:
         session.history = walk_history(path, env, config, before)
         if session.history:
             results.append(session.history)
     if shallow:
         results.extend(shallow_tags(shallow, env))
+    if tags_before is not None:
+        results.extend(moved_tags(path, tags_before, env))
     return results
 
 

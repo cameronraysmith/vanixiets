@@ -90,16 +90,25 @@ if (reply["exit"] != 0 or "default branch: master -> main" not in reply["stdout"
     failures.append(f"an update following a renamed default branch must make its new commits readable: "
                     f"{commits} unreadable {unreadable(h_clone, commits)}, {reply}")
 
-# An update of a full clone, or one that brings in nothing, walks no history.
+# An update of a full clone, or one that brings in nothing, walks no history; the
+# full clone's tag v-full, which upstream moved, moves, and the reply says so.
 n_tree, n_bare = upstream("history-full")
+git("tag", "v-full", cwd=n_tree)
+git("push", "-q", "up", "v-full", cwd=n_tree)
 n_clone = os.path.join(root, "github.com", "o", "history-full")
-git("clone", "-q", "--no-tags", f"file://{n_bare}", n_clone)
+git("clone", "-q", f"file://{n_bare}", n_clone)
+n_old = git("rev-parse", "v-full", cwd=n_clone)
 change(n_tree, "more", f="more\n")
-git("push", "-q", "up", "master", cwd=n_tree)
+git("tag", "-f", "v-full", cwd=n_tree)
+git("push", "-q", "-f", "up", "master", "v-full", cwd=n_tree)
 for case, target in (("a full clone", "github.com/o/history-full"), ("an update bringing in nothing", "github.com/o/history")):
     reply = ask({"action": "get", "target": target, "update": True, "lazy": True}, file_cfg)
     if reply["exit"] != 0 or history_lines(reply) or history_token(reply):
         failures.append(f"{case} must walk no history: {reply}")
+    moved = f"tag moved upstream: {os.path.realpath(n_clone)} v-full ({n_old} -> {git('rev-parse', 'v-full', cwd=n_tree)})"
+    if case == "a full clone" and (git("rev-parse", "v-full", cwd=n_clone) != git("rev-parse", "v-full", cwd=n_tree)
+                                   or moved not in reply["stderr"].splitlines()):
+        failures.append(f"a full clone's update must move a tag upstream moved and say so: {reply}")
 
 # An update bringing in more missing blobs than the limit fetches none and says
 # so, and its walk stops once the count passes the limit: no merge listing runs,
