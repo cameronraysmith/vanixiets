@@ -9,7 +9,8 @@
 # Delegation depends only on the caller's effective ghq root: plain nixpkgs ghq
 # unless that root resolves to the shared root, including through a symbolic
 # link to it (darwin's /var is one). The built wrapper runs with only its fixed
-# host paths (ghq, the writer client, the shared root) pointed into the sandbox.
+# host paths (ghq's directory on its PATH, the writer client, the shared root)
+# pointed into the sandbox.
 runCommand "ghq-shared-test-wrapper"
   {
     nativeBuildInputs = [ git ];
@@ -17,15 +18,15 @@ runCommand "ghq-shared-test-wrapper"
   ''
     set -euo pipefail
     work=$(mktemp -d)
-    mkdir -p "$work/shared" "$work/other" "$work/home"
+    mkdir -p "$work/shared" "$work/other" "$work/home" "$work/real"
     ln -s "$work/shared" "$work/shared-link"
-    printf '#!${bash}/bin/bash\necho "real $*"\n' > "$work/real"
+    printf '#!${bash}/bin/bash\necho "real $*"\n' > "$work/real/ghq"
     printf '#!${bash}/bin/bash\necho "client $*"\ncase "$*" in *fail*) exit 3 ;; esac\n' > "$work/client"
-    chmod +x "$work/real" "$work/client"
+    chmod +x "$work/real/ghq" "$work/client"
     cp ${ghq-shared}/bin/ghq "$work/ghq"
     chmod u+w "$work/ghq"
     substituteInPlace "$work/ghq" \
-      --replace-fail ${ghq}/bin/ghq "$work/real" \
+      --replace-fail ${ghq}/bin "$work/real" \
       --replace-fail ${ghq-shared}/libexec/ghq-shared/ghq-writer-client "$work/client" \
       --replace-fail shared_root=/var/lib/ghq "shared_root=$work/shared-link"
 
@@ -77,6 +78,8 @@ runCommand "ghq-shared-test-wrapper"
     mkdir -p "$work/shared/github.com/o/r/.git" "$work/shared/github.com/o/r/sub/dir" "$work/outside"
     (cd "$work/shared/github.com/o/r" && expect 0 "client get --update github.com/o/r" get -u .)
     (cd "$work/shared/github.com/o/r/sub/dir" && expect 0 "client get github.com/o/r" get .)
+    # bin/ghq puts every program it runs on its own PATH, so it needs none from its caller.
+    (cd "$work/shared/github.com/o/r/sub/dir" && PATH= expect 0 "client get github.com/o/r" get .)
     expect 0 "client get github.com/o/r" get "$work/shared/github.com/o/r/sub"
     expect 0 "client get github.com/o/r" get "$work/shared-link/github.com/o/r/sub"
     expect 2 "ghq: $work/outside is outside the shared ghq root $work/shared-link" get "$work/outside"

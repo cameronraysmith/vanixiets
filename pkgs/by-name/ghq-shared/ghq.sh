@@ -4,11 +4,9 @@
 # one request per target; an unreachable writer fails. For any other root this
 # is plain nixpkgs ghq, so it is safe on a PATH outside a sharing host.
 
-real=@ghq@
+# The package defines shared_root before this text and gives every program on
+# PATH; the client lives in the same package, so its path is put in on install.
 client=@client@
-shared_root=@root@
-git=@git@
-realpath=@realpath@
 
 refuse() {
   printf 'ghq: %s\n' "$1" >&2
@@ -20,20 +18,20 @@ refuse() {
 if [ -n "${GHQ_ROOT:-}" ]; then
   effective_root=${GHQ_ROOT%%:*}
 else
-  effective_root=$("$git" config --path --get ghq.root 2>/dev/null || true)
+  effective_root=$(git config --path --get ghq.root 2>/dev/null || true)
 fi
 if [ -z "$effective_root" ] \
-  || [ "$("$realpath" -m -- "$effective_root")" != "$("$realpath" -m -- "$shared_root")" ]; then
-  exec "$real" "$@"
+  || [ "$(realpath -m -- "$effective_root")" != "$(realpath -m -- "$shared_root")" ]; then
+  exec ghq "$@"
 fi
 
 if [ "$#" -eq 0 ]; then
-  exec "$real"
+  exec ghq
 fi
 
 case "$1" in
   -h | --help | -v | --version | help | h | list | root)
-    exec "$real" "$@"
+    exec ghq "$@"
     ;;
   get) shift ;;
   create | rm | migrate)
@@ -88,7 +86,7 @@ if [ "$tags" = 1 ]; then flags+=(--tags); fi
 # is an error; a bare name that happens to exist locally is a ghq target, as it
 # is for ghq itself. Any other bare name is refused: the writer would resolve it
 # against its own ghq.user, which it does not have.
-root_real=$("$realpath" -m -- "$shared_root")
+root_real=$(realpath -m -- "$shared_root")
 normalize() {
   local target=$1 dir
   if [ ! -d "$target" ]; then
@@ -99,7 +97,7 @@ normalize() {
     printf '%s\n' "$target"
     return 0
   fi
-  dir=$("$realpath" -- "$target")
+  dir=$(realpath -- "$target")
   case "$dir/" in
     "$root_real"/*/) ;;
     *)
