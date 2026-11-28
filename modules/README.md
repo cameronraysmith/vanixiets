@@ -137,9 +137,10 @@ A Hetzner host's boot loader follows its server type (`nixos/hetzner-cloud.nix`)
 ### Accounts and workers on a host
 
 People's accounts on a host are declared once, as `flake.fleet.hosts.<name>.users.<account>` (`lib/host-users.nix`).
-A record says whether the account is the host's primary person or nix-darwin's admin, its darwin uid, whether its age key is bridged (NixOS), and the pair's extra home modules and overrides.
+A record says whether the account is the host's primary person or nix-darwin's admin, its darwin uid, whether its age key is bridged (NixOS), whether its home holds a graph store client token (`omnigraphClient`), and the pair's extra home modules and overrides.
 Generated from them:
 - the clan user instances' machine lists (`flake.lib.hostsOfAccount`) and `primaryUser`;
+- the omnigraph-access client role, from the attachments marked `omnigraphClient`;
 - through `flake.modules.{nixos,darwin}.home-manager-integration` (`system/home-manager-integration.nix`), each attached account's home, the `hm-sops-bridge` users, `system.primaryUser` and the darwin uids;
 - the standalone home checks of `checks/home.nix`.
 

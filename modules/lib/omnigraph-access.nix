@@ -1,9 +1,13 @@
-# The omnigraph-access clan service's token name and judges. `problems` is
-# what the declared inventory must satisfy, asserted in machines.nix: each
-# instance names one person and one server, and its clients are hosts of that
-# person. `failures` is the fleet obligation `omnigraphAccess`: an attachment
-# of the person owns a declared entry and its home reads it as the server
-# target's file, and the server's actor reads it.
+# The omnigraph-access clan service's token name and judges. `problemsIn
+# { instances, hosts }` is what an inventory's omnigraph-access instances and
+# a fleet's host attachments must satisfy together: each instance names one
+# person and one server, and every attachment marked `omnigraphClient` is an
+# attachment of some instance's person (the client role is computed from the
+# marks of its person, so a mark no instance's person holds would be dropped
+# silently). `problems` is it applied to the fleet, asserted in machines.nix.
+# `failures` is the fleet obligation `omnigraphAccess`: an attachment of the
+# person owns a declared entry and its home reads it as the server target's
+# file, and the server's actor reads it.
 { config, lib, ... }:
 let
   flakeLib = config.flake.lib;
@@ -37,34 +41,46 @@ let
   # The accounts of `person` among `accounts`: the person's account, or an alias of it.
   accountsOfPerson = person: lib.filter (account: accountOf account == accountOf person);
 
-  hostsOfPerson =
-    person:
-    lib.sort lib.lessThan (
-      lib.unique (
-        lib.concatMap flakeLib.hostsOfAccount (
-          accountsOfPerson person (lib.attrNames config.flake.users ++ lib.attrNames config.flake.userAliases)
-        )
-      )
-    );
+  problemsIn =
+    { instances, hosts }:
+    let
+      persons = lib.filter (person: person != null) (map personOf (lib.attrValues instances));
+      strays = lib.concatLists (
+        lib.mapAttrsToList (
+          host: hostAttrs:
+          map (account: "${host}.users.${account}") (
+            lib.attrNames (
+              lib.filterAttrs (
+                account: attachment:
+                (attachment.omnigraphClient or false) && accountsOfPerson account persons == [ ]
+              ) (hostAttrs.users or { })
+            )
+          )
+        ) hosts
+      );
+    in
+    lib.concatLists (
+      lib.mapAttrsToList (
+        name: instance:
+        let
+          servers = membersOf instance "server";
+        in
+        lib.optional (personOf instance == null)
+          "omnigraph-access instance ${name}: roles.server.settings.person and roles.client.settings.person must name one person"
+        ++
+          lib.optional (lib.length servers != 1)
+            "omnigraph-access instance ${name}: the server role has ${toString (lib.length servers)} machines, not one"
+      ) instances
+    )
+    ++ map (
+      at:
+      "flake.fleet.hosts.${at}.omnigraphClient: the attachment belongs to no omnigraph-access instance's person (${lib.concatStringsSep ", " persons})"
+    ) strays;
 
-  problems = lib.concatLists (
-    lib.mapAttrsToList (
-      name: instance:
-      let
-        person = personOf instance;
-        servers = membersOf instance "server";
-        strangers = lib.subtractLists (hostsOfPerson person) (membersOf instance "client");
-      in
-      lib.optional (person == null)
-        "omnigraph-access instance ${name}: roles.server.settings.person and roles.client.settings.person must name one person"
-      ++
-        lib.optional (lib.length servers != 1)
-          "omnigraph-access instance ${name}: the server role has ${toString (lib.length servers)} machines, not one"
-      ++
-        lib.optional (person != null && strangers != [ ])
-          "omnigraph-access instance ${name}: client ${lib.concatStringsSep ", " strangers} carries no attachment of ${person} (flake.fleet.hosts.<host>.users)"
-    ) instances
-  );
+  problems = problemsIn {
+    inherit instances;
+    inherit (config.flake.fleet) hosts;
+  };
 
   # One instance's judgement of one host: `server` is the instance's server
   # host, after which the homes name their target.
@@ -120,7 +136,7 @@ in
       inherit
         instances
         personOf
-        hostsOfPerson
+        problemsIn
         problems
         instanceFailures
         failures

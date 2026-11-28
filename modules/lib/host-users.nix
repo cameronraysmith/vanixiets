@@ -4,7 +4,8 @@
 # are generated: the clan user instances' machine lists (hostsOfAccount),
 # each host's primaryUser (lib/hosts.nix), nix-darwin's admin account and the
 # darwin uids, the secret bridge and the homes (system/home-manager-
-# integration.nix), and the home checks' user lists (checks/home.nix).
+# integration.nix), the home checks' user lists (checks/home.nix) and the
+# omnigraph-access client role (clan/inventory/services/omnigraph-access.nix).
 # Omnigent worker accounts have no attachment: they belong to the worker
 # relation (lib/fleet-workers.nix) and the omnigent-host modules.
 #
@@ -71,6 +72,11 @@ let
               default = false;
               description = "Whether the account's clan user service sets its login shell and SSH authorized keys (modules/clan/inventory/services/users/cameron.nix and users/tara.nix do), so the host modules must not set them. A fact about the account: every attachment of one account states the same value (flake.lib.shellAndKeysFromUserService).";
             };
+            omnigraphClient = lib.mkOption {
+              type = types.bool;
+              default = false;
+              description = "Whether this account's home reaches the person's omnigraph server with the person's token: the host is then a client of the omnigraph-access instance whose person holds the account (flake.lib.omnigraphAccess.problems fails a mark that no instance's person holds).";
+            };
             extraImports = lib.mkOption {
               # raw, not deferredModule: a deferredModule list wraps each
               # module in a fresh one, losing its key, so a module also
@@ -131,10 +137,14 @@ in
         overrides.programs.agents-md.enable = false;
       };
     };
-    magnetite.users.cameron.shellAndKeysFromUserService = true;
+    magnetite.users.cameron = {
+      shellAndKeysFromUserService = true;
+      omnigraphClient = true;
+    };
     pyrite.users.cameron = {
       primary = true;
       shellAndKeysFromUserService = true;
+      omnigraphClient = true;
       extraImports = with homeModules; [
         niri
         dms
@@ -156,6 +166,7 @@ in
       primary = true;
       admin = true;
       uid = 501;
+      omnigraphClient = true;
       extraImports = [ homeModules.bitwarden-key-pins ];
       overrides =
         { pkgs, lib, ... }:
@@ -195,6 +206,7 @@ in
         admin = true;
         uid = 502;
         shellAndKeysFromUserService = true;
+        omnigraphClient = true;
         overrides.deploysWithoutScreenSession = true;
       };
     };
@@ -208,6 +220,7 @@ in
         admin = true;
         uid = 502;
         shellAndKeysFromUserService = true;
+        omnigraphClient = true;
         overrides.deploysWithoutScreenSession = true;
       };
     };
