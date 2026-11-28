@@ -33,3 +33,8 @@ Before adding a setting and a check for "every host", read the option's default:
 - **A size class** in `testSizes.checks`, beside the check's definition; `checks/test-size-classes.nix` fails on a check without one. An unmeasured check is `class = "medium"; measured = false;`.
 - **A negative control in the same comparison.** A structural check built with `flake.lib.mkStructuralCheck` carries a phantom entry whose `expected` value is the one a correct comparison gives it, so the equality passes only if the comparison really tells the phantom apart (`checks/validation.nix`, `home-module-exports`). A judge over fixtures carries a case that must fail, with its expected count of failures. A check that compares a value with itself, both sides drawn from one source, judges nothing and is deleted.
 - **A source no wider than it reads**, so an unrelated change does not rebuild it.
+
+## Commands
+
+A command's logic is a package, never a recipe body, as the placement rule for a command in `modules/README.md` ("Where an addition goes") says; `justfile-entry-points.nix` fails on a recipe that holds logic.
+Where the package can go wrong in argument mapping, parsing, or the path a secret takes, a check here runs it against fixtures or stubs, with a case that must fail.

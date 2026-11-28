@@ -1,0 +1,103 @@
+import? 'justfiles/absent.just'
+mod? absent
+mod good 'justfiles/good.just'
+mod wrongdir 'justfiles/wrongdir.just'
+
+nix_cmd := "nix --accept-flake-config"
+
+[positional-arguments]
+app *args:
+  {{nix_cmd}} run .#publish -- "$@"
+
+[positional-arguments]
+pinned-app *args:
+  {{nix_cmd}} run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- "$@"
+
+system-pin:
+  nix build .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).treefmt
+
+[working-directory('packages/docs')]
+working-directory:
+  bun run build
+
+[env('FOO', 'bar')]
+env:
+  printenv FOO
+
+dependencies: app env
+
+sequence:
+  rm -f terraform/.terraform.lock.hcl
+  {{nix_cmd}} run .#terraform.init -- -input=false
+  {{nix_cmd}} run .#terraform
+
+argument file:
+  sops {{file}}
+
+shebang:
+  #!/usr/bin/env bash
+  echo shebang
+
+[script]
+script-attribute:
+  echo script
+
+long-body:
+  echo one
+  echo two
+  echo three
+  echo four
+
+and-list:
+  test -f flake.nix && echo found
+
+or-list:
+  test -f flake.nix || echo missing
+
+pipeline:
+  echo found | cat
+
+sequence-operator:
+  echo one; echo two
+
+continuation:
+  echo one \
+    two
+
+if-keyword:
+  if test -f flake.nix
+
+case-keyword:
+  case "$1" in
+
+for-keyword:
+  for host in magnetite pyrite
+
+while-keyword:
+  while test -f flake.lock
+
+trap-keyword:
+  trap 'rm -f result' EXIT
+
+substitution:
+  echo "$(date)"
+
+backtick-substitution:
+  echo `date`
+
+backtick-interpolation:
+  echo {{ `date` }}
+
+conditional-interpolation name="":
+  echo {{ if name == "" { "none" } else { name } }}
+
+excepted:
+  #!/usr/bin/env bash
+  echo excepted
+
+drifted:
+  #!/usr/bin/env bash
+  echo drifted
+
+stale:
+  echo stale

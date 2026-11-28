@@ -204,7 +204,7 @@ Each item was decided with the person steering on 2026-11-28, on the evidence in
 ## Migration Plan
 
 1. Deletion commit(s): the D5 list and their references; `just --list` and the references grep show none left.
-2. Checks: `justfile-entry-points` and `justfile-references` with `testSizes` entries and the fixture; exception list = today's violators (57 after deletion: 22 inline scripts, 6 long bodies, 29 short recipes with control, most of which the split clears).
+2. Checks: `justfile-entry-points` and `justfile-references` with `testSizes` entries and the fixture; exception list = today's violators (inline scripts, long bodies and short recipes with control, most of which the split clears).
 3. Split, one commit per module, with aliases and references, after a scaffold commit that enables treefmt's just formatter (D14).
 4. Families of D8, in order, each removing its exception entries; Renovate's allowlist deploy to magnetite before its `renovate.json` change.
 5. Close-out: transitional aliases removed after every host has activated past the split; the exception list is empty or each remaining entry is a decision recorded beside it.

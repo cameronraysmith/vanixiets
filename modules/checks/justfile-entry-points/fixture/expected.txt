@@ -1,0 +1,23 @@
+exception absent: names no recipe
+exception drifted: body sha256 053bee9e721ccc05ee8ac47247866cba7deff7d6500775d6ea6c2f5cd714e19f differs from the pinned 0000000000000000000000000000000000000000000000000000000000000000
+exception stale: recipe no longer violates; remove the entry
+justfile:1: optional import statement
+justfile:2: optional mod statement
+module wrongdir: working-directory is unset, not '..'
+recipe and-list: shell control `&&` (body sha256 ebeaa65796daf6afc9b17a90f1d40040c0160d6c46be77e664efe80e1919336d)
+recipe backtick-interpolation: backtick interpolation (body sha256 2eade3713a1880f64abf46c7f4670ec777aecc7eac244a91ead330a9944691b3)
+recipe backtick-substitution: command substitution in backticks (body sha256 314e43b6d55d5c1bde73566c3b5e9a92647088d4273640a65d950b985e2ca09b)
+recipe case-keyword: shell keyword `case` (body sha256 d7782efdbb5fe54a1d2284fe214dadea45e4690bf0f8bdded26b644dc1ec0d0e)
+recipe conditional-interpolation: conditional interpolation (body sha256 bc23a7b69acf3198a733e611027c1e77a29abbae93b9447a5d44971c00a128db)
+recipe continuation: line continuation (body sha256 a4a5e1834aa704b403ebaee3cd36c97699897f8203ffdd1bab216007b168c194)
+recipe for-keyword: shell keyword `for` (body sha256 e85921e7354522f414c3758ed273015fde9d4e4fd38faff4b6887b4ae225ab18)
+recipe if-keyword: shell keyword `if` (body sha256 ea20518fd34c21feca7966e828a81b8ce5c811570cfc2e607c55328e445e53e8)
+recipe long-body: body has 4 lines (body sha256 1714604867d86014c8f321764698f4a0fcd023c04f56876c0fec0aa0c23850c2)
+recipe or-list: shell control `||` (body sha256 8ac6305ed0a7d8d2af4727699a6f2a05af8f366037f20eab5642a42cfb3c346d)
+recipe pipeline: shell control `|` (body sha256 ca4642a6d2c35fd8b3d14142f37e986b3617868c606184996ce8cf3f56b5e085)
+recipe script-attribute: script (body sha256 90c4d9bd247f01bc1881ef05549bcfe9c43654dc85f9a17f2fee4abe298fe3a2)
+recipe sequence-operator: shell control `;` (body sha256 c2c439399b18f41581f753b28d91696fa0b2dc5a8c65b3bd254f67074a8afd29)
+recipe shebang: script (body sha256 82f90a476e60624efbfbcbe64944b07aba990c11021d658769cfd6293f175a88)
+recipe substitution: command substitution `$(` (body sha256 f9d882081cc45e4270b9f3c783da951346da9178346d98273de55a7491874783)
+recipe trap-keyword: shell keyword `trap` (body sha256 d9ea0f791155171e0d2b35e32664cca6b84ddba4bc089ef9608696d02c2d1022)
+recipe while-keyword: shell keyword `while` (body sha256 d017c2da270b7dc1df13f0ed6948e4691c3e8c0fcea9fb9df1651fd096a5da36)
