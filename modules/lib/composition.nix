@@ -29,8 +29,9 @@ let
         name = if lib.hasPrefix "\"" written then builtins.fromJSON written else written;
       };
 
-  # flake-parts loads each named module through a wrapper whose file is
-  # "<flake>#modules.<class>.<name>"; it names no importing file.
+  # The flake.modules declaration (modules/flake-modules.nix) wraps each named
+  # module with the `_file` label "<flake>#modules.<class>.<name>" and its key;
+  # the label names no importing file.
   isWrapper = file: builtins.match ".*#modules\\..*" file != null;
 
   sourceFile =

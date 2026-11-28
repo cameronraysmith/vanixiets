@@ -1,12 +1,14 @@
 # exportAs: one module exported under several flake.modules names with one
-# identity (compose-hosts-from-cohesive-aspects design D7).
+# identity.
 #
-# flake-parts gives a flake.modules value no `key` (extras/modules.nix,
-# "TODO: set key?"), so the module system keys an unkeyed import by the path
-# it was reached on, and one value imported from two parents, say from the
-# `terminal` aggregate and directly as `jq`, is applied twice. exportAs keys
-# the module `vanixiets/<key>`, which makes the module system apply it once
-# however many of its names a configuration imports.
+# Every named module is keyed `vanixiets/<class>/<name>` by the flake.modules
+# declaration (modules/flake-modules.nix), so one name reached on several
+# import paths is applied once. That key is per name: one value exported under
+# two names, say the `terminal` aggregate and `jq`, still carries two keys and
+# is applied twice when a configuration imports both. exportAs gives such a
+# value one key, `vanixiets/<key>`, on the module itself, which makes the
+# module system apply it once however many of its names a configuration
+# imports.
 #
 #   flake.modules.homeManager = config.flake.lib.exportAs {
 #     key = "jq";

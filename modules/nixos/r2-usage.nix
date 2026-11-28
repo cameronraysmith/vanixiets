@@ -155,7 +155,8 @@ let
   # The R2 buckets terranix declares, read from modules/terranix/cloudflare.nix
   # itself: its bucket resources are literals, so applying the module to
   # placeholder arguments evaluates no provider data (D8). The file, not
-  # flake.modules.terranix.cloudflare, whose value flake-parts wraps.
+  # flake.modules.terranix.cloudflare, whose value the declaration in
+  # modules/flake-modules.nix wraps with its `_file` label and key.
   declaredBuckets = lib.sort lib.lessThan (
     lib.mapAttrsToList (_: r: r.name)
       ((import ../terranix/cloudflare.nix).flake.modules.terranix.cloudflare {

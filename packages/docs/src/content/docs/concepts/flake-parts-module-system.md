@@ -148,6 +148,7 @@ The `flake.modules` namespace supports publishing modules for external classes:
 - **`flake`** - Nested flake-parts modules
 
 When you define `flake.modules.nixos.my-module`, flake-parts automatically wraps it with `_class = "nixos"` metadata to ensure type safety.
+This repository's declaration of `flake.modules` (`modules/flake-modules.nix`) also sets the module key `vanixiets/<class>/<name>` on that wrapper, so a configuration that reaches one named module on several import paths applies it once.
 
 ## The deferredModule type
 

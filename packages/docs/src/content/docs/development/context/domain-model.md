@@ -73,7 +73,7 @@ modules/
 ├── system/             # Cross-platform system modules
 ├── terranix/           # Terraform/cloud provisioning
 ├── dev-shell.nix       # Development shell
-├── flake-parts.nix     # Flake-level configuration
+├── flake-modules.nix   # Keyed flake.modules declaration
 ├── formatting.nix      # Code formatting
 └── systems.nix         # Supported system platforms
 ```

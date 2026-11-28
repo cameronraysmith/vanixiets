@@ -22,7 +22,8 @@ They are written in one file or one directory whose path ends in that name, unde
 
 `system/zt-dns.nix` is the pattern: one file defining `flake.modules.nixos.zt-dns` and `flake.modules.darwin.zt-dns` over values both halves read.
 A part of a concern is named `<name>-<part>` and lives in the concern's file or directory, as `otel-collector-agent` and `omnigent-host` do.
-A module exported through `flake.lib.exportAs` (`lib/export-as.nix`) carries the key `vanixiets/<key>`, so a configuration that imports it under several names applies it once.
+Every named module carries the key `vanixiets/<class>/<name>`, set by the `flake.modules` declaration in `flake-modules.nix`, so a configuration that reaches it on several import paths applies it once.
+A value exported under several names through `flake.lib.exportAs` (`lib/export-as.nix`) carries one key for all of them, `vanixiets/<key>`, so a configuration that imports it under several names applies it once.
 
 ## Kinds of thing and where each lives
 
@@ -61,7 +62,7 @@ The exceptions are registries and pure functions (`lib/`), clan glue (`clan/`), 
 - `terranix/`: cloud resource definitions rendered to OpenTofu.
 - `vm-tests/`: on-demand runtime tests exported as `vmTests.<system>.<name>`, outside PR gating: QEMU VM tests needing `kvm`, and systemd-nspawn container tests needing `uid-range`.
 
-Top-level files configure the flake itself: `flake-parts.nix`, `formatting.nix`, `systems.nix`, `debug.nix`, `kubernetes.nix`, `nixidy.nix`, and `k3d-cluster-config.nix` (the ctlptl configuration of the local k3d cluster, whose node image follows nixpkgs' `k3s`).
+Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix`, `systems.nix`, `debug.nix`, `kubernetes.nix`, `nixidy.nix`, and `k3d-cluster-config.nix` (the ctlptl configuration of the local k3d cluster, whose node image follows nixpkgs' `k3s`).
 
 ## Where an addition goes
 
