@@ -99,7 +99,7 @@ They build only on Stibnite: with no Mac builder reachable they fail, and nothin
 The emergency switch is `attribute = "checks.x86_64-linux"` in `nixbot.toml`, which restricts nixbot to the Linux checks from the first commit that carries it, with no deploy.
 
 The jj change id `mxptywwq` is divergent in this repository: the commit "feat(skills): repair harborize contracts and encode evaluation decisions" on the parked branch `fm/vx-harborize-rung0` shares it with "chore: ignore python bytecode", a commit already in `main`.
-The operator decided on 2026-11-24 to leave the branch and the divergence as they are (§Parked in `openspec/changes/validate-harborize-instrument/proposal.md`), so a session that sees this divergence should neither report it nor try to repair it.
+The branch and the divergence are left as they are (§Parked in `openspec/changes/validate-harborize-instrument/proposal.md`), so a session that sees this divergence should neither report it nor try to repair it.
 
 Checkouts of this repository are commonly colocated with [jujutsu](https://jj-vcs.github.io/jj/), in which case a detached git `HEAD` is normal and must not be reattached.
 Because this is a flake repository, flake evaluation resolves the root through git, so a second working tree must itself be a git worktree: either a colocated `jj workspace add` directory, which jj 0.46.0 and later creates by default here because `git.colocate` is `true`, or a `wt switch --create <branch>` worktree.
