@@ -65,7 +65,6 @@ None.
 ### Modified Capabilities
 
 - `graph-store-interface` (interface): adds that the `omnigraph-access` service declares the person's shared token on its members with the attachment's ownership, that the person's home on a client reads the delivered file, and that the `omnigraphAccess` obligation and the inventory assertion hold them together; modifies `The monitor actor reads and nothing else`, which lists the server's bearer-token actors and their grants, to add the person's actor and the `people` group. Trust boundary: the configuration names the file and the actor; whether the token on a host equals the one the server assembled depends on both being deployed from the same vars, and what the actor may do depends on `cluster apply` having reached the served root.
-- `fleet-obligation-registry-interface` (interface): the requirement naming the registry's keys gains `omnigraphAccess` and is restated to the keys the registry holds, which already include `cacheNixosOrgObligations`, `compositionRoutes` and `hetznerBootLoader`.
 
 ## Impact
 

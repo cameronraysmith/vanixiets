@@ -4,7 +4,7 @@
 # contain its configuration's class and fails naming each unmet judge.
 # Adding a judge is its registration here plus its key in machines.nix's
 # literal key list. This is a flake-parts option, not a flake output:
-# flake.lib is lazyAttrsOf raw, so a key defined from twelve files would
+# flake.lib is lazyAttrsOf raw, so one key defined from several files would
 # collide there, and nothing outside the machine checks calls the judges
 # through it.
 { lib, ... }:

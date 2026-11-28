@@ -39,10 +39,12 @@ let
 
   hostsOfPerson =
     person:
-    lib.attrNames (
-      lib.filterAttrs (
-        _: host: accountsOfPerson person (lib.attrNames host.users) != [ ]
-      ) config.flake.fleet.hosts
+    lib.sort lib.lessThan (
+      lib.unique (
+        lib.concatMap flakeLib.hostsOfAccount (
+          accountsOfPerson person (lib.attrNames config.flake.users ++ lib.attrNames config.flake.userAliases)
+        )
+      )
     );
 
   problems = lib.concatLists (
@@ -64,38 +66,50 @@ let
     ) instances
   );
 
+  # One instance's judgement of one host: `server` is the instance's server
+  # host, after which the homes name their target.
+  instanceFailures =
+    {
+      instanceName,
+      person,
+      server,
+      name,
+      hostConfig,
+    }:
+    let
+      generator = omnigraphTokenGenerator person;
+      entry = hostConfig.vanixiets.secrets.${generator} or null;
+      declared = entry != null;
+      path = entry.files.token.path;
+      owner = entry.resolved.files.token.owner;
+      accounts = accountsOfPerson person (lib.attrNames hostConfig.home-manager-integration.attachments);
+      owned = declared && lib.elem owner accounts;
+      omnigraph = hostConfig.home-manager.users.${owner}.programs.omnigraph;
+      source = omnigraph.settings.targets.${server}.auth.source.file or null;
+      actorFile = hostConfig.services.omnigraph.extraBearerTokenFiles.${person} or null;
+    in
+    lib.optional (declared && !owned)
+      "${instanceName}: ${generator}/token is owned by ${owner}, which is no attachment of ${person} on ${name} (${lib.concatStringsSep ", " accounts})"
+    ++
+      lib.optional (owned && !omnigraph.enable)
+        "${instanceName}: ${owner}'s home on ${name} owns ${generator}/token but has no programs.omnigraph.enable"
+    ++
+      lib.optional (owned && omnigraph.enable && source != path)
+        "${instanceName}: ${owner}'s home on ${name} reads target ${server}'s token from ${builtins.toJSON source}, not ${generator}/token at ${path}"
+    ++
+      lib.optional (name == server && (!declared || actorFile != path))
+        "${instanceName}: services.omnigraph.extraBearerTokenFiles.${person} on ${name} is ${builtins.toJSON actorFile}, not ${generator}/token${lib.optionalString declared " at ${path}"}";
+
   failures =
     name: hostConfig:
     lib.concatLists (
       lib.mapAttrsToList (
         instanceName: instance:
-        let
+        instanceFailures {
+          inherit instanceName name hostConfig;
           person = personOf instance;
-          generator = omnigraphTokenGenerator person;
-          # The homes name their target after the host serving it.
-          target = lib.head (membersOf instance "server");
-          entry = hostConfig.vanixiets.secrets.${generator} or null;
-          declared = entry != null;
-          path = entry.files.token.path;
-          owner = entry.resolved.files.token.owner;
-          accounts = accountsOfPerson person (lib.attrNames hostConfig.home-manager-integration.attachments);
-          owned = declared && lib.elem owner accounts;
-          omnigraph = hostConfig.home-manager.users.${owner}.programs.omnigraph;
-          source = omnigraph.settings.targets.${target}.auth.source.file or null;
-          isServer = lib.elem name (membersOf instance "server");
-          actorFile = hostConfig.services.omnigraph.extraBearerTokenFiles.${person} or null;
-        in
-        lib.optional (declared && !owned)
-          "${instanceName}: ${generator}/token is owned by ${owner}, which is no attachment of ${person} on ${name} (${lib.concatStringsSep ", " accounts})"
-        ++
-          lib.optional (owned && !omnigraph.enable)
-            "${instanceName}: ${owner}'s home on ${name} owns ${generator}/token but has no programs.omnigraph.enable"
-        ++
-          lib.optional (owned && omnigraph.enable && source != path)
-            "${instanceName}: ${owner}'s home on ${name} reads target ${target}'s token from ${builtins.toJSON source}, not ${generator}/token at ${path}"
-        ++
-          lib.optional (isServer && (!declared || actorFile != path))
-            "${instanceName}: services.omnigraph.extraBearerTokenFiles.${person} on ${name} is ${builtins.toJSON actorFile}, not ${generator}/token${lib.optionalString declared " at ${path}"}"
+          server = lib.head (membersOf instance "server");
+        }
       ) instances
     );
 in
@@ -108,6 +122,7 @@ in
         personOf
         hostsOfPerson
         problems
+        instanceFailures
         failures
         ;
     };
