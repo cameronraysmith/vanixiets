@@ -72,7 +72,7 @@ in
               port = lib.mkOption {
                 type = lib.types.port;
                 default = 18791;
-                description = "Hermes gateway listen port (loopback bind; adjacent to openclaw 18789)";
+                description = "Hermes gateway listen port (loopback bind)";
               };
 
               dashboardPort = lib.mkOption {
@@ -144,8 +144,8 @@ in
                 userHome = config.users.users.${settings.serviceUser}.home;
 
                 # ─── secrets → environmentFiles adapter (nix-gyy.3) ─────────
-                # Openclaw's wrapper-cat pattern (export VAR="$(cat path)" at exec)
-                # does NOT translate to hermes-agent: upstream's activation script
+                # A wrapper that exports each secret at exec (export
+                # VAR="$(cat path)") does NOT work for hermes-agent: upstream's activation script
                 # cat-appends each environmentFiles entry into
                 # ${stateDir}/.hermes/.env (see nixosModules.nix:826-838) which
                 # load_hermes_dotenv() reads at python startup. systemd
@@ -535,8 +535,7 @@ in
                 # the actual override set is narrower (kernel-hardening only).
                 #
                 # PrivateDevices intentionally NOT set — Claude CLI may use /dev/null
-                # and /dev/urandom for entropy/IO; matching openclaw's posture which
-                # also omits PrivateDevices for the same reason.
+                # and /dev/urandom for entropy/IO.
                 systemd.services.hermes-agent.serviceConfig = {
                   # v0.16.0 gateway drains up to restart_drain_timeout (180s) on stop/restart;
                   # systemd's default TimeoutStopSec=90s would SIGKILL it mid-drain. The gateway

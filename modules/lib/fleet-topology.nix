@@ -135,8 +135,9 @@ let
                   label = "external";
                 })
                 (
-                  concatMap (c: concatLists (settingValues "allowedIps" (c.settings or { }))) (
-                    lib.attrValues (inst.roles.controller.machines or { })
+                  concatMap (s: concatLists (settingValues "allowedIps" s)) (
+                    [ (inst.roles.controller.settings or { }) ]
+                    ++ map (c: c.settings or { }) (lib.attrValues (inst.roles.controller.machines or { }))
                   )
                 )
             else

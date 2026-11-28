@@ -23,7 +23,7 @@
 #   - config.permittedInsecurePackages: the exact name-version pairs the
 #     fleet accepts despite nixpkgs knownVulnerabilities.
 #   - overlays: the composed flake.overlays.default, so machines and homes see
-#     the overlay-provided attributes (e.g. openclaw-gateway, mactop, channels).
+#     the overlay-provided attributes (e.g. mactop, channels).
 {
   config,
   inputs,

@@ -17,6 +17,7 @@
 # Editing this file changes packages/docs/diagrams/topology/; run
 # `just topology-generate` (checks.x86_64-linux.fleet-topology-fresh fails
 # otherwise).
+{ config, ... }:
 {
   flake.lib.topologyFacts =
     let
@@ -63,9 +64,10 @@
         (https "niks3" [ "niks3.scientistexperience.net" ])
         # modules/nixos/nixbot.nix
         (https "nixbot" [ "nixbot.scientistexperience.net" ])
-        # The omnigent server role's domain (modules/clan/inventory/services/omnigent.nix);
-        # declared here because role settings are not read for public names.
-        (https "omnigent" [ "omni.scientistexperience.net" ])
+        # flake.lib.omnigentDomain, the omnigent server role's domain
+        # (modules/clan/inventory/services/omnigent.nix); declared here because
+        # role settings are not read for public names.
+        (https "omnigent" [ config.flake.lib.omnigentDomain ])
         # omnigraph-server on :8090, reached over the mesh through cinnabar's
         # omnigraph.vanixiets.internal site.
         (meshOnly "omnigraph")

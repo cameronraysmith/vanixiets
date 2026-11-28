@@ -37,4 +37,3 @@ The full wrapper body is filled in by subsequent issues:
 ## Reference
 
 - Upstream NixOS module: `~/projects/planning-workspace/hermes-agent/nix/nixosModules.nix`
-- Sibling analog: `modules/clan/services/openclaw/flake-module.nix`

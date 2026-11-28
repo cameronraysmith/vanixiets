@@ -7,17 +7,25 @@
 # rather than machine state because the install path is re-runnable and starts by
 # blkdiscarding the disk, so anything kept on the machine is destroyed on every
 # re-install and the machine must associate with nothing typed into it. "fleet"
-# is this instance's identifier for the network, not the SSID; which network it
-# denotes is decided in design.md D14. Targeting is machine-scoped because no
-# `wireless` tag exists and pyrite is the sole taker.
+# is this instance's identifier for the network, not the SSID. Members are the
+# enrolled NixOS laptops of flake.fleet.hosts; an unenrolled host is left out
+# because it cannot decrypt the shared vars at deploy.
+{ config, lib, ... }:
 {
   flake.clan.inventory.instances.wifi = {
     module = {
       name = "wifi";
       input = "clan-core";
     };
-    roles.default.machines."pyrite" = {
-      settings.networks.fleet = { };
-    };
+    roles.default.machines =
+      lib.genAttrs
+        (lib.attrNames (
+          lib.filterAttrs (
+            _: h: h.class == "nixos" && lib.elem "laptop" h.tags && h.enrolled
+          ) config.flake.fleet.hosts
+        ))
+        (_: {
+          settings.networks.fleet = { };
+        });
   };
 }

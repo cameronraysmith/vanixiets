@@ -1,7 +1,7 @@
 { config, lib, ... }:
 let
-  # Enrolled 2026-11-19 with vars/shared/<worker-user>-deploy-request (CAM-115
-  # task 3.3); false again would make every machine's credential-source
+  # vars/shared/<worker-user>-deploy-request holds each worker user's enrolled
+  # deploy-request key; false makes every machine's credential-source
   # assertions drop the key.
   deployRequestEnrolled = true;
   workerCredentials =
@@ -54,12 +54,16 @@ let
   );
 in
 {
+  # The public name of the omnigent server, read by its role's settings, the
+  # fleet map's facts and the fleet obligations.
+  flake.lib.omnigentDomain = "omni.scientistexperience.net";
+
   flake.clan.inventory.instances.omnigent = {
     module = {
       name = "omnigent";
       input = "self";
     };
-    roles.server.machines.magnetite.settings.domain = "omni.scientistexperience.net";
+    roles.server.machines.magnetite.settings.domain = config.flake.lib.omnigentDomain;
     roles.host.machines = lib.genAttrs workerHosts (host: {
       settings = {
         legacyEnable = false;

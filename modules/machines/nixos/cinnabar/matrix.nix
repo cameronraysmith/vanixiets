@@ -18,7 +18,7 @@ let
 in
 {
   # The homeserver's server name, the suffix of every Matrix ID it issues;
-  # hermes-agent and openclaw read it for their user IDs and allowlists.
+  # hermes-agent reads it for its user ID and allowlist.
   flake.lib.matrixServerName = "matrix.${fleet.domain}";
 
   flake.lib.tuwunelServerNameGuard =

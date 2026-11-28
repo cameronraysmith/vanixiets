@@ -31,7 +31,7 @@ Until ZeroTier is retired an entry MAY carry `zerotier = { address; memberId; }`
 #### Scenario: A ZeroTier literal outside the registry
 
 - **WHEN** `rg -n 'fddb:4344:343b:14b9:' modules` runs during the mirror
-- **THEN** it matches only `modules/lib/hosts.nix`, and `rg -l '10\.147\.17\.' modules` lists only `machines/nixos/cinnabar/zt-dns.nix`, `clan/inventory/services/openclaw.nix` (disabled), `checks/otel-collector-config.nix` and `machines/nixos/pyrite/containers.nix` (a comment)
+- **THEN** it matches only `modules/lib/hosts.nix`, and `rg -l '10\.147\.17\.' modules` lists only `machines/nixos/cinnabar/zt-dns.nix`, `checks/otel-collector-config.nix` and `machines/nixos/pyrite/containers.nix` (a comment)
 
 #### Scenario: After retirement
 

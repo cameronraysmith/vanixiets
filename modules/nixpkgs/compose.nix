@@ -20,7 +20,6 @@ let
     "stable-fallbacks"
     "shot-scraper"
     "opentelemetry-collector"
-    "openclaw"
     "nuenv"
     "nixos-facter"
     "mactop"

@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | argentum | darwin | nix-builders/builder, omnigraph-access/client, otel-collector/agent, user-cameron/default, vanixiets/peer | — | vanixiets (peer), zerotier (external) |
 | blackphos | darwin | user-crs58/default | — | zerotier (external) |
-| cinnabar | nixos | hermes-agent/default, openclaw/default, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/controller | hermes, matrix, ntfy, radicle | vanixiets (peer), zerotier (controller) |
+| cinnabar | nixos | hermes-agent/default, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/controller | hermes, matrix, ntfy, radicle | vanixiets (peer), zerotier (controller) |
 | electrum | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
 | galena | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, user-tara/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
 | magnetite | nixos | nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigent/server, omnigraph-access/client, omnigraph-access/server, otel-collector/agent, otel-collector/ingress, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | gitea, gitea-mq, greptimedb, kanidm, matrix, coturn, livekit, niks3, nixbot, omnigent, omnigraph, perses, renovate | vanixiets (peer), zerotier (peer) |

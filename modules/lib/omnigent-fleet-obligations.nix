@@ -21,7 +21,7 @@ let
   };
 
   serverDomains = {
-    magnetite = "omni.scientistexperience.net";
+    magnetite = config.flake.lib.omnigentDomain;
   };
 
   # The telemetry files a flagged home writes (agent-session-telemetry design D2, D13,

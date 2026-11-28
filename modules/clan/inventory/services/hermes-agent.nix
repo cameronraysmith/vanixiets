@@ -33,7 +33,7 @@ in
         homeRoom = "";
         homeRoomName = "cron";
         configOverrides = {
-          # Mirror openclaw's autoJoin posture so the bot accepts DM invites.
+          # Join on every invite so the bot accepts DM invites.
           channels.matrix.autoJoin = "always";
           # Chat: OpenRouter primary (burn glm-5.2 credits) -> Nous first
           # fallback. base_url pinned so the activation merge overwrites the
