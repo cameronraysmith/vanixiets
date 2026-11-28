@@ -1,4 +1,4 @@
-# sync with ../flake.nix nixConfig
+# must equal ../flake.nix nixConfig as sets; checks.x86_64-linux.nix-config-caches enforces it
 {
   substituters = [
     "https://cache.nixos.org"
