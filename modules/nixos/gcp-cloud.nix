@@ -33,6 +33,9 @@ in
       # ZFS device node path - more stable for cloud VMs
       boot.zfs.devNodes = "/dev/disk/by-path";
 
+      networking.useNetworkd = true;
+      networking.useDHCP = false;
+
       systemd.network.networks."10-uplink" = {
         matchConfig.Name = "en* eth*";
         networkConfig = {

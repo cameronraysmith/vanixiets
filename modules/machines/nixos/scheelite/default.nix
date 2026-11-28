@@ -60,11 +60,6 @@ in
       # Allow wheel group sudo without password
       security.sudo.wheelNeedsPassword = false;
 
-      # Networking configuration
-      # Configure networkd for GCP VMs; the uplink is gcp-cloud's
-      networking.useNetworkd = true;
-      networking.useDHCP = false;
-
       # Firewall configuration
       networking.firewall = {
         enable = true;
