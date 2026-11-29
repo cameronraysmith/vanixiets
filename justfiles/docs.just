@@ -45,31 +45,9 @@ check:
 linkcheck:
     nix build --accept-flake-config .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).package-vanixiets-docs-test-linkcheck
 
-# Compile all typst and fleet-topology D2 diagrams to SVG and optimize for web
+# Compile all typst and fleet-topology D2 diagrams to SVG and optimize for web (pkgs/by-name/docs-diagrams)
 diagrams-build:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Compiling typst diagrams to SVG..."
-    cd packages/docs/diagrams
-    for typ in *.typ; do
-      [ -f "$typ" ] || continue
-      name="${typ%.typ}"
-      echo "  $typ -> $name.svg"
-      typst compile --format svg "$typ" "../public/diagrams/$name.svg"
-    done
-    echo "Rendering fleet topology views with d2..."
-    for view in fleet network; do
-      echo "  topology/$view.d2 -> topology-$view.svg"
-      d2 --layout elk "topology/$view.d2" "../public/diagrams/topology-$view.svg"
-    done
-    echo "Optimizing SVGs with svgo..."
-    cd ..
-    for svg in public/diagrams/*.svg; do
-      [ -f "$svg" ] || continue
-      echo "  Optimizing $(basename "$svg")"
-      svgo --quiet "$svg" -o "$svg"
-    done
-    echo "Done. Diagrams in packages/docs/public/diagrams/"
+    {{ nix_cmd }} run .#docs-diagrams -- build
 
 # Compile a single typst diagram (without optimization)
 [working-directory('packages/docs/diagrams')]
@@ -81,16 +59,9 @@ diagrams-compile name:
 diagrams-watch:
     typst watch --format svg reading-paths.typ ../public/diagrams/reading-paths.svg
 
-[doc('Regenerate the committed fleet map (packages/docs/diagrams/topology/) from flake.lib.fleetTopology; fleet-topology-fresh fails until a placement change has run this')]
+[doc('Regenerate the committed fleet map (packages/docs/diagrams/topology/) from flake.lib.fleetTopology with pkgs/by-name/docs-diagrams; fleet-topology-fresh fails until a placement change has run this')]
 topology-generate:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    dir=packages/docs/diagrams/topology
-    mkdir -p "$dir"
-    for name in fleet.json fleet.d2 network.d2 fleet-table.md; do
-      nix eval --raw ".#lib.fleetTopology.files.\"$name\"" > "$dir/$name"
-      echo "  $dir/$name"
-    done
+    {{ nix_cmd }} run .#docs-diagrams -- topology
 
 [doc('Regenerate the committed recipe reference, packages/docs/src/content/docs/reference/justfile-recipes.md, from just --dump with the justfile-reference app as of origin/main; justfile-reference-fresh fails until it is committed')]
 reference:
