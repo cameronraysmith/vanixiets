@@ -7,7 +7,7 @@
 # that commit, so an iets input bump is tested with the iets it pins; on
 # NixOS those are lock-wrapped, so both runs stay behind the host's
 # evaluation lock. `--evaluators path` runs the names on PATH instead.
-# `just eval-identity` runs it. It is the evidence behind evaluating with
+# `just nix eval-identity` runs it. It is the evidence behind evaluating with
 # iets: an iets bump is merged only after it passes, and it runs before
 # widening iets' use.
 { config, ... }:

@@ -34,8 +34,8 @@ attempt_log: []
 
 **Relock notification**
 
-- From: No mechanism notifies a human, or triggers a relock, when `modules/home/ai/plugins/` changes; `just agents-relock` is a purely manual, memory-dependent act.
-- To: A new tag-triggered GitHub Actions workflow, on `push: tags: ['@vanixiets/plugins-v*']`, runs `just agents-relock` and opens a pull request carrying the lockfile diff, mirroring the existing `regenerate-lock-files.yaml` amend-and-push pattern.
+- From: No mechanism notifies a human, or triggers a relock, when `modules/home/ai/plugins/` changes; `just agents relock` is a purely manual, memory-dependent act.
+- To: A new tag-triggered GitHub Actions workflow, on `push: tags: ['@vanixiets/plugins-v*']`, runs `just agents relock` and opens a pull request carrying the lockfile diff, mirroring the existing `regenerate-lock-files.yaml` amend-and-push pattern.
 - Reason: GitHub Actions remains live infrastructure for maintenance-bot workflows in this repo (`update-flake-inputs.yaml`, `regenerate-lock-files.yaml`) even though the release pipeline itself moved to hercules-ci effects (`.github/deprecated/` holds the retired GH Actions release jobs); a PR is an actionable, reviewable artifact, and this does not depend on `apm outdated`'s own heuristic firing correctly.
 - Impact: One new workflow file; no change to the deprecated GH Actions release pipeline (it stays deprecated) and no change to the hercules-ci effects.
 
@@ -60,4 +60,4 @@ attempt_log: []
 - New file: a GitHub Actions workflow (name TBD in tasks.md) triggered on `push: tags: ['@vanixiets/plugins-v*']`.
 - Not modified: `pkgs/by-name/apm-skills-compose/package.nix`, `modules/home/ai/skills/{compose,default}.nix`, and the deployed skill tree — confirmed by design (see design.md D2) that these consume the 18 first-party packages via local nix paths, never via the root `apm.yml`'s GitHub-subpath resolution.
 - Not modified: `.github/deprecated/*`, hercules-ci `deploy-docs.nix` (docs release line and deployment are unaffected; only `release-packages.nix`'s existing per-package iteration picks up the new package automatically once discovered).
-- Explicitly excluded from this change: actually cutting the first `@vanixiets/plugins-v1.0.0` release, actually running the first `just agents-relock` against it, and any change to `.releaserc*`, `apm.yml`, or `apm.lock.yaml` content (this change is planning artifacts only; see design.md Migration Plan for the sequencing a follow-on implementation change would need).
+- Explicitly excluded from this change: actually cutting the first `@vanixiets/plugins-v1.0.0` release, actually running the first `just agents relock` against it, and any change to `.releaserc*`, `apm.yml`, or `apm.lock.yaml` content (this change is planning artifacts only; see design.md Migration Plan for the sequencing a follow-on implementation change would need).

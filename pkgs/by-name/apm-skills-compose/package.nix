@@ -33,7 +33,7 @@
   # .claude/skills and .agents/skills, so consumers enumerate skills at eval time
   # without reading the build output (no import-from-derivation); `remote`, the
   # `nix hash path` of every skill no first-party group carries. The tree oracle
-  # fails when the output drifts from it; `just agents-skills-index` regenerates
+  # fails when the output drifts from it; `just agents skills-index` regenerates
   # it. null disables the index comparisons: `passthru.unindexed`, which that
   # recipe and realize-pin's remoteSkillHashes companion build.
   skillIndex ? lib.importJSON ./skills.json,
@@ -93,7 +93,7 @@ let
     for target in .claude .agents; do
       actual=$(find "$out/$target/skills" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort | jq -R . | jq -s .)
       if [ "$(jq -c . <<<"$actual")" != ${lib.escapeShellArg (builtins.toJSON skillIndex.names)} ]; then
-        oracle_fail "$target/skills names differ from skills.json names; run 'just agents-skills-index' or set them to:"
+        oracle_fail "$target/skills names differ from skills.json names; run 'just agents skills-index' or set them to:"
         echo "$actual" >&2
       fi
     done
@@ -109,7 +109,7 @@ let
       in
       ''
         actual=$(${hashPath "$out/.claude/skills/${n}"})
-        [ "$actual" = ${lib.escapeShellArg recorded} ] || oracle_fail "remote skill ${n} hashes to $actual, skills.json records ${recorded}; review the change, then run 'just agents-skills-index'"
+        [ "$actual" = ${lib.escapeShellArg recorded} ] || oracle_fail "remote skill ${n} hashes to $actual, skills.json records ${recorded}; review the change, then run 'just agents skills-index'"
       ''
     ) remoteSkills
     + lib.concatMapStrings (n: ''

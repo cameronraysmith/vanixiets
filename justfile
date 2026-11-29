@@ -22,6 +22,48 @@ mod k3d 'justfiles/k3d.just'
 [group('modules')]
 mod ci 'justfiles/ci.just'
 
+[doc('Read, edit and rotate the sops secrets: show, check, edit, get, run, validate, ghsecrets, update-all-keys, provision-bridge-key')]
+[group('modules')]
+mod secrets 'justfiles/secrets.just'
+
+alias run-with-secrets := secrets::run
+
+[doc('Keep the bun dependencies in step with Renovate: holds, repin-playwright, update-latest-stable, ...')]
+[group('modules')]
+mod bun 'justfiles/bun.just'
+
+alias bun-repin-playwright := bun::repin-playwright
+
+[doc('Build, test and deploy the documentation site and its diagrams: build, test, deploy-preview, topology-generate, ...')]
+[group('modules')]
+mod docs 'justfiles/docs.just'
+
+alias docs-lint := docs::lint
+alias docs-check := docs::check
+
+[doc('Build the agent skills and context: install, relock, skills-index, marketplace, context, ...')]
+[group('modules')]
+mod agents 'justfiles/agents.just'
+
+alias agents-install := agents::install
+alias agents-relock := agents::relock
+alias agents-skills-index := agents::skills-index
+alias agents-marketplace := agents::marketplace
+alias agents-marketplace-remote := agents::marketplace-remote
+alias agents-context := agents::context
+
+[doc('Activate and bootstrap hosts: darwin, os, home, update-ask, upgrade-cask, bootstrap, bootstrap-verify')]
+[group('modules')]
+mod host 'justfiles/host.just'
+
+[doc('Build, check, update and measure the flake: check, check-quick, update-package, eval-identity, eval-cost, ...')]
+[group('modules')]
+mod nix 'justfiles/nix.just'
+
+alias check := nix::check
+alias eval-identity := nix::eval-identity
+alias test-quick := nix::check-quick
+
 # Default command when 'just' is run without arguments
 default: help
 
@@ -31,65 +73,6 @@ help:
     @just --list --unsorted
     @printf "\n...by running 'just <command>'.\n"
     @printf "This message is printed by 'just help' and just 'just'.\n"
-
-# Resolve the JSON processor this repo actually provides. The default devshell
-# ships jaq, not jq (modules/devshells/default.nix), so a recipe that hardcodes
-# jq only works for operators who happen to carry jq in a user profile. Both
-# accept the --arg/-r/@tsv subset used here and round-trip package.json
-# byte-identically, so either is a correct backend.
-[private]
-_json-cmd:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    for candidate in jaq jq; do
-      if command -v "${candidate}" >/dev/null 2>&1; then
-        echo "${candidate}"
-        exit 0
-      fi
-    done
-    echo "error: neither jaq nor jq is on PATH; enter the devshell." >&2
-    exit 1
-
-## nix
-
-# Preview uncached derivations for a machine (its class read from flake.lib.hosts)
-[group('nix')]
-check-uncached-machine hostname:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    class=$({{ nix_stock }} eval --raw .#lib.hosts --apply 'hosts: (hosts."{{ hostname }}" or { class = ""; }).class')
-    case "$class" in
-        darwin) exec just check-uncached "darwinConfigurations.{{ hostname }}.system" ;;
-        nixos) exec just check-uncached "nixosConfigurations.{{ hostname }}.config.system.build.toplevel" ;;
-        "") echo "unknown hostname: {{ hostname }} is not in flake.lib.hosts" >&2 ;;
-        *) echo "{{ hostname }} is a $class host and has no system configuration" >&2 ;;
-    esac
-    {{ nix_stock }} eval --raw .#lib.hosts --apply 'hosts: builtins.concatStringsSep "" (map (class: "${class}: ${toString (builtins.filter (n: hosts.${n}.class == class) (builtins.attrNames hosts))}\n") [ "darwin" "nixos" ])' >&2
-    exit 1
-
-# List derivations that would be built (not cached) for a system configuration
-[group('nix')]
-check-uncached config:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    output=$(nix build ".#{{ config }}" --dry-run 2>&1)
-    if ! echo "$output" | grep -q 'will be built'; then
-        echo "all derivations cached"
-    else
-        echo "$output" | grep 'will be built'
-        echo "$output" | grep '\.drv$' | sed 's|.*/[a-z0-9]*-||; s|\.drv$||'
-    fi
-    if echo "$output" | grep -q 'will be fetched'; then
-        echo ""
-        echo "$output" | grep 'will be fetched'
-        echo "$output" | grep -A9999 'will be fetched' | tail -n+2 | sed 's|.*/[a-z0-9]*-||'
-    fi
-
-# Print each named module a host or home composes, with its route and importing file
-# (modules/lib/composition.nix); for a home, also the systems it is built for
-[group('nix')]
-composition name:
-    {{ nix_stock }} eval --raw .#lib.renderComposition --apply 'render: render "{{ name }}"'
 
 ## activation
 # Unified activation commands using nh via flake apps
@@ -101,94 +84,19 @@ activate *FLAGS:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ "$(uname -s)" == "Darwin" ]]; then
-        exec just activate-darwin "$(hostname -s)" {{ FLAGS }}
+        exec just host darwin "$(hostname -s)" {{ FLAGS }}
     elif [ -f /etc/NIXOS ]; then
-        exec just activate-os "$(hostname)" {{ FLAGS }}
+        exec just host os "$(hostname)" {{ FLAGS }}
     else
-        exec just activate-home "$USER" {{ FLAGS }}
+        exec just host home "$USER" {{ FLAGS }}
     fi
 
-# Activate darwin configuration
-[group('activation')]
-activate-darwin hostname *FLAGS:
-    @echo "Activating darwin configuration for {{ hostname }}..."
-    @if [ -x /opt/homebrew/bin/brew ]; then /opt/homebrew/bin/brew update; fi
-    {{ nix_cmd }} run .#darwin -- {{ hostname }} . {{ FLAGS }}
-
-# Upgrade one cask, including a `version :latest` cask such as wezterm@nightly (activation never upgrades)
-[group('activation')]
-upgrade-cask cask:
-    /opt/homebrew/bin/brew update
-    /opt/homebrew/bin/brew upgrade --cask --greedy {{ cask }}
-
-# Build a clan machine from origin/main, diff its closure against the running system, and update it only after
-# a yes: clan has no confirmation step before activation, unlike `nh --ask` (pkgs/by-name/clan-update-ask).
-# Usage: just clan-update-ask magnetite [clan machines update flags]
-[group('activation')]
-[positional-arguments]
-clan-update-ask host *FLAGS:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#clan-update-ask" -- "$@"
-
-# Activate NixOS configuration
-[group('activation')]
-activate-os hostname *FLAGS:
-    @echo "Activating NixOS configuration for {{ hostname }}..."
-    {{ nix_cmd }} run .#os -- {{ hostname }} . {{ FLAGS }}
-
-# Activate home-manager configuration
-[group('activation')]
-activate-home username *FLAGS:
-    @echo "Activating home-manager configuration for {{ username }}..."
-    {{ nix_cmd }} run .#home -- {{ username }} . {{ FLAGS }}
-
-# Print nix flake inputs and outputs
-[group('nix')]
-flake-info:
-    {{ nix_cmd }} flake metadata
-    {{ nix_cmd }} flake show --legacy --all-systems
+## nix
 
 # Lint nix files
 [group('nix')]
 lint:
     prek run --all-files
-
-# Manually enter dev shell
-[group('nix')]
-dev:
-    {{ nix_cmd }} develop
-
-# Remove build output link (no garbage collection)
-[group('nix')]
-clean:
-    rm -f ./result
-
-# Execute nix store garbage collection; --dry previews it
-[arg("dry", long="dry", value="--dry")]
-[group('nix')]
-gc keep="5" keep_since="7d" dry="":
-    nh clean all {{ dry }} -k {{ keep }} -K {{ keep_since }}
-
-# Build nix flake
-[group('nix')]
-build profile: lint check
-    {{ nix_cmd }} build --json --no-link --print-build-logs ".#{{ profile }}"
-
-# Check nix flake
-[group('nix')]
-check:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Running nix flake check..."
-    {{ nix_cmd }} flake check -L --show-trace
-
-# Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can realise them); diff two runs to review a relocation
-[group('nix')]
-home-package-names system="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    system="{{ system }}"
-    [ -n "$system" ] || system=$(nix eval --impure --raw --expr builtins.currentSystem)
-    {{ nix_cmd }} eval --json .#lib.homePackageNames --apply "f: f \"$system\"" | jq --sort-keys .
 
 # Validate flake checks via nix-fast-build (failure isolation, parallel eval+build, built-in log renderer)
 # --eval-workers 4 (local and magnetite lanes): reduces SQLite eval-cache contention (harmless but
@@ -302,30 +210,6 @@ check-ifd systems="x86_64-linux aarch64-linux aarch64-darwin" workers="4" mem="4
     done
     exit "$failed"
 
-# The iets identity oracles, both at one commit (rev defaults to HEAD); any difference fails.
-# 1. Stock nix-eval-jobs against iets attribute by attribute over checks.<system>: same
-#    attribute names, drvPaths, systems and outputs, failing in both or neither. By default
-#    both evaluators are the ones this host's configuration has at rev, built with stock nix,
-#    so an iets bump runs the iets its lock pins; evaluators=path runs the host's deployed
-#    nix-eval-jobs (iets) and nix-eval-jobs-stock from PATH instead. Either way they are the
-#    host's lock-wrapped names on a locked host, so both queue on the evaluation lock; a host
-#    without iets refuses.
-# 2. Stock nix against iets' classic mode (flake.lib.nixClassic) over every host system, every
-#    home activationPackage and this system's default devShell: drvPath and whole .drv
-#    closure, with both evaluation times.
-# An iets input bump is merged only after it passes, its result named in the pull request;
-# run it too before widening where iets evaluates.
-# Usage: just eval-identity                          (x86_64-linux and aarch64-darwin)
-#        just eval-identity "aarch64-darwin" <rev> 2
-# just eval-identity "aarch64-darwin" <rev> 2 path
-[group('nix')]
-eval-identity systems="x86_64-linux aarch64-darwin" rev="" workers="2" evaluators="commit":
-    #!/usr/bin/env bash
-    failed=0
-    nix run --accept-flake-config .#nix-eval-jobs-identity -- {{ if rev == "" { "" } else { "--rev " + rev } }} --evaluators {{ evaluators }} --workers {{ workers }} {{ systems }} || failed=1
-    nix run --accept-flake-config .#nix-classic-identity -- {{ if rev == "" { "" } else { "--rev " + rev } }} || failed=1
-    exit "$failed"
-
 # The cross-revision drvPath oracle: every nixos/darwin toplevel, every home activationPackage,
 # checks.<systems> and vmTests.<vm-systems> at two commits, diffed; nothing is built. Unlike
 # eval-identity it holds the evaluator fixed (stock nix) and varies the revision. Differences must
@@ -345,347 +229,7 @@ drv-diff before after allow="" systems="x86_64-linux aarch64-darwin" vm-systems=
 drv-diff-rejudge dir allow="":
     nix run --accept-flake-config .#drv-diff -- --reuse {{ dir }} {{ if allow == "" { "" } else { "--allow " + allow } }}
 
-# Evaluation cost of one attribute at two commits with stock nix: an untimed warm-up per commit,
-# then `runs` rounds of before, after in fresh processes with NIX_SHOW_STATS; every run and its
-# conditions go to logs/eval-cost-<label>-<UTC>.{log,jsonl}. mode=drv evaluates <attr>.drvPath,
-# mode=keys the attribute names of <attr>. Baselines: docs/notes/development/eval-cost-baselines.md.
-# Pass a jj change by commit id: $(jj log -r <rev> --no-graph -T commit_id)
-# Usage: just eval-cost darwinConfigurations.stibnite.config.system.build.toplevel <before> <after>
-# just eval-cost checks.x86_64-linux <before> <after> 2 keys
-[group('nix')]
-eval-cost attr before after runs="2" mode="drv":
-    nix run --accept-flake-config .#eval-cost -- --attr '{{ attr }}' --before {{ before }} --after {{ after }} --runs {{ runs }} --mode {{ mode }}
-
-# Verify system configuration builds after updates (run before activate)
-[group('nix')]
-verify:
-    @./scripts/verify-system.sh
-
-# Bisect nixpkgs commits to find which one broke the build (automatic mode)
-[group('nix')]
-bisect-nixpkgs:
-    @./scripts/bisect-nixpkgs.sh auto
-
-# Bisect nixpkgs commits (manual mode: start, step, status, reset)
-[group('nix')]
-bisect-nixpkgs-manual command="status":
-    @./scripts/bisect-nixpkgs.sh {{ command }}
-
-# Idempotent post-nix bootstrap: install direnv if missing, report status
-# Body lives in modules/apps/bootstrap/bootstrap.{nix,sh}.
-# Chicken-and-egg: for first-contact nix install, use `make bootstrap`.
-[group('bootstrap')]
-bootstrap *ARGS:
-    {{ nix_cmd }} run --no-warn-dirty .#bootstrap -- {{ ARGS }}
-
-# Verify host nix/flakes/direnv/flake-metadata (mirror of `make verify`)
-# Body lives in modules/apps/bootstrap/verify.{nix,sh}.
-[group('bootstrap')]
-bootstrap-verify *ARGS:
-    {{ nix_cmd }} run --no-warn-dirty .#verify -- {{ ARGS }}
-
-# Update nix flake
-[group('nix')]
-update:
-    {{ nix_cmd }} flake update
-
-# A package with pkgs/by-name/<package>/pin.json takes a version and is realized by realize-pin:
-#   just update-package ic-wasm-bin 1.0.0
-# Any other package takes no version and runs its updateScript, if it has one:
-#   just update-package xsra
-# Update a package: realize-pin for a pinned package, its updateScript otherwise
-[group('nix')]
-update-package package version="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [ -f "pkgs/by-name/{{ package }}/pin.json" ]; then
-      if [ -z "{{ version }}" ]; then
-        echo "{{ package }} is pinned by pkgs/by-name/{{ package }}/pin.json; name the version to realize:" >&2
-        echo "  just update-package {{ package }} <version>" >&2
-        echo "Renovate's pull request for this package (branch renovate/{{ package }}) or its Dependency Dashboard issue names the newest release." >&2
-        exit 2
-      fi
-      {{ nix_cmd }} run .#realize-pin -- "{{ package }}" "{{ version }}"
-    else
-      if [ -n "{{ version }}" ]; then
-        echo "{{ package }} has no pin.json; its updateScript chooses the version, so run: just update-package {{ package }}" >&2
-        exit 2
-      fi
-      UPDATE_SCRIPT=$({{ nix_cmd }} build .#{{ package }}.updateScript --no-link --print-out-paths)
-      echo "Running updateScript for {{ package }}..."
-      $UPDATE_SCRIPT
-    fi
-    echo "Update complete. Review changes with: git diff"
-
-## bun
-
-# Regenerate bun.nix from bun.lock using the pinned bun2nix CLI
-# Assumes the devshell (bun2nix + treefmt on PATH); for a non-devshell
-# invocation use `nix run .#regenerate-bun-nix` instead.
-[group('bun')]
-regenerate-bun-nix:
-    bun2nix --lock-file bun.lock --output-file bun.nix
-    treefmt bun.nix
-
-# Bulk-bump every dep in every workspace to latest stable (playwright included;
-# its pins are restored by the composite flow). Hits the npm registry.
-[group('bun')]
-bun-bump-all:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Bumping workspace root..."
-    bun update --latest
-    echo "Bumping packages/docs..."
-    (cd packages/docs && bun update --latest)
-
-# Overwrite playwright + @playwright/test in packages/docs/package.json with the
-# exact version of the playwright-web-flake flake input, whose browsers then
-# match by construction. Remediation for the e2e browser revision check.
-[group('bun')]
-bun-repin-playwright:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    FLAKE_PW=$(nix eval --raw --inputs-from . "playwright-web-flake#packages.$(nix eval --impure --raw --expr builtins.currentSystem).playwright-driver.version")
-    pkg=packages/docs/package.json
-    tmp=$(mktemp)
-    jq --arg v "$FLAKE_PW" '
-      .devDependencies["playwright"] = $v |
-      .devDependencies["@playwright/test"] = $v
-    ' "$pkg" > "$tmp"
-    mv "$tmp" "$pkg"
-    echo "Re-pinned playwright + @playwright/test to $FLAKE_PW in $pkg"
-
-# Print Renovate's version holds, derived from .github/renovate.json: every
-# packageRule carrying allowedVersions, expanded to one `name<TAB>range` row per
-# matched package name (matchPackageNames and matchDepNames, glob patterns left
-# intact). .github/renovate.json is the single source of truth and no hold is
-# ever restated here, so adding or lifting a rule there changes this output with
-# no justfile edit. Prints nothing when no rule carries allowedVersions.
-[group('bun')]
-bun-holds:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    json="$(just _json-cmd)"
-    "${json}" -r '
-      .packageRules[]
-      | select(has("allowedVersions"))
-      | .allowedVersions as $range
-      | ((.matchPackageNames // []) + (.matchDepNames // []))[]
-      | [., $range]
-      | @tsv
-    ' .github/renovate.json
-
-# Enforce (mode=repin) or verify (mode=check) the derived holds against every
-# workspace package.json. `bun update --latest` has no package-name exclusion --
-# -F/--filter selects workspaces, and `--latest` is rejected outright when
-# combined with a version spec -- so the bump cannot be prevented at the source.
-# This mirrors how the composite restores the playwright pins:
-# let the bulk bump overshoot, then restore the constrained ranges before the
-# lockfile is reconciled, so no broken lockfile is ever produced.
-[private]
-_bun-hold-scan mode:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    json="$(just _json-cmd)"
-    violations=0
-    # Materialised rather than piped: a `done < <(just bun-holds)` process
-    # substitution swallows a non-zero exit, so a malformed renovate.json would
-    # yield an empty hold list and this guard would report success having checked
-    # nothing. Redirecting into a file keeps that failure fatal under set -e.
-    holds="$(mktemp -t renovate-holds.XXXXXX)"
-    just bun-holds > "${holds}"
-    while IFS=$'\t' read -r pattern range; do
-      [ -n "${pattern:-}" ] || continue
-      case "${range}" in
-        /*|!/*)
-          echo "error: ${pattern} carries a regex allowedVersions (${range})." >&2
-          echo "       Renovate honours it; this guard only reads semver ranges." >&2
-          exit 1
-          ;;
-      esac
-      for pkg in package.json packages/docs/package.json; do
-        [ -f "${pkg}" ] || continue
-        for section in dependencies devDependencies peerDependencies optionalDependencies; do
-          while IFS=$'\t' read -r name current; do
-            [ -n "${name:-}" ] || continue
-            case "${name}" in
-              ${pattern}) ;;
-              *) continue ;;
-            esac
-            version="$(printf '%s' "${current}" | sed 's/^[^0-9]*//')"
-            prefix="$(printf '%s' "${current}" | sed 's/[0-9].*$//')"
-            [ -n "${version}" ] || continue
-            if bun -e 'process.exit(Bun.semver.satisfies(process.argv[1], process.argv[2]) ? 0 : 1)' \
-              "${version}" "${range}"; then
-              continue
-            fi
-            violations=$((violations + 1))
-            echo "HOLD VIOLATED: ${name} ${current} in ${pkg} (${section}); Renovate allows ${range}" >&2
-            [ "{{ mode }}" = "repin" ] || continue
-            max="$(bun info "${name}" versions --json 2>/dev/null | bun -e '
-              const versions = JSON.parse(await Bun.stdin.text());
-              const range = process.argv[1];
-              const allowed = versions.filter((v) => !v.includes("-") && Bun.semver.satisfies(v, range));
-              allowed.sort(Bun.semver.order);
-              console.log(allowed.at(-1) ?? "");
-            ' "${range}")"
-            if [ -z "${max}" ]; then
-              echo "error: no published ${name} version satisfies ${range}." >&2
-              exit 1
-            fi
-            tmp="$(mktemp)"
-            "${json}" --arg s "${section}" --arg n "${name}" --arg v "${prefix}${max}" \
-              '.[$s][$n] = $v' "${pkg}" > "${tmp}"
-            mv "${tmp}" "${pkg}"
-            echo "  re-pinned ${name} to ${prefix}${max} in ${pkg}" >&2
-          done < <("${json}" -r --arg s "${section}" \
-            '(.[$s] // empty) | to_entries[] | [.key, .value] | @tsv' "${pkg}")
-        done
-      done
-    done < "${holds}"
-    if [ "${violations}" -eq 0 ]; then
-      echo "Renovate version holds honoured."
-      exit 0
-    fi
-    if [ "{{ mode }}" = "repin" ]; then
-      echo "Re-pinned ${violations} held dependency range(s)." >&2
-      exit 0
-    fi
-    echo "ERROR: ${violations} Renovate version hold(s) violated." >&2
-    exit 1
-
-# Verify every workspace package.json range still satisfies Renovate's holds.
-# Read-only; exits 1 after listing each violation.
-[group('bun')]
-bun-check-holds:
-    @just _bun-hold-scan check
-
-# Re-pin any range that breaks a Renovate hold down to the highest published
-# version the hold allows, preserving the original range operator.
-[group('bun')]
-bun-repin-holds:
-    @just _bun-hold-scan repin
-
-# Reconcile bun.lock with the current package.json(s) without touching node_modules.
-# Re-resolves any dep whose locked version no longer satisfies its package.json range.
-[group('bun')]
-bun-lockfile-reconcile:
-    bun install --lockfile-only
-
-# Preview outdated deps across all workspaces that bun-update-latest-stable
-# would bump. Excludes playwright, which moves only with Renovate's playwright
-# group because its browsers come from the playwright-web-flake input.
-# The "Latest" column maps to what --latest bumps; "Update" to plain bun update.
-[group('bun')]
-bun-outdated:
-    bun outdated --recursive '!playwright' '!@playwright/test'
-
-# Bump all non-playwright deps to latest stable, then reconcile bun.lock and
-# regenerate bun.nix. Playwright keeps its current pins (see bun-outdated), and
-# any dependency Renovate holds back via allowedVersions is restored to the
-# newest version that hold permits.
-[group('bun')]
-bun-update-latest-stable:
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    pkg=packages/docs/package.json
-    pw_pins=$(jq -c '.devDependencies | {playwright, "@playwright/test"}' "$pkg")
-
-    echo "=== Phase 1: Renovate version holds in force ==="
-    just bun-holds
-
-    echo "=== Phase 2: Bump all deps to latest stable ==="
-    just bun-bump-all
-
-    echo "=== Phase 3: Restore playwright pins ==="
-    tmp=$(mktemp)
-    jq --argjson pins "$pw_pins" '.devDependencies += $pins' "$pkg" > "$tmp"
-    mv "$tmp" "$pkg"
-
-    echo "=== Phase 4: Re-pin held deps within Renovate's allowedVersions ==="
-    just bun-repin-holds
-
-    echo "=== Phase 5: Reconcile bun.lock ==="
-    just bun-lockfile-reconcile
-
-    echo "=== Phase 6: Regenerate bun.nix ==="
-    just regenerate-bun-nix
-
-    echo "=== Phase 7: Assert holds survived the reconcile ==="
-    just bun-check-holds
-
-    echo "=== Done ==="
-    git diff --stat -- package.json packages/docs/package.json bun.lock bun.nix
-    echo ""
-    echo "Verify playwright pin preserved:"
-    grep -E '"(playwright|@playwright/test)":' packages/docs/package.json
-
 ## agents
-
-# Regenerate the vendored openspec claude assets from the pinned llm-agents input.
-# Runs openspec init in a sandboxed temp dir; rerun after an llm-agents bump.
-[group('agents')]
-openspec-regen:
-    {{ nix_cmd }} run .#openspec-refresh-vendored-artifacts
-
-# Materialize this repo's own apm skill packages from the committed lockfile.
-# Refuses where home-manager already delivers skills (the repo-local tree would
-# shadow them); pass --shadow-user-skills to install anyway.
-[group('agents')]
-agents-install *args:
-    {{ nix_cmd }} run .#apm-skills-install -- {{ args }}
-
-# Re-resolve apm skill packages' `#main` pins and rewrite the committed lockfile.
-# On a home-manager host pass --shadow-user-skills, then remove .agents/skills/.
-[group('agents')]
-agents-relock *args:
-    {{ nix_cmd }} run .#apm-skills-install -- --relock {{ args }}
-
-# Regenerate pkgs/by-name/apm-skills-compose/skills.json, the committed skill index
-# (names, and a `nix hash path` per remote skill) that the compose's tree oracle
-# checks. After a deliberate remote ref or apm bump the oracle names each remote
-# skill whose hash moved: review those skills' content, run this, review the diff.
-# New skill dirs must be git-tracked first.
-[group('agents')]
-agents-skills-index:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    index=pkgs/by-name/apm-skills-compose/skills.json
-    out=$({{ nix_stock }} build --no-link --print-out-paths .#apm-skills-compose.unindexed)
-    firstParty=$({{ nix_stock }} eval --json .#apm-skills-compose.firstPartySkills)
-    names=$(find "$out/.claude/skills" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | LC_ALL=C sort | jq -R . | jq -s .)
-    remote=$(jq -r --argjson firstParty "$firstParty" '(. - $firstParty)[]' <<<"$names" | while read -r n; do
-      jq -n --arg n "$n" --arg hash "$({{ nix_stock }} hash path "$out/.claude/skills/$n")" '{($n): $hash}'
-    done | jq -s 'add // {}')
-    jq -n --argjson names "$names" --argjson remote "$remote" '{names: $names, remote: $remote}' > "$index"
-    echo "wrote $index ($(jq '.names | length' "$index") skills, $(jq '.remote | length' "$index") remote hashes)"
-
-# Regenerate .claude-plugin/marketplace.json, .github/plugin/marketplace.json and
-# skills.sh.json from the apm.yml manifests and the group directories;
-# checks.x86_64-linux.skills-marketplace-drift fails
-# until the regenerated files are committed. New group directories must be
-# git-tracked first.
-[group('agents')]
-agents-marketplace:
-    {{ nix_cmd }} run .#skills-marketplace-write
-
-# Register cameronraysmith/vanixiets from GitHub (default ref main) with apm in an
-# isolated HOME and install all 22 groups, remote dependencies included; needs the
-# network. Options: --ref REF, --repo OWNER/REPO.
-[group('agents')]
-agents-marketplace-remote *args:
-    {{ nix_cmd }} run .#apm-marketplace-validate -- --remote {{ args }}
-
-# Compose this repo's agent-context-* apm packages into the repo-root AGENTS.md (vanixiets tier only).
-[group('agents')]
-agents-context:
-    {{ nix_cmd }} run .#apm-context-compile
-
-# Compose every agent-context-* tier (core + vcs + vcs-jj + vanixiets) into the repo-root AGENTS.md.
-[group('agents')]
-agents-context-full:
-    {{ nix_cmd }} run .#apm-context-compile -- --full
 
 # Judge the comments one jj change adds, as the commit hook judges a staged commit: the
 # revision resolves to its commit, which is compared with its first parent.
@@ -714,314 +258,3 @@ publish +args:
 [positional-arguments]
 rebuild-join +args:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#rebuild-join" -- "$@"
-
-## clan
-# Commands for clan-based machine management (deferred module composition+clan architecture)
-
-# Run fast validation checks (fleet pins, home exports, secrets, terraform)
-[group('clan')]
-test-quick:
-    @echo "Running fast validation checks..."
-    {{ nix_cmd }} build .#checks.x86_64-linux.structure-fleet --print-build-logs
-    {{ nix_cmd }} build .#checks.x86_64-linux.home-module-exports --print-build-logs
-    {{ nix_cmd }} build .#checks.x86_64-linux.secrets-encryption-integrity --print-build-logs
-    {{ nix_cmd }} build .#checks.x86_64-linux.terraform-validate --print-build-logs
-    @echo "✓ All validation checks passed"
-
-# Run integration tests (VM tests - Linux only)
-[group('clan')]
-test-integration:
-    @echo "Running VM integration tests (Linux only)..."
-    @echo ""
-    @echo "TC-005: VM test framework validation"
-    {{ nix_cmd }} build .#checks.x86_64-linux.vm-test-framework --print-build-logs
-    @echo ""
-    @echo "TC-010: VM boot all machines"
-    {{ nix_cmd }} build .#checks.x86_64-linux.vm-boot-all-machines --print-build-logs
-    @echo ""
-    @echo "All VM integration tests passed!"
-
-## docs
-
-# Install workspace dependencies
-[group('docs')]
-install:
-    bun install {{ if env("CI", "") != "" { "--frozen-lockfile" } else { "" } }}
-
-# Start documentation development server
-[group('docs')]
-docs-dev:
-    cd packages/docs && bun run dev
-
-# Build the documentation site
-[group('docs')]
-docs-build: diagrams-build
-    cd packages/docs && bun run build
-
-# Preview the built documentation site
-[group('docs')]
-docs-preview:
-    cd packages/docs && bun run preview
-
-# Format documentation code with Biome
-[group('docs')]
-docs-format:
-    cd packages/docs && bun run format
-
-# Lint documentation code with Biome
-[group('docs')]
-docs-lint:
-    cd packages/docs && bun run lint
-
-# Check and fix documentation code with Biome
-[group('docs')]
-docs-check:
-    cd packages/docs && bun run check:fix
-
-# Validate internal and external links in documentation
-[group('docs')]
-docs-linkcheck:
-    nix build --accept-flake-config .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).package-vanixiets-docs-test-linkcheck
-
-## diagrams
-
-# Compile all typst and fleet-topology D2 diagrams to SVG and optimize for web
-[group('diagrams')]
-diagrams-build:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Compiling typst diagrams to SVG..."
-    cd packages/docs/diagrams
-    for typ in *.typ; do
-      [ -f "$typ" ] || continue
-      name="${typ%.typ}"
-      echo "  $typ -> $name.svg"
-      typst compile --format svg "$typ" "../public/diagrams/$name.svg"
-    done
-    echo "Rendering fleet topology views with d2..."
-    for view in fleet network; do
-      echo "  topology/$view.d2 -> topology-$view.svg"
-      d2 --layout elk "topology/$view.d2" "../public/diagrams/topology-$view.svg"
-    done
-    echo "Optimizing SVGs with svgo..."
-    cd ..
-    for svg in public/diagrams/*.svg; do
-      [ -f "$svg" ] || continue
-      echo "  Optimizing $(basename "$svg")"
-      svgo --quiet "$svg" -o "$svg"
-    done
-    echo "Done. Diagrams in packages/docs/public/diagrams/"
-
-# Compile a single typst diagram (without optimization)
-[group('diagrams')]
-diagrams-compile name:
-    cd packages/docs/diagrams && typst compile --format svg "{{ name }}.typ" "../public/diagrams/{{ name }}.svg"
-
-# Watch typst diagrams for changes and recompile
-[group('diagrams')]
-diagrams-watch:
-    cd packages/docs/diagrams && typst watch --format svg reading-paths.typ ../public/diagrams/reading-paths.svg
-
-# Regenerate the committed fleet map (packages/docs/diagrams/topology/) from
-# flake.lib.fleetTopology; checks.x86_64-linux.fleet-topology-fresh fails until
-# a placement change has run this
-[group('diagrams')]
-topology-generate:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    dir=packages/docs/diagrams/topology
-    mkdir -p "$dir"
-    for name in fleet.json fleet.d2 network.d2 fleet-table.md; do
-      nix eval --raw ".#lib.fleetTopology.files.\"$name\"" > "$dir/$name"
-      echo "  $dir/$name"
-    done
-
-# Run all documentation tests
-[group('docs')]
-docs-test:
-    cd packages/docs && bun run test
-
-# Run documentation unit tests
-[group('docs')]
-docs-test-unit:
-    cd packages/docs && bun run test:unit
-
-# Run documentation E2E tests
-[group('docs')]
-docs-test-e2e:
-    cd packages/docs && bun run test:e2e
-
-# Open Playwright HTML report from last E2E test run
-[group('docs')]
-docs-test-e2e-report:
-    cd packages/docs && bunx playwright show-report
-
-# Generate documentation test coverage report
-[group('docs')]
-docs-test-coverage:
-    cd packages/docs && bun run test:coverage
-
-# Docs recipes run the deploy-docs program instead of calling wrangler
-# directly, so local runs share its single wrangler invocation path, whose
-# argv deploy-docs-rehearsal checks against the real pinned wrangler.
-# Wraps with `sops exec-env secrets/shared.yaml '<cmd>'` so
-# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are exported for
-# deploy-docs, which reads its secrets from the environment only.
-# `sops exec-env` requires exactly two positional args (file + single
-# shell-command string), so the nix-run invocation is one arg, with the
-# commit resolved beforehand by the recipe's shell.
-
-# Deploy documentation as the Cloudflare Preview <name> (default: the branch)
-[group('docs')]
-docs-deploy-preview name=`git branch --show-current`:
-    rev="$(git rev-parse HEAD)" && sops exec-env secrets/shared.yaml \
-      "nix run --accept-flake-config .#deploy-docs -- preview --rev $rev --name '{{ name }}' --deployed-by $(whoami)"
-
-# Deploy documentation to Cloudflare Workers (production); exits 0 without
-# deploying unless HEAD is main's head on GitHub.
-[group('docs')]
-docs-deploy-production:
-    rev="$(git rev-parse HEAD)" && sops exec-env secrets/shared.yaml \
-      "nix run --accept-flake-config .#deploy-docs -- production --rev $rev --deployed-by $(whoami)"
-
-# List the most recent Cloudflare deployments of infra-docs
-[group('docs')]
-docs-deployments limit="10":
-    sops exec-env secrets/shared.yaml \
-      "nix run --accept-flake-config .#deploy-docs -- deployments --limit {{ limit }}"
-
-# Tail live logs from the infra-docs Worker
-[group('docs')]
-docs-tail:
-    sops exec-env secrets/shared.yaml \
-      "nix run --accept-flake-config .#deploy-docs -- tail"
-
-# List the most recent Cloudflare versions of infra-docs
-[group('docs')]
-docs-versions limit="10":
-    sops exec-env secrets/shared.yaml \
-      "nix run --accept-flake-config .#deploy-docs -- versions --limit {{ limit }}"
-
-## secrets
-
-# Show existing secrets using sops
-[group('secrets')]
-show:
-    @echo "=== Shared secrets (secrets/shared.yaml) ==="
-    @sops -d secrets/shared.yaml
-    @echo
-    @echo "=== Test secrets (secrets/test.yaml) ==="
-    @sops -d secrets/test.yaml
-
-# Check secrets are available in sops environment.
-[group('secrets')]
-check-secrets:
-    @printf "Check sops environment for secrets\n\n"
-    @sops exec-env secrets/shared.yaml 'env | grep -E "GITHUB" | sed "s/=.*$/=***REDACTED***/"'
-
-# Edit a sops encrypted file
-[group('secrets')]
-edit-secret file:
-    @sops {{ file }}
-
-# Show specific secret value from shared secrets
-[group('secrets')]
-get-shared-secret key:
-    @sops -d --extract '["{{ key }}"]' secrets/shared.yaml
-
-# Run command with all shared secrets as environment variables
-[group('secrets')]
-run-with-secrets +command:
-    @sops exec-env secrets/shared.yaml '{{ command }}'
-
-# Validate all sops encrypted files can be decrypted
-[group('secrets')]
-validate-secrets:
-    @echo "Validating sops encrypted files..."
-    @for file in $(find secrets -name "*.yaml" -not -name ".sops.yaml"); do \
-      echo "Testing: $file"; \
-      sops -d "$file" > /dev/null && echo "  ● Valid" || echo "  ⊘ Failed"; \
-    done
-
-## CI/CD
-
-github_repo := "cameronraysmith/vanixiets"
-
-# Update github secrets for repo from environment variables
-[group('CI/CD')]
-ghsecrets repo=github_repo:
-    @echo "secrets before updates:"
-    @echo
-    PAGER=cat gh secret list --repo={{ repo }}
-    @echo
-    sops exec-env secrets/shared.yaml 'unset GITHUB_TOKEN && gh secret set CACHIX_AUTH_TOKEN --repo={{ repo }} --body="$CACHIX_AUTH_TOKEN"'
-    sops exec-env secrets/shared.yaml 'unset GITHUB_TOKEN && gh secret set FAST_FORWARD_PAT --repo={{ repo }} --body="$FAST_FORWARD_PAT"'
-    @echo
-    @echo secrets after updates:
-    @echo
-    PAGER=cat gh secret list --repo={{ repo }}
-
-# Test a package (install, unit tests, coverage, build, e2e)
-[group('CI/CD')]
-test-package package:
-    cd packages/{{ package }} && bun install && bun run test:unit && bun run test:coverage && bun run build && bun run test:e2e
-
-## sops
-
-# Re-apply .sops.yaml's creation rules to every file in the legacy secrets/ tree
-# (sops updatekeys). Run after changing an anchor or a rule's recipients; then
-# `sops rotate --in-place` any file that lost a recipient. Clan's own sops store
-# (sops/, vars/) is maintained with clan commands, not this recipe.
-[group('sops')]
-update-all-keys:
-    fd -e yaml -e json -e enc . secrets/ -x sops updatekeys -y {}
-
-# Provision a bridge secret for NixOS HM key delivery.
-# The age private key exists only in the pipe into sops; only ciphertext is
-# written, first to a temporary file and then moved onto the target, so a
-# failure leaves the previous target untouched and no plaintext on disk.
-# Usage: just provision-bridge-key <sops-identity> [bw-item-name]
-# Examples:
-#   just provision-bridge-key raquel              -> looks up sops-raquel-user-ssh
-# just provision-bridge-key crs58 sops-admin-user-ssh  -> uses explicit item name
-[group('sops')]
-provision-bridge-key identity bw_item=("sops-" + identity + "-user-ssh"):
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    if ! command -v bw &>/dev/null; then
-      echo "Error: bw (Bitwarden CLI) not found in PATH" >&2
-      exit 1
-    fi
-
-    if [ -z "${BW_SESSION:-}" ]; then
-      echo "Error: BW_SESSION not set. Run:" >&2
-      echo "  bw login          # if not logged in" >&2
-      echo "  export BW_SESSION=\$(bw unlock --raw)" >&2
-      exit 1
-    fi
-
-    mkdir -p secrets/bridge
-    target="secrets/bridge/{{ identity }}-age-key.enc"
-    tmp=$(mktemp)
-    trap 'rm -f "$tmp"' EXIT
-
-    echo "Encrypting the age key derived from Bitwarden item {{ bw_item }} to the bridge recipients..."
-    bw get item "{{ bw_item }}" 2>/dev/null \
-      | jq -er '.sshKey.privateKey' \
-      | ssh-to-age -private-key \
-      | sops encrypt --filename-override "$target" --input-type binary --output-type binary /dev/stdin \
-      > "$tmp"
-
-    if ! jq -e '.sops.age | length > 0' "$tmp" >/dev/null 2>&1; then
-      echo "Error: sops produced no encrypted envelope; $target left unchanged" >&2
-      exit 1
-    fi
-    mv "$tmp" "$target"
-
-    echo "Bridge secret written to: $target"
-    echo ""
-    echo "Corresponding age public key:"
-    bw get item "{{ bw_item }}" 2>/dev/null \
-      | jq -r '.sshKey.publicKey' \
-      | ssh-to-age

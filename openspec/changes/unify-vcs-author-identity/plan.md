@@ -20,7 +20,7 @@ One fleet obligation, `authorBinding`, regulates every Linux worker's author ins
 - Janette's `extraHomeModules` author binding and its `identityBinding` obligation stay through step 2 and are removed only in step 3, in the same commit that adds `authorBinding` and its mutants.
 - jj commits run no git hooks: run `just lint` before each commit.
 - `@` stays an empty working-copy commit atop the chain tip: each step's change is created first with `jj new --no-edit <previous tip> -m "<message>"`, the bookmark moved to it, `@` re-parented with `jj rebase -s @ -d <step change>`, and the step's edits routed into it with `jj squash --into <step change> -u -k -- <paths>`; never `jj commit`, which moves `@`.
-- Do not run `nix flake check`, `just check` or `just check-fast`; build only the named checks.
+- Do not run `nix flake check`, `just nix check` or `just check-fast`; build only the named checks.
 - Workers receive only `vcs.author.name` and `vcs.author.email`; no human module, `contentPrivate`, sops material or age key reaches a worker home, and the `users = throw "worker imported a whole-user alias"` guard in `modules/checks/omnigent-workers.nix` stays.
 - `expected.omnigentEmail` stays `meta.email`; signing options, token selection and `defaultOwner` are unchanged.
 - No check attribute is added or renamed: `nix eval --json '.#.checks.x86_64-linux' --apply builtins.attrNames` and `nix eval --json '.#.checks.aarch64-darwin' --apply builtins.attrNames` must each be identical before and after.

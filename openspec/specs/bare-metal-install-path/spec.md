@@ -135,7 +135,7 @@ Registration SHALL cover the clan machine binding, the inventory entry, the hard
 #### Scenario: sops ordering is driven by when the machine age key first exists
 
 - **WHEN** the age key does not exist until `clan vars generate pyrite` has run
-- **THEN** the order is: generate vars, commit them, add the `&pyrite` anchor and `*pyrite` bridge key_group membership to `.sops.yaml`, re-encrypt with `just update-all-keys`, and only then install
+- **THEN** the order is: generate vars, commit them, add the `&pyrite` anchor and `*pyrite` bridge key_group membership to `.sops.yaml`, re-encrypt with `just secrets update-all-keys`, and only then install
 
 ---
 

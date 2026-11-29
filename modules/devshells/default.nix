@@ -84,7 +84,7 @@ in
             fi
             ((stale)) || return 0
             if ! "$tool" --auto --if-stale; then
-              echo "apm-context-compile: failed; AGENTS.md/CLAUDE.md may be stale or missing (run 'just agents-context' to see why)" >&2
+              echo "apm-context-compile: failed; AGENTS.md/CLAUDE.md may be stale or missing (run 'just agents context' to see why)" >&2
             fi
           }
           _vanixiets_agents_context
@@ -162,7 +162,7 @@ in
         # firefox, webkit) on both platforms: the fork carries a side-by-side
         # darwin webkit layout whose newest base build is macOS-26 (rev 2388,
         # matching playwright 1.65.0) alongside a macOS-14 fallback, plus the
-        # Linux webkit builds, so the all-browser local `just docs-test` passes.
+        # Linux webkit builds, so the all-browser local `just docs test` passes.
         # The hermetic e2e check in pkgs/by-name/vanixiets-docs/package.nix now
         # uses this same browser set on both platforms; the nixpkgs-chromium
         # wrapper it used to carry was removed after a differential experiment

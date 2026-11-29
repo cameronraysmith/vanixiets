@@ -164,7 +164,7 @@ The modules memory-pressure-guards, colima, shared-reference-tree, greptimedb, `
 
 #### Scenario: The key-set cost is measured
 
-- **WHEN** `just eval-cost checks.<system> <parent> <commit> 2 keys` runs for x86_64-linux and aarch64-darwin
+- **WHEN** `just nix eval-cost checks.<system> <parent> <commit> 2 keys` runs for x86_64-linux and aarch64-darwin
 - **THEN** CPU and wall time stay within the parent's run-to-run spread
 
 ### Requirement: Only the declared derivations change

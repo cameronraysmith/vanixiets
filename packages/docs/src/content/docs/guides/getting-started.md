@@ -155,31 +155,31 @@ just
 
 ```bash
 just activate          # Activate configuration for current user/host
-just update            # Update nix flake inputs
-just verify            # Verify system builds without activating
+just nix update        # Update nix flake inputs
+just nix verify        # Verify system builds without activating
 ```
 
 **Development:**
 
 ```bash
-just dev               # Enter development shell manually
+just nix dev           # Enter development shell manually
 just lint              # Lint nix files
-just clean             # Remove build output links
+just nix clean         # Remove build output links
 ```
 
 **Secrets:**
 
 ```bash
-just check-secrets     # Verify secrets access
-just edit-secret FILE  # Edit encrypted secret
-just validate-secrets  # Validate all secrets decrypt correctly
+just secrets check      # Verify secrets access
+just secrets edit FILE  # Edit encrypted secret
+just secrets validate   # Validate all secrets decrypt correctly
 ```
 
 **Troubleshooting:**
 
 ```bash
-just bisect-nixpkgs    # Find breaking nixpkgs commits
-just verify            # Test if configuration builds
+just nix bisect-nixpkgs  # Find breaking nixpkgs commits
+just nix verify          # Test if configuration builds
 ```
 
 See the full command reference by running `just help` after activating the dev shell.
@@ -272,7 +272,7 @@ eval "$(direnv hook bash)"  # or zsh
 **Solution:** Check if nixpkgs unstable has breaking changes:
 
 ```bash
-just verify  # Test build without activating
+just nix verify  # Test build without activating
 ```
 
 If build fails, see [Handling broken packages](/guides/handling-broken-packages) for troubleshooting workflow.

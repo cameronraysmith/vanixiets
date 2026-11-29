@@ -12,7 +12,7 @@
 #   src/skills-sh-config.ts); it walks each container three levels deep, so a
 #   single entry for the plugins directory finds nothing.
 #
-# `just agents-marketplace` copies the three into the tree, and
+# `just agents marketplace` copies the three into the tree, and
 # checks.x86_64-linux.skills-marketplace-drift fails when the committed copies
 # differ. apm cannot write the Claude entries itself: its Claude mapper has a
 # fixed field set and package entries refuse `skills` and `strict`. The root

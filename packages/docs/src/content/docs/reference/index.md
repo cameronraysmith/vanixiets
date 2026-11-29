@@ -31,13 +31,13 @@ just activate
 just activate --dry
 
 # Run all tests
-just check
+just nix check
 
 # Fast checks (skip VM tests)
 just check-fast
 
 # Build documentation
-just docs-build
+just docs build
 
 # View available recipes
 just --list

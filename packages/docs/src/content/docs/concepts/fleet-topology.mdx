@@ -37,9 +37,9 @@ The declared services and their hostnames and ports come from `flake.lib.topolog
 ## Updating the map
 
 `flake.lib.fleetTopology` (`modules/lib/fleet-topology.nix`) produces four files committed under `packages/docs/diagrams/topology/`: `fleet.json`, one line per host, service instance, network and declared host; the two D2 views `fleet.d2` and `network.d2`; and the table above, `fleet-table.md`.
-After changing the inventory, the registry or the declared facts, run `just topology-generate` and commit the result with the change, so the reviewer reads the move in the diff of `fleet.json`.
+After changing the inventory, the registry or the declared facts, run `just docs topology-generate` and commit the result with the change, so the reviewer reads the move in the diff of `fleet.json`.
 The check `fleet-topology-fresh` fails a change whose committed files differ from what the flake produces, and rejects a view that is not valid D2.
-`just diagrams-build` and the docs package render the views with `d2 --layout elk` and pass them through the same svgo step as the other diagrams, which keeps every label as text.
+`just docs diagrams-build` and the docs package render the views with `d2 --layout elk` and pass them through the same svgo step as the other diagrams, which keeps every label as text.
 
 ## Related
 

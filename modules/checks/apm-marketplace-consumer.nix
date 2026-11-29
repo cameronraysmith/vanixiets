@@ -12,7 +12,7 @@
 # fragment differs from its source byte for byte, and when the number of
 # groups installed is not the source tree's number of groups without
 # dependencies, or is zero. Groups with remote dependencies need the network;
-# `just agents-marketplace-remote` installs them from GitHub.
+# `just agents marketplace-remote` installs them from GitHub.
 #
 # One system: the marketplace and plugin trees do not depend on the platform.
 { lib, ... }:

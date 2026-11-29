@@ -28,11 +28,11 @@ Documentation lives in two places.
 
 `just` is the task entry point; `just help` lists the recipes.
 
-`just check` runs `nix flake check` over everything.
+`just nix check` runs `nix flake check` over everything.
 `just check-fast` runs the same check set through `nix-fast-build` and is the normal local loop; its positional parameters are `nom push system remote`, and a non-native `system` evaluates and builds on `remote`, `magnetite` by default or `pyrite`, e.g. `just check-fast auto off x86_64-linux`.
 Either way it evaluates with the evaluating host's own `nix-eval-jobs`, iets or stock by that host's memory class (see §Evaluators).
 On the NixOS hosts both evaluator names take a host-wide evaluation lock, so a remote run may print `nix-eval-jobs: waiting for the host evaluation lock held by ...` every 30 seconds while nixbot or another user evaluates; that is queueing, not a hang.
-`just test-quick` builds a named subset of checks directly for fast feedback.
+`just nix check-quick` builds a named subset of checks directly for fast feedback.
 `just lint` runs the `prek` hook set, which is treefmt plus a staged-diff gitleaks scan; the hooks are declared in `modules/formatting.nix` rather than in a `.pre-commit-config.yaml`.
 
 Individual checks are addressable, so the narrowest useful selection is usually a direct build of the one that covers the change, for example `nix build .#checks.<system>.gitleaks`.
@@ -80,7 +80,7 @@ The `preferences-nix-checks-architecture` skill's `references/test-sizes.md` cov
 
 `preferences-nix-development` governs the Nix code itself, including the rule that this repository instantiates one nixpkgs per system and the hard constraint that an upstream flake input's nixpkgs is never redirected with `follows`, because that changes the input's store paths and forfeits its binary cache.
 
-Documentation has its own lane under `packages/docs`: `just docs-lint`, `just docs-check`, and the `just docs-test-*` recipes.
+Documentation has its own lane under `packages/docs`, the `docs` module: `just docs lint`, `just docs check`, and `just docs test` with its `test-unit`, `test-e2e` and `test-coverage` siblings.
 
 ## Version control
 

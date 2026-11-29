@@ -133,5 +133,5 @@ if [ "${activate}" -eq 0 ]; then
 fi
 
 # Goes through the `home` app rather than calling nh directly, so the activation
-# is the one `just activate-home` performs.
+# is the one `just host home` performs.
 exec nix --accept-flake-config run "${flake}#home" -- "${user}" "${flake}"

@@ -83,7 +83,7 @@ A source-only grep is insufficient evidence of delivery.
 
 Evaluate `darwinConfigurations.stibnite.config.home-manager.users.crs58.programs.agents-md.settings.body` to observe the fleet fragment in generated user context.
 Build the relevant home configuration before operator-approved activation, then inspect the delivered user context and skill owner at the cutover prerequisite gate.
-Exercise both `just agents-context` and `just agents-context-full` in disposable copies during apply, because the default composition includes the repository tier and the full mode also includes the fleet fragment.
+Exercise both `just agents context` and `just agents context-full` in disposable copies during apply, because the default composition includes the repository tier and the full mode also includes the fleet fragment.
 Do not hand-edit the root `AGENTS.md` or a delivered user-level file.
 
 Treating the existing delivered symlink as current was rejected: it can retain old bytes until rebuild and activation.

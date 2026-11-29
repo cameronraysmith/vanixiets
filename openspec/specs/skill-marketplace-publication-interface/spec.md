@@ -83,7 +83,7 @@ The check establishes what the pinned Claude Code does with the committed market
 
 A check on `x86_64-linux` SHALL serve a bare git repository built from the committed marketplace files and group directories, rewrite an `https://` repository URL to it with `url.insteadOf`, register it with `apm marketplace add`, install every published group that declares no remote dependency, and compare each installed first-party skill byte for byte with its source.
 
-**Remote run**: `just agents-marketplace-remote` runs the existing flake app, `nix run .#apm-marketplace-validate -- --remote`, against the forge's main branch, outside the sandbox, for the groups with remote dependencies and the real forge route; it is not a gate, and a nixbot effect is its later home.
+**Remote run**: `just agents marketplace-remote` runs the existing flake app, `nix run .#apm-marketplace-validate -- --remote`, against the forge's main branch, outside the sandbox, for the groups with remote dependencies and the real forge route; it is not a gate, and a nixbot effect is its later home.
 
 **Relies on**: A213, A216.
 

@@ -58,7 +58,7 @@ The operator subsequently added `nixbot/effects`; current read-only verification
 
 ## 10. Documentation
 
-- [ ] 10.1 Extend `packages/docs/src/content/docs/concepts/build-service-topology.md`, or a sibling note it links, with the queue's place beside the two build services: its hostname, its App, the four landing settings and the assertion that pins them, the ruleset shape, and the auto-merge disposition — verify: `just docs-build` succeeds and the documentation link check passes
+- [ ] 10.1 Extend `packages/docs/src/content/docs/concepts/build-service-topology.md`, or a sibling note it links, with the queue's place beside the two build services: its hostname, its App, the four landing settings and the assertion that pins them, the ruleset shape, and the auto-merge disposition — verify: `just docs build` succeeds and the documentation link check passes
 
 ## 11. Integration Verification
 

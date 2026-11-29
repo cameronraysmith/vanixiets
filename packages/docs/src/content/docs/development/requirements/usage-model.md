@@ -580,14 +580,14 @@ UC-007 (Migration)
 
 1. Edit configuration files
 2. Test locally: `nix flake check`
-3. Build system: `just verify`
+3. Build system: `just nix verify`
 4. Commit atomically: `git add <file> && git commit -m "..."`
 5. Deploy when ready: `darwin-rebuild switch --flake .#<hostname>`
 
 ### Package update workflow
 
 1. Update inputs: `nix flake update`
-2. Test builds: `just verify`
+2. Test builds: `just nix verify`
 3. Fix broken packages if needed (UC-005)
 4. Commit: `git add flake.lock && git commit -m "chore(deps): update flake inputs"`
 5. Deploy to non-primary hosts first
@@ -597,7 +597,7 @@ UC-007 (Migration)
 
 1. Define or update service instance in clan inventory
 2. Generate vars for all hosts: `clan vars generate <hostname>` for each
-3. Build configurations: `just verify`
+3. Build configurations: `just nix verify`
 4. Deploy to controller first: `clan machines update cinnabar`
 5. Deploy to peers: `clan machines update <hostname>` for each
 6. Verify service coordination: test inter-host communication

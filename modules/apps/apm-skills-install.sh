@@ -147,7 +147,7 @@ apm-skills-install: refusing: home-manager already delivers agent skills on
   ages. Use the home-manager-delivered skills instead.
   To install anyway (for example to relock), pass --shadow-user-skills:
     nix run .#apm-skills-install -- --shadow-user-skills
-    just agents-install --shadow-user-skills
+    just agents install --shadow-user-skills
   and remove .agents/skills/ afterwards unless the shadowing is intended.
 EOF
     exit 3
@@ -162,7 +162,7 @@ echo ""
 
 if [ "${mode}" = frozen ]; then
   if [ ! -f apm.lock.yaml ]; then
-    echo "apm-skills-install: apm.lock.yaml is missing; run 'just agents-relock' first" >&2
+    echo "apm-skills-install: apm.lock.yaml is missing; run 'just agents relock' first" >&2
     exit 1
   fi
   apm install --frozen

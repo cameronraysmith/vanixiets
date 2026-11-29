@@ -32,7 +32,7 @@ The lighter human `agents` aggregate does not import it.
   Composition verifies both harness trees against the complete upstream skill directory, including its references.
   Regenerate the planning plugin's lock with `apm install --update -t agent-skills,claude` from that plugin directory.
   APM 0.32 records deployment ownership in this lock; upgrading its former 0.24 lock also reconciles the other dependencies to the revisions already declared in the manifest.
-  The repository-root lock instead consumes published plugin paths at `#main`: run `just agents-relock` after publication, not to capture unpublished local manifest changes.
+  The repository-root lock instead consumes published plugin paths at `#main`: run `just agents relock` after publication, not to capture unpublished local manifest changes.
 - `openspec/` — the OpenSpec CLI, its schema bundles, and vendored artifact refresh.
 - `agent-settings.nix` — settings shared across harnesses.
 

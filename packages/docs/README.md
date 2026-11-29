@@ -56,12 +56,12 @@ packages/docs/
 
 ```bash
 # Start dev server
-just dev
+just docs dev
 # or
 bun run --filter '@vanixiets/docs' dev
 
 # Build
-just build
+just docs build
 # or
 bun run --filter '@vanixiets/docs' build
 ```
@@ -144,11 +144,11 @@ bun run preview
 
 # From the repository root: deploy HEAD as the Cloudflare Preview named after the current branch
 # (runs `deploy-docs preview --rev <HEAD> --name <branch>`)
-just docs-deploy-preview
+just docs deploy-preview
 
 # From the repository root: deploy the nix-built site to production
 # (runs `deploy-docs production --rev <HEAD>`; exits 0 without deploying unless HEAD is main's head on GitHub)
-just docs-deploy-production
+just docs deploy-production
 ```
 
 Deploys normally run in CI through the `docs` effect, whose three triggers all run `deploy-docs`.

@@ -117,7 +117,7 @@ The darwin host keys the fleet pins SHALL be defined once as a flake-level attri
 
 ### Requirement: Each NixOS host asserts it is a recipient of the bridge files it uses
 
-For every user in `hm-sops-bridge.users`, the NixOS host's evaluation SHALL fail unless the public key in `sops/machines/<host>/key.json` is a recipient of `secrets/bridge/<sopsIdentity>-age-key.enc`, with a message naming the host, the identity and `just update-all-keys`.
+For every user in `hm-sops-bridge.users`, the NixOS host's evaluation SHALL fail unless the public key in `sops/machines/<host>/key.json` is a recipient of `secrets/bridge/<sopsIdentity>-age-key.enc`, with a message naming the host, the identity and `just secrets update-all-keys`.
 
 #### Scenario: A host is added without re-encrypting the bridge file
 - **WHEN** a NixOS host enables the bridge for an identity whose bridge file is not encrypted to that host's machine key
@@ -137,7 +137,7 @@ It SHALL print at most public keys, never the private key.
 - **THEN** the app skips the comparison and does not read `/var/lib/sops-nix/key.txt`
 
 #### Scenario: Key file missing on a host with a machine key
-- **WHEN** `just activate-darwin argentum` runs on argentum and `/var/lib/sops-nix/key.txt` does not exist
+- **WHEN** `just host darwin argentum` runs on argentum and `/var/lib/sops-nix/key.txt` does not exist
 - **THEN** the app exits non-zero before `nh` runs and the message names `clan vars upload argentum`
 
 #### Scenario: Matching key
@@ -146,10 +146,10 @@ It SHALL print at most public keys, never the private key.
 
 ### Requirement: `provision-bridge-key` keeps plaintext out of the repository tree
 
-`just provision-bridge-key` SHALL pipe the derived age private key directly into `sops encrypt` reading stdin with `--filename-override secrets/bridge/<identity>-age-key.enc`, SHALL write only sops ciphertext, to a temporary file that is then moved onto the target, and SHALL leave the previous target untouched on any failure.
+`just secrets provision-bridge-key` SHALL pipe the derived age private key directly into `sops encrypt` reading stdin with `--filename-override secrets/bridge/<identity>-age-key.enc`, SHALL write only sops ciphertext, to a temporary file that is then moved onto the target, and SHALL leave the previous target untouched on any failure.
 
 #### Scenario: Encryption fails
-- **WHEN** `sops encrypt` exits non-zero during `just provision-bridge-key <identity>`
+- **WHEN** `sops encrypt` exits non-zero during `just secrets provision-bridge-key <identity>`
 - **THEN** the target is unchanged, no file under the repository contains an `AGE-SECRET-KEY-` line, and the recipe exits non-zero
 
 ### Requirement: The retired recipes, scripts and app are absent
@@ -158,7 +158,7 @@ The `justfile` SHALL define no `sops-extract-keys`, `sops-update-yaml`, `sops-de
 
 #### Scenario: Recipe and app listing
 - **WHEN** `just --summary` and `nix eval .#apps.aarch64-darwin --apply builtins.attrNames` run
-- **THEN** neither lists a retired name, and `just --summary` lists `update-all-keys` and `provision-bridge-key`
+- **THEN** neither lists a retired name, and `just --summary` lists `secrets::update-all-keys` and `secrets::provision-bridge-key`
 
 #### Scenario: The npm Bitwarden alias
 - **WHEN** `nix eval .#homeConfigurations."crs58@aarch64-darwin".config.home.shellAliases --apply 'a: a ? npmbw'` runs

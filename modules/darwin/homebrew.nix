@@ -129,7 +129,7 @@
 
             onActivation = {
               # brew bundle self-updating in-process races its own long install run;
-              # `just activate-darwin` runs `brew update` as a separate step first
+              # `just host darwin` runs `brew update` as a separate step first
               autoUpdate = false;
               # activation must not depend on upstream cask availability; upgrade deliberately with `brew upgrade`
               upgrade = false;

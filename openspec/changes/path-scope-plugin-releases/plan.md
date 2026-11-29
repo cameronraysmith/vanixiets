@@ -42,13 +42,13 @@
 - [ ] **Step 1 (external-event wait):** Wait for Task 2's package.json to merge to `main` and for the `release-packages` effect to cut the first real `@vanixiets/plugins-v1.0.0` tag plus its 18 aliases (observable via `git ls-remote --tags` against the GitHub remote).
 - [ ] **Step 2:** For each of the 18 entries in root `apm.yml`'s `dependencies.apm` list, change `#main` to `#<directory-name>-v1.0.0`.
 - [ ] **Step 3:** Add the manifest-comment departure note (design.md D2's mitigation) above the repointed block, citing the offline/sandboxing distinction (`apm-skills-install.sh` vs. `apm-skills-compose`).
-- [ ] **Step 4:** Run `just agents-relock`; diff `apm.lock.yaml` for the 18 affected entries, confirming `resolved_ref` now reads the alias tag and `resolved_commit` is a full 40-char SHA.
+- [ ] **Step 4:** Run `just agents relock`; diff `apm.lock.yaml` for the 18 affected entries, confirming `resolved_ref` now reads the alias tag and `resolved_commit` is a full 40-char SHA.
 - [ ] **Step 5:** Run `apm outdated`; confirm no first-party entry reports `status: unknown` / `source: git branch`; each now reports `source: git tags`.
 
 ## Task 5: Relock notification workflow (tasks.md 5.1-5.2)
 
 - [ ] **Step 1:** Copy `.github/workflows/regenerate-lock-files.yaml`'s structure (checkout, setup-nix, run-and-amend, push) as the starting template.
-- [ ] **Step 2:** Change the trigger to `on: push: tags: ['@vanixiets/plugins-v*']`; replace the `nix flake lock` / `regenerate-bun-nix` steps with `just agents-relock`; replace the amend-in-place-on-existing-PR logic with a fresh-branch-plus-`gh pr create` step (there is no existing PR to amend on a tag push, unlike the Renovate-PR-synchronize case this template was built for).
+- [ ] **Step 2:** Change the trigger to `on: push: tags: ['@vanixiets/plugins-v*']`; replace the `nix flake lock` / `regenerate-bun-nix` steps with `just agents relock`; replace the amend-in-place-on-existing-PR logic with a fresh-branch-plus-`gh pr create` step (there is no existing PR to amend on a tag push, unlike the Renovate-PR-synchronize case this template was built for).
 - [ ] **Step 3:** Add a guard so the workflow only opens a PR when `git diff --quiet apm.lock.yaml` reports a real diff (mirroring `regenerate-lock-files.yaml`'s own no-op short-circuit).
 - [ ] **Step 4:** Push a throwaway tag (`@vanixiets/plugins-v0.0.0-test`) to a scratch point and confirm the workflow run appears in the Actions tab (settles design.md Open Question 2).
 - [ ] **Step 5:** Delete the throwaway tag after confirming the trigger fires.

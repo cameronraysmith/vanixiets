@@ -240,7 +240,7 @@ _UNINDEXED_COMPOSE = "apm-skills-compose.unindexed"
 class ComposeSkillHasher(SkillHasher):
     """Hash installed remote skills from the compose built without its committed index.
 
-    The same computation as `just agents-skills-index` and the compose's tree
+    The same computation as `just agents skills-index` and the compose's tree
     oracle: `nix hash path` of `<out>/.claude/skills/<skill>`.  The build reads
     the working tree, so it sees the `apm.yml` ref and the `apmDepsHash` the
     realizer wrote before it; `passthru.unindexed` skips the index comparison,

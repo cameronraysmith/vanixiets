@@ -59,7 +59,7 @@ No task in this change spends money or touches a cloud; no task edits `kubernete
 
 ## Integration Verification
 
-- [ ] IV.1 On the KVM developer host, `direnv exec . just test-integration 2>&1 | tee logs/test-integration-$(date +%Y%m%d-%H%M%S).log` builds every `vm-*` leaf from a clean store and each passes — verify: the log ends with each leaf's store path
+- [ ] IV.1 On the KVM developer host, `direnv exec . just nix check-integration 2>&1 | tee logs/check-integration-$(date +%Y%m%d-%H%M%S).log` builds every `vm-*` leaf from a clean store and each passes — verify: the log ends with each leaf's store path
 - [ ] IV.2 `nix eval .#checks.aarch64-darwin --apply builtins.attrNames` lists no `vm-*` leaf, and `nix eval .#checks.x86_64-linux --apply builtins.attrNames` lists every T1 leaf named in S0 and lists no check whose evaluation needs import-from-derivation — verify: command output
 - [ ] IV.3 The buildbot worker's evaluation of the final branch reports every non-VM check with an unchanged verdict, every S0 T1 leaf passing, and no VM leaf as a failure — verify: `ci-log-verification` on the buildbot run
 - [ ] IV.4 No `checks.<system>.*` derivation references an `apps` publishing script — verify: `nix path-info -r` over the checks closure contains none of the `modules/apps/k8s/*` store paths

@@ -153,12 +153,13 @@ update-package package version="":
 
 **Usage**:
 ```bash
-just update-package ic-wasm-bin 1.0.0  # pinned: realize this version
-just update-package xsra               # not pinned: run its updateScript
+just nix update-package ic-wasm-bin 1.0.0  # pinned: realize this version
+just nix update-package xsra               # not pinned: run its updateScript
 ```
 
 Updated 2026-11-25 (CAM-124): the recipe previously ran only `updateScript` and defaulted `package` to one package.
 It now takes `package` without a default and dispatches on whether the package has a `pin.json`, so one generic recipe covers both kinds of package; the decision this ADR records is unchanged.
+Updated 2026-11-28: the recipe moved into the justfile's `nix` module, so it is run as `just nix update-package`; the decision this ADR records is unchanged.
 
 #### build-container
 ```just

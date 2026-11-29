@@ -181,7 +181,7 @@ just activate
 ls -la ~/.config/sops-nix/secrets/   # one file per secret, mode 0400
 ```
 
-If you work on a NixOS host, ask the operator to provision your bridge key (`just provision-bridge-key <identity>`) and add you to `hm-sops-bridge` for that host; the host's evaluation fails until the bridge file is encrypted to its machine key.
+If you work on a NixOS host, ask the operator to provision your bridge key (`just secrets provision-bridge-key <identity>`) and add you to `hm-sops-bridge` for that host; the host's evaluation fails until the bridge file is encrypted to its machine key.
 
 ## What you've learned
 
@@ -213,7 +213,7 @@ age-keygen -y ~/.config/sops/age/keys.txt                         # your public 
 yq '.sops.age[].recipient' secrets/home-manager/users/yourname/secrets.yaml   # the file's recipients
 ```
 
-If your anchor is right but the file predates it, ask the operator to run `just update-all-keys`.
+If your anchor is right but the file predates it, ask the operator to run `just secrets update-all-keys`.
 
 ### Secrets not appearing after activation
 

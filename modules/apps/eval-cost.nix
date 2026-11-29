@@ -1,7 +1,7 @@
 # Interleaved evaluation-cost measurement: one attribute at two commits with
 # the fleet's stock nix, an untimed warm-up per commit, then before/after
 # rounds in fresh processes with NIX_SHOW_STATS, every run and its conditions
-# written to logs/. `just eval-cost` runs it; the committed baselines are in
+# written to logs/. `just nix eval-cost` runs it; the committed baselines are in
 # docs/notes/development/eval-cost-baselines.md.
 { config, ... }:
 let

@@ -18,12 +18,12 @@
 
 - [ ] 4.1 After the first real `@vanixiets/plugins-v1.0.0` release (and its 18 aliases) exists on the remote, repoint each of the 18 `dependencies.apm` entries in the root `apm.yml` from `#main` to `#<group>-v1.0.0`, matching each entry's own directory name to its alias tag — verify: `grep -c '#main' apm.yml` under the `modules/home/ai/plugins/` block drops from 18 to 0.
 - [ ] 4.2 Add a per-entry (or single block-level) manifest comment recording the departure from the repo's blanket "full 40-char SHA required" convention and its justification (these deps are consumed only by the network-permitted `apm-skills-install.sh` app, never inside the sandboxed `apm-skills-compose` derivation) — verify: comment present adjacent to the repointed block.
-- [ ] 4.3 Run `just agents-relock` and review the `apm.lock.yaml` diff for the 18 affected entries — verify: each entry's `resolved_ref` reads the new alias tag name (not `main`), and `resolved_commit` is a full 40-char SHA.
+- [ ] 4.3 Run `just agents relock` and review the `apm.lock.yaml` diff for the 18 affected entries — verify: each entry's `resolved_ref` reads the new alias tag name (not `main`), and `resolved_commit` is a full 40-char SHA.
 - [ ] 4.4 Run `apm outdated` against the relocked state and confirm none of the 18 first-party entries report `status: unknown` — verify: `apm outdated` output shows `up-to-date` or `outdated` (not `unknown`) with `source: git tags` for all 18.
 
 ## 5. Relock notification workflow
 
-- [ ] 5.1 Add a new GitHub Actions workflow triggered on `push: tags: ['@vanixiets/plugins-v*']` that checks out the tag, runs `just agents-relock`, and opens a pull request with the diff, following `regenerate-lock-files.yaml`'s amend-and-push pattern — verify: workflow YAML lints (`nix run .#checks.<system>.<name>` or the repo's existing workflow-lint check) and the trigger glob matches `@vanixiets/plugins-v1.0.0` via a local `git check-ref-format`/glob test.
+- [ ] 5.1 Add a new GitHub Actions workflow triggered on `push: tags: ['@vanixiets/plugins-v*']` that checks out the tag, runs `just agents relock`, and opens a pull request with the diff, following `regenerate-lock-files.yaml`'s amend-and-push pattern — verify: workflow YAML lints (`nix run .#checks.<system>.<name>` or the repo's existing workflow-lint check) and the trigger glob matches `@vanixiets/plugins-v1.0.0` via a local `git check-ref-format`/glob test.
 - [ ] 5.2 Push a throwaway test tag matching the glob (e.g. `@vanixiets/plugins-v0.0.0-test`) to confirm the GH Actions trigger actually fires for a ref containing `@` and `/` (open question 2 in design.md) — verify: a workflow run appears in the Actions tab for that tag push; delete the test tag afterward.
 
 ## 6. Integration Verification

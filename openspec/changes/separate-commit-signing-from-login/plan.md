@@ -21,7 +21,7 @@ One home module, `vcs-signing`, makes git and jj sign with that file through `ag
 - Work on the bookmark `separate-commit-signing-from-login`: three phase A commits, rebase-merged, each leaving `main` evaluable and regulated; phase B is a later single commit.
 - jj commits run no git hooks: run `just lint` before each commit.
 - `@` stays an empty working-copy commit atop the chain tip; route edits with `jj squash --into <step change> -u -k -- <paths>`, never `jj commit`.
-- Do not run `nix flake check`, `just check` or `just check-fast`; build only named checks; aarch64-darwin attributes are evaluated, never built locally.
+- Do not run `nix flake check`, `just nix check` or `just check-fast`; build only named checks; aarch64-darwin attributes are evaluated, never built locally.
 - Workers receive only the signing key; the `users = throw "worker imported a whole-user alias"` guard in `modules/checks/omnigent-workers.nix` stays.
 - Login authorization, `sshKeys`, the Radicle key (`ssh-signing-key`, `radicle.nix:21`) and the signer principal (`vcs.author.email`, workers `expected.gitEmail`) are unchanged.
 - `checks.x86_64-linux` gains exactly `commit-signing-key`; `checks.aarch64-darwin` is unchanged.

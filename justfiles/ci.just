@@ -40,7 +40,7 @@ renovate dry_run="true":
       echo "       Tried 'gh auth token', then GITHUB_TOKEN in secrets/shared.yaml." >&2
       echo "       Fix either one: run 'gh auth login', or restore sops access --" >&2
       echo "       sops cannot decrypt the file (no age key on this machine) or the" >&2
-      echo "       key is missing from it; verify with 'just check-secrets'." >&2
+      echo "       key is missing from it; verify with 'just secrets check'." >&2
       echo "       renovate was not started and nothing was written." >&2
       exit 1
     fi
@@ -78,7 +78,7 @@ renovate dry_run="true":
         exit 0
       fi
 
-      json="$(just _json-cmd)"
+      json="$(just bun _json-cmd)"
       raw="$(mktemp -t renovate-run.XXXXXX)"
       echo "Raw log: ${raw} (re-run with LOG_LEVEL=debug to stream it instead)." >&2
       GITHUB_COM_TOKEN="${token}" \

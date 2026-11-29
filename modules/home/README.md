@@ -77,7 +77,7 @@ An untracked file is invisible to `nix flake check`, so run `git add` before eva
 A user's evaluated package set is a contract for that user.
 Moving a declaration between files must not change `home.packages` for any user unless the change is the point.
 No check pins these sets, because a committed manifest would need regenerating on every package change.
-Instead, `just home-package-names` prints the sorted package names of every configuration for one system, the current one by default; run it on the base and on the change and diff the two outputs to review a relocation.
+Instead, `just nix home-package-names` prints the sorted package names of every configuration for one system, the current one by default; run it on the base and on the change and diff the two outputs to review a relocation.
 
 The `<aggregate>/tools.nix` files hold raw packages that no home-manager module owns yet; they are split into per-program files as modules are adopted.
 
@@ -93,7 +93,7 @@ An account deployed while it has no screen session on its Mac sets `deploysWitho
 
 ```bash
 direnv exec . nix flake check --accept-flake-config
-direnv exec . just home-package-names
+direnv exec . just nix home-package-names
 direnv exec . nix eval --accept-flake-config --json .#lib.homePackageNames --apply 'f: (f "aarch64-darwin")."tara@aarch64-darwin"'
 direnv exec . nix eval --accept-flake-config --json '.#homeConfigurations."crs58@x86_64-linux".config.home.packages' --apply 'ps: builtins.sort builtins.lessThan (map (p: p.name) ps)'
 direnv exec . nix build --accept-flake-config '.#homeConfigurations."ubuntu@x86_64-linux".activationPackage'

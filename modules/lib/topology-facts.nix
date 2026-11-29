@@ -15,7 +15,7 @@
 # host.
 #
 # Editing this file changes packages/docs/diagrams/topology/; run
-# `just topology-generate` (checks.x86_64-linux.fleet-topology-fresh fails
+# `just docs topology-generate` (checks.x86_64-linux.fleet-topology-fresh fails
 # otherwise).
 { config, ... }:
 {

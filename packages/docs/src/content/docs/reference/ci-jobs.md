@@ -114,7 +114,7 @@ Runs the `deploy-docs` program on each of its three triggers: production deploys
 | `pullRequestClosed` | `onEvent.pull_request_closed.docs` | `deploy-docs pull-request-closed` | `docs-preview-{pr}` | No |
 
 **`main`:** deploys the nix-built docs payload to production with `wrangler deploy`, and exits 0 without deploying when `main`'s head is no longer its commit.
-Local equivalent: `just docs-deploy-production`.
+Local equivalent: `just docs deploy-production`.
 
 **Production URL:** `https://infra.cameronraysmith.net`
 
@@ -123,9 +123,9 @@ It then fetches the pull request's already-built docs store path from nixbot's A
 It previews pull requests whose head branch is in this repository and forks whose actor or author has `write` or `admin` permission (a maintainer adding any label); other forks complete `neutral` without deploying.
 After the upload it checks the pull request's state again: if the pull request closed in the meantime, it deletes `pr-<number>` as teardown would, logs `DEPLOY-DOCS-PREVIEW: withdrawn (closed during upload)`, and completes `neutral`, failing if the delete fails; a head superseded during the upload keeps the Preview, which the newer head's run updates.
 It reports as the GitHub check run `docs-preview` on the head commit, which is not required and never blocks a merge: its details link is the Preview URL, a skipped or withdrawn run completes `neutral` with the reason in its summary, and a failure carries the error in its summary.
-Local equivalent: `just docs-deploy-preview pr-<number>`.
+Local equivalent: `just docs deploy-preview pr-<number>`.
 
-**Preview URL:** `https://pr-<number>-infra-docs.sciexp.workers.dev`; a local `just docs-deploy-preview` with no argument names the Preview after the current branch.
+**Preview URL:** `https://pr-<number>-infra-docs.sciexp.workers.dev`; a local `just docs deploy-preview` with no argument names the Preview after the current branch.
 
 **`pullRequestClosed`:** when the pull request is closed or merged, runs `wrangler preview delete --name pr-<number> --skip-confirmation` and logs `DEPLOY-DOCS-PREVIEW: deleted (pr-<number>)`; a pull request that never got a Preview logs `DEPLOY-DOCS-PREVIEW: absent (pr-<number>)` and exits 0.
 The shared `docs-preview-{pr}` lock makes teardown wait for an upload still in flight; it does not order the two triggers, so a `pullRequest` run that follows teardown finds the pull request `closed` and skips.
@@ -248,7 +248,7 @@ The flake inputs that track a branch are refreshed instead by the scheduled [`fl
 Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request per package, on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.
 Pin pull requests open at any hour of any day, at most 4 per hour (`prHourlyLimit: 4`, shared with Renovate's other pull requests, and `prCommitsPerRunLimit = 4` with one run per hour), with no limit on how many are open; the Monday and Thursday window first decided was superseded on 2026-11-25.
 greptimedb-bin waits for approval on Renovate's Dependency Dashboard.
-`just update-package <package> <version>` realizes a version by hand; packages without a pin keep their `update.sh`, or have no updater.
+`just nix update-package <package> <version>` realizes a version by hand; packages without a pin keep their `update.sh`, or have no updater.
 See [CI/CD Setup](/about/contributing/ci-cd-setup/#package-pins) for the pin rule, the limits and this capability's trust boundary, and [Bumping a package](/development/operations/bump-procedure/) for the review.
 
 | Unit | Purpose | Local equivalent |
@@ -290,7 +290,7 @@ just check-fast auto off x86_64-linux
 just check-fast
 
 # Full nix flake check, including VM tests
-just check
+just nix check
 
 # Rehearse the effect programs and the interpreter's generated scripts against stubs
 nix build .#checks.x86_64-linux.deploy-docs-rehearsal
@@ -300,20 +300,20 @@ nix build .#checks.x86_64-linux.publish-evidence-rehearsal
 nix build .#checks.x86_64-linux.flake-update-rehearsal
 
 # Test the docs package
-just test-package docs
-just docs-test
-just docs-linkcheck
+just docs test-package docs
+just docs test
+just docs linkcheck
 
 # Preview a release (semantic-release --dry-run with the production plugins)
 GITHUB_TOKEN="$(gh auth token)" just ci release-package docs --dry-run
 
 # Deploy HEAD as the Cloudflare Preview named after the current branch
-just docs-deploy-preview
+just docs deploy-preview
 
 # Inspect Cloudflare state (newest first, default limit 10)
-just docs-deployments
-just docs-versions
-just docs-tail
+just docs deployments
+just docs versions
+just docs tail
 ```
 
 ## Troubleshooting

@@ -3,7 +3,7 @@
 # commits, diffed against an allow-list of declared differences; nothing is
 # built. `just drv-diff` runs it. It holds the evaluator fixed (the fleet's
 # stock nix, and the host's nix-eval-jobs-stock or nix-eval-jobs) and varies
-# the revision, where `just eval-identity` holds the revision and varies the
+# the revision, where `just nix eval-identity` holds the revision and varies the
 # evaluator. drv-diff-base-allow.txt holds the checks built from the whole
 # flake source, allowed on every run.
 { config, ... }:

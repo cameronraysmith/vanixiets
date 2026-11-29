@@ -169,7 +169,7 @@ No `home-manager.extraSpecialArgs`, `homeManagerConfiguration` `extraSpecialArgs
 
 #### Scenario: The checked names are unchanged and cost no more
 
-- **WHEN** `checks.x86_64-linux` and `checks.aarch64-darwin` names are read, and `just eval-cost checks.x86_64-linux <parent> <tip> 2 keys` runs
+- **WHEN** `checks.x86_64-linux` and `checks.aarch64-darwin` names are read, and `just nix eval-cost checks.x86_64-linux <parent> <tip> 2 keys` runs
 - **THEN** the names equal the parent's, and the key-set cost is within the parent measurement's run-to-run spread
 
 ### Requirement: accountOf and personOf

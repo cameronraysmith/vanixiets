@@ -119,7 +119,7 @@ stdenv.mkDerivation (finalAttrs: {
   buildPhase = ''
     runHook preBuild
     ${patchBundledWorkerd}
-    # Mirror just diagrams-build's diagram compilation so the nix-built
+    # Mirror just docs diagrams-build's diagram compilation so the nix-built
     # artifact matches the deployed site with diagrams present (they are
     # gitignored; only the .typ and topology/*.d2 sources are in git).
     cd packages/docs
@@ -300,7 +300,7 @@ stdenv.mkDerivation (finalAttrs: {
       #   - concurrency: reproduced at workers = 1;
       #   - HOME: reproduced with a stable, writable HOME under /private/tmp.
       # In the pre-reader-journey investigation, the same firefox binary passed
-      # outside the build: `nix develop -c just docs-test` was 27/27 green on
+      # outside the build: `nix develop -c just docs test` was 27/27 green on
       # darwin with all 9 then-existing firefox specs included. That historical
       # result does not establish Firefox coverage of subsequently added tests.
       # Remaining unexplored candidates — CoreFoundation environment, the
@@ -353,7 +353,7 @@ stdenv.mkDerivation (finalAttrs: {
       if [ -n "$missing" ]; then
         echo "npm @playwright/test ($(${nodejs-slim}/bin/node ./node_modules/@playwright/test/cli.js --version)) expects browser directories absent from playwright-web-flake:$missing" >&2
         echo "playwright-web-flake provides: $(ls "$PLAYWRIGHT_BROWSERS_PATH" | tr '\n' ' ')" >&2
-        echo "Move the flake input to the playwright release whose browsers.json matches, or pin npm playwright back (just bun-repin-playwright)." >&2
+        echo "Move the flake input to the playwright release whose browsers.json matches, or pin npm playwright back (just bun repin-playwright)." >&2
         exit 1
       fi
       # Bound the worker pool at four, below the cores nix grants when fewer.

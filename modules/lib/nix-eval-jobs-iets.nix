@@ -22,7 +22,7 @@
 # instance is vanixiets.nixbot.ietsEvaluator, which modules/nixos/nixbot.nix
 # selects, lock-wrapped, as nixbot's evaluator (CAM-111 task 5.2);
 # checks.x86_64-linux.nix-eval-jobs-iets pins its shape. An iets bump is
-# merged only after `just eval-identity` finds it gives the stock
+# merged only after `just nix eval-identity` finds it gives the stock
 # evaluator's drvPaths.
 { lib, ... }:
 {

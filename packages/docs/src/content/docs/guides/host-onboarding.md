@@ -65,7 +65,7 @@ No declaration produces these; each is done once, in this order, and a check fai
 1. **The machine key and vars.** `clan vars generate <host>` writes the machine's age key under `sops/machines/<host>/` and its vars under `vars/per-machine/<host>/`. Until the generated `openssh` public key is committed, the host-key obligation fails the host's machine check, naming the file to commit.
 2. **The bridge files re-encrypted for the new recipient.** With the machine's anchor in `.sops.yaml`, re-encrypt each file under `secrets/` its rules now reach, among them the `secrets/bridge/<identity>-age-key.enc` file of every account bridged on the host (`sops updatekeys <file>`). `sops-correspondence` fails on a file whose recipients differ from its rule's anchors, and `hm-sops-bridge` fails the host's evaluation when its machine key is not a recipient of a bridged account's file.
 3. **The `fleet-deployers` link, for an enabled deploy target.** Every enabled NixOS or darwin machine other than the operator's workstations is a target of the fleet deployer with no edit in `modules/lib/fleet-deployer.nix`, so its machine key must name the group: `sops/secrets/<host>-age.key/groups/fleet-deployers`, a symbolic link to `../../../groups/fleet-deployers`. `sops-correspondence` fails with `<host>-age.key does not name the fleet-deployers group` until it exists.
-4. **The topology files.** `just topology-generate` rewrites `packages/docs/diagrams/topology/`; `checks.x86_64-linux.fleet-topology-fresh` fails naming each stale file until they are committed.
+4. **The topology files.** `just docs topology-generate` rewrites `packages/docs/diagrams/topology/`; `checks.x86_64-linux.fleet-topology-fresh` fails naming each stale file until they are committed.
 
 ### A new server's facts
 
@@ -164,7 +164,7 @@ A new host gets its machine key the first time `clan vars generate <hostname>` r
 Apply the nix-darwin configuration:
 
 ```bash
-just activate-darwin <hostname>
+just host darwin <hostname>
 
 # On the host itself, the hostname is detected:
 just activate
@@ -201,7 +201,7 @@ creation_rules:
         - *yourname-user
 ```
 
-Then run `just update-all-keys` and `nix build .#checks.x86_64-linux.sops-correspondence`.
+Then run `just secrets update-all-keys` and `nix build .#checks.x86_64-linux.sops-correspondence`.
 
 #### Verify secrets decrypt
 
@@ -211,7 +211,7 @@ sops -d secrets/home-manager/users/<user>/secrets.yaml >/dev/null && echo ok
 
 If decryption fails, verify:
 - `age-keygen -y ~/.config/sops/age/keys.txt` lists the public key `.sops.yaml` names for you
-- the file's recipients include it (`yq '.sops.age[].recipient' <file>`); if not, run `just update-all-keys`
+- the file's recipients include it (`yq '.sops.age[].recipient' <file>`); if not, run `just secrets update-all-keys`
 
 ### Step 8: Install zerotier (darwin-specific)
 
@@ -424,7 +424,7 @@ The `hm-sops-bridge` module decrypts `secrets/bridge/<id>-age-key.enc` with the 
 Enrolling a user on this host therefore means three declarations rather than a manual key copy:
 - `flake.users.<user>.meta.sopsAgeKeyId` is set in `modules/home/users/<user>/meta.nix`
 - the user is attached to the host in `modules/lib/host-users.nix` (`flake.fleet.hosts.<host>.users.<user> = { };`), whose `sopsBridge` defaults to true on NixOS; the `home-manager-integration` aspect then enrolls the user in `hm-sops-bridge` and builds the home
-- `secrets/bridge/<id>-age-key.enc` exists and is encrypted to this machine's age key (add the machine's anchor to the `secrets/bridge/` rule and run `just update-all-keys`; the host's evaluation fails until it is)
+- `secrets/bridge/<id>-age-key.enc` exists and is encrypted to this machine's age key (add the machine's anchor to the `secrets/bridge/` rule and run `just secrets update-all-keys`; the host's evaluation fails until it is)
 
 Verify on the host after deployment:
 
@@ -730,7 +730,7 @@ age-keygen -y ~/.config/sops/age/keys.txt
 yq '.sops.age[].recipient' secrets/home-manager/users/<username>/secrets.yaml
 ```
 
-**Solution**: derive your key from Bitwarden if it is missing ([Workstation age key](/guides/secrets-management#workstation-age-key)); if your anchor is in `.sops.yaml` but not among the file's recipients, run `just update-all-keys`.
+**Solution**: derive your key from Bitwarden if it is missing ([Workstation age key](/guides/secrets-management#workstation-age-key)); if your anchor is in `.sops.yaml` but not among the file's recipients, run `just secrets update-all-keys`.
 
 ### NixOS: clan machines install fails
 

@@ -184,7 +184,7 @@ Revision 1's handler A (`vm-capi-management`, the k3s closure as a QEMU VM) is d
 ### D11: The CI runner is probed, then chosen [kept]
 
 A manually dispatched job on `ubuntu-latest` applies the udev rule GitHub's changelog shows, checks `/dev/kvm`, and builds `vm-k3s-substrate` with `--option system-features 'kvm nixos-test benchmark big-parallel'`.
-Three consecutive passes promote the VM leaves into `test-cluster.yaml` as a `vm` job beside the untouched `integration` job; any failure leaves VM leaves as developer-host regulators through `just test-integration` until a KVM-capable runner exists (ADR-007 D7.10).
+Three consecutive passes promote the VM leaves into `test-cluster.yaml` as a `vm` job beside the untouched `integration` job; any failure leaves VM leaves as developer-host regulators through `just nix check-integration` until a KVM-capable runner exists (ADR-007 D7.10).
 
 ### D12: Deletion is Future Work [superseded by ADR-007 D7.15]
 

@@ -27,7 +27,7 @@ Every check under `checks.<system>` that evaluates a home or system configuratio
 
 The overlay in `modules/nixpkgs/overlays/channels.nix` SHALL NOT define `patched`, and no repository document SHALL describe `pkgs.patched` as available. ADR-0017 SHALL carry a dated amendment stating that Layer 1 no longer exports `patched`, why, and that an upstream fix is applied per package with `overrideAttrs` and `fetchpatch` in an overlay.
 
-**Discharged by**: `rg -n '\bpatched\b' modules/nixpkgs packages/docs/src/content/docs` returning only the amendment's own text; `just docs-build` succeeding; the oracle showing no drvPath difference outside the checks built from the docs site, whose amended pages change their source.
+**Discharged by**: `rg -n '\bpatched\b' modules/nixpkgs packages/docs/src/content/docs` returning only the amendment's own text; `just docs build` succeeding; the oracle showing no drvPath difference outside the checks built from the docs site, whose amended pages change their source.
 
 #### Scenario: A reader looks for the patching path
 

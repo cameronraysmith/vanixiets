@@ -317,7 +317,7 @@ Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to 
 The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at most 2 pull requests per hour and 6 open, was superseded on 2026-11-25 by the hourly cadence above (design D7 of the `automate-package-version-bumps` change).
 
 greptimedb-bin, which runs as `services.greptimedb.package` on magnetite, gets no branch until its update is approved on Renovate's Dependency Dashboard; the review it needs before approval and before enqueueing is in [Bumping a package](/development/operations/bump-procedure/#2-realize-a-version).
-Any pinned package can also be realized by hand at any time with `just update-package <package> <version>`.
+Any pinned package can also be realized by hand at any time with `just nix update-package <package> <version>`.
 
 What the repository guarantees here is limited to what it controls: the pin contract and its type, the fetch plan the build and realize-pin share, what realize-pin reads and writes, the Renovate configuration and allowlist entry it declares, and the checks that guard them.
 When Renovate runs, which releases it finds and how it orders them, what an upstream publishes and whether its checksum file matches its artifacts, whether the deployed Renovate honours the configuration, and whether a release builds on a platform are not; the last is recorded by nixbot's required checks on x86_64-linux and aarch64-darwin, and only while a builder for that platform is reachable.
@@ -347,17 +347,17 @@ To rotate a value, regenerate the generator's prompts with `clan vars generate -
 Local runs use `secrets/shared.yaml` through `sops exec-env` for Cloudflare credentials, and every docs recipe runs `deploy-docs` rather than wrangler directly, so local runs share the wrangler invocation the rehearsal checks:
 
 ```bash
-# Deploy HEAD as the Cloudflare Preview named after the current branch (or: just docs-deploy-preview <name>)
-just docs-deploy-preview
+# Deploy HEAD as the Cloudflare Preview named after the current branch (or: just docs deploy-preview <name>)
+just docs deploy-preview
 
 # Deploy HEAD to production (normally done by the docs effect);
 # exits 0 without deploying unless HEAD is main's head on GitHub
-just docs-deploy-production
+just docs deploy-production
 
 # Inspect Cloudflare state (newest first, default limit 10)
-just docs-deployments
-just docs-versions
-just docs-tail
+just docs deployments
+just docs versions
+just docs tail
 
 # Preview a release with semantic-release's own dry run (needs GITHUB_TOKEN)
 just ci release-package docs --dry-run
@@ -368,7 +368,7 @@ Build what CI builds:
 ```bash
 nix build .#checks.x86_64-linux.some-check
 just check-fast
-just check
+just nix check
 ```
 
 ## References
