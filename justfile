@@ -52,6 +52,10 @@ alias agents-marketplace := agents::marketplace
 alias agents-marketplace-remote := agents::marketplace-remote
 alias agents-context := agents::context
 
+[doc('Activate and bootstrap hosts: darwin, os, home, update-ask, upgrade-cask, bootstrap, bootstrap-verify')]
+[group('modules')]
+mod host 'justfiles/host.just'
+
 # Default command when 'just' is run without arguments
 default: help
 
@@ -113,45 +117,12 @@ activate *FLAGS:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ "$(uname -s)" == "Darwin" ]]; then
-        exec just activate-darwin "$(hostname -s)" {{ FLAGS }}
+        exec just host darwin "$(hostname -s)" {{ FLAGS }}
     elif [ -f /etc/NIXOS ]; then
-        exec just activate-os "$(hostname)" {{ FLAGS }}
+        exec just host os "$(hostname)" {{ FLAGS }}
     else
-        exec just activate-home "$USER" {{ FLAGS }}
+        exec just host home "$USER" {{ FLAGS }}
     fi
-
-# Activate darwin configuration
-[group('activation')]
-activate-darwin hostname *FLAGS:
-    @echo "Activating darwin configuration for {{ hostname }}..."
-    @if [ -x /opt/homebrew/bin/brew ]; then /opt/homebrew/bin/brew update; fi
-    {{ nix_cmd }} run .#darwin -- {{ hostname }} . {{ FLAGS }}
-
-# Upgrade one cask, including a `version :latest` cask such as wezterm@nightly (activation never upgrades)
-[group('activation')]
-upgrade-cask cask:
-    /opt/homebrew/bin/brew update
-    /opt/homebrew/bin/brew upgrade --cask --greedy {{ cask }}
-
-# Build a clan machine from origin/main, diff its closure against the running system, and update it only after
-# a yes: clan has no confirmation step before activation, unlike `nh --ask` (pkgs/by-name/clan-update-ask).
-# Usage: just clan-update-ask magnetite [clan machines update flags]
-[group('activation')]
-[positional-arguments]
-clan-update-ask host *FLAGS:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#clan-update-ask" -- "$@"
-
-# Activate NixOS configuration
-[group('activation')]
-activate-os hostname *FLAGS:
-    @echo "Activating NixOS configuration for {{ hostname }}..."
-    {{ nix_cmd }} run .#os -- {{ hostname }} . {{ FLAGS }}
-
-# Activate home-manager configuration
-[group('activation')]
-activate-home username *FLAGS:
-    @echo "Activating home-manager configuration for {{ username }}..."
-    {{ nix_cmd }} run .#home -- {{ username }} . {{ FLAGS }}
 
 # Print nix flake inputs and outputs
 [group('nix')]
@@ -382,19 +353,6 @@ bisect-nixpkgs:
 [group('nix')]
 bisect-nixpkgs-manual command="status":
     @./scripts/bisect-nixpkgs.sh {{ command }}
-
-# Idempotent post-nix bootstrap: install direnv if missing, report status
-# Body lives in modules/apps/bootstrap/bootstrap.{nix,sh}.
-# Chicken-and-egg: for first-contact nix install, use `make bootstrap`.
-[group('bootstrap')]
-bootstrap *ARGS:
-    {{ nix_cmd }} run --no-warn-dirty .#bootstrap -- {{ ARGS }}
-
-# Verify host nix/flakes/direnv/flake-metadata (mirror of `make verify`)
-# Body lives in modules/apps/bootstrap/verify.{nix,sh}.
-[group('bootstrap')]
-bootstrap-verify *ARGS:
-    {{ nix_cmd }} run --no-warn-dirty .#verify -- {{ ARGS }}
 
 # Update nix flake
 [group('nix')]

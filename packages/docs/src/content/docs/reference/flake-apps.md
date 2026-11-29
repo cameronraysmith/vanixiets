@@ -23,7 +23,7 @@ The typical activation flow uses justfile recipes that call flake apps:
 
 ```
 just activate
-    └── just activate-darwin hostname
+    └── just host darwin hostname
             └── nix run .#darwin -- hostname . [FLAGS]
                     └── nh darwin switch . -H hostname [FLAGS]
                             └── darwin-rebuild switch --flake .#hostname
@@ -65,7 +65,7 @@ nix run .#darwin -- blackphos . --verbose
 nix run .#darwin -- stibnite . --ask
 ```
 
-**Justfile equivalent:** `just activate-darwin <hostname> [FLAGS]`
+**Justfile equivalent:** `just host darwin <hostname> [FLAGS]`
 
 ## os
 
@@ -100,7 +100,7 @@ nix run .#os -- cinnabar . --dry
 nix run .#os -- cinnabar .
 ```
 
-**Justfile equivalent:** `just activate-os <hostname> [FLAGS]`
+**Justfile equivalent:** `just host os <hostname> [FLAGS]`
 
 ## home
 
@@ -151,7 +151,7 @@ nix run . -- crs58 . --dry
 nix run .#home -- crs58 .
 ```
 
-**Justfile equivalent:** `just activate-home <username> [FLAGS]`
+**Justfile equivalent:** `just host home <username> [FLAGS]`
 
 ## default
 

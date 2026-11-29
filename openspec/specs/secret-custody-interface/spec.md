@@ -137,7 +137,7 @@ It SHALL print at most public keys, never the private key.
 - **THEN** the app skips the comparison and does not read `/var/lib/sops-nix/key.txt`
 
 #### Scenario: Key file missing on a host with a machine key
-- **WHEN** `just activate-darwin argentum` runs on argentum and `/var/lib/sops-nix/key.txt` does not exist
+- **WHEN** `just host darwin argentum` runs on argentum and `/var/lib/sops-nix/key.txt` does not exist
 - **THEN** the app exits non-zero before `nh` runs and the message names `clan vars upload argentum`
 
 #### Scenario: Matching key

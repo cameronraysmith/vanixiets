@@ -22,15 +22,19 @@ Run `just --list` to see available recipes or `just help` for usage information.
 
 ## Activation
 
-Unified activation commands using nh via flake apps.
+Unified activation commands using nh via flake apps: `activate` at the root, and the `host` module.
 All recipes accept nh flags: `--dry` (preview), `--ask` (confirm), `--verbose`.
 
 | Recipe | Arguments | Description | CI-tested |
 |--------|-----------|-------------|-----------|
 | `activate` | `*FLAGS` | Auto-detect platform and activate current machine | No |
-| `activate-darwin` | `hostname *FLAGS` | Activate darwin configuration | No |
-| `activate-os` | `hostname *FLAGS` | Activate NixOS configuration | No |
-| `activate-home` | `username *FLAGS` | Activate home-manager configuration | No |
+| `host darwin` | `hostname *FLAGS` | Activate darwin configuration | No |
+| `host os` | `hostname *FLAGS` | Activate NixOS configuration | No |
+| `host home` | `username *FLAGS` | Activate home-manager configuration | No |
+| `host update-ask` | `host *FLAGS` | Build a clan machine from `origin/main`, diff its closure and update it only after a yes | No |
+| `host upgrade-cask` | `cask` | Upgrade one Homebrew cask | No |
+| `host bootstrap` | `*ARGS` | Idempotent post-nix bootstrap | No |
+| `host bootstrap-verify` | `*ARGS` | Verify host nix, flakes, direnv and flake metadata | No |
 
 **Examples:**
 
@@ -42,10 +46,10 @@ just activate --dry
 just activate --ask
 
 # Activate specific darwin host
-just activate-darwin stibnite
+just host darwin stibnite
 
 # Activate home-manager for user
-just activate-home crs58 --dry
+just host home crs58 --dry
 ```
 
 ## Nix

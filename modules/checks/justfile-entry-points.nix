@@ -22,12 +22,12 @@
                 bodySha256 = "c5466dfd24f934beb7b8df254e3e1790b25855fe5ceefb7095a094e901d3ae86";
               }
               {
-                recipe = "activate-darwin";
-                bodySha256 = "72b81147393c9608a2efd9842f8fbf38657f8e3b622d7d384eb473348b99dab1";
+                recipe = "host::darwin";
+                bodySha256 = "f55c1fd160c66c7b1fabd418209eaad332f7304eef90678e50baba6efbd21b64";
               }
               {
                 recipe = "activate";
-                bodySha256 = "4e741bcd0b81c8e9093f417a195b554cf5fa04d7e08ac749867965b1cdfbcc80";
+                bodySha256 = "34e49ea0808a905d1eadaeb958e1072a582ec50c5a5f02e0d992dd1c5fa2f46a";
               }
               {
                 recipe = "agents::skills-index";

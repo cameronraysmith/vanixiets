@@ -75,7 +75,7 @@ Install it from a machine that holds the operator identity:
 clan vars upload <host>
 ```
 
-`just activate` and `just activate-darwin <host>` check the key first.
+`just activate` and `just host darwin <host>` check the key first.
 When the file is missing or holds a different key, they stop before activating and print the expected and found public keys with this command; with `--dry` they print the same message and continue.
 The expected keys are in `flake.lib.darwinMachineKeys`.
 

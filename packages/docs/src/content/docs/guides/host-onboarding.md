@@ -164,7 +164,7 @@ A new host gets its machine key the first time `clan vars generate <hostname>` r
 Apply the nix-darwin configuration:
 
 ```bash
-just activate-darwin <hostname>
+just host darwin <hostname>
 
 # On the host itself, the hostname is detected:
 just activate
