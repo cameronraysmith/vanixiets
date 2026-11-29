@@ -26,8 +26,6 @@ mod ci 'justfiles/ci.just'
 [group('modules')]
 mod secrets 'justfiles/secrets.just'
 
-alias run-with-secrets := secrets::run
-
 [doc('Keep the bun dependencies in step with Renovate: holds, repin-playwright, update-latest-stable, ...')]
 [group('modules')]
 mod bun 'justfiles/bun.just'
@@ -36,19 +34,9 @@ mod bun 'justfiles/bun.just'
 [group('modules')]
 mod docs 'justfiles/docs.just'
 
-alias docs-lint := docs::lint
-alias docs-check := docs::check
-
 [doc('Build the agent skills and context: install, relock, skills-index, marketplace, context, ...')]
 [group('modules')]
 mod agents 'justfiles/agents.just'
-
-alias agents-install := agents::install
-alias agents-relock := agents::relock
-alias agents-skills-index := agents::skills-index
-alias agents-marketplace := agents::marketplace
-alias agents-marketplace-remote := agents::marketplace-remote
-alias agents-context := agents::context
 
 [doc('Activate and bootstrap hosts: darwin, os, home, update-ask, upgrade-cask, bootstrap, bootstrap-verify')]
 [group('modules')]
@@ -57,10 +45,6 @@ mod host 'justfiles/host.just'
 [doc('Build, check, update and measure the flake: check, check-quick, update-package, eval-identity, eval-cost, ...')]
 [group('modules')]
 mod nix 'justfiles/nix.just'
-
-alias check := nix::check
-alias eval-identity := nix::eval-identity
-alias test-quick := nix::check-quick
 
 # Default command when 'just' is run without arguments
 default: help

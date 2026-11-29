@@ -37,6 +37,7 @@
                 "deploy-staging"
                 "edit-secrets"
                 "rotate-secret"
+                "run-with-secrets"
                 "show-secrets"
                 "sops-add-key"
                 "updatekeys"
@@ -55,6 +56,16 @@
                   "wrapper-name"
                 ]
             ++ [
+              {
+                file = "modules/home/ai/plugins/preferences-data-and-scientific-computing/.apm/skills/preferences-workflow-orchestration-algebra/03-fp-discipline-and-enforcement.md";
+                name = "check";
+                reason = fleetSkill;
+              }
+              {
+                file = "modules/home/ai/plugins/preferences-nix-and-secrets/.apm/skills/preferences-nix-ci-cd-integration/SKILL.md";
+                name = "check";
+                reason = fleetSkill;
+              }
               {
                 file = "modules/home/ai/plugins/beads-issue-tracking-and-session-workflow/.apm/skills/stigmergic-convention/SKILL.md";
                 name = "schema-vet-issue";

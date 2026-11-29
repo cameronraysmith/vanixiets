@@ -1,6 +1,6 @@
 # Writes the generated .claude-plugin/marketplace.json,
 # .github/plugin/marketplace.json and skills.sh.json into the tree; `just
-# agents-marketplace`.
+# agents marketplace`.
 { ... }:
 {
   perSystem =

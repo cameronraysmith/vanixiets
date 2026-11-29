@@ -380,7 +380,7 @@ Most repositories target a single primary system and do not need multi-system CI
 Repositories that do should prefer the split-attribute approach initially and consider multi-worker as their infrastructure matures.
 
 For nix-darwin repositories in the vanixiets fleet, the split-attribute approach is the current practice.
-Darwin checks run locally on the developer's machine via `just check`, while linux checks are delegated to buildbot-nix on the Hetzner worker.
+Darwin checks run locally on the developer's machine via `just nix check`, while linux checks are delegated to buildbot-nix on the Hetzner worker.
 This division reflects the reality that darwin builders are developer workstations, not CI infrastructure, and should not be burdened with CI workloads.
 
 
