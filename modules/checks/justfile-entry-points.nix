@@ -58,8 +58,8 @@
                 bodySha256 = "09263310c100ec80972e9440988d514ea86d2d02b5a9a6593f3ac49359e9f8ad";
               }
               {
-                recipe = "check-secrets";
-                bodySha256 = "b308ba8e7446de4fd9db04112fdc9c979cba864c1dd41241760709e41d120d84";
+                recipe = "secrets::check";
+                bodySha256 = "57097648b67c3331129ce5227de8fe50f4646e800a1f6375d16b03af044cc822";
               }
               {
                 recipe = "check-uncached-machine";
@@ -166,8 +166,8 @@
                 bodySha256 = "d1c7da0e4fc401f0dc31e86b247deb77557fa4188169b3a917de330797f3ff1a";
               }
               {
-                recipe = "ghsecrets";
-                bodySha256 = "d2be7371dd3c110e1b698841cf3cc85b6271dd10ea984d28803ae7b9d1d887f4";
+                recipe = "secrets::ghsecrets";
+                bodySha256 = "372b176eaf387d68030dc7bb2cb8edf2e6d63023d93e82c6ddb58ec8c877b139";
               }
               {
                 recipe = "help";
@@ -194,16 +194,12 @@
                 bodySha256 = "7071a0dc83d1c5277ff565ed02b128f3ad9935dfeca2eb979cad3402cd132a9a";
               }
               {
-                recipe = "provision-bridge-key";
+                recipe = "secrets::provision-bridge-key";
                 bodySha256 = "b4d536156335ffbc256617a06844d4cf421d6304423cc205c3074dbd32e35ecf";
               }
               {
                 recipe = "ci::renovate";
-                bodySha256 = "1af37fdcafc8ce0e1175cb26e1e9c150307b45cb880f2948d59c3346da0254e2";
-              }
-              {
-                recipe = "show";
-                bodySha256 = "ebc52e8413104363e55847e8749c4d046ba1b5e7351b7e67cc7319f99bcb7fe9";
+                bodySha256 = "f1e53d7bee668689fb1c8dcd7b770baaf6d4dbd65429a7aedf2ddc441e7eb6f6";
               }
               {
                 recipe = "test-integration";
@@ -226,8 +222,8 @@
                 bodySha256 = "0ec2c61c2dc33b1c64dab36f43ffd782e9d02cc72a8285d65a36ead19aaf7486";
               }
               {
-                recipe = "validate-secrets";
-                bodySha256 = "59be85213690ebc5145faaddd7e58f158c2b3de4d43bdd41d32b6567b841fc94";
+                recipe = "secrets::validate";
+                bodySha256 = "fb3655c70d15484ac84c19d113b5dfe1f22fb1fe36f0e0cffc5c676b68d15ab9";
               }
             ]
           );

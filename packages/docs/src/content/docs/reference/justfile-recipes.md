@@ -18,8 +18,7 @@ Run `just --list` to see available recipes or `just help` for usage information.
 | [clan](#clan) | 7 | Machine building and testing |
 | [docs](#docs) | 18 | Documentation site management |
 | [diagrams](#diagrams) | 3 | Typst diagram compilation |
-| [secrets](#secrets) | 14 | SOPS secrets management |
-| [sops](#sops) | 8 | SOPS key management |
+| [secrets](#secrets) | 9 | SOPS secrets management (`secrets` module) |
 | [CI/CD](#cicd) | 25 | CI/CD operations and release management |
 
 ## Activation
@@ -143,25 +142,19 @@ Typst diagram compilation and optimization for documentation.
 
 ## Secrets
 
-SOPS-based secrets management.
+The `secrets` module: SOPS-based secrets, including maintenance of the legacy `.sops.yaml` + `secrets/` tree; see the [secrets guide](/guides/secrets-management/#changing-recipients-and-rotating-keys) for the procedures that use them.
 
 | Recipe | Arguments | Description | CI-tested |
 |--------|-----------|-------------|-----------|
-| `show` | - | Show existing secrets using sops | No |
-| `check-secrets` | - | Check secrets are available in sops environment | No |
-| `edit-secret` | `file` | Edit a sops encrypted file | No |
-| `get-shared-secret` | `key` | Show specific secret value from shared secrets | No |
-| `run-with-secrets` | `+command` | Run command with all shared secrets as env vars | No |
-| `validate-secrets` | - | Validate all sops encrypted files can be decrypted | No |
-
-## SOPS
-
-Maintenance of the legacy `.sops.yaml` + `secrets/` tree; see the [secrets guide](/guides/secrets-management/#changing-recipients-and-rotating-keys) for the procedures that use them.
-
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `update-all-keys` | - | Re-apply `.sops.yaml` rules to every file under `secrets/` (`sops updatekeys`) | No |
-| `provision-bridge-key` | `identity bw_item?` | Encrypt a user's Bitwarden-derived age key to the NixOS bridge recipients (`secrets/bridge/<identity>-age-key.enc`) | No |
+| `secrets show` | - | Show existing secrets using sops | No |
+| `secrets check` | - | Check secrets are available in sops environment | No |
+| `secrets edit` | `file` | Edit a sops encrypted file | No |
+| `secrets get` | `key` | Show specific secret value from shared secrets | No |
+| `secrets run` | `+command` | Run command with all shared secrets as env vars | No |
+| `secrets validate` | - | Validate all sops encrypted files can be decrypted | No |
+| `secrets ghsecrets` | `repo?` | Update GitHub secrets from sops | No |
+| `secrets update-all-keys` | - | Re-apply `.sops.yaml` rules to every file under `secrets/` (`sops updatekeys`) | No |
+| `secrets provision-bridge-key` | `identity bw_item?` | Encrypt a user's Bitwarden-derived age key to the NixOS bridge recipients (`secrets/bridge/<identity>-age-key.enc`) | No |
 
 ## CI/CD
 
@@ -169,7 +162,6 @@ CI/CD operations and release management.
 
 | Recipe | Arguments | Description | CI-tested |
 |--------|-----------|-------------|-----------|
-| `ghsecrets` | `repo?` | Update GitHub secrets from sops | No |
 | `ci list-packages-json` | `*ARGS` | List, as JSON, the packages whose package.json declares a `release` configuration | No |
 | `test-package` | `package` | Test package (install, tests, build) | No |
 | `ci release` | `*args` | Run the `release` flake app with passthrough arguments | No |

@@ -201,7 +201,7 @@ creation_rules:
         - *yourname-user
 ```
 
-Then run `just update-all-keys` and `nix build .#checks.x86_64-linux.sops-correspondence`.
+Then run `just secrets update-all-keys` and `nix build .#checks.x86_64-linux.sops-correspondence`.
 
 #### Verify secrets decrypt
 
@@ -211,7 +211,7 @@ sops -d secrets/home-manager/users/<user>/secrets.yaml >/dev/null && echo ok
 
 If decryption fails, verify:
 - `age-keygen -y ~/.config/sops/age/keys.txt` lists the public key `.sops.yaml` names for you
-- the file's recipients include it (`yq '.sops.age[].recipient' <file>`); if not, run `just update-all-keys`
+- the file's recipients include it (`yq '.sops.age[].recipient' <file>`); if not, run `just secrets update-all-keys`
 
 ### Step 8: Install zerotier (darwin-specific)
 
@@ -424,7 +424,7 @@ The `hm-sops-bridge` module decrypts `secrets/bridge/<id>-age-key.enc` with the 
 Enrolling a user on this host therefore means three declarations rather than a manual key copy:
 - `flake.users.<user>.meta.sopsAgeKeyId` is set in `modules/home/users/<user>/meta.nix`
 - the user is attached to the host in `modules/lib/host-users.nix` (`flake.fleet.hosts.<host>.users.<user> = { };`), whose `sopsBridge` defaults to true on NixOS; the `home-manager-integration` aspect then enrolls the user in `hm-sops-bridge` and builds the home
-- `secrets/bridge/<id>-age-key.enc` exists and is encrypted to this machine's age key (add the machine's anchor to the `secrets/bridge/` rule and run `just update-all-keys`; the host's evaluation fails until it is)
+- `secrets/bridge/<id>-age-key.enc` exists and is encrypted to this machine's age key (add the machine's anchor to the `secrets/bridge/` rule and run `just secrets update-all-keys`; the host's evaluation fails until it is)
 
 Verify on the host after deployment:
 
@@ -730,7 +730,7 @@ age-keygen -y ~/.config/sops/age/keys.txt
 yq '.sops.age[].recipient' secrets/home-manager/users/<username>/secrets.yaml
 ```
 
-**Solution**: derive your key from Bitwarden if it is missing ([Workstation age key](/guides/secrets-management#workstation-age-key)); if your anchor is in `.sops.yaml` but not among the file's recipients, run `just update-all-keys`.
+**Solution**: derive your key from Bitwarden if it is missing ([Workstation age key](/guides/secrets-management#workstation-age-key)); if your anchor is in `.sops.yaml` but not among the file's recipients, run `just secrets update-all-keys`.
 
 ### NixOS: clan machines install fails
 

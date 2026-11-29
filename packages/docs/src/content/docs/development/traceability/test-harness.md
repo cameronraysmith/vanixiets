@@ -49,7 +49,7 @@ The following recipes are not exercised by CI:
 | Recipe | Rationale |
 |--------|-----------|
 | `activate*` | Requires physical machine access |
-| `update-all-keys`, `provision-bridge-key` | Re-encrypt real secrets with the operator identity (and Bitwarden for `provision-bridge-key`); `checks.x86_64-linux.sops-correspondence` checks their result in CI |
+| `secrets update-all-keys`, `secrets provision-bridge-key` | Re-encrypt real secrets with the operator identity (and Bitwarden for `provision-bridge-key`); `checks.x86_64-linux.sops-correspondence` checks their result in CI |
 | `docs-deploy-*`, `docs-deployments`, `docs-versions`, `docs-tail` | Run `deploy-docs` locally with `secrets/shared.yaml` credentials; CI deploys through the `docs` effect |
 | `ci release-package` | Local dry run; CI releases through the `release-packages` effect |
 

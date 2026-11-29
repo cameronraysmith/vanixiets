@@ -147,7 +147,7 @@ let
                   machine key (sops/machines/${host}/key.json), so the host could not decrypt it.
 
                   Add the ${host} anchor to the secrets/bridge/ rule in .sops.yaml and run
-                  `just update-all-keys`.
+                  `just secrets update-all-keys`.
                 '';
               }
             ]

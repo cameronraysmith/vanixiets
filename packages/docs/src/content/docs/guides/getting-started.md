@@ -170,9 +170,9 @@ just clean             # Remove build output links
 **Secrets:**
 
 ```bash
-just check-secrets     # Verify secrets access
-just edit-secret FILE  # Edit encrypted secret
-just validate-secrets  # Validate all secrets decrypt correctly
+just secrets check      # Verify secrets access
+just secrets edit FILE  # Edit encrypted secret
+just secrets validate   # Validate all secrets decrypt correctly
 ```
 
 **Troubleshooting:**
