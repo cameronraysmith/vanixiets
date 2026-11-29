@@ -27,15 +27,15 @@ Match your validation depth to what you changed:
 | Change type | Recommended check | Rationale |
 |-------------|-------------------|-----------|
 | Config values only | `just check-fast` | Low risk, fast feedback (~1-2 min) |
-| Module logic | `just check` | Medium risk, need full validation (~5-7 min) |
-| New host/user | `just check` + manual deploy | High risk, full validation + real deployment |
+| Module logic | `just nix check` | Medium risk, need full validation (~5-7 min) |
+| New host/user | `just nix check` + manual deploy | High risk, full validation + real deployment |
 | CI workflow changes | Push to trigger CI | CI is the test |
 | Documentation only | `just docs build` | Starlight validation, no nix checks needed |
-| Test infrastructure | `just check` | Test the tests |
+| Test infrastructure | `just nix check` | Test the tests |
 
 ### When to run full checks
 
-Run comprehensive validation (`just check` or `nix flake check`) before:
+Run comprehensive validation (`just nix check` or `nix flake check`) before:
 
 - Creating or updating a pull request
 - After rebasing on main
@@ -63,7 +63,7 @@ Infrastructure tests validate the nix flake structure, machine configurations, a
 
 ```bash
 # Run all checks sequentially with verbose output (~5-7 minutes)
-just check
+just nix check
 
 # Run the same checks in parallel against a content-addressed cache (~1-2 minutes)
 just check-fast
@@ -233,22 +233,22 @@ Changed config values only (no module logic)?
   └─ No → Continue...
 
 Changed module logic, added host/user, or touched tests?
-  └─ Yes → just check
+  └─ Yes → just nix check
   └─ No → Continue...
 
 Changed CI workflow?
   └─ Yes → Push to trigger CI (CI is the test)
 ```
 
-### `just check` vs `just check-fast`
+### `just nix check` vs `just check-fast`
 
 | Command | Runtime | Strategy | Use when |
 |---------|---------|----------|----------|
-| `just check` | ~5-7 min | Sequential, verbose (`nix flake check -L --show-trace`) | Before PR, after rebase, full validation |
+| `just nix check` | ~5-7 min | Sequential, verbose (`nix flake check -L --show-trace`) | Before PR, after rebase, full validation |
 | `just check-fast` | ~1-2 min | Parallel, content-addressed cache (`nix-fast-build`, 4 eval workers locally and on magnetite) | Development iteration, config-only changes |
 
 Both commands run the same set of checks.
-The difference is execution strategy: `just check` evaluates and builds checks sequentially with verbose tracing, while `just check-fast` fans them out in parallel against a content-addressed cache for faster feedback.
+The difference is execution strategy: `just nix check` evaluates and builds checks sequentially with verbose tracing, while `just check-fast` fans them out in parallel against a content-addressed cache for faster feedback.
 
 `just check-fast` takes positional parameters `nom push system remote`.
 When `system` is not the native system, evaluation and builds run on the `remote` host over ssh: `magnetite` by default with 4 evaluation workers, or `pyrite` with 2 workers, each restarted once it passes 2048 MiB resident.

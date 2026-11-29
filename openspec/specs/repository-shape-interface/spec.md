@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This capability (stratum: `interface`) states the host lists derived from the registry and the hand-written ones checked against it with controls; the host-onboarding guide's generated steps and their checks; the Hetzner boot loader that follows the server type; `just composition` and the `compositionRoutes` obligation over each configuration's `graph`; the priority and order mechanisms for package lists, Homebrew lists, review bindings, overlays and darwin activation snippets; the documented check placement rule and hand-entered secret shape; and the committed reader measure.
+This capability (stratum: `interface`) states the host lists derived from the registry and the hand-written ones checked against it with controls; the host-onboarding guide's generated steps and their checks; the Hetzner boot loader that follows the server type; `just nix composition` and the `compositionRoutes` obligation over each configuration's `graph`; the priority and order mechanisms for package lists, Homebrew lists, review bindings, overlays and darwin activation snippets; the documented check placement rule and hand-entered secret shape; and the committed reader measure.
 Trust boundary: the checks see names, definition sites, route kinds and evaluated values, not the contents of a list's rows, the provisioned server's firmware, unnamed modules, `checked = false` hosts or homes; profile contents are shown only by the built comparison; the measure is three runs per task of one model (A375, A376, A383, A384, A385, A386).
 
 ## Requirements
@@ -20,7 +20,7 @@ Trust boundary: where host facts are written; not that a fact is true of the mac
 
 #### Scenario: A list left by design is read
 
-- **WHEN** `ztRecords` and the justfile's `check-uncached-machine` recipe are read
+- **WHEN** `ztRecords` and the nix module's `uncached-machine` recipe are read
 - **THEN** `ztRecords` is unchanged and named in the onboarding guide as the one list a new host joins by hand, and the recipe reads the host's class from `lib.hosts` with no host list
 
 ### Requirement: Hand-written host lists are checked against the registry, with controls
@@ -68,18 +68,18 @@ Trust boundary: the configured loader; not the firmware of the provisioned serve
 
 ### Requirement: A command prints any configuration's composition from its import tree
 
-`just composition <name>` SHALL print, for a NixOS or darwin host or a standalone home, each named module in its evaluated `graph` with its route kind and parent file, and for a standalone home the systems it is built for. This relies on A375, A383, A385 and A386.
+`just nix composition <name>` SHALL print, for a NixOS or darwin host or a standalone home, each named module in its evaluated `graph` with its route kind and parent file, and for a standalone home the systems it is built for. This relies on A375, A383, A385 and A386.
 
 Trust boundary: what the fleet description composes at a commit; integrated homes are printed as the standalone home plus the attachment's extra imports.
 
 #### Scenario: magnetite's composition is printed
 
-- **WHEN** `just composition magnetite` runs at a commit
+- **WHEN** `just nix composition magnetite` runs at a commit
 - **THEN** it prints every named module of the graded enumeration key for magnetite, each with its route kinds: a name reached by several routes is printed once with all of them
 
 #### Scenario: A home's systems are printed
 
-- **WHEN** `just composition crs58` runs
+- **WHEN** `just nix composition crs58` runs
 - **THEN** it prints the systems for which `homeConfigurations` holds a `crs58` entry, equal to those `structure-home-configurations` pins
 
 ### Requirement: A named module arriving by an unknown route kind fails the machine check
@@ -101,7 +101,7 @@ Trust boundary: named modules of checked NixOS and darwin hosts only.
 #### Scenario: Its cost is measured first
 
 - **WHEN** the obligation is registered
-- **THEN** a `just eval-cost` run of one host's machine check with and without it is recorded beside its registration
+- **THEN** a `just nix eval-cost` run of one host's machine check with and without it is recorded beside its registration
 
 ### Requirement: Equal-priority collisions in the system path are settled by priority before order is sorted
 

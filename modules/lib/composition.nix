@@ -4,7 +4,7 @@
 # arrives. The route is the kind of its nearest named or host ancestor; a
 # named module reached by none of them is `unknown`, which the
 # compositionRoutes fleet obligation fails on every checked host.
-# `just composition <host-or-home>` prints flake.lib.renderComposition.
+# `just nix composition <host-or-home>` prints flake.lib.renderComposition.
 {
   self,
   config,

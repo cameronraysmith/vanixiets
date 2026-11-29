@@ -62,15 +62,15 @@
                 bodySha256 = "57097648b67c3331129ce5227de8fe50f4646e800a1f6375d16b03af044cc822";
               }
               {
-                recipe = "check-uncached-machine";
-                bodySha256 = "b4cff776d5e521e6f7de779a9b405cce7ea90fdc2405c1a1c576900b167b141d";
+                recipe = "nix::uncached-machine";
+                bodySha256 = "47e8bd97557e02f9ee6b84f346d754df7cd39a101c270464d4329cf0e7a89782";
               }
               {
-                recipe = "check-uncached";
+                recipe = "nix::uncached";
                 bodySha256 = "48eef5ac9e2236232827cbd100534b2340b698bc2982946933ba30bb73a53fb6";
               }
               {
-                recipe = "check";
+                recipe = "nix::check";
                 bodySha256 = "8454d15e8530cac91ff63ace4b4f8e0e848b7c8ff3cbc01f49a4183b7a5e8b3d";
               }
               {
@@ -110,7 +110,7 @@
                 bodySha256 = "9f1da330ae88808e7e04de373aecfb3052e0d68539b2bf35ac55f303886f3430";
               }
               {
-                recipe = "eval-identity";
+                recipe = "nix::eval-identity";
                 bodySha256 = "d1c7da0e4fc401f0dc31e86b247deb77557fa4188169b3a917de330797f3ff1a";
               }
               {
@@ -122,7 +122,7 @@
                 bodySha256 = "637f3904fc495a3ff0d2d8554fd2604cf7d6974d3d8ebf605f556e5643ebbdd9";
               }
               {
-                recipe = "home-package-names";
+                recipe = "nix::home-package-names";
                 bodySha256 = "82e6e8cd32f202951757e1fa94fc1cbd4bda4e99d76d27d44acd82aebb15888d";
               }
               {
@@ -150,24 +150,20 @@
                 bodySha256 = "118667f8f24265a050b12e44e9477f925e9585876941e35fa561c5a3b0c05be1";
               }
               {
-                recipe = "test-integration";
-                bodySha256 = "6644980492aa9cb2f2a216f48654ee4916545e8babc05b6987ddf9fc88f9e5ce";
-              }
-              {
                 recipe = "docs::test-package";
                 bodySha256 = "3a0ca824e6a9b6f6c7b386ff2ddfa69239051b7c19315c88aef84ba3fd6726c1";
               }
               {
-                recipe = "test-quick";
-                bodySha256 = "c9fd8b8918574c161d0d199df313a78d9a9fc64039a7015845dce48346e76e3d";
+                recipe = "nix::check-quick";
+                bodySha256 = "cd03dc77af1af02febab7aee3abf89e220fb4e579a15b399bf6479db2f6bc33f";
               }
               {
                 recipe = "docs::topology-generate";
                 bodySha256 = "f071616b8fcacd11dd07d7e1fc6bbfdc2f9ebd50d130229b936f991e3d376ad6";
               }
               {
-                recipe = "update-package";
-                bodySha256 = "0ec2c61c2dc33b1c64dab36f43ffd782e9d02cc72a8285d65a36ead19aaf7486";
+                recipe = "nix::update-package";
+                bodySha256 = "8e583716c1cdc6845796d5e70222fb373d9669cc3324565cb64207dce1ea9e8d";
               }
               {
                 recipe = "secrets::validate";

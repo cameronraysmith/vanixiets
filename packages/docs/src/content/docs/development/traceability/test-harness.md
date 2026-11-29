@@ -65,7 +65,7 @@ nix build -L .#checks.x86_64-linux.<name>
 just check-fast
 
 # Full nix flake check, including VM tests
-just check
+just nix check
 ```
 
 ### nixbot/effects on a pull request

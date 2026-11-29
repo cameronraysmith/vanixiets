@@ -369,8 +369,8 @@ See "Secrets management" section above for full details on the clan vars system.
 ### Configuration development workflow
 
 1. **Edit configuration**: Modify Nix files in repository
-2. **Test locally**: `nix flake check`, `just check`
-3. **Validate**: `just verify` (dry-run builds)
+2. **Test locally**: `nix flake check`, `just nix check`
+3. **Validate**: `just nix verify` (dry-run builds)
 4. **Commit**: Atomic commits per file with conventional messages
 5. **Deploy**: `clan machines update <hostname>` or traditional rebuild tools
 6. **Monitor**: Check logs, verify functionality

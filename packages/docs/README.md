@@ -56,12 +56,12 @@ packages/docs/
 
 ```bash
 # Start dev server
-just dev
+just docs dev
 # or
 bun run --filter '@vanixiets/docs' dev
 
 # Build
-just build
+just docs build
 # or
 bun run --filter '@vanixiets/docs' build
 ```

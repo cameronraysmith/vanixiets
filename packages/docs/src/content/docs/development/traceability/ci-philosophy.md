@@ -33,7 +33,7 @@ just --summary  # Shows all available recipes
 
 #### 2. Flake Structure
 ```bash
-just check  # Runs nix flake check
+just nix check  # Runs nix flake check
 ```
 
 **Validates**:
@@ -42,7 +42,7 @@ just check  # Runs nix flake check
 - No circular dependencies
 - All nix checks pass (see Nix Checks section below)
 
-**Why**: Users run `just check` before making changes. Must pass consistently.
+**Why**: Users run `just nix check` before making changes. Must pass consistently.
 
 ### Expected Runtime
 

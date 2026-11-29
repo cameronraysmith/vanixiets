@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This capability (stratum: `interface`) states the machine-side contract of `just drv-diff` (its seven drvPath maps, allow-list format, base allow-list, dumps, re-judgement and exit status) and of `just eval-cost` (its alternating runs and their records).
+This capability (stratum: `interface`) states the machine-side contract of `just drv-diff` (its seven drvPath maps, allow-list format, base allow-list, dumps, re-judgement and exit status) and of `just nix eval-cost` (its alternating runs and their records).
 Trust boundary: equal derivation paths show the build recipe is unchanged, not that a deployed system behaves the same; the oracle sees only the seven enumerated maps on the systems it is given, so `flake.lib` values, clan inventory data, terranix output and other systems are outside it; on darwin, builds are not sandboxed, so the same derivation can still build differently; cost figures hold only for the evaluator, host and conditions recorded with them.
 
 ## Requirements
@@ -145,14 +145,14 @@ It SHALL write a new report file and SHALL NOT write the run's own header or rep
 - **WHEN** a check evaluates at the base commit and reports an error at the candidate commit, and no allow-list entry names it
 - **THEN** the report names it as a difference and the command exits 1
 
-### Requirement: `just eval-cost` measures interleaved runs
+### Requirement: `just nix eval-cost` measures interleaved runs
 
-`just eval-cost <attr> <before> <after> [runs] [mode]` SHALL evaluate `<attr>` at each commit once untimed, then `runs` rounds (default 2) of `before` then `after`, each a fresh `flake.lib.fleetNix` process with `NIX_SHOW_STATS=1`, a per-run `NIX_SHOW_STATS_PATH` and the evaluation cache disabled.
+`just nix eval-cost <attr> <before> <after> [runs] [mode]` SHALL evaluate `<attr>` at each commit once untimed, then `runs` rounds (default 2) of `before` then `after`, each a fresh `flake.lib.fleetNix` process with `NIX_SHOW_STATS=1`, a per-run `NIX_SHOW_STATS_PATH` and the evaluation cache disabled.
 It SHALL evaluate `.#.<attr>.drvPath` when `mode` is `drv` (default) and `.#.<attr>` with `--apply builtins.attrNames` when `mode` is `keys`.
 
 #### Scenario: Interleaving
 
-- **WHEN** `just eval-cost darwinConfigurations.stibnite.config.system.build.toplevel A B 2` runs
+- **WHEN** `just nix eval-cost darwinConfigurations.stibnite.config.system.build.toplevel A B 2` runs
 - **THEN** the timed runs occur in the order A, B, A, B, each in a new process, and four rows are printed
 
 #### Scenario: Key-set mode
@@ -160,13 +160,13 @@ It SHALL evaluate `.#.<attr>.drvPath` when `mode` is `drv` (default) and `.#.<at
 - **WHEN** `mode` is `keys` and `attr` is `checks.x86_64-linux`
 - **THEN** each run evaluates the attribute names only and records the same five figures
 
-### Requirement: `just eval-cost` records every run with its conditions
+### Requirement: `just nix eval-cost` records every run with its conditions
 
-For each timed run `just eval-cost` SHALL record wall time, `cpuTime`, `gc.totalBytes`, `nrThunks` and `envs.number`, and in the header the evaluator's resolved path and version, the host, its memory, and whether another `nix` or `nix-eval-jobs` process was running, write them to `logs/eval-cost-<label>-<UTC>.{log,jsonl}`, and print every run.
+For each timed run `just nix eval-cost` SHALL record wall time, `cpuTime`, `gc.totalBytes`, `nrThunks` and `envs.number`, and in the header the evaluator's resolved path and version, the host, its memory, and whether another `nix` or `nix-eval-jobs` process was running, write them to `logs/eval-cost-<label>-<UTC>.{log,jsonl}`, and print every run.
 
 **Trust boundary**: The figures hold only for the recorded evaluator, host and conditions (A312, A313); the command does not stop other work on the host and only reports whether evaluations were running.
 
 #### Scenario: Another evaluation is running
 
-- **WHEN** a `nix-eval-jobs` process is running on the host when `just eval-cost` starts
+- **WHEN** a `nix-eval-jobs` process is running on the host when `just nix eval-cost` starts
 - **THEN** the header records it, and every run's five figures are still written to both files

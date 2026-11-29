@@ -248,7 +248,7 @@ The flake inputs that track a branch are refreshed instead by the scheduled [`fl
 Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request per package, on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.
 Pin pull requests open at any hour of any day, at most 4 per hour (`prHourlyLimit: 4`, shared with Renovate's other pull requests, and `prCommitsPerRunLimit = 4` with one run per hour), with no limit on how many are open; the Monday and Thursday window first decided was superseded on 2026-11-25.
 greptimedb-bin waits for approval on Renovate's Dependency Dashboard.
-`just update-package <package> <version>` realizes a version by hand; packages without a pin keep their `update.sh`, or have no updater.
+`just nix update-package <package> <version>` realizes a version by hand; packages without a pin keep their `update.sh`, or have no updater.
 See [CI/CD Setup](/about/contributing/ci-cd-setup/#package-pins) for the pin rule, the limits and this capability's trust boundary, and [Bumping a package](/development/operations/bump-procedure/) for the review.
 
 | Unit | Purpose | Local equivalent |
@@ -290,7 +290,7 @@ just check-fast auto off x86_64-linux
 just check-fast
 
 # Full nix flake check, including VM tests
-just check
+just nix check
 
 # Rehearse the effect programs and the interpreter's generated scripts against stubs
 nix build .#checks.x86_64-linux.deploy-docs-rehearsal

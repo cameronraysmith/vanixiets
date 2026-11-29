@@ -56,6 +56,14 @@ alias agents-context := agents::context
 [group('modules')]
 mod host 'justfiles/host.just'
 
+[doc('Build, check, update and measure the flake: check, check-quick, update-package, eval-identity, eval-cost, ...')]
+[group('modules')]
+mod nix 'justfiles/nix.just'
+
+alias check := nix::check
+alias eval-identity := nix::eval-identity
+alias test-quick := nix::check-quick
+
 # Default command when 'just' is run without arguments
 default: help
 
@@ -65,47 +73,6 @@ help:
     @just --list --unsorted
     @printf "\n...by running 'just <command>'.\n"
     @printf "This message is printed by 'just help' and just 'just'.\n"
-
-## nix
-
-# Preview uncached derivations for a machine (its class read from flake.lib.hosts)
-[group('nix')]
-check-uncached-machine hostname:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    class=$({{ nix_stock }} eval --raw .#lib.hosts --apply 'hosts: (hosts."{{ hostname }}" or { class = ""; }).class')
-    case "$class" in
-        darwin) exec just check-uncached "darwinConfigurations.{{ hostname }}.system" ;;
-        nixos) exec just check-uncached "nixosConfigurations.{{ hostname }}.config.system.build.toplevel" ;;
-        "") echo "unknown hostname: {{ hostname }} is not in flake.lib.hosts" >&2 ;;
-        *) echo "{{ hostname }} is a $class host and has no system configuration" >&2 ;;
-    esac
-    {{ nix_stock }} eval --raw .#lib.hosts --apply 'hosts: builtins.concatStringsSep "" (map (class: "${class}: ${toString (builtins.filter (n: hosts.${n}.class == class) (builtins.attrNames hosts))}\n") [ "darwin" "nixos" ])' >&2
-    exit 1
-
-# List derivations that would be built (not cached) for a system configuration
-[group('nix')]
-check-uncached config:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    output=$(nix build ".#{{ config }}" --dry-run 2>&1)
-    if ! echo "$output" | grep -q 'will be built'; then
-        echo "all derivations cached"
-    else
-        echo "$output" | grep 'will be built'
-        echo "$output" | grep '\.drv$' | sed 's|.*/[a-z0-9]*-||; s|\.drv$||'
-    fi
-    if echo "$output" | grep -q 'will be fetched'; then
-        echo ""
-        echo "$output" | grep 'will be fetched'
-        echo "$output" | grep -A9999 'will be fetched' | tail -n+2 | sed 's|.*/[a-z0-9]*-||'
-    fi
-
-# Print each named module a host or home composes, with its route and importing file
-# (modules/lib/composition.nix); for a home, also the systems it is built for
-[group('nix')]
-composition name:
-    {{ nix_stock }} eval --raw .#lib.renderComposition --apply 'render: render "{{ name }}"'
 
 ## activation
 # Unified activation commands using nh via flake apps
@@ -124,54 +91,12 @@ activate *FLAGS:
         exec just host home "$USER" {{ FLAGS }}
     fi
 
-# Print nix flake inputs and outputs
-[group('nix')]
-flake-info:
-    {{ nix_cmd }} flake metadata
-    {{ nix_cmd }} flake show --legacy --all-systems
+## nix
 
 # Lint nix files
 [group('nix')]
 lint:
     prek run --all-files
-
-# Manually enter dev shell
-[group('nix')]
-dev:
-    {{ nix_cmd }} develop
-
-# Remove build output link (no garbage collection)
-[group('nix')]
-clean:
-    rm -f ./result
-
-# Execute nix store garbage collection; --dry previews it
-[arg("dry", long="dry", value="--dry")]
-[group('nix')]
-gc keep="5" keep_since="7d" dry="":
-    nh clean all {{ dry }} -k {{ keep }} -K {{ keep_since }}
-
-# Build nix flake
-[group('nix')]
-build profile: lint check
-    {{ nix_cmd }} build --json --no-link --print-build-logs ".#{{ profile }}"
-
-# Check nix flake
-[group('nix')]
-check:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Running nix flake check..."
-    {{ nix_cmd }} flake check -L --show-trace
-
-# Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can realise them); diff two runs to review a relocation
-[group('nix')]
-home-package-names system="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    system="{{ system }}"
-    [ -n "$system" ] || system=$(nix eval --impure --raw --expr builtins.currentSystem)
-    {{ nix_cmd }} eval --json .#lib.homePackageNames --apply "f: f \"$system\"" | jq --sort-keys .
 
 # Validate flake checks via nix-fast-build (failure isolation, parallel eval+build, built-in log renderer)
 # --eval-workers 4 (local and magnetite lanes): reduces SQLite eval-cache contention (harmless but
@@ -285,30 +210,6 @@ check-ifd systems="x86_64-linux aarch64-linux aarch64-darwin" workers="4" mem="4
     done
     exit "$failed"
 
-# The iets identity oracles, both at one commit (rev defaults to HEAD); any difference fails.
-# 1. Stock nix-eval-jobs against iets attribute by attribute over checks.<system>: same
-#    attribute names, drvPaths, systems and outputs, failing in both or neither. By default
-#    both evaluators are the ones this host's configuration has at rev, built with stock nix,
-#    so an iets bump runs the iets its lock pins; evaluators=path runs the host's deployed
-#    nix-eval-jobs (iets) and nix-eval-jobs-stock from PATH instead. Either way they are the
-#    host's lock-wrapped names on a locked host, so both queue on the evaluation lock; a host
-#    without iets refuses.
-# 2. Stock nix against iets' classic mode (flake.lib.nixClassic) over every host system, every
-#    home activationPackage and this system's default devShell: drvPath and whole .drv
-#    closure, with both evaluation times.
-# An iets input bump is merged only after it passes, its result named in the pull request;
-# run it too before widening where iets evaluates.
-# Usage: just eval-identity                          (x86_64-linux and aarch64-darwin)
-#        just eval-identity "aarch64-darwin" <rev> 2
-# just eval-identity "aarch64-darwin" <rev> 2 path
-[group('nix')]
-eval-identity systems="x86_64-linux aarch64-darwin" rev="" workers="2" evaluators="commit":
-    #!/usr/bin/env bash
-    failed=0
-    nix run --accept-flake-config .#nix-eval-jobs-identity -- {{ if rev == "" { "" } else { "--rev " + rev } }} --evaluators {{ evaluators }} --workers {{ workers }} {{ systems }} || failed=1
-    nix run --accept-flake-config .#nix-classic-identity -- {{ if rev == "" { "" } else { "--rev " + rev } }} || failed=1
-    exit "$failed"
-
 # The cross-revision drvPath oracle: every nixos/darwin toplevel, every home activationPackage,
 # checks.<systems> and vmTests.<vm-systems> at two commits, diffed; nothing is built. Unlike
 # eval-identity it holds the evaluator fixed (stock nix) and varies the revision. Differences must
@@ -327,65 +228,6 @@ drv-diff before after allow="" systems="x86_64-linux aarch64-darwin" vm-systems=
 [group('nix')]
 drv-diff-rejudge dir allow="":
     nix run --accept-flake-config .#drv-diff -- --reuse {{ dir }} {{ if allow == "" { "" } else { "--allow " + allow } }}
-
-# Evaluation cost of one attribute at two commits with stock nix: an untimed warm-up per commit,
-# then `runs` rounds of before, after in fresh processes with NIX_SHOW_STATS; every run and its
-# conditions go to logs/eval-cost-<label>-<UTC>.{log,jsonl}. mode=drv evaluates <attr>.drvPath,
-# mode=keys the attribute names of <attr>. Baselines: docs/notes/development/eval-cost-baselines.md.
-# Pass a jj change by commit id: $(jj log -r <rev> --no-graph -T commit_id)
-# Usage: just eval-cost darwinConfigurations.stibnite.config.system.build.toplevel <before> <after>
-# just eval-cost checks.x86_64-linux <before> <after> 2 keys
-[group('nix')]
-eval-cost attr before after runs="2" mode="drv":
-    nix run --accept-flake-config .#eval-cost -- --attr '{{ attr }}' --before {{ before }} --after {{ after }} --runs {{ runs }} --mode {{ mode }}
-
-# Verify system configuration builds after updates (run before activate)
-[group('nix')]
-verify:
-    @./scripts/verify-system.sh
-
-# Bisect nixpkgs commits to find which one broke the build (automatic mode)
-[group('nix')]
-bisect-nixpkgs:
-    @./scripts/bisect-nixpkgs.sh auto
-
-# Bisect nixpkgs commits (manual mode: start, step, status, reset)
-[group('nix')]
-bisect-nixpkgs-manual command="status":
-    @./scripts/bisect-nixpkgs.sh {{ command }}
-
-# Update nix flake
-[group('nix')]
-update:
-    {{ nix_cmd }} flake update
-
-# A package with pkgs/by-name/<package>/pin.json takes a version and is realized by realize-pin:
-#   just update-package ic-wasm-bin 1.0.0
-# Any other package takes no version and runs its updateScript, if it has one:
-#   just update-package xsra
-# Update a package: realize-pin for a pinned package, its updateScript otherwise
-[group('nix')]
-update-package package version="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [ -f "pkgs/by-name/{{ package }}/pin.json" ]; then
-      if [ -z "{{ version }}" ]; then
-        echo "{{ package }} is pinned by pkgs/by-name/{{ package }}/pin.json; name the version to realize:" >&2
-        echo "  just update-package {{ package }} <version>" >&2
-        echo "Renovate's pull request for this package (branch renovate/{{ package }}) or its Dependency Dashboard issue names the newest release." >&2
-        exit 2
-      fi
-      {{ nix_cmd }} run .#realize-pin -- "{{ package }}" "{{ version }}"
-    else
-      if [ -n "{{ version }}" ]; then
-        echo "{{ package }} has no pin.json; its updateScript chooses the version, so run: just update-package {{ package }}" >&2
-        exit 2
-      fi
-      UPDATE_SCRIPT=$({{ nix_cmd }} build .#{{ package }}.updateScript --no-link --print-out-paths)
-      echo "Running updateScript for {{ package }}..."
-      $UPDATE_SCRIPT
-    fi
-    echo "Update complete. Review changes with: git diff"
 
 ## agents
 
@@ -416,29 +258,3 @@ publish +args:
 [positional-arguments]
 rebuild-join +args:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#rebuild-join" -- "$@"
-
-## clan
-# Commands for clan-based machine management (deferred module composition+clan architecture)
-
-# Run fast validation checks (fleet pins, home exports, secrets, terraform)
-[group('clan')]
-test-quick:
-    @echo "Running fast validation checks..."
-    {{ nix_cmd }} build .#checks.x86_64-linux.structure-fleet --print-build-logs
-    {{ nix_cmd }} build .#checks.x86_64-linux.home-module-exports --print-build-logs
-    {{ nix_cmd }} build .#checks.x86_64-linux.secrets-encryption-integrity --print-build-logs
-    {{ nix_cmd }} build .#checks.x86_64-linux.terraform-validate --print-build-logs
-    @echo "✓ All validation checks passed"
-
-# Run integration tests (VM tests - Linux only)
-[group('clan')]
-test-integration:
-    @echo "Running VM integration tests (Linux only)..."
-    @echo ""
-    @echo "TC-005: VM test framework validation"
-    {{ nix_cmd }} build .#checks.x86_64-linux.vm-test-framework --print-build-logs
-    @echo ""
-    @echo "TC-010: VM boot all machines"
-    {{ nix_cmd }} build .#checks.x86_64-linux.vm-boot-all-machines --print-build-logs
-    @echo ""
-    @echo "All VM integration tests passed!"

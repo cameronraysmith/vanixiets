@@ -100,7 +100,7 @@ A named module's node has a `file` ending `, via option flake.modules.<class>.<n
 - `generated`: imported by the per-host module `machines/nixos/<host>` that `nixos/mesh-dns.nix` generates, as `mesh-dns/<host>` is;
 - `home`: in a standalone home's own list, with no named ancestor.
 
-`just composition` prints every route a name arrives by: a name reached by several routes, as `secrets` reaches magnetite by `clan`, `include` and `base`, is printed once with all of them.
+`just nix composition` prints every route a name arrives by: a name reached by several routes, as `secrets` reaches magnetite by `clan`, `include` and `base`, is printed once with all of them.
 The `compositionRoutes` fleet obligation (`lib/composition.nix`, where these kinds are written) judges route kinds for the named modules of checked NixOS and darwin hosts, in their machine checks: it fails on a named module whose route is none of these kinds.
 It does not judge unnamed modules (inline modules, srvos, nixos-hardware), scheelite or any other host with `checked = false`, or homes, integrated or standalone; and a named module below another named module is `include` whatever alias form imports it.
 
@@ -109,7 +109,7 @@ What the commands below report is what the fleet description composes at a commi
 
 ## Read-only commands
 
-- `just composition <host-or-home>` prints each named module of a host's or a standalone home's configuration with its route, and for a home the systems it is built for.
+- `just nix composition <host-or-home>` prints each named module of a host's or a standalone home's configuration with its route, and for a home the systems it is built for.
 - `nix eval` reads one value: `nix eval --raw .#lib.hosts.<host>.class`, `nix eval --json .#lib.hosts.<host>.cloud`, `nix eval .#nixosConfigurations.<host>.config.<option>` or `.#darwinConfigurations.<host>.config.<option>`.
 
 ## Host registry
@@ -245,7 +245,7 @@ nixbot keeps its own evaluator, `config.services.nixEvalLock.wrap config.vanixie
 Locally it passes it as `--nix-eval-jobs`, because nix-fast-build puts stock first on its own PATH; remotely it relies on the remote's PATH, because nix-fast-build ignores `--nix-eval-jobs` on `--remote`.
 `just check-ifd` runs `nix-eval-jobs` from PATH; both print which evaluator ran.
 
-`apps/nix-eval-jobs-identity` (`just eval-identity [systems] [rev] [workers] [evaluators]`) is the drvPath-identity oracle, run behind the lock where there is one.
+`apps/nix-eval-jobs-identity` (`just nix eval-identity [systems] [rev] [workers] [evaluators]`) is the drvPath-identity oracle, run behind the lock where there is one.
 Over `checks.<system>` of one commit, it fails unless the host's `nix-eval-jobs-stock` and `nix-eval-jobs` agree on every attribute's drvPath, system and outputs.
 By default it builds both from the commit's host configuration (`vanixiets.nixEvalJobs` on darwin, `services.nixEvalLock` on NixOS, lock-wrapped) with stock Nix.
 `evaluators=path` (`--evaluators path`) runs the deployed names instead.
@@ -288,7 +288,7 @@ What a host, a cluster or a gate consumes is still evaluated by stock Nix:
 Through classic, each nix-direnv call's `--no-warn-dirty` would reach the real Nix with one notice per call, about 95 lines per dev shell rebuild here.
 iets prints that notice unconditionally (`log::line`, no quiet setting), so a caller that only ever falls back is pinned rather than its notices hidden.
 
-`just eval-identity` also runs `apps/nix-classic-identity`, which fails unless stock Nix and classic agree on the drvPaths and whole `.drv` closures of every host system, every home activation package and the default dev shell.
+`just nix eval-identity` also runs `apps/nix-classic-identity`, which fails unless stock Nix and classic agree on the drvPaths and whole `.drv` closures of every host system, every home activation package and the default dev shell.
 Upstream's open numtide/iets#359 lists evaluation differences; where iets fails and Nix succeeds, the oracle would report it.
 Where iets succeeds and Nix fails, the constructs are unused by this repository's modules and out of the wrapper's reach, since it takes over `nix` only.
 They are `${''…''}` names in `rec`, `<nix/derivation.nix>`, `__json`, `fetchClosure` and `nix-instantiate`'s walk.

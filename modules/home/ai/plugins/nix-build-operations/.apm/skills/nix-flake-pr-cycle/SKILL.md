@@ -74,7 +74,7 @@ While it waits it prints `nix-eval-jobs: waiting for the host evaluation lock he
 That line is expected queueing, not a hang; do not interrupt the run or retry it in parallel, since a second evaluation would queue behind the same lock.
 The remote's `nix-eval-jobs` is whichever evaluator that host installs, which need not be stock nix-eval-jobs and may lower the worker count it is given to the host's own bound; the repository's agent context says which evaluator each host has.
 
-The sibling `just check` recipe runs `nix flake check -L --show-trace` sequentially and is the slower, verbose alternative.
+The sibling `just nix check` recipe runs `nix flake check -L --show-trace` sequentially and is the slower, verbose alternative.
 Prefer it when a single-derivation failure under `check-fast` is obscured by parallel buffering and the linear trace order matters more than wall-clock.
 
 On failure, drop to `nix build .#checks.<name> -L --show-trace` for the failing slice in isolation, then dispatch a surgical-search subagent with the log as context for root-cause analysis and a minimal-fix proposal.

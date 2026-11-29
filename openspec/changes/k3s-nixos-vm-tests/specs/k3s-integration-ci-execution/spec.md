@@ -16,16 +16,16 @@ Each VM regulator SHALL be exposed as one `perSystem.checks.vm-<subject>` deriva
 
 ### Requirement: The developer host discovers VM leaves by prefix
 
-`just test-integration` SHALL build every `checks.<system>.vm-*` leaf for the current system, including the k3s leaves, and SHALL NOT enumerate them by name.
+`just nix check-integration` SHALL build every `checks.<system>.vm-*` leaf for the current system, including the k3s leaves, and SHALL NOT enumerate them by name.
 
 #### Scenario: A new leaf is added
 
-- **WHEN** a `vm-k3s-snapshotter` leaf is added and `just test-integration` is run on a KVM-capable Linux host
+- **WHEN** a `vm-k3s-snapshotter` leaf is added and `just nix check-integration` is run on a KVM-capable Linux host
 - **THEN** the new leaf is built without any change to the justfile
 
 ### Requirement: VM leaves gate CI only from a runner whose KVM has been probed
 
-A VM regulator SHALL be added to a GitHub Actions job only after a manually dispatched probe on the same runner label has built `vm-k3s-substrate` under `--option system-features 'kvm nixos-test benchmark big-parallel'` three consecutive times; if the probe fails, VM leaves remain developer-host regulators run through `just test-integration` until a KVM-capable runner exists.
+A VM regulator SHALL be added to a GitHub Actions job only after a manually dispatched probe on the same runner label has built `vm-k3s-substrate` under `--option system-features 'kvm nixos-test benchmark big-parallel'` three consecutive times; if the probe fails, VM leaves remain developer-host regulators run through `just nix check-integration` until a KVM-capable runner exists.
 The existing `integration` job that runs the frozen `local-k3d` prototype is not edited by either outcome.
 This requirement rests on world assumption A14.
 Coverage bin: interface (CI job outcome); non-vacuity: the probe-fails scenario is the recorded negative.
