@@ -459,7 +459,7 @@ Confirm webhook configuration through Task 11 Step 2 rather than assuming a part
 - [ ] **Step 1: Write (tasks.md 10.1)**
 
 Record the queue beside the two build services: hostname, App, the four landing settings and the assertion, the ruleset shape, the auto-merge disposition, and the peer-authentication coupling.
-Verify: `just docs-build 2>&1 | tee logs/docs-build-gitea-mq-$(date +%Y%m%d-%H%M%S).log` succeeds and the link check passes.
+Verify: `just docs build 2>&1 | tee logs/docs-build-gitea-mq-$(date +%Y%m%d-%H%M%S).log` succeeds and the link check passes.
 
 - [ ] **Step 2: Commit point**
 

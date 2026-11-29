@@ -78,79 +78,27 @@
                 bodySha256 = "9c0ec6da281f5495a5668691f98eaf01f212a91fbd7d572010e93cc6e7734c41";
               }
               {
-                recipe = "diagrams-build";
+                recipe = "docs::diagrams-build";
                 bodySha256 = "4047203b5cc97bb3ed9d8a334049ffd4c9e7185698659aca84ad8b1f8a4ac047";
               }
               {
-                recipe = "diagrams-compile";
-                bodySha256 = "7a1b0395e24ff64bdb7c7ba32ba609e6a1b4706a5a520329bfadd1c18e593d96";
-              }
-              {
-                recipe = "diagrams-watch";
-                bodySha256 = "04a16d9b45da02298dd51a777a7a253704ecef0b8ecfcd6ae9c2101a34b15e1d";
-              }
-              {
-                recipe = "docs-build";
-                bodySha256 = "061b6e8ce4ba22fecb12c6e61a061f27fd9ee6337ca011b0b60424f150962d6b";
-              }
-              {
-                recipe = "docs-check";
-                bodySha256 = "4cc99b4084511e6d14e84c23ea0bc4cea7f20d898d220a66a885611ce334daa5";
-              }
-              {
-                recipe = "docs-deploy-preview";
+                recipe = "docs::deploy-preview";
                 bodySha256 = "722cc09ed4e1fa36cdf9a308d8de758f60d6d33d675b9f8e90547711a9ae733e";
               }
               {
-                recipe = "docs-deploy-production";
+                recipe = "docs::deploy-production";
                 bodySha256 = "b3b9de1bb7c3d512cd4a362dcb76cb31e22f449d65e749e293963755ce817e07";
               }
               {
-                recipe = "docs-deployments";
+                recipe = "docs::deployments";
                 bodySha256 = "d303544a1315de7e966fbd0ed1cb49328168f4d7f8604f1e581a1a06ac19b471";
               }
               {
-                recipe = "docs-dev";
-                bodySha256 = "6f4c0677bdf4f5ca31b311922585cbe287c39f80393a4695a2345410c5d3d9da";
-              }
-              {
-                recipe = "docs-format";
-                bodySha256 = "18fe72a0250425b57feae15c8601267b0f572a00b04384188b21f9c423db8d81";
-              }
-              {
-                recipe = "docs-lint";
-                bodySha256 = "c6f8aa329de9dc48a6724480231ee24659fc30ff589bda164210c590237a0da4";
-              }
-              {
-                recipe = "docs-preview";
-                bodySha256 = "cd4fba9a09c9266c8696600cedd67acbf775c90d2a436da92c3ab3f58c768629";
-              }
-              {
-                recipe = "docs-tail";
+                recipe = "docs::tail";
                 bodySha256 = "c4ef254bbb443904cfec5ab171a5a2962a8e5c52190c83dfef5a1db75c195941";
               }
               {
-                recipe = "docs-test-coverage";
-                bodySha256 = "046d902f84abf26571ad2bc0d965dbde48874572c3ab9728a26dc3556d17c7e1";
-              }
-              {
-                recipe = "docs-test-e2e-report";
-                bodySha256 = "2b72e3f4cfec340e1271ca0467be66a9c5066060f12f07c2b5da71d42c41672b";
-              }
-              {
-                recipe = "docs-test-e2e";
-                bodySha256 = "4fe37b0f0dd232f559c8d3eb5c4b17337e6c9fd720965541967adc6f950f3514";
-              }
-              {
-                recipe = "docs-test-unit";
-                bodySha256 = "2fb42b5ad81c833cd9944b907527ccecb68cf27241c9b5a229a3069c20e58610";
-              }
-              {
-                recipe = "docs-test";
-                bodySha256 = "a85a5e38ba8c7eda0d64200def687fb1e3e4f830654bf89a9e74f6e4f6c1eed3";
-              }
-              {
-                recipe = "docs-versions";
+                recipe = "docs::versions";
                 bodySha256 = "e2b63aed727d26b81af4ce39d682269289ed8448cc84920c19b1c9f39b3bcc26";
               }
               {
@@ -178,7 +126,7 @@
                 bodySha256 = "82e6e8cd32f202951757e1fa94fc1cbd4bda4e99d76d27d44acd82aebb15888d";
               }
               {
-                recipe = "install";
+                recipe = "docs::install";
                 bodySha256 = "099d7a1d754d04a98e54e4aa789d3e403419d2133422518c364a409a4e972b1c";
               }
               {
@@ -206,7 +154,7 @@
                 bodySha256 = "6644980492aa9cb2f2a216f48654ee4916545e8babc05b6987ddf9fc88f9e5ce";
               }
               {
-                recipe = "test-package";
+                recipe = "docs::test-package";
                 bodySha256 = "3a0ca824e6a9b6f6c7b386ff2ddfa69239051b7c19315c88aef84ba3fd6726c1";
               }
               {
@@ -214,7 +162,7 @@
                 bodySha256 = "c9fd8b8918574c161d0d199df313a78d9a9fc64039a7015845dce48346e76e3d";
               }
               {
-                recipe = "topology-generate";
+                recipe = "docs::topology-generate";
                 bodySha256 = "f071616b8fcacd11dd07d7e1fc6bbfdc2f9ebd50d130229b936f991e3d376ad6";
               }
               {

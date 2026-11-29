@@ -114,7 +114,7 @@ Runs the `deploy-docs` program on each of its three triggers: production deploys
 | `pullRequestClosed` | `onEvent.pull_request_closed.docs` | `deploy-docs pull-request-closed` | `docs-preview-{pr}` | No |
 
 **`main`:** deploys the nix-built docs payload to production with `wrangler deploy`, and exits 0 without deploying when `main`'s head is no longer its commit.
-Local equivalent: `just docs-deploy-production`.
+Local equivalent: `just docs deploy-production`.
 
 **Production URL:** `https://infra.cameronraysmith.net`
 
@@ -123,9 +123,9 @@ It then fetches the pull request's already-built docs store path from nixbot's A
 It previews pull requests whose head branch is in this repository and forks whose actor or author has `write` or `admin` permission (a maintainer adding any label); other forks complete `neutral` without deploying.
 After the upload it checks the pull request's state again: if the pull request closed in the meantime, it deletes `pr-<number>` as teardown would, logs `DEPLOY-DOCS-PREVIEW: withdrawn (closed during upload)`, and completes `neutral`, failing if the delete fails; a head superseded during the upload keeps the Preview, which the newer head's run updates.
 It reports as the GitHub check run `docs-preview` on the head commit, which is not required and never blocks a merge: its details link is the Preview URL, a skipped or withdrawn run completes `neutral` with the reason in its summary, and a failure carries the error in its summary.
-Local equivalent: `just docs-deploy-preview pr-<number>`.
+Local equivalent: `just docs deploy-preview pr-<number>`.
 
-**Preview URL:** `https://pr-<number>-infra-docs.sciexp.workers.dev`; a local `just docs-deploy-preview` with no argument names the Preview after the current branch.
+**Preview URL:** `https://pr-<number>-infra-docs.sciexp.workers.dev`; a local `just docs deploy-preview` with no argument names the Preview after the current branch.
 
 **`pullRequestClosed`:** when the pull request is closed or merged, runs `wrangler preview delete --name pr-<number> --skip-confirmation` and logs `DEPLOY-DOCS-PREVIEW: deleted (pr-<number>)`; a pull request that never got a Preview logs `DEPLOY-DOCS-PREVIEW: absent (pr-<number>)` and exits 0.
 The shared `docs-preview-{pr}` lock makes teardown wait for an upload still in flight; it does not order the two triggers, so a `pullRequest` run that follows teardown finds the pull request `closed` and skips.
@@ -300,20 +300,20 @@ nix build .#checks.x86_64-linux.publish-evidence-rehearsal
 nix build .#checks.x86_64-linux.flake-update-rehearsal
 
 # Test the docs package
-just test-package docs
-just docs-test
-just docs-linkcheck
+just docs test-package docs
+just docs test
+just docs linkcheck
 
 # Preview a release (semantic-release --dry-run with the production plugins)
 GITHUB_TOKEN="$(gh auth token)" just ci release-package docs --dry-run
 
 # Deploy HEAD as the Cloudflare Preview named after the current branch
-just docs-deploy-preview
+just docs deploy-preview
 
 # Inspect Cloudflare state (newest first, default limit 10)
-just docs-deployments
-just docs-versions
-just docs-tail
+just docs deployments
+just docs versions
+just docs tail
 ```
 
 ## Troubleshooting

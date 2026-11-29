@@ -37,7 +37,7 @@ just check
 just check-fast
 
 # Build documentation
-just docs-build
+just docs build
 
 # View available recipes
 just --list

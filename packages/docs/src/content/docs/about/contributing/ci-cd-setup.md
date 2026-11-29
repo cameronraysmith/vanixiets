@@ -347,17 +347,17 @@ To rotate a value, regenerate the generator's prompts with `clan vars generate -
 Local runs use `secrets/shared.yaml` through `sops exec-env` for Cloudflare credentials, and every docs recipe runs `deploy-docs` rather than wrangler directly, so local runs share the wrangler invocation the rehearsal checks:
 
 ```bash
-# Deploy HEAD as the Cloudflare Preview named after the current branch (or: just docs-deploy-preview <name>)
-just docs-deploy-preview
+# Deploy HEAD as the Cloudflare Preview named after the current branch (or: just docs deploy-preview <name>)
+just docs deploy-preview
 
 # Deploy HEAD to production (normally done by the docs effect);
 # exits 0 without deploying unless HEAD is main's head on GitHub
-just docs-deploy-production
+just docs deploy-production
 
 # Inspect Cloudflare state (newest first, default limit 10)
-just docs-deployments
-just docs-versions
-just docs-tail
+just docs deployments
+just docs versions
+just docs tail
 
 # Preview a release with semantic-release's own dry run (needs GITHUB_TOKEN)
 just ci release-package docs --dry-run

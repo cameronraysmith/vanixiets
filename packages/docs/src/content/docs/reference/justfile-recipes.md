@@ -16,8 +16,7 @@ Run `just --list` to see available recipes or `just help` for usage information.
 | [nix](#nix) | 15 | Core nix operations |
 | [terraform](#terraform) | 3 | Terraform/terranix infrastructure |
 | [clan](#clan) | 7 | Machine building and testing |
-| [docs](#docs) | 18 | Documentation site management |
-| [diagrams](#diagrams) | 3 | Typst diagram compilation |
+| [docs](#docs) | 23 | Documentation site and diagrams (`docs` module) |
 | [secrets](#secrets) | 9 | SOPS secrets management (`secrets` module) |
 | [CI/CD](#cicd) | 25 | CI/CD operations and release management |
 
@@ -101,44 +100,37 @@ Commands for clan-based machine management.
 
 ## Docs
 
-Documentation site management using Starlight and Cloudflare Workers.
+The `docs` module: the documentation site (Starlight, Cloudflare Workers) and its diagrams.
 
 | Recipe | Arguments | Description | CI-tested |
 |--------|-----------|-------------|-----------|
-| `install` | - | Install workspace dependencies (bun install) | No |
-| `docs-dev` | - | Start documentation development server | No |
-| `docs-build` | - | Build the documentation site | No |
-| `docs-preview` | - | Preview the built documentation site | No |
-| `docs-format` | - | Format documentation code with Biome | No |
-| `docs-lint` | - | Lint documentation code with Biome | No |
-| `docs-check` | - | Check and fix documentation code with Biome | No |
-| `docs-linkcheck` | - | Validate internal and external links | No |
-| `docs-test` | - | Run all documentation tests | No |
-| `docs-test-unit` | - | Run documentation unit tests | No |
-| `docs-test-e2e` | - | Run documentation E2E tests | No |
-| `docs-test-e2e-report` | - | Show the E2E test report | No |
-| `docs-test-coverage` | - | Generate documentation test coverage report | No |
-| `docs-deploy-preview` | `branch?` | Upload a preview version aliased at `b-<branch>` | No |
-| `docs-deploy-production` | - | Deploy to production with `wrangler deploy` | No |
-| `docs-deployments` | - | List recent Cloudflare deployments | No |
-| `docs-tail` | - | Tail live logs from Cloudflare Workers | No |
-| `docs-versions` | `limit` | List recent Cloudflare versions | No |
+| `docs install` | - | Install workspace dependencies (bun install) | No |
+| `docs dev` | - | Start documentation development server | No |
+| `docs build` | - | Build the documentation site, after `docs diagrams-build` | No |
+| `docs preview` | - | Preview the built documentation site | No |
+| `docs format` | - | Format documentation code with Biome | No |
+| `docs lint` | - | Lint documentation code with Biome | No |
+| `docs check` | - | Check and fix documentation code with Biome | No |
+| `docs linkcheck` | - | Validate internal and external links | No |
+| `docs test` | - | Run all documentation tests | No |
+| `docs test-unit` | - | Run documentation unit tests | No |
+| `docs test-e2e` | - | Run documentation E2E tests | No |
+| `docs test-e2e-report` | - | Show the E2E test report | No |
+| `docs test-coverage` | - | Generate documentation test coverage report | No |
+| `docs test-package` | `package` | Test a workspace package (install, tests, build) | No |
+| `docs deploy-preview` | `name?` | Upload HEAD as the Cloudflare Preview `<name>` (default: the branch) | No |
+| `docs deploy-production` | - | Deploy to production with `wrangler deploy` | No |
+| `docs deployments` | `limit?` | List recent Cloudflare deployments | No |
+| `docs tail` | - | Tail live logs from Cloudflare Workers | No |
+| `docs versions` | `limit?` | List recent Cloudflare versions | No |
+| `docs diagrams-build` | - | Compile all typst and topology diagrams to SVG and optimize for web | No |
+| `docs diagrams-compile` | `name` | Compile a single typst diagram (without optimization) | No |
+| `docs diagrams-watch` | - | Watch typst diagrams for changes and recompile | No |
+| `docs topology-generate` | - | Regenerate the committed fleet map under `packages/docs/diagrams/topology/` | No |
 
 **CI:** nixbot builds the docs tests as `checks.<system>.package-vanixiets-docs-test-*` rather than calling these recipes.
-`docs-deploy-preview` and `docs-deploy-production` run the same `deploy-docs` flake app as CI, with credentials from `secrets/shared.yaml`.
+`docs deploy-preview` and `docs deploy-production` run the same `deploy-docs` flake app as CI, with credentials from `secrets/shared.yaml`.
 In CI the `deploy-docs` onPush effect deploys production on each push to `main`, and the `deploy-docs-preview` onEvent effect uploads pull request previews.
-
-## Diagrams
-
-Typst diagram compilation and optimization for documentation.
-
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `diagrams-build` | - | Compile all typst diagrams to SVG and optimize for web | No |
-| `diagrams-compile` | `name` | Compile a single typst diagram (without optimization) | No |
-| `diagrams-watch` | - | Watch typst diagrams for changes and recompile | No |
-
-**Note:** `diagrams-build` is called as a dependency by `docs-build`.
 
 ## Secrets
 

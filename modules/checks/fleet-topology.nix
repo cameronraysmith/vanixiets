@@ -49,7 +49,7 @@
               fail=0
               for name in $names; do
                 if ! diff -u "${committed}/$name" "${generated}/$name"; then
-                  echo "fleet-topology: packages/docs/diagrams/topology/$name is stale; run just topology-generate" >&2
+                  echo "fleet-topology: packages/docs/diagrams/topology/$name is stale; run just docs topology-generate" >&2
                   fail=1
                 fi
               done

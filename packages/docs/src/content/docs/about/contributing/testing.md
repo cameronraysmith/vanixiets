@@ -30,7 +30,7 @@ Match your validation depth to what you changed:
 | Module logic | `just check` | Medium risk, need full validation (~5-7 min) |
 | New host/user | `just check` + manual deploy | High risk, full validation + real deployment |
 | CI workflow changes | Push to trigger CI | CI is the test |
-| Documentation only | `just docs-build` | Starlight validation, no nix checks needed |
+| Documentation only | `just docs build` | Starlight validation, no nix checks needed |
 | Test infrastructure | `just check` | Test the tests |
 
 ### When to run full checks
@@ -151,16 +151,16 @@ packages/docs/
 
 ```bash
 # Run all documentation tests
-just docs-test
+just docs test
 
 # Run unit tests only
-just docs-test-unit
+just docs test-unit
 
 # Run E2E tests
-just docs-test-e2e
+just docs test-e2e
 
 # Generate coverage report
-just docs-test-coverage
+just docs test-coverage
 
 # Watch mode for development
 cd packages/docs && bun run test:watch
@@ -225,7 +225,7 @@ Use this decision tree to select the appropriate validation level:
 
 ```
 Changed documentation only?
-  └─ Yes → just docs-build && just docs-linkcheck
+  └─ Yes → just docs build && just docs linkcheck
   └─ No → Continue...
 
 Changed config values only (no module logic)?

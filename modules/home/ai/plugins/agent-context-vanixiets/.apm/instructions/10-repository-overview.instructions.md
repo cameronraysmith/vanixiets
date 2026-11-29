@@ -80,7 +80,7 @@ The `preferences-nix-checks-architecture` skill's `references/test-sizes.md` cov
 
 `preferences-nix-development` governs the Nix code itself, including the rule that this repository instantiates one nixpkgs per system and the hard constraint that an upstream flake input's nixpkgs is never redirected with `follows`, because that changes the input's store paths and forfeits its binary cache.
 
-Documentation has its own lane under `packages/docs`: `just docs-lint`, `just docs-check`, and the `just docs-test-*` recipes.
+Documentation has its own lane under `packages/docs`, the `docs` module: `just docs lint`, `just docs check`, and `just docs test` with its `test-unit`, `test-e2e` and `test-coverage` siblings.
 
 ## Version control
 

@@ -15,10 +15,10 @@ All local commands run from the repository root.
 | nixbot/nix-eval | Evaluate `checks.x86_64-linux` and `checks.aarch64-darwin`; a darwin evaluation error fails it | `nix eval .#checks.<system> --apply builtins.attrNames` | PR, batch, push |
 | nixbot/nix-build | Build `checks.x86_64-linux` and `checks.aarch64-darwin` | `just check-fast auto off x86_64-linux`; `just check-fast` on a Mac | PR, batch, push |
 | nixbot/effects (pre-merge) | Build each effect's dependencies, including the rehearsals | `nix build .#checks.x86_64-linux.deploy-docs-rehearsal .#checks.x86_64-linux.release-rehearsal` | PR, batch |
-| `docs` effect, `main` trigger | Production docs deploy (`deploy-docs production --rev <commit>`) | `just docs-deploy-production` | Push to `main` |
+| `docs` effect, `main` trigger | Production docs deploy (`deploy-docs production --rev <commit>`) | `just docs deploy-production` | Push to `main` |
 | `release-packages` effect, `main` trigger | Semantic-release per package (`release-packages --rev <commit>`) | `just ci release-package <pkg> --dry-run` (needs `GITHUB_TOKEN`) | Push to `main` |
 | `release-packages` effect, `pullRequest` trigger | Per-package release forecast for a pull request (`release-packages plan`): the pull request's commits on a simulated merge, `main`'s files, configuration, and plugins, nixbot's installation token only, no push; reported as the `release-plan` check run and `RELEASE-PLAN:` log lines | None; `just ci release-package <pkg> --dry-run` on a `main` checkout previews without the pull request's commits | PR after a green build, forks included (informational) |
-| `docs` effect, `pullRequest` trigger | Cloudflare Preview `pr-<number>` for a pull request (`deploy-docs pull-request`), reported as the `docs-preview` check run whose details link is the Preview URL | `just docs-deploy-preview pr-<number>` | PR (informational) |
+| `docs` effect, `pullRequest` trigger | Cloudflare Preview `pr-<number>` for a pull request (`deploy-docs pull-request`), reported as the `docs-preview` check run whose details link is the Preview URL | `just docs deploy-preview pr-<number>` | PR (informational) |
 | `docs` effect, `pullRequestClosed` trigger | Delete the pull request's Preview (`deploy-docs pull-request-closed`) | None | PR closed or merged |
 | PR Check: `check-fast-forward` | Fast-forward merge is possible | `git merge-base --is-ancestor origin/main HEAD` | PR |
 | CD: `bootstrap-verification` | Makefile bootstrap on clean Ubuntu | `make bootstrap && make verify` | Manual dispatch |
@@ -50,7 +50,7 @@ The following recipes are not exercised by CI:
 |--------|-----------|
 | `activate*` | Requires physical machine access |
 | `secrets update-all-keys`, `secrets provision-bridge-key` | Re-encrypt real secrets with the operator identity (and Bitwarden for `provision-bridge-key`); `checks.x86_64-linux.sops-correspondence` checks their result in CI |
-| `docs-deploy-*`, `docs-deployments`, `docs-versions`, `docs-tail` | Run `deploy-docs` locally with `secrets/shared.yaml` credentials; CI deploys through the `docs` effect |
+| `docs deploy-*`, `docs deployments`, `docs versions`, `docs tail` | Run `deploy-docs` locally with `secrets/shared.yaml` credentials; CI deploys through the `docs` effect |
 | `ci release-package` | Local dry run; CI releases through the `release-packages` effect |
 
 ## Reproducing failures
@@ -79,12 +79,12 @@ nix build -L .#checks.x86_64-linux.release-rehearsal
 
 ```bash
 # Full package test
-just test-package docs
+just docs test-package docs
 
 # Individual test types
-just docs-test-unit
-just docs-test-e2e
-just docs-test-coverage
+just docs test-unit
+just docs test-e2e
+just docs test-coverage
 ```
 
 ### GitHub Actions
