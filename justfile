@@ -2,6 +2,10 @@
 
 import 'justfiles/common.just'
 
+[doc('Query the fleet telemetry store and Langfuse: promql, sql, langfuse')]
+[group('modules')]
+mod obs 'justfiles/obs.just'
+
 # Default command when 'just' is run without arguments
 default: help
 
@@ -749,26 +753,6 @@ test-integration:
     {{ nix_cmd }} build .#checks.x86_64-linux.vm-boot-all-machines --print-build-logs
     @echo ""
     @echo "All VM integration tests passed!"
-
-## observability
-
-# PromQL against magnetite's telemetry store: just obs-promql [--table] '<query>' [--start T --end T --step D]
-[group('observability')]
-[positional-arguments]
-obs-promql *args:
-    @{{ nix_cmd }} run --no-warn-dirty .#obs-query -- promql "$@"
-
-# SQL against a database of magnetite's telemetry store: just obs-sql <db> [--table] '<sql>'
-[group('observability')]
-[positional-arguments]
-obs-sql db *args:
-    @{{ nix_cmd }} run --no-warn-dirty .#obs-query -- sql "$@"
-
-# Read agent traces from Langfuse Cloud, read-only: just langfuse-query [--table] traces|trace|session|search|api ...
-[group('observability')]
-[positional-arguments]
-langfuse-query *args:
-    @{{ nix_cmd }} run --no-warn-dirty .#langfuse-query -- "$@"
 
 ## docs
 
