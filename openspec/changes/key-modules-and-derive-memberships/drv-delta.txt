@@ -1,0 +1,54 @@
+# Declared drvPath differences of key-modules-and-derive-memberships, from main
+# (the stack's base) to the stack tip:
+#   nix run --accept-flake-config .#drv-diff -- --before <main> --after <stack tip> \
+#     --allow openspec/changes/key-modules-and-derive-memberships/drv-delta.txt \
+#     --systems "x86_64-linux aarch64-darwin" --vm-systems "x86_64-linux aarch64-linux" --workers 5
+# Checks that embed the whole flake source are covered by the base allow-list
+# (modules/apps/drv-diff-base-allow.txt) and are not repeated here. Every NixOS,
+# darwin and home configuration, and every other dumped check and vmTests
+# attribute, must keep its drvPath (design D10). The omnigraph-access judge check
+# is not listed: mkJudgeCheck's derivation does not depend on its cases.
+# Re-read at main before the run: the base allow-list names only gitleaks,
+# treefmt and ntfy-tls-verification, so justfile-references stays declared here.
+
+checks.x86_64-linux.inventory-members-agree  added  # the membership equivalence check (design D3)
+checks.x86_64-linux.fleet-alert  changed  # its size-rule clause renders every testSizes.checks entry; inventory-members-agree adds one
+checks.x86_64-linux.eval-fleet-topology  changed  # its test embeds modules/lib/fleet-topology.nix by store path, which the controller-settings read changes
+checks.x86_64-linux.justfile-references  changed  # its source is every file under modules/ (modules/checks/justfile-references.nix)
+
+# The topology files under packages/docs/diagrams/topology/ are regenerated
+# without openclaw (design D5). fleet-topology-fresh's source is that directory;
+# every check that builds or consumes the docs package changes with it.
+checks.x86_64-linux.fleet-topology-fresh  changed
+checks.x86_64-linux.agent-skills-index  changed
+checks.x86_64-linux.apps-build  changed
+checks.x86_64-linux.deploy-docs-rehearsal  changed
+checks.x86_64-linux.package-vanixiets-docs  changed
+checks.x86_64-linux.package-vanixiets-docs-payload  changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e  changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-action-negative-control  changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-negative-control  changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-report  changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-runner-controls  changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-topology-negative-control  changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-webkit-negative-control  changed
+checks.x86_64-linux.package-vanixiets-docs-test-linkcheck  changed
+checks.x86_64-linux.package-vanixiets-docs-test-typecheck  changed
+checks.x86_64-linux.package-vanixiets-docs-test-unit  changed
+checks.aarch64-darwin.apps-build  changed
+checks.aarch64-darwin.package-vanixiets-docs  changed
+checks.aarch64-darwin.package-vanixiets-docs-payload  changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e  changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-action-negative-control  changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-negative-control  changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-report  changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-runner-controls  changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-topology-negative-control  changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-webkit-negative-control  changed
+checks.aarch64-darwin.package-vanixiets-docs-test-linkcheck  changed
+checks.aarch64-darwin.package-vanixiets-docs-test-typecheck  changed
+checks.aarch64-darwin.package-vanixiets-docs-test-unit  changed
+checks.x86_64-linux.commit-signing-key  changed  # reads the committed vars tree, from which the openclaw generators are deleted
+checks.x86_64-linux.secrets-encryption-integrity  changed  # its src is the committed vars tree, from which the openclaw generators are deleted
+checks.x86_64-linux.sops-correspondence  changed  # reads the committed vars tree, from which the openclaw generators are deleted
+checks.x86_64-linux.ntfy-provisioning  changed  # runs magnetite's ntfy-alerter generator, whose runtimeInputs listed ntfy-sh twice before named modules were keyed
