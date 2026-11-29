@@ -308,7 +308,7 @@ Trust boundary: the tracked justfile tree; a user's global justfile is outside i
 
 `checks.x86_64-linux.justfile-references` SHALL extract each `just <name>` and `just <module> <name>` written as a command in `packages/docs`, the READMEs, `modules/`, `pkgs/`, `.github/` and `openspec/specs`, and fail, naming file and line, when one names no recipe, module or alias.
 
-Trust boundary: tracked text at the checked commit, excluding `.github/deprecated/`, `openspec/changes/` and `docs/notes/`; not text hosts receive at activation.
+Trust boundary: tracked text at the checked commit, excluding `openspec/changes/` and `docs/notes/`; not text hosts receive at activation.
 
 #### Scenario: A recipe is renamed without its references
 
