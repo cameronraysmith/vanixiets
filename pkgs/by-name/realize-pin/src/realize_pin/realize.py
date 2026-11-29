@@ -700,7 +700,7 @@ def _realize_remote_skill_hashes(run: _Run, companion: Companion, kind: RemoteSk
             run.fail(
                 Step.SKILL_HASH,
                 f"{companion.path}: remote records no {', '.join(missing)}; "
-                + "a new remote skill is a reviewed change made with `just agents-skills-index`",
+                + "a new remote skill is a reviewed change made with `just agents skills-index`",
             )
         )
     t = run.timeout(Step.SKILL_HASH)

@@ -64,7 +64,7 @@ in
         };
       };
       recipes = [
-        "agents-skills-index"
+        "agents::skills-index"
         "k3d::up"
         "k3d::down"
       ];

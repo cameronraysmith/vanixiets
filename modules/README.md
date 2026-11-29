@@ -281,7 +281,7 @@ A fallback and `nix-stock` run the real Nix with its own configuration, grpc dis
 
 What a host, a cluster or a gate consumes is still evaluated by stock Nix:
 - nh (the `.#darwin`, `.#os` and `.#home` apps behind `just activate*`, and the dev shell) and nixidy (`packages.nixidy`, the `nixidy-*` apps) are `flake.lib.withFleetNix`, with the fleet's Nix first on their PATH;
-- `just agents-skills-index`, `just k3d up` and `just k3d down` call `{{nix_stock}}`;
+- `just agents skills-index`, `just k3d up` and `just k3d down` call `{{nix_stock}}`;
 - `darwin-rebuild` sets its own PATH, `clan` prepends its own Nix, `nix-fast-build` its stock evaluator's, the bootstrap and cloud-sandbox apps carry `pkgs.nix`, and `nix run` always falls back.
 
 `checks.x86_64-linux.deploy-stock-nix` asserts the first two against the wrapper, and that every home's nix-direnv is `flake.lib.nixDirenv`, which calls the fleet's Nix by absolute path.

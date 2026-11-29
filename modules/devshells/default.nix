@@ -84,7 +84,7 @@ in
             fi
             ((stale)) || return 0
             if ! "$tool" --auto --if-stale; then
-              echo "apm-context-compile: failed; AGENTS.md/CLAUDE.md may be stale or missing (run 'just agents-context' to see why)" >&2
+              echo "apm-context-compile: failed; AGENTS.md/CLAUDE.md may be stale or missing (run 'just agents context' to see why)" >&2
             fi
           }
           _vanixiets_agents_context

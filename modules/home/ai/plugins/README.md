@@ -9,7 +9,7 @@ created: 2026-08-25
 These counts are computed rather than maintained here: `fd --hidden SKILL.md modules/home/ai/plugins/*/.apm/skills` lists one `SKILL.md` per skill, and the census script that would regenerate them belongs to the parked harborize work on branch `fm/vx-harborize-rung0`.
 Each group directory carries an `apm.yml` beside its `.apm/` tree and no other manifest.
 The two marketplace files and the skills CLI's discovery file are generated from the root `../../../../apm.yml` `marketplace:` block and the group `apm.yml` files by `pkgs/by-name/skills-marketplace`: `../../../../.github/plugin/marketplace.json` (apm's Copilot profile, all 22 groups, read by apm), `../../../../.claude-plugin/marketplace.json` (the 18 skill groups, read by Claude) and `../../../../skills.sh.json` (the 18 `.apm/skills` directories, read by `npx skills`).
-After editing a group's name, description or the published list, or adding or removing a group, run `just agents-marketplace` and commit the three files; the `skills-marketplace-drift` check fails until they match, and the generator fails when a group directory is missing from `marketplace.packages`.
+After editing a group's name, description or the published list, or adding or removing a group, run `just agents marketplace` and commit the three files; the `skills-marketplace-drift` check fails until they match, and the generator fails when a group directory is missing from `marketplace.packages`.
 The docs site also publishes the first-party skills, never the remote ones, as an Agent Skills discovery index at `https://infra.cameronraysmith.net/.well-known/agent-skills/index.json`; `pkgs/by-name/vanixiets-docs-payload` generates it from the `.apm/skills/` directories at build time, so it needs no regeneration step and changes with the next docs deploy from `main`.
 The routes consumers install by, and what each delivers, are tabulated in the docs guide `packages/docs/src/content/docs/guides/consuming-marketplace-plugins.md`.
 
@@ -34,7 +34,7 @@ flowchart LR
   C -->|delivered| E["~/.claude/skills<br/>~/.factory/skills<br/>codex, opencode"]
 ```
 
-`pkgs/by-name/apm-skills-compose/` flattens the packages plus remote apm dependencies such as superpowers into one tree and records its skill names, and the `nix hash path` of each remote skill, in the committed `skills.json` index; the build fails when the names drift, when a first-party skill differs from its `.apm/skills/` source, or when a remote skill's hash moves (after a deliberate ref or apm bump, review the named skills, then `just agents-skills-index` regenerates the index). `../skills/default.nix` then enumerates that index, applies an exclusion list, and delivers the result. A skill present in the composed output but absent from `~/.claude/skills/` is withheld deliberately, not broken — the exclusions and their reasons are in that file.
+`pkgs/by-name/apm-skills-compose/` flattens the packages plus remote apm dependencies such as superpowers into one tree and records its skill names, and the `nix hash path` of each remote skill, in the committed `skills.json` index; the build fails when the names drift, when a first-party skill differs from its `.apm/skills/` source, or when a remote skill's hash moves (after a deliberate ref or apm bump, review the named skills, then `just agents skills-index` regenerates the index). `../skills/default.nix` then enumerates that index, applies an exclusion list, and delivers the result. A skill present in the composed output but absent from `~/.claude/skills/` is withheld deliberately, not broken — the exclusions and their reasons are in that file.
 
 ## Remote apm dependencies
 
@@ -46,7 +46,7 @@ The guard also fails evaluation on a ref that is not a full SHA, on an entry sha
 The download fails when the superpowers or icskills skills declared in the group `apm.yml` files, plus those `deps.nix` withholds by name, differ from upstream `skills/` at the pinned commit, so an upstream skill added or removed by a bump has to be declared or withheld explicitly.
 
 To bump a dependency, edit its `ref:` (for superpowers, agency and icskills, every line of the repository together), build `.#apm-skills-compose`, and copy the hash from the mismatch into `apmDepsHash`.
-After the change reaches `main`, `just agents-relock` refreshes the root `apm.lock.yaml`.
+After the change reaches `main`, `just agents relock` refreshes the root `apm.lock.yaml`.
 
 Six tools ship their agent skill in the same upstream release as their CLI, and the skill's ref must equal the commit the CLI package records:
 
@@ -76,7 +76,7 @@ Older apm may install a group from it yet deploy none of its skills.
 Installers other than apm read the generated marketplace files, whose entries name only each package's source directory, so they do not resolve `apm.yml` dependencies and install none of the remote skills.
 
 The `apm-marketplace-consumer` check (x86_64-linux) registers the marketplace from a bare repository of the committed files and installs the 17 groups that declare no dependencies, comparing every deployed skill and staged instructions fragment with its source.
-The groups with remote dependencies need the network: `just agents-marketplace-remote` registers `cameronraysmith/vanixiets` at `main` from GitHub and installs all 22 groups, comparing the groups apm registers with `marketplace.packages`.
+The groups with remote dependencies need the network: `just agents marketplace-remote` registers `cameronraysmith/vanixiets` at `main` from GitHub and installs all 22 groups, comparing the groups apm registers with `marketplace.packages`.
 
 ## Skills CLI
 

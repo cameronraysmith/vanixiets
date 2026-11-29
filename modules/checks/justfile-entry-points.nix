@@ -30,7 +30,7 @@
                 bodySha256 = "4e741bcd0b81c8e9093f417a195b554cf5fa04d7e08ac749867965b1cdfbcc80";
               }
               {
-                recipe = "agents-skills-index";
+                recipe = "agents::skills-index";
                 bodySha256 = "cf2e74100d96e2963e9326b7927c837a60aed336e1e99927e7327653cb181967";
               }
               {

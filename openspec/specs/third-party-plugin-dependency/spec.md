@@ -212,7 +212,7 @@ The diff and the build establish which files a bump touches and that the compose
 
 ### Requirement: The root apm lock is refreshed after a dependency change reaches main
 
-The root `apm.lock.yaml` SHALL be refreshed by `just agents-relock`, reviewed and committed only after a dependency change reaches `main`, because that relock resolves the first-party packages from GitHub `main` (`modules/apps/apm-skills-install.sh`) and cannot see an unmerged edit.
+The root `apm.lock.yaml` SHALL be refreshed by `just agents relock`, reviewed and committed only after a dependency change reaches `main`, because that relock resolves the first-party packages from GitHub `main` (`modules/apps/apm-skills-install.sh`) and cannot see an unmerged edit.
 Until then, Nix-composed `$out` evidence SHALL NOT be claimed for repository-local `.agents/` delivery.
 
 #### Trust boundary
@@ -222,8 +222,8 @@ The repository history establishes when the root lock was regenerated. It does n
 #### Scenario: the root lock follows the merge
 
 - **WHEN** a dependency change is on a branch whose root manifest still resolves the first-party packages from `main`
-- **THEN** the branch leaves the root `apm.lock.yaml` unchanged, and a fresh frozen `just agents-install` materializes the pre-change set
-- **AND** after the change reaches `main`, `just agents-relock` regenerates the root lock, which is reviewed and committed before frozen repository-local delivery of the changed dependency is claimed
+- **THEN** the branch leaves the root `apm.lock.yaml` unchanged, and a fresh frozen `just agents install` materializes the pre-change set
+- **AND** after the change reaches `main`, `just agents relock` regenerates the root lock, which is reviewed and committed before frozen repository-local delivery of the changed dependency is claimed
 
 ### Requirement: A whole-plugin upstream is consumed through a skill list equal to its plugin manifest
 

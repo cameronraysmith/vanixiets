@@ -11,6 +11,6 @@ The schema bundles and config are installed at the user level by the opt-in `pro
 The `openspec` router skill is vendored but withheld from delivery to agent sessions by `excludedUpstreamSkills` in `../skills/default.nix`: its text tells agents to run `openspec init` and `openspec update`, forbidden above, and `openspec config profile`, which rewrites the home-manager-managed global `config.json`, and to send `openspec feedback` to the OpenSpec maintainers.
 It stays vendored so the `openspec-vendored-skills` check compares the full generated set, and it still ships in the published planning-and-development plugin.
 The generated skills are version-portable and byte-identical to upstream's; they carry no version field, and their `metadata.author: openspec` frontmatter is what marks them as generated, since no hand-authored skill sets it.
-Do not hand-edit the generated skills; regenerate them with `nix run .#openspec-refresh-vendored-artifacts` (or `just openspec-regen`) after an `llm-agents` input bump instead.
+Do not hand-edit the generated skills; regenerate them with `nix run .#openspec-refresh-vendored-artifacts` (or `just agents openspec-regen`) after an `llm-agents` input bump instead.
 The `openspec-vendored-skills` flake check fails with the diff when the vendored copies differ from the generator's output, so an `llm-agents` bump that changes OpenSpec's skills fails CI until the refresh is committed.
 The regeneration script is the flake app's sidecar at `modules/apps/openspec-refresh-vendored-artifacts.sh`.

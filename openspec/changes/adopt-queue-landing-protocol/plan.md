@@ -185,8 +185,8 @@ File: `modules/home/ai/plugins/preferences-nix-and-secrets/.apm/skills/preferenc
 ## Task 3.2: Verify generated context
 
 1. Evaluate the stibnite user-context body using the named command; ensure the new fleet fragment is selected by `modules/home/tools/agents-md.nix::fragments`.
-2. In an orchestrator-prepared disposable repository copy with the changed source, run `just agents-context` and inspect generated `AGENTS.md` for the repository route and absence of duplicate fleet paragraphs.
-3. In another disposable copy, run `just agents-context-full` and inspect the fleet and repository routes together; these commands generate outputs, so do not run them in the shared planning worktree.
+2. In an orchestrator-prepared disposable repository copy with the changed source, run `just agents context` and inspect generated `AGENTS.md` for the repository route and absence of duplicate fleet paragraphs.
+3. In another disposable copy, run `just agents context-full` and inspect the fleet and repository routes together; these commands generate outputs, so do not run them in the shared planning worktree.
 4. Orchestrator evidence checkpoint: `test(agents): verify default and full queue-policy context`.
 
 ## Task 3.3: Land the instruction group before installation
