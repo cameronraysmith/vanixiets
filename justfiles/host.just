@@ -8,17 +8,19 @@ list:
     @just --list host
 
 [doc('Activate darwin configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
+[positional-arguments]
 darwin hostname *FLAGS:
-    @if [ -x /opt/homebrew/bin/brew ]; then /opt/homebrew/bin/brew update; fi
-    {{ nix_cmd }} run .#darwin -- {{ hostname }} . {{ FLAGS }}
+    {{ nix_cmd }} run .#vanixiets-activate -- darwin "$@"
 
 [doc('Activate NixOS configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
+[positional-arguments]
 os hostname *FLAGS:
-    {{ nix_cmd }} run .#os -- {{ hostname }} . {{ FLAGS }}
+    {{ nix_cmd }} run .#vanixiets-activate -- os "$@"
 
 [doc('Activate home-manager configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
+[positional-arguments]
 home username *FLAGS:
-    {{ nix_cmd }} run .#home -- {{ username }} . {{ FLAGS }}
+    {{ nix_cmd }} run .#vanixiets-activate -- home "$@"
 
 # Upgrade one cask, including a `version :latest` cask such as wezterm@nightly (activation never upgrades)
 upgrade-cask cask:
