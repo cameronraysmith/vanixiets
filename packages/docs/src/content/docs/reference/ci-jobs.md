@@ -149,7 +149,7 @@ Runs the `release-packages` program: semantic-release for each package discovere
 
 **`main`:** runs semantic-release with the production plugins for each package and publishes the releases.
 It exits 0 without releasing when `main` has moved past its commit, and fails for a commit outside `main`'s history.
-Local equivalent: `just release-package <package> true` (semantic-release `--dry-run`; needs `GITHUB_TOKEN`).
+Local equivalent: `just ci release-package <package> --dry-run` (semantic-release `--dry-run`; needs `GITHUB_TOKEN`).
 
 **`pullRequest`:** runs on every pull request once its head has built green, forks included once CI is approved for them, and reports the GitHub check run `release-plan` on the head commit, which is not required and never blocks a merge.
 It first confirms the pull request is open at the event's head commit, and otherwise completes `neutral` ("Release plan skipped") and logs `RELEASE-PLAN: skipped (<closed|superseded>)` without cloning.
@@ -305,7 +305,7 @@ just docs-test
 just docs-linkcheck
 
 # Preview a release (semantic-release --dry-run with the production plugins)
-GITHUB_TOKEN="$(gh auth token)" just release-package docs true
+GITHUB_TOKEN="$(gh auth token)" just ci release-package docs --dry-run
 
 # Deploy HEAD as the Cloudflare Preview named after the current branch
 just docs-deploy-preview

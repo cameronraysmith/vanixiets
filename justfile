@@ -18,6 +18,10 @@ mod nixidy 'justfiles/nixidy.just'
 [group('modules')]
 mod k3d 'justfiles/k3d.just'
 
+[doc('Preview Renovate and release packages: renovate, release, release-package, list-packages-json')]
+[group('modules')]
+mod ci 'justfiles/ci.just'
+
 # Default command when 'just' is run without arguments
 default: help
 
@@ -957,206 +961,10 @@ ghsecrets repo=github_repo:
     @echo
     PAGER=cat gh secret list --repo={{ repo }}
 
-# List packages in JSON format, as the release-packages effect enumerates them
-# Body lives in modules/apps/cluster/list-packages-json.{nix,sh}.
-[group('CI/CD')]
-list-packages-json *ARGS:
-    @{{ nix_cmd }} run --no-warn-dirty .#list-packages-json -- {{ ARGS }}
-
 # Test a package (install, unit tests, coverage, build, e2e)
 [group('CI/CD')]
 test-package package:
     cd packages/{{ package }} && bun install && bun run test:unit && bun run test:coverage && bun run build && bun run test:e2e
-
-# Run the release flake app with passthrough args (see modules/apps/release/release.{nix,sh})
-# Examples:
-#   just release --help
-#   just release info packages/docs
-# just release packages/docs -- --dry-run
-[group('CI/CD')]
-release *args:
-    {{ nix_cmd }} run --no-warn-dirty .#release -- {{ args }}
-
-# Release a package using semantic-release. dry_run="true" runs semantic-release's
-# own --dry-run with the production plugin list, so GITHUB_TOKEN is still required.
-[group('CI/CD')]
-release-package package dry_run="false":
-    nix run --accept-flake-config .#release -- packages/{{ package }} {{ if dry_run == "true" { "-- --dry-run" } else { "" } }}
-
-# CREDENTIAL: `gh auth token` first; the sops GITHUB_TOKEN is a fallback that is
-# not trusted -- it holds a `gho_` OAuth App token that currently 401s. The
-# credential is verified against https://api.github.com/user before renovate
-# starts, because without a working token lookups do not fail, they silently
-# return no updates. The value never appears in argv.
-#
-# WHICH VARIABLE, and why collapsing them silently breaks this recipe:
-# GITHUB_COM_TOKEN authenticates github.com *lookups* (renovate turns it into a
-# global github host rule), RENOVATE_TOKEN is the *platform* credential, and a
-# bare GITHUB_TOKEN is listed as unsupported and deleted --
-# lib/workers/global/config/parse/env.ts.
-#
-# Default (`just renovate`): `renovate --platform=local` over the working tree.
-# Its branch, PR and issue functions are stubs, so it cannot create a branch,
-# commit, PR or issue at all -- lib/modules/platform/local/index.ts. The token
-# is read authority for lookups, which is why a token in the default is safe.
-#
-# Real run (`just renovate false`): platform=github against the real repository.
-# IT MUTATES IT -- pushes branches, opens, updates and closes pull requests, and
-# edits the dependency dashboard issue. The hosted Renovate app owns real runs
-# here; normally you should not invoke this at all.
-#
-# Cache is pinned to .direnv/renovate, which .gitignore already covers.
-#
-# OUTPUT: `just renovate` prints a summary table -- depName, currentValue and
-# the proposed update -- for every dependency renovate resolved a version for,
-# grouped by manager. It gets that by running renovate at LOG_LEVEL=debug with
-# LOG_FORMAT=json and reading the one `packageFiles with updates` record, which
-# is where the extracted deps and their computed updates actually live; the
-# ~3600 lines of pretty-printed debug around it are what made a default run
-# unreadable. Setting LOG_LEVEL in the environment restores the raw firehose
-# verbatim, so `LOG_LEVEL=debug just renovate` is exactly the old behaviour.
-#
-# Preview renovate's decisions: dry run by default, `just renovate false` is real.
-[group('CI/CD')]
-renovate dry_run="true":
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    repo="cameronraysmith/vanixiets"
-    cache_dir="{{ justfile_directory() }}/.direnv/renovate"
-
-    # Credential, in order: the live gh session, then the sops fallback. Neither
-    # branch ever emits the value; sops expands it only inside its own shell.
-    token=""
-    token_source=""
-    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-      token="$(gh auth token 2>/dev/null || true)"
-      token_source="gh auth token"
-    fi
-    if [ -z "${token}" ]; then
-      token="$(sops exec-env secrets/shared.yaml 'printf %s "${GITHUB_TOKEN:-}"' 2>/dev/null || true)"
-      token_source="GITHUB_TOKEN from secrets/shared.yaml"
-    fi
-    if [ -z "${token}" ]; then
-      echo "error: no GitHub credential available." >&2
-      echo "       Tried 'gh auth token', then GITHUB_TOKEN in secrets/shared.yaml." >&2
-      echo "       Fix either one: run 'gh auth login', or restore sops access --" >&2
-      echo "       sops cannot decrypt the file (no age key on this machine) or the" >&2
-      echo "       key is missing from it; verify with 'just check-secrets'." >&2
-      echo "       renovate was not started and nothing was written." >&2
-      exit 1
-    fi
-
-    # Verify before handing it to renovate: a rejected credential must fail here,
-    # with its status, not as a warning buried in renovate's JSON output. The
-    # header is passed on stdin so the value never appears in any argv.
-    status="$(printf 'header = "Authorization: Bearer %s"\n' "${token}" |
-      curl --silent --show-error --config - --output /dev/null \
-        --write-out '%{http_code}' https://api.github.com/user || true)"
-    if [ "${status}" != "200" ]; then
-      echo "error: this credential is rejected by GitHub (HTTP ${status:-none})." >&2
-      echo "       Source: ${token_source}." >&2
-      echo "       Remedies: run 'gh auth login' to refresh the gh session, or fix" >&2
-      echo "       GITHUB_TOKEN in secrets/shared.yaml -- its stored value is a gho_" >&2
-      echo "       OAuth App token, which dies when gh re-authenticates or revokes." >&2
-      echo "       renovate was not started and nothing was written." >&2
-      exit 1
-    fi
-    echo "Credential: ${token_source}; accepted by GitHub (HTTP 200). Value not shown." >&2
-
-    mkdir -p "${cache_dir}"
-
-    if [ "{{ dry_run }}" = "true" ]; then
-      echo "Dry run: renovate --platform=local -- lookups only; this platform cannot" >&2
-      echo "create branches, commits, PRs or issues. Token is read authority only." >&2
-      echo "Cache: ${cache_dir} (gitignored)." >&2
-
-      if [ -n "${LOG_LEVEL:-}" ]; then
-        echo "LOG_LEVEL=${LOG_LEVEL} is set: streaming renovate's raw log." >&2
-        GITHUB_COM_TOKEN="${token}" \
-        RENOVATE_CACHE_DIR="${cache_dir}" \
-        LOG_LEVEL="${LOG_LEVEL}" \
-          renovate --platform=local
-        exit 0
-      fi
-
-      json="$(just _json-cmd)"
-      raw="$(mktemp -t renovate-run.XXXXXX)"
-      echo "Raw log: ${raw} (re-run with LOG_LEVEL=debug to stream it instead)." >&2
-      GITHUB_COM_TOKEN="${token}" \
-      RENOVATE_CACHE_DIR="${cache_dir}" \
-      LOG_LEVEL=debug \
-      LOG_FORMAT=json \
-        renovate --platform=local > "${raw}"
-
-      rows="$(mktemp -t renovate-rows.XXXXXX)"
-      "${json}" -r '
-        select(.msg == "packageFiles with updates")
-        | .config
-        | to_entries[]
-        | .key as $manager
-        | .value[]
-        | .deps[]
-        | select(.skipReason == null)
-        | [ $manager,
-            (.depName // .packageName // "?"),
-            (.currentValue // .currentDigest // "-"),
-            ( if (.updates | length) == 0 then "-"
-              else [ .updates[]
-                     | ((.newValue // .newDigest // "?") + " (" + (.updateType // "?") + ")") ]
-                   | join(", ")
-              end )
-          ]
-        | @tsv
-      ' "${raw}" > "${rows}"
-
-      if [ ! -s "${rows}" ]; then
-        echo "error: renovate produced no 'packageFiles with updates' record." >&2
-        echo "       The run may have failed; inspect ${raw}." >&2
-        exit 1
-      fi
-
-      echo ""
-      echo "== renovate dry run: dependencies seen and updates proposed =="
-      awk -F'\t' '
-        {
-          mgr[NR] = $1; dep[NR] = $2; cur[NR] = $3; prop[NR] = $4; n = NR
-          if (length($2) > w1) w1 = length($2)
-          if (length($3) > w2) w2 = length($3)
-          if ($4 != "-") upd++
-          if (!($1 in seen)) { seen[$1] = 1; order[++groups] = $1 }
-        }
-        END {
-          fmt = "  %-" w1 "s  %-" w2 "s  %s\n"
-          for (g = 1; g <= groups; g++) {
-            printf "\n-- %s --\n", order[g]
-            printf fmt, "depName", "currentValue", "proposed"
-            for (i = 1; i <= n; i++) if (mgr[i] == order[g]) printf fmt, dep[i], cur[i], prop[i]
-          }
-          printf "\n%d versioned dependencies, %d with a proposed update.\n", n, upd
-        }
-      ' "${rows}"
-      echo "Nothing was written to the repository."
-    else
-      if [ ! -t 0 ]; then
-        echo "error: a real run requires an interactive terminal for confirmation." >&2
-        echo "       Refusing to run non-interactively. Nothing was done." >&2
-        exit 1
-      fi
-      echo "REAL RUN against ${repo} as the owner of the credential above." >&2
-      echo "This PUSHES BRANCHES, opens/updates/closes PULL REQUESTS and edits the" >&2
-      echo "dependency dashboard issue on the real repository. The hosted Renovate" >&2
-      echo "app normally owns this; a local run competes with it." >&2
-      printf 'Type the repository slug to proceed (anything else aborts): ' >&2
-      read -r confirmation
-      if [ "${confirmation}" != "${repo}" ]; then
-        echo "Aborted; renovate was not started and nothing was written." >&2
-        exit 1
-      fi
-      RENOVATE_TOKEN="${token}" \
-      RENOVATE_CACHE_DIR="${cache_dir}" \
-        renovate --platform=github "${repo}"
-    fi
 
 ## sops
 

@@ -198,11 +198,7 @@
                 bodySha256 = "b4d536156335ffbc256617a06844d4cf421d6304423cc205c3074dbd32e35ecf";
               }
               {
-                recipe = "release-package";
-                bodySha256 = "517284cd0c4a03b4547d7df03744368fff3768ceb970972a2e5ffde219fed142";
-              }
-              {
-                recipe = "renovate";
+                recipe = "ci::renovate";
                 bodySha256 = "1af37fdcafc8ce0e1175cb26e1e9c150307b45cb880f2948d59c3346da0254e2";
               }
               {
