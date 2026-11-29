@@ -14,10 +14,6 @@
           exceptions = lib.listToAttrs (
             map (entry: lib.nameValuePair entry.recipe entry.bodySha256) [
               {
-                recipe = "bun::_json-cmd";
-                bodySha256 = "c5466dfd24f934beb7b8df254e3e1790b25855fe5ceefb7095a094e901d3ae86";
-              }
-              {
                 recipe = "docs::deploy-preview";
                 bodySha256 = "722cc09ed4e1fa36cdf9a308d8de758f60d6d33d675b9f8e90547711a9ae733e";
               }

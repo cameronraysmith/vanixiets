@@ -68,7 +68,7 @@ magnetite's evaluated Renovate settings SHALL admit exactly four anchored task c
 #### Scenario: The evaluated allowlist is read
 
 - **WHEN** `services.renovate.settings` is read from magnetite's evaluated configuration
-- **THEN** `allowedCommands` is exactly `^nix flake lock$`, `^nix run \.#regenerate-bun-nix$`, `^just bun-repin-playwright$` and `^bun install --ignore-scripts$`, and `allowShellExecutorForPostUpgradeCommands`, `allowScripts` and `exposeAllEnv` are unset
+- **THEN** `allowedCommands` is exactly `^nix flake lock$`, `^nix run \.#regenerate-bun-nix$`, `^nix run \.#bun-deps -- repin-playwright$` and `^bun install --ignore-scripts$`, and `allowShellExecutorForPostUpgradeCommands`, `allowScripts` and `exposeAllEnv` are unset
 
 #### Scenario: The repository adds a command the instance does not allow
 

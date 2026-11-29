@@ -32,8 +32,6 @@ alias run-with-secrets := secrets::run
 [group('modules')]
 mod bun 'justfiles/bun.just'
 
-alias bun-repin-playwright := bun::repin-playwright
-
 [doc('Build, test and deploy the documentation site and its diagrams: build, test, deploy-preview, topology-generate, ...')]
 [group('modules')]
 mod docs 'justfiles/docs.just'

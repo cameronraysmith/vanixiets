@@ -17,8 +17,8 @@ regenerate-nix:
 bump-all:
     {{ nix_cmd }} run .#bun-deps -- bump
 
-# Renovate runs it as a post-upgrade task after it moves the playwright-web-flake
-# input.
+# Renovate's playwright chain runs the same package command after it moves the
+# playwright-web-flake input.
 [doc('Pin playwright and @playwright/test in packages/docs/package.json to the version of the playwright-web-flake input, so its browsers match; remediation for the e2e browser revision check')]
 repin-playwright:
     {{ nix_cmd }} run .#bun-deps -- repin-playwright
@@ -56,21 +56,3 @@ outdated:
 [doc('Bump all non-playwright dependencies to latest stable, restore the Renovate holds, reconcile bun.lock and regenerate bun.nix')]
 update-latest-stable:
     {{ nix_cmd }} run .#bun-deps -- update-latest-stable
-
-# Resolve the JSON processor this repo actually provides. The default devshell
-# ships jaq, not jq (modules/devshells/default.nix), so a recipe that hardcodes
-# jq only works for operators who happen to carry jq in a user profile. Both
-# accept the --arg/-r/@tsv subset used here and round-trip package.json
-# byte-identically, so either is a correct backend.
-[private]
-_json-cmd:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    for candidate in jaq jq; do
-      if command -v "${candidate}" >/dev/null 2>&1; then
-        echo "${candidate}"
-        exit 0
-      fi
-    done
-    echo "error: neither jaq nor jq is on PATH; enter the devshell." >&2
-    exit 1
