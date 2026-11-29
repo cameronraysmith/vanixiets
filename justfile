@@ -10,6 +10,10 @@ mod obs 'justfiles/obs.just'
 [group('modules')]
 mod terraform 'justfiles/terraform.just'
 
+[doc('Render and push the local-k3d GitOps manifests: build, info, push, sync, bootstrap')]
+[group('modules')]
+mod nixidy 'justfiles/nixidy.just'
+
 # Default command when 'just' is run without arguments
 default: help
 
@@ -1029,48 +1033,6 @@ k3d-integration *ARGS:
 [group('k3d')]
 k3d-integration-ci *ARGS:
     {{ nix_cmd }} run --no-warn-dirty .#k3d-integration-ci -- {{ ARGS }}
-
-## nixidy (Phase 4 GitOps)
-# Per ADR-006: Rendered manifests are pushed to separate private repos per cluster.
-# local-k3d manifests → github.com/cameronraysmith/local-k3d, checked out as a
-# sibling of this worktree. nixidy-push clones it if it is not there yet.
-
-# Path to local-k3d manifest repository; keep in sync with nixidy-push.sh
-local_k3d_repo := env("LOCAL_K3D_REPO", parent_directory(justfile_directory()) / "local-k3d")
-
-# Build nixidy manifests for local-k3d environment (renders to ./result)
-# Body lives in modules/apps/cluster/nixidy-build.{nix,sh}.
-[group('nixidy')]
-nixidy-build *ARGS:
-    {{ nix_cmd }} run --no-warn-dirty .#nixidy-build -- {{ ARGS }}
-
-# Show nixidy environment info
-[group('nixidy')]
-nixidy-info:
-    {{ nix_cmd }} run .#nixidy -- info .#local-k3d
-
-# Push rendered manifests to local-k3d private repository
-# Prerequisites: nixidy-build must be run first, local-k3d repo must exist
-# Body lives in modules/apps/cluster/nixidy-push.{nix,sh}.
-# LOCAL_K3D_REPO env var overrides the default target path; justfile-
-# level local_k3d_repo is preserved as a convenience for scripted callers.
-[group('nixidy')]
-nixidy-push *ARGS:
-    LOCAL_K3D_REPO="{{ local_k3d_repo }}" {{ nix_cmd }} run --no-warn-dirty .#nixidy-push -- {{ ARGS }}
-
-# Build and push manifests in one step
-# Body lives in modules/apps/cluster/nixidy-sync.{nix,sh}.
-[group('nixidy')]
-nixidy-sync *ARGS:
-    LOCAL_K3D_REPO="{{ local_k3d_repo }}" {{ nix_cmd }} run --no-warn-dirty .#nixidy-sync -- {{ ARGS }}
-
-# Bootstrap ArgoCD app-of-apps (transition from Phase 3 to Phase 4)
-# Prerequisites: k3d-full must complete, manifests must be pushed to local-k3d repo
-# Note: ArgoCD needs credentials to access private repo (configure via argocd CLI or UI)
-# Body lives in modules/apps/cluster/nixidy-bootstrap.{nix,sh}.
-[group('nixidy')]
-nixidy-bootstrap *ARGS:
-    {{ nix_cmd }} run --no-warn-dirty .#nixidy-bootstrap -- {{ ARGS }}
 
 ## secrets
 
