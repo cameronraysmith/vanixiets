@@ -51,7 +51,7 @@ repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
 echo "=== Phase 1: Build manifests with local repo URL ==="
-just nixidy-build local-k3d-ci
+just nixidy build local-k3d-ci
 
 # A rendered Application pointing at the remote means the environment
 # selection regressed and the run would silently test the remote repo
@@ -87,7 +87,7 @@ just k3d-wait-ready
 
 echo ""
 echo "=== Phase 5: Bootstrap ArgoCD (syncs from file:///manifests) ==="
-just nixidy-bootstrap local-k3d-ci
+just nixidy bootstrap local-k3d-ci
 
 echo ""
 echo "=== Phase 6: Wait for ArgoCD sync ==="

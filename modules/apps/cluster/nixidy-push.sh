@@ -28,7 +28,7 @@ esac
 LOCAL_K3D_REPO="${LOCAL_K3D_REPO:-$(dirname "$(git rev-parse --show-toplevel)")/local-k3d}"
 
 if [[ ! -d "result" ]]; then
-  echo "Error: result/ directory not found. Run 'just nixidy-build' first." >&2
+  echo "Error: result/ directory not found. Run 'just nixidy build' first." >&2
   exit 1
 fi
 
