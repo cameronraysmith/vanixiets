@@ -73,13 +73,11 @@ check:
     echo "Running nix flake check..."
     {{ nix_cmd }} flake check -L --show-trace
 
-# Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can realise them); diff two runs to review a relocation
+# pkgs/by-name/home-package-names holds the program.
+# Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can realise them), from the working copy's flake, not origin/main, since the working copy is what it reports on; diff two runs to review a relocation
+[positional-arguments]
 home-package-names system="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    system="{{ system }}"
-    [ -n "$system" ] || system=$(nix eval --impure --raw --expr builtins.currentSystem)
-    {{ nix_cmd }} eval --json .#lib.homePackageNames --apply "f: f \"$system\"" | jq --sort-keys .
+    {{ nix_cmd }} run .#home-package-names -- "$@"
 
 # Stock nix-eval-jobs against iets over checks.<system> (modules/apps/nix-eval-jobs-identity.nix)
 # and stock nix against iets' classic mode over every host system, home and the default devShell
@@ -126,28 +124,11 @@ update:
 #   just nix update-package ic-wasm-bin 1.0.0
 # Any other package takes no version and runs its updateScript, if it has one:
 #   just nix update-package xsra
+# pkgs/by-name/update-package holds the program; it runs the working copy's flake, not origin/main, since it rewrites the working copy's packages.
 # Update a package: realize-pin for a pinned package, its updateScript otherwise
+[positional-arguments]
 update-package package version="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [ -f "pkgs/by-name/{{ package }}/pin.json" ]; then
-      if [ -z "{{ version }}" ]; then
-        echo "{{ package }} is pinned by pkgs/by-name/{{ package }}/pin.json; name the version to realize:" >&2
-        echo "  just nix update-package {{ package }} <version>" >&2
-        echo "Renovate's pull request for this package (branch renovate/{{ package }}) or its Dependency Dashboard issue names the newest release." >&2
-        exit 2
-      fi
-      {{ nix_cmd }} run .#realize-pin -- "{{ package }}" "{{ version }}"
-    else
-      if [ -n "{{ version }}" ]; then
-        echo "{{ package }} has no pin.json; its updateScript chooses the version, so run: just nix update-package {{ package }}" >&2
-        exit 2
-      fi
-      UPDATE_SCRIPT=$({{ nix_cmd }} build .#{{ package }}.updateScript --no-link --print-out-paths)
-      echo "Running updateScript for {{ package }}..."
-      $UPDATE_SCRIPT
-    fi
-    echo "Update complete. Review changes with: git diff"
+    {{ nix_cmd }} run .#update-package -- "$@"
 
 # Run fast validation checks (fleet pins, home exports, secrets, terraform)
 check-quick:

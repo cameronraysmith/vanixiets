@@ -160,6 +160,7 @@ just nix update-package xsra               # not pinned: run its updateScript
 Updated 2026-11-25 (CAM-124): the recipe previously ran only `updateScript` and defaulted `package` to one package.
 It now takes `package` without a default and dispatches on whether the package has a `pin.json`, so one generic recipe covers both kinds of package; the decision this ADR records is unchanged.
 Updated 2026-11-28: the recipe moved into the justfile's `nix` module, so it is run as `just nix update-package`; the decision this ADR records is unchanged.
+Updated 2026-11-28: the dispatch moved out of the recipe into the `update-package` package (`pkgs/by-name/update-package`), which the recipe runs as `nix run .#update-package -- <package> [version]`, so that shellcheck and a stubbed check reach it; the recipe's name, parameters and the decision this ADR records are unchanged.
 
 #### build-container
 ```just
