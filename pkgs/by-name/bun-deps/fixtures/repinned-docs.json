@@ -1,0 +1,10 @@
+{
+  "name": "fixture-docs",
+  "private": true,
+  "devDependencies": {
+    "@scope/thing": "~3.9.1",
+    "@scope/fine": "^3.2.0",
+    "@playwright/test": "1.0.0",
+    "playwright": "1.0.0"
+  }
+}

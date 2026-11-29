@@ -1,0 +1,8 @@
+{
+  "name": "fixture",
+  "private": true,
+  "dependencies": {
+    "left-pad": "^2.1.0",
+    "unheld": "^9.0.0"
+  }
+}

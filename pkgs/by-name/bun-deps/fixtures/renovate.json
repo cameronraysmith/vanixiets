@@ -1,0 +1,19 @@
+{
+  "packageRules": [
+    {
+      "matchPackageNames": ["left-pad"],
+      "allowedVersions": "<2"
+    },
+    {
+      "matchDepNames": ["@scope/*"],
+      "allowedVersions": "^3.0.0"
+    },
+    {
+      "matchPackageNames": ["unheld"],
+      "rangeStrategy": "pin"
+    },
+    {
+      "allowedVersions": "<1"
+    }
+  ]
+}
