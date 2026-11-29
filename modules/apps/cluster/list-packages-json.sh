@@ -15,7 +15,7 @@ semantic-release. Packages without one are never released. A package.json
 that does not parse as a single JSON object is an error naming the file.
 Consumed by the release-packages app
 (modules/apps/release/release-packages.sh), which releases each listed path,
-and exposed as `just list-packages-json`.
+and exposed as `just ci list-packages-json`.
 
 No positional arguments; must run inside a git worktree rooted at the
 vanixiets repo (or subdirectory thereof).

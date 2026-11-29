@@ -360,7 +360,7 @@ just docs-versions
 just docs-tail
 
 # Preview a release with semantic-release's own dry run (needs GITHUB_TOKEN)
-just release-package docs true
+just ci release-package docs --dry-run
 ```
 
 Build what CI builds:

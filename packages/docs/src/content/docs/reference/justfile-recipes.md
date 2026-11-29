@@ -170,14 +170,14 @@ CI/CD operations and release management.
 | Recipe | Arguments | Description | CI-tested |
 |--------|-----------|-------------|-----------|
 | `ghsecrets` | `repo?` | Update GitHub secrets from sops | No |
-| `list-packages-json` | `*ARGS` | List, as JSON, the packages whose package.json declares a `release` configuration | No |
+| `ci list-packages-json` | `*ARGS` | List, as JSON, the packages whose package.json declares a `release` configuration | No |
 | `test-package` | `package` | Test package (install, tests, build) | No |
-| `release` | `*args` | Run the `release` flake app with passthrough arguments | No |
-| `release-package` | `package dry_run?` | Release a package with semantic-release; `true` runs `--dry-run` | No |
-| `renovate` | `dry_run?` | Preview renovate's decisions (dry run by default) | No |
+| `ci release` | `*args` | Run the `release` flake app with passthrough arguments | No |
+| `ci release-package` | `package --dry-run?` | Release a package with semantic-release; `--dry-run` runs semantic-release's `--dry-run` | No |
+| `ci renovate` | `dry_run?` | Preview renovate's decisions (dry run by default) | No |
 
 **CI:** releases run only in the `release-packages` effect on pushes to `main`, which calls the `release` flake app directly.
-Preview a release locally with `just release-package docs true`: semantic-release's `--dry-run` with the production plugins, so `GITHUB_TOKEN` is required.
+Preview a release locally with `just ci release-package docs --dry-run`: semantic-release's `--dry-run` with the production plugins, so `GITHUB_TOKEN` is required.
 
 ## See also
 

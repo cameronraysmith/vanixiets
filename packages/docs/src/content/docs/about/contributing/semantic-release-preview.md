@@ -78,7 +78,7 @@ Credentials and writes:
 ## Preview a release locally
 
 ```bash
-just release-package docs true
+just ci release-package docs --dry-run
 ```
 
 This expands to:
@@ -92,7 +92,7 @@ The dry run loads the production plugin list, including `@semantic-release/githu
 `GITHUB_TOKEN` is therefore required:
 
 ```bash
-GITHUB_TOKEN="$(gh auth token)" just release-package docs true
+GITHUB_TOKEN="$(gh auth token)" just ci release-package docs --dry-run
 ```
 
 The dry run analyzes commits and prints the next version and its release notes.
