@@ -20,8 +20,8 @@ Trust boundary: where host facts are written; not that a fact is true of the mac
 
 #### Scenario: A list left by design is read
 
-- **WHEN** `ztRecords` and the nix module's `uncached-machine` recipe are read
-- **THEN** `ztRecords` is unchanged and named in the onboarding guide as the one list a new host joins by hand, and the recipe reads the host's class from `lib.hosts` with no host list
+- **WHEN** `ztRecords` and the `uncached-machine` subcommand of `pkgs/by-name/vanixiets-check`, which the nix module's `uncached-machine` recipe runs, are read
+- **THEN** `ztRecords` is unchanged and named in the onboarding guide as the one list a new host joins by hand, and the subcommand reads the host's class from `lib.hosts` with no host list
 
 ### Requirement: Hand-written host lists are checked against the registry, with controls
 

@@ -1,0 +1,3 @@
+{"attr":"lint","attrPath":["lint"],"drvPath":"/nix/store/0a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p-lint.drv","outputs":{"out":"/nix/store/6a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p-lint"},"system":"x86_64-linux"}
+{"attr":"package-hello","attrPath":["package-hello"],"drvPath":"/nix/store/1a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p-hello-2.12.drv","outputs":{"out":"/nix/store/7a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p-hello-2.12"},"system":"x86_64-linux"}
+{"attr":"treefmt","attrPath":["treefmt"],"drvPath":"/nix/store/2a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p-treefmt-check.drv","outputs":{"out":"/nix/store/8a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p-treefmt-check"},"system":"x86_64-linux"}
