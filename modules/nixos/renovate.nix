@@ -107,7 +107,6 @@ in
         runtimePackages = [
           config.nix.package
           repoBun
-          pkgs.jq
           pkgs.bash
         ];
         settings = {
