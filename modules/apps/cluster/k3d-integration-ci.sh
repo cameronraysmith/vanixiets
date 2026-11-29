@@ -79,11 +79,11 @@ rsync -aL --delete --chmod=Du+w,Fu+w result/ /tmp/k3d-manifests/
 
 echo ""
 echo "=== Phase 3: Create cluster and deploy via kluctl ==="
-just k3d-full
+just k3d full
 
 echo ""
 echo "=== Phase 4: Wait for infrastructure ready ==="
-just k3d-wait-ready
+just k3d wait-ready
 
 echo ""
 echo "=== Phase 5: Bootstrap ArgoCD (syncs from file:///manifests) ==="
@@ -91,11 +91,11 @@ just nixidy bootstrap local-k3d-ci
 
 echo ""
 echo "=== Phase 6: Wait for ArgoCD sync ==="
-just k3d-wait-argocd-sync
+just k3d wait-argocd-sync
 
 echo ""
 echo "=== Phase 7: Run integration tests ==="
-just k3d-test-coverage
+just k3d test-coverage
 
 echo ""
 echo "=== CI integration complete ==="

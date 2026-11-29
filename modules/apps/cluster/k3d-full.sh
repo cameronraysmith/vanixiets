@@ -8,9 +8,9 @@ case "${1:-}" in
 Usage: k3d-full [--help]
 
 Runs, in order:
-  just k3d-down || true     (idempotent teardown)
-  just k3d-up               (ctlptl apply + bootstrap-secrets)
-  just k3d-deploy           (foundation + infrastructure layers)
+  just k3d down || true     (idempotent teardown)
+  just k3d up               (ctlptl apply + bootstrap-secrets)
+  just k3d deploy           (foundation + infrastructure layers)
 
 The invocation must happen from a directory inside the vanixiets git
 worktree (repo root resolution via `git rev-parse --show-toplevel`),
@@ -26,6 +26,6 @@ if [[ -n "$repo_root" ]]; then
   cd "$repo_root"
 fi
 
-just k3d-down || true
-just k3d-up
-just k3d-deploy
+just k3d down || true
+just k3d up
+just k3d deploy

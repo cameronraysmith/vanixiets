@@ -36,7 +36,7 @@ sync *ARGS:
     {{ nix_cmd }} run --no-warn-dirty .#nixidy-sync -- {{ ARGS }}
 
 # Bootstrap the ArgoCD app-of-apps, handing the cluster from kluctl to ArgoCD
-# Prerequisites: k3d-full must complete, manifests must be pushed to local-k3d repo
+# Prerequisites: just k3d full must complete, manifests must be pushed to local-k3d repo
 # Note: ArgoCD needs credentials to access private repo (configure via argocd CLI or UI)
 # Body lives in modules/apps/cluster/nixidy-bootstrap.{nix,sh}.
 bootstrap *ARGS:

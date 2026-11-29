@@ -21,7 +21,7 @@
 # nix-direnv's use_flake stops refreshing gcroots, the direnvrc's override is
 # dead and the check says to delete it.
 # Mutants, seen failing: pkgs.nh in place of flake.lib.withFleetNix in
-# modules/darwin/app.nix; `{{nix_cmd}}` in k3d-up; nixDirenv without its patch;
+# modules/darwin/app.nix; `{{nix_cmd}}` in k3d::up; nixDirenv without its patch;
 # .envrc requiring a newer nix-direnv; .envrc without its version guard; the
 # home direnvrc without its `_nix_refresh_gcroots`.
 # One system: the apps and the devShell are the same expression on every system.
@@ -65,8 +65,8 @@ in
       };
       recipes = [
         "agents-skills-index"
-        "k3d-up"
-        "k3d-down"
+        "k3d::up"
+        "k3d::down"
       ];
       justfiles = lib.fileset.toSource {
         root = ../..;
