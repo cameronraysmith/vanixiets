@@ -5,6 +5,7 @@
   symlinkJoin,
   runCommand,
   git,
+  jujutsu,
   uncomment-bin,
 }:
 let
@@ -23,6 +24,7 @@ let
         --prefix PATH : ${
           lib.makeBinPath [
             git
+            jujutsu
             uncomment-bin
           ]
         } \

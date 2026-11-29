@@ -27,20 +27,11 @@ relock *args:
 # (names, and a `nix hash path` per remote skill) that the compose's tree oracle
 # checks. After a deliberate remote ref or apm bump the oracle names each remote
 # skill whose hash moved: review those skills' content, run this, review the diff.
-# New skill dirs must be git-tracked first.
+# New skill dirs must be git-tracked first. `nix run .#apm-skills-index` prints the
+# index without writing it.
 [doc("Regenerate pkgs/by-name/apm-skills-compose/skills.json, the committed skill index the compose's tree oracle checks; new skill directories must be git-tracked first")]
 skills-index:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    index=pkgs/by-name/apm-skills-compose/skills.json
-    out=$({{ nix_stock }} build --no-link --print-out-paths .#apm-skills-compose.unindexed)
-    firstParty=$({{ nix_stock }} eval --json .#apm-skills-compose.firstPartySkills)
-    names=$(find "$out/.claude/skills" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | LC_ALL=C sort | jq -R . | jq -s .)
-    remote=$(jq -r --argjson firstParty "$firstParty" '(. - $firstParty)[]' <<<"$names" | while read -r n; do
-      jq -n --arg n "$n" --arg hash "$({{ nix_stock }} hash path "$out/.claude/skills/$n")" '{($n): $hash}'
-    done | jq -s 'add // {}')
-    jq -n --argjson names "$names" --argjson remote "$remote" '{names: $names, remote: $remote}' > "$index"
-    echo "wrote $index ($(jq '.names | length' "$index") skills, $(jq '.remote | length' "$index") remote hashes)"
+    {{ nix_stock }} run .#apm-skills-index -- --write
 
 # Regenerate .claude-plugin/marketplace.json, .github/plugin/marketplace.json and
 # skills.sh.json from the apm.yml manifests and the group directories;

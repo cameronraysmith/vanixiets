@@ -9,9 +9,10 @@ attribute is tested too and only reported.
 Modes:
   comment-gate --staged                     the index against HEAD
   comment-gate --base REV [--head REV]      REV against the working tree, or against --head
+  comment-gate --rev JJREV                  the one jj change JJREV names against its parent
   comment-gate --file PATH --base REV       one file of the working tree against REV
   comment-gate self-test [FIXTURES]         run the fixtures and the edge-case scenarios
-A jj revision must be resolved to a git commit id before it is passed.
+--base and --head take git commits; --rev resolves a jj revision with jj.
 Paths after `--` limit the change to those paths.
 
 Blocking findings print to standard output as `path:line: RULE: message`;
@@ -218,7 +219,23 @@ def parse_diff(text):
 def verify_commit(root, rev):
     r = subprocess.run(["git", "rev-parse", "--verify", "-q", f"{rev}^{{commit}}"], cwd=root, capture_output=True)
     if r.returncode != 0:
-        raise GateError(f"{rev} is not a commit in this repository (resolve a jj revision to its commit id first)")
+        raise GateError(f"{rev} is not a commit in this repository (pass a jj revision with --rev)")
+
+
+def resolve_rev(root, rev):
+    """Return the git commit id of the one jj change `rev` names."""
+    if shutil.which("jj") is None:
+        raise GateError("--rev needs jj on PATH")
+    r = subprocess.run(
+        ["jj", "--ignore-working-copy", "log", "-r", rev, "--no-graph", "-T", 'commit_id ++ "\\n"'],
+        cwd=root, capture_output=True, text=True,
+    )
+    if r.returncode != 0:
+        raise GateError(f"jj log -r {rev}: {r.stderr.strip()}")
+    ids = r.stdout.split()
+    if len(ids) != 1:
+        raise GateError(f"{rev} must name exactly one change, it names {len(ids)}")
+    return ids[0]
 
 
 def collect_change(root, staged, base, head, pathspec):
@@ -546,6 +563,7 @@ def self_test(fixtures):
     env = dict(
         os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1",
         GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+        JJ_CONFIG="", JJ_USER="t", JJ_EMAIL="t@t",
     )
     tmp = tempfile.mkdtemp(prefix="comment-gate-self-test.")
 
@@ -635,6 +653,23 @@ def self_test(fixtures):
         expect("--base/--head on a commit that is not checked out", r.returncode == 1 and "side.sh:2: B-DATE" in r.stdout, r.stdout + r.stderr)
         r = gate("--base", "no-such-revision")
         expect("an unknown revision cannot complete", r.returncode == 2, r.stdout + r.stderr)
+
+        jj = subprocess.run(["jj", "git", "init", "--colocate"], cwd=tmp, env=env, capture_output=True, text=True)
+        expect("a colocated jj repository for the --rev scenarios", jj.returncode == 0, jj.stdout + jj.stderr)
+        change_id = subprocess.run(
+            ["jj", "--ignore-working-copy", "log", "-r", "side", "--no-graph", "-T", "change_id"],
+            cwd=tmp, env=env, capture_output=True, text=True,
+        ).stdout.strip()
+        r = gate("--rev", change_id)
+        expect("--rev on a jj change id judges that change against its parent", r.returncode == 1 and "side.sh:2: B-DATE" in r.stdout, r.stdout + r.stderr)
+        r = gate("--rev", "side | side-")
+        expect("--rev naming two changes cannot complete", r.returncode == 2 and "exactly one change" in r.stderr, r.stdout + r.stderr)
+        r = gate("--rev", "none()")
+        expect("--rev naming no change cannot complete", r.returncode == 2 and "exactly one change" in r.stderr, r.stdout + r.stderr)
+        r = gate("--rev", "no-such-revision")
+        expect("--rev on an unknown revision cannot complete", r.returncode == 2, r.stdout + r.stderr)
+        r = gate("--rev", change_id, "--head", head)
+        expect("--rev with --head is refused", r.returncode == 2, r.stdout + r.stderr)
     except subprocess.CalledProcessError as exc:
         raise GateError(f"{' '.join(exc.cmd)}: {exc.stderr.decode(errors='replace').strip()}")
     finally:
@@ -658,6 +693,7 @@ def main(argv):
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--staged", action="store_true")
     mode.add_argument("--base")
+    mode.add_argument("--rev")
     ap.add_argument("--head")
     ap.add_argument("--file")
     ap.add_argument("pathspec", nargs="*")
@@ -676,7 +712,11 @@ def main(argv):
             if rel.startswith(".."):
                 raise GateError(f"{args.file} is outside the repository")
             pathspec = [rel]
-        findings, change = run_gate(root, args.staged, args.base, args.head, pathspec)
+        base, head = args.base, args.head
+        if args.rev:
+            head = resolve_rev(root, args.rev)
+            base = f"{head}^"
+        findings, change = run_gate(root, args.staged, base, head, pathspec)
     except GateError as exc:
         print(f"comment-gate: could not complete: {exc}", file=sys.stderr)
         return 2
