@@ -105,10 +105,7 @@ update-package package version="":
 
 # Run fast validation checks (fleet pins, home exports, secrets, terraform)
 check-quick:
-    {{ nix_cmd }} build .#checks.x86_64-linux.structure-fleet --print-build-logs
-    {{ nix_cmd }} build .#checks.x86_64-linux.home-module-exports --print-build-logs
-    {{ nix_cmd }} build .#checks.x86_64-linux.secrets-encryption-integrity --print-build-logs
-    {{ nix_cmd }} build .#checks.x86_64-linux.terraform-validate --print-build-logs
+    {{ nix_cmd }} build --print-build-logs .#checks.x86_64-linux.structure-fleet .#checks.x86_64-linux.home-module-exports .#checks.x86_64-linux.secrets-encryption-integrity .#checks.x86_64-linux.terraform-validate
 
 # Run integration tests (VM tests - Linux only): the VM test framework, then every machine booting
 check-integration:

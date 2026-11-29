@@ -69,8 +69,7 @@ default: help
 help:
     @printf "\nRun 'just -n <command>' to print what would be executed...\n\n"
     @just --list --unsorted
-    @printf "\n...by running 'just <command>'.\n"
-    @printf "This message is printed by 'just help' and just 'just'.\n"
+    @printf "\n...by running 'just <command>'.\nThis message is printed by 'just help' and just 'just'.\n"
 
 ## activation
 # Unified activation commands using nh via flake apps; pkgs/by-name/vanixiets-activate holds the program

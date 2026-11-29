@@ -22,8 +22,8 @@
           ];
           secretsSkill = "modules/home/ai/plugins/preferences-nix-and-secrets/.apm/skills/preferences-secrets/SKILL.md";
           genericAdr = "packages/docs/src/content/docs/development/architecture/adrs/0002-use-generic-just-recipes.md";
-          fleetSkill = "generic example in a fleet-wide skill that serves other repositories";
-          decisionRecord = "decision record; hypothetical recipe names illustrating the pattern";
+          fleetSkill = "2026-11-28: generic example in a fleet-wide skill that serves other repositories";
+          decisionRecord = "2026-11-28: decision record; hypothetical recipe names illustrating the pattern";
           allowances =
             map
               (name: {
@@ -66,8 +66,8 @@
                 reason = fleetSkill;
               }
             ];
-          # justfile-reference only reads the justfile with `just --dump` to
-          # generate the recipe reference page, and runs no recipe.
+          # Kept 2026-11-28: justfile-reference only reads the justfile with
+          # `just --dump` to generate the recipe reference page, and runs no recipe.
           justRuntimeInputs = [
             "pkgs/by-name/justfile-reference/package.nix"
           ];

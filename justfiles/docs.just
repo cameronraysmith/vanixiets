@@ -117,15 +117,12 @@ deploy-production:
 
 # List the most recent Cloudflare deployments of infra-docs
 deployments limit="10":
-    sops exec-env secrets/shared.yaml \
-      "nix run --accept-flake-config .#deploy-docs -- deployments --limit {{ limit }}"
+    sops exec-env secrets/shared.yaml "nix run --accept-flake-config .#deploy-docs -- deployments --limit {{ limit }}"
 
 # Tail live logs from the infra-docs Worker
 tail:
-    sops exec-env secrets/shared.yaml \
-      "nix run --accept-flake-config .#deploy-docs -- tail"
+    sops exec-env secrets/shared.yaml "nix run --accept-flake-config .#deploy-docs -- tail"
 
 # List the most recent Cloudflare versions of infra-docs
 versions limit="10":
-    sops exec-env secrets/shared.yaml \
-      "nix run --accept-flake-config .#deploy-docs -- versions --limit {{ limit }}"
+    sops exec-env secrets/shared.yaml "nix run --accept-flake-config .#deploy-docs -- versions --limit {{ limit }}"

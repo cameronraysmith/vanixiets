@@ -38,8 +38,8 @@ Each task: one package under `pkgs/by-name/`, `inheritPath = false` unless state
 ## 5. Close-out
 
 - [ ] 5.1 Remove the twelve transitional aliases once the deploy record shows every host activated at or after the nix module's commit; generic examples left in fleet-wide skills join the references check's example list (plan commit 31) — verify: `just --list` shows no alias; both checks pass
-- [ ] 5.2 Remove every exception entry no family needs, and record a dated reason beside each that stays, `check-integration` among them until `k3s-nixos-vm-tests` settles it (plan commit 32) — verify: the exception lists are empty or each entry carries a dated reason in its check module
-- [ ] 5.3 List the one-shot branches added for the migration (Renovate's dual pattern, the `k3d` app exceptions, `bun-repin-playwright`) and confirm each is gone — verify: `rg -n 'repin-playwright' modules/nixos/renovate.nix .github/renovate.json` shows only the package form; `justfile-references` has no app exception
+- [x] 5.2 Remove every exception entry no family needs, and record a dated reason beside each that stays, `check-integration` among them until `k3s-nixos-vm-tests` settles it (plan commit 32) — verify: the exception lists are empty or each entry carries a dated reason in its check module
+- [x] 5.3 List the one-shot branches added for the migration (Renovate's dual pattern, the `k3d` app exceptions, `bun-repin-playwright`) and confirm each is gone — verify: `rg -n 'repin-playwright' modules/nixos/renovate.nix .github/renovate.json` shows only the package form; `justfile-references` has no app exception
 
 ## 6. Follow-up change: extend `clan-update-ask`
 
