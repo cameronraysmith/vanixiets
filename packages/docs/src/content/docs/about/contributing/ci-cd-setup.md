@@ -285,7 +285,7 @@ Every commit Renovate pushes is complete, so nixbot passes it without a fix-up c
 | A `flake.nix` reference bumped by a custom regex manager (an input pinned to a version tag) | `nix flake lock` |
 | A `package.json` dependency (bun manager) | `nix run .#regenerate-bun-nix` |
 | A `pkgs/by-name/<package>/pin.json` version (`custom.jsonata` manager; see [Package pins](#package-pins)) | `nix run .#realize-pin -- <package> <version>` |
-| The `playwright-web-flake` tag | `nix flake lock`, `just bun-repin-playwright`, `bun install --ignore-scripts`, `nix run .#regenerate-bun-nix`, so npm `playwright` equals the flake's driver version |
+| The `playwright-web-flake` tag | `nix flake lock`, `nix run .#bun-deps -- repin-playwright`, `bun install --ignore-scripts`, `nix run .#regenerate-bun-nix`, so npm `playwright` equals the flake's driver version |
 
 npm `playwright` and `@playwright/test` are never updated on their own; they follow the flake input.
 Renovate may run only the commands in its `allowedCommands` (`flake.lib.renovateSettings`, `modules/lib/renovate-settings.nix`), and a command it refuses still yields a pushed, incomplete commit, so `checks.x86_64-linux.renovate-allowed-commands` fails when any task command in `.github/renovate.json` is not on that list.

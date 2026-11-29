@@ -167,7 +167,7 @@
       "postUpgradeTasks": {
         "commands": [
           "nix flake lock",
-          "just bun-repin-playwright",
+          "nix run .#bun-deps -- repin-playwright",
           "bun install --ignore-scripts",
           "nix run .#regenerate-bun-nix"
         ],
