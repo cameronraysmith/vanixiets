@@ -51,7 +51,7 @@ repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
 echo "=== Phase 1: Build manifests with local repo URL ==="
-just nixidy build local-k3d-ci
+nix --accept-flake-config run --no-warn-dirty .#nixidy-build -- local-k3d-ci
 
 # A rendered Application pointing at the remote means the environment
 # selection regressed and the run would silently test the remote repo
@@ -79,23 +79,23 @@ rsync -aL --delete --chmod=Du+w,Fu+w result/ /tmp/k3d-manifests/
 
 echo ""
 echo "=== Phase 3: Create cluster and deploy via kluctl ==="
-just k3d full
+nix --accept-flake-config run --no-warn-dirty .#k3d-full
 
 echo ""
 echo "=== Phase 4: Wait for infrastructure ready ==="
-just k3d wait-ready
+nix --accept-flake-config run --no-warn-dirty .#k3d-wait-ready
 
 echo ""
 echo "=== Phase 5: Bootstrap ArgoCD (syncs from file:///manifests) ==="
-just nixidy bootstrap local-k3d-ci
+nix --accept-flake-config run --no-warn-dirty .#nixidy-bootstrap -- local-k3d-ci
 
 echo ""
 echo "=== Phase 6: Wait for ArgoCD sync ==="
-just k3d wait-argocd-sync
+nix --accept-flake-config run --no-warn-dirty .#k3d-wait-argocd-sync
 
 echo ""
 echo "=== Phase 7: Run integration tests ==="
-just k3d test-coverage
+nix --accept-flake-config run --no-warn-dirty .#k3d-test-coverage
 
 echo ""
 echo "=== CI integration complete ==="

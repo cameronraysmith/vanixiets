@@ -7,13 +7,10 @@ import 'common.just'
 list:
     @just --list k3d
 
+# Body lives in modules/apps/cluster/k3d-full.{nix,sh}.
 [doc('Create local k3d cluster with OrbStack and bootstrap secrets; DNS is configured in deploy, after the Cilium CNI is ready')]
 up:
-    # The cluster config volume-mounts this host path at /manifests; k3d only warns
-    # when it is absent, leaving the mount unusable for the rest of the run.
-    @mkdir -p /tmp/k3d-manifests
-    ctlptl apply -f "$({{ nix_stock }} build --no-warn-dirty --no-link --print-out-paths .#k3d-cluster-config)"
-    @just k3d bootstrap-secrets
+    {{ nix_cmd }} run --no-warn-dirty .#k3d-full -- up
 
 # Body lives in modules/apps/cluster/k3d-bootstrap-secrets.{nix,sh}.
 [doc('Bootstrap the secrets required before first deployment (idempotent), from SOPS_AGE_KEY in CI or from files locally')]
@@ -25,60 +22,21 @@ bootstrap-secrets *ARGS:
 configure-dns *ARGS:
     {{ nix_cmd }} run --no-warn-dirty .#k3d-configure-dns -- {{ ARGS }}
 
-# Delete local k3d cluster
+# Body lives in modules/apps/cluster/k3d-full.{nix,sh}.
+[doc('Delete local k3d cluster')]
 down:
-    ctlptl delete -f "$({{ nix_stock }} build --no-warn-dirty --no-link --print-out-paths .#k3d-cluster-config)"
+    {{ nix_cmd }} run --no-warn-dirty .#k3d-full -- down
 
 # Show k3d cluster status
 status:
     k3d cluster list
 
-# This mirrors the kargo pattern of sequential helm --wait installs but declaratively.
+# Body lives in modules/apps/cluster/k3d-full.{nix,sh}.
 [doc('Deploy to the k3d cluster in stages: foundation (CNI) first, since infrastructure pods cannot schedule before it is ready, then infrastructure')]
 deploy:
-    #!/usr/bin/env bash
-    set -euo pipefail
+    {{ nix_cmd }} run --no-warn-dirty .#k3d-full -- deploy
 
-    echo "=== Stage 1: Foundation (CNI) ==="
-    {{ nix_cmd }} run .#k8s-deploy-local-k3d-foundation -- --yes
-
-    echo ""
-    echo "Waiting for Cilium pods to be created..."
-    sleep 5  # Brief delay for pods to be scheduled
-
-    echo "Waiting for Cilium Agent to be ready..."
-    kubectl wait --for=condition=Ready pods -l app.kubernetes.io/name=cilium-agent -n kube-system --timeout=300s
-
-    echo "Waiting for Cilium Operator to be ready..."
-    kubectl wait --for=condition=Ready pods -l app.kubernetes.io/name=cilium-operator -n kube-system --timeout=300s
-
-    echo ""
-    echo "=== Configure CoreDNS (requires CNI) ==="
-    just k3d configure-dns
-
-    echo ""
-    echo "=== Stage 2: Infrastructure (CRDs) ==="
-    # First pass: applies CRDs in prio-10, CRs may fail (CRDs not yet registered)
-    {{ nix_cmd }} run .#k8s-deploy-local-k3d-infrastructure -- --yes || true
-
-    echo ""
-    echo "Waiting for CRDs to be established..."
-    kubectl wait --for=condition=Established crd/sopssecrets.isindir.github.com --timeout=60s
-    kubectl wait --for=condition=Established crd/appprojects.argoproj.io --timeout=60s
-    kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=60s
-    kubectl wait --for=condition=Established crd/applicationsets.argoproj.io --timeout=60s
-
-    echo ""
-    echo "=== Stage 2: Infrastructure (CRs) ==="
-    # Second pass: CRDs are now registered, CRs will succeed
-    {{ nix_cmd }} run .#k8s-deploy-local-k3d-infrastructure -- --yes
-
-    echo ""
-    echo "=== Deployment complete ==="
-    kubectl get pods -A
-
-# Body lives in modules/apps/cluster/k3d-full.{nix,sh}; delegates back to
-# the down, up and deploy recipes above.
+# Body lives in modules/apps/cluster/k3d-full.{nix,sh}: down, up and deploy in order.
 [doc('Full k3d workflow: create cluster, bootstrap secrets, deploy all layers')]
 full *ARGS:
     {{ nix_cmd }} run --no-warn-dirty .#k3d-full -- {{ ARGS }}

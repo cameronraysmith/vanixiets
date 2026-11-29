@@ -19,14 +19,12 @@
 # env:, or the M4 effect preamble that extracts from
 # HERCULES_CI_SECRETS_JSON.
 #
-# Orchestrates the seven-phase CI integration flow that is currently
-# invoked by `.github/workflows/test-cluster.yaml`. Delegates to the
-# sibling cluster/docs flake apps (nixidy-build, nixidy-bootstrap,
-# k3d-wait-*, k3d-test-coverage) via `just <recipe>`; those recipes are
-# thin `nix run` wrappers after M1. `just` is the single external
-# dispatch mechanism, so it is the only orchestration-layer runtimeInput;
-# the underlying tools (ctlptl, k3d, kubectl, …) come from the invoking
-# dev shell's PATH (writeShellApplication prepends runtimeInputs to $PATH).
+# Orchestrates the seven-phase CI integration flow that
+# `.github/workflows/test-cluster.yaml` invokes. Runs the sibling cluster
+# flake apps (nixidy-build, k3d-full, k3d-wait-*, nixidy-bootstrap,
+# k3d-test-coverage) with `nix run`, never `just`; the tools those apps leave
+# to the caller (k3d, docker, chainsaw, …) come from the invoking dev shell's
+# PATH (writeShellApplication prepends runtimeInputs to $PATH).
 { ... }:
 {
   perSystem =
@@ -41,7 +39,8 @@
               pkgs.bash
               pkgs.coreutils
               pkgs.git
-              pkgs.just
+              pkgs.gnugrep
+              pkgs.nix
               pkgs.rsync
             ];
             text = builtins.readFile ./k3d-integration-ci.sh;

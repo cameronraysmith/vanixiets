@@ -1,9 +1,9 @@
-# k3d-full.nix - Full local-k3d lifecycle: down -> up -> deploy.
+# k3d-full.nix - Local-k3d lifecycle: down, up, deploy, or all three in order.
 #
-# Delegates to the k3d module's down, up and deploy recipes. `just` is a
-# runtimeInput because the recipes themselves still need k3d/ctlptl/kubectl/etc
-# on PATH; those come from the user's dev environment (writeShellApplication
-# prepends runtimeInputs to $PATH without stripping it).
+# The `k3d up`, `k3d down` and `k3d deploy` recipes run its subcommands. Stock
+# pkgs.nix builds the cluster config ctlptl reads (checks/deploy-stock-nix.nix);
+# k3d and docker, which ctlptl drives, come from the invoking dev shell's PATH
+# (writeShellApplication prepends runtimeInputs to $PATH without stripping it).
 { ... }:
 {
   perSystem =
@@ -17,8 +17,10 @@
             runtimeInputs = [
               pkgs.bash
               pkgs.coreutils
+              pkgs.ctlptl
               pkgs.git
-              pkgs.just
+              pkgs.kubectl
+              pkgs.nix
             ];
             text = builtins.readFile ./k3d-full.sh;
           }

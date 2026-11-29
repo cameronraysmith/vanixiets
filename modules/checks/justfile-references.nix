@@ -66,12 +66,9 @@
                 reason = fleetSkill;
               }
             ];
-          # k3d-full and k3d-integration-ci run recipes until their family migrates;
           # justfile-reference only reads the justfile with `just --dump` to
           # generate the recipe reference page, and runs no recipe.
           justRuntimeInputs = [
-            "modules/apps/cluster/k3d-full.nix"
-            "modules/apps/cluster/k3d-integration-ci.nix"
             "pkgs/by-name/justfile-reference/package.nix"
           ];
           source = lib.fileset.toSource {
