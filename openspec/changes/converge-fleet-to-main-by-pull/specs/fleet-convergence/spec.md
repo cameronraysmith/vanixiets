@@ -2,7 +2,7 @@
 
 ### Requirement: A converging host comes to run the newest vetted commit by itself
 
-After a merged commit becomes a vetted commit, every converging host that is reachable, not under a development hold and not waiting for a push SHALL come to run that commit's configuration by convergence, without the operator or any requester deploying it, once its wave is open. Today the converging hosts are cinnabar, pyrite, rosegold and argentum.
+After a merged commit becomes a vetted commit, every converging host that is reachable, not under a development hold and not waiting for a push SHALL come to run that commit's configuration by convergence, without the operator or any requester deploying it, once its wave is open. Today the converging hosts are cinnabar, pyrite, rosegold, argentum and magnetite.
 
 **Discharged by**: `fleet-convergence-interface` requirements `Only the advance effect moves the deploy branch, and only forward`, `Each converging host runs comin on the deploy branch and builds nothing` and `The gate accepts a generation only when every rule holds`.
 
@@ -48,7 +48,7 @@ A converging host SHALL take its configuration only from the binary cache, and S
 
 While a development hold on a host is neither released nor expired, that host SHALL NOT change configuration by convergence. Every held host SHALL be reported once a day with the person who set the hold, the commit they deployed and when the hold expires.
 
-**Discharged by**: `fleet-convergence-interface` requirements `The hold and convergence lines in the deploy record`, `The gate refuses during an active hold` and `Outcomes are posted to fleet-converge`.
+**Discharged by**: `fleet-convergence-interface` requirements `The deploy record's line kinds`, `Hold, release and waiting lines`, `The gate refuses during an active hold` and `Outcomes are posted to fleet-converge`.
 
 #### Scenario: a session holds pyrite during development
 - **WHEN** a requester deploys pyrite through the deployer, which sets a development hold expiring in 24 hours, and a vetted commit appears an hour later
@@ -90,7 +90,21 @@ The converging hosts SHALL be ordered in waves, and a host SHALL converge to a v
 
 #### Scenario: pyrite fails its health check
 - **WHEN** pyrite, in the first wave, converges to a vetted commit and fails its health check
-- **THEN** cinnabar, rosegold and argentum do not converge to that commit, and the halt is announced at high priority
+- **THEN** cinnabar, rosegold, argentum and magnetite do not converge to that commit, and the halt is announced at high priority
+
+#### Scenario: magnetite comes last
+- **WHEN** a vetted commit appears and every other converging host converged to it and stayed healthy for the soak period
+- **THEN** only then may magnetite converge to it
+
+### Requirement: The build host does not change configuration under running builds
+
+magnetite, where the build service runs, SHALL NOT change configuration by convergence while the build service has builds pending or running.
+
+**Discharged by**: `fleet-convergence-interface` requirement `The gate on magnetite refuses while nixbot has builds pending or running`.
+
+#### Scenario: a merge queue batch is building
+- **WHEN** magnetite's wave is open for a vetted commit while the build service is building the next batch
+- **THEN** magnetite keeps its configuration until the build service has nothing pending or running, and then converges
 
 ### Requirement: A host that fails its health check after converging returns to its previous configuration
 
@@ -112,11 +126,31 @@ When a vetted commit changes a secret of a converging host that only a deploy by
 - **WHEN** a vetted commit changes pyrite's disk encryption key
 - **THEN** pyrite keeps its configuration and is reported as waiting for a push, until the operator deploys pyrite
 
-### Requirement: Every convergence outcome is recorded and announced, and a host left behind raises an alert
+### Requirement: Every convergence outcome is recorded and announced
 
-Every convergence, refusal lasting over an hour, rollback, hold and wait for a push SHALL be recorded on its host and posted to the notification service. A converging host that reports to the telemetry store, is neither held nor waiting for a push, and has not converged to the newest vetted commit SHALL raise an alert after 2 hours if it is not a laptop, or after 24 hours of reporting if it is a laptop.
+Every convergence, refusal lasting over an hour, rollback, hold and wait for a push SHALL be recorded on its host and posted to the notification service.
 
-**Discharged by**: `fleet-convergence-interface` requirements `The hold and convergence lines in the deploy record`, `Outcomes are posted to fleet-converge`, `advance-deploy records the deploy head in the telemetry store` and `ConvergenceBehind fires for a reporting, unheld host behind deploy`.
+**Discharged by**: `fleet-convergence-interface` requirements `The deploy record's line kinds`, `The telemetry store keeps every field of the deploy record` and `Outcomes are posted to fleet-converge`.
+
+#### Scenario: a rollback is announced
+- **WHEN** cinnabar rolls back after a convergence
+- **THEN** its deploy record holds the rejection, and the notification service carries one high-priority post naming cinnabar and the commit
+
+### Requirement: Each host's convergence is shown in one place
+
+Each converging host's running configuration, the merged commit it matches, how many merges it is behind, its hold, any wait for a push and its host agent's last results SHALL be shown in one place.
+
+**Discharged by**: `fleet-convergence-interface` requirements `The activation line names the system profile generation`, `The commit a host runs is read from its deploy record and nixbot's build outputs`, `A host's main pushes behind are counted from nixbot's build outputs`, `The fleet collector scrapes comin on loopback` and `The fleet-convergence dashboard shows each host's convergence`.
+
+#### Scenario: rosegold is two merges behind
+- **WHEN** rosegold runs the configuration of a merged commit and two later merges have been built since
+- **THEN** the one place shows rosegold, that commit, two merges behind, and rosegold's hold and agent results
+
+### Requirement: A host left behind raises an alert
+
+A converging host that reports to the telemetry store, is neither held nor waiting for a push, and does not run the configuration of the newest vetted commit its wave has had time to take SHALL raise an alert, after 2 hours per wave if it is not a laptop, or after 24 hours of reporting if it is a laptop.
+
+**Discharged by**: `fleet-convergence-interface` requirements `ConvergenceBehind fires for a reporting, unheld host whose system is behind its wave's target` and `ConvergenceBehind's target follows the host's wave`.
 
 #### Scenario: cinnabar is stuck
 - **WHEN** cinnabar reports to the telemetry store, is unheld, and has not converged to a vetted commit made 3 hours earlier

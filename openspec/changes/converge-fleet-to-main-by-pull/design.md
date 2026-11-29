@@ -4,26 +4,40 @@ Today a host changes configuration only when it is pushed to: by the operator fr
 Both are open loops: each deploy is one event, and nothing afterwards compares a host with `main` or brings it there.
 A merge that nobody deploys leaves the fleet behind `main`, and a laptop asleep when someone deploys is missed.
 
-What is in place, read on 2026-11-28 (survey: `logs/pull-deploy-survey-20261128-200227.md`, ignored by git):
+What is in place, read on 2026-11-28 (survey: `logs/pull-deploy-survey-20261128-200227.md`, ignored by git) and on 2026-11-29 (`logs/cam150-revision-research-20261129-003828.md`, ignored by git):
 - gitea-mq lands on `main` only what nixbot built. `nixbot.toml` sets `attribute = "checks"`, so every `nixos-<host>` and `darwin-<host>` machine check is built. The machine checks are the hosts' toplevels with the fleet obligations folded in (`modules/checks/machines.nix:144-158`). The aarch64-darwin checks have been required since 2026-11-25.
 - nixbot pushes every build to niks3, and hosts substitute from `cache.scientistexperience.net`.
 - nixbot runs a `main` push's onPush effects only after all of that build's builds succeeded (Mic92/nixbot `b0472661`, `docs/EFFECTS.md:50-67`, `nixbot/nixbot/after_build.py:36`).
 - The effects are data in `modules/effects/vanixiets/effects.nix`, interpreted by `registry.nix`. Their secrets are `flake.lib.vanixietsEffectSecrets` (`secrets.nix`), held on magnetite and scoped per repository, not per effect. The App `vanixiets-flake-updater` already pushes to this repository from effects (`pull-request-notes`).
 - No host configuration reads `self.rev`, `self.shortRev` or `self.lastModified`, and `system.configurationRevision` is unset (`rg` over `modules/` and `lib/`). So a host's closure depends on the commit's tree, not on its hash.
-- `/var/log/deploy-record.jsonl` records every activation on every machine (`modules/system/deploy-record.nix`) and ships to the telemetry store.
+- `/var/log/deploy-record.jsonl` records every activation on every machine as `{"host","closure","previous_closure","ts"}` (`modules/system/deploy-record.nix`). The otel agent ships it into `devloop.deploy_record`, whose columns are exactly `host`, `closure`, `previous_closure` and `ts` (`modules/clan/services/otel-collector/schema.nix`, `deploy_record`); the store's pipeline keeps only those, so a line with other keys loses them.
+- `devloop.ci_attribute` copies nixbot's `build_attributes` with `attr`, `outputs_out`, `commit_sha`, `branch` and `pr_number` (`modules/nixos/devloop-collection.nix`, `sources.ci_attribute`). Each machine check is its host's toplevel itself (`withFleetObligations` returns `toplevel`), so `outputs_out` of `checks.<system>.nixos-<host>` or `darwin-<host>` on a `main` push is that commit's system for the host. On 2026-11-29 every deploy target's running system, the newest `deploy_record.closure`, matched such a row.
+- The fleet collector scrapes loopback exporters per host, each only where its service runs (`modules/clan/services/otel-collector/agent.nix`, `scrape_configs`; darwin in `modules/lib/otel-collector-darwin.nix`). fleet-alert rules may be SQL over `devloop` (`modules/nixos/fleet-alert/rules.nix`). Perses dashboards are JSON resources in `modules/nixos/perses/resources/`; the Dev loop dashboard holds the only deploy panel.
 - `delegate-fleet-deploys` supplies:
   - the deploy targets `flake.lib.fleetDeployer.targets` (argentum, cinnabar, magnetite, pyrite, rosegold);
   - `fleet-deploy-watch`, which rolls a host back unless confirmed;
-  - a health check, the topic `fleet-deploy`, and `fleet-deploy-request`, which records `commit` per request on cinnabar. The host's deploy record carries no commit.
+  - a health check, the topic `fleet-deploy`, and `fleet-deploy-request`, which records `commit` per request in `requests.jsonl` on cinnabar. That file does not reach the telemetry store, and the host's deploy record carries no commit.
+
+Evaluation on the hosts:
+- Every host's `nix.package` is `flake.lib.fleetNix`, stock Nix 2.35 (`modules/system/nix-package.nix`).
+- nixbot evaluates with lock-wrapped iets (`modules/nixos/nixbot.nix`), so the drvPaths nixbot built come from iets. `just nix eval-identity` fails unless stock Nix and iets agree on every machine check and every host system's drvPath and `.drv` closure, and an `iets` bump merges only after it passes (`modules/README.md` §Evaluators).
+- iets as `nix` (`flake.lib.nixClassic`) is a home package for the primary user of a host with `nixClassic` set (stibnite only), and the wrapper execs stock Nix for root (`modules/lib/nix-classic.nix`).
+- iets' `nix eval` and `nix derivation show` do not register the derivations they evaluate (numtide/iets `cdc7dca` `docs/reference/classic.md`, "Known divergences").
+- The host evaluation lock (`/etc/nix/eval.lock`, `modules/lib/nix-eval-lock.sh`) wraps only `nix-eval-jobs`; no lock-wrapped `nix` exists.
+- The NixOS system derivation sets `allowSubstitutes = false` (nixpkgs `bd5b7d01` `nixos/modules/system/activation/top-level.nix:62`), and Nix substitutes such a derivation only under `always-allow-substitutes = true` (NixOS/nix `src/libstore/derivation/options.cc`). The nix-darwin system derivation sets only `preferLocalBuild`. magnetite already sets `always-allow-substitutes = true`.
+- The Nix daemon applies a client's `max-jobs` for every client (NixOS/nix `src/libstore/daemon.cc`, `ClientSettings::apply`), and root with `store = auto` uses the local store in-process, so a `max-jobs = 0` in comin's environment binds either way.
+
+magnetite, from `modules/README.md` §Evaluators and the evaluators section of `AGENTS.md`: OOM-killed on 2026-09-27 and 2026-10-01 by two overlapping evaluations, reset on 2026-11-27 by a many-attribute evaluation run beside nixbot's. A many-attribute evaluation needs 14-18 GiB of its 30 GiB; nixbot's peaks at 68-72 % of its 20 GiB `MemoryHigh` (77.6 % cold); `user.slice` is throttled at 10.1 GiB. nixbot exports `nixbot_queue_depth`, the builds pending or running, on its loopback metrics endpoint (Mic92/nixbot `nixbot/web/metrics.py`).
 
 comin at `21ad96a` (nlewo/comin), the host agent this change adopts:
-- It polls git remotes, follows a `main` branch per remote, and evaluates and builds `git+file://<checkout>?rev=<commit>` on the host. That is the same flake reference form nixbot builds (`internal/executor/nix_flake.go:61`).
+- It polls git remotes, follows a `main` branch per remote, and evaluates and builds `git+file://<checkout>?rev=<commit>` on the host. That is the same flake reference form nixbot builds (`internal/executor/nix_flake.go:61`). It runs `nix` by name from its unit's `PATH` (`internal/executor/utils.go:72-87`), three times per new commit: `nix derivation show` of the toplevel, `nix eval …services.comin.machineId --json`, and, unless the output path exists, `nix build <drvPath>^* --no-link` (`utils.go:22-47,161-191`, `internal/builder/builder.go:339`).
 - It refuses a `main` that moved to a commit not descending from the last deployed one (`docs/design.md`).
 - It verifies an SSH or GPG signature on the selected commit only (`internal/repository/repository.go:220-232`).
 - Its deployment operation is `switch`, `test` or `boot` on NixOS. On nix-darwin the operation is ignored: it always runs `activate-user` and `activate` (`internal/executor/utils.go:268-295,332-347`).
 - `deployConfirmer.mode = "manual"` holds a built generation until `comin confirmation accept`.
-- `postBuildCommand` and `postDeploymentCommand` receive `COMIN_GIT_SHA`, `COMIN_GENERATION` and `COMIN_STATUS`.
-- It has no health check and no rollback (nlewo/comin#59). It retries failed builds forever (`buildRetryTimer`).
+- `postBuildCommand` and `postDeploymentCommand` receive `COMIN_GIT_SHA`, `COMIN_GIT_MSG` (the whole message, trailers included), `COMIN_GENERATION` (comin's own UUID, not the system profile's number) and `COMIN_STATUS` (`internal/utils/postcmd.go`).
+- It has no health check and no rollback (nlewo/comin#59). By default (`buildAttemptsLimit = 0`) it retries a failed build every `buildRetryTimer` forever.
+- Its exporter listens on all interfaces at port 4243 unless `exporter.listen_address` is set, and exports `comin_deployment_info{commit_id,status}`, `comin_last_fetch_failed`, `comin_last_eval_failed`, `comin_last_build_failed`, `comin_last_deployment_failed`, `comin_fetch_count` and `comin_is_suspended` (`internal/prometheus/prometheus.go`).
 
 Of the users the survey found:
 - four point comin at a branch that CI moves after building every host: JulienMalka/snowfield (a nixbot effect), kleinbem, queze1 and xinyangli;
@@ -48,7 +62,7 @@ Stakeholders:
 
 **Non-Goals:**
 - Correcting drift while `main` is unchanged. comin acts on a new commit, not on a changed host (survey §3).
-- A host agent that evaluates nothing (Q1). It is recommended as a later replacement, not built here.
+- A host agent that evaluates nothing. D14 records it as the later replacement for host evaluation, not built here.
 - stibnite (the operator's workstation) and blackphos (not enrolled).
 - Moving the signer to cinnabar or its CAM-112 successor.
 - Changing comin upstream, clan-core, nixbot or gitea-mq.
@@ -57,10 +71,10 @@ Stakeholders:
 
 ### D1: Two loops on the same hosts, as two changes with one contract
 - **Choice**: `delegate-fleet-deploys` stays the fast loop: push, on demand, with an answer in the request. This change is the slow loop: pull, after every merge, by the host itself. They share four things, and each is owned once:
-  - the set of hosts, `flake.lib.fleetDeployer.targets`, read here and minus magnetite until Q9 is answered (D13);
+  - the set of hosts, `flake.lib.fleetDeployer.targets`, read here, magnetite included (D13);
   - the development hold, written and released by the deployer and read here (D6);
   - `fleet-deploy-watch`, armed and confirmed here as there (D9);
-  - the deploy record, which gains hold, release and convergence lines (D6, D12).
+  - the deploy record, which gains the generation number and the hold, release, convergence, rejection and waiting lines (D6, D12).
 - **Rationale**: the push loop answers a requester within minutes and needs a deployer that can reach root. The pull loop must keep going while nobody watches, needs no inbound credential, and must reach laptops that were asleep when the merge happened (A157). One mechanism serves neither well. The closed-loop argument (`GitOps vs. Push Deployments`) is about the second loop.
 - **Alternatives considered**: deploy-on-merge from a nixbot effect over SSH (`runNixOS`/`runNixDarwin`; delegate's O7). It is still open loop, misses sleeping laptops, and gives magnetite root on every host. Extending the deployer with a scheduler instead of pulling: same reach problem.
 
@@ -79,7 +93,7 @@ Stakeholders:
 - **Alternatives considered**:
   - fast-forwarding `deploy` to `main`'s own commit: it cannot carry our signature, and `main`'s commits are signed by whoever authored them, or not at all;
   - a signed tag: comin verifies commits, not tags;
-  - a niks3 pin per host: needs a non-evaluating agent (Q1);
+  - a niks3 pin per host: needs a non-evaluating agent (D14);
   - `when.changed` over the targets' toplevels, so `deploy` moves only when a closure changes: it saves host evaluations but needs registry support for onPush `when`. It is deferred, since an unchanged closure costs one evaluation and no activation.
 
 ### D3: The deploy head is signed by its own key, held on magnetite
@@ -100,13 +114,14 @@ Stakeholders:
   - `sshAllowedSignersPath` from D3;
   - `deployConfirmer.mode = "manual"` (D5);
   - `postBuildCommand` and `postDeploymentCommand` (D9, D12);
-  - the exporter on loopback only.
+  - `exporter.listen_address = "127.0.0.1"` and the default port 4243, set explicitly because comin's default listens on every interface.
 
-  comin's builds run with `NIX_CONFIG` containing `max-jobs = 0` and `builders =` in comin's own environment: the systemd unit on NixOS, the launchd daemon's `EnvironmentVariables` on darwin. A missing path then fails the build instead of compiling it.
+  comin's builds run with `NIX_CONFIG` containing `max-jobs = 0` and `builders =` in comin's own environment: the systemd unit on NixOS, the launchd daemon's `EnvironmentVariables` on darwin. On NixOS it also contains `always-allow-substitutes = true`. A missing path then fails the build instead of compiling it.
 - **Rationale**: kleinbem's `requireCache` shows the setting. Setting it host-wide would stop pyrite's VM tests and any other local builds, so it is scoped to comin's process.
-- Whether the daemon honours a client's `max-jobs = 0` for a root client is not yet observed (task 3.2). The fallback is comin's `buildConfirmer`, gated on `nix path-info --store <cache>` of the evaluated toplevel.
+- The NixOS system derivation forbids substitution (`allowSubstitutes = false`, Context). Without `always-allow-substitutes`, `nix build <toplevel.drv>^*` would try to build the toplevel and its trivial-builder inputs, and with `max-jobs = 0` fail although the binary cache holds the output. The nix-darwin system derivation is substitutable, so darwin needs no override; magnetite already sets the option host-wide.
+- `max-jobs = 0` binds: the daemon applies a client's `max-jobs` for every client, and root with `store = auto` builds in-process (Context, `daemon.cc`). No fallback through comin's build confirmer is needed.
 - **Boundary**: vendored-versus-first-party. Fetch, commit selection, signature check, evaluation and activation are comin's; the settings, the gate and the hooks are ours.
-- **Alternatives considered**: a niks3-pin agent that never evaluates (Q1); dm-pull-deploy (NixOS only, a shared key that is root everywhere, author disabled it; survey §2); `system.autoUpgrade` (NixOS only, no signature, no forward rule).
+- **Alternatives considered**: a niks3-pin agent that never evaluates (D14); dm-pull-deploy (NixOS only, a shared key that is root everywhere, author disabled it; survey §2); `system.autoUpgrade` (NixOS only, no signature, no forward rule).
 
 ### D5: A first-party gate decides when comin may deploy
 - **Choice**: `fleet-converge-gate`, run by comin's `postBuildCommand` and by a 5-minute timer (systemd) or `StartInterval` job (launchd). It accepts the pending generation (`comin confirmation accept`) only when all of these hold:
@@ -115,9 +130,10 @@ Stakeholders:
   - the host's wave is open (D8);
   - for a laptop, the laptop condition holds (Q2, recommended: idle);
   - the `deploy` commit's `Needs-Push:` trailer does not name the host (D11);
-  - the commit is not marked rejected on this host (D9).
+  - the commit is not marked rejected on this host (D9);
+  - on magnetite, nixbot reports no build pending or running (`nixbot_queue_depth` is 0 on its loopback metrics endpoint, D13).
 
-  A refused gate leaves the generation pending and appends no record line, so comin's state shows why it waits; a refusal that lasts over an hour is posted (D12).
+  A refused gate leaves the generation pending and appends no record line, so comin's state shows why it waits; a refusal that lasts over an hour is posted (D12). The one exception is a refusal for a `Needs-Push:` trailer naming the host: the gate appends one waiting line `{"host","waiting":"needs-push","commit":"<Main sha>","ts"}` per commit, so the wait is visible centrally and `ConvergenceBehind` can leave the host out (D11, D12).
   The decision is a pure function over the deploy record lines, the commit trailers and the host's facts. `checks.x86_64-linux.fleet-converge-gate` runs it over fixtures with mutants.
 - **Rationale**: comin's confirmer is the only hook between build and activation on both platforms, so every rule this change adds rests on it.
 - **Boundary**: vendored-versus-first-party. comin keeps the generation pending; we decide when it proceeds.
@@ -132,13 +148,13 @@ Stakeholders:
   - A held host is reported once a day on `fleet-converge` at low priority, with requester, commit and expiry.
 
   The writing half is a task proposed to `delegate-fleet-deploys`. This change reads the line, owns the format's judge (D5's check) and owns the report.
-- **Rationale**: the record is on the host, so the hold works with the forge unreachable and survives a reboot. The deployer already writes there as root through its target key, and the record already ships to the telemetry store, so held hosts are visible centrally for free. Q5 weighs a forge ref instead.
+- **Rationale**: the record is on the host, so the hold works with the forge unreachable and survives a reboot. The deployer already writes there as root through its target key, and the record ships to the telemetry store, whose table keeps the hold fields once D12 extends it, so held hosts are visible centrally. Q5 weighs a forge ref instead.
 - **Boundary**: source-versus-delivered. Activation keeps writing its own lines (`deploy-record.nix`); the hold lines are appended at run time by the deployer.
 
 ### D7: Only forward, judged by the commit the host last ran
 - **Choice**: the gate refuses a generation whose `Main:` commit does not descend from the newest commit attributed to this host. That commit comes from the convergence line comin's post-deployment hook writes (D12), or from the `commit` of a deployer hold. When the host has neither (first run, or a deploy by `clan machines update` from a workstation), the gate accepts only the current `deploy` head and records it.
 - **Rationale**: comin's own forward rule covers its own history only. A push deploy can put a host ahead of `deploy`, and a later convergence to an older `deploy` head would undo a developer's newer `main` (the brief's "never switch to an older revision").
-- **Alternatives considered**: embedding the commit in the closure through `system.configurationRevision`. That would make every commit change every host's closure, and make the signed `deploy` commit's closure differ from what nixbot built for `main`, so `max-jobs = 0` would refuse every convergence (Q7).
+- **Alternatives considered**: embedding the commit in the closure through `system.configurationRevision`. That would make every commit change every host's closure, and make the signed `deploy` commit's closure differ from what nixbot built for `main`, so `max-jobs = 0` would refuse every convergence (settled in D12).
 
 ### D8: Waves, ordered in data, advanced centrally
 - **Choice**:
@@ -146,6 +162,7 @@ Stakeholders:
   - A scheduled effect `advance-waves` (every 15 minutes) fast-forwards `deploy-wave-<k>` to the `deploy` commit that every wave *k*-1 host has converged to and reported healthy for a soak period (Q4). It reads the convergence lines in the telemetry store.
   - The wave refs point at existing signed `deploy` commits, so nothing new is signed.
   - An unreachable host in a wave delays the next wave for at most its soak period plus a cap. It is reported, not waited for: a sleeping laptop must not stop the servers.
+  - magnetite is alone in the last wave (D13), so a commit reaches the host that signs `deploy` and builds every host only after every other host took it and stayed healthy.
 - **Rationale**: hosts stay simple and never read each other's state; the halt on a failed health check is one central rule.
 - **Boundary**: vendored-versus-first-party. comin follows a branch; the order, soak and halt are ours.
 - **Alternatives considered**: one branch with per-host delays in the gate (no halt when an earlier host fails); comin testing branches per host (they run `test`, not a lasting switch).
@@ -159,7 +176,7 @@ Stakeholders:
     - the host can reach the forge and the binary cache;
     - its collector is running.
   - On a pass it confirms the watcher locally and appends the convergence line.
-  - On a failure it rolls back at once, to the previous generation by profile plus activation, which writes a deploy record line. It appends `{"host","rejected":"<Main sha>","reason","ts"}`, which the gate honours, and posts at high priority, which halts the waves (D8).
+  - On a failure it rolls back at once, to the previous generation by profile plus activation, which writes a deploy record line. It appends `{"host","rejected":"<deploy sha>","commit":"<Main sha>","reason","ts"}`, which the gate honours, and posts at high priority, which halts the waves (D8).
   - Losing connectivity, so that nothing confirms, is the watcher's case.
   - `fleet-deploy-watch` gains a local confirm path (the same file, written by root).
 - **Rationale**: comin has neither health checking nor rollback (Context). Unlike the push loop, no requester reads an unhealthy outcome, so a failed check rolls back rather than keeping the host (Q3).
@@ -168,10 +185,11 @@ Stakeholders:
 ### D10: The closure stays independent of the commit hash
 - **Choice**: a fleet obligation `fleetConvergence` on every machine check of a converging host requires:
   - `system.configurationRevision == null`, on NixOS and on darwin;
-  - comin enabled with exactly D4's remote, branch, signer and confirmer;
-  - comin's environment carrying `max-jobs = 0`;
+  - comin enabled with exactly D4's remote, branch, signer, confirmer and loopback exporter;
+  - comin's environment carrying `max-jobs = 0` and an empty `builders`, and on NixOS `always-allow-substitutes = true`;
+  - on NixOS, the lock-wrapped `nix` first on comin's unit `path` and a `MemoryMax` on comin's unit (D13);
   - the gate and health units present;
-  - the host in exactly one wave.
+  - the host in exactly one wave, and magnetite alone in the last.
 
   `checks.x86_64-linux.fleet-convergence-obligations` runs the judge over fixtures with mutants.
 - **Rationale**: D2 depends on the tree alone deciding the closure. `configurationRevision` from `self.rev` is the one known way to break that, and it is checkable. Other reads of the revision are caught at runtime as a missing path (D4) and alerted (D12).
@@ -184,29 +202,46 @@ Stakeholders:
 
 ### D12: Reporting and the stuck-host alert
 - **Choice**:
-  - The post-deployment hook appends `{"host","converged":"<deploy sha>","main":"<Main sha>","closure","ts"}` after a passing health check.
+  - The deploy record carries everything central reporting needs, on the host and in the telemetry store:
+    - the activation line gains `generation`, the number of the system profile link (`/nix/var/nix/profiles/system-<N>-link`) that `/nix/var/nix/profiles/system` names, read by the record script at activation and written only when that link resolves to the activated system (a `test` activation, or one whose profile was not set, writes none);
+    - convergence: `{"host","converged":"<deploy sha>","commit":"<Main sha>","closure","generation","ts"}`, appended by the post-deployment hook after a passing health check;
+    - rejection (D9), hold and release (D6) and waiting (D5) lines as given there.
+  - `devloop.deploy_record` (`modules/clan/services/otel-collector/schema.nix`) gains the columns `generation`, `commit`, `hold`, `release`, `by`, `until`, `converged`, `rejected`, `reason`, `waiting` and `kind`. `kind` (activation, hold, release, converged, rejected, waiting) is derived by the store's ingest pipeline from which key a line carries, and joins `host` in the primary key, so that two lines of one host in one second stay apart.
+  - The deployer's `requests.jsonl` on cinnabar is not shipped: the hold line carries the requester and the commit a push deploy took, and the activation line that follows carries its closure.
   - Every refusal that persists past an hour, every rejection, every hold and every needs-push wait is posted to the topic `fleet-converge` (ntfy's `alerter:fleet-*:rw` admits it), high priority for rejections.
-  - `advance-deploy` writes the `deploy` head and its time to the telemetry store.
-  - A fleet-alert rule `ConvergenceBehind` fires for a host whose collector is reporting, that is not held and not waiting for a push, and whose newest `main` attribution is behind the `deploy` head's `Main:` for longer than its holding time (Q8).
-- **Rationale**: the closed loop needs a sensor, and the deploy record is already one, on every host and shipped. `configurationRevision` adds nothing it does not (Q7).
+  - A host's convergence is measured from closures, not from attribution lines. The `main` commit a host runs is the earliest `main` push (`branch = 'main'`, no pull request) whose `devloop.ci_attribute` row for the host's machine check (`checks.x86_64-linux.nixos-<host>` or `checks.aarch64-darwin.darwin-<host>`) has `outputs_out` equal to the host's newest `deploy_record.closure`. The host is current when that closure equals the newest such row's `outputs_out`; `main` pushes behind counts the distinct `main` commits built after the host's closure was last current. No writer on magnetite records the `deploy` head: nixbot's records already hold it.
+  - `ConvergenceBehind` is a SQL fleet-alert rule over `devloop.deploy_record` and `devloop.ci_attribute`. It fires for a converging host whose collector reported in the last 10 minutes, with no active hold and no waiting line for a commit at or after its target, whose newest closure equals no machine-check output of a `main` push at or after its target. The target is the newest `main` push older than the host's holding time: 2 h times the host's wave number for a host not tagged `laptop`, 24 h of reporting for a laptop. The holding times are rendered from `flake.lib.fleetConvergence.waves` into the rule.
+  - The collector scrapes comin on every converging host as job `comin` at `127.0.0.1:4243` (NixOS `agent.nix`, darwin `otel-collector-darwin.nix`), only where `services.comin.enable` holds, keeping the `comin_*` series.
+  - A Perses dashboard `fleet-convergence` (`modules/nixos/perses/resources/dashboard-fleet-convergence.json`) shows per host: the running system (newest `deploy_record.closure`), the `main` commit it matches, its generation, the time since that activation, `main` pushes behind, the hold state (`by`, `commit`, `until`, or released), a needs-push wait, and comin's last results (`comin_last_fetch_failed`, `comin_last_eval_failed`, `comin_last_build_failed`, `comin_last_deployment_failed`, `comin_deployment_info`). Beside the table: hosts behind over time, and rejections. The Dev loop dashboard's Deploys panel links to it.
+- **Rationale**: the closed loop needs a sensor. The deploy record is already one, on every host and shipped; with the build outputs nixbot records per commit it answers "which `main` commit does this host run" without the commit in the closure. On 2026-11-29 that join matched every deploy target's running system to `main` builds. comin's metrics add what only the host agent knows: whether its last fetch, evaluation, build or deployment failed.
+- **Settles Q7 and Q8.** `system.configurationRevision` stays null (D10): it would make every commit change every closure and break D2's tree identity, and the closure join reports the commit without it. The alert is `ConvergenceBehind` as above, at warning, with held hosts and needs-push waits in the daily low-priority list instead.
+- **Boundary**: source-versus-delivered. The table's columns, the pipeline and the rule are declared here and reach the store only when magnetite is deployed; the lines are appended at run time by activation, the gate, the hook and the deployer.
 
-### D13: magnetite stays on push until a host agent evaluates nothing
-- **Choice (recommended, Q9)**: magnetite is not a converging host. It stays deployed by push through the deployer, which evaluates on cinnabar, until the non-evaluating agent of Q1 exists. magnetite then converges by its store-path pin. `flake.lib.fleetConvergence.hosts` is `flake.lib.fleetDeployer.targets` minus `magnetite`, and D10's obligation fails if magnetite enables comin.
-  On every other NixOS converging host, comin's `nix` is the host's lock-wrapped evaluator, put first on comin's `PATH`. comin runs `nix` from its unit's `path`, which is `config.nix.package` (`nix/module.nix:60-61`). So comin's evaluation queues behind any other evaluation there, as the evaluator section of `AGENTS.md` requires.
-- **Reasoning from the documented figures, without new measurement**:
-  - One host toplevel evaluates at about 2.4 GiB peak (iets on stibnite, 2026-11-23, at about the same peak as stock; `AGENTS.md`, evaluator section). comin evaluates one toplevel per new `deploy` head.
-  - On magnetite (30 GiB usable of 32), nixbot's evaluation peaks at 68-72 % of its 20 GiB `MemoryHigh` (`modules/README.md` §Measurements behind the bounds), about 14 GiB. A many-attribute evaluation needs 14-18 GiB, user evaluations are throttled at user.slice's 10.1 GiB, and the binary cache, telemetry store and OmniGraph run there too. Two evaluations at once have already reset the host (2026-11-27).
-  - comin's unit runs in `system.slice`, outside both `MemoryHigh` limits, and its stock `nix` takes no lock. So its 2.4 GiB comes on top of whatever runs then.
-  - Its timing is the worst case. `deploy` moves when nixbot finishes `main`'s build, which is when gitea-mq's next batch evaluation starts.
-  - 14-18 GiB for nixbot, up to 10.1 GiB for a user evaluation and 2.4 GiB for comin come to 26.5-30.5 GiB before the services' own memory. That is past what the host has.
-- **Rationale**: magnetite builds every host and holds the signer. A convergence that takes it down stops `deploy` itself, and the host that would have to recover it is the one that failed. Its benefit is the smallest in the fleet: magnetite never sleeps, so a push deploy through the deployer reaches it at any time.
-- **Alternatives considered**:
-  - comin on magnetite through the evaluation lock and in a slice with `MemoryHigh = 3G`. This would fit, at the cost of waiting behind nixbot's evaluations, which run back to back while the queue is busy. It means two first-party wrappers around vendored code on the host where a mistake costs the most, and it is the recommended fallback if the operator wants magnetite converging before Q1 is answered, after a peak measured on another host as `AGENTS.md` requires;
-  - comin on magnetite unwrapped (rejected by the arithmetic above).
+### D13: magnetite converges last, behind the evaluation lock and a memory limit
+- **Choice (settles Q9)**: magnetite is a converging host. `flake.lib.fleetConvergence.hosts` is `flake.lib.fleetDeployer.targets`, and magnetite is alone in the last wave (D8).
+  - On every NixOS converging host, comin's unit `path` starts with a lock-wrapped `nix`: a new `flake.lib` wrapper built from `modules/lib/nix-eval-lock.sh`, with its name and message prefix made parameters. It takes the host evaluation lock (`/etc/nix/eval.lock`) for `nix derivation show` and `nix eval` only, and execs `nix` directly for everything else, so comin's substitution never holds nixbot's evaluations up. comin runs `nix` from its unit's `path`, which upstream sets to `config.nix.package` (`nix/module.nix:60-61`). Time waiting for the lock counts against comin's `evalTimeout` (1800 s), and the wrapper's lock dies with it when comin cancels.
+  - comin's systemd unit has `MemoryMax`, sized from the peaks task 4.3 measures on pyrite and cinnabar (about 2.4 GiB per toplevel, 2026-11-23, stibnite). Its unit is added to magnetite's `schema.memoryBudgetUnits`, so `magnetite-memory-budget` records it.
+  - On magnetite the gate refuses while nixbot reports builds pending or running (`nixbot_queue_depth > 0`, D5), because a switch restarts nixbot and kills the builds in flight.
+- **Reasoning from the documented figures**:
+  - Under the lock, comin's evaluation never coincides with nixbot's or with another locked many-attribute evaluation. The evaluation phase on magnetite then peaks at the larger of nixbot's 14-15.5 GiB and comin's 2.4 GiB, not their sum, plus `user.slice` (soft at 10.1 GiB) and the services. Without the lock the sum came to 26.5-30.5 GiB before the services' own memory, past what the host has.
+  - `MemoryMax` bounds comin's cgroup, whose largest process is the `nix` evaluation, so an out-of-bound evaluation is killed alone and retried at the next commit, rather than pushing the host to its limit. The lock wrapper's `oom_score_adj` of 900 makes it the first victim host-wide as well.
+  - comin usually waits: `deploy` moves when nixbot finishes `main`'s build, which is when gitea-mq's next batch is evaluated (about 41-69 s with iets on magnetite). The slow loop affords that.
+- **Rationale**: no host is left out of the closed loop, magnetite included, which also makes magnetite's drift from `main` visible on the same dashboard and alert as every other host. Being last, magnetite takes a commit only after every other host took it and stayed healthy, which bounds a bad commit's reach to the host that signs `deploy`.
+- **Boundary**: vendored-versus-first-party. comin and its unit are upstream's; the lock wrapper, the unit's `path` and `MemoryMax`, and the gate's nixbot rule are ours.
+- **Alternatives considered**: magnetite on push until a non-evaluating agent exists (it leaves one host out of the loop, and its drift unmeasured by the alert); comin on magnetite unwrapped (rejected by the arithmetic above); `MemoryHigh` instead of `MemoryMax` (throttles a single-process evaluation instead of ending it).
+
+### D14: comin evaluates with the fleet's stock Nix, not iets
+- **Choice (settles Q1)**: comin evaluates with `flake.lib.fleetNix`, the hosts' `nix.package`, as upstream's unit `path` gives it. No converging host routes comin's `nix` through iets, and the obligation of D10 keeps the lock-wrapped stock `nix` first on NixOS.
+- **Rationale**: comin shows the system derivation with `nix derivation show` and then builds that `.drv` with `nix build <drvPath>^*` (Context). iets' `nix derivation show` computes the derivation's path without writing the `.drv` file (Context), so the build would fail with the path not valid on every new commit. The wrapper `flake.lib.nixClassic` would not reach comin anyway: it is a home package for one user and execs stock Nix for root.
+- What still ties the host to iets is identity, not use: nixbot built drvPaths that iets computed, and a host's stock evaluation must give the same ones, or its system is missing from the cache and `max-jobs = 0` stops it. `just nix eval-identity`, required at every `iets` bump, is the regulator; a divergence fails safe.
+- What would change this decision:
+  - an iets whose `nix derivation show` writes the `.drv` files it shows, or a comin that builds the evaluated installable instead of the shown `.drv`; either would let comin evaluate with iets, at stock's memory and several times its speed;
+  - the store-path pin reader, an agent that reads the system path nixbot built for the host and evaluates nothing (comin#207 is a draft, or a small first-party agent proven on pyrite). It would replace host evaluation entirely, and with it this decision and D13's lock and memory limit.
+- **Boundary**: vendored-versus-first-party. Which `nix` comin runs is set by our unit `path`; how comin hands evaluation to build is upstream's, and changing it is a non-goal here.
 
 ## World assumptions
 
-To land in a `world-assumptions` delta with numbers once Q1-Q9 fix their wording (task 1.1).
+To land in a `world-assumptions` delta with numbers once Q2-Q6 fix their wording (task 1.1).
 The proposed designation rows are:
 
 | Term | Sense | World phenomenon | Status |
@@ -225,39 +260,41 @@ The proposed assumptions are below. Each states its violation condition, which b
 - No host closure depends on the commit hash (Context). Void when two commits with one tree evaluate a converging host to different toplevels.
 - Darwin configurations are built as required checks before a commit lands. Observed 2026-11-25 (survey §4); this supersedes the delegated deployer's darwin-best-effort assumption. Void when the darwin checks become optional again, at which point darwin convergence with `max-jobs = 0` stalls.
 - Laptops are often unreachable (the delegated deployer's assumption, reused).
+- A converging host's stock evaluation of a `deploy` commit gives the drvPath nixbot's iets evaluation gave for its `Main:` commit, regulated by `just nix eval-identity` at every `iets` bump (Context). Void when a host on `deploy` finds its system missing from the binary cache while nixbot's machine check for that commit succeeded.
+- The NixOS system derivation forbids substitution (`allowSubstitutes = false`, nixpkgs `bd5b7d01`), so a substitution-only NixOS host needs `always-allow-substitutes = true`; the nix-darwin system derivation does not (nix-darwin `c2c8034c`). Void at a nixpkgs or nix-darwin bump that changes either.
+- nixbot's `nixbot_queue_depth` counts the builds pending or running (Mic92/nixbot `nixbot/web/metrics.py`). Void at a nixbot bump that renames or redefines it, at which point magnetite's gate must refuse rather than read a missing series as idle.
 
 ## Risks / Trade-offs
 
 - [Risk] The deploy signing key leaks from magnetite, and the holder can make any tree a vetted commit → Mitigation: the GitHub ruleset still admits pushes to `deploy` only from the App, so a forged head also needs the App key; the `Main:` trailer must name a commit on `main` (gate check); rotation is one effect secret and one committed public half.
 - [Risk] A collaborator merges harmful code; it is vetted and converges everywhere → Mitigation: waves with soak and halt (D8); rollback on a failed health check (D9); out of the trust boundary otherwise.
 - [Risk] A bad switch breaks comin itself or the host's network → Mitigation: the watcher rolls back unless confirmed (D9), as in the push loop.
-- [Risk] Host evaluation memory: 2.4 GiB per toplevel on 8 GiB Macs with a desktop, and on cinnabar beside ntfy, DNS and caddy → Mitigation: the lock-wrapped evaluator on NixOS (D13); the darwin pilot observes memory before activation is enabled (Migration step 3); magnetite excluded (D13).
+- [Risk] Host evaluation memory: 2.4 GiB per toplevel on 8 GiB Macs with a desktop, on cinnabar beside ntfy, DNS and caddy, and on magnetite beside nixbot → Mitigation: the lock-wrapped `nix` and `MemoryMax` on every NixOS host (D13); the darwin pilot observes memory before activation is enabled (Migration step 3); magnetite last, after its peak is measured on pyrite and cinnabar.
+- [Risk] A switch on magnetite restarts nixbot and kills builds in flight, and a switch that breaks magnetite stops `deploy` itself, with the failed host the one that would have to recover it → Mitigation: the gate refuses while nixbot reports builds pending or running (D5, D13); magnetite is alone in the last wave, after every other host took the commit and stayed healthy (D8); the watcher rolls it back unless confirmed (D9); removing magnetite from the converging hosts is one revertible commit.
 - [Risk] comin's darwin path is unused by anyone known, and two darwin regressions are open upstream (nlewo/comin#231, #238) → Mitigation: darwin is a pilot after the NixOS hosts, observe-only first. F72's console-session limit applies as in the push loop, and the gate's idle rule makes it likelier that users are logged in but not active.
 - [Risk] comin retries a failed build forever, for example on a missing path → Mitigation: the refusal is posted after an hour and `ConvergenceBehind` fires; the next `deploy` head supersedes it.
-- [Trade-off] The host evaluates, which costs memory and time and depends on its evaluation reproducing nixbot's → accepted until Q1's agent exists; `max-jobs = 0` turns any mismatch into a stop, not a build.
+- [Trade-off] The host evaluates, which costs memory and time and depends on its evaluation reproducing nixbot's → accepted until the pin reader of D14 exists; `max-jobs = 0` turns any mismatch into a stop, not a build.
+- [Trade-off] comin evaluates with stock Nix, several times slower than iets at the same memory → accepted (D14): one toplevel per merge, in a loop that is slow by design.
 - [Trade-off] Convergence lags `main` by nixbot's build plus the poll plus the waves → accepted; the push loop is for speed.
 - [Trade-off] A host deployed by hand from a workstation has no attributed commit and so converges only to the current head → accepted (D7).
 
 ## Migration Plan
 
-1. Land the regulators red: D10's obligation, D5's gate check and the effect rehearsal. Converging hosts are an empty list, so nothing changes on any host.
+1. Land the regulators red: D10's obligation, D5's gate check, the effect rehearsal and the `nix` lock wrapper's rehearsal. Converging hosts are an empty list, so nothing changes on any host.
 2. Generate `DEPLOY_SIGNING_KEY`, commit its public half, create the ruleset, and land `advance-deploy`. `deploy` starts moving on every `main` push. No host follows it yet.
-3. Observe-only: enable comin on pyrite, then cinnabar, then rosegold with the gate disabled, so the confirmer never accepts. This proves fetch, signature, evaluation memory and substitution with `max-jobs = 0` without any activation. Each enablement is a push deploy, since the hosts read the converging list from their own closure.
-4. Enable the gate wave by wave in the recommended order (Q4): pyrite, then cinnabar, then rosegold and argentum.
-5. Answer Q9, then either keep magnetite on push or enable it under D13's fallback.
+3. Observe-only: enable comin on pyrite, then cinnabar, then rosegold with the gate disabled, so the confirmer never accepts. This proves fetch, signature, evaluation memory, the lock wrapper and substitution with `max-jobs = 0` and `always-allow-substitutes` without any activation. Each enablement is a push deploy, since the hosts read the converging list from their own closure.
+4. Land the reporting: the `deploy_record` columns and pipeline, the generation in the activation line, the `comin` scrape, `ConvergenceBehind` and the `fleet-convergence` dashboard, and deploy magnetite so the store and Perses take them.
+5. Enable the gate wave by wave in the recommended order (Q4): pyrite, then cinnabar, then rosegold and argentum.
+6. Enable comin on magnetite observe-only with `MemoryMax` from step 3's peaks, observe one evaluation queue behind nixbot's and the nixbot rule refuse during a busy queue, then enable its gate as the last wave.
 
 Rollback: removing a host from `flake.lib.fleetConvergence.hosts` and push-deploying it stops convergence there. Deleting the ruleset's App bypass stops `deploy` moving. Each is one revertible commit.
 
 ## Open Questions
 
-Each has a recommendation; none blocks Migration steps 1-2.
+Q1, Q7, Q8 and Q9 are settled as D14, D12 (both) and D13. The rest each have a recommendation; none blocks Migration steps 1-2.
 
-- Q1. Evaluate on the host (comin), or evaluate nothing (a store-path pointer: niks3 pins, read by an agent we would write; comin#207 is a draft)? Recommendation: comin now, because it is maintained, covers darwin and verifies signatures. Plan to replace its evaluation with a pin reader once comin#207 or a small first-party agent is proven on pyrite, which also unblocks magnetite (D13).
 - Q2. Laptop apply mode: on idle, or at next boot? Recommendation: on idle. comin ignores `boot` on darwin, and the Macs rarely reboot. The gate accepts after 30 minutes of inactivity on mains power, outside the primary user's working hours, with `boot` kept for pyrite only if wanted.
 - Q3. Health check definition and rollback trigger? Recommendation: the deployer's check plus forge and cache reachability and a running collector. Roll back on any failure, not only on lost contact, because no requester reads the outcome. Mark the commit rejected on that host and halt the waves.
-- Q4. Wave order and pilot? Recommendation: pyrite first (the operator's own NixOS laptop, no shared service), then cinnabar (alerting and ntfy, so after one proven host), then rosegold and argentum as the darwin pilot. Soak 2 h per wave, with an unreachable host's wait capped at 24 h.
-- Q5. How does the hold reach the host: a line in its deploy record, or a ref on the forge (`hold/<host>`)? Recommendation: the deploy record. It works offline, survives reboot, the deployer already writes there as root, and it already reaches the telemetry store.
-- Q6. darwin: pilot now, or after Q1's agent? Recommendation: pilot now, observe-only first, rosegold before argentum. Proceed past observe-only only if evaluation stays under 3 GiB and no F72-class failure appears in two weeks.
-- Q7. `system.configurationRevision` and the deploy record for reporting? Recommendation: keep `configurationRevision` null (D10). It would make every commit change every closure and break D2's tree identity. Report the commit through convergence and hold lines in the deploy record instead.
-- Q8. What alerts on a host stuck behind `deploy`? Recommendation: `ConvergenceBehind` at warning after 2 h for a reporting, unheld server, and after 24 h of reporting time for a laptop. Held hosts and needs-push waits go in a daily low-priority list, not alerts.
-- Q9. magnetite: comin within its memory limits, comin through the evaluation lock, or push until the store-path pin? Recommendation: push until the pin (D13); the lock-and-slice fallback only after a measured peak.
+- Q4. Wave order and pilot? Recommendation: pyrite first (the operator's own NixOS laptop, no shared service), then cinnabar (alerting and ntfy, so after one proven host), then rosegold and argentum as the darwin pilot, and magnetite last (fixed by D13). Soak 2 h per wave, with an unreachable host's wait capped at 24 h.
+- Q5. How does the hold reach the host: a line in its deploy record, or a ref on the forge (`hold/<host>`)? Recommendation: the deploy record. It works offline, survives reboot, the deployer already writes there as root, and it reaches the telemetry store through the columns D12 adds.
+- Q6. darwin: pilot now, or after a non-evaluating agent exists? Recommendation: pilot now, observe-only first, rosegold before argentum. Proceed past observe-only only if evaluation stays under 3 GiB and no F72-class failure appears in two weeks.

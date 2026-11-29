@@ -64,35 +64,51 @@ Each commit `advance-deploy` pushes for *C* SHALL have *C*'s tree, the current `
 
 ### Requirement: Each converging host runs comin on the deploy branch and builds nothing
 
-`flake.lib.fleetConvergence.hosts` SHALL be `flake.lib.fleetDeployer.targets` without `magnetite`. `services.comin` SHALL be enabled on each such host and on no other host.
+`flake.lib.fleetConvergence.hosts` SHALL be `flake.lib.fleetDeployer.targets`, magnetite included. `services.comin` SHALL be enabled on each such host and on no other host.
 
-#### Scenario: a mutant enables comin on magnetite
-- **WHEN** `checks.x86_64-linux.fleet-convergence-obligations` judges a fixture in which magnetite enables comin
-- **THEN** it yields exactly one problem naming magnetite
+#### Scenario: a mutant enables comin on magnetite without its bounds
+- **WHEN** `checks.x86_64-linux.fleet-convergence-obligations` judges a fixture in which magnetite enables comin without the lock-wrapped `nix`, and another without `MemoryMax` on comin's unit
+- **THEN** each mutant yields exactly one problem naming magnetite
 
 ### Requirement: comin follows one public remote on its wave's branch behind a manual confirmer
 
-On each converging host, comin SHALL have exactly one remote, `https://github.com/cameronraysmith/vanixiets.git`, with no credential; `branches.main.name` SHALL be `deploy` in the first wave and `deploy-wave-<k>` in wave *k*; `deployConfirmer.mode` SHALL be `manual`; `postBuildCommand` SHALL run `fleet-converge-gate` and `postDeploymentCommand` SHALL run `fleet-converge-health`.
+On each converging host, comin SHALL have exactly one remote, `https://github.com/cameronraysmith/vanixiets.git`, with no credential; `branches.main.name` SHALL be `deploy` in the first wave and `deploy-wave-<k>` in wave *k*; `deployConfirmer.mode` SHALL be `manual`; `exporter.listen_address` SHALL be `127.0.0.1` and `exporter.port` 4243; `postBuildCommand` SHALL run `fleet-converge-gate` and `postDeploymentCommand` SHALL run `fleet-converge-health`.
 
 #### Scenario: a second remote is declared
-- **WHEN** the obligations check judges a fixture host with a second comin remote, or with the confirmer not manual
+- **WHEN** the obligations check judges a fixture host with a second comin remote, with the confirmer not manual, or with the exporter listening on every interface
 - **THEN** each mutant yields exactly one problem naming the host
 
 ### Requirement: comin's builds cannot compile
 
-On each converging host, comin's process environment SHALL carry `NIX_CONFIG` setting `max-jobs = 0` and an empty `builders`.
+On each converging host, comin's process environment SHALL carry `NIX_CONFIG` setting `max-jobs = 0` and an empty `builders`. On a NixOS converging host it SHALL also set `always-allow-substitutes = true`.
 
 #### Scenario: comin's environment allows builds
-- **WHEN** a converging host's comin environment lacks `max-jobs = 0`
+- **WHEN** a converging host's comin environment lacks `max-jobs = 0`, or a NixOS converging host's lacks `always-allow-substitutes = true`
 - **THEN** that host's machine check fails with a `fleetConvergence` message naming the host
 
-### Requirement: comin evaluates behind the host's evaluation lock on NixOS
+#### Scenario: a NixOS host substitutes its whole system
+- **WHEN** the on-demand VM test converges a NixOS host whose new system is entirely in the fixture cache
+- **THEN** comin's build succeeds and the host builds no derivation
 
-On a NixOS converging host, the `nix` first on comin's `PATH` SHALL be the host's evaluation-lock wrapper.
+### Requirement: comin evaluates with the fleet's stock Nix
+
+On each converging host, the `nix` comin runs SHALL evaluate with `flake.lib.fleetNix`, and SHALL NOT be iets or `flake.lib.nixClassic`.
+
+#### Scenario: comin's nix is iets
+- **WHEN** the obligations check judges a fixture host whose comin `nix` is `flake.lib.nixClassic` or an iets build
+- **THEN** it yields exactly one problem naming the host
+
+### Requirement: comin evaluates behind the host's evaluation lock and a memory limit on NixOS
+
+On a NixOS converging host, the `nix` first on comin's unit `path` SHALL be the lock-wrapped `nix`, which takes the host evaluation lock for `nix derivation show` and `nix eval` and for no other subcommand, and comin's unit SHALL set `MemoryMax`.
 
 #### Scenario: an unwrapped nix
-- **WHEN** the obligations check judges a NixOS fixture host whose comin `PATH` starts with an unwrapped `nix`
-- **THEN** it yields exactly one problem naming the host
+- **WHEN** the obligations check judges a NixOS fixture host whose comin `path` starts with an unwrapped `nix`, and another whose comin unit has no `MemoryMax`
+- **THEN** each mutant yields exactly one problem naming the host
+
+#### Scenario: the wrapper locks evaluations only
+- **WHEN** the lock wrapper's rehearsal runs `nix derivation show`, `nix eval` and `nix build` against a stub while another process holds the lock
+- **THEN** the first two wait for the lock and the build runs at once
 
 ### Requirement: A converging host's configuration revision is unset
 
@@ -104,7 +120,7 @@ Every converging host's `system.configurationRevision` SHALL be null, on NixOS a
 
 ### Requirement: The gate accepts a generation only when every rule holds
 
-`fleet-converge-gate` SHALL arm the watcher and then run `comin confirmation accept` for the pending generation only when none of the gate's refusal rules in this capability applies. Otherwise it SHALL leave the generation pending and append nothing to the deploy record.
+`fleet-converge-gate` SHALL arm the watcher and then run `comin confirmation accept` for the pending generation only when none of the gate's refusal rules in this capability applies. Otherwise it SHALL leave the generation pending and append nothing to the deploy record, except the waiting line the needs-push rule requires.
 
 #### Scenario: the accepting fixture
 - **WHEN** `checks.x86_64-linux.fleet-converge-gate` judges a fixture with no hold, a forward commit, no `Needs-Push`, no rejection and a server host
@@ -128,11 +144,19 @@ The gate SHALL refuse unless the generation's `Main:` commit descends from or eq
 
 ### Requirement: The gate refuses a commit that needs a push until one happened
 
-The gate SHALL refuse a generation whose `Needs-Push:` trailer names the host, unless the deploy record has a line without a hold that is newer than the commit's time.
+The gate SHALL refuse a generation whose `Needs-Push:` trailer names the host, unless the deploy record has an activation line newer than the commit's time whose closure no convergence line names, which is a push deploy. On the first such refusal for a commit it SHALL append one waiting line naming the commit, and none on later refusals for that commit.
 
 #### Scenario: needs-push without a later push
-- **WHEN** the gate check judges a `Needs-Push` for the host with no later push line, and then with one
-- **THEN** it refuses the first and accepts the second
+- **WHEN** the gate check judges a `Needs-Push` for the host with no later push line, twice, and then with one
+- **THEN** it refuses the first two, appending one waiting line for the commit, and accepts the third
+
+### Requirement: The gate on magnetite refuses while nixbot has builds pending or running
+
+On magnetite, the gate SHALL refuse unless nixbot's loopback metrics endpoint answers with `nixbot_queue_depth` equal to 0.
+
+#### Scenario: nixbot's queue over fixtures
+- **WHEN** the gate check judges magnetite with `nixbot_queue_depth` 2, with it 0, and with the endpoint unanswered or the series missing
+- **THEN** it refuses the first, accepts the second and refuses the third
 
 ### Requirement: The gate refuses a rejected commit
 
@@ -150,19 +174,45 @@ On a host tagged `laptop`, the gate SHALL refuse unless the console has been idl
 - **WHEN** the gate check judges a laptop active 60 s ago, and a laptop idle for 2000 s on battery
 - **THEN** it refuses both
 
-### Requirement: The hold and convergence lines in the deploy record
+### Requirement: The deploy record's line kinds
 
-Besides activation lines, the deploy record SHALL admit exactly these appended JSON lines:
-- hold: `{"host","hold","by","commit","until","ts"}`;
-- release: `{"host","release","by","ts"}`;
-- convergence: `{"host","converged","main","closure","ts"}`;
-- rejection: `{"host","rejected","reason","ts"}`.
-
-The gate SHALL refuse when it reads any other line kind.
+The deploy record SHALL admit exactly the activation, hold, release, convergence, rejection and waiting lines this capability defines, and the gate SHALL refuse when it reads any other line kind.
 
 #### Scenario: an unknown line kind is read
 - **WHEN** the gate check reads a deploy record containing a line with an unknown key set
 - **THEN** the gate refuses and names the line, rather than ignoring it
+
+### Requirement: Hold, release and waiting lines
+
+A hold line SHALL be `{"host","hold","by","commit","until","ts"}`, a release line `{"host","release","by","ts"}`, and a waiting line `{"host","waiting","commit","ts"}` with `waiting` equal to `needs-push`.
+
+#### Scenario: the gate reads each
+- **WHEN** the gate check reads one fixture line of each of these kinds
+- **THEN** it accepts each as known and reads its fields
+
+### Requirement: Convergence and rejection lines name the deploy commit and its main commit
+
+A convergence line SHALL be `{"host","converged","commit","closure","generation","ts"}` and a rejection line `{"host","rejected","commit","reason","ts"}`, where `converged` and `rejected` name the `deploy` commit and `commit` its `Main:` commit.
+
+#### Scenario: the hook writes a convergence line
+- **WHEN** `fleet-converge-health` passes in the VM test
+- **THEN** the appended line names the `deploy` commit, its `Main:` commit, the closure and the generation
+
+### Requirement: The activation line names the system profile generation
+
+The activation line SHALL be `{"host","closure","previous_closure","generation","ts"}`. Its `generation` SHALL be the number of the `/nix/var/nix/profiles/system-<N>-link` that `/nix/var/nix/profiles/system` names, read at activation, and SHALL be present only when that link resolves to the activated system. `previous_closure` SHALL be absent when no system was running.
+
+#### Scenario: the activation line names its generation
+- **WHEN** `checks.x86_64-linux.deploy-record-order` runs the record script with a system profile link `system-42-link` resolving to the activated system, and again with the link resolving to another system
+- **THEN** the first line carries `"generation":"42"` and the second carries no `generation`
+
+### Requirement: The telemetry store keeps every field of the deploy record
+
+`devloop.deploy_record` SHALL have the columns `host`, `kind`, `closure`, `previous_closure`, `generation`, `commit`, `hold`, `release`, `by`, `until`, `converged`, `rejected`, `reason`, `waiting` and the time index `ts`, with `host` and `kind` as its primary key. Its ingest pipeline SHALL set `kind` to `activation`, `hold`, `release`, `converged`, `rejected` or `waiting` from the key the line carries.
+
+#### Scenario: one line of each kind is shipped
+- **WHEN** `vmTests.x86_64-linux.devloop-ingest` appends one line of each kind to a host's deploy record within one second
+- **THEN** a query of `devloop.deploy_record` returns six rows for the host, each with its kind and every field the line carried
 
 ### Requirement: A convergence line follows only a passing health check
 
@@ -202,7 +252,7 @@ The gate SHALL treat a hold line as starting a deploy through the deployer, and 
 
 ### Requirement: A failed health check rolls the host back and rejects the commit
 
-On a failed health check, `fleet-converge-health` SHALL set the system profile to the previous generation, activate it, append a rejected line naming the `Main:` commit and post at high priority.
+On a failed health check, `fleet-converge-health` SHALL set the system profile to the previous generation, activate it, append a rejected line naming the `deploy` commit and its `Main:` commit, and post at high priority.
 
 #### Scenario: a failing unit after converging
 - **WHEN** the on-demand VM test converges a host whose new generation contains a failing unit
@@ -216,6 +266,14 @@ On a failed health check, `fleet-converge-health` SHALL set the system profile t
 - **WHEN** the telemetry store holds a rejected line from pyrite for the `Main:` commit of `deploy`'s head
 - **THEN** `advance-waves` leaves every later wave ref where it was and posts the halt
 
+### Requirement: magnetite is alone in the last wave
+
+The last wave of `flake.lib.fleetConvergence.waves` SHALL be exactly `[ "magnetite" ]`.
+
+#### Scenario: magnetite is not last
+- **WHEN** the obligations check judges a wave list with magnetite in an earlier wave, or sharing the last wave with another host
+- **THEN** each mutant yields exactly one problem naming magnetite
+
 ### Requirement: Outcomes are posted to fleet-converge
 
 Every rejected line, the daily list of held hosts and hosts needing a push, and every gate refusal older than an hour SHALL be posted to the ntfy topic `fleet-converge` through the alerter token, at high priority for rejections.
@@ -224,18 +282,50 @@ Every rejected line, the daily list of held hosts and hosts needing a push, and 
 - **WHEN** a converging host appends a rejected line in the VM test
 - **THEN** one high-priority post naming the host and the commit reaches `fleet-converge`
 
-### Requirement: advance-deploy records the deploy head in the telemetry store
+### Requirement: The commit a host runs is read from its deploy record and nixbot's build outputs
 
-After each push, `advance-deploy` SHALL write the new `deploy` head's `Main:` commit and its time to the telemetry store.
+A host's running `main` commit SHALL be the earliest `main` push (`branch = 'main'` with no pull request) whose `devloop.ci_attribute` row for the host's machine check (`checks.x86_64-linux.nixos-<host>` or `checks.aarch64-darwin.darwin-<host>`) has `outputs_out` equal to the host's newest activation or convergence `closure` in `devloop.deploy_record`. No effect SHALL write the `deploy` head to the telemetry store.
 
-#### Scenario: the head is readable
-- **WHEN** `deploy` has advanced on `main`
-- **THEN** a query of the telemetry store returns the new `Main:` commit and its time
+#### Scenario: the documented query over fixtures
+- **WHEN** `vmTests.x86_64-linux.devloop-ingest` runs the dashboard's per-host query over fixture rows for a host at the tip and a host whose closure no `main` push built
+- **THEN** it returns the tip commit for the first and no matching commit for the second
 
-### Requirement: ConvergenceBehind fires for a reporting, unheld host behind deploy
+### Requirement: A host's main pushes behind are counted from nixbot's build outputs
 
-The fleet-alert rule `ConvergenceBehind` SHALL fire for a converging host whose collector reported in the last 10 minutes, with no active hold and no pending needs-push, whose newest convergence or hold commit is not the current `Main:` after 2 h for a host not tagged `laptop`, or after 24 h of reporting for a laptop.
+A host SHALL be current when its newest closure equals the `outputs_out` of the newest `main` push's row for its machine check, and its `main` pushes behind SHALL be the distinct `main` commits built after the newest row matching its closure.
+
+#### Scenario: two pushes behind
+- **WHEN** `vmTests.x86_64-linux.devloop-ingest` runs the dashboard's per-host query over fixture rows for a host whose closure two later `main` pushes changed
+- **THEN** it returns two behind
+
+### Requirement: ConvergenceBehind fires for a reporting, unheld host whose system is behind its wave's target
+
+The fleet-alert rule `ConvergenceBehind` SHALL be SQL over `devloop.deploy_record` and `devloop.ci_attribute`, and SHALL fire for a converging host whose collector reported in the last 10 minutes, with no active hold and no waiting line for a commit at or after its target, whose newest closure equals no machine-check output of a `main` push at or after its target.
 
 #### Scenario: the rule is replayed
-- **WHEN** the fleet-alert replay check runs `ConvergenceBehind` over canned answers for a server 3 h behind, a held server, a laptop 3 h behind and a server waiting for a push
+- **WHEN** the fleet-alert replay check runs `ConvergenceBehind` over canned answers for a first-wave server 3 h behind, a held server, a laptop 3 h behind, a server with a waiting line, and magnetite 3 h behind in the last wave
 - **THEN** exactly the first fires
+
+### Requirement: ConvergenceBehind's target follows the host's wave
+
+A host's target in `ConvergenceBehind` SHALL be the newest `main` push older than its holding time: 2 h times its wave number for a host not tagged `laptop`, and 24 h of reporting for a laptop, rendered into the rule from `flake.lib.fleetConvergence.waves`.
+
+#### Scenario: the holding times are rendered
+- **WHEN** the fleet-alert check renders the rule for waves `[ [ "pyrite" ] [ "cinnabar" ] [ "magnetite" ] ]`
+- **THEN** the rule's holding times are 2 h for pyrite, 4 h for cinnabar and 6 h for magnetite
+
+### Requirement: The fleet collector scrapes comin on loopback
+
+On every converging host, the fleet collector SHALL scrape job `comin` at `127.0.0.1:4243`, keeping only series named `comin_*`, and on no other host.
+
+#### Scenario: the scrape is rendered
+- **WHEN** `checks.x86_64-linux.otel-collector-config` renders the collector of a converging NixOS host, a converging darwin host and a host without comin
+- **THEN** the first two have the `comin` job at `127.0.0.1:4243` with that keep rule, and the third has none
+
+### Requirement: The fleet-convergence dashboard shows each host's convergence
+
+A Perses dashboard `fleet-convergence` SHALL be provisioned from `modules/nixos/perses/resources/` with a per-host table of the running system, the `main` commit it matches, its generation, the time since that activation, `main` pushes behind, the hold state, any needs-push wait, and comin's last fetch, evaluation, build and deployment results, beside hosts behind over time and rejections. The Dev loop dashboard's Deploys panel SHALL link to it.
+
+#### Scenario: the dashboard is served
+- **WHEN** `vmTests.x86_64-linux.perses-greptimedb` provisions the resources and queries each panel of `fleet-convergence` against fixture rows
+- **THEN** every panel answers without error, and the Deploys panel of Dev loop carries the link

@@ -19,7 +19,7 @@ A host runs `main` only when someone deploys it: the operator from stibnite, or 
 
 ## What Changes
 
-Decisions D1-D13 and open questions Q1-Q9 are in `design.md`. The survey behind them is `logs/pull-deploy-survey-20261128-200227.md` (ignored by git).
+Decisions D1-D14 and open questions Q2-Q6 are in `design.md`; Q1, Q7, Q8 and Q9 are settled there as decisions. The survey behind them is `logs/pull-deploy-survey-20261128-200227.md` (ignored by git), and the facts behind the revision on comin, iets, magnetite and reporting are in `logs/cam150-revision-research-20261129-003828.md` (ignored by git).
 
 **Two loops on the same hosts (D1)**
 - From: deploys happen only on request, by push.
@@ -32,9 +32,13 @@ Decisions D1-D13 and open questions Q1-Q9 are in `design.md`. The survey behind 
 - `deploy` only moves forward.
 - Only vetted collaborators can open pull requests, so magnetite builds no untrusted code. cinnabar is recorded as where the signer moves later.
 
-**A host agent that only substitutes (D4)**
-- comin runs on each converging host and follows `deploy`. It accepts only heads signed by the deploy key. It builds nothing (`max-jobs = 0`): it takes what nixbot built from the binary cache, and stops if a path is missing.
-- magnetite stays on push for now (D13, Q9). Its evaluations have already reset it, and comin would add an unbounded evaluation on top of nixbot's. It converges once a host agent that evaluates nothing exists.
+**A host agent that only substitutes (D4, D14)**
+- comin runs on every deploy target and follows `deploy`. It accepts only heads signed by the deploy key. It builds nothing (`max-jobs = 0`, no builders): it takes what nixbot built from the binary cache, and stops if a path is missing. On NixOS it also sets `always-allow-substitutes = true`, because the NixOS system derivation forbids substitution otherwise and would have to be built.
+- comin evaluates with the fleet's stock Nix. iets is not used for it: iets' `nix derivation show` writes no `.drv` file, and comin builds the `.drv` it just showed (D14).
+
+**magnetite converges too, last and bounded (D13)**
+- magnetite runs comin like every other host, in the last wave. comin's evaluations there wait on the host's evaluation lock, so they never run beside nixbot's, and comin's unit has a hard memory limit.
+- The gate on magnetite refuses while nixbot has builds pending or running, because a switch restarts nixbot and would kill them.
 
 **Rules for convergence (D5-D10)**
 - Only forward: a host never switches to a revision older than the one it runs.
@@ -50,11 +54,13 @@ Decisions D1-D13 and open questions Q1-Q9 are in `design.md`. The survey behind 
 
 **Reporting (D12)**
 - Every convergence, refusal, rollback and hold is recorded on the host and announced.
-- A host left behind `deploy` raises an alert.
+- The deploy record gains the commit, the system profile's generation number, and the hold and convergence fields, and its table in the telemetry store keeps them.
+- A host's convergence is measured centrally by matching its running system against nixbot's build outputs for `main`, already in the telemetry store. A host left behind raises an alert from that match.
+- comin's metrics are scraped on loopback, and a new dashboard, `fleet-convergence`, shows each host's state.
 
 **Out of scope**
 - Correcting drift while `main` is unchanged (survey §5, question 1).
-- Hosts that evaluate nothing: a store-path pointer agent (Q1).
+- Hosts that evaluate nothing: a store-path pointer agent, recorded in D14 as the later replacement for host evaluation.
 - stibnite and blackphos.
 - Moving the signer to cinnabar.
 
@@ -62,10 +68,10 @@ Decisions D1-D13 and open questions Q1-Q9 are in `design.md`. The survey behind 
 
 ### New Capabilities
 - `fleet-convergence` (behavioral): after a merge, every converging host comes to run the newest vetted commit by itself. It moves only forward, builds nothing, respects development holds, catches up after being away, spares a person at a laptop, proceeds in waves, and returns a host that fails its health check to its previous configuration. Every outcome is recorded and announced, and a host left behind raises an alert.
-- `fleet-convergence-interface` (interface): the `deploy` branch and the effect that alone moves it; the deploy signing key and comin's signature check; comin's settings on each converging host; the gate that accepts a pending generation (hold, forward, wave, laptop condition, needs-push trailer); the hold and convergence lines in the deploy record; the armed watcher, health check and rollback; the wave refs; the topic and the alert rule. Trust boundary: the properties end at the deploy signing key on magnetite and at the merge gates. Root on magnetite, a collaborator who merges harmful code, or the binary cache serving a substituted path are outside it. No guarantee is claimed past the activation a host performs.
+- `fleet-convergence-interface` (interface): the `deploy` branch and the effect that alone moves it; the deploy signing key and comin's signature check; comin's settings on each converging host, its evaluator, its evaluation lock and memory limit; the gate that accepts a pending generation (hold, forward, wave, laptop condition, needs-push trailer, nixbot idle on magnetite); the deploy record's line kinds and the table that keeps them; the armed watcher, health check and rollback; the wave refs; the topic, the comin scrape, the dashboard and the alert rule. Trust boundary: the properties end at the deploy signing key on magnetite and at the merge gates. Root on magnetite, a collaborator who merges harmful code, or the binary cache serving a substituted path are outside it. No guarantee is claimed past the activation a host performs.
 
 ### Modified Capabilities
-- None in this proposal. The designation rows (`vetted commit`, `convergence`, `development hold`, `wave`, `deploy signing key`) and the world assumptions in `design.md` (§World assumptions) become a `world-assumptions` delta once Q1-Q9 are answered, because the answers change their wording (task 1.1).
+- None in this proposal. The designation rows (`vetted commit`, `convergence`, `development hold`, `wave`, `deploy signing key`) and the world assumptions in `design.md` (§World assumptions) become a `world-assumptions` delta once Q2-Q6 are answered, because the answers change their wording (task 1.1).
 
 ## Impact
 
@@ -74,11 +80,14 @@ Decisions D1-D13 and open questions Q1-Q9 are in `design.md`. The survey behind 
   - the effects `advance-deploy` (on `main`) and `advance-waves` (scheduled);
   - the effect secret `DEPLOY_SIGNING_KEY` and its committed public half;
   - `modules/system/fleet-convergence.nix` (comin and the gate, NixOS and darwin);
+  - a lock-wrapped `nix` for comin's evaluating commands on NixOS (`flake.lib`, beside the `nix-eval-jobs` lock wrapper);
   - fleet obligations and fixture checks;
-  - the ntfy topic `fleet-converge` and an alert rule.
+  - the ntfy topic `fleet-converge`, the SQL alert rule `ConvergenceBehind`, the `comin` scrape job and the Perses dashboard `fleet-convergence`.
 - Changed:
   - the comin flake input, added;
-  - the deploy record, which gains hold, release and convergence lines;
+  - the deploy record, whose activation line gains the generation number and which gains hold, release, convergence, rejection and waiting lines;
+  - `devloop.deploy_record` in the telemetry store, which keeps the new fields;
+  - the Dev loop dashboard, whose Deploys panel links to `fleet-convergence`;
   - `fleet-deploy-watch`, which gains a local confirm.
 - Interacts with:
   - `delegate-fleet-deploys`, which writes and releases the hold and records the commit it deployed (a task proposed to that change);
