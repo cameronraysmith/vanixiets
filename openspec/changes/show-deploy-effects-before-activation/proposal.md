@@ -19,7 +19,7 @@ attempt_log:
 
 ## What Changes
 
-The decisions are in `design.md` (D1-D10), the open questions with recommendations in its §Open Questions.
+The decisions are in `design.md` (D1-D11); D11 records how each open question was settled.
 The change is held to the rules `reduce-justfile-to-entry-points` set for recipe packages: logic lives in `pkgs/by-name/clan-update-ask` with every local command declared and a check where it can go wrong (its D2), the recipe runs the package from `origin/main` (its D3), and clan acts on a throwaway clone, remote work runs on the target, and commands run on the target are checked and have a declared fallback or a named failure (its D12).
 
 **What the tool shows before it asks**
@@ -35,7 +35,7 @@ The change is held to the rules `reduce-justfile-to-entry-points` set for recipe
 
 **Hard stops**
 - From: `y` activates whatever the diff shows.
-- To: a secret whose owner or mode changes, a kernel change on a server, or a reading that cannot be taken is a hard stop: the tool names it and activates only when the host name is typed in full; `y` then leaves the host unchanged.
+- To: a secret whose owner or mode changes, or whose group changes while its mode grants group read, a kernel change on a server, or a reading that cannot be taken is a hard stop: the tool names it and activates only when the host name is typed in full; `y` then leaves the host unchanged and the tool exits 0, as for any decline. Busy CI is stated in the question and is not a hard stop.
 - Reason: a changed owner or mode locks a service out of its secret at activation; a server boots a new kernel at its next reboot, planned or not, with nobody at it; a failed reading means the tool does not know.
 - Impact: breaking for a caller that pipes `y` into the tool; no script in the repository does.
 
@@ -46,11 +46,11 @@ The change is held to the rules `reduce-justfile-to-entry-points` set for recipe
 
 ### New Capabilities
 
-- `deploy-preview-interface` (stratum: `interface`): what `clan-update-ask` prints between building a host's new system and activating it, where each reading is taken, which findings are hard stops and what answer each requires, and the check over the comparison logic. Trust boundary: the readings are what the clone's evaluation, the new and running systems' store paths and the target's own commands say at the moment they run; the tool claims nothing about what activation then does, about secrets clan uploads outside sops-nix's manifest, about hand-made changes to installed launchd plists, or about CI work that starts after the reading.
+- `deploy-preview-interface` (stratum: `interface`): what `clan-update-ask` prints between building a host's new system and activating it, where each reading is taken, which findings are hard stops and what answer each requires, and the check over the comparison logic. Trust boundary: the readings are what the clone's evaluation, the new and running systems' store paths and the target's own commands say at the moment they run; the tool claims nothing about what activation then does, about secrets clan uploads outside sops-nix's manifest, about hand-made changes to installed launchd plists, about accounts the running system declares and the new one drops (a known gap), or about CI work that starts after the reading.
 
 ### Modified Capabilities
 
-None. The behaviour is new and the tool has no requirement in the corpus today.
+- `world-assumptions` (world): adds A395 to A398, the facts of sops-nix, nixpkgs' dry activation, nix-darwin's launchd step and nixbot's cgroup that the readings rely on, each with its violation scenario.
 
 ## Impact
 

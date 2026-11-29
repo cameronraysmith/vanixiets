@@ -46,8 +46,8 @@ Stakeholders: the operator, who answers the prompt; agent sessions, which run `j
 
 ### D2: The secrets manifest diff
 
-- **Choice**: For each system, the collector finds in the closure (`nix-store -qR`) the store paths named `manifest.json` and `manifest-for-users.json` whose JSON has a `secrets` list and `secretsMountPoint`, and prints them. For the new system the found paths must equal the evaluated `sops-nix-manifest` and `sops-nix-users-manifest`; a mismatch, or more than one candidate in the running system, is a failed reading (D10). Secrets are keyed by `name`; each line shows `path`, owner (or uid), group (or gid) and `mode`, marked new, removed, changed or unchanged (unchanged secrets are counted, not listed). A secret in both systems whose owner or mode differs is a hard stop.
-- **Rationale**: the running revision is not evaluated (D1), so its manifest is found the same way as the new one, and the new system's evaluated path proves on every run that the search finds the right file.
+- **Choice**: For each system, the collector finds in the closure (`nix-store -qR`) the store paths named `manifest.json` and `manifest-for-users.json` whose JSON has a `secrets` list and `secretsMountPoint`, and prints them. For the new system the found paths must equal the evaluated `sops-nix-manifest` and `sops-nix-users-manifest`; a mismatch, or more than one candidate in the running system, is a failed reading (D10). Secrets are keyed by `name`; each line shows `path`, owner (or uid), group (or gid) and `mode`, marked new, removed, changed or unchanged (unchanged secrets are counted, not listed). A secret in both systems whose owner or mode differs, or whose group differs while its mode grants group read, is a hard stop; a group change on a secret without group read is shown only.
+- **Rationale**: the running revision is not evaluated (D1), so its manifest is found the same way as the new one, and the new system's evaluated path proves on every run that the search finds the right file. A service that reads a secret through its group is locked out by a group change exactly as by an owner change; without group read, the group grants nothing.
 - **Alternatives considered**: parsing the `sops-install-secrets <manifest>` line out of each system's `activate` script (depends on the activation mode; the fleet is on the activation script today, but `sops.useSystemdActivation` would move it into a unit); reading `/run/secrets.d` on the host (shows installed files, not what the new system declares).
 - **Boundary**: vendored-versus-first-party: the manifest format is sops-nix's; a sops-nix bump that renames it fails the reading loudly rather than printing an empty diff.
 
@@ -67,14 +67,14 @@ Stakeholders: the operator, who answers the prompt; agent sessions, which run `j
 
 ### D5: Boot artefacts on NixOS
 
-- **Choice**: The collector prints, for the running and the new system, the resolved `kernel` and `initrd`, the content of `kernel-params`, and the `INSTALL_BOOTLOADER` value of `bin/switch-to-configuration`; the tool prints each as equal or changed, with both values when changed. When `/run/booted-system`'s kernel differs from `/run/current-system`'s, it also says a reboot is already pending.
+- **Choice**: The collector prints, for the current system (`/run/current-system`) and the new system, the resolved `kernel` and `initrd`, the content of `kernel-params`, and the `INSTALL_BOOTLOADER` value of `bin/switch-to-configuration`; the tool prints each as equal or changed, with both values when changed. When `/run/booted-system`'s kernel differs from `/run/current-system`'s, it also says a reboot is already pending.
 - **Rationale**: these four files are what a NixOS toplevel hands the bootloader; the installer path changes whenever the installer or anything it references changes, so the line reads "bootloader installer changed", not "bootloader changed".
-- **Alternatives considered**: comparing `boot.json` (bootspec carries kernel, initrd and parameters but not the installer).
+- **Alternatives considered**: comparing `boot.json` (bootspec carries kernel, initrd and parameters but not the installer); comparing against the booted system (after an update applied without a reboot, every later update would show the same kernel change again; the pending-reboot line carries that fact once).
 
 ### D6: A server, for the kernel hard stop
 
-- **Choice**: A server is a NixOS host whose registry `primaryUser` is null. A changed kernel on a server is a hard stop.
-- **Rationale**: the registry already draws this line (the deployer's role policy reads it), and a server runs shared services nobody watches during a reboot; pyrite, a person's NixOS laptop, is rebooted by that person.
+- **Choice**: A server is a NixOS host whose registry `primaryUser` is null. A changed kernel on a server is a hard stop; a changed initrd, kernel parameters or bootloader installer is shown only.
+- **Rationale**: the registry already draws this line (the deployer's role policy reads it), and a server runs shared services nobody watches during a reboot; pyrite, a person's NixOS laptop, is rebooted by that person. The initrd changes with ordinary userland updates (systemd, the initrd's tools), so a hard stop on it would make most updates typed-name updates.
 - **Alternatives considered**: a list of server names in the package (a second record of a host fact, against `fleet-host-registry`'s "Each fact about a fleet host is recorded once"); `cloud != null` (selects the same hosts today, but records where a host runs, not whether a person uses it, so a server at home would be missed).
 
 ### D7: Accounts
@@ -91,29 +91,44 @@ Stakeholders: the operator, who answers the prompt; agent sessions, which run `j
 
 ### D9: CI idle on magnetite
 
-- **Choice**: When the new configuration enables `services.nixbot` (magnetite today), the collector also prints `curl --unix-socket /run/nixbot/web.sock http://localhost/api/queue` and the command lines of the processes in `nixbot.service`'s cgroup tree other than its main process and any `niks3 push --stdin`. The tool prints the running and queued builds and every other process (evaluations, builds, effects, scheduled effects) as CI work, or "CI idle". Busy CI is not a hard stop; the prompt says CI is busy.
-- **Rationale**: an activation that restarts `nixbot.service` or the nix daemon kills an evaluation in flight; the queue shows builds waiting to start; the process tree catches effects, which run after a build's builds and on schedules. The uploader worker runs permanently, so counting it would report CI busy always.
-- **Alternatives considered**: the queue alone (misses scheduled effects and effects in progress after a build is marked done); keying on the host name (a second host list; the evaluated option follows nixbot if it moves).
+- **Choice**: When the new configuration enables `services.nixbot` (magnetite today), the collector also prints `curl --unix-socket /run/nixbot/web.sock http://localhost/api/queue`, a request without credentials, and the command lines of the processes in `nixbot.service`'s cgroup tree other than its main process and any `niks3 push --stdin`. The tool prints the running and queued builds and every other process (evaluations, builds, effects, scheduled effects) as CI work, or "CI idle". The process tree decides "busy"; the queue adds the builds waiting to start. Before the queue is relied on, an anonymous request over the socket on magnetite is checked to list this repository's builds (task 1.3). Busy CI is not a hard stop; the prompt says CI is busy.
+- **Rationale**: an activation that restarts `nixbot.service` or the nix daemon kills an evaluation in flight; the queue shows builds waiting to start; the process tree catches effects, which run after a build's builds and on schedules. The uploader worker runs permanently, so counting it would report CI busy always. Busy CI is a reason to wait, not a hazard that lands unseen, so the operator decides with the reading on screen.
+- **Alternatives considered**: the queue alone (misses scheduled effects and effects in progress after a build is marked done); the process tree alone (misses builds queued but not started); keying on the host name (a second host list; the evaluated option follows nixbot if it moves); a hard stop on busy CI (makes every update during CI a typed-name update for a cost the operator can weigh).
 
 ### D10: Hard stops and the answer
 
-- **Choice**: The hard stops are: a secret whose owner or mode changes (D2), a changed kernel on a server (D6), and a reading that failed or could not be taken (a missing command, an unparsed line, a manifest not found). With none, the prompt stays `Activate <host>? [y/N]`. With any, the tool lists them and asks `Type <host> to activate:`; only the exact host name activates, and any other answer, `y` included, or end of input, leaves the host unchanged and names each hard stop. A decline exits 0, as today.
+- **Choice**: The hard stops are: a secret whose owner or mode changes, or whose group changes while its mode grants group read (D2), a changed kernel on a server (D6), and a reading that failed or could not be taken (a missing command, a non-zero exit, an unparsed line, a manifest not found or not equal to the evaluated path). With none, the prompt stays `Activate <host>? [y/N]`. With any, the tool lists them and asks `Type <host> to activate:`; only the exact host name activates, and any other answer, `y` included, or end of input, leaves the host unchanged and names each hard stop. A decline exits 0, as today, with or without a hard stop.
 - **Rationale**: a changed owner or mode locks a service out of its secret at activation; a changed kernel on a server is booted at the server's next reboot, planned or not, with nobody at it; a failed reading means the tool does not know. A habitual or piped `y` does not pass a hard stop; an agent can still type the name, but only by naming the host after the hard stop is printed.
-- **Alternatives considered**: refusing outright (blocks an urgent fix whose kernel change is intended); a `--force` flag (an agent passes it as easily as `y`).
+- **Alternatives considered**: refusing outright (blocks an urgent fix whose kernel change is intended); aborting on a failed reading (the same, when the failure is a format change unrelated to the fix); a `--force` flag (an agent passes it as easily as `y`); a non-zero exit on a refused hard stop (an agent reads the printed hard stops, not the status, and a decline is not a failure).
+
+### D11: Open questions settled
+
+Each question was answered as recommended on 2026-11-29; the decisions above carry them.
+
+- **Q1, a group change on a secret**: a hard stop when the secret's mode grants group read, shown only otherwise (D2, D10).
+- **Q2, boot hard stops on a server**: the kernel only; initrd, parameters and installer are shown (D6).
+- **Q3, current or booted system**: the current system for equality, plus the pending-reboot line (D5).
+- **Q4, a failed reading**: a hard stop, not an abort, so an urgent fix can still go out by typing the name with the failure on screen (D10).
+- **Q5, accounts the new system drops**: not shown; a known gap named in the capability's trust boundary, since showing them needs the running revision's evaluation, which D1 avoids.
+- **Q6, finding the running system's manifest**: by name in its closure, checked against the evaluated new path on every run (D2).
+- **Q7, CI readings**: both; the process tree decides busy and the queue adds what is waiting, after checking that an anonymous queue request lists this repository's builds (D9).
+- **Q8, busy CI**: not a hard stop; the prompt says CI is busy (D9).
+- **Q9, world assumptions**: the four below are added as the `world-assumptions` delta A395-A398, each with its violation scenario, renumbered at apply if `main` has passed A394.
+- **Q10, exit status of a refused hard stop**: 0, as for any decline (D10).
 
 ## World assumptions
 
-The readings rely on these facts of pinned vendored software; each is void when its violation is observed, and a version bump moves them without notice, so each is a candidate row for a `world-assumptions` delta (Q9):
-- sops-nix names a system's manifests `manifest.json` and `manifest-for-users.json` and records each secret's owner, group and mode in them (`d5abe5e5`). Void when the new system's evaluated manifest path is not found in its closure by that name.
-- `switch-to-configuration dry-activate` changes nothing and prints its unit lists in the `would <verb> the following [user ]units:` form (nixpkgs `2074cc67`). Void when dry activation changes a unit's state or prints a line the tool does not parse.
-- nix-darwin activation reloads a job whose plist differs and unloads a job the new system lacks (`663d8b96`). Void when a darwin activation starts, reloads or stops a job the prediction did not list.
-- nixbot keeps exactly one permanent `niks3 push --stdin` child per uploader and runs evaluations, builds and effects inside `nixbot.service`'s cgroup (`b0472661`). Void when an idle magnetite shows another permanent process, or CI work runs outside the cgroup.
+The readings rely on these facts of pinned vendored software; each is void when its violation is observed, and a version bump moves them without notice, so each is a row of this change's `world-assumptions` delta (D11):
+- A395: sops-nix names a system's manifests `manifest.json` and `manifest-for-users.json` and records each secret's owner, group and mode in them (`d5abe5e5`). Void when the new system's evaluated manifest path is not found in its closure by that name.
+- A396: `switch-to-configuration dry-activate` changes nothing and prints its unit lists in the `would <verb> the following [user ]units:` form (nixpkgs `2074cc67`). Void when dry activation changes a unit's state or prints a line the tool does not parse.
+- A397: nix-darwin activation reloads a job whose plist differs and unloads a job the new system lacks (`663d8b96`). Void when a darwin activation starts, reloads or stops a job the prediction did not list.
+- A398: nixbot keeps exactly one permanent `niks3 push --stdin` child per uploader and runs evaluations, builds and effects inside `nixbot.service`'s cgroup (`b0472661`). Void when an idle magnetite shows another permanent process, or CI work runs outside the cgroup.
 
 ## Risks / Trade-offs
 
 - [Risk] Dry activation takes the switch lock and runs the activation snippets that support dry activation → Mitigation: that is upstream's contract for `dry-activate`; the tool runs it once, before the question, and the update afterwards is the only switch.
 - [Risk] The manifest search finds a package's unrelated `manifest.json` in the running closure → Mitigation: candidates must carry `secrets` and `secretsMountPoint`; more than one candidate is a failed reading, so a hard stop, not a wrong diff.
-- [Risk] `/api/queue` filters to the repositories an anonymous request may see → Mitigation: the process tree does not filter; the queue only adds builds not yet started (Q7).
+- [Risk] `/api/queue` filters to the repositories an anonymous request may see → Mitigation: the process tree does not filter; the queue only adds builds not yet started, and task 1.3 checks that an anonymous request lists this repository's builds before the queue is relied on (D9).
 - [Risk] A reading that always fails on one host makes every update of it a typed-name update → Mitigation: the failure names its cause (a missing command, a format change), which is fixed in the collector or the host's packages, not by weakening the rule.
 - [Trade-off] An update takes longer: one more evaluation in the clone, one dry activation, a few reads over ssh. Accepted: the build on the target dominates, and the readings replace looking at the host after the fact.
 - [Trade-off] Darwin shows less than NixOS. Accepted: nix-darwin offers no prediction beyond file comparison, and the one check command activates.
@@ -126,15 +141,4 @@ The readings rely on these facts of pinned vendored software; each is void when 
 
 ## Open Questions
 
-Each has a recommendation; none blocks writing the comparison and its check.
-
-- Q1. Is a group change on a secret a hard stop too? Recommendation: yes when the secret's mode grants group read, because a service reading through its group is locked out exactly as by an owner change; otherwise show it only. This widens the seed's "owner or mode".
-- Q2. Which boot changes are hard stops on a server: the kernel only, or also the initrd and kernel parameters? Recommendation: the kernel only; the initrd changes with ordinary userland updates (systemd, the initrd's tools), so including it would make most updates typed-name updates. Parameters are shown.
-- Q3. Compare boot artefacts against the current or the booted system? Recommendation: the current system for equality, plus the pending-reboot line when the booted kernel differs (D5).
-- Q4. A failed reading: hard stop, or abort? Recommendation: hard stop (D10), so an urgent fix can still go out by typing the name, with the failure on screen.
-- Q5. Should the tool also show accounts that the running system declares and the new one drops? Recommendation: not in this change; it needs the running revision's evaluation, which D1 avoids. Record it as a known gap in the capability's trust boundary.
-- Q6. Find the running system's manifest by name in its closure, or by parsing its activation script? Recommendation: by name, checked against the evaluated new path on every run (D2).
-- Q7. CI on magnetite: queue, process tree, or both? Recommendation: both; the process tree decides "busy", the queue adds what is waiting. Check on magnetite whether an anonymous `/api/queue` over the socket lists this repository's builds before relying on it.
-- Q8. Is busy CI a hard stop? Recommendation: no, as the seed has it; the prompt says CI is busy and the operator decides.
-- Q9. Add the four world assumptions above as a `world-assumptions` delta in this change? Recommendation: yes, numbered after the highest on `main` at apply, each with its violation scenario, so a bump of sops-nix, nixpkgs, nix-darwin or nixbot is checked against them at the change's close-out.
-- Q10. Exit status when a hard stop is refused? Recommendation: 0, as for any decline today; an agent reads the printed hard stops, not the status.
+None; D11 records how each was settled.

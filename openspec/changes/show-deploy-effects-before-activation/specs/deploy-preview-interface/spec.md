@@ -10,11 +10,15 @@ The properties in this capability SHALL be read as guarantees only about what `c
 
 ### Requirement: What lies outside the trust boundary is named
 
-This capability SHALL claim nothing about: secrets clan uploads outside sops-nix's manifest (vars files needed for activation or partitioning); launchd plists edited on a Mac after its last activation; accounts the running system declares and the new one drops; CI work that starts after the reading; activation steps other than those read.
+This capability SHALL claim nothing about: secrets clan uploads outside sops-nix's manifest (vars files needed for activation or partitioning); launchd plists edited on a Mac after its last activation; accounts the running system declares and the new one drops, a known gap, since showing them needs an evaluation of the running revision, which the tool does not make; CI work that starts after the reading; activation steps other than those read.
 
 #### Scenario: an activation-phase secret changes
 - **WHEN** a vars file needed for activation changes owner
 - **THEN** the secrets lines do not show it, and this capability is not violated
+
+#### Scenario: the new system drops a declared account
+- **WHEN** the running system declares a user that the new system no longer declares
+- **THEN** the accounts lines do not show it, and this capability is not violated
 
 ### Requirement: The readings follow the closure diff and precede the question
 
@@ -40,17 +44,33 @@ The tool SHALL print each secret that the new or the running system's sops-nix m
 - **WHEN** a vars generator's file changes owner from `root` to a service user
 - **THEN** a changed line shows its path with both owners
 
-### Requirement: A secret whose owner or mode changes is a hard stop
+### Requirement: Manifests are found by name and checked against the evaluation
 
-A secret declared by both systems whose owner (or uid) or mode differs SHALL be a hard stop, named by its secret name and path.
+The tool SHALL find each system's sops-nix manifests in its closure as the store paths named `manifest.json` and `manifest-for-users.json` whose JSON has a `secrets` list and a `secretsMountPoint`, and SHALL treat as a failed reading a new system whose found paths differ from its evaluated `sops-nix-manifest` and `sops-nix-users-manifest`, or a running system with more than one candidate for either name. This relies on A395.
+
+#### Scenario: the search finds another file
+- **WHEN** the new system's closure holds a `manifest.json` with `secrets` and `secretsMountPoint` other than the evaluated manifest
+- **THEN** the hard-stop summary names the secrets reading and the mismatch
+
+### Requirement: A secret whose owner, mode or readable group changes is a hard stop
+
+A secret declared by both systems whose owner (or uid) or mode differs, or whose group (or gid) differs while its mode grants group read, SHALL be a hard stop, named by its secret name and path. A group change on a secret whose mode grants no group read SHALL be shown and SHALL NOT be a hard stop.
 
 #### Scenario: a mode tightens
 - **WHEN** a secret's mode changes from `0440` to `0400`
 - **THEN** the hard-stop summary names that secret
 
+#### Scenario: the group of a group-readable secret changes
+- **WHEN** a secret with mode `0440` changes group from `keys` to another group
+- **THEN** the hard-stop summary names that secret
+
+#### Scenario: the group of an owner-only secret changes
+- **WHEN** a secret with mode `0400` changes group
+- **THEN** a changed line shows both groups and no hard stop is raised for it
+
 ### Requirement: Unit actions on NixOS
 
-For a NixOS target, the tool SHALL print the system and user units that `switch-to-configuration dry-activate` of the new system, run on the target, would stop, start, restart and reload, and those it would not restart.
+For a NixOS target, the tool SHALL print the system and user units that `switch-to-configuration dry-activate` of the new system, run on the target, would stop, start, restart and reload, and those it would not restart. This relies on A396.
 
 #### Scenario: a unit file changes
 - **WHEN** the update changes a service's unit file
@@ -58,7 +78,7 @@ For a NixOS target, the tool SHALL print the system and user units that `switch-
 
 ### Requirement: launchd jobs on darwin
 
-For a darwin target, the tool SHALL print the launchd jobs whose plist is in the new system and not the running one (create), in both with different content (reload), or in the running system only (remove), and SHALL say that no dry activation exists there.
+For a darwin target, the tool SHALL print the launchd jobs whose plist is in the new system and not the running one (create), in both with different content (reload), or in the running system only (remove), and SHALL say that no dry activation exists there. This relies on A397.
 
 #### Scenario: a launch agent is removed
 - **WHEN** the new system drops a user launch agent the running system has
@@ -74,19 +94,27 @@ For a darwin target, the tool SHALL NOT run `darwin-rebuild check`, `darwin-rebu
 
 ### Requirement: Boot artefacts on NixOS
 
-For a NixOS target, the tool SHALL print whether the new system's kernel, initrd, kernel parameters and bootloader installer equal the running system's, with both values for each that differs; for a darwin target it SHALL print that the reading does not apply.
+For a NixOS target, the tool SHALL print whether the new system's kernel, initrd, kernel parameters and bootloader installer equal those of the current system (`/run/current-system`), with both values for each that differs, and SHALL say that a reboot is already pending when the booted system's (`/run/booted-system`) kernel differs from the current system's; for a darwin target it SHALL print that the reading does not apply.
 
 #### Scenario: only a userland package changes
 - **WHEN** an update changes only a package in the system path
 - **THEN** all four print as unchanged
 
+#### Scenario: a kernel is already waiting for a reboot
+- **WHEN** the current system's kernel differs from the booted system's and the new system's kernel equals the current system's
+- **THEN** the kernel prints as unchanged and the tool says a reboot is already pending
+
 ### Requirement: A kernel change on a server is a hard stop
 
-For a NixOS target whose host registry entry has no primary user, a new system whose kernel differs from the running system's SHALL be a hard stop.
+For a NixOS target whose host registry entry has no primary user, a new system whose kernel differs from the current system's SHALL be a hard stop. A changed initrd, kernel parameters or bootloader installer SHALL be shown and SHALL NOT be a hard stop.
 
 #### Scenario: a laptop's kernel changes
 - **WHEN** the kernel changes on pyrite, which has a primary user
 - **THEN** the kernel prints as changed and no hard stop is raised
+
+#### Scenario: only a server's initrd changes
+- **WHEN** an update of cinnabar changes the initrd and not the kernel
+- **THEN** the initrd prints as changed and no hard stop is raised
 
 ### Requirement: Accounts against the host
 
@@ -98,7 +126,7 @@ The tool SHALL print each user and group the new system declares that the target
 
 ### Requirement: CI on the build service's host
 
-When the new system enables nixbot, the tool SHALL print, read just before the question, nixbot's running and queued builds and the other processes under its service, excluding its main process and its `niks3 push --stdin` uploader, or that CI is idle.
+When the new system enables nixbot, the tool SHALL print, read just before the question, the processes under nixbot's service other than its main process and its `niks3 push --stdin` uploader, and nixbot's running and queued builds from its queue endpoint read without credentials. CI SHALL be reported busy when that process list is not empty and idle otherwise; queued builds SHALL be printed as waiting either way. This relies on A398.
 
 #### Scenario: only the uploader runs
 - **WHEN** magnetite's nixbot runs only its main process and `niks3 push --stdin`
@@ -106,11 +134,11 @@ When the new system enables nixbot, the tool SHALL print, read just before the q
 
 ### Requirement: Busy CI is stated in the question
 
-When the CI reading shows work, the question SHALL say that CI on the host is busy.
+When the CI reading shows work, the question SHALL say that CI on the host is busy. Busy CI SHALL NOT be a hard stop.
 
 #### Scenario: an evaluation is running
-- **WHEN** an evaluation is running on magnetite
-- **THEN** the tool prints it and the prompt says CI is busy
+- **WHEN** an evaluation is running on magnetite and no hard stop is shown
+- **THEN** the tool prints it, the question says CI is busy, and `y` activates
 
 ### Requirement: A reading that cannot be taken is a hard stop
 
@@ -127,6 +155,14 @@ When any hard stop is shown, the tool SHALL activate only on the host name typed
 #### Scenario: y is answered to a hard stop
 - **WHEN** a hard stop is shown and the answer is `y`
 - **THEN** the host is not activated and the tool says which hard stop applied
+
+### Requirement: A declined update exits 0
+
+An answer that does not activate, with or without a hard stop shown, SHALL leave the host unchanged and exit 0, as a decline does without the readings.
+
+#### Scenario: a hard stop is refused
+- **WHEN** a hard stop is shown and the answer is `y`
+- **THEN** the tool exits 0 after naming the hard stop
 
 ### Requirement: Without a hard stop the question is unchanged
 
