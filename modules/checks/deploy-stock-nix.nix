@@ -68,10 +68,19 @@ in
         "k3d-up"
         "k3d-down"
       ];
-      justfile = builtins.path {
-        path = ../../justfile;
-        name = "justfile";
+      justfiles = lib.fileset.toSource {
+        root = ../..;
+        fileset = lib.fileset.unions [
+          ../../justfile
+          ../../justfiles
+        ];
       };
+      recipeBody = pkgs.writeText "recipe-body.jq" ''
+        ($recipe | split("::")) as $path
+        | (reduce $path[:-1][] as $module (.; .modules[$module]) | .recipes[$path[-1]].body // [])
+        | map(map(if type == "string" then . elif .[0][0] == "variable" then "{{" + .[0][1] + "}}" else "{{}}" end) | join(""))
+        | join("\n")
+      '';
       envrc = builtins.path {
         path = ../../.envrc;
         name = "envrc";
@@ -89,89 +98,98 @@ in
         };
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
-        deploy-stock-nix = pkgs.runCommand "deploy-stock-nix" { } ''
-          prefix() { sed -n 's/^export PATH="\(.*\):\$PATH"$/\1/p' "$1"; }
-          classic=${classic}/bin/nix
-          failed=0
-          ${lib.concatStrings (
-            lib.mapAttrsToList (name: e: ''
-              path="${e.path}:${classic}/bin"
-              p=$(PATH=$path command -v ${e.program}) || p=/dev/null
-              nix=$(PATH="$(prefix "$p"):$path" command -v nix)
-              if [ "$nix" = "$classic" ]; then
-                echo "${name}: ${e.program} ($p) runs the classic wrapper"
+        deploy-stock-nix =
+          pkgs.runCommand "deploy-stock-nix"
+            {
+              nativeBuildInputs = [
+                pkgs.just
+                pkgs.jq
+              ];
+            }
+            ''
+              prefix() { sed -n 's/^export PATH="\(.*\):\$PATH"$/\1/p' "$1"; }
+              classic=${classic}/bin/nix
+              failed=0
+              ${lib.concatStrings (
+                lib.mapAttrsToList (name: e: ''
+                  path="${e.path}:${classic}/bin"
+                  p=$(PATH=$path command -v ${e.program}) || p=/dev/null
+                  nix=$(PATH="$(prefix "$p"):$path" command -v nix)
+                  if [ "$nix" = "$classic" ]; then
+                    echo "${name}: ${e.program} ($p) runs the classic wrapper"
+                    failed=1
+                  else
+                    echo "${name}: ${e.program} ($p) runs $nix"
+                  fi
+                '') programs
+              )}
+              HOME=$TMPDIR just --justfile ${justfiles}/justfile --dump --dump-format json > dump.json
+              for r in ${lib.escapeShellArgs recipes}; do
+                body=$(jq -r --arg recipe "$r" -f ${recipeBody} dump.json)
+                if [ -z "$body" ] || ! grep -q '{{nix_stock}}' <<<"$body" \
+                  || grep -qE '\{\{nix_cmd\}\}|(^|[^_{[:alnum:]-])nix (build|eval|run|develop|shell|hash|path-info)' <<<"$body"; then
+                  echo "just $r: does not evaluate with {{nix_stock}} alone"
+                  failed=1
+                else
+                  echo "just $r: {{nix_stock}}"
+                fi
+              done
+              nix=$(PATH="${classic}/bin:$PATH" bash -c '
+                log_error() { echo "$*" >&2; }
+                log_status() { :; }
+                has() { command -v "$1" >/dev/null; }
+                watch_file() { :; }
+                PATH_add() { :; }
+                direnv_layout_dir() { echo "$TMPDIR/direnv-layout"; }
+                direnv=true NIX_DIRENV_SKIP_VERSION_CHECK=1
+                source "$1"
+                _nix_direnv_preflight >&2 && echo "$_nix_direnv_nix"
+              ' nix-direnv ${nixDirenv}/share/nix-direnv/direnvrc)
+              if [ -z "$nix" ] || [ "$nix" = "$classic" ]; then
+                echo "nix-direnv: runs ''${nix:-no nix}"
                 failed=1
               else
-                echo "${name}: ${e.program} ($p) runs $nix"
+                echo "nix-direnv: runs $nix"
               fi
-            '') programs
-          )}
-          for r in ${lib.escapeShellArgs recipes}; do
-            body=$(awk -v r="$r" '$0 ~ "^" r "( |:)" {on = 1; next} on && /^[^ \t]/ {exit} on' ${justfile})
-            if [ -z "$body" ] || ! grep -q '{{nix_stock}}' <<<"$body" \
-              || grep -qE '\{\{nix_cmd\}\}|(^|[^_{[:alnum:]-])nix (build|eval|run|develop|shell|hash|path-info)' <<<"$body"; then
-              echo "just $r: does not evaluate with {{nix_stock}} alone"
-              failed=1
-            else
-              echo "just $r: {{nix_stock}}"
-            fi
-          done
-          nix=$(PATH="${classic}/bin:$PATH" bash -c '
-            log_error() { echo "$*" >&2; }
-            log_status() { :; }
-            has() { command -v "$1" >/dev/null; }
-            watch_file() { :; }
-            PATH_add() { :; }
-            direnv_layout_dir() { echo "$TMPDIR/direnv-layout"; }
-            direnv=true NIX_DIRENV_SKIP_VERSION_CHECK=1
-            source "$1"
-            _nix_direnv_preflight >&2 && echo "$_nix_direnv_nix"
-          ' nix-direnv ${nixDirenv}/share/nix-direnv/direnvrc)
-          if [ -z "$nix" ] || [ "$nix" = "$classic" ]; then
-            echo "nix-direnv: runs ''${nix:-no nix}"
-            failed=1
-          else
-            echo "nix-direnv: runs $nix"
-          fi
-          packaged=${nixDirenv.version}
-          required=$(sed -n '/nix_direnv_version "/{s/.*nix_direnv_version "\([^"]*\)".*/\1/p;q}' ${envrc})
-          if [ -z "$required" ]; then
-            echo ".envrc: no nix_direnv_version guard; packaged nix-direnv is $packaged"
-            failed=1
-          elif [ "$(printf '%s\n' "$packaged" "$required" | sort -V | tail -n 1)" != "$packaged" ]; then
-            echo ".envrc: requires nix-direnv $required, packaged is $packaged"
-            failed=1
-          else
-            echo ".envrc: requires nix-direnv $required, packaged is $packaged"
-          fi
-          rcTime=$(cd "$TMPDIR" && XDG_CACHE_HOME=$TMPDIR/cache bash -c '
-            log_error() { echo "$*" >&2; }
-            log_status() { :; }
-            has() { command -v "$1" >/dev/null; }
-            watch_file() { :; }
-            PATH_add() { :; }
-            direnv=true NIX_DIRENV_SKIP_VERSION_CHECK=1
-            source "$1"
-            source "$2"
-            layout=$(direnv_layout_dir)
-            mkdir -p "$layout"
-            touch -d @0 "$layout/flake-profile-x.rc"
-            _nix_refresh_gcroots
-            stat -c %Y "$layout/flake-profile-x.rc"
-          ' nix-direnv ${nixDirenv}/share/nix-direnv/direnvrc ${homeDirenvrc})
-          if [ "$rcTime" != 0 ]; then
-            echo "direnvrc: a cached load touches the watched flake-profile .rc"
-            failed=1
-          else
-            echo "direnvrc: a cached load leaves the watched flake-profile .rc alone"
-          fi
-          if ! grep -qx '[[:space:]]*_nix_refresh_gcroots' ${nixDirenv}/share/nix-direnv/direnvrc; then
-            echo "nix-direnv: use_flake no longer refreshes gcroots; delete _nix_refresh_gcroots from modules/home/terminal/direnv.nix"
-            failed=1
-          fi
-          if [ "$failed" -ne 0 ]; then exit 1; fi
-          touch $out
-        '';
+              packaged=${nixDirenv.version}
+              required=$(sed -n '/nix_direnv_version "/{s/.*nix_direnv_version "\([^"]*\)".*/\1/p;q}' ${envrc})
+              if [ -z "$required" ]; then
+                echo ".envrc: no nix_direnv_version guard; packaged nix-direnv is $packaged"
+                failed=1
+              elif [ "$(printf '%s\n' "$packaged" "$required" | sort -V | tail -n 1)" != "$packaged" ]; then
+                echo ".envrc: requires nix-direnv $required, packaged is $packaged"
+                failed=1
+              else
+                echo ".envrc: requires nix-direnv $required, packaged is $packaged"
+              fi
+              rcTime=$(cd "$TMPDIR" && XDG_CACHE_HOME=$TMPDIR/cache bash -c '
+                log_error() { echo "$*" >&2; }
+                log_status() { :; }
+                has() { command -v "$1" >/dev/null; }
+                watch_file() { :; }
+                PATH_add() { :; }
+                direnv=true NIX_DIRENV_SKIP_VERSION_CHECK=1
+                source "$1"
+                source "$2"
+                layout=$(direnv_layout_dir)
+                mkdir -p "$layout"
+                touch -d @0 "$layout/flake-profile-x.rc"
+                _nix_refresh_gcroots
+                stat -c %Y "$layout/flake-profile-x.rc"
+              ' nix-direnv ${nixDirenv}/share/nix-direnv/direnvrc ${homeDirenvrc})
+              if [ "$rcTime" != 0 ]; then
+                echo "direnvrc: a cached load touches the watched flake-profile .rc"
+                failed=1
+              else
+                echo "direnvrc: a cached load leaves the watched flake-profile .rc alone"
+              fi
+              if ! grep -qx '[[:space:]]*_nix_refresh_gcroots' ${nixDirenv}/share/nix-direnv/direnvrc; then
+                echo "nix-direnv: use_flake no longer refreshes gcroots; delete _nix_refresh_gcroots from modules/home/terminal/direnv.nix"
+                failed=1
+              fi
+              if [ "$failed" -ne 0 ]; then exit 1; fi
+              touch $out
+            '';
       };
     };
 }

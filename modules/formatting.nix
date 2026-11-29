@@ -11,6 +11,7 @@
       treefmt = {
         projectRootFile = "flake.nix";
         programs.nixfmt.enable = true;
+        programs.just.enable = true;
       };
 
       # Size class of checks.treefmt, which treefmt-nix's flake module
