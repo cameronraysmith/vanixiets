@@ -1,0 +1,20 @@
+
+== renovate dry run: dependencies seen and updates proposed ==
+
+-- nix --
+  depName           currentValue      proposed
+  nixpkgs           0123456789abcdef  fedcba9876543210 (digest)
+
+-- npm --
+  depName           currentValue      proposed
+  @types/node       ^26.6.3           ^26.6.4 (patch), ^27.0.0 (major)
+  left-pad          1.3.0             -
+  ?                 2.0.0             -
+  astro             5.1.0             5.2.0 (?)
+                    -                 ? (minor)
+
+-- github-actions --
+  depName           currentValue      proposed
+  actions/checkout  v4\tpinned        -
+
+7 versioned dependencies, 4 with a proposed update.

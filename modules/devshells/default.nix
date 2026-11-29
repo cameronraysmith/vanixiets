@@ -231,9 +231,8 @@ in
           # Supplies both `renovate` and `renovate-config-validator`. The
           # validator is what `checks.renovate-config` runs in the sandbox;
           # having it on PATH lets an edit to .github/renovate.json be checked
-          # in a second rather than through a nix build. `renovate` itself is
-          # here for `just ci renovate`, which previews the bot's decisions
-          # against the working tree via the local platform.
+          # in a second rather than through a nix build. `just ci renovate`
+          # carries its own Renovate (pkgs/by-name/renovate-preview).
           pkgs.renovate
         ];
 
