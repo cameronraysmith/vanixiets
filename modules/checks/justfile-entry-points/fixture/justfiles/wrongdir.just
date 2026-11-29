@@ -1,4 +1,4 @@
-[private]
 [default]
+[private]
 list:
-  @just --list wrongdir
+    @just --list wrongdir

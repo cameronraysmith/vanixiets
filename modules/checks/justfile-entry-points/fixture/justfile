@@ -7,97 +7,97 @@ nix_cmd := "nix --accept-flake-config"
 
 [positional-arguments]
 app *args:
-  {{nix_cmd}} run .#publish -- "$@"
+    {{ nix_cmd }} run .#publish -- "$@"
 
 [positional-arguments]
 pinned-app *args:
-  {{nix_cmd}} run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- "$@"
+    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- "$@"
 
 system-pin:
-  nix build .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).treefmt
+    nix build .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).treefmt
 
 [working-directory('packages/docs')]
 working-directory:
-  bun run build
+    bun run build
 
 [env('FOO', 'bar')]
 env:
-  printenv FOO
+    printenv FOO
 
 dependencies: app env
 
 sequence:
-  rm -f terraform/.terraform.lock.hcl
-  {{nix_cmd}} run .#terraform.init -- -input=false
-  {{nix_cmd}} run .#terraform
+    rm -f terraform/.terraform.lock.hcl
+    {{ nix_cmd }} run .#terraform.init -- -input=false
+    {{ nix_cmd }} run .#terraform
 
 argument file:
-  sops {{file}}
+    sops {{ file }}
 
 shebang:
-  #!/usr/bin/env bash
-  echo shebang
+    #!/usr/bin/env bash
+    echo shebang
 
 [script]
 script-attribute:
-  echo script
+    echo script
 
 long-body:
-  echo one
-  echo two
-  echo three
-  echo four
+    echo one
+    echo two
+    echo three
+    echo four
 
 and-list:
-  test -f flake.nix && echo found
+    test -f flake.nix && echo found
 
 or-list:
-  test -f flake.nix || echo missing
+    test -f flake.nix || echo missing
 
 pipeline:
-  echo found | cat
+    echo found | cat
 
 sequence-operator:
-  echo one; echo two
+    echo one; echo two
 
 continuation:
-  echo one \
-    two
+    echo one \
+      two
 
 if-keyword:
-  if test -f flake.nix
+    if test -f flake.nix
 
 case-keyword:
-  case "$1" in
+    case "$1" in
 
 for-keyword:
-  for host in magnetite pyrite
+    for host in magnetite pyrite
 
 while-keyword:
-  while test -f flake.lock
+    while test -f flake.lock
 
 trap-keyword:
-  trap 'rm -f result' EXIT
+    trap 'rm -f result' EXIT
 
 substitution:
-  echo "$(date)"
+    echo "$(date)"
 
 backtick-substitution:
-  echo `date`
+    echo `date`
 
 backtick-interpolation:
-  echo {{ `date` }}
+    echo {{ `date` }}
 
 conditional-interpolation name="":
-  echo {{ if name == "" { "none" } else { name } }}
+    echo {{ if name == "" { "none" } else { name } }}
 
 excepted:
-  #!/usr/bin/env bash
-  echo excepted
+    #!/usr/bin/env bash
+    echo excepted
 
 drifted:
-  #!/usr/bin/env bash
-  echo drifted
+    #!/usr/bin/env bash
+    echo drifted
 
 stale:
-  echo stale
+    echo stale

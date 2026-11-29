@@ -2,10 +2,10 @@ set working-directory := '..'
 
 import 'common.just'
 
-[private]
 [default]
+[private]
 list:
-  @just --list good
+    @just --list good
 
 build:
-  {{nix_cmd}} build .#vanixiets-docs
+    {{ nix_cmd }} build .#vanixiets-docs
