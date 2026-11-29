@@ -14,11 +14,11 @@
           exceptions = lib.listToAttrs (
             map (entry: lib.nameValuePair entry.recipe entry.bodySha256) [
               {
-                recipe = "_bun-hold-scan";
-                bodySha256 = "a36629071bf3db87808baf5e6ae476fefeda8f6b85d69ba334c0e38f52d2685e";
+                recipe = "bun::_hold-scan";
+                bodySha256 = "baff797322a347f36b29cb688ca791e1662ab628fa70c0ee3166ec56569c7f62";
               }
               {
-                recipe = "_json-cmd";
+                recipe = "bun::_json-cmd";
                 bodySha256 = "c5466dfd24f934beb7b8df254e3e1790b25855fe5ceefb7095a094e901d3ae86";
               }
               {
@@ -34,20 +34,20 @@
                 bodySha256 = "cf2e74100d96e2963e9326b7927c837a60aed336e1e99927e7327653cb181967";
               }
               {
-                recipe = "bun-bump-all";
+                recipe = "bun::bump-all";
                 bodySha256 = "fe3a9a6ef15d2e2e113e10438d47f0fe2f3ef4d21a319dbeb5d73d2aeef0509a";
               }
               {
-                recipe = "bun-holds";
-                bodySha256 = "c09b42263781f08cfa0772b560730a505cf4d47d1f6555f71a763ee20db2acdf";
+                recipe = "bun::holds";
+                bodySha256 = "49803b35bc0bfa9fcfdab954e03d52f70336f1e49032e01e4beb212b907c579c";
               }
               {
-                recipe = "bun-repin-playwright";
+                recipe = "bun::repin-playwright";
                 bodySha256 = "ca5053143b17382ba70e4560dd7d34810da35edd70909d7c019d058eb88a3cc1";
               }
               {
-                recipe = "bun-update-latest-stable";
-                bodySha256 = "b74a63d7692c2ea3d615800723933544c359f9474583912cd94affba87d897f9";
+                recipe = "bun::update-latest-stable";
+                bodySha256 = "5ba8f0c9824cf18a026bc308e7b646d5fff8be2e0188866225dd5cae1328565e";
               }
               {
                 recipe = "check-fast";
@@ -199,7 +199,7 @@
               }
               {
                 recipe = "ci::renovate";
-                bodySha256 = "f1e53d7bee668689fb1c8dcd7b770baaf6d4dbd65429a7aedf2ddc441e7eb6f6";
+                bodySha256 = "118667f8f24265a050b12e44e9477f925e9585876941e35fa561c5a3b0c05be1";
               }
               {
                 recipe = "test-integration";

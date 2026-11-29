@@ -78,7 +78,7 @@ renovate dry_run="true":
         exit 0
       fi
 
-      json="$(just _json-cmd)"
+      json="$(just bun _json-cmd)"
       raw="$(mktemp -t renovate-run.XXXXXX)"
       echo "Raw log: ${raw} (re-run with LOG_LEVEL=debug to stream it instead)." >&2
       GITHUB_COM_TOKEN="${token}" \

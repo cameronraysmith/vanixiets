@@ -353,7 +353,7 @@ stdenv.mkDerivation (finalAttrs: {
       if [ -n "$missing" ]; then
         echo "npm @playwright/test ($(${nodejs-slim}/bin/node ./node_modules/@playwright/test/cli.js --version)) expects browser directories absent from playwright-web-flake:$missing" >&2
         echo "playwright-web-flake provides: $(ls "$PLAYWRIGHT_BROWSERS_PATH" | tr '\n' ' ')" >&2
-        echo "Move the flake input to the playwright release whose browsers.json matches, or pin npm playwright back (just bun-repin-playwright)." >&2
+        echo "Move the flake input to the playwright release whose browsers.json matches, or pin npm playwright back (just bun repin-playwright)." >&2
         exit 1
       fi
       # Bound the worker pool at four, below the cores nix grants when fewer.
