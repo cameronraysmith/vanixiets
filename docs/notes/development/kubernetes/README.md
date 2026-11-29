@@ -112,6 +112,13 @@ See [reference architecture](architecture/reference-architecture.md) for the com
 - [hetzkube](https://github.com/Lillecarl/hetzkube) - easykubenix Hetzner example
 - [easykubenix](https://github.com/nixidae/easykubenix) - Nix-based Kubernetes manifests (exported from [nixidae](https://github.com/nixidae/nixidae))
 - [nixidy](https://github.com/arnarg/nixidy) - ArgoCD rendered manifests pattern
+- [kin](https://github.com/AodhanHayter/kin) - clan-managed k3s cluster pattern (below)
+
+### Clan-managed k3s pattern
+
+[kin](https://github.com/AodhanHayter/kin) runs a k3s cluster whose nodes are clan-managed NixOS machines.
+Each node runs k3s from the NixOS k3s module in a server or agent role, the nodes join with a shared token generated as a clan var, and workloads are delivered as `services.k3s.manifests` entries, mostly `HelmChart` resources, which k3s applies from its manifests directory.
+A hybrid that keeps clan and NixOS for the nodes and hands workloads to Flux is the natural extension; [ADR-008](decisions/ADR-008-reconciler-and-artifact-transport.md) D8.3 already places Flux's install manifests in the node closure through the same manifests directory.
 
 ### Project context
 
