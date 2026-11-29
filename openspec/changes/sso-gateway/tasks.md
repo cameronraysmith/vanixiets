@@ -41,7 +41,7 @@ The group stub for each derived group MUST be declared before any scopeMap refer
 DNS + ACME must land before §3.1's nginx `forceSSL` can obtain a cert.
 
 - [x] 7.1 Add the central `auth` Cloudflare DNS record in `modules/terranix/cloudflare.nix` (CNAME `auth` -> `magnetite.scientistexperience.net`, `ttl = 1`, `proxied = false` so ACME works), cloned from the existing niks3/buildbot/git records
-- [ ] 7.2 USER-RUN: apply via `just terraform*` (never `nix run .#terraform` directly) and verify ACME issuance for `auth.scientistexperience.net`
+- [ ] 7.2 USER-RUN: apply via `just terraform plan` and `just terraform apply` (never `nix run .#terraform` directly) and verify ACME issuance for `auth.scientistexperience.net`
 
 ## 8. magnetite import wiring
 

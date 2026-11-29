@@ -179,13 +179,13 @@ Deploy order:
 
 1. Author `flake.modules.nixos.sso-gateway`: the bespoke `oauth2-proxy-kanidm` unit (D1, D3, D4), the central auth vhost (D2), the per-service vhost emission and `auth_request` wiring (D7), and the auto-derived `services.kanidm.provision` additions (D5, D6).
 2. Wire the shared `sso-gateway` kanidm client plus the `kanidm-oauth2-sso` and `sso-cookie-secret` generators (D8), with the auto-derived group stubs declared before their scopeMaps (D6).
-3. Add the central `auth.scientistexperience.net` Cloudflare DNS record via terranix and obtain its ACME cert (USER-RUN apply via `just terraform*`).
+3. Add the central `auth.scientistexperience.net` Cloudflare DNS record via terranix and obtain its ACME cert (USER-RUN apply via `just terraform plan` and `just terraform apply`).
 4. Import `flake.modules.nixos.sso-gateway` on magnetite.
 5. Run `clan vars generate`/`clan vars check` so the two generators emit their files (USER-RUN).
 6. Deploy magnetite (USER-RUN), pinned to a single chain tip, never a multi-parent development-join `[wip]` (the diamond-wip-deploy-pulls-all-chains hazard).
 7. Gateway-level verification: the bespoke unit evaluates; the central auth vhost is present; buildbot's `services.oauth2-proxy` instance is unchanged. End-to-end browser auth is deferred to the first consumer's change, which registers a real `sso.services.<name>`.
 
-Rollback: remove the module import on magnetite and the `flake.modules.nixos.sso-gateway` module; remove the `auth` Cloudflare DNS record via `just terraform*`; remove the `kanidm-oauth2-sso` and `sso-cookie-secret` generators and explicitly delete their already-emitted secret files (generator removal does not delete emitted files); explicitly delete the orphaned shared `sso-gateway` kanidm client left in kanidm's database (`autoRemove = false` does not delete it). buildbot and synapse are never affected.
+Rollback: remove the module import on magnetite and the `flake.modules.nixos.sso-gateway` module; remove the `auth` Cloudflare DNS record via `just terraform plan` and `just terraform apply`; remove the `kanidm-oauth2-sso` and `sso-cookie-secret` generators and explicitly delete their already-emitted secret files (generator removal does not delete emitted files); explicitly delete the orphaned shared `sso-gateway` kanidm client left in kanidm's database (`autoRemove = false` does not delete it). buildbot and synapse are never affected.
 
 ## Open Questions
 

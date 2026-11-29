@@ -201,7 +201,7 @@ Before the enable change lands:
    chown postgres: /var/backup/postgresql-nightly && chmod 0700 /var/backup/postgresql-nightly
    ```
 
-2. Apply the bucket: `just terraform-plan -target=cloudflare_r2_bucket.sciexp-postgresql-backup`, check it adds exactly one resource, `just terraform-apply`, and commit the encrypted state.
+2. Apply the bucket: `just terraform plan -target=cloudflare_r2_bucket.sciexp-postgresql-backup`, check it adds exactly one resource, `just terraform apply`, and commit the encrypted state.
 3. In the Cloudflare dashboard, under R2, Manage R2 API Tokens, create an Account API token:
    - permission: Object Read & Write;
    - scope: the bucket `sciexp-postgresql-backup` only.

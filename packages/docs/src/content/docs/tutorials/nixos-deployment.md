@@ -140,11 +140,11 @@ We'll use an existing configuration to understand the flow.
 First, see what infrastructure exists:
 
 ```bash
-just terraform-init
+just terraform init
 nix run .#terraform.terraform -- state list
 ```
 
-`just terraform-init` links `terraform/config.tf.json` to the configuration rendered from the current tree; the second command lists the resources terraform currently manages.
+`just terraform init` links `terraform/config.tf.json` to the configuration rendered from the current tree; the second command lists the resources terraform currently manages.
 If you haven't run terraform before, this may be empty or show only existing resources.
 
 ### Review the configuration
@@ -168,7 +168,7 @@ Key elements:
 Before applying, always plan:
 
 ```bash
-just terraform-plan
+just terraform plan
 ```
 
 Terraform shows what it will create, modify, or destroy, and saves the plan to `terraform/tfplan`.
@@ -179,7 +179,7 @@ Review this carefully, especially for destroy operations.
 If the plan looks correct:
 
 ```bash
-just terraform-apply
+just terraform apply
 ```
 
 Terraform applies the saved plan without asking again, so it changes exactly what you reviewed.
@@ -485,8 +485,8 @@ The toggle pattern prevents surprise bills:
 # In gcp.nix, set: scheelite.enabled = false
 
 # Then plan, review, and apply
-just terraform-plan
-just terraform-apply
+just terraform plan
+just terraform apply
 
 # Resources are destroyed but configuration preserved
 ```
@@ -495,8 +495,8 @@ To re-enable:
 
 ```bash
 # Set: scheelite.enabled = true
-just terraform-plan
-just terraform-apply
+just terraform plan
+just terraform apply
 # Resources recreated with same configuration
 
 # Then deploy NixOS config

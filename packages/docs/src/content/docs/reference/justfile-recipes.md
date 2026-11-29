@@ -83,13 +83,13 @@ Recipes manage Hetzner, GCP, and Cloudflare resources through the terranix confi
 
 | Recipe | Arguments | Description | CI-tested |
 |--------|-----------|-------------|-----------|
-| `terraform` | | Render the configuration, initialize, and run `tofu apply`, which asks for confirmation | No |
-| `terraform-init` | | Link `terraform/config.tf.json` to the configuration rendered from the current tree and run `tofu init` | No |
-| `terraform-plan` | `*ARGS` | Run `terraform-init`, then save a plan to `terraform/tfplan` | No |
-| `terraform-apply` | `*ARGS` | Run `terraform-init`, then apply the saved `terraform/tfplan` without asking again | No |
-| `terraform-destroy` | `*ARGS` | Run `terraform-init`, then run `tofu destroy` | No |
+| `terraform run` | | Render the configuration, initialize, and run `tofu apply`, which asks for confirmation | No |
+| `terraform init` | | Link `terraform/config.tf.json` to the configuration rendered from the current tree and run `tofu init` | No |
+| `terraform plan` | `*ARGS` | Run `terraform init`, then save a plan to `terraform/tfplan` | No |
+| `terraform apply` | `*ARGS` | Run `terraform init`, then apply the saved `terraform/tfplan` without asking again | No |
+| `terraform destroy` | `*ARGS` | Run `terraform init`, then run `tofu destroy` | No |
 
-**Note:** `terraform` and `terraform-init` delete `terraform/.terraform.lock.hcl` first, so `tofu init` records the providers bundled by nix instead of checking them against a lock file written for other provider versions.
+**Note:** `terraform run` and `terraform init` delete `terraform/.terraform.lock.hcl` first, so `tofu init` records the providers bundled by nix instead of checking them against a lock file written for other provider versions.
 
 ## Clan
 

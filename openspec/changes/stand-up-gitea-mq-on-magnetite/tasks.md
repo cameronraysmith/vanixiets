@@ -35,8 +35,8 @@ R1/R2 source filtering and cache warming and R15/R16 authorization procedure rem
 
 ## 6. Hostname
 
-- [ ] 6.1 Add an unproxied `mq` CNAME to `modules/terranix/cloudflare.nix` following the `nixbot` record — verify: `just terraform-plan 2>&1 | tee logs/terraform-plan-mq-$(date +%Y%m%d-%H%M%S).log` reports exactly one record to add and none to change or destroy
-- [ ] 6.2 Apply the plan and confirm public resolution — verify: `just terraform-apply` completes and `dig +noall +answer mq.scientistexperience.net` returns a CNAME to `magnetite.scientistexperience.net` and then the host's own A record `49.12.12.74`, not a provider anycast address
+- [ ] 6.1 Add an unproxied `mq` CNAME to `modules/terranix/cloudflare.nix` following the `nixbot` record — verify: `just terraform plan 2>&1 | tee logs/terraform-plan-mq-$(date +%Y%m%d-%H%M%S).log` reports exactly one record to add and none to change or destroy
+- [ ] 6.2 Apply the plan and confirm public resolution — verify: `just terraform apply` completes and `dig +noall +answer mq.scientistexperience.net` returns a CNAME to `magnetite.scientistexperience.net` and then the host's own A record `49.12.12.74`, not a provider anycast address
 
 ## 7. Build gate
 
