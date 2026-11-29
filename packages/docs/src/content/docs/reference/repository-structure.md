@@ -270,7 +270,7 @@ resource.google_compute_instance.galena = {
 };
 ```
 
-**Deployment**: `just terraform-plan`, then `just terraform-apply`
+**Deployment**: `just terraform plan`, then `just terraform apply`
 
 ## Key flake outputs
 

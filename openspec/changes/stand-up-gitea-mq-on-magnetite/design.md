@@ -143,7 +143,7 @@ Any upstream filing to gitea-mq.
 
 ### D10: Hostname declared where every other one is
 
-- **Choice**: an unproxied `mq` CNAME to `magnetite.scientistexperience.net` in `modules/terranix/cloudflare.nix`, declared the way `nixbot` is, applied with `just terraform-plan` and `just terraform-apply` before the host is deployed.
+- **Choice**: an unproxied `mq` CNAME to `magnetite.scientistexperience.net` in `modules/terranix/cloudflare.nix`, declared the way `nixbot` is, applied with `just terraform plan` and `just terraform apply` before the host is deployed.
 - **Rationale**: DNS for the zone is declarative in-repo, records are unproxied so ACME's HTTP challenge reaches the host, and issuance happens at activation, so the record must exist first.
 
 ### D11: Repository allowlist

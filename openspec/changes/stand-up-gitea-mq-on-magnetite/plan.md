@@ -349,11 +349,11 @@ Investigate mismatches rather than selecting a baseline because it produces equa
       };
 ```
 
-Verify: `just terraform-plan 2>&1 | tee logs/terraform-plan-mq-$(date +%Y%m%d-%H%M%S).log` reports one to add, none to change or destroy.
+Verify: `just terraform plan 2>&1 | tee logs/terraform-plan-mq-$(date +%Y%m%d-%H%M%S).log` reports one to add, none to change or destroy.
 
 - [ ] **Step 2: Apply and resolve (tasks.md 6.2)**
 
-Run: `just terraform-apply 2>&1 | tee logs/terraform-apply-mq-$(date +%Y%m%d-%H%M%S).log`, then `dig +noall +answer mq.scientistexperience.net`.
+Run: `just terraform apply 2>&1 | tee logs/terraform-apply-mq-$(date +%Y%m%d-%H%M%S).log`, then `dig +noall +answer mq.scientistexperience.net`.
 Expected: `mq.scientistexperience.net. CNAME magnetite.scientistexperience.net.` then `magnetite.scientistexperience.net. A 49.12.12.74`.
 
 - [ ] **Step 3: Commit point**

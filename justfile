@@ -6,6 +6,10 @@ import 'justfiles/common.just'
 [group('modules')]
 mod obs 'justfiles/obs.just'
 
+[doc('Plan and apply the terranix cloud resources: run, init, plan, apply, destroy')]
+[group('modules')]
+mod terraform 'justfiles/terraform.just'
+
 # Default command when 'just' is run without arguments
 default: help
 
@@ -698,35 +702,6 @@ publish +args:
 [positional-arguments]
 rebuild-join +args:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#rebuild-join" -- "$@"
-
-## terraform/terranix
-
-# Run terraform via terranix flake app (init + apply, arguments not supported)
-[group('terraform')]
-terraform:
-    rm -f terraform/.terraform.lock.hcl
-    {{ nix_cmd }} run .#terraform
-
-# Link terraform/config.tf.json to the configuration rendered from the current tree, then initialize
-[group('terraform')]
-terraform-init:
-    rm -f terraform/.terraform.lock.hcl
-    {{ nix_cmd }} run .#terraform.init -- -input=false
-
-# Save terraform plan for review (writes terraform/tfplan)
-[group('terraform')]
-terraform-plan *ARGS: terraform-init
-    {{ nix_cmd }} run .#terraform.terraform -- plan -out=tfplan {{ ARGS }}
-
-# Apply a saved terraform plan (reads terraform/tfplan)
-[group('terraform')]
-terraform-apply *ARGS: terraform-init
-    {{ nix_cmd }} run .#terraform.terraform -- apply tfplan {{ ARGS }}
-
-# Run terraform destroy
-[group('terraform')]
-terraform-destroy *ARGS: terraform-init
-    {{ nix_cmd }} run .#terraform.terraform -- destroy {{ ARGS }}
 
 ## clan
 # Commands for clan-based machine management (deferred module composition+clan architecture)
