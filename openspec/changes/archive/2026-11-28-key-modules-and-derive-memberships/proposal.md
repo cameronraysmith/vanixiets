@@ -3,16 +3,19 @@ linear_story_id: CAM-149
 linear_story_identifier: CAM-149
 linear_story_title: "Key every named module and derive clan role membership from the registry"
 linear_story_url: https://linear.app/cameronraysmith/issue/CAM-149/key-every-named-module-and-derive-clan-role-membership-from-the
-linear_story_state: In Review
+linear_story_state: Done
 linear_team: CAM
 linear_project: den-ready-fleet
-last_synced_state: In Review
-last_synced_at: "2026-11-28T23:55:15Z"
+last_synced_state: Done
+last_synced_at: "2026-11-29T00:59:42Z"
 review_round: 0
 max_review_rounds: 3
 attempt_log:
   - { at: "2026-11-28T23:15:38Z", transition: "Backlog->Todo", outcome: "posted", note: "Issue CAM-149 created in Todo in project 06049a4f18a4 (Den-ready fleet architecture), team CAM, no label, with description seeded from proposal.md's Why and What Changes; state and project confirmed by read-only view; bind comment f92f0a9a posted; workspace confirmed by linear auth whoami" }
   - { at: "2026-11-28T23:55:15Z", transition: "Todo->In Review", outcome: "posted", note: "catch-up on verify.md creation: Linear read Todo while the local phase was In Review (first tasks.md checkbox and verify.md exist), so one transition straight to In Review fired with no comment for the skipped Todo->In Progress crossing; state confirmed In Review by read-only view; comment 607dbee3 posted; workspace confirmed by linear auth whoami" }
+  - { at: "2026-11-29T00:59:30Z", transition: "archive->mirror", outcome: "posted", note: "project den-ready-fleet (06049a4f18a4): OpenSpec: fleet-host-registry-interface (324b364f), host-composition-interface (8540babc) and host-user-attachment-interface (87d31015) updated by stored id; no stored id or title match for bare-metal-install-path or graph-store-interface, so both were created parented to the project (c77552b0, 06fd17f0) and their ids stored in openspec/linear.yaml" }
+  - { at: "2026-11-29T00:59:30Z", transition: "archive->mirror", outcome: "dropped", note: "world-assumptions exceeds Linear's document size limit (listed in defaults.archive_documents.unmirrored); spec mirror skipped" }
+  - { at: "2026-11-29T00:59:42Z", transition: "In Review->Done", outcome: "posted", note: "after openspec archive succeeded and the mirror ran; state read back as Done; closing comment d03662b3 posted; workspace confirmed by linear auth whoami" }
 ---
 
 ## Why

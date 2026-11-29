@@ -141,12 +141,15 @@ Registration SHALL cover the clan machine binding, the inventory entry, the hard
 
 ### Requirement: Network association is declarative, and the credentials are sops-encrypted clan vars
 
-pyrite SHALL associate with the fleet's wireless network through clan-core's wifi clanService, instanced in `modules/clan/inventory/services/wifi.nix` and targeting `roles.default.machines."pyrite"`, so that the machine associates with no operator typing credentials into the installed system.
-That network's SSID and PSK SHALL be clan vars, sops-encrypted and committed, and MUST NOT be entered interactively on the machine nor stored only in its `/var/lib`.
-Neither value may appear as plaintext in this repository or in a world-readable store path; the SSID is a var for the same reason the PSK is, since the NetworkManager profile the service emits is world-readable.
-The credentials are shared clan vars — `clanServices/wifi/default.nix:88` sets `share = true` on the per-network generator carrying both prompts, and `roles.default.interface` exposes no setting through which an instance declines it — so both land under `vars/shared/wifi.<name>/` rather than `vars/per-machine/pyrite/`, which is the intent here, since the network exists to serve the fleet.
-Which network the `fleet` identifier denotes, and the origination reasoning that the choice of the pre-existing household network supersedes, are settled in design.md's D14 and are recorded there rather than imposed here.
-The first and third scenarios below are decidable by `nix eval` against the built configuration; the second, fourth, and fifth are observed at install and first boot.
+Every enrolled NixOS laptop of the fleet, today only pyrite, SHALL associate with the fleet's wireless network through clan-core's wifi clanService (`modules/clan/inventory/services/wifi.nix`), whose `default` role is computed from the host registry rather than naming a machine. The network's SSID and PSK SHALL be sops-encrypted, committed clan vars, MUST NOT be entered on the machine nor stored only in its `/var/lib`, and MUST NOT appear as plaintext in the repository or a world-readable store path.
+
+#### Scenario: the credentials are shared vars, and the SSID is one for the same reason as the PSK
+
+- **WHEN** the wifi generator and the profile the service emits are read
+- **THEN** both credentials are shared clan vars under `vars/shared/wifi.<name>/` rather than `vars/per-machine/pyrite/`, because `clanServices/wifi/default.nix:88` sets `share = true` on the per-network generator carrying both prompts and `roles.default.interface` exposes no setting through which an instance declines it, which is the intent, since the network exists to serve the fleet
+- **AND** the SSID is a var like the PSK because the NetworkManager profile the service emits is world-readable
+- **AND** which network the `fleet` identifier denotes, and the reasoning that chose the pre-existing household network, are recorded in the design that introduced the network rather than imposed here
+- **AND** this scenario and the NetworkManager-profile, zerotier and wifi-role scenarios are decidable by `nix eval` against the built configuration; the wipe, association and router scenarios are observed at install and first boot
 
 #### Scenario: the built configuration carries NetworkManager and the declared profile
 
@@ -180,6 +183,11 @@ The first and third scenarios below are decidable by `nix eval` against the buil
 - **THEN** the machine associates unattended at first boot, because `autoConnect` defaults true (`clanServices/wifi/default.nix:30-33`) and lands as `connection.autoconnect` in the profile (`:107`)
 - **AND** if the vars do not exist the profile interpolates empty strings and association fails silently, because no assertion and no eval-time error guards the condition
 - **AND** if the SSID recorded in the var is not the one the router serves the interface never associates, which is equally unguarded, because the SSID reaches the var through a prompt the operator types and nothing compares it against the network
+
+#### Scenario: the wifi role follows the registry
+
+- **WHEN** `flake.lib.inventoryMembers` is read for the wifi instance's `default` role
+- **THEN** it is `[ "pyrite" ]`, the one enrolled NixOS host tagged `laptop`, and `wifi.nix` names no machine
 
 ### Requirement: ZeroTier admission requires redeploying the controller
 

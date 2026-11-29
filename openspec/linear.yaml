@@ -148,6 +148,8 @@ projects:
         id: "49de908d-f552-434c-b270-7c450ee09388"
       "aspect-parts-interface":
         id: "438c9648-070b-443b-92c7-cab639d95a29"
+      "bare-metal-install-path":
+        id: "c77552b0-fbc5-45f1-acf3-07a6e4cd1808"
       "darwin-account-uid-agreement":
         id: "3ebb532b-80f8-468a-89d0-e6b5e74ee34b"
       "darwin-account-uid-agreement-interface":
@@ -164,6 +166,8 @@ projects:
         id: "e4383d41-49c0-478c-9790-ac99fa80d02b"
       "fleet-host-registry-interface":
         id: "324b364f-7b64-437d-a785-bab3253e1a11"
+      "graph-store-interface":
+        id: "06fd17f0-6e51-4880-9dc8-c894320213bf"
       "host-composition":
         id: "209bb7cf-5359-4970-89f0-d552e2a10e65"
       "host-composition-interface":
