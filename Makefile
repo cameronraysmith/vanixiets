@@ -101,7 +101,7 @@ bootstrap: install-nix install-direnv
 # so this pin is also the nix version bootstrap lands.
 # https://github.com/NixOS/nix-installer/releases
 #
-# nix-installer 2.35.1 writes /etc/nix/nix.conf in setup_standard_config
+# nix-installer 2.35.4 writes /etc/nix/nix.conf in setup_standard_config
 # (src/action/common/place_nix_configuration.rs:98-154). Its defaults are
 # extra-experimental-features = nix-command, auto-optimise-store = true (Linux
 # only), always-allow-substitutes = true, max-jobs = auto, and
@@ -141,7 +141,7 @@ bootstrap: install-nix install-direnv
 # the ones that do not resolve. Groups rather than $(USER) so the value is
 # static and stays right for a second admin on the same host; trusting them is
 # no escalation, since a sudoer is already root-equivalent.
-NIX_INSTALLER_VERSION := 2.35.1
+NIX_INSTALLER_VERSION := 2.35.4
 
 # A usable systemd runtime is detected by the single existence test that
 # /run/systemd/system is present if and only if the machine booted under systemd
