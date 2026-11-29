@@ -1,10 +1,9 @@
 # k3d-full.nix - Full local-k3d lifecycle: down -> up -> deploy.
 #
-# Delegates to the underlying justfile recipes for k3d-down, k3d-up, and
-# k3d-deploy. `just` is a runtimeInput because the recipes themselves
-# still need k3d/ctlptl/kubectl/etc on PATH; those come from the user's
-# dev environment (writeShellApplication prepends runtimeInputs to $PATH
-# without stripping it).
+# Delegates to the k3d module's down, up and deploy recipes. `just` is a
+# runtimeInput because the recipes themselves still need k3d/ctlptl/kubectl/etc
+# on PATH; those come from the user's dev environment (writeShellApplication
+# prepends runtimeInputs to $PATH without stripping it).
 { ... }:
 {
   perSystem =

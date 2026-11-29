@@ -182,16 +182,16 @@
                 bodySha256 = "099d7a1d754d04a98e54e4aa789d3e403419d2133422518c364a409a4e972b1c";
               }
               {
-                recipe = "k3d-deploy";
-                bodySha256 = "09484a33d92001387ff2be878eadd5fdb01da25cdea326b9db6515469cce635b";
+                recipe = "k3d::deploy";
+                bodySha256 = "7f0d7e067180028b8559ce8975c68fddb23d4d40f24088789045ce2b271893e7";
               }
               {
-                recipe = "k3d-down";
+                recipe = "k3d::down";
                 bodySha256 = "b0edbee6ba59c19911be470caf7fc5cab33341c2f9c5f344da9e33392453c82f";
               }
               {
-                recipe = "k3d-up";
-                bodySha256 = "d6a9207326c7ba6864340c18f45ad969503d85834908d7da5652cf1b70f83c3d";
+                recipe = "k3d::up";
+                bodySha256 = "7071a0dc83d1c5277ff565ed02b128f3ad9935dfeca2eb979cad3402cd132a9a";
               }
               {
                 recipe = "provision-bridge-key";
