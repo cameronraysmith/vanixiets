@@ -3,15 +3,18 @@ linear_story_id: CAM-148
 linear_story_identifier: CAM-148
 linear_story_title: "Keep justfile recipes to entry points over checked packages"
 linear_story_url: https://linear.app/cameronraysmith/issue/CAM-148/keep-justfile-recipes-to-entry-points-over-checked-packages
-linear_story_state: Todo
+linear_story_state: Done
 linear_team: CAM
-last_synced_state: Todo
-last_synced_at: "2026-11-28T21:41:44Z"
+last_synced_state: Done
+last_synced_at: "2026-11-29T05:41:06Z"
 review_round: 0
 max_review_rounds: 3
 attempt_log:
   - { at: "2026-11-28T21:30:00Z", transition: "Backlog->Todo", outcome: "posted", note: "Created CAM-148 in Todo (team CAM, no project) on proposal.md; a new story was asked for; description seeded from proposal.md's Why and What Changes" }
   - { at: "2026-11-28T21:41:44Z", transition: "Todo (description sync)", outcome: "posted", note: "Description re-seeded from the revised proposal; comment posted that the proposal's questions are resolved (design D14) and plan.md is written; state stays Todo" }
+  - { at: "2026-11-29T05:35:53Z", transition: "Todo->In Review", outcome: "posted", note: "Catch-up on verify.md: Linear was at Todo (the In Progress crossing was never written); one transition to In Review with a reconciliation comment" }
+  - { at: "2026-11-29T05:41:06Z", transition: "archive->mirror", outcome: "posted", note: "No linear_project bound; the two capability documents openspec/linear.yaml lists under den-ready-fleet (OpenSpec: repository-shape, OpenSpec: repository-shape-interface) updated in place from the synced main specs" }
+  - { at: "2026-11-29T05:41:06Z", transition: "In Review->Done", outcome: "posted", note: "Archived as 2026-11-29-reduce-justfile-to-entry-points; closing comment posted" }
 ---
 
 ## Why

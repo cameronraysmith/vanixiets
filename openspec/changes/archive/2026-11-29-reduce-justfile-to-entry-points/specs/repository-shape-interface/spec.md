@@ -133,7 +133,7 @@ Trust boundary: tracked text at the checked commit, excluding `.github/deprecate
 
 #### Scenario: Prose is not a reference
 
-- **WHEN** a document says "just one server" in prose, and writes `` `just no-such-recipe` `` in backticks
+- **WHEN** a document says "just one server" in prose, and writes `just <name>` in backticks with a name that is no recipe, module or alias
 - **THEN** the check passes the prose and fails on the backticked reference, naming its file and line: a reference is `just` after a backtick, line start, `$ `, `-c `, `run:`, `&&`, `;`, `(` or a quote, read in Markdown only in code spans and fenced code blocks, and elsewhere outside `#` comments except their code spans
 
 #### Scenario: The reference judge is mutated
@@ -149,16 +149,26 @@ Trust boundary: the entries in the check module; whether an entry is an example 
 
 #### Scenario: An example leaves its skill
 
-- **WHEN** a fleet-wide skill's generic example `just test` is removed and its allowance entry stays
+- **WHEN** a fleet-wide skill's generic example `just <name>` is removed and its allowance entry for that name stays
 - **THEN** `justfile-references` fails, naming the entry as no longer needed
 
-### Requirement: No package calls just
+### Requirement: No package runs a recipe
 
-`justfile-references` SHALL fail when a package under `pkgs/by-name/` or a flake app under `modules/apps/` lists `pkgs.just` as a runtime input, and SHALL carry a `testSizes.checks` entry.
+`justfile-references` SHALL fail when a package under `pkgs/by-name/` or a flake app under `modules/apps/` lists `pkgs.just` as a runtime input, unless its exception list names that package for reading the justfile without running a recipe, and SHALL fail on an entry whose package no longer lists `pkgs.just`. The check SHALL carry a `testSizes.checks` entry.
 
-Trust boundary: declared runtime inputs; a package reaching `just` through an inherited PATH is not seen, which `inheritPath = false` prevents.
+Trust boundary: declared runtime inputs, not an inherited PATH; whether an excepted package runs no recipe is judged in review.
 
 #### Scenario: An app calls a recipe
 
 - **WHEN** a flake app's package lists `pkgs.just` in its runtime inputs to run a recipe
 - **THEN** `justfile-references` fails, naming the package
+
+#### Scenario: The recipe reference generator reads the justfile
+
+- **WHEN** `pkgs/by-name/justfile-reference` lists `pkgs.just` to run `just --dump`, and the exception list names it
+- **THEN** `justfile-references` does not report it
+
+#### Scenario: An excepted package drops just
+
+- **WHEN** the package named in the exception list stops listing `pkgs.just`
+- **THEN** `justfile-references` fails, naming the entry as no longer needed
