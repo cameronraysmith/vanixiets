@@ -6,7 +6,7 @@ sidebar:
 ---
 
 vanixiets builds on [nixbot](https://github.com/Mic92/nixbot) running on magnetite, lands changes through the gitea-mq merge queue, and deploys through hercules-ci-style effects.
-The GitHub Actions release and docs-deploy workflows are archived under `.github/deprecated/`.
+The GitHub Actions release, docs-deploy and pull request workflows are retired; git history restores them.
 
 ## The rule: secrets are only held by code from main
 

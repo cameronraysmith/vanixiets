@@ -84,25 +84,17 @@
           ];
           source = lib.fileset.toSource {
             root = ../..;
-            fileset =
-              lib.fileset.difference
-                (lib.fileset.unions [
-                  ../../justfile
-                  (lib.fileset.maybeMissing ../../justfiles)
-                  ../../packages/docs
-                  ../../modules
-                  ../../pkgs
-                  ../../.github
-                  ../../openspec/specs
-                  ../../README.md
-                  ../../docs/README.md
-                ])
-                (
-                  lib.fileset.unions [
-                    ../../.github/deprecated
-                    ./justfile-references/fixture
-                  ]
-                );
+            fileset = lib.fileset.difference (lib.fileset.unions [
+              ../../justfile
+              (lib.fileset.maybeMissing ../../justfiles)
+              ../../packages/docs
+              ../../modules
+              ../../pkgs
+              ../../.github
+              ../../openspec/specs
+              ../../README.md
+              ../../docs/README.md
+            ]) ./justfile-references/fixture;
           };
           fixture = ./justfile-references/fixture;
           judge = "${pkgs.python3.interpreter} ${./justfile-references/judge.py}";

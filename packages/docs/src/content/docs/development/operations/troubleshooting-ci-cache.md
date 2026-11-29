@@ -191,14 +191,14 @@ gh api repos/$OWNER/$REPO/commits/$SHA/check-runs \
 # Example: nix-a1b2c3d4 (packages, x86_64-linux)
 ```
 
-### Test Composite Action Locally
+### Test the Composite Action
 
 ```bash
-# Run test workflow
-gh workflow run test-composite-actions.yaml
+# Dispatch a workflow that uses cached-ci-job
+gh workflow run test-cluster.yaml
 
 # View results
-gh run list --workflow=test-composite-actions.yaml --limit=1
+gh run list --workflow=test-cluster.yaml --limit=1
 gh run view <run-id> --log
 ```
 
@@ -258,9 +258,9 @@ git push
    # Verify check names in GitHub UI
    ```
 
-2. **Use test workflow:**
+2. **Dispatch a workflow that uses the action:**
    ```bash
-   gh workflow run test-composite-actions.yaml --ref feature-branch
+   gh workflow run test-cluster.yaml --ref feature-branch
    ```
 
 3. **Monitor first few runs:**

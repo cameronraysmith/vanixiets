@@ -24,12 +24,10 @@ pull request / gitea-mq batch
 ├── release-plan          check run from the release-packages    (informational)
 │                         effect's pull request trigger; the
 │                         per-package release forecast
-├── browser-evidence      pull_request and build_finished       (no status)
-│                         effects; upload the browser report's
-│                         failure evidence and comment on the
-│                         pull request
-└── PR Check (GitHub Actions)
-    └── check-fast-forward
+└── browser-evidence      pull_request and build_finished       (no status)
+                          effects; upload the browser report's
+                          failure evidence and comment on the
+                          pull request
 
 push to main
 ├── nixbot/nix-eval, nixbot/nix-build
@@ -261,24 +259,17 @@ See [CI/CD Setup](/about/contributing/ci-cd-setup/#package-pins) for the pin rul
 
 ## GitHub Actions workflows
 
-### PR Check (`pr-check.yaml`)
+Both remaining workflows run on manual dispatch only; no ruleset requires them.
 
-Runs on pull request open, reopen, and synchronize.
+### Test Cluster (`test-cluster.yaml`)
 
-| Job | Purpose | Local equivalent |
-|-----|---------|------------------|
-| `check-fast-forward` | Verifies the pull request can be fast-forward merged | `git merge-base --is-ancestor origin/main HEAD` |
-
-### PR Fast-forward Merge (`pr-merge.yaml`)
-
-A `/fast-forward` comment on a pull request fast-forwards `main` to the pull request head.
-
-### CD (`cd.yaml`)
-
-Manual dispatch only.
-Runs `bootstrap-verification` (the Makefile bootstrap on a clean Ubuntu runner; locally `make bootstrap && make verify`) and the informational `test-cluster` integration workflow.
-Its jobs use per-job content-addressed caching; see [ADR-0016](/development/architecture/adrs/0016-per-job-content-addressed-caching/).
+The `integration` job runs the k3d integration tests on a clean Ubuntu runner (locally `nix develop .#kubernetes -c just k3d integration-ci`).
+It uses per-job content-addressed caching; see [ADR-0016](/development/architecture/adrs/0016-per-job-content-addressed-caching/).
 To force re-execution, dispatch with `force_run: true`.
+
+### Container Images (`containers.yaml`)
+
+Discovers the container images from the flake, builds each for every target (locally `nix build .#<container>Container-<target>`), and pushes the manifests when dispatched with `push: true`.
 
 ## Running CI locally
 
@@ -338,7 +329,7 @@ A comment the GitHub API refuses can mean nixbot's GitHub App lacks `Pull reques
 **GitHub Actions logs:**
 
 ```bash
-gh run list --workflow pr-check.yaml --limit 1
+gh run list --workflow test-cluster.yaml --limit 1
 gh run view <run-id> --log-failed
 ```
 

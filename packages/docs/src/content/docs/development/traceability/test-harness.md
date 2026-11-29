@@ -20,8 +20,7 @@ All local commands run from the repository root.
 | `release-packages` effect, `pullRequest` trigger | Per-package release forecast for a pull request (`release-packages plan`): the pull request's commits on a simulated merge, `main`'s files, configuration, and plugins, nixbot's installation token only, no push; reported as the `release-plan` check run and `RELEASE-PLAN:` log lines | None; `just ci release-package <pkg> --dry-run` on a `main` checkout previews without the pull request's commits | PR after a green build, forks included (informational) |
 | `docs` effect, `pullRequest` trigger | Cloudflare Preview `pr-<number>` for a pull request (`deploy-docs pull-request`), reported as the `docs-preview` check run whose details link is the Preview URL | `just docs deploy-preview pr-<number>` | PR (informational) |
 | `docs` effect, `pullRequestClosed` trigger | Delete the pull request's Preview (`deploy-docs pull-request-closed`) | None | PR closed or merged |
-| PR Check: `check-fast-forward` | Fast-forward merge is possible | `git merge-base --is-ancestor origin/main HEAD` | PR |
-| CD: `bootstrap-verification` | Makefile bootstrap on clean Ubuntu | `make bootstrap && make verify` | Manual dispatch |
+| Test Cluster: `integration` | k3d integration tests on clean Ubuntu | `nix develop .#kubernetes -c just k3d integration-ci` | Manual dispatch |
 
 `checks.x86_64-linux` covers the overlay packages, the docs package tests (`package-vanixiets-docs-test-*`), dev shells, the `nixos-*` and `home-manager-*` configurations, and the structure, secrets, and treefmt checks.
 From darwin, `just check-fast auto off x86_64-linux` routes the build to magnetite.
@@ -90,7 +89,7 @@ just docs test-coverage
 ### GitHub Actions
 
 ```bash
-gh run list --workflow pr-check.yaml --limit 1
+gh run list --workflow test-cluster.yaml --limit 1
 gh run view <run-id> --log-failed
 ```
 
