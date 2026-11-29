@@ -6,7 +6,7 @@ import 'justfiles/common.just'
 [group('modules')]
 mod obs 'justfiles/obs.just'
 
-[doc('Plan and apply the terranix cloud resources: run, init, plan, apply, destroy')]
+[doc('Plan and apply the terranix cloud resources (Hetzner, GCP, Cloudflare; modules/terranix/): run, init, plan, apply, destroy')]
 [group('modules')]
 mod terraform 'justfiles/terraform.just'
 
@@ -78,7 +78,7 @@ help:
 # Unified activation commands using nh via flake apps
 # All recipes accept nh flags: --dry (preview), --ask (confirm), --verbose
 
-# Auto-detect platform and activate current machine
+[doc('Auto-detect platform and activate current machine; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
 [group('activation')]
 activate *FLAGS:
     #!/usr/bin/env bash
@@ -98,7 +98,6 @@ activate *FLAGS:
 lint:
     prek run --all-files
 
-# Validate flake checks via nix-fast-build (failure isolation, parallel eval+build, built-in log renderer)
 # --eval-workers 4 (local and magnetite lanes): reduces SQLite eval-cache contention (harmless but
 #   noisy at default=ncpus); the pyrite lane lowers it, see remote below
 # --skip-cached: derivations already present in the binary cache are not rebuilt
@@ -138,6 +137,7 @@ lint:
 #   as --nix-eval-jobs because nix-fast-build puts stock nix-eval-jobs first on its own PATH. The
 #   lane says which evaluator it used.
 # Params are positional, so usage is: just check-fast auto on x86_64-linux pyrite
+[doc("Build checks.<system> through nix-fast-build, skipping cached derivations; positional nom (auto|on|off), push (off|on: upload to niks3), system, remote. A non-native system evaluates and builds on remote, magnetite or pyrite (any other value fails first), waiting on that host's evaluation lock. nixbot builds checks.x86_64-linux and checks.aarch64-darwin directly: check-fast auto off x86_64-linux builds the same Linux set, and check-fast on a Mac the darwin set")]
 [group('nix')]
 check-fast nom="auto" push="off" system="" remote="magnetite":
     #!/usr/bin/env bash
@@ -171,14 +171,14 @@ check-fast nom="auto" push="off" system="" remote="magnetite":
       --skip-cached \
       --flake ".#checks.$system"
 
-# Evaluate every check (including all nixos, darwin and home configurations) with
-# import-from-derivation disallowed, as nixbot's CI does; nothing is built.
+# The check set covers every nixos, darwin and home configuration.
 # It evaluates with the nix-eval-jobs on PATH: iets where the host's memory qualifies (which
 # refuses import-from-derivation unconditionally, so the verdict is the same, and caps workers and,
 # on Linux, memory at the host's bound), stock elsewhere; on magnetite and pyrite behind the
 # evaluation lock.
 # Usage: just check-ifd                    (all three systems)
 # just check-ifd "aarch64-darwin"
+[doc("Evaluate every check of the given systems with import-from-derivation disallowed, as nixbot's CI does; nothing is built")]
 [group('nix')]
 check-ifd systems="x86_64-linux aarch64-linux aarch64-darwin" workers="4" mem="4096":
     #!/usr/bin/env bash
@@ -218,6 +218,7 @@ check-ifd systems="x86_64-linux aarch64-linux aarch64-darwin" workers="4" mem="4
 # Each side is read from its commit only, so pass a jj change by commit id:
 #   $(jj log -r <rev> --no-graph -T commit_id)
 # Usage: just drv-diff <before> <after> [openspec/changes/<change>/drv-delta.txt]
+[doc('Diff the drvPaths of every toplevel, home activationPackage, check and VM test between two commits with stock nix; every difference must be declared in allow')]
 [group('nix')]
 drv-diff before after allow="" systems="x86_64-linux aarch64-darwin" vm-systems="x86_64-linux aarch64-linux":
     nix run --accept-flake-config .#drv-diff -- --before {{ before }} --after {{ after }} {{ if allow == "" { "" } else { "--allow " + allow } }} --systems "{{ systems }}" --vm-systems "{{ vm-systems }}"
@@ -225,15 +226,16 @@ drv-diff before after allow="" systems="x86_64-linux aarch64-darwin" vm-systems=
 # Re-judge an earlier drv-diff run without evaluating anything: its recorded dumps against the
 # current base allow-list and `allow`; the report goes to <dir>/report.<UTC> beside the original.
 # Usage: just drv-diff-rejudge logs/drv-diff-<before12>-<after12>-<UTC> [openspec/changes/<change>/drv-delta.txt]
+[doc('Re-judge a recorded drv-diff run against the current allow-lists without evaluating anything')]
 [group('nix')]
 drv-diff-rejudge dir allow="":
     nix run --accept-flake-config .#drv-diff -- --reuse {{ dir }} {{ if allow == "" { "" } else { "--allow " + allow } }}
 
 ## agents
 
-# Judge the comments one jj change adds, as the commit hook judges a staged commit: the
-# revision resolves to its commit, which is compared with its first parent.
+# The revision resolves to its commit, which is compared with its first parent.
 # Usage: just comment-gate @-
+[doc('Judge the comments one jj change adds, as the commit hook judges a staged commit')]
 [group('agents')]
 comment-gate rev:
     #!/usr/bin/env bash
@@ -244,16 +246,17 @@ comment-gate rev:
     esac
     {{ nix_cmd }} run .#comment-gate -- --base "$head^" --head "$head"
 
-# Publish a jj change as a pull request with the app as of origin/main, so other sessions'
-# uncommitted files cannot break its evaluation (pkgs/by-name/vanixiets-publish/README.md).
+# Running the app as of origin/main means other sessions' uncommitted files cannot
+# break its evaluation (pkgs/by-name/vanixiets-publish/README.md).
 # Usage: just publish <change> <bookmark> <title> [lead-file] [--hold] [--wait]
+[doc('Publish a jj change as a pull request, with the publish app as of origin/main')]
 [group('agents')]
 [positional-arguments]
 publish +args:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- "$@"
 
-# Restack a development join's chains onto main@origin and rebuild the join, with the app as of origin/main.
 # Usage: just rebuild-join [--no-restack] xsywxmsu
+[doc("Restack a development join's chains onto main@origin and rebuild the join, with the app as of origin/main")]
 [group('agents')]
 [positional-arguments]
 rebuild-join +args:

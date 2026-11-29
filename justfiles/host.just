@@ -7,16 +7,16 @@ import 'common.just'
 list:
     @just --list host
 
-# Activate darwin configuration
+[doc('Activate darwin configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
 darwin hostname *FLAGS:
     @if [ -x /opt/homebrew/bin/brew ]; then /opt/homebrew/bin/brew update; fi
     {{ nix_cmd }} run .#darwin -- {{ hostname }} . {{ FLAGS }}
 
-# Activate NixOS configuration
+[doc('Activate NixOS configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
 os hostname *FLAGS:
     {{ nix_cmd }} run .#os -- {{ hostname }} . {{ FLAGS }}
 
-# Activate home-manager configuration
+[doc('Activate home-manager configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
 home username *FLAGS:
     {{ nix_cmd }} run .#home -- {{ username }} . {{ FLAGS }}
 
@@ -25,20 +25,19 @@ upgrade-cask cask:
     /opt/homebrew/bin/brew update
     /opt/homebrew/bin/brew upgrade --cask --greedy {{ cask }}
 
-# Build a clan machine from origin/main, diff its closure against the running system, and update it only after
-# a yes: clan has no confirmation step before activation, unlike `nh --ask` (pkgs/by-name/clan-update-ask).
+# pkgs/by-name/clan-update-ask holds the program.
 # Usage: just host update-ask magnetite [clan machines update flags]
+[doc('Build a clan machine from origin/main, diff its closure against the running system, and update it only after a yes, since clan has no confirmation step before activation, unlike nh --ask')]
 [positional-arguments]
 update-ask host *FLAGS:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#clan-update-ask" -- "$@"
 
-# Idempotent post-nix bootstrap: install direnv if missing, report status
 # Body lives in modules/apps/bootstrap/bootstrap.{nix,sh}.
-# Chicken-and-egg: for first-contact nix install, use `make bootstrap`.
+[doc('Idempotent post-nix bootstrap: install direnv if missing, report status; for a first-contact nix install use make bootstrap')]
 bootstrap *ARGS:
     {{ nix_cmd }} run --no-warn-dirty .#bootstrap -- {{ ARGS }}
 
-# Verify host nix/flakes/direnv/flake-metadata (mirror of `make verify`)
 # Body lives in modules/apps/bootstrap/verify.{nix,sh}.
+[doc('Verify host nix, flakes, direnv and flake metadata (mirror of make verify)')]
 bootstrap-verify *ARGS:
     {{ nix_cmd }} run --no-warn-dirty .#verify -- {{ ARGS }}

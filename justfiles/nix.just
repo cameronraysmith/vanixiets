@@ -38,8 +38,7 @@ uncached config:
         echo "$output" | grep -A9999 'will be fetched' | tail -n+2 | sed 's|.*/[a-z0-9]*-||'
     fi
 
-# Print each named module a host or home composes, with its route and importing file
-# (modules/lib/composition.nix); for a home, also the systems it is built for
+[doc('Print each named module a host or home composes, with its route and importing file (modules/lib/composition.nix), and for a home the systems it is built for')]
 composition name:
     {{ nix_stock }} eval --raw .#lib.renderComposition --apply 'render: render "{{ name }}"'
 
@@ -103,6 +102,7 @@ eval-identity systems="x86_64-linux aarch64-darwin" rev="" workers="2" evaluator
 # Pass a jj change by commit id: $(jj log -r <rev> --no-graph -T commit_id)
 # Usage: just nix eval-cost darwinConfigurations.stibnite.config.system.build.toplevel <before> <after>
 # just nix eval-cost checks.x86_64-linux <before> <after> 2 keys
+[doc("Measure one attribute's evaluation cost at two commits with stock nix, alternating before and after in fresh processes; mode=drv evaluates <attr>.drvPath, mode=keys its attribute names")]
 eval-cost attr before after runs="2" mode="drv":
     nix run --accept-flake-config .#eval-cost -- --attr '{{ attr }}' --before {{ before }} --after {{ after }} --runs {{ runs }} --mode {{ mode }}
 

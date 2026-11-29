@@ -152,6 +152,10 @@
             };
             # nixbot: median 12 s, slowest 106 s, all 18 runs 2026-08-29..2026-11-13
             package-impressive.class = "small";
+            package-justfile-reference = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: 1 run, too few to class (design D4)
             package-k3d-cluster-config = {
               class = "medium";
@@ -397,6 +401,10 @@
             };
             # nixbot: median 76 s, slowest 333 s, 3 runs in 30 days
             package-impressive.class = "medium";
+            package-justfile-reference = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: 2 runs, too few to class (design D4)
             package-k3d-cluster-config = {
               class = "medium";

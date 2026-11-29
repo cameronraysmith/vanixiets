@@ -7,12 +7,12 @@ import 'common.just'
 list:
     @just --list terraform
 
-# Run terraform via terranix flake app (init + apply, arguments not supported)
+[doc('Run terraform via the terranix flake app (init + apply, arguments not supported); deletes terraform/.terraform.lock.hcl first, so tofu init records the providers nix bundles instead of checking them against a lock file written for other provider versions')]
 run:
     rm -f terraform/.terraform.lock.hcl
     {{ nix_cmd }} run .#terraform
 
-# Link terraform/config.tf.json to the configuration rendered from the current tree, then initialize
+[doc('Link terraform/config.tf.json to the configuration rendered from the current tree, then initialize; deletes terraform/.terraform.lock.hcl first, so tofu init records the providers nix bundles instead of checking them against a lock file written for other provider versions')]
 init:
     rm -f terraform/.terraform.lock.hcl
     {{ nix_cmd }} run .#terraform.init -- -input=false

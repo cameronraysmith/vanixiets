@@ -81,9 +81,7 @@ diagrams-compile name:
 diagrams-watch:
     typst watch --format svg reading-paths.typ ../public/diagrams/reading-paths.svg
 
-# Regenerate the committed fleet map (packages/docs/diagrams/topology/) from
-# flake.lib.fleetTopology; checks.x86_64-linux.fleet-topology-fresh fails until
-# a placement change has run this
+[doc('Regenerate the committed fleet map (packages/docs/diagrams/topology/) from flake.lib.fleetTopology; fleet-topology-fresh fails until a placement change has run this')]
 topology-generate:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -94,7 +92,11 @@ topology-generate:
       echo "  $dir/$name"
     done
 
-# Run all documentation tests
+[doc('Regenerate the committed recipe reference, packages/docs/src/content/docs/reference/justfile-recipes.md, from just --dump with the justfile-reference app as of origin/main; justfile-reference-fresh fails until it is committed')]
+reference:
+    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#justfile-reference" -- packages/docs/src/content/docs/reference/justfile-recipes.md
+
+[doc('Run all documentation tests; nixbot builds them as checks.<system>.package-vanixiets-docs-test-*')]
 [working-directory('packages/docs')]
 test:
     bun run test
@@ -132,13 +134,12 @@ test-package package:
 # command string), so the nix-run invocation is one arg, with the commit
 # resolved beforehand by the recipe's shell.
 
-# Deploy documentation as the Cloudflare Preview <name> (default: the branch)
+[doc('Deploy documentation as the Cloudflare Preview <name> (default: the branch) with the deploy-docs app CI runs, credentials from secrets/shared.yaml; CI uploads pull request previews with the deploy-docs-preview effect')]
 deploy-preview name=`git branch --show-current`:
     rev="$(git rev-parse HEAD)" && sops exec-env secrets/shared.yaml \
       "nix run --accept-flake-config .#deploy-docs -- preview --rev $rev --name '{{ name }}' --deployed-by $(whoami)"
 
-# Deploy documentation to Cloudflare Workers (production); exits 0 without
-# deploying unless HEAD is main's head on GitHub.
+[doc("Deploy documentation to Cloudflare Workers (production) with the deploy-docs app CI runs, credentials from secrets/shared.yaml; exits 0 without deploying unless HEAD is main's head on GitHub. CI deploys each push to main with the deploy-docs effect")]
 deploy-production:
     rev="$(git rev-parse HEAD)" && sops exec-env secrets/shared.yaml \
       "nix run --accept-flake-config .#deploy-docs -- production --rev $rev --deployed-by $(whoami)"

@@ -7,15 +7,14 @@ import 'common.just'
 list:
     @just --list bun
 
-# Regenerate bun.nix from bun.lock using the pinned bun2nix CLI
-# Assumes the devshell (bun2nix + treefmt on PATH); for a non-devshell
-# invocation use `nix run .#regenerate-bun-nix` instead.
+[doc('Regenerate bun.nix from bun.lock with the pinned bun2nix CLI; needs the devshell (bun2nix and treefmt on PATH), else run nix run .#regenerate-bun-nix')]
 regenerate-nix:
     bun2nix --lock-file bun.lock --output-file bun.nix
     treefmt bun.nix
 
 # Bulk-bump every dep in every workspace to latest stable (playwright included;
 # its pins are restored by the composite flow). Hits the npm registry.
+[doc('Bump every dependency in every workspace to latest stable, playwright included; hits the npm registry')]
 bump-all:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -27,6 +26,7 @@ bump-all:
 # Overwrite playwright + @playwright/test in packages/docs/package.json with the
 # exact version of the playwright-web-flake flake input, whose browsers then
 # match by construction. Remediation for the e2e browser revision check.
+[doc('Pin playwright and @playwright/test in packages/docs/package.json to the version of the playwright-web-flake input, so its browsers match; remediation for the e2e browser revision check')]
 repin-playwright:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -46,6 +46,7 @@ repin-playwright:
 # intact). .github/renovate.json is the single source of truth and no hold is
 # ever restated here, so adding or lifting a rule there changes this output with
 # no justfile edit. Prints nothing when no rule carries allowedVersions.
+[doc("Print Renovate's version holds from .github/renovate.json, one name<TAB>range row per matched package; prints nothing when no rule carries allowedVersions")]
 holds:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -138,18 +139,16 @@ _hold-scan mode:
     echo "ERROR: ${violations} Renovate version hold(s) violated." >&2
     exit 1
 
-# Verify every workspace package.json range still satisfies Renovate's holds.
-# Read-only; exits 1 after listing each violation.
+[doc("Verify every workspace package.json range still satisfies Renovate's holds; read-only, exits 1 after listing each violation")]
 check-holds:
     @just bun _hold-scan check
 
-# Re-pin any range that breaks a Renovate hold down to the highest published
-# version the hold allows, preserving the original range operator.
+[doc('Re-pin any range that breaks a Renovate hold down to the highest published version the hold allows, preserving the original range operator')]
 repin-holds:
     @just bun _hold-scan repin
 
-# Reconcile bun.lock with the current package.json(s) without touching node_modules.
 # Re-resolves any dep whose locked version no longer satisfies its package.json range.
+[doc('Reconcile bun.lock with the current package.json files without touching node_modules')]
 lockfile-reconcile:
     bun install --lockfile-only
 
@@ -157,6 +156,7 @@ lockfile-reconcile:
 # would bump. Excludes playwright, which moves only with Renovate's playwright
 # group because its browsers come from the playwright-web-flake input.
 # The "Latest" column maps to what --latest bumps; "Update" to plain bun update.
+[doc('Preview the outdated dependencies across all workspaces that update-latest-stable would bump, playwright excluded')]
 outdated:
     bun outdated --recursive '!playwright' '!@playwright/test'
 
@@ -164,6 +164,7 @@ outdated:
 # regenerate bun.nix. Playwright keeps its current pins (see outdated), and
 # any dependency Renovate holds back via allowedVersions is restored to the
 # newest version that hold permits.
+[doc('Bump all non-playwright dependencies to latest stable, restore the Renovate holds, reconcile bun.lock and regenerate bun.nix')]
 update-latest-stable:
     #!/usr/bin/env bash
     set -euo pipefail

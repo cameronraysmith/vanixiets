@@ -49,10 +49,10 @@ ghsecrets repo=github_repo:
 # (sops updatekeys). Run after changing an anchor or a rule's recipients; then
 # `sops rotate --in-place` any file that lost a recipient. Clan's own sops store
 # (sops/, vars/) is maintained with clan commands, not this recipe.
+[doc("Re-apply .sops.yaml's creation rules to every file in the legacy secrets/ tree (sops updatekeys); the secrets guide's procedure for changing recipients and rotating keys uses it")]
 update-all-keys:
     fd -e yaml -e json -e enc . secrets/ -x sops updatekeys -y {}
 
-# Provision a bridge secret for NixOS HM key delivery.
 # The age private key exists only in the pipe into sops; only ciphertext is
 # written, first to a temporary file and then moved onto the target, so a
 # failure leaves the previous target untouched and no plaintext on disk.
@@ -60,6 +60,7 @@ update-all-keys:
 # Examples:
 #   just secrets provision-bridge-key raquel              -> looks up sops-raquel-user-ssh
 # just secrets provision-bridge-key crs58 sops-admin-user-ssh  -> uses explicit item name
+[doc("Encrypt a user's Bitwarden-derived age key to the NixOS bridge recipients (secrets/bridge/<identity>-age-key.enc), for home-manager key delivery on NixOS")]
 provision-bridge-key identity bw_item=("sops-" + identity + "-user-ssh"):
     #!/usr/bin/env bash
     set -euo pipefail

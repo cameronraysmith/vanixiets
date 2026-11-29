@@ -7,19 +7,19 @@ import 'common.just'
 list:
     @just --list agents
 
-# Regenerate the vendored openspec claude assets from the pinned llm-agents input.
 # Runs openspec init in a sandboxed temp dir; rerun after an llm-agents bump.
+[doc('Regenerate the vendored openspec claude assets from the pinned llm-agents input')]
 openspec-regen:
     {{ nix_cmd }} run .#openspec-refresh-vendored-artifacts
 
-# Materialize this repo's own apm skill packages from the committed lockfile.
 # Refuses where home-manager already delivers skills (the repo-local tree would
 # shadow them); pass --shadow-user-skills to install anyway.
+[doc("Materialize this repository's own apm skill packages from the committed lockfile; pass --shadow-user-skills where home-manager already delivers skills")]
 install *args:
     {{ nix_cmd }} run .#apm-skills-install -- {{ args }}
 
-# Re-resolve apm skill packages' `#main` pins and rewrite the committed lockfile.
 # On a home-manager host pass --shadow-user-skills, then remove .agents/skills/.
+[doc("Re-resolve the apm skill packages' `#main` pins and rewrite the committed lockfile")]
 relock *args:
     {{ nix_cmd }} run .#apm-skills-install -- --relock {{ args }}
 
@@ -28,6 +28,7 @@ relock *args:
 # checks. After a deliberate remote ref or apm bump the oracle names each remote
 # skill whose hash moved: review those skills' content, run this, review the diff.
 # New skill dirs must be git-tracked first.
+[doc("Regenerate pkgs/by-name/apm-skills-compose/skills.json, the committed skill index the compose's tree oracle checks; new skill directories must be git-tracked first")]
 skills-index:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -46,12 +47,14 @@ skills-index:
 # checks.x86_64-linux.skills-marketplace-drift fails
 # until the regenerated files are committed. New group directories must be
 # git-tracked first.
+[doc('Regenerate the committed marketplace files from the apm.yml manifests and the group directories; skills-marketplace-drift fails until they are committed')]
 marketplace:
     {{ nix_cmd }} run .#skills-marketplace-write
 
 # Register cameronraysmith/vanixiets from GitHub (default ref main) with apm in an
 # isolated HOME and install all 22 groups, remote dependencies included; needs the
 # network. Options: --ref REF, --repo OWNER/REPO.
+[doc('Install all marketplace groups from GitHub (default ref main) with apm in an isolated HOME; needs the network; options --ref REF, --repo OWNER/REPO')]
 marketplace-remote *args:
     {{ nix_cmd }} run .#apm-marketplace-validate -- --remote {{ args }}
 

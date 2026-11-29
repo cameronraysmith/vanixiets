@@ -1,162 +1,214 @@
 ---
 title: Justfile Recipes
-description: Complete reference for all justfile recipes organized by functional group
+description: Every public justfile recipe with its parameters and description, generated from the justfile
 sidebar:
   order: 4
 ---
 
-This reference documents all justfile recipes available in the infra repository.
-Run `just --list` to see available recipes or `just help` for usage information.
+This page is generated from `just --dump --dump-format json` by `just docs reference` (`pkgs/by-name/justfile-reference`), and `checks.x86_64-linux.justfile-reference-fresh` fails while it differs from the justfile.
+A recipe's description is its doc comment, so change the recipe rather than this page.
+`just --list` lists the root recipes and the modules, and `just <module>` lists a module's recipes.
 
-## Quick reference
+## Root recipes
 
-| Group | Count | Purpose |
-|-------|-------|---------|
-| [activation](#activation) | 4 | System/home configuration activation |
-| [nix](#nix) | 15 | Core nix operations |
-| [terraform](#terraform) | 3 | Terraform/terranix infrastructure |
-| [docs](#docs) | 23 | Documentation site and diagrams (`docs` module) |
-| [secrets](#secrets) | 9 | SOPS secrets management (`secrets` module) |
-| [CI/CD](#cicd) | 25 | CI/CD operations and release management |
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just activate` | `*FLAGS` | Auto-detect platform and activate current machine; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
+| `just check-fast` | `nom="auto" push="off" system="" remote="magnetite"` | Build checks.&lt;system&gt; through nix-fast-build, skipping cached derivations; positional nom (auto\|on\|off), push (off\|on: upload to niks3), system, remote. A non-native system evaluates and builds on remote, magnetite or pyrite (any other value fails first), waiting on that host's evaluation lock. nixbot builds checks.x86_64-linux and checks.aarch64-darwin directly: check-fast auto off x86_64-linux builds the same Linux set, and check-fast on a Mac the darwin set |
+| `just check-ifd` | `systems="x86_64-linux aarch64-linux aarch64-darwin" workers="4" mem="4096"` | Evaluate every check of the given systems with import-from-derivation disallowed, as nixbot's CI does; nothing is built |
+| `just comment-gate` | `rev` | Judge the comments one jj change adds, as the commit hook judges a staged commit |
+| `just default` |  | Default command when 'just' is run without arguments |
+| `just drv-diff` | `before after allow="" systems="x86_64-linux aarch64-darwin" vm-systems="x86_64-linux aarch64-linux"` | Diff the drvPaths of every toplevel, home activationPackage, check and VM test between two commits with stock nix; every difference must be declared in allow |
+| `just drv-diff-rejudge` | `dir allow=""` | Re-judge a recorded drv-diff run against the current allow-lists without evaluating anything |
+| `just help` |  | Display help |
+| `just lint` |  | Lint nix files |
+| `just publish` | `+args` | Publish a jj change as a pull request, with the publish app as of origin/main |
+| `just rebuild-join` | `+args` | Restack a development join's chains onto main@origin and rebuild the join, with the app as of origin/main |
 
-## Activation
+## agents
 
-Unified activation commands using nh via flake apps: `activate` at the root, and the `host` module.
-All recipes accept nh flags: `--dry` (preview), `--ask` (confirm), `--verbose`.
+Build the agent skills and context: install, relock, skills-index, marketplace, context, ...
 
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `activate` | `*FLAGS` | Auto-detect platform and activate current machine | No |
-| `host darwin` | `hostname *FLAGS` | Activate darwin configuration | No |
-| `host os` | `hostname *FLAGS` | Activate NixOS configuration | No |
-| `host home` | `username *FLAGS` | Activate home-manager configuration | No |
-| `host update-ask` | `host *FLAGS` | Build a clan machine from `origin/main`, diff its closure and update it only after a yes | No |
-| `host upgrade-cask` | `cask` | Upgrade one Homebrew cask | No |
-| `host bootstrap` | `*ARGS` | Idempotent post-nix bootstrap | No |
-| `host bootstrap-verify` | `*ARGS` | Verify host nix, flakes, direnv and flake metadata | No |
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just agents context` |  | Compose this repo's agent-context-\* apm packages into the repo-root AGENTS.md (vanixiets tier only). |
+| `just agents context-full` |  | Compose every agent-context-\* tier (core + vcs + vcs-jj + vanixiets) into the repo-root AGENTS.md. |
+| `just agents install` | `*args` | Materialize this repository's own apm skill packages from the committed lockfile; pass --shadow-user-skills where home-manager already delivers skills |
+| `just agents marketplace` |  | Regenerate the committed marketplace files from the apm.yml manifests and the group directories; skills-marketplace-drift fails until they are committed |
+| `just agents marketplace-remote` | `*args` | Install all marketplace groups from GitHub (default ref main) with apm in an isolated HOME; needs the network; options --ref REF, --repo OWNER/REPO |
+| `just agents openspec-regen` |  | Regenerate the vendored openspec claude assets from the pinned llm-agents input |
+| `just agents relock` | `*args` | Re-resolve the apm skill packages' `#main` pins and rewrite the committed lockfile |
+| `just agents skills-index` |  | Regenerate pkgs/by-name/apm-skills-compose/skills.json, the committed skill index the compose's tree oracle checks; new skill directories must be git-tracked first |
 
-**Examples:**
+## bun
 
-```bash
-# Preview changes before applying
-just activate --dry
+Keep the bun dependencies in step with Renovate: holds, repin-playwright, update-latest-stable, ...
 
-# Apply with confirmation prompt
-just activate --ask
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just bun bump-all` |  | Bump every dependency in every workspace to latest stable, playwright included; hits the npm registry |
+| `just bun check-holds` |  | Verify every workspace package.json range still satisfies Renovate's holds; read-only, exits 1 after listing each violation |
+| `just bun holds` |  | Print Renovate's version holds from .github/renovate.json, one name&lt;TAB&gt;range row per matched package; prints nothing when no rule carries allowedVersions |
+| `just bun lockfile-reconcile` |  | Reconcile bun.lock with the current package.json files without touching node_modules |
+| `just bun outdated` |  | Preview the outdated dependencies across all workspaces that update-latest-stable would bump, playwright excluded |
+| `just bun regenerate-nix` |  | Regenerate bun.nix from bun.lock with the pinned bun2nix CLI; needs the devshell (bun2nix and treefmt on PATH), else run nix run .#regenerate-bun-nix |
+| `just bun repin-holds` |  | Re-pin any range that breaks a Renovate hold down to the highest published version the hold allows, preserving the original range operator |
+| `just bun repin-playwright` |  | Pin playwright and @playwright/test in packages/docs/package.json to the version of the playwright-web-flake input, so its browsers match; remediation for the e2e browser revision check |
+| `just bun update-latest-stable` |  | Bump all non-playwright dependencies to latest stable, restore the Renovate holds, reconcile bun.lock and regenerate bun.nix |
 
-# Activate specific darwin host
-just host darwin stibnite
+## ci
 
-# Activate home-manager for user
-just host home crs58 --dry
-```
+Preview Renovate and release packages: renovate, release, release-package, list-packages-json
 
-## Nix
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just ci list-packages-json` | `*ARGS` | List packages in JSON format, as the release-packages effect enumerates them |
+| `just ci release` | `*args` | Run the release flake app with passthrough arguments (modules/apps/release/release.{nix,sh}) |
+| `just ci release-package` | `package [--dry-run]` | Release a package with semantic-release; --dry-run runs semantic-release's own --dry-run with the production plugins, so GITHUB_TOKEN is still required. Releases otherwise run only in the release-packages effect on pushes to main, which calls the release flake app directly |
+| `just ci renovate` | `dry_run="true"` | Preview renovate's decisions: dry run by default, `just ci renovate false` is real. |
 
-Core nix operations for building, checking, and managing the flake; all but `lint` and `check-fast` are in the `nix` module.
+## docs
 
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `nix flake-info` | - | Print nix flake inputs and outputs | No |
-| `lint` | - | Lint nix files with pre-commit | No |
-| `nix dev` | - | Manually enter dev shell | No |
-| `nix clean` | - | Remove build output link (no garbage collection) | No |
-| `nix build` | `profile` | Build nix flake (runs lint and check first) | No |
-| `nix check` | - | Run nix flake check (full, including VM tests) | No |
-| `check-fast` | `nom? push? system? remote?` | Build `checks.<system>` via nix-fast-build, skipping cached derivations; a non-native `system` runs on `remote` (`magnetite` default, or `pyrite`) | No |
-| `nix check-quick` | - | Build the fleet, home-export, secret-encryption and terraform validation checks | No |
-| `nix check-integration` | - | Run VM integration tests (Linux only) | No |
-| `nix verify` | - | Verify system configuration builds after updates | No |
-| `nix bisect-nixpkgs` | - | Bisect nixpkgs commits (automatic mode) | No |
-| `nix bisect-nixpkgs-manual` | `command` | Bisect nixpkgs commits (manual mode) | No |
-| `nix update` | - | Update all nix flake inputs | No |
-| `nix update-package` | `package version?` | Realize `version` with `nix run .#realize-pin` when `pkgs/by-name/<package>/pin.json` exists (and exit with how to obtain one when `version` is omitted); otherwise run the package's updateScript, which takes no `version` | No |
+Build, test and deploy the documentation site and its diagrams: build, test, deploy-preview, topology-generate, ...
 
-**CI:** nixbot builds `checks.x86_64-linux` and `checks.aarch64-darwin`, both required, directly rather than calling these recipes; `just check-fast auto off x86_64-linux` builds the same x86_64-linux set, and `just check-fast` on a Mac builds the darwin set.
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just docs build` |  | Build the documentation site |
+| `just docs check` |  | Check and fix documentation code with Biome |
+| `just docs deploy-preview` | `name=$(git branch --show-current)` | Deploy documentation as the Cloudflare Preview &lt;name&gt; (default: the branch) with the deploy-docs app CI runs, credentials from secrets/shared.yaml; CI uploads pull request previews with the deploy-docs-preview effect |
+| `just docs deploy-production` |  | Deploy documentation to Cloudflare Workers (production) with the deploy-docs app CI runs, credentials from secrets/shared.yaml; exits 0 without deploying unless HEAD is main's head on GitHub. CI deploys each push to main with the deploy-docs effect |
+| `just docs deployments` | `limit="10"` | List the most recent Cloudflare deployments of infra-docs |
+| `just docs dev` |  | Start documentation development server |
+| `just docs diagrams-build` |  | Compile all typst and fleet-topology D2 diagrams to SVG and optimize for web |
+| `just docs diagrams-compile` | `name` | Compile a single typst diagram (without optimization) |
+| `just docs diagrams-watch` |  | Watch typst diagrams for changes and recompile |
+| `just docs format` |  | Format documentation code with Biome |
+| `just docs install` |  | Install workspace dependencies |
+| `just docs linkcheck` |  | Validate internal and external links in documentation |
+| `just docs lint` |  | Lint documentation code with Biome |
+| `just docs preview` |  | Preview the built documentation site |
+| `just docs reference` |  | Regenerate the committed recipe reference, packages/docs/src/content/docs/reference/justfile-recipes.md, from just --dump with the justfile-reference app as of origin/main; justfile-reference-fresh fails until it is committed |
+| `just docs tail` |  | Tail live logs from the infra-docs Worker |
+| `just docs test` |  | Run all documentation tests; nixbot builds them as checks.&lt;system&gt;.package-vanixiets-docs-test-\* |
+| `just docs test-coverage` |  | Generate documentation test coverage report |
+| `just docs test-e2e` |  | Run documentation E2E tests |
+| `just docs test-e2e-report` |  | Open Playwright HTML report from last E2E test run |
+| `just docs test-package` | `package` | Test a workspace package (install, unit tests, coverage, build, e2e) |
+| `just docs test-unit` |  | Run documentation unit tests |
+| `just docs topology-generate` |  | Regenerate the committed fleet map (packages/docs/diagrams/topology/) from flake.lib.fleetTopology; fleet-topology-fresh fails until a placement change has run this |
+| `just docs versions` | `limit="10"` | List the most recent Cloudflare versions of infra-docs |
 
-**check-fast:** parameters are positional (`nom push system remote`); `nom` is `auto|on|off`, `push=on` uploads built paths to niks3, and `system` defaults to the native system.
-A non-native `system` evaluates and builds on the `remote` host with `--no-download --retries 2`: `magnetite` adds `--remote magnetite.zt --eval-workers 4`, and `pyrite` adds `--remote pyrite.zt --eval-workers 2 --eval-max-memory-size 2048`.
-Any other `remote` value fails before evaluation with the allowed values.
-On both hosts `nix-eval-jobs` takes a host-wide evaluation lock, so a remote run that overlaps another evaluation waits and prints `nix-eval-jobs: waiting for the host evaluation lock held by ...` every 30 seconds.
+## host
 
-## Terraform
+Activate and bootstrap hosts: darwin, os, home, update-ask, upgrade-cask, bootstrap, bootstrap-verify
 
-Terraform/terranix infrastructure management for cloud resources.
-Recipes manage Hetzner, GCP, and Cloudflare resources through the terranix configuration in `modules/terranix/`.
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just host bootstrap` | `*ARGS` | Idempotent post-nix bootstrap: install direnv if missing, report status; for a first-contact nix install use make bootstrap |
+| `just host bootstrap-verify` | `*ARGS` | Verify host nix, flakes, direnv and flake metadata (mirror of make verify) |
+| `just host darwin` | `hostname *FLAGS` | Activate darwin configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
+| `just host home` | `username *FLAGS` | Activate home-manager configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
+| `just host os` | `hostname *FLAGS` | Activate NixOS configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
+| `just host update-ask` | `host *FLAGS` | Build a clan machine from origin/main, diff its closure against the running system, and update it only after a yes, since clan has no confirmation step before activation, unlike nh --ask |
+| `just host upgrade-cask` | `cask` | Upgrade one cask, including a `version :latest` cask such as wezterm@nightly (activation never upgrades) |
 
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `terraform run` | | Render the configuration, initialize, and run `tofu apply`, which asks for confirmation | No |
-| `terraform init` | | Link `terraform/config.tf.json` to the configuration rendered from the current tree and run `tofu init` | No |
-| `terraform plan` | `*ARGS` | Run `terraform init`, then save a plan to `terraform/tfplan` | No |
-| `terraform apply` | `*ARGS` | Run `terraform init`, then apply the saved `terraform/tfplan` without asking again | No |
-| `terraform destroy` | `*ARGS` | Run `terraform init`, then run `tofu destroy` | No |
+## k3d
 
-**Note:** `terraform run` and `terraform init` delete `terraform/.terraform.lock.hcl` first, so `tofu init` records the providers bundled by nix instead of checking them against a lock file written for other provider versions.
+Run the local k3d cluster and its integration tests: up, deploy, full, integration-ci, ...
 
-## Docs
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just k3d bootstrap-secrets` | `*ARGS` | Bootstrap the secrets required before first deployment (idempotent), from SOPS_AGE_KEY in CI or from files locally |
+| `just k3d configure-dns` | `*ARGS` | Configure CoreDNS to answer &lt;name&gt;.&lt;a.b.c.d&gt;.sslip.io in-cluster with a.b.c.d, forwarding only other sslip.io names to public DNS resolvers |
+| `just k3d deploy` |  | Deploy to the k3d cluster in stages: foundation (CNI) first, since infrastructure pods cannot schedule before it is ready, then infrastructure |
+| `just k3d down` |  | Delete local k3d cluster |
+| `just k3d full` | `*ARGS` | Full k3d workflow: create cluster, bootstrap secrets, deploy all layers |
+| `just k3d integration` | `*ARGS` | Full integration test: cluster creation, deployment, GitOps sync, and validation; runs integration-ci, so local and CI runs share one code path that needs no clone of the private manifest repository, no PAT and no network |
+| `just k3d integration-ci` | `*ARGS` | Full CI integration test from local manifests (file:///manifests, no GitHub credentials): cluster, GitOps sync, tests |
+| `just k3d status` |  | Show k3d cluster status |
+| `just k3d test` |  | Run all kubernetes tests (foundation + infrastructure) |
+| `just k3d test-coverage` | `*ARGS` | Run tests with coverage report showing tested vs deployed resources |
+| `just k3d test-foundation` |  | Run only foundation tests |
+| `just k3d test-infrastructure` |  | Run only infrastructure tests |
+| `just k3d up` |  | Create local k3d cluster with OrbStack and bootstrap secrets; DNS is configured in deploy, after the Cilium CNI is ready |
+| `just k3d wait-argocd-sync` | `*ARGS` | Wait for all ArgoCD Applications to reach Synced + Healthy status |
+| `just k3d wait-ready` | `*ARGS` | Wait for kluctl-deployed foundation and infrastructure pods to be ready |
 
-The `docs` module: the documentation site (Starlight, Cloudflare Workers) and its diagrams.
+## nix
 
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `docs install` | - | Install workspace dependencies (bun install) | No |
-| `docs dev` | - | Start documentation development server | No |
-| `docs build` | - | Build the documentation site, after `docs diagrams-build` | No |
-| `docs preview` | - | Preview the built documentation site | No |
-| `docs format` | - | Format documentation code with Biome | No |
-| `docs lint` | - | Lint documentation code with Biome | No |
-| `docs check` | - | Check and fix documentation code with Biome | No |
-| `docs linkcheck` | - | Validate internal and external links | No |
-| `docs test` | - | Run all documentation tests | No |
-| `docs test-unit` | - | Run documentation unit tests | No |
-| `docs test-e2e` | - | Run documentation E2E tests | No |
-| `docs test-e2e-report` | - | Show the E2E test report | No |
-| `docs test-coverage` | - | Generate documentation test coverage report | No |
-| `docs test-package` | `package` | Test a workspace package (install, tests, build) | No |
-| `docs deploy-preview` | `name?` | Upload HEAD as the Cloudflare Preview `<name>` (default: the branch) | No |
-| `docs deploy-production` | - | Deploy to production with `wrangler deploy` | No |
-| `docs deployments` | `limit?` | List recent Cloudflare deployments | No |
-| `docs tail` | - | Tail live logs from Cloudflare Workers | No |
-| `docs versions` | `limit?` | List recent Cloudflare versions | No |
-| `docs diagrams-build` | - | Compile all typst and topology diagrams to SVG and optimize for web | No |
-| `docs diagrams-compile` | `name` | Compile a single typst diagram (without optimization) | No |
-| `docs diagrams-watch` | - | Watch typst diagrams for changes and recompile | No |
-| `docs topology-generate` | - | Regenerate the committed fleet map under `packages/docs/diagrams/topology/` | No |
+Build, check, update and measure the flake: check, check-quick, update-package, eval-identity, eval-cost, ...
 
-**CI:** nixbot builds the docs tests as `checks.<system>.package-vanixiets-docs-test-*` rather than calling these recipes.
-`docs deploy-preview` and `docs deploy-production` run the same `deploy-docs` flake app as CI, with credentials from `secrets/shared.yaml`.
-In CI the `deploy-docs` onPush effect deploys production on each push to `main`, and the `deploy-docs-preview` onEvent effect uploads pull request previews.
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just nix bisect-nixpkgs` |  | Bisect nixpkgs commits to find which one broke the build (automatic mode) |
+| `just nix bisect-nixpkgs-manual` | `command="status"` | Bisect nixpkgs commits (manual mode: start, step, status, reset) |
+| `just nix build` | `profile` | Build nix flake |
+| `just nix check` |  | Check nix flake |
+| `just nix check-integration` |  | Run integration tests (VM tests - Linux only): the VM test framework, then every machine booting |
+| `just nix check-quick` |  | Run fast validation checks (fleet pins, home exports, secrets, terraform) |
+| `just nix clean` |  | Remove build output link (no garbage collection) |
+| `just nix composition` | `name` | Print each named module a host or home composes, with its route and importing file (modules/lib/composition.nix), and for a home the systems it is built for |
+| `just nix dev` |  | Manually enter dev shell |
+| `just nix eval-cost` | `attr before after runs="2" mode="drv"` | Measure one attribute's evaluation cost at two commits with stock nix, alternating before and after in fresh processes; mode=drv evaluates &lt;attr&gt;.drvPath, mode=keys its attribute names |
+| `just nix eval-identity` | `systems="x86_64-linux aarch64-darwin" rev="" workers="2" evaluators="commit"` | Run both iets identity oracles at one commit; any difference fails |
+| `just nix flake-info` |  | Print nix flake inputs and outputs |
+| `just nix gc` | `keep="5" keep_since="7d" [--dry]` | Execute nix store garbage collection; --dry previews it |
+| `just nix home-package-names` | `system=""` | Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can realise them); diff two runs to review a relocation |
+| `just nix uncached` | `config` | List derivations that would be built (not cached) for a system configuration |
+| `just nix uncached-machine` | `hostname` | Preview uncached derivations for a machine (its class read from flake.lib.hosts) |
+| `just nix update` |  | Update nix flake |
+| `just nix update-package` | `package version=""` | Update a package: realize-pin for a pinned package, its updateScript otherwise |
+| `just nix verify` |  | Verify system configuration builds after updates (run before activate) |
 
-## Secrets
+## nixidy
 
-The `secrets` module: SOPS-based secrets, including maintenance of the legacy `.sops.yaml` + `secrets/` tree; see the [secrets guide](/guides/secrets-management/#changing-recipients-and-rotating-keys) for the procedures that use them.
+Render and push the local-k3d GitOps manifests: build, info, push, sync, bootstrap
 
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `secrets show` | - | Show existing secrets using sops | No |
-| `secrets check` | - | Check secrets are available in sops environment | No |
-| `secrets edit` | `file` | Edit a sops encrypted file | No |
-| `secrets get` | `key` | Show specific secret value from shared secrets | No |
-| `secrets run` | `+command` | Run command with all shared secrets as env vars | No |
-| `secrets validate` | - | Validate all sops encrypted files can be decrypted | No |
-| `secrets ghsecrets` | `repo?` | Update GitHub secrets from sops | No |
-| `secrets update-all-keys` | - | Re-apply `.sops.yaml` rules to every file under `secrets/` (`sops updatekeys`) | No |
-| `secrets provision-bridge-key` | `identity bw_item?` | Encrypt a user's Bitwarden-derived age key to the NixOS bridge recipients (`secrets/bridge/<identity>-age-key.enc`) | No |
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just nixidy bootstrap` | `*ARGS` | Bootstrap the ArgoCD app-of-apps, handing the cluster from kluctl to ArgoCD; needs just k3d full done, the manifests pushed to local-k3d and ArgoCD credentials for that private repository |
+| `just nixidy build` | `*ARGS` | Build nixidy manifests for local-k3d environment (renders to ./result) |
+| `just nixidy info` |  | Show nixidy environment info |
+| `just nixidy push` | `*ARGS` | Push rendered manifests to the local-k3d private repository, after nixidy build; LOCAL_K3D_REPO overrides the target path |
+| `just nixidy sync` | `*ARGS` | Build and push manifests in one step |
 
-## CI/CD
+## obs
 
-CI/CD operations and release management.
+Query the fleet telemetry store and Langfuse: promql, sql, langfuse
 
-| Recipe | Arguments | Description | CI-tested |
-|--------|-----------|-------------|-----------|
-| `ci list-packages-json` | `*ARGS` | List, as JSON, the packages whose package.json declares a `release` configuration | No |
-| `ci release` | `*args` | Run the `release` flake app with passthrough arguments | No |
-| `ci release-package` | `package --dry-run?` | Release a package with semantic-release; `--dry-run` runs semantic-release's `--dry-run` | No |
-| `ci renovate` | `dry_run?` | Preview renovate's decisions (dry run by default) | No |
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just obs langfuse` | `*args` | Read agent traces from Langfuse Cloud, read-only: just obs langfuse [--table] traces\|trace\|session\|search\|api ... |
+| `just obs promql` | `*args` | PromQL against magnetite's telemetry store: just obs promql [--table] '&lt;query&gt;' [--start T --end T --step D] |
+| `just obs sql` | `db *args` | SQL against a database of magnetite's telemetry store: just obs sql &lt;db&gt; [--table] '&lt;sql&gt;' |
 
-**CI:** releases run only in the `release-packages` effect on pushes to `main`, which calls the `release` flake app directly.
-Preview a release locally with `just ci release-package docs --dry-run`: semantic-release's `--dry-run` with the production plugins, so `GITHUB_TOKEN` is required.
+## secrets
+
+Read, edit and rotate the sops secrets: show, check, edit, get, run, validate, ghsecrets, update-all-keys, provision-bridge-key
+
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just secrets check` |  | Check secrets are available in sops environment. |
+| `just secrets edit` | `file` | Edit a sops encrypted file |
+| `just secrets get` | `key` | Show specific secret value from shared secrets |
+| `just secrets ghsecrets` | `repo=github_repo` | Update github secrets for repo from environment variables |
+| `just secrets provision-bridge-key` | `identity bw_item=("sops-" + identity + "-user-ssh")` | Encrypt a user's Bitwarden-derived age key to the NixOS bridge recipients (secrets/bridge/&lt;identity&gt;-age-key.enc), for home-manager key delivery on NixOS |
+| `just secrets run` | `+command` | Run command with all shared secrets as environment variables |
+| `just secrets show` |  | Show existing secrets using sops |
+| `just secrets update-all-keys` |  | Re-apply .sops.yaml's creation rules to every file in the legacy secrets/ tree (sops updatekeys); the secrets guide's procedure for changing recipients and rotating keys uses it |
+| `just secrets validate` |  | Validate all sops encrypted files can be decrypted |
+
+## terraform
+
+Plan and apply the terranix cloud resources (Hetzner, GCP, Cloudflare; modules/terranix/): run, init, plan, apply, destroy
+
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just terraform apply` | `*ARGS` | Apply a saved terraform plan (reads terraform/tfplan) |
+| `just terraform destroy` | `*ARGS` | Run terraform destroy |
+| `just terraform init` |  | Link terraform/config.tf.json to the configuration rendered from the current tree, then initialize; deletes terraform/.terraform.lock.hcl first, so tofu init records the providers nix bundles instead of checking them against a lock file written for other provider versions |
+| `just terraform plan` | `*ARGS` | Save terraform plan for review (writes terraform/tfplan) |
+| `just terraform run` |  | Run terraform via the terranix flake app (init + apply, arguments not supported); deletes terraform/.terraform.lock.hcl first, so tofu init records the providers nix bundles instead of checking them against a lock file written for other provider versions |
 
 ## See also
 
