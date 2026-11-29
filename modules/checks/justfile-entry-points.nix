@@ -14,72 +14,8 @@
           exceptions = lib.listToAttrs (
             map (entry: lib.nameValuePair entry.recipe entry.bodySha256) [
               {
-                recipe = "bun::_hold-scan";
-                bodySha256 = "baff797322a347f36b29cb688ca791e1662ab628fa70c0ee3166ec56569c7f62";
-              }
-              {
                 recipe = "bun::_json-cmd";
                 bodySha256 = "c5466dfd24f934beb7b8df254e3e1790b25855fe5ceefb7095a094e901d3ae86";
-              }
-              {
-                recipe = "host::darwin";
-                bodySha256 = "f55c1fd160c66c7b1fabd418209eaad332f7304eef90678e50baba6efbd21b64";
-              }
-              {
-                recipe = "activate";
-                bodySha256 = "34e49ea0808a905d1eadaeb958e1072a582ec50c5a5f02e0d992dd1c5fa2f46a";
-              }
-              {
-                recipe = "agents::skills-index";
-                bodySha256 = "cf2e74100d96e2963e9326b7927c837a60aed336e1e99927e7327653cb181967";
-              }
-              {
-                recipe = "bun::bump-all";
-                bodySha256 = "fe3a9a6ef15d2e2e113e10438d47f0fe2f3ef4d21a319dbeb5d73d2aeef0509a";
-              }
-              {
-                recipe = "bun::holds";
-                bodySha256 = "49803b35bc0bfa9fcfdab954e03d52f70336f1e49032e01e4beb212b907c579c";
-              }
-              {
-                recipe = "bun::repin-playwright";
-                bodySha256 = "ca5053143b17382ba70e4560dd7d34810da35edd70909d7c019d058eb88a3cc1";
-              }
-              {
-                recipe = "bun::update-latest-stable";
-                bodySha256 = "5ba8f0c9824cf18a026bc308e7b646d5fff8be2e0188866225dd5cae1328565e";
-              }
-              {
-                recipe = "check-fast";
-                bodySha256 = "fc856f71c404a812be26fe11470ab59f35a1d5ed0e4e9fd2234970b3af38f49a";
-              }
-              {
-                recipe = "check-ifd";
-                bodySha256 = "09263310c100ec80972e9440988d514ea86d2d02b5a9a6593f3ac49359e9f8ad";
-              }
-              {
-                recipe = "secrets::check";
-                bodySha256 = "57097648b67c3331129ce5227de8fe50f4646e800a1f6375d16b03af044cc822";
-              }
-              {
-                recipe = "nix::uncached-machine";
-                bodySha256 = "47e8bd97557e02f9ee6b84f346d754df7cd39a101c270464d4329cf0e7a89782";
-              }
-              {
-                recipe = "nix::uncached";
-                bodySha256 = "48eef5ac9e2236232827cbd100534b2340b698bc2982946933ba30bb73a53fb6";
-              }
-              {
-                recipe = "nix::check";
-                bodySha256 = "8454d15e8530cac91ff63ace4b4f8e0e848b7c8ff3cbc01f49a4183b7a5e8b3d";
-              }
-              {
-                recipe = "comment-gate";
-                bodySha256 = "9c0ec6da281f5495a5668691f98eaf01f212a91fbd7d572010e93cc6e7734c41";
-              }
-              {
-                recipe = "docs::diagrams-build";
-                bodySha256 = "4047203b5cc97bb3ed9d8a334049ffd4c9e7185698659aca84ad8b1f8a4ac047";
               }
               {
                 recipe = "docs::deploy-preview";
@@ -110,44 +46,12 @@
                 bodySha256 = "9f1da330ae88808e7e04de373aecfb3052e0d68539b2bf35ac55f303886f3430";
               }
               {
-                recipe = "nix::eval-identity";
-                bodySha256 = "d1c7da0e4fc401f0dc31e86b247deb77557fa4188169b3a917de330797f3ff1a";
-              }
-              {
-                recipe = "secrets::ghsecrets";
-                bodySha256 = "372b176eaf387d68030dc7bb2cb8edf2e6d63023d93e82c6ddb58ec8c877b139";
-              }
-              {
                 recipe = "help";
                 bodySha256 = "637f3904fc495a3ff0d2d8554fd2604cf7d6974d3d8ebf605f556e5643ebbdd9";
               }
               {
-                recipe = "nix::home-package-names";
-                bodySha256 = "82e6e8cd32f202951757e1fa94fc1cbd4bda4e99d76d27d44acd82aebb15888d";
-              }
-              {
                 recipe = "docs::install";
                 bodySha256 = "099d7a1d754d04a98e54e4aa789d3e403419d2133422518c364a409a4e972b1c";
-              }
-              {
-                recipe = "k3d::deploy";
-                bodySha256 = "7f0d7e067180028b8559ce8975c68fddb23d4d40f24088789045ce2b271893e7";
-              }
-              {
-                recipe = "k3d::down";
-                bodySha256 = "b0edbee6ba59c19911be470caf7fc5cab33341c2f9c5f344da9e33392453c82f";
-              }
-              {
-                recipe = "k3d::up";
-                bodySha256 = "7071a0dc83d1c5277ff565ed02b128f3ad9935dfeca2eb979cad3402cd132a9a";
-              }
-              {
-                recipe = "secrets::provision-bridge-key";
-                bodySha256 = "b4d536156335ffbc256617a06844d4cf421d6304423cc205c3074dbd32e35ecf";
-              }
-              {
-                recipe = "ci::renovate";
-                bodySha256 = "118667f8f24265a050b12e44e9477f925e9585876941e35fa561c5a3b0c05be1";
               }
               {
                 recipe = "docs::test-package";
@@ -156,18 +60,6 @@
               {
                 recipe = "nix::check-quick";
                 bodySha256 = "cd03dc77af1af02febab7aee3abf89e220fb4e579a15b399bf6479db2f6bc33f";
-              }
-              {
-                recipe = "docs::topology-generate";
-                bodySha256 = "f071616b8fcacd11dd07d7e1fc6bbfdc2f9ebd50d130229b936f991e3d376ad6";
-              }
-              {
-                recipe = "nix::update-package";
-                bodySha256 = "8e583716c1cdc6845796d5e70222fb373d9669cc3324565cb64207dce1ea9e8d";
-              }
-              {
-                recipe = "secrets::validate";
-                bodySha256 = "fb3655c70d15484ac84c19d113b5dfe1f22fb1fe36f0e0cffc5c676b68d15ab9";
               }
             ]
           );

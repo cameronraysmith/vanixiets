@@ -16,7 +16,7 @@ A recipe's description is its doc comment, so change the recipe rather than this
 | `just activate` | `*FLAGS` | Auto-detect platform and activate current machine; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
 | `just check-fast` | `nom="auto" push="off" system="" remote="magnetite"` | Build checks.&lt;system&gt; through nix-fast-build, skipping cached derivations; positional nom (auto\|on\|off), push (off\|on: upload to niks3), system, remote. A non-native system evaluates and builds on remote, magnetite or pyrite (any other value fails first), waiting on that host's evaluation lock. nixbot builds checks.x86_64-linux and checks.aarch64-darwin directly: check-fast auto off x86_64-linux builds the same Linux set, and check-fast on a Mac the darwin set |
 | `just check-ifd` | `systems="x86_64-linux aarch64-linux aarch64-darwin" workers="4" mem="4096"` | Evaluate every check of the given systems with import-from-derivation disallowed, as nixbot's CI does; nothing is built |
-| `just comment-gate` | `rev` | Judge the comments one jj change adds, as the commit hook judges a staged commit |
+| `just comment-gate` | `rev` | Judge the comments one jj change adds, as the commit hook judges a staged commit, with the gate as of origin/main |
 | `just default` |  | Default command when 'just' is run without arguments |
 | `just drv-diff` | `before after allow="" systems="x86_64-linux aarch64-darwin" vm-systems="x86_64-linux aarch64-linux"` | Diff the drvPaths of every toplevel, home activationPackage, check and VM test between two commits with stock nix; every difference must be declared in allow |
 | `just drv-diff-rejudge` | `dir allow=""` | Re-judge a recorded drv-diff run against the current allow-lists without evaluating anything |
@@ -79,7 +79,7 @@ Build, test and deploy the documentation site and its diagrams: build, test, dep
 | `just docs deploy-production` |  | Deploy documentation to Cloudflare Workers (production) with the deploy-docs app CI runs, credentials from secrets/shared.yaml; exits 0 without deploying unless HEAD is main's head on GitHub. CI deploys each push to main with the deploy-docs effect |
 | `just docs deployments` | `limit="10"` | List the most recent Cloudflare deployments of infra-docs |
 | `just docs dev` |  | Start documentation development server |
-| `just docs diagrams-build` |  | Compile all typst and fleet-topology D2 diagrams to SVG and optimize for web |
+| `just docs diagrams-build` |  | Compile all typst and fleet-topology D2 diagrams to SVG and optimize for web (pkgs/by-name/docs-diagrams) |
 | `just docs diagrams-compile` | `name` | Compile a single typst diagram (without optimization) |
 | `just docs diagrams-watch` |  | Watch typst diagrams for changes and recompile |
 | `just docs format` |  | Format documentation code with Biome |
@@ -95,7 +95,7 @@ Build, test and deploy the documentation site and its diagrams: build, test, dep
 | `just docs test-e2e-report` |  | Open Playwright HTML report from last E2E test run |
 | `just docs test-package` | `package` | Test a workspace package (install, unit tests, coverage, build, e2e) |
 | `just docs test-unit` |  | Run documentation unit tests |
-| `just docs topology-generate` |  | Regenerate the committed fleet map (packages/docs/diagrams/topology/) from flake.lib.fleetTopology; fleet-topology-fresh fails until a placement change has run this |
+| `just docs topology-generate` |  | Regenerate the committed fleet map (packages/docs/diagrams/topology/) from flake.lib.fleetTopology with pkgs/by-name/docs-diagrams; fleet-topology-fresh fails until a placement change has run this |
 | `just docs versions` | `limit="10"` | List the most recent Cloudflare versions of infra-docs |
 
 ## host
@@ -153,7 +153,7 @@ Build, check, update and measure the flake: check, check-quick, update-package, 
 | `just nix eval-identity` | `systems="x86_64-linux aarch64-darwin" rev="" workers="2" evaluators="commit"` | Run both iets identity oracles at one commit; any difference fails |
 | `just nix flake-info` |  | Print nix flake inputs and outputs |
 | `just nix gc` | `keep="5" keep_since="7d" [--dry]` | Execute nix store garbage collection; --dry previews it |
-| `just nix home-package-names` | `system=""` | Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can realise them); diff two runs to review a relocation |
+| `just nix home-package-names` | `system=""` | Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can realise them), from the working copy's flake, not origin/main, since the working copy is what it reports on; diff two runs to review a relocation |
 | `just nix uncached` | `config` | List derivations that would be built (not cached) for a system configuration |
 | `just nix uncached-machine` | `hostname` | Preview uncached derivations for a machine (its class read from flake.lib.hosts) |
 | `just nix update` |  | Update nix flake |

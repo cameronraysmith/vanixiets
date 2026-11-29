@@ -8,35 +8,14 @@ list:
     @just --list nix
 
 # Preview uncached derivations for a machine (its class read from flake.lib.hosts)
+[positional-arguments]
 uncached-machine hostname:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    class=$({{ nix_stock }} eval --raw .#lib.hosts --apply 'hosts: (hosts."{{ hostname }}" or { class = ""; }).class')
-    case "$class" in
-        darwin) exec just nix uncached "darwinConfigurations.{{ hostname }}.system" ;;
-        nixos) exec just nix uncached "nixosConfigurations.{{ hostname }}.config.system.build.toplevel" ;;
-        "") echo "unknown hostname: {{ hostname }} is not in flake.lib.hosts" >&2 ;;
-        *) echo "{{ hostname }} is a $class host and has no system configuration" >&2 ;;
-    esac
-    {{ nix_stock }} eval --raw .#lib.hosts --apply 'hosts: builtins.concatStringsSep "" (map (class: "${class}: ${toString (builtins.filter (n: hosts.${n}.class == class) (builtins.attrNames hosts))}\n") [ "darwin" "nixos" ])' >&2
-    exit 1
+    {{ nix_cmd }} run .#vanixiets-check -- uncached-machine "$@"
 
 # List derivations that would be built (not cached) for a system configuration
+[positional-arguments]
 uncached config:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    output=$(nix build ".#{{ config }}" --dry-run 2>&1)
-    if ! echo "$output" | grep -q 'will be built'; then
-        echo "all derivations cached"
-    else
-        echo "$output" | grep 'will be built'
-        echo "$output" | grep '\.drv$' | sed 's|.*/[a-z0-9]*-||; s|\.drv$||'
-    fi
-    if echo "$output" | grep -q 'will be fetched'; then
-        echo ""
-        echo "$output" | grep 'will be fetched'
-        echo "$output" | grep -A9999 'will be fetched' | tail -n+2 | sed 's|.*/[a-z0-9]*-||'
-    fi
+    {{ nix_cmd }} run .#vanixiets-check -- uncached "$@"
 
 [doc('Print each named module a host or home composes, with its route and importing file (modules/lib/composition.nix), and for a home the systems it is built for')]
 composition name:
@@ -68,10 +47,7 @@ build profile:
 
 # Check nix flake
 check:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Running nix flake check..."
-    {{ nix_cmd }} flake check -L --show-trace
+    {{ nix_cmd }} run .#vanixiets-check -- flake
 
 # pkgs/by-name/home-package-names holds the program.
 # Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can realise them), from the working copy's flake, not origin/main, since the working copy is what it reports on; diff two runs to review a relocation
@@ -86,12 +62,9 @@ home-package-names system="":
 # (Evaluators) has the details; an iets bump is merged only after this passes.
 # Usage: just nix eval-identity "aarch64-darwin" <rev> 2 path
 # Run both iets identity oracles at one commit; any difference fails
+[positional-arguments]
 eval-identity systems="x86_64-linux aarch64-darwin" rev="" workers="2" evaluators="commit":
-    #!/usr/bin/env bash
-    failed=0
-    nix run --accept-flake-config .#nix-eval-jobs-identity -- {{ if rev == "" { "" } else { "--rev " + rev } }} --evaluators {{ evaluators }} --workers {{ workers }} {{ systems }} || failed=1
-    nix run --accept-flake-config .#nix-classic-identity -- {{ if rev == "" { "" } else { "--rev " + rev } }} || failed=1
-    exit "$failed"
+    {{ nix_cmd }} run .#vanixiets-check -- identity "$@"
 
 # Evaluation cost of one attribute at two commits with stock nix: an untimed warm-up per commit,
 # then `runs` rounds of before, after in fresh processes with NIX_SHOW_STATS; the app writes every

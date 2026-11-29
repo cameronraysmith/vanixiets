@@ -71,6 +71,10 @@
             package-apm-context-compile.class = "small";
             # nixbot: median 18 s, slowest 174 s, 20 runs in 30 days
             package-apm-skills-compose.class = "small";
+            package-apm-skills-index = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 345 s, slowest 505 s, 3 runs in 30 days
             package-atomic = {
               class = "large";
@@ -78,6 +82,10 @@
             };
             # nixbot: median 30 s, slowest 2448 s, 7 runs in 30 days
             package-atuin-format.class = "small";
+            package-bun-deps = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 364 s, slowest 1121 s, all 9 runs 2026-08-29..2026-10-23
             package-buzz-cli = {
               class = "large";
@@ -115,6 +123,10 @@
             package-dependency-sources.class = "small";
             # nixbot: median 7.9 s, slowest 70 s, all 21 runs 2026-09-01..2026-11-11
             package-devin-cli.class = "small";
+            package-docs-diagrams = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: 0 runs, too few to class (design D4)
             package-fleet-deploy-request = {
               class = "medium";
@@ -140,6 +152,10 @@
             };
             # nixbot: median 5.6 s, slowest 33 s, all 9 runs 2026-09-04..2026-11-11
             package-hindsight.class = "small";
+            package-home-package-names = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: 0 runs, too few to class (design D4)
             package-ic-wasm-bin = {
               class = "medium";
@@ -250,6 +266,10 @@
               class = "medium";
               measured = false;
             };
+            package-renovate-preview = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 5.2 s, slowest 1734 s, all 14 runs 2026-08-29..2026-11-11
             package-repo-sync.class = "small";
             # nixbot: median 7.0 s, slowest 33 s, all 8 runs 2026-09-05..2026-11-11
@@ -272,6 +292,18 @@
             package-tmux-command-palette.class = "small";
             # nixbot: median 3.1 s, slowest 33 s, all 9 runs 2026-09-04..2026-11-11
             package-uncomment-bin.class = "small";
+            package-update-package = {
+              class = "small";
+              measured = false;
+            };
+            package-vanixiets-activate = {
+              class = "small";
+              measured = false;
+            };
+            package-vanixiets-check = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 25 s, slowest 155 s, 127 runs in 30 days
             package-vanixiets-docs.class = "small";
             # nixbot: median 28 s, slowest 544 s, 90 runs in 30 days
@@ -279,6 +311,10 @@
             # nixbot: median 1.6 s, slowest 2.4 s, 4 runs in 30 days
             package-vanixiets-docs-payload.class = "small";
             package-vanixiets-publish = {
+              class = "small";
+              measured = false;
+            };
+            package-vanixiets-secrets = {
               class = "small";
               measured = false;
             };
@@ -317,10 +353,18 @@
             package-apm-context-compile.class = "small";
             # nixbot: median 48 s, slowest 395 s, 39 runs in 30 days
             package-apm-skills-compose.class = "small";
+            package-apm-skills-index = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 259 s, slowest 425 s, 6 runs in 30 days
             package-atomic.class = "medium";
             # nixbot: median 57 s, slowest 160 s, 4 runs in 30 days
             package-atuin-format.class = "small";
+            package-bun-deps = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 715 s, slowest 2983 s, all 4 runs 2026-10-07..2026-11-13
             package-buzz-cli = {
               class = "large";
@@ -369,6 +413,10 @@
             package-dependency-sources.class = "medium";
             # nixbot: median 186 s, slowest 653 s, all 3 runs 2026-10-07..2026-11-11
             package-devin-cli.class = "medium";
+            package-docs-diagrams = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 10 s, slowest 52 s, 7 runs in 30 days
             package-fleet-deploy-request.class = "small";
             # nixbot: 1 run, too few to class (design D4)
@@ -389,6 +437,10 @@
             };
             # nixbot: median 78 s, slowest 261 s, all 4 runs 2026-10-04..2026-11-11
             package-hindsight.class = "medium";
+            package-home-package-names = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: 0 runs, too few to class (design D4)
             package-ic-wasm-bin = {
               class = "medium";
@@ -494,6 +546,10 @@
               class = "small";
               measured = false;
             };
+            package-renovate-preview = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 33 s, slowest 365 s, 3 runs in 30 days
             package-repo-sync.class = "small";
             # nixbot: median 89 s, slowest 373 s, all 3 runs 2026-10-21..2026-11-11
@@ -516,6 +572,18 @@
               class = "medium";
               measured = false;
             };
+            package-update-package = {
+              class = "small";
+              measured = false;
+            };
+            package-vanixiets-activate = {
+              class = "small";
+              measured = false;
+            };
+            package-vanixiets-check = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 61 s, slowest 486 s, 133 runs in 30 days
             package-vanixiets-docs.class = "medium";
             # nixbot: median 268 s, slowest 723 s, 75 runs in 30 days
@@ -523,6 +591,10 @@
             # nixbot: median 10 s, slowest 42 s, 14 runs in 30 days
             package-vanixiets-docs-payload.class = "small";
             package-vanixiets-publish = {
+              class = "small";
+              measured = false;
+            };
+            package-vanixiets-secrets = {
               class = "small";
               measured = false;
             };
