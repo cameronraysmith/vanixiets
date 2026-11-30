@@ -21,9 +21,11 @@
 #   over its capacity series for ZfsPoolCapacityWarn and
 #   ZfsPoolCapacityCritical, which must fire after their `for` above 0.75
 #   and 0.85, and must fail on the mutants zpoolWarnThreshold and
-#   zpoolCriticalThreshold; and over its dataset series for
+#   zpoolCriticalThreshold; over its dataset series for
 #   ZfsDatasetQuotaFilling, which must fire 15 min after USED passes 0.85
-#   of the quota, and must fail on the mutant datasetQuotaThreshold.
+#   of the quota, and must fail on the mutant datasetQuotaThreshold; and
+#   over the probes' worker age for NixDaemonWorkerStuck, which must fire
+#   once it passes 4 h, and must fail on the mutant workerStuckThreshold.
 # - r2PromtoolRehearsal (track-r2-usage): `promtool test rules` cases for
 #   R2MultipartUploadPending, R2CostProjected, R2BucketGrowthAnomalous,
 #   R2BucketUndeclared (rendered with a fixture external bucket) and
@@ -96,8 +98,8 @@
 # OmnigraphNotServing's, which no host stored when that rule was added: its
 # labels are those PostgresqlBackupStale's textfile series carries, under
 # its first arm's metric name, which a comparison keeps; and
-# OmnigraphBackupStale's, which no host stored either:
-# PostgresqlBackupStale's. The NVMe rules' names and label sets are
+# OmnigraphBackupStale's and NixDaemonWorkerStuck's, which no host stored
+# either: PostgresqlBackupStale's. The NVMe rules' names and label sets are
 # pyrite's as stored on 2026-11-01
 # (logs/s4-evidence/5.3-smart-20261101T063202Z.log), where the exporter's
 # counter-typed fields carry `_total`. The darwin rules' label sets and the
@@ -675,6 +677,59 @@
           rules.yaml
       );
 
+      # PromQL's own semantics for NixDaemonWorkerStuck over minute samples
+      # of the probes' worker age, which carry the scrape's job label. One
+      # host's worker ages 60 s a minute from 14280 s: 14400 at minute 2
+      # does not fire, 14460 at minute 3 does, with no pending. Another
+      # host's idle 0 never fires. The mutant
+      # workerStuckThreshold, 14460, must fail it.
+      workerStuckTest =
+        rulesFile:
+        let
+          at = minutes: hosts: {
+            eval_time = "${toString minutes}m";
+            alertname = "NixDaemonWorkerStuck";
+            exp_alerts = map (host: {
+              exp_labels = {
+                host_name = host;
+                job = "node";
+                severity = "warning";
+              };
+              exp_annotations = (ruleNamed "NixDaemonWorkerStuck").annotations;
+            }) hosts;
+          };
+        in
+        pkgs.writeText "fleet-alert-worker-stuck-test.yaml" (
+          builtins.toJSON {
+            rule_files = [ "${rulesFile}" ];
+            evaluation_interval = "1m";
+            tests = [
+              {
+                interval = "1m";
+                input_series = [
+                  {
+                    series = ''nix_daemon_busy_worker_age_seconds{host_name="stibnite",job="node"}'';
+                    values = "14280+60x10";
+                  }
+                  {
+                    series = ''nix_daemon_busy_worker_age_seconds{host_name="magnetite",job="node"}'';
+                    values = "0x10";
+                  }
+                ];
+                alert_rule_test = [
+                  (at 2 [ ])
+                  (at 3 [ "stibnite" ])
+                  (at 10 [ "stibnite" ])
+                ];
+              }
+            ];
+          }
+        );
+      workerStuckThresholdYaml = pkgs.writeText "fleet-alert-rules-worker-stuck-threshold.yaml" (
+        mutateText "workerStuckThreshold" (builtins.toJSON (ruleNamed "NixDaemonWorkerStuck")
+          .expr) (builtins.toJSON "nix_daemon_busy_worker_age_seconds > 14460") rules.yaml
+      );
+
       # --- R2 usage (track-r2-usage design D7, D8) ------------------------------
 
       r2Series =
@@ -1099,6 +1154,12 @@
                   test = datasetQuotaTest;
                   name = "datasetQuotaThreshold";
                   mutant = datasetQuotaThresholdYaml;
+                }
+                {
+                  alert = "NixDaemonWorkerStuck";
+                  test = workerStuckTest;
+                  name = "workerStuckThreshold";
+                  mutant = workerStuckThresholdYaml;
                 }
               ]
             }
@@ -2134,6 +2195,36 @@
         messages = [ "development/operations/postgresql-backup.md" ];
       };
 
+      # A NixOS host's stuck worker, as the rule's expression answers it on
+      # minutes 0 and 1, posts one warning at once whose message starts the
+      # triage with the stalled client, nothing while the store answers
+      # nothing, and one RESOLVED 5 min after it was last seen; run only at
+      # the minutes that decide it, within the fixture budget.
+      # promtoolRehearsal's worker stuck test shows when PromQL answers it.
+      workerStuckNixos = {
+        name = "workerStuckNixos: a worker over 4 h on minutes 0 and 1 fires one NixDaemonWorkerStuck magnetite at 0, posts nothing at 2, and resolves once at 6";
+        steps =
+          map
+            (n: {
+              at = minute n;
+              series = lib.optionalAttrs (n <= 1) {
+                NixDaemonWorkerStuck = [ (seriesOn "magnetite" "NixDaemonWorkerStuck") ];
+              };
+            })
+            [
+              0
+              1
+              2
+              6
+              7
+            ];
+        expect = [
+          "0 [FIRING] NixDaemonWorkerStuck magnetite default"
+          "3 [RESOLVED] NixDaemonWorkerStuck magnetite default"
+        ];
+        messages = [ "kill the stalled client first" ];
+      };
+
       # A rule's condition holds from minute 0 to its `for` plus one, as in
       # fireAndResolve, run only at the minutes that decide it, within the
       # fixture budget: at the start, a minute before its `for` (pending),
@@ -3102,22 +3193,28 @@
         ];
 
       darwinSignalMissing = {
-        name = "darwinSignalMissing: stibnite reporting host memory with no launchd_job_state for 30 min, the other launchd selectors present, raises one RuleSignalMissing each for LaunchdJobNotRunning and GarbageCollectionOverrun";
+        name = "darwinSignalMissing: stibnite reporting host memory with no launchd_job_state and no nix_daemon_busy_worker_age_seconds for 30 min, the other launchd selectors present, raises one RuleSignalMissing each for LaunchdJobNotRunning, GarbageCollectionOverrun and NixDaemonWorkerStuck";
         steps = map (
           n:
           onStibnite {
             at = gap n;
-            missing = [ fixtures.selectors.LaunchdJobNotRunning ];
+            missing = [
+              fixtures.selectors.LaunchdJobNotRunning
+              "nix_daemon_busy_worker_age_seconds"
+            ];
           }
         ) (lib.range 0 7);
         expect = [
+          "6 [FIRING] RuleSignalMissing default"
           "6 [FIRING] RuleSignalMissing default"
           "6 [FIRING] RuleSignalMissing default"
         ];
         messages = [
           "rule=LaunchdJobNotRunning"
           "rule=GarbageCollectionOverrun"
+          "rule=NixDaemonWorkerStuck"
           "selector=${fixtures.selectors.LaunchdJobNotRunning}"
+          "selector=nix_daemon_busy_worker_age_seconds"
         ];
       };
       # The probe's four launchd_job_state series for one label in one state
@@ -3429,6 +3526,7 @@
         ++ [
           collationDriftLeg
           backupStaleLeg
+          workerStuckNixos
           notServingLeg
           omnigraphBackupStaleLeg
           langfuseBlocked
@@ -3917,6 +4015,7 @@
       # took up to 2.5 s. A leg's runs are sequential, so 75 runs keep a
       # derivation near 100 s; 1000 runs in all is about 24 min of work,
       # about 1.5 min on 16 cores, so the longest leg stays the bound.
+      # The legs use the whole budget, so a new leg needs runs freed.
       maxFixtureRuns = 75;
       fixtureRunBudget = 1000;
       fixtureParts =

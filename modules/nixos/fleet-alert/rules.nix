@@ -28,8 +28,9 @@
 # ZfsPoolCapacityCritical, SystemdUnitRestartLoop and SystemdUnitFailed
 # expect the NixOS hosts, whose selectors darwin never writes, and each of
 # which has a ZFS pool (modules/nixos/zpool-probe.nix asserts it); the
-# file-system rules, LocalExporterDown and WeeklyPipelineTest expect every
-# collecting host; the NVMe rules expect the hosts with SMART
+# file-system rules, LocalExporterDown, WeeklyPipelineTest and
+# NixDaemonWorkerStuck expect every collecting host (the darwin probe and
+# modules/nixos/nix-daemon-probe.nix write its series); the NVMe rules expect the hosts with SMART
 # devices; the three launchd rules expect the darwin hosts (S5 design D9),
 # and HostProbeStale the hosts with a textfile writer, every collecting
 # darwin host and each NixOS host whose row's `textfile` is set (F76);
@@ -372,6 +373,21 @@
             (presence darwinHosts "launchd_job_state")
             (presence nixosHosts "systemd_unit_state")
           ];
+        }
+        # Every collecting host's probe writes the age of its oldest
+        # nix-daemon worker with a builder or build hook, which Nix never
+        # times out: a worker whose client stops reading its stderr blocks
+        # for good. 4 h flags one within half a day and rarely a real local
+        # build. The value is a duration, so no `for`.
+        # Runbook: "Clearing a stuck nix-daemon worker" in
+        # packages/docs/src/content/docs/development/operations/fleet-observability.md.
+        {
+          alert = "NixDaemonWorkerStuck";
+          expr = "nix_daemon_busy_worker_age_seconds > 14400";
+          for = "0s";
+          severity = "warning";
+          annotations.summary = "A nix-daemon worker has run a builder or build hook for over 4 h, likely behind a client that stopped reading; find the worker and its client and kill the stalled client first (runbook: \"Clearing a stuck nix-daemon worker\" in packages/docs/src/content/docs/development/operations/fleet-observability.md)";
+          presence = [ (presence agentHosts "nix_daemon_busy_worker_age_seconds") ];
         }
         # F76: every host with a textfile writer, the darwin probe's and the
         # NixOS probes' named in vanixiets.nodeExporter.textfileWriters.
