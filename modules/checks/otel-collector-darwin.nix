@@ -764,8 +764,6 @@
         echo "smartctl stub: unexpected argv $*" >&2
         exit 2
       '';
-      # The pressure level's reply for one level; the swap and vm_stat
-      # replies are the one recording.
       sysctlStub =
         level:
         pkgs.writeShellScript "sysctl-stub-${level}" ''
@@ -817,7 +815,6 @@
           file = "smartctl.prom";
           expected = "smartctl.prom";
         };
-        # normal is recorded; warning and critical are edited copies of it.
         memoryNormal = memoryCase "normal";
         memoryWarning = memoryCase "warning";
         memoryCritical = memoryCase "critical";

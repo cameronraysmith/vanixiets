@@ -197,8 +197,6 @@
       "otelcol_exporter_send_failed_spans"
     ];
 
-    # Every series comin's exporter writes, on hosts where comin runs; the
-    # keep rule's regex, so a series comin adds is kept with the rest.
     cominKeep = [ "comin_.*" ];
 
     # smartctl_exporter series kept; `smartctl_device` and

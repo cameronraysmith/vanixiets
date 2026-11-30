@@ -4,9 +4,7 @@
 # commit, no Needs-Push and no rejection; each other case changes one input
 # of it and must be refused with that rule's reason, or, for the inputs a
 # rule must not refuse (an expired or released hold, a Needs-Push naming
-# another host, each known line kind), accepted. The needs-push case runs
-# three times over one record: refused twice with one waiting line appended,
-# then accepted after a push deploy's activation line.
+# another host, each known line kind), accepted.
 { lib, ... }:
 {
   perSystem =
@@ -249,7 +247,6 @@
           };
           code = "trailer";
         };
-        # One line of each kind the record admits, none of which refuses.
         every-kind = {
           record = baseRecord ++ [
             (hold "2026-11-30T11:00:00.000Z" m1)
@@ -318,9 +315,7 @@
       pushLine = activation c2 "2026-11-30T09:30:00.000Z";
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # Size classes (declare-test-size-classes design D1, D2).
       testSizes.checks = {
-        # nixbot: 0 runs, too few to class (design D4)
         fleet-converge-gate = {
           class = "medium";
           measured = false;

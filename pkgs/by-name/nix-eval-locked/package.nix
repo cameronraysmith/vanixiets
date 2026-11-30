@@ -9,8 +9,6 @@
 #
 # It builds on darwin as well, where no host installs it, so that the
 # aarch64-darwin package check evaluates.
-#
-# checks.x86_64-linux.nix-eval-lock-rehearsal runs it around a stub `nix`.
 {
   lib,
   stdenv,

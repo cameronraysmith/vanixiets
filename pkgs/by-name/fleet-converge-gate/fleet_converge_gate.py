@@ -230,9 +230,6 @@ def decide(config, facts, generation, entries_or_error, now):
     return result
 
 
-# -- the host's facts -------------------------------------------------------
-
-
 def run(*args, check=True):
     return subprocess.run(args, check=check, capture_output=True, text=True)
 

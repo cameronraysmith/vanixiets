@@ -119,12 +119,9 @@
         done
         awk -F'\t' '$1 != last { print "# TYPE " $1 " " $2; last = $1 } { print $3 }' < <(sort -s -t$'\t' -k1,1 "$tmp/smart") > "$dir/.smartctl.prom.$$"
         mv -f "$dir/.smartctl.prom.$$" "$dir/smartctl.prom"
-        # sysctl gives the pressure level as the kernel's 1, 2 or 4.
         emit() { [[ $4 =~ ^[0-9]+$ ]] || return 0; printf '# HELP %s %s\n# TYPE %s %s\n%s %s\n' "$1" "$3" "$1" "$2" "$1" "$4"; }
         level=$(${sysctl} -n kern.memorystatus_vm_pressure_level 2>&1 || true)
         ${vmStat} > "$tmp/vm_stat" 2>&1 || true
-        # A vm_stat counter, without the period that ends it; the header
-        # names the page size its page counts are in.
         counter() { awk -F: -v k="$1" '$1 == k { v = $2; gsub(/[ .]/, "", v); print v; exit }' "$tmp/vm_stat"; }
         page=$(awk 'NR == 1 && match($0, /page size of ([0-9]+) bytes/, m) { print m[1] }' "$tmp/vm_stat")
         swapouts=$(counter Swapouts)
@@ -133,7 +130,6 @@
         compressor=""
         # mutant: compressorPages
         [[ $pages =~ ^[0-9]+$ && $page =~ ^[0-9]+$ ]] && compressor=$((pages * page))
-        # sysctl prints vm.swapusage in MiB to two decimals.
         used=$(${sysctl} -n vm.swapusage 2>&1 | awk '{ for (i = 1; i < NF - 1; i++) if ($i == "used" && $(i + 1) == "=") print $(i + 2) }' || true)
         # mutant: swapInMiB
         swap=$(awk -v v="$used" 'BEGIN { if (v ~ /^[0-9]+([.][0-9]+)?M$/) printf "%.0f", substr(v, 1, length(v) - 1) * 1048576 }')

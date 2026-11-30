@@ -3,14 +3,6 @@
 # fixtures. The accepted fixtures yield no problem; each mutant yields
 # exactly one, naming its host.
 #
-# - planProblems: magnetite not alone in the last wave or in an earlier one,
-#   argentum moved after cinnabar, rosegold in the first wave, a host in two
-#   waves or in none, a host enrolled but not converging.
-# - hostProblems: an enrolled host without comin, comin on a host not
-#   enrolled, and on an enrolled host each setting of design D4, D10 and D13
-#   wrong in turn; a push-only path list lacking a path its generators upload
-#   only by push, and one naming a path none declares.
-#
 # Per-host facts are read from each configuration by the machine checks
 # (modules/checks/machines.nix); no host is evaluated here.
 { self, lib, ... }:
@@ -335,9 +327,7 @@
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # Size classes (declare-test-size-classes design D1, D2).
       testSizes.checks = {
-        # nixbot: 0 runs, too few to class (design D4)
         fleet-convergence-obligations = {
           class = "medium";
           measured = false;

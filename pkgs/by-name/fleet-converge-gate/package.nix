@@ -1,8 +1,6 @@
 # fleet-converge-gate: decides when comin may deploy the pending generation on
-# a converging host (openspec change converge-fleet-to-main-by-pull, design
-# D5, D6, D7, D9, D11, D13, D15). Its configuration is rendered from
-# flake.lib.fleetConvergence.gateConfigOf. checks.x86_64-linux.fleet-converge-gate
-# runs its decision over fixtures.
+# a converging host. Its configuration is rendered from
+# flake.lib.fleetConvergence.gateConfigOf.
 {
   lib,
   writers,

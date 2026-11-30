@@ -11,10 +11,6 @@
 # the closure it ran before is `rolled-back` (8); a confirmed one is
 # `deployed` (0). Every run arms the watcher through the target's own
 # `fleet-deploy-watch --arm`, never a launchctl command built here.
-# The health check reads the target's deploy record, which the deploy step
-# appends an activation line to: hold and release lines after it leave the
-# deploy `deployed`, and a later line carrying another closure makes it
-# `unhealthy` (7).
 # A target that answers no SSH ends unreachable (5) before the commit is
 # evaluated: none of the resolve, cache and vars stand-ins may run (F83).
 # The deploy path itself is exercised by vmTests.x86_64-linux.fleet-deployer.

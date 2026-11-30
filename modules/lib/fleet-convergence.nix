@@ -1,20 +1,17 @@
 # flake.lib.fleetConvergence: which hosts converge to the vetted `deploy`
 # branch by pulling it with comin, in which order, and the judge of each
-# host's convergence settings (openspec change converge-fleet-to-main-by-pull,
-# design D4, D5, D8, D10, D11, D13).
+# host's convergence settings.
 #
 # `hosts` and `waves` are the whole plan; `enrolled` is how far it has gone.
 # A host joins `enrolled` in the commit that enables comin on it, so every
 # machine check stays green before and after. `observeOnly` hosts run comin
-# with the gate refusing everything (design D15).
+# with the gate refusing everything.
 #
 # The judge runs on every machine check: the comin settings only on enrolled
 # hosts, comin's absence on every other host, and the push-only path list on
 # every host in `hosts`, because advance-deploy reads that list before any
 # host is enrolled. `problems` judges the plan's own data and is asserted
 # empty by modules/checks/machines.nix.
-# checks.x86_64-linux.fleet-convergence-obligations runs both judges over
-# fixtures.
 {
   config,
   lib,
@@ -50,14 +47,12 @@ let
 
   remote = "https://github.com/cameronraysmith/vanixiets.git";
   principal = "deploy@vanixiets";
-  # Where an enrolled host installs comin's allowed-signers file, under /etc.
   allowedSignersEtc = "comin/allowed-signers";
   allowedSignersLine = key: ''${principal} namespaces="git" ${key}'';
   exporter = {
     address = "127.0.0.1";
     port = 4243;
   };
-  # Where an enrolled host installs the gate's configuration, under /etc.
   gateConfigEtc = "fleet-converge/gate.json";
   nixbotMetrics = "http://127.0.0.1:9180/metrics";
 
@@ -262,7 +257,7 @@ let
         lib.optional (c != null) "${name} enables comin but is not enrolled"
     );
 
-  # The paths only a push deploy uploads for a host (design D11): its machine
+  # The paths only a push deploy uploads for a host: its machine
   # key and the secret files of its activation-phase and partitioning-phase
   # generators (clan-core d718bcf clan_lib/vars/upload.py).
   pushOnlyPathsOf =

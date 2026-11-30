@@ -12,17 +12,7 @@
 # It then runs the record script itself against a stand-in link that already
 # names the new system, as on darwin after the reload: given the earlier read
 # it writes that as previous_closure, given an empty read it writes none, and
-# without one it reads the link, as on NixOS. With a system profile naming
-# system-42-link it writes "generation":"42" when that link resolves to the
-# activated system and no generation when it resolves to another.
-# Last it runs deploy-record-append (pkgs/by-name/deploy-record-append) under
-# a clock frozen by libfaketime: two lines in one millisecond, a clock one
-# second behind the last line (with and without milliseconds in that line's
-# ts), and twenty concurrent calls each get a ts 1 ms after the line before;
-# a call without kind, with ts or with no object appends nothing and exits 2.
-# flake.lib.deployRecordNewestClosure, the readers' program, takes the
-# newest line carrying a closure from a record mixing a line written before
-# kind existed, an activation and hold and release lines after it.
+# without one it reads the link, as on NixOS.
 #
 # The real scripts are judged by modules/checks/machines.nix on every
 # nixos-<host> and darwin-<host> check; the fixtures are literals, so this
@@ -147,7 +137,6 @@
               n=$(wc -l </build/records.jsonl)
               [ "$n" = 5 ] || fail "the record script appended $n lines, not 5"
 
-              # The helper under a frozen clock.
               export LD_PRELOAD=${pkgs.libfaketime}/lib/libfaketime.so.1 FAKETIME="2026-11-30 12:00:00"
               ms() { date -u -d "$1" +%s%3N; }
               f=/build/append.jsonl
