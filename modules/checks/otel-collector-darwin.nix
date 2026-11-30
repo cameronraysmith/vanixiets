@@ -27,6 +27,7 @@
           builtins.attrValues self.lib.otelCollectorSchema.process.darwinFleetExecutables
         );
         comin = false;
+        nixGrpcDaemonMetrics = null;
       };
       render = args: self.lib.otelCollectorDarwin (renderArgs // args);
 
@@ -113,6 +114,10 @@
         stibniteAgentSession =
           self.darwinConfigurations.stibnite.config.vanixiets.otelCollector.agentSessionSettings;
         stibniteLangfuse = self.lib.observabilityHosts.stibnite.langfuse;
+        # Source of nixGrpcDaemonScrape: stibnite's evaluated nix-grpc-daemon
+        # metrics listener.
+        stibniteGrpcMetrics =
+          self.darwinConfigurations.stibnite.config.services.nix-grpc-daemon.metricsListen;
       };
 
       # An agent-session collector's settings with what may differ by host
@@ -454,6 +459,36 @@
                   action = "labeldrop";
                 }
               ];
+        # stibnite's fleet collector scrapes its nix-grpc-daemon's metrics
+        # listener, typed here as 127.0.0.1:9464, keeping the build-stage
+        # series and no others. The names are typed from nix-grpc-store
+        # src/daemon/metrics.hh, not read from schema.nix.
+        nixGrpcDaemonScrape =
+          let
+            jobs = builtins.filter (
+              j: j.job_name == "nix-grpc-daemon"
+            ) i.fragment.agentSettings.receivers.prometheus.config.scrape_configs;
+            job = builtins.head jobs;
+            kept =
+              name:
+              lib.any (c: c.action == "keep" && builtins.match c.regex name != null) job.metric_relabel_configs;
+          in
+          builtins.length jobs == 1
+          && i.stibniteGrpcMetrics == "127.0.0.1:9464"
+          && job.static_configs == [ { targets = [ i.stibniteGrpcMetrics ]; } ]
+          && lib.all kept [
+            "nix_grpc_inflight"
+            "nix_grpc_phase_seconds_bucket"
+            "nix_grpc_phase_seconds_sum"
+            "nix_grpc_phase_seconds_count"
+            "nix_grpc_nar_bytes_total"
+          ]
+          && !lib.any kept [
+            "nix_grpc_rpcs_total"
+            "nix_grpc_sched"
+            "nix_grpc_lookup_seconds_bucket"
+            "nix_grpc_build_info"
+          ];
       };
 
       mutants = {
@@ -712,6 +747,33 @@
             lib.recursiveUpdate i {
               fragment.agentSettings.receivers.prometheus.config.scrape_configs = builtins.filter (
                 j: j.job_name != "otelcol-agent-session"
+              ) i.fragment.agentSettings.receivers.prometheus.config.scrape_configs;
+            };
+        };
+        nixGrpcDaemonScrapeWidened = {
+          clause = "nixGrpcDaemonScrape";
+          apply =
+            i:
+            lib.recursiveUpdate i {
+              fragment.agentSettings.receivers.prometheus.config.scrape_configs = map (
+                j:
+                if j.job_name == "nix-grpc-daemon" then
+                  j
+                  // {
+                    metric_relabel_configs = map (c: c // { regex = "nix_grpc_.*"; }) j.metric_relabel_configs;
+                  }
+                else
+                  j
+              ) i.fragment.agentSettings.receivers.prometheus.config.scrape_configs;
+            };
+        };
+        nixGrpcDaemonScrapeMissing = {
+          clause = "nixGrpcDaemonScrape";
+          apply =
+            i:
+            lib.recursiveUpdate i {
+              fragment.agentSettings.receivers.prometheus.config.scrape_configs = builtins.filter (
+                j: j.job_name != "nix-grpc-daemon"
               ) i.fragment.agentSettings.receivers.prometheus.config.scrape_configs;
             };
         };

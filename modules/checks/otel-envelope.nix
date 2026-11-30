@@ -118,6 +118,7 @@
             caFile = "a";
             fleetExecutables = [ ];
             comin = false;
+            nixGrpcDaemonMetrics = null;
           }).targets;
       # C5's logged reading of LABEL: the footprint in bytes the top stub's
       # fixture names and the limit typed in the variant, the two numbers

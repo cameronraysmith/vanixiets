@@ -1204,6 +1204,7 @@
           caFile = "a";
           fleetExecutables = [ ];
           inherit comin;
+          nixGrpcDaemonMetrics = null;
         }).agent.receivers.prometheus.config.scrape_configs;
       cominInput = {
         nixos = cominNixos true;

@@ -199,6 +199,16 @@
 
     cominKeep = [ "comin_.*" ];
 
+    # nix-grpc-daemon's build-stage series (nix-grpc-store
+    # src/daemon/metrics.hh): calls in flight by kind (BuildDerivation,
+    # FetchNars, build_slot, ...), each BuildDerivation phase's wall time, and
+    # NAR bytes in and out. Scheduler, lookup and RPC-count series are dropped.
+    nixGrpcDaemonKeep = [
+      "nix_grpc_inflight"
+      "nix_grpc_phase_seconds_(bucket|sum|count)"
+      "nix_grpc_nar_bytes_total"
+    ];
+
     # smartctl_exporter series kept; `smartctl_device` and
     # `smartctl_version` are dropped (ADR-004).
     smartctlKeep = [

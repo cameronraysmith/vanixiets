@@ -404,7 +404,20 @@ in
                   # with "Address family not supported by protocol family" on
                   # [::1] as on the ZeroTier address, and binds without it.
                   sandbox.enable = false;
+                  # Loopback only; the host's fleet collector scrapes it
+                  # (flake.lib.otelCollectorDarwin's nixGrpcDaemonMetrics).
+                  metricsListen = "127.0.0.1:9464";
                 };
+                # stderr reaches the unified log through /usr/bin/logger (`log
+                # show --predicate 'process == "logger" AND userID == 450'`;
+                # logger's -t tag is dropped there). Upstream's StandardErrorPath
+                # file is rotated by newsyslog without a pid file, and the daemon
+                # cannot reopen descriptors launchd opened, so after one rotation
+                # it wrote to an unlinked inode. A fifo, not a pipeline, keeps
+                # the daemon the job's process, so launchd's SIGTERM reaches its
+                # drain of in-flight builds. Should logger die, the daemon
+                # ignores SIGPIPE and runs on unlogged until restarted. The file
+                # keeps the shell's own errors.
                 launchd.daemons.nix-grpc-daemon.serviceConfig.ProgramArguments =
                   let
                     args = map toString (
@@ -413,6 +426,7 @@ in
                         inherit lib pkgs;
                       }
                     );
+                    fifo = "${dirOf config.launchd.daemons.nix-grpc-daemon.serviceConfig.StandardErrorPath}/stdio.fifo";
                   in
                   lib.mkForce (
                     [
@@ -421,7 +435,8 @@ in
                       (
                         "/bin/wait4path /nix/store && "
                         + launchdSecretPoll.prefix { } (launchdSecretPoll.namedIn config (lib.concatStringsSep " " args))
-                        + ''exec "$@"''
+                        + "f=${fifo}; rm -f \"$f\"; mkfifo -m 0600 \"$f\"; "
+                        + ''/usr/bin/logger <"$f" & exec "$@" >"$f" 2>&1''
                       )
                       "sh"
                     ]

@@ -1,7 +1,7 @@
 # flake.lib.otelCollectorDarwin { hostName; certFile; keyFile; caFile;
-# fleetExecutables; comin; }: the darwin agent's and otelcol-process's
-# configurations as plain attrsets, from flake.lib data and the arguments
-# only, so checks.x86_64-linux.otel-collector-darwin judges
+# fleetExecutables; comin; nixGrpcDaemonMetrics; }: the darwin agent's and
+# otelcol-process's configurations as plain attrsets, from flake.lib data and
+# the arguments only, so checks.x86_64-linux.otel-collector-darwin judges
 # them without evaluating a darwin host (design D2, D3, D13). `targets` and
 # `exporters` are what the darwin otel-envelope probes and reads; `node` is
 # the loopback node_exporter's settings. The Linux-only parts of the NixOS
@@ -65,6 +65,9 @@ in
       fleetExecutables,
       # Whether comin runs on the host, so the agent scrapes its exporter.
       comin,
+      # nix-grpc-daemon's --metrics-listen address where the host runs the
+      # daemon with one, else null; the agent scrapes it.
+      nixGrpcDaemonMetrics,
     }:
     let
       # Where the host's row sends agent spans to Langfuse, the daemon's
@@ -187,6 +190,11 @@ in
           ++ lib.optional comin (
             scrape "comin" cominTarget {
               metric_relabel_configs = [ (keep schema.cominKeep) ];
+            }
+          )
+          ++ lib.optional (nixGrpcDaemonMetrics != null) (
+            scrape "nix-grpc-daemon" nixGrpcDaemonMetrics {
+              metric_relabel_configs = [ (keep schema.nixGrpcDaemonKeep) ];
             }
           );
           # As every NixOS agent host's, with the same receiver id and
@@ -391,6 +399,10 @@ in
         ++ lib.optional comin {
           job = "comin";
           url = "http://${cominTarget}/metrics";
+        }
+        ++ lib.optional (nixGrpcDaemonMetrics != null) {
+          job = "nix-grpc-daemon";
+          url = "http://${nixGrpcDaemonMetrics}/metrics";
         }
       );
       exporters = builtins.attrNames agent.exporters;

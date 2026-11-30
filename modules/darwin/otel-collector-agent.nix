@@ -129,6 +129,11 @@ in
         inherit caFile;
         inherit fleetExecutables;
         comin = config.services.comin.enable or false;
+        nixGrpcDaemonMetrics =
+          if config.services.nix-grpc-daemon.enable or false then
+            config.services.nix-grpc-daemon.metricsListen
+          else
+            null;
       };
       # launchd can start a collector at boot before sops-install-secrets has
       # written the files its settings name; its script polls, bounded, for

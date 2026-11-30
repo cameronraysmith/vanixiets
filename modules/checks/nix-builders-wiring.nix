@@ -226,8 +226,9 @@
           # launchd starts the darwin daemon with no ordering against
           # sops-install-secrets, so `sh -c` must poll, bounded, for every
           # daemon argument under /run, which macOS empties at boot, before it
-          # execs the daemon with the arguments that follow `sh`, and use
-          # /bin/wait4path, which only a mount wakes, for the store alone.
+          # execs the daemon with the arguments that follow `sh`, its stderr
+          # into the fifo logger reads, and use /bin/wait4path, which only a
+          # mount wakes, for the store alone.
           start =
             if isDarwin machine then
               let
@@ -294,7 +295,7 @@
               ];
               daemon = "nix-grpc-daemon";
               storeFirst = true;
-              exec = ''exec "$@"'';
+              exec = ''/usr/bin/logger <"$f" & exec "$@" >"$f" 2>&1'';
               named = [ (keyPath machine) ];
               failures = [ ];
             }
