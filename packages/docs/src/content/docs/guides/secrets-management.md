@@ -15,7 +15,7 @@ vanixiets keeps secrets in two sops trees that share one operator identity.
 **Clan's store** (`sops/` and `vars/`) holds admin keys, machine keys and generated secrets.
 
 - **Admin keys:** `sops/users/{cameron,crs58}/key.json` are both the `ssh-to-age` image of crs58's login key (the first `sshKeys` entry in `modules/home/users/crs58/meta.nix`). The same key is the `.sops.yaml` anchor `&admin-user`, the operator identity.
-- **Machine keys:** `sops/machines/<machine>/key.json` holds each machine's public key, for the six NixOS hosts and for stibnite, rosegold, argentum and gcp-vm. Each private key is in `sops/secrets/<machine>-age.key/secret`, encrypted to the admin user, which is the recovery chain for machine keys.
+- **Machine keys:** `sops/machines/<machine>/key.json` holds each machine's public key, for the six NixOS hosts and for stibnite, rosegold and argentum. Each private key is in `sops/secrets/<machine>-age.key/secret`, encrypted to the admin user, which is the recovery chain for machine keys.
 - **Generated secrets:** `clan vars generate` writes them under `vars/per-machine/<machine>/` and `vars/shared/`, encrypted to the machine and its users.
 - **On the host:** sops-nix reads the machine key from `/var/lib/sops-nix/key.txt`. Only `clan machines update`, `clan machines install` and `clan vars upload <machine>` write that file; a local activation never does. Darwin hosts are activated locally with `just activate`, so each needs `clan vars upload <host>` once, and the activation guard enforces it (see [Installing a darwin host's machine key](#installing-a-darwin-hosts-machine-key)).
 
