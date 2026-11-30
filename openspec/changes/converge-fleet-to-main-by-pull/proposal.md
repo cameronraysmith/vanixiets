@@ -19,7 +19,7 @@ A host runs `main` only when someone deploys it: the operator from stibnite, or 
 
 ## What Changes
 
-Decisions D1-D14 and open questions Q2-Q6 are in `design.md`; Q1, Q7, Q8 and Q9 are settled there as decisions. The survey behind them is `logs/pull-deploy-survey-20261128-200227.md` (ignored by git), and the facts behind the revision on comin, iets, magnetite and reporting are in `logs/cam150-revision-research-20261129-003828.md` (ignored by git).
+Decisions D1-D15 are in `design.md`, and every open question is settled there as a decision. The survey behind them is `logs/pull-deploy-survey-20261128-200227.md` (ignored by git), and the facts behind the revision on comin, iets, magnetite and reporting are in `logs/cam150-revision-research-20261129-003828.md` (ignored by git).
 
 **Two loops on the same hosts (D1)**
 - From: deploys happen only on request, by push.
@@ -40,14 +40,14 @@ Decisions D1-D14 and open questions Q2-Q6 are in `design.md`; Q1, Q7, Q8 and Q9 
 - magnetite runs comin like every other host, in the last wave. comin's evaluations there wait on the host's evaluation lock, so they never run beside nixbot's, and comin's unit has a hard memory limit.
 - The gate on magnetite refuses while nixbot has builds pending or running, because a switch restarts nixbot and would kill them.
 
-**Rules for convergence (D5-D10)**
+**Rules for convergence (D5-D10, D15)**
 - Only forward: a host never switches to a revision older than the one it runs.
 - A development hold, written by `delegate-fleet-deploys` into the host's deploy record, pauses convergence on that host until it is released or expires. Held hosts are reported.
 - A host that was offline converges when it comes back.
-- Laptops apply `main` without switching under the person using them (on idle or at next boot, Q2). Servers switch.
-- Rollout runs in waves, with a health check and rollback after each host's switch. comin has neither, so this change designs both.
+- Laptops apply `main` without switching under the person using them: after 30 minutes of inactivity on mains power, not at next boot. Servers switch.
+- Rollout runs in waves, with a health check and rollback after each host's switch. comin has neither, so this change designs both. The waves are pyrite and argentum, then cinnabar, then rosegold, then magnetite, each soaking 2 h, with an unreachable host holding the next wave for at most 24 h.
 - A commit that needs a host's secrets sent first waits for a push deploy of that host.
-- nix-darwin is a deliberate pilot: no known comin user runs comin on darwin.
+- nix-darwin is a deliberate pilot: no known comin user runs comin on darwin. argentum is its first host, beside pyrite in the first wave. It runs observe-only for two weeks and applies only if its evaluations stayed under 3 GiB, free disk stayed at or above 20 GiB and memory pressure was never left at critical, because it has 8 GiB, macOS grows swap into free disk, and nix-darwin can put no memory limit on comin. The collector gains the Macs' memory pressure, swap-out, compressed memory and swap series for this. rosegold follows in a later wave.
 
 **clan keeps its role (D11)**
 - clan keeps installs, vars generation and upload, key rotation and ad-hoc deploys.
@@ -71,7 +71,7 @@ Decisions D1-D14 and open questions Q2-Q6 are in `design.md`; Q1, Q7, Q8 and Q9 
 - `fleet-convergence-interface` (interface): the `deploy` branch and the effect that alone moves it; the deploy signing key and comin's signature check; comin's settings on each converging host, its evaluator, its evaluation lock and memory limit; the gate that accepts a pending generation (hold, forward, wave, laptop condition, needs-push trailer, nixbot idle on magnetite); the deploy record's line kinds and the table that keeps them; the armed watcher, health check and rollback; the wave refs; the topic, the comin scrape, the dashboard and the alert rule. Trust boundary: the properties end at the deploy signing key on magnetite and at the merge gates. Root on magnetite, a collaborator who merges harmful code, or the binary cache serving a substituted path are outside it. No guarantee is claimed past the activation a host performs.
 
 ### Modified Capabilities
-- None in this proposal. The designation rows (`vetted commit`, `convergence`, `development hold`, `wave`, `deploy signing key`) and the world assumptions in `design.md` (§World assumptions) become a `world-assumptions` delta once Q2-Q6 are answered, because the answers change their wording (task 1.1).
+- None in this proposal. The designation rows (`vetted commit`, `convergence`, `development hold`, `wave`, `deploy signing key`) and the world assumptions in `design.md` (§World assumptions) become a `world-assumptions` delta in task 1.1, now that every question that would have changed their wording is settled.
 
 ## Impact
 

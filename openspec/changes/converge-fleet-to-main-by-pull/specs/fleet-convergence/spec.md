@@ -84,16 +84,24 @@ A converging laptop SHALL change configuration by convergence only after an inac
 
 ### Requirement: Convergence proceeds in waves and halts on a failure
 
-The converging hosts SHALL be ordered in waves, and a host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and stayed healthy for the soak period. A host of an earlier wave that is unreachable SHALL delay later waves for at most 24 hours. A failed health check in any wave SHALL stop the commit reaching later waves.
+The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnabar, then rosegold, then magnetite. A host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and stayed healthy for 2 hours. A host of an earlier wave that is unreachable SHALL delay later waves for at most 24 hours. A failed health check in any wave SHALL stop the commit reaching later waves.
 
-**Discharged by**: `fleet-convergence-interface` requirement `Waves are refs advanced by a scheduled effect`.
+**Discharged by**: `fleet-convergence-interface` requirements `Waves are refs advanced by a scheduled effect`, `The waves are pyrite and argentum, cinnabar, rosegold, magnetite` and `magnetite is alone in the last wave`.
 
 #### Scenario: pyrite fails its health check
 - **WHEN** pyrite, in the first wave, converges to a vetted commit and fails its health check
-- **THEN** cinnabar, rosegold, argentum and magnetite do not converge to that commit, and the halt is announced at high priority
+- **THEN** cinnabar, rosegold and magnetite do not converge to that commit, and the halt is announced at high priority
+
+#### Scenario: cinnabar waits for both platforms
+- **WHEN** pyrite converged to a vetted commit an hour ago and argentum converged to it three hours ago
+- **THEN** cinnabar does not converge to it until pyrite has stayed healthy for 2 hours
+
+#### Scenario: argentum sleeps through a merge
+- **WHEN** pyrite converged to a vetted commit and stayed healthy, and argentum has been suspended since before the commit appeared
+- **THEN** cinnabar converges to it no later than 24 hours after pyrite's soak ended, and argentum is reported as unreachable
 
 #### Scenario: magnetite comes last
-- **WHEN** a vetted commit appears and every other converging host converged to it and stayed healthy for the soak period
+- **WHEN** a vetted commit appears and every other converging host converged to it and stayed healthy for 2 hours
 - **THEN** only then may magnetite converge to it
 
 ### Requirement: The build host does not change configuration under running builds
@@ -153,7 +161,7 @@ A converging host that reports to the telemetry store, is neither held nor waiti
 **Discharged by**: `fleet-convergence-interface` requirements `ConvergenceBehind fires for a reporting, unheld host whose system is behind its wave's target` and `ConvergenceBehind's target follows the host's wave`.
 
 #### Scenario: cinnabar is stuck
-- **WHEN** cinnabar reports to the telemetry store, is unheld, and has not converged to a vetted commit made 3 hours earlier
+- **WHEN** cinnabar, in the second wave, reports to the telemetry store, is unheld, and has not converged to a vetted commit made 5 hours earlier
 - **THEN** an alert names cinnabar and the vetted commit it lacks
 
 ### Requirement: Convergence and a push deploy of the same host never overlap

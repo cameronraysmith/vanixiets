@@ -128,7 +128,7 @@ Stakeholders:
   - no active hold (D6);
   - the generation's `Main:` commit descends from the last commit the host's deploy record attributes to it (D7);
   - the host's wave is open (D8);
-  - for a laptop, the laptop condition holds (Q2, recommended: idle);
+  - for a laptop, at least 1800 s of console inactivity on mains power;
   - the `deploy` commit's `Needs-Push:` trailer does not name the host (D11);
   - the commit is not marked rejected on this host (D9);
   - on magnetite, nixbot reports no build pending or running (`nixbot_queue_depth` is 0 on its loopback metrics endpoint, D13).
@@ -136,6 +136,7 @@ Stakeholders:
   A refused gate leaves the generation pending and appends no record line, so comin's state shows why it waits; a refusal that lasts over an hour is posted (D12). The one exception is a refusal for a `Needs-Push:` trailer naming the host: the gate appends one waiting line `{"host","waiting":"needs-push","commit":"<Main sha>","ts"}` per commit, so the wait is visible centrally and `ConvergenceBehind` can leave the host out (D11, D12).
   The decision is a pure function over the deploy record lines, the commit trailers and the host's facts. `checks.x86_64-linux.fleet-converge-gate` runs it over fixtures with mutants.
 - **Rationale**: comin's confirmer is the only hook between build and activation on both platforms, so every rule this change adds rests on it.
+- **Settles Q2 (laptop apply mode)**: a laptop applies on idle, not at next boot. comin ignores `boot` on nix-darwin (Context), and the Macs rarely reboot, so a boot-time apply would leave them behind for weeks. Thirty minutes of inactivity on mains power falls outside the primary user's working hours in practice. pyrite applies on idle like the Macs; `boot` stays available to it as a later choice, not enabled here.
 - **Boundary**: vendored-versus-first-party. comin keeps the generation pending; we decide when it proceeds.
 - **Alternatives considered**: per-rule forks of comin (an upstream dependency we would carry); a host-wide `system.switch.inhibitors` (NixOS only, and it turns a switch into a boot rather than holding it).
 
@@ -148,7 +149,8 @@ Stakeholders:
   - A held host is reported once a day on `fleet-converge` at low priority, with requester, commit and expiry.
 
   The writing half is a task proposed to `delegate-fleet-deploys`. This change reads the line, owns the format's judge (D5's check) and owns the report.
-- **Rationale**: the record is on the host, so the hold works with the forge unreachable and survives a reboot. The deployer already writes there as root through its target key, and the record ships to the telemetry store, whose table keeps the hold fields once D12 extends it, so held hosts are visible centrally. Q5 weighs a forge ref instead.
+- **Rationale**: the record is on the host, so the hold works with the forge unreachable and survives a reboot. The deployer already writes there as root through its target key, and the record ships to the telemetry store, whose table keeps the hold fields once D12 extends it, so held hosts are visible centrally.
+- **Settles Q5 (how the hold reaches the host)**: the deploy record, not a ref on the forge (`hold/<host>`). A forge ref would need the forge reachable to set and to read, a credential to push it, and a cleanup when it expires; the deploy record has none of these.
 - **Boundary**: source-versus-delivered. Activation keeps writing its own lines (`deploy-record.nix`); the hold lines are appended at run time by the deployer.
 
 ### D7: Only forward, judged by the commit the host last ran
@@ -159,13 +161,15 @@ Stakeholders:
 ### D8: Waves, ordered in data, advanced centrally
 - **Choice**:
   - `flake.lib.fleetConvergence.waves` is an ordered list of host lists. Wave 1 follows `deploy`; wave *k* follows `deploy-wave-<k>`.
-  - A scheduled effect `advance-waves` (every 15 minutes) fast-forwards `deploy-wave-<k>` to the `deploy` commit that every wave *k*-1 host has converged to and reported healthy for a soak period (Q4). It reads the convergence lines in the telemetry store.
+  - A scheduled effect `advance-waves` (every 15 minutes) fast-forwards `deploy-wave-<k>` to the `deploy` commit that every wave *k*-1 host has converged to and reported healthy for the soak period of 2 h. It reads the convergence lines in the telemetry store.
   - The wave refs point at existing signed `deploy` commits, so nothing new is signed.
-  - An unreachable host in a wave delays the next wave for at most its soak period plus a cap. It is reported, not waited for: a sleeping laptop must not stop the servers.
-  - magnetite is alone in the last wave (D13), so a commit reaches the host that signs `deploy` and builds every host only after every other host took it and stayed healthy.
+  - An unreachable host in a wave delays the next wave for at most 24 h. It is reported, not waited for: a sleeping laptop must not stop the servers.
+  - A host in `flake.lib.fleetConvergence.observeOnly` (gate disabled, D15) is not waited for and raises no `ConvergenceBehind`: it never converges by design, so counting it would stall its wave's successors and alert on purpose.
+  - The waves are, in order: pyrite and argentum; cinnabar; rosegold; magnetite.
+- **Settles Q4 (wave order and pilot)**: the first wave holds one NixOS and one nix-darwin host, pyrite (the operator's own NixOS laptop, no shared service) and argentum (the first nix-darwin host, D15), so both platforms' paths are proven before any shared service converges. cinnabar follows alone, because it carries alerting and ntfy and so converges only after one host of each platform proved the loop. rosegold follows as the second nix-darwin host. magnetite is last and alone (D13), so a commit reaches the host that signs `deploy` and builds every host only after every other host took it and stayed healthy. Each wave soaks 2 h, and an unreachable host holds the next wave for at most 24 h.
 - **Rationale**: hosts stay simple and never read each other's state; the halt on a failed health check is one central rule.
 - **Boundary**: vendored-versus-first-party. comin follows a branch; the order, soak and halt are ours.
-- **Alternatives considered**: one branch with per-host delays in the gate (no halt when an earlier host fails); comin testing branches per host (they run `test`, not a lasting switch).
+- **Alternatives considered**: one branch with per-host delays in the gate (no halt when an earlier host fails); comin testing branches per host (they run `test`, not a lasting switch); pyrite alone first with both Macs together in the third wave (darwin, the platform no known comin user runs, would be proven last and on two people's laptops at once).
 
 ### D9: Health check, rollback and the rejected commit
 - **Choice**:
@@ -179,7 +183,8 @@ Stakeholders:
   - On a failure it rolls back at once, to the previous generation by profile plus activation, which writes a deploy record line. It appends `{"host","rejected":"<deploy sha>","commit":"<Main sha>","reason","ts"}`, which the gate honours, and posts at high priority, which halts the waves (D8).
   - Losing connectivity, so that nothing confirms, is the watcher's case.
   - `fleet-deploy-watch` gains a local confirm path (the same file, written by root).
-- **Rationale**: comin has neither health checking nor rollback (Context). Unlike the push loop, no requester reads an unhealthy outcome, so a failed check rolls back rather than keeping the host (Q3).
+- **Rationale**: comin has neither health checking nor rollback (Context). Unlike the push loop, no requester reads an unhealthy outcome, so a failed check rolls back rather than keeping the host.
+- **Settles Q3 (health check and rollback trigger)**: the check is the deployer's plus forge and cache reachability and a running collector, as listed above, and any failure rolls back, not only lost contact. The commit is marked rejected on that host and the waves halt.
 - **Boundary**: vendored-versus-first-party. The watcher and the health check are ours, shared with `delegate-fleet-deploys`.
 
 ### D10: The closure stays independent of the commit hash
@@ -239,9 +244,28 @@ Stakeholders:
   - the store-path pin reader, an agent that reads the system path nixbot built for the host and evaluates nothing (comin#207 is a draft, or a small first-party agent proven on pyrite). It would replace host evaluation entirely, and with it this decision and D13's lock and memory limit.
 - **Boundary**: vendored-versus-first-party. Which `nix` comin runs is set by our unit `path`; how comin hands evaluation to build is upstream's, and changing it is a non-goal here.
 
+### D15: argentum is the first nix-darwin host, observe-only before it applies
+- **Choice (settles Q6)**: nix-darwin converges now, not after a non-evaluating agent exists, and argentum is its first host, in the first wave beside pyrite (D8). Its user, christophersmith, is told in advance.
+  - argentum first runs comin observe-only: the gate is disabled, so comin fetches, verifies, evaluates and substitutes, and the generation stays pending.
+  - argentum applies only after two weeks of observe-only evaluations in which all of these held:
+    - each evaluation's footprint stayed under 3 GiB;
+    - none failed the way argentum's evaluation did on 2026-11-23, when two iets workers exceeded the swap guard on both systems (`modules/README.md` §Measurements behind the bounds);
+    - free space on `/System/Volumes/Data` stayed at or above 20 GiB;
+    - the swap-outs during an evaluation did not leave memory pressure at critical.
+  - rosegold follows in its own, later wave (D8), observe-only first under the same conditions.
+- **argentum's memory**: argentum has 8 GiB (`modules/lib/hosts.nix`, `memory = 8`) and a desktop. One host toplevel evaluates at about 2.4 GiB, and comin evaluates twice per commit, one after the other (Context).
+  - nix-darwin has no `MemoryMax` equivalent: launchd bounds no memory (`modules/clan/services/otel-collector/README.md`, darwin collection). The repository's darwin analogue, the envelope's footprint check (C5), reads a job's own pid, and comin's evaluation is a child `nix` process, so that check would not see it either.
+  - The observe-only phase is therefore the bound. It records, per evaluation, the footprint of comin's `nix` process (task 4.3) and, from the collector, the host's memory pressure level, its swap-outs, compressed memory, swap used and free space on `/System/Volumes/Data`. argentum applies only if the conditions above hold.
+- **Why these signals**: macOS has no configured swap size. `dynamic_pager` adds swap files on demand, bounded by free disk, so swap used says little on its own. What shows an evaluation hurting the person at the laptop is the kernel's memory pressure level (`kern.memorystatus_vm_pressure_level`: normal, warning, critical) and the rate of swap-outs, and what bounds swap is free space on the data volume.
+- **What the collector records today** (darwin agent, `modules/lib/otel-collector-darwin.nix`; observed for argentum in the telemetry store on 2026-11-29): `system_memory_usage_bytes` with states `used`, `free` and `inactive`, and `system_filesystem_usage_bytes` with states `used`, `free` and `reserved` on `/System/Volumes/Data` (argentum had 75 GB free). The darwin memory scraper's paging series are empty or zero (the same file's header), so the Fleet hosts dashboard's "Swap used" panel, which reads `system_paging_usage_bytes`, is empty for the Macs. Memory pressure, swap-outs, compressed memory and swap used are not collected.
+- **Collecting the missing signals**: the darwin host probe (`flake.lib.otelHostProbe`, run every 60 s as `org.nixos.otel-host-probe`) writes four more series to node_exporter's textfile directory: `vanixiets_memory_pressure_level` (from `sysctl kern.memorystatus_vm_pressure_level`), `vanixiets_swapouts_total` (`vm_stat` "Swapouts"), `vanixiets_compressor_bytes` (`vm_stat` "Pages occupied by compressor" times the page size) and `vanixiets_swap_used_bytes` (`sysctl vm.swapusage`). They join `schema.darwinNodeExporterKeep`, and the `fleet-convergence` dashboard shows them for the nix-darwin hosts beside free disk. A 60 s sample can miss a short peak of pressure, so `fleet-converge-gate`, which comin's post-build hook runs on an observe-only host too, also logs the pressure level and the swap-out count with the generation right after each evaluation.
+- **Rationale**: no known comin user runs nix-darwin (Context), so the darwin path is the least proven and is better proven early and on one host than late and on two. argentum's smaller memory is the harder case of the two Macs, so passing there covers rosegold's.
+- **Boundary**: vendored-versus-first-party. comin's darwin activation is upstream's; the observe-only switch, the footprint record and the criteria are ours.
+- **Alternatives considered**: rosegold first (its larger margin would not prove argentum's case); waiting for a non-evaluating agent (leaves both Macs out of the loop with no date).
+
 ## World assumptions
 
-To land in a `world-assumptions` delta with numbers once Q2-Q6 fix their wording (task 1.1).
+To land in a `world-assumptions` delta with numbers (task 1.1); every question that would have changed their wording is settled.
 The proposed designation rows are:
 
 | Term | Sense | World phenomenon | Status |
@@ -271,7 +295,8 @@ The proposed assumptions are below. Each states its violation condition, which b
 - [Risk] A bad switch breaks comin itself or the host's network → Mitigation: the watcher rolls back unless confirmed (D9), as in the push loop.
 - [Risk] Host evaluation memory: 2.4 GiB per toplevel on 8 GiB Macs with a desktop, on cinnabar beside ntfy, DNS and caddy, and on magnetite beside nixbot → Mitigation: the lock-wrapped `nix` and `MemoryMax` on every NixOS host (D13); the darwin pilot observes memory before activation is enabled (Migration step 3); magnetite last, after its peak is measured on pyrite and cinnabar.
 - [Risk] A switch on magnetite restarts nixbot and kills builds in flight, and a switch that breaks magnetite stops `deploy` itself, with the failed host the one that would have to recover it → Mitigation: the gate refuses while nixbot reports builds pending or running (D5, D13); magnetite is alone in the last wave, after every other host took the commit and stayed healthy (D8); the watcher rolls it back unless confirmed (D9); removing magnetite from the converging hosts is one revertible commit.
-- [Risk] comin's darwin path is unused by anyone known, and two darwin regressions are open upstream (nlewo/comin#231, #238) → Mitigation: darwin is a pilot after the NixOS hosts, observe-only first. F72's console-session limit applies as in the push loop, and the gate's idle rule makes it likelier that users are logged in but not active.
+- [Risk] comin's darwin path is unused by anyone known, and two darwin regressions are open upstream (nlewo/comin#231, #238) → Mitigation: argentum is the only nix-darwin host of the first wave and runs observe-only first, rosegold follows in a later wave (D15). F72's console-session limit applies as in the push loop, and the gate's idle rule makes it likelier that users are logged in but not active.
+- [Risk] argentum has 8 GiB and a desktop, comin evaluates about 2.4 GiB per toplevel there twice per commit, and nix-darwin has no `MemoryMax` equivalent, so nothing bounds the evaluation; swap grows on demand into free disk (D15) → Mitigation: the observe-only phase records each evaluation's footprint with memory pressure, swap-outs, compressed memory, swap used and free disk, and argentum applies only after two weeks under 3 GiB, with free disk at or above 20 GiB, no evaluation leaving pressure at critical, and none failing as argentum's did on 2026-11-23; otherwise it stays observe-only.
 - [Risk] comin retries a failed build forever, for example on a missing path → Mitigation: the refusal is posted after an hour and `ConvergenceBehind` fires; the next `deploy` head supersedes it.
 - [Trade-off] The host evaluates, which costs memory and time and depends on its evaluation reproducing nixbot's → accepted until the pin reader of D14 exists; `max-jobs = 0` turns any mismatch into a stop, not a build.
 - [Trade-off] comin evaluates with stock Nix, several times slower than iets at the same memory → accepted (D14): one toplevel per merge, in a loop that is slow by design.
@@ -282,19 +307,13 @@ The proposed assumptions are below. Each states its violation condition, which b
 
 1. Land the regulators red: D10's obligation, D5's gate check, the effect rehearsal and the `nix` lock wrapper's rehearsal. Converging hosts are an empty list, so nothing changes on any host.
 2. Generate `DEPLOY_SIGNING_KEY`, commit its public half, create the ruleset, and land `advance-deploy`. `deploy` starts moving on every `main` push. No host follows it yet.
-3. Observe-only: enable comin on pyrite, then cinnabar, then rosegold with the gate disabled, so the confirmer never accepts. This proves fetch, signature, evaluation memory, the lock wrapper and substitution with `max-jobs = 0` and `always-allow-substitutes` without any activation. Each enablement is a push deploy, since the hosts read the converging list from their own closure.
+3. Observe-only: enable comin on pyrite and argentum, then cinnabar, then rosegold, with the gate disabled, so the confirmer never accepts. This proves fetch, signature, evaluation memory, the lock wrapper and substitution with `max-jobs = 0` and `always-allow-substitutes` without any activation. Each enablement is a push deploy, since the hosts read the converging list from their own closure. The darwin probe's pressure, swap-out, compressor and swap series land before argentum is enabled, so its two-week record (D15) starts with every signal.
 4. Land the reporting: the `deploy_record` columns and pipeline, the generation in the activation line, the `comin` scrape, `ConvergenceBehind` and the `fleet-convergence` dashboard, and deploy magnetite so the store and Perses take them.
-5. Enable the gate wave by wave in the recommended order (Q4): pyrite, then cinnabar, then rosegold and argentum.
+5. Enable the gate wave by wave: pyrite first; argentum beside it once its two weeks meet every condition of D15; then cinnabar; then rosegold, under the same conditions.
 6. Enable comin on magnetite observe-only with `MemoryMax` from step 3's peaks, observe one evaluation queue behind nixbot's and the nixbot rule refuse during a busy queue, then enable its gate as the last wave.
 
 Rollback: removing a host from `flake.lib.fleetConvergence.hosts` and push-deploying it stops convergence there. Deleting the ruleset's App bypass stops `deploy` moving. Each is one revertible commit.
 
 ## Open Questions
 
-Q1, Q7, Q8 and Q9 are settled as D14, D12 (both) and D13. The rest each have a recommendation; none blocks Migration steps 1-2.
-
-- Q2. Laptop apply mode: on idle, or at next boot? Recommendation: on idle. comin ignores `boot` on darwin, and the Macs rarely reboot. The gate accepts after 30 minutes of inactivity on mains power, outside the primary user's working hours, with `boot` kept for pyrite only if wanted.
-- Q3. Health check definition and rollback trigger? Recommendation: the deployer's check plus forge and cache reachability and a running collector. Roll back on any failure, not only on lost contact, because no requester reads the outcome. Mark the commit rejected on that host and halt the waves.
-- Q4. Wave order and pilot? Recommendation: pyrite first (the operator's own NixOS laptop, no shared service), then cinnabar (alerting and ntfy, so after one proven host), then rosegold and argentum as the darwin pilot, and magnetite last (fixed by D13). Soak 2 h per wave, with an unreachable host's wait capped at 24 h.
-- Q5. How does the hold reach the host: a line in its deploy record, or a ref on the forge (`hold/<host>`)? Recommendation: the deploy record. It works offline, survives reboot, the deployer already writes there as root, and it reaches the telemetry store through the columns D12 adds.
-- Q6. darwin: pilot now, or after a non-evaluating agent exists? Recommendation: pilot now, observe-only first, rosegold before argentum. Proceed past observe-only only if evaluation stays under 3 GiB and no F72-class failure appears in two weeks.
+All questions are settled: Q1 as D14, Q2 in D5, Q3 in D9, Q4 in D8, Q5 in D6, Q6 as D15, Q7 and Q8 in D12, and Q9 as D13. None remains open.

@@ -260,11 +260,27 @@ On a failed health check, `fleet-converge-health` SHALL set the system profile t
 
 ### Requirement: Waves are refs advanced by a scheduled effect
 
-`flake.lib.fleetConvergence.waves` SHALL list every converging host in exactly one wave. `advance-waves`, scheduled every 15 minutes, SHALL fast-forward `deploy-wave-<k>` only to a `deploy` commit that every wave *k*-1 host reporting to the telemetry store has a convergence line for, older than the soak period, with no rejected line for it in any wave. It SHALL skip and report hosts silent for 24 hours, push no new commit, and never move a wave ref backwards.
+`flake.lib.fleetConvergence.waves` SHALL list every converging host in exactly one wave. `advance-waves`, scheduled every 15 minutes, SHALL fast-forward `deploy-wave-<k>` only to a `deploy` commit that every wave *k*-1 host reporting to the telemetry store has a convergence line for, older than the 2 h soak period, with no rejected line for it in any wave. It SHALL skip and report hosts silent for 24 hours, push no new commit, and never move a wave ref backwards.
 
 #### Scenario: a rejection in the first wave
 - **WHEN** the telemetry store holds a rejected line from pyrite for the `Main:` commit of `deploy`'s head
 - **THEN** `advance-waves` leaves every later wave ref where it was and posts the halt
+
+#### Scenario: a first-wave laptop sleeps
+- **WHEN** `checks.advance-waves-rehearsal` runs with pyrite's convergence line 3 h old and argentum silent for 25 h
+- **THEN** `deploy-wave-2` advances to the commit and argentum is reported as skipped
+
+### Requirement: The waves are pyrite and argentum, cinnabar, rosegold, magnetite
+
+`flake.lib.fleetConvergence.waves` SHALL be `[ [ "argentum" "pyrite" ] [ "cinnabar" ] [ "rosegold" ] [ "magnetite" ] ]`.
+
+#### Scenario: the order is changed
+- **WHEN** the obligations check judges a wave list with argentum moved after cinnabar, and another with rosegold in the first wave
+- **THEN** each mutant yields exactly one problem naming the moved host
+
+#### Scenario: the first wave spans both platforms
+- **WHEN** `nix eval .#lib.fleetConvergence.waves` runs
+- **THEN** its first wave holds one NixOS host and one nix-darwin host
 
 ### Requirement: magnetite is alone in the last wave
 
@@ -273,6 +289,14 @@ The last wave of `flake.lib.fleetConvergence.waves` SHALL be exactly `[ "magneti
 #### Scenario: magnetite is not last
 - **WHEN** the obligations check judges a wave list with magnetite in an earlier wave, or sharing the last wave with another host
 - **THEN** each mutant yields exactly one problem naming magnetite
+
+### Requirement: An observe-only host neither holds its wave nor raises ConvergenceBehind
+
+On a host in `flake.lib.fleetConvergence.observeOnly`, `fleet-converge-gate` SHALL accept nothing. `advance-waves` SHALL NOT wait for such a host, and `ConvergenceBehind` SHALL NOT fire for it.
+
+#### Scenario: argentum observe-only beside pyrite
+- **WHEN** `checks.advance-waves-rehearsal` runs with pyrite's convergence line 3 h old and argentum observe-only and reporting, with no convergence line
+- **THEN** `deploy-wave-2` advances to the commit, and the fleet-alert replay of the same answers fires no `ConvergenceBehind` for argentum
 
 ### Requirement: Outcomes are posted to fleet-converge
 
@@ -303,7 +327,7 @@ A host SHALL be current when its newest closure equals the `outputs_out` of the 
 The fleet-alert rule `ConvergenceBehind` SHALL be SQL over `devloop.deploy_record` and `devloop.ci_attribute`, and SHALL fire for a converging host whose collector reported in the last 10 minutes, with no active hold and no waiting line for a commit at or after its target, whose newest closure equals no machine-check output of a `main` push at or after its target.
 
 #### Scenario: the rule is replayed
-- **WHEN** the fleet-alert replay check runs `ConvergenceBehind` over canned answers for a first-wave server 3 h behind, a held server, a laptop 3 h behind, a server with a waiting line, and magnetite 3 h behind in the last wave
+- **WHEN** the fleet-alert replay check runs `ConvergenceBehind` over canned answers for cinnabar 5 h behind, a held server, a laptop 3 h behind, a server with a waiting line, and magnetite 5 h behind in the last wave
 - **THEN** exactly the first fires
 
 ### Requirement: ConvergenceBehind's target follows the host's wave
@@ -311,8 +335,8 @@ The fleet-alert rule `ConvergenceBehind` SHALL be SQL over `devloop.deploy_recor
 A host's target in `ConvergenceBehind` SHALL be the newest `main` push older than its holding time: 2 h times its wave number for a host not tagged `laptop`, and 24 h of reporting for a laptop, rendered into the rule from `flake.lib.fleetConvergence.waves`.
 
 #### Scenario: the holding times are rendered
-- **WHEN** the fleet-alert check renders the rule for waves `[ [ "pyrite" ] [ "cinnabar" ] [ "magnetite" ] ]`
-- **THEN** the rule's holding times are 2 h for pyrite, 4 h for cinnabar and 6 h for magnetite
+- **WHEN** the fleet-alert check renders the rule for the waves of `flake.lib.fleetConvergence.waves`
+- **THEN** the rule's holding times are 4 h for cinnabar (wave 2) and 8 h for magnetite (wave 4), and 24 h of reporting for pyrite, argentum and rosegold, which are tagged `laptop`
 
 ### Requirement: The fleet collector scrapes comin on loopback
 
@@ -329,3 +353,19 @@ A Perses dashboard `fleet-convergence` SHALL be provisioned from `modules/nixos/
 #### Scenario: the dashboard is served
 - **WHEN** `vmTests.x86_64-linux.perses-greptimedb` provisions the resources and queries each panel of `fleet-convergence` against fixture rows
 - **THEN** every panel answers without error, and the Deploys panel of Dev loop carries the link
+
+### Requirement: The darwin collector records memory pressure, swap-outs, compressed memory and swap used
+
+On every nix-darwin converging host, the host probe SHALL write `vanixiets_memory_pressure_level`, `vanixiets_swapouts_total`, `vanixiets_compressor_bytes` and `vanixiets_swap_used_bytes` every 60 s, and `schema.darwinNodeExporterKeep` SHALL keep them.
+
+#### Scenario: the probe's output is judged
+- **WHEN** `checks.x86_64-linux.otel-collector-darwin` runs the probe's formatting over recorded `sysctl` and `vm_stat` output for a normal and a critical pressure level
+- **THEN** the four series carry the recorded values, the level reads 1 and 4, and the keep-list holds all four names
+
+### Requirement: The fleet-convergence dashboard shows the nix-darwin hosts' memory and disk
+
+For each nix-darwin converging host, the `fleet-convergence` dashboard SHALL show its memory pressure level, swap-out rate, compressed memory, swap used and free space on `/System/Volumes/Data`.
+
+#### Scenario: argentum's panels are served
+- **WHEN** `vmTests.x86_64-linux.perses-greptimedb` queries those panels against fixture series for argentum
+- **THEN** each panel answers with argentum's values
