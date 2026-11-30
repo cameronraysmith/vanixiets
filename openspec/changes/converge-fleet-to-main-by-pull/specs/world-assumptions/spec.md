@@ -1,0 +1,183 @@
+## ADDED Requirements
+
+### Requirement: Designations for fleet convergence
+
+The corpus SHALL provide one designation record for each term the `fleet-convergence` requirements introduce, recording the term, the phenomenon it denotes and whether that phenomenon is world-only, shared or machine-only, in addition to the records of the requirement `Grounded vocabulary for behavioral requirements`.
+
+#### Scenario: The added designation records are read
+
+- **WHEN** the designation records this requirement adds are read
+- **THEN** they are the rows of this table
+
+| Term | Sense | Phenomenon it denotes | Status |
+|---|---|---|---|
+| vetted commit | — | a merged commit at which the build service built every host's configuration under the required checks and the binary cache holds the result, vouched for by the fleet's deploy signing key | shared |
+| convergence | — | a host coming, by its own action, to run the configuration of the newest vetted commit it may take | shared |
+| development hold | — | a person's mark on one host, set by a deploy through the deployer, asking that convergence leave the host alone until released or expired | shared |
+| wave | — | one of the ordered groups of hosts that take a vetted commit only after the group before it took it and stayed healthy | shared |
+| deploy signing key | — | the key that alone vouches that a commit is a vetted commit, held only where the build service runs effects | shared |
+
+#### Scenario: A term resolves to two phenomena
+
+- **WHEN** a term in this table is found to denote two phenomena in the repository's vocabulary
+- **THEN** it is split into two rows with senses, as the requirement `Grounded vocabulary for behavioral requirements` requires
+
+### Requirement: A399 — The build service runs a push's effects only after every build of that push succeeded
+
+It is true of nixbot at the locked revision, independent of what this fleet builds, that it runs the onPush effects of a push to `main` only after every build of that push succeeded.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: Mic92/nixbot `b0472661`, `docs/EFFECTS.md:50-67` and `nixbot/nixbot/after_build.py:36`, read 2026-11-28.
+
+#### Scenario: Read at the source
+
+- **WHEN** nixbot's effects documentation and `after_build.py` are read at `b0472661`
+- **THEN** effects are scheduled from the after-build step only when no build of the push failed
+
+#### Scenario: An effect runs for a failed or partial build
+
+- **WHEN** an onPush effect runs for a push one of whose builds failed or had not finished
+- **THEN** this assumption is void; `deploy` may name a commit whose configuration was not built, and the `fleet-convergence` requirement `Only vetted commits are converged to` loses its discharge until the effect's ordering is re-established
+
+### Requirement: A400 — The binary cache holds every output of a build before that build's effects start
+
+It is true of nixbot as patched in this fleet, independent of what any host does, that every output a build produced is in the binary cache before the push's effects start. This is inferred from the upload-local patch (`modules/nixos/nixbot.nix:251-269`), not read in nixbot's documentation.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Observed on the first advance-deploy runs
+
+- **WHEN** `advance-deploy` first creates and twice moves `deploy`
+- **THEN** every machine check's output of each of those builds is in `https://cache.scientistexperience.net` (`nix path-info --store`)
+
+#### Scenario: A host finds a built path missing
+
+- **WHEN** a host following `deploy` finds missing from the binary cache a path that the build of that commit produced
+- **THEN** this assumption is void; convergence stops on that host rather than build, and the `fleet-convergence` requirement `A converging host comes to run the newest vetted commit by itself` loses its discharge until uploads precede effects again
+
+### Requirement: A401 — comin verifies only the selected commit's signature and refuses a non-descending branch
+
+It is true of comin at the locked revision, independent of what this fleet builds, that it verifies the SSH or GPG signature of the commit it selects and of no other commit, and that it refuses a followed branch that moved to a commit not descending from the last commit it deployed.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nlewo/comin `21ad96a`, `docs/design.md` and `internal/repository/repository.go:220-232`, read 2026-11-28.
+
+#### Scenario: Read at the source
+
+- **WHEN** comin's design notes and repository code are read at `21ad96a`
+- **THEN** signature verification runs on the selected commit only, and a non-descending branch head is refused
+
+#### Scenario: A comin update changes either rule
+
+- **WHEN** a comin update verifies other commits, verifies none, or accepts a non-descending head
+- **THEN** this assumption is void; the `fleet-convergence` requirements `Only vetted commits are converged to` and `A host never converges to an older commit than the one it runs` lose their discharge until the update is re-read
+
+### Requirement: A402 — comin always activates on nix-darwin
+
+It is true of comin at the locked revision, independent of what this fleet builds, that on nix-darwin it ignores the configured deployment operation and always runs `activate-user` and `activate`.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nlewo/comin `21ad96a`, `internal/executor/utils.go:268-295,332-347`, read 2026-11-28.
+
+#### Scenario: Read at the source
+
+- **WHEN** comin's executor is read at `21ad96a`
+- **THEN** the darwin path runs both activation steps whatever the operation
+
+#### Scenario: comin honours boot or test on darwin
+
+- **WHEN** a comin update honours `boot` or `test` on nix-darwin
+- **THEN** this assumption is void, and the laptop apply mode of the `fleet-convergence` requirements must be re-decided for the nix-darwin hosts
+
+### Requirement: A403 — No host closure depends on the commit hash
+
+It is true of this fleet's configurations, as read in the repository, that no host's closure depends on the commit's hash: no configuration reads `self.rev`, `self.shortRev` or `self.lastModified`, and `system.configurationRevision` is unset.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Read in the repository
+
+- **WHEN** `modules/` and `lib/` are searched for those reads
+- **THEN** none is found, and the `fleetConvergence` obligation keeps `system.configurationRevision` null on every enrolled host
+
+#### Scenario: Two commits with one tree evaluate differently
+
+- **WHEN** two commits with the same tree evaluate a converging host to different toplevels
+- **THEN** this assumption is void; the configuration nixbot built for a `main` commit is not the one its `deploy` commit evaluates to, and convergence stops for lack of a cached path until the dependency is removed
+
+### Requirement: A404 — Darwin configurations are required checks before a commit lands
+
+It is true of the merge gates, as configured, that the `darwin-<host>` machine checks are required, so a commit lands on `main` only after every darwin configuration built. This supersedes the delegated deployer's assumption that darwin builds are best effort.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Observed on 2026-11-25
+
+- **WHEN** the required checks of the merge gates were read on 2026-11-25
+- **THEN** the aarch64-darwin machine checks were among them
+
+#### Scenario: The darwin checks become optional
+
+- **WHEN** the darwin machine checks are no longer required for a commit to land
+- **THEN** this assumption is void; a darwin host may follow a `deploy` commit whose configuration was not built, and its convergence stops on a missing path
+
+### Requirement: A405 — Laptops are often unreachable
+
+It is true of the fleet's laptops, independent of what this fleet builds, that they are often asleep, closed or away from any network for hours or days at a time. This reuses the delegated deployer's assumption.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: A laptop sleeps across merges
+
+- **WHEN** rosegold is suspended across two merges and then woken
+- **THEN** it converges once, to the newer vetted commit, after its idle and power conditions hold
+
+#### Scenario: Laptops become always reachable
+
+- **WHEN** every laptop is reachable whenever a vetted commit appears
+- **THEN** this assumption no longer motivates pulling, and the choice of a pull loop for the laptops may be re-decided
+
+### Requirement: A406 — A host's stock evaluation gives the drvPath nixbot's evaluation gave
+
+It is true of the fleet's two evaluators, as regulated by `just nix eval-identity` at every `iets` bump, that a converging host's stock Nix evaluation of a `deploy` commit gives the drvPath nixbot's iets evaluation gave for its `Main:` commit.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: eval-identity passes
+
+- **WHEN** `just nix eval-identity` runs at an `iets` bump
+- **THEN** stock Nix and iets agree on every machine check and every host system's drvPath and `.drv` closure
+
+#### Scenario: A host's system is missing although nixbot built it
+
+- **WHEN** a host on `deploy` finds its system missing from the binary cache while nixbot's machine check for that commit succeeded
+- **THEN** this assumption is void; convergence stops on that host until the evaluators agree again
+
+### Requirement: A407 — The NixOS system derivation forbids substitution and the nix-darwin one does not
+
+It is true of nixpkgs and nix-darwin at their locked revisions, independent of what this fleet builds, that the NixOS system derivation sets `allowSubstitutes = false`, so a host that may only substitute needs `always-allow-substitutes = true` to take it from the binary cache, and that the nix-darwin system derivation sets no such attribute.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nixpkgs `bd5b7d01` `nixos/modules/system/activation/top-level.nix:62`; NixOS/nix `src/libstore/derivation/options.cc`; nix-darwin `c2c8034c`, read 2026-11-29.
+
+#### Scenario: Read at the source
+
+- **WHEN** the two system derivations are read at the locked revisions
+- **THEN** the NixOS one forbids substitution and the nix-darwin one sets only `preferLocalBuild`
+
+#### Scenario: A bump changes either derivation
+
+- **WHEN** a nixpkgs or nix-darwin bump changes whether its system derivation may be substituted
+- **THEN** this assumption is void, and the `always-allow-substitutes` rule of the `fleetConvergence` obligation must be re-read for that class
+
+### Requirement: A408 — nixbot_queue_depth counts the builds pending or running
+
+It is true of nixbot at the locked revision, independent of what this fleet builds, that its loopback metrics endpoint exports `nixbot_queue_depth` as the number of builds pending or running.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: Mic92/nixbot `nixbot/web/metrics.py`; the series read 0 on magnetite's `127.0.0.1:9180/metrics` on 2026-11-29.
+
+#### Scenario: Read at the source and on magnetite
+
+- **WHEN** nixbot's metrics module is read and magnetite's endpoint is queried
+- **THEN** `nixbot_queue_depth` is exported and counts pending and running builds
+
+#### Scenario: A bump renames or redefines the series
+
+- **WHEN** a nixbot bump renames `nixbot_queue_depth` or changes what it counts
+- **THEN** this assumption is void; magnetite's gate refuses on a missing series rather than read it as idle, and its rule must be re-read before magnetite converges again
