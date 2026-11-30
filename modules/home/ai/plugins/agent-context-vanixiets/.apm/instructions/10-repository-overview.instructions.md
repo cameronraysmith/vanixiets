@@ -15,7 +15,8 @@ The repository also publishes an [apm](https://github.com/microsoft/apm) marketp
 
 `machines/` holds one directory per NixOS machine.
 `modules/` holds the flake-parts modules import-tree discovers, subdivided by concern: `clan/` for inventory and clan services, `darwin/` and `nixos/` for per-platform system configuration, `home/` for home-manager, `terranix/` for cloud resource declarations, `checks/` for flake checks, and `containers/`, `kubernetes.nix`, and `nixidy.nix` for the container and Kubernetes layers.
-`pkgs/by-name/` holds first-party packages that are built, several of which override versions supplied by flake inputs; `pkgs/disabled/` holds derivations parked out of the build, including the beads issue-tracker family, which this repository no longer uses.
+Every first-party derivation is a package in `pkgs/by-name/`, several of which override versions supplied by flake inputs; modules define the apps, checks and configuration that consume packages and never a derivation of their own (`modules/README.md`, "Where an addition goes").
+`pkgs/disabled/` holds derivations parked out of the build, including the beads issue-tracker family, which this repository no longer uses.
 `lib/`, `scripts/`, `secrets/`, `sops/`, `vars/`, and `terraform/` hold shared helpers, operational scripts, encrypted material, and generated Terraform state respectively.
 
 Documentation lives in two places.

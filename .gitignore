@@ -16,6 +16,8 @@ dist/
 apm_modules/
 # .agents/skills/ is regenerated from apm.yml + apm.lock.yaml.
 .agents/
+# Google's Antigravity agent writes its built-in skills here when a conversation starts in this checkout.
+/skills/system/
 build/
 .astro/
 coverage/

@@ -28,7 +28,9 @@ This is the composition model used across vanixiets, ironstar, and python-nix-te
 
 Treat the import-tree root as a modules-only zone.
 import-tree imports every `*.nix` under the root (excluding any path containing `/_`) and feeds each, content-blind and unconditional, to the module system, so a file that is not a valid flake-parts module crashes evaluation.
-Keep non-modules outside the root: plain functions and data in `lib/`, package derivations in `pkgs/by-name/<name>/package.nix`, parked code as `*.nix.txt` or under a `/_`-prefixed path; pull them back in from a module inside the root (`import ../lib/foo.nix`, `pkgs.callPackage`, `pkgsDirectory`).
+Keep non-modules outside the root: plain functions and data in `lib/`, pulled in from a module inside the root with `import ../lib/foo.nix`, and derivations in `pkgs/by-name/<name>/package.nix`, which `pkgsDirectory` turns into packages that modules consume.
+A derivation used by an app, the devshell, a check or a host is such a package, never an underscore file a module imports by path.
+A `*.nix.txt` file or a `/_`-prefixed path holds only parked code that nothing imports.
 
 Distinguish discovery from merge.
 Merge is location-independent: any module the fixpoint imports merges identically regardless of where it lives on disk.
@@ -128,7 +130,8 @@ JavaScript packages use bun2nix with `fetchBunDeps` for reproducible dependency 
 ### Overlay authoring
 
 Prefer `pkgs-by-name-for-flake-parts` auto-discovery from `pkgs/by-name/` over manual overlay definitions.
-Each subdirectory under `pkgs/by-name/` contains a `package.nix` that receives `{ lib, pkgs, ... }` and returns a derivation, mirroring the nixpkgs `pkgs/by-name` convention.
+Each subdirectory under `pkgs/by-name/` contains a `package.nix` that returns a derivation, mirroring the nixpkgs `pkgs/by-name` convention.
+`pkgs-by-name-for-flake-parts` calls it with `callPackage` (in vanixiets, `pkgsDirectory` in `modules/nixpkgs/per-system.nix`), so nixpkgs attributes, sibling by-name packages and `inputs` arrive as named arguments; `pkgs/by-name/vanixiets-docs/package.nix` takes `inputs`, `bun` and its sibling `vanixiets-docs-deps` that way.
 Use explicit overlays when modifying existing nixpkgs packages or when cross-package composition requires it.
 
 When an upstream package breaks on one platform, fix it locally with an overlay scoped to exactly that platform and leave every other platform's derivation untouched.
