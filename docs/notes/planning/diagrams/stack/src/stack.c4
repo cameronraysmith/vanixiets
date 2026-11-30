@@ -1,0 +1,713 @@
+specification {
+  // --- Tags: Control & Execution Tiers ---
+  tag l5_principal
+  tag l4_factory
+  tag l3_graph
+  tag l2_runtime
+  tag l1_compute
+  tag l0_substrate
+
+  // --- Tags: Three Hard Boundaries ---
+  tag tcb_boundary
+  tag vvuq_firewall
+  tag founder_membrane
+
+  // --- Tags: Three-Zone Visibility & Ownership ---
+  tag public_oss
+  tag shared_company2
+  tag private_personal
+
+  // --- Element Kinds ---
+  element principal {
+    notation 'L5 Principal (Human)'
+    style {
+      shape person
+      color amber
+    }
+  }
+
+  element system_boundary {
+    notation 'Architectural Tier / Tenant Boundary'
+    style {
+      shape rectangle
+      color muted
+      border dashed
+      opacity 15%
+    }
+  }
+
+  element schema_spec {
+    notation 'Versioned Base Ontology (Schema-as-Code)'
+    style {
+      shape rectangle
+      color sky
+      border dotted
+    }
+  }
+
+  element harness {
+    notation 'L4 Agent Harness (Scoped Auth Profile)'
+    style {
+      shape browser
+      color indigo
+    }
+  }
+
+  element verifier {
+    notation 'L4 Independent TCB Verifier'
+    style {
+      shape component
+      color indigo
+      border dashed
+    }
+  }
+
+  element graph_instance {
+    notation 'L3 Omnigraph Instance'
+    style {
+      shape storage
+      color sky
+    }
+  }
+
+  element proxy_node {
+    notation 'L3.Self Local OrgProxy (Membrane)'
+    style {
+      shape component
+      color amber
+      border dashed
+    }
+  }
+
+  element runtime_system {
+    notation 'L2 Compiled Runtime System'
+    style {
+      shape rectangle
+      color blue
+    }
+  }
+
+  element runtime_module {
+    notation 'L2 In-Band Crate / Module'
+    style {
+      shape component
+      color blue
+    }
+  }
+
+  element compute_worker {
+    notation 'L1 Sandboxed Compute Worker'
+    style {
+      shape queue
+      color green
+    }
+  }
+
+  element storage_bucket {
+    notation 'L0 Immutable Object / Lakehouse Store'
+    style {
+      shape cylinder
+      color slate
+    }
+  }
+
+  // --- Typed Relationships ---
+  relationship steers {
+    color amber
+    line solid
+  }
+
+  relationship inherits_schema {
+    color sky
+    line dotted
+  }
+
+  relationship unravels {
+    color sky
+    line solid
+  }
+
+  relationship rw_branch {
+    color sky
+    line solid
+  }
+
+  relationship ro_mount {
+    color slate
+    line dashed
+  }
+
+  relationship promotes_sanitized {
+    color amber
+    line solid
+  }
+
+  relationship cdc_trigger {
+    color indigo
+    line dashed
+  }
+
+  relationship upstream_ref {
+    color slate
+    line dotted
+  }
+
+  relationship builds_deploys {
+    color red
+    line solid
+  }
+
+  relationship dispatches {
+    color green
+    line solid
+  }
+
+  relationship vvuq_gate {
+    color amber
+    line solid
+  }
+
+  relationship vvuq_fault {
+    color red
+    line dashed
+  }
+
+  relationship persists {
+    color slate
+    line solid
+  }
+
+  // --- Deployment Node Kinds (Physical L0 Mapping) ---
+  deploymentNode workstation {
+    notation 'Personal Workstation'
+    style {
+      color indigo
+      opacity 15%
+    }
+  }
+
+  deploymentNode cloud_provider {
+    notation 'Cloud / Neocloud Provider'
+    style {
+      color slate
+      opacity 15%
+    }
+  }
+
+  deploymentNode nixos_host {
+    notation 'Clan-Core NixOS Host'
+    style {
+      color sky
+      opacity 25%
+    }
+  }
+
+  deploymentNode object_store {
+    notation 'Object Storage Service'
+    style {
+      color slate
+      opacity 25%
+    }
+  }
+
+  deploymentNode serverless_compute {
+    notation 'Ephemeral OCI Worker Pool'
+    style {
+      color green
+      opacity 25%
+    }
+  }
+}
+
+model {
+  // =========================================================================
+  // L5: MULTI-PRINCIPAL HUMAN OPERATORS
+  // =========================================================================
+  l5_cameron = principal 'L5: Cameron (Founder / Principal)' {
+    #l5_principal #private_personal
+    description 'Operates across personal/family, SciExp LLC (OSS), and Company2. Sets desiderata and approves branch merges.'
+  }
+
+  l5_colleagues = principal 'L5: Colleagues' {
+    #l5_principal #shared_company2
+    description 'Independent L5 principals in Company2 (Colleague1, Colleague2) with their own private L3.Self and shared branch governance over Company2 graphs.'
+  }
+
+  // =========================================================================
+  // SHARED PUBLIC BASE ONTOLOGY (Zone 1: Public OSS)
+  // =========================================================================
+  cybernetics_core = schema_spec 'cybernetics-core (Base Ontology)' {
+    #l3_graph #public_oss
+    technology 'Omnigraph Schema-as-Code (sciexp OSS)'
+    description 'Shared grammar: ScopeMeta, Desideratum, Constraint, Invariant, UpstreamRef, PROV-O lineage, TCB & VVUQ boundary policies.'
+  }
+
+  // =========================================================================
+  // L4: OUT-OF-BAND SOFTWARE FACTORY (TCB — Outside Running L2 Binary)
+  // =========================================================================
+  l4_factory = system_boundary 'L4: Out-of-Band Software Factory (TCB)' {
+    #l4_factory #tcb_boundary
+    description 'Scoped Meta-Agent harnesses (oh-my-pi, herdr, omnigent with Claude Code/Codex/antigravity) + independent build/VVUQ verifier.'
+
+    cos_harness = harness 'Chief-of-Staff Harness (cos)' {
+      #l4_factory #private_personal #founder_membrane
+      technology 'oh-my-pi / herdr / omnigent'
+      description 'Membrane-enforced personal deliberation: R/W on self, strictly R/O on sciexp-org and company2-org.'
+    }
+
+    arch_sciexp = harness 'Architect Harness (arch-sciexp)' {
+      #l4_factory #public_oss
+      technology 'oh-my-pi / omnigent'
+      description 'Unravels SciExp OSS principles into vanixiets-dev and ironstar-dev branches. self is UNMOUNTED.'
+    }
+
+    arch_company2 = harness 'Architect Harness (arch-company2)' {
+      #l4_factory #shared_company2 #founder_membrane
+      technology 'oh-my-pi / omnigent'
+      description 'Unravels Company2 R&D desiderata into company2-dev and company2-sci branches. self is UNMOUNTED.'
+    }
+
+    colleague_harness = harness 'Colleague Harness (arch-company2 / cos)' {
+      #l4_factory #shared_company2 #founder_membrane
+      technology 'Colleague-preferred harness + Company2 auth token'
+      description 'Symmetric asymmetric-mount pattern for colleagues.'
+    }
+
+    builder_vanixiets = harness 'Builder Harness (vanixiets)' {
+      #l4_factory #private_personal
+      technology 'git worktree + coding agents'
+      description 'Evolves Clan-Core NixOS fleet, secrets, and Terranix modules.'
+    }
+
+    builder_ironstar = harness 'Builder Harness (ironstar / nixpod)' {
+      #l4_factory #public_oss
+      technology 'git worktree + coding agents'
+      description 'Builds pure-Rust L2 OSS framework crates and nix2container L1 OCI wrappers.'
+    }
+
+    builder_company2 = harness 'Builder Harness (Company2 monorepo)' {
+      #l4_factory #shared_company2
+      technology 'git worktree + coding agents'
+      description 'Builds the Company2 monorepo: adapted ironstar, Tuftean UI, and Julia/Python GRN worker CLIs.'
+    }
+
+    tcb_verifier = verifier 'Independent Build & VVUQ Verifier' {
+      #l4_factory #tcb_boundary
+      technology 'Cargo, Nix flake check, Property Tests, MMS Suite'
+      description 'Deterministic + Method of Manufactured Solutions gate outside L2 failure domain.'
+    }
+  }
+
+  // =========================================================================
+  // L3: OMNIGRAPH STATE PLANE (Partitioned by Ownership & Tenant)
+  // =========================================================================
+  l3_personal = system_boundary 'L3.Self: Personal Graphs (Strictly Private)' {
+    #l3_graph #private_personal #founder_membrane
+
+    cameron_self = graph_instance 'self (Cameron Second Brain)' {
+      #l3_graph #private_personal
+      technology 'Omnigraph (Second Brain + Membrane Ext)'
+      description 'Family commitments, personal capacity, and private founder deliberations.'
+
+      company2_proxy = proxy_node 'OrgProxy(company2) + PersonalDeliberation' {
+        #l3_graph #private_personal #founder_membrane
+        description 'Holds private thoughts ABOUT Company2. Zero inbound visibility from company2-org.'
+      }
+    }
+
+    colleague_self = graph_instance 'self (Colleague Private)' {
+      #l3_graph #private_personal
+      technology 'Optional Omnigraph / Obsidian / Local'
+      description 'Colleague private life/deliberation graph; optionally inherits cybernetics-core.'
+    }
+  }
+
+  l3_sciexp = system_boundary 'L3: SciExp LLC Tenant (Single-Member LLC / OSS)' {
+    #l3_graph #public_oss
+
+    sciexp_org = graph_instance 'sciexp-org (Company Brain)' {
+      #l3_graph #private_personal
+      technology 'Omnigraph (Company Brain)'
+      description 'SciExp LLC strategy, licensing/IP boundaries, shared architectural principles.'
+    }
+
+    vanixiets_dev = graph_instance 'vanixiets-dev (Dev Graph)' {
+      #l3_graph #private_personal
+      technology 'Omnigraph (Dev Graph)'
+      description 'Clan-Core fleet & Terranix invariants, deploy gates.'
+    }
+
+    ironstar_dev = graph_instance 'ironstar-dev (Dev Graph)' {
+      #l3_graph #public_oss
+      technology 'Omnigraph (Dev Graph)'
+      description 'OSS L2 Rust framework + nixpod invariants, formal verification gates, task DAGs.'
+    }
+  }
+
+  l3_company2 = system_boundary 'L3: Company2 Tenant (Shared with Colleagues)' {
+    #l3_graph #shared_company2
+
+    company2_org = graph_instance 'company2-org (Company Brain)' {
+      #l3_graph #shared_company2 #founder_membrane
+      technology 'Omnigraph (Company Brain)'
+      description 'Shared pharma R&D goals, budgets, Tuftean UX constraints, colleague decisions.'
+    }
+
+    company2_dev = graph_instance 'company2-dev (Dev Graph)' {
+      #l3_graph #shared_company2 #vvuq_firewall
+      technology 'Omnigraph (Dev Graph)'
+      description 'Company2 monorepo engineering graph, MMS verification gates, SolverFailure tickets.'
+    }
+
+    company2_sci = graph_instance 'company2-sci (VVUQ Epistemic Graph)' {
+      #l3_graph #shared_company2 #vvuq_firewall
+      technology 'Omnigraph (VVUQ Epistemic Schema)'
+      description 'Explicit quasi-mechanistic GRN hypotheses, scRNA-seq URIs, posteriors, PPCs, BOED probes.'
+    }
+  }
+
+  // =========================================================================
+  // L2: COMPILED RUNTIME CONTROL PLANE (In-Band Single Rust Binary)
+  // =========================================================================
+  l2_runtime = system_boundary 'L2: Compiled Runtime Control Plane' {
+    #l2_runtime
+    description 'In-band compiled Rust binaries. Zero Git write or self-modification credentials.'
+
+    ironstar_fw = runtime_system 'sciexp/ironstar (OSS Framework)' {
+      #l2_runtime #public_oss
+      technology 'Rust Workspace (fmodel-rust, duroxide, datastar, Arrow/DataFusion/Lance)'
+      description 'Open-source durable control-plane and hypermedia lakehouse framework.'
+    }
+
+    company2_runtime = runtime_system 'Company2 Single-Binary Runtime' {
+      #l2_runtime #shared_company2
+      technology 'Compiled Rust Binary (adapted from ironstar)'
+      description 'Company2 production runtime executing Loop 2 discovery workflows.'
+
+      decider_core = runtime_module 'Algebraic Deciders & Durable Engine' {
+        #l2_runtime #shared_company2
+        technology 'fmodel-rust, duroxide, turso'
+      }
+
+      lakehouse_query = runtime_module 'Arrow / DataFusion / Lance Engine' {
+        #l2_runtime #shared_company2
+        technology 'Apache Arrow, DataFusion, Lance'
+      }
+
+      graph_client = runtime_module 'Thin Omnigraph Client' {
+        #l2_runtime #shared_company2
+        technology 'Rust Omnigraph Client Crate'
+      }
+
+      effect_llm = runtime_module 'Bounded Effect-LLM Client' {
+        #l2_runtime #shared_company2
+        technology 'Typed Rust LLM Activity Crate (Type A only)'
+      }
+
+      solver_oracle = runtime_module 'Runtime VVUQ Solver Oracle' {
+        #l2_runtime #shared_company2 #vvuq_firewall
+        technology 'Rust Diagnostics (R-hat, ESS, Conservation Residuals)'
+      }
+
+      tufte_ui = runtime_module 'Tuftean Hypermedia UI' {
+        #l2_runtime #shared_company2
+        technology 'axum, datastar-rust, hypertext, Vega-Lite / ECharts'
+      }
+    }
+  }
+
+  // =========================================================================
+  // L1: SANDBOXED SCIENTIFIC COMPUTE (Dispatched External Workers)
+  // =========================================================================
+  l1_compute = system_boundary 'L1: Sandboxed Scientific Compute' {
+    #l1_compute #shared_company2
+    description 'Uniform CLI/API libraries packaged in cameronraysmith/nixpod hyper-minimal OCI images.'
+
+    julia_worker = compute_worker 'Julia SciML / Catalyst.jl Worker' {
+      #l1_compute #shared_company2
+      technology 'Julia (Catalyst.jl, SciML) in nixpod OCI'
+    }
+
+    python_worker = compute_worker 'Python JAX / BayesFlow Worker' {
+      #l1_compute #shared_company2
+      technology 'Python (JAX, BayesFlow, PyArrow) in nixpod OCI'
+    }
+  }
+
+  // =========================================================================
+  // L0: SUBSTRATE (Immutable Bulk Storage — Partitioned by Tenant)
+  // =========================================================================
+  l0_substrate = system_boundary 'L0: Immutable Bulk Storage' {
+    #l0_substrate
+
+    personal_graph_store = storage_bucket 'Personal + SciExp Graph Store' {
+      #l0_substrate #private_personal
+      technology 'Lance MVCC on Personal R2 / Hetzner S3'
+    }
+
+    company2_graph_store = storage_bucket 'Company2 Tenant Graph Store' {
+      #l0_substrate #shared_company2
+      technology 'Lance MVCC on Company2-Owned R2 / S3'
+    }
+
+    company2_lake = storage_bucket 'Company2 Bulk scRNA-seq & Posterior Lakehouse' {
+      #l0_substrate #shared_company2
+      technology 'Lance + Apache Arrow on Company2-Owned R2 / S3'
+    }
+  }
+
+  // =========================================================================
+  // SCHEMA INHERITANCE (cybernetics-core)
+  // =========================================================================
+  l3_personal.cameron_self -[inherits_schema]-> cybernetics_core 'Imports base ontology'
+  l3_sciexp.sciexp_org -[inherits_schema]-> cybernetics_core 'Imports base ontology'
+  l3_sciexp.vanixiets_dev -[inherits_schema]-> cybernetics_core 'Imports base ontology'
+  l3_sciexp.ironstar_dev -[inherits_schema]-> cybernetics_core 'Imports base ontology'
+  l3_company2.company2_org -[inherits_schema]-> cybernetics_core 'Imports base ontology'
+  l3_company2.company2_dev -[inherits_schema]-> cybernetics_core 'Imports base ontology'
+  l3_company2.company2_sci -[inherits_schema]-> cybernetics_core 'Imports base ontology'
+
+  // =========================================================================
+  // L5 PRINCIPAL STEERING & FOUNDER MEMBRANE
+  // =========================================================================
+  l5_cameron -[steers]-> l4_factory.cos_harness 'Private deliberation & life/org balance'
+  l5_cameron -[steers]-> l4_factory.arch_sciexp 'Directs SciExp OSS'
+  l5_cameron -[steers]-> l4_factory.arch_company2 'Directs Company2 R&D (self unmounted)'
+  l5_cameron -[steers]-> l3_company2.company2_org 'Approves/merges Company2 branches'
+  l5_cameron -[steers]-> l2_runtime.company2_runtime.tufte_ui 'Inspects GRN posteriors & BOED probes'
+
+  l5_colleagues -[steers]-> l4_factory.colleague_harness 'Operates Company2 + optional private self'
+  l5_colleagues -[steers]-> l3_company2.company2_org 'Co-reviews & merges Company2 branches'
+  l5_colleagues -[steers]-> l2_runtime.company2_runtime.tufte_ui 'Inspects GRN posteriors & BOED probes'
+
+  // Asymmetric Membrane Mounts (Auth-Enforced)
+  l4_factory.cos_harness -[rw_branch]-> l3_personal.cameron_self 'R/W branch'
+  l4_factory.cos_harness -[ro_mount]-> l3_sciexp.sciexp_org 'R/O executive view'
+  l4_factory.cos_harness -[ro_mount]-> l3_company2.company2_org 'R/O executive view (cannot write)'
+
+  l4_factory.arch_company2 -[rw_branch]-> l3_company2.company2_org 'R/W branch (self UNMOUNTED)'
+  l4_factory.arch_company2 -[rw_branch]-> l3_company2.company2_dev 'Proposes branched DAGs'
+  l4_factory.arch_company2 -[rw_branch]-> l3_company2.company2_sci 'Proposes hypothesis schemas'
+
+  l4_factory.colleague_harness -[rw_branch]-> l3_personal.colleague_self 'Private R/W'
+  l4_factory.colleague_harness -[rw_branch]-> l3_company2.company2_org 'Shared Company2 R/W branch'
+
+  // Sanitized Promotion Across the Membrane (No Private Provenance Leak)
+  l3_personal.cameron_self.company2_proxy -[promotes_sanitized]-> l3_company2.company2_org 'Explicit sanitized Proposal (provenance scrubbed at membrane)'
+
+  // =========================================================================
+  // UNRAVELING CASCADE, UPSTREAM REFS & VVUQ FIREWALL
+  // =========================================================================
+  l3_sciexp.sciexp_org -[unravels]-> l3_sciexp.vanixiets_dev 'Unravels infra principles'
+  l3_sciexp.sciexp_org -[unravels]-> l3_sciexp.ironstar_dev 'Unravels OSS L2/L1 principles'
+  l3_company2.company2_org -[unravels]-> l3_company2.company2_dev 'Unravels app & worker specs'
+  l3_company2.company2_org -[unravels]-> l3_company2.company2_sci 'Unravels research programs & budgets'
+
+  l3_company2.company2_dev -[upstream_ref]-> l3_sciexp.ironstar_dev 'UpstreamRef (flake/crate or adapted pattern)'
+  l3_company2.company2_dev -[upstream_ref]-> l3_sciexp.vanixiets_dev 'UpstreamRef (Clan-Core/Terranix module)'
+  l2_runtime.company2_runtime -[upstream_ref]-> l2_runtime.ironstar_fw 'Consumes / adapts OSS crates'
+
+  l3_company2.company2_sci -[vvuq_gate]-> l3_company2.company2_dev 'VVUQ Forward Gate: main-branch posteriors require verified CodeArtifact'
+
+  // =========================================================================
+  // L4 ARCHITECTS & BUILDERS <-> L3 <-> TCB VERIFIER
+  // =========================================================================
+  l4_factory.arch_sciexp -[rw_branch]-> l3_sciexp.sciexp_org 'Reads/writes org branch'
+  l4_factory.arch_sciexp -[rw_branch]-> l3_sciexp.vanixiets_dev 'Proposes infra DAGs'
+  l4_factory.arch_sciexp -[rw_branch]-> l3_sciexp.ironstar_dev 'Proposes framework DAGs'
+
+  l3_sciexp.vanixiets_dev -[cdc_trigger]-> l4_factory.builder_vanixiets 'Unblocked infra task / CDC'
+  l3_sciexp.ironstar_dev -[cdc_trigger]-> l4_factory.builder_ironstar 'Unblocked OSS task / CDC'
+  l3_company2.company2_dev -[cdc_trigger]-> l4_factory.builder_company2 'Unblocked task or SolverFailure CDC'
+
+  l4_factory.builder_vanixiets -[rw_branch]-> l4_factory.tcb_verifier 'Submits Nix/Terranix PR'
+  l4_factory.builder_ironstar -[rw_branch]-> l4_factory.tcb_verifier 'Submits Rust/nixpod PR'
+  l4_factory.builder_company2 -[rw_branch]-> l4_factory.tcb_verifier 'Submits Company2/GRN PR'
+
+  l4_factory.tcb_verifier -[builds_deploys]-> l2_runtime.ironstar_fw 'Releases verified OSS crates'
+  l4_factory.tcb_verifier -[builds_deploys]-> l2_runtime.company2_runtime 'Deploys immutable binary (TCB Boundary)'
+  l4_factory.tcb_verifier -[builds_deploys]-> l1_compute.julia_worker 'Publishes verified nixpod OCI'
+  l4_factory.tcb_verifier -[builds_deploys]-> l1_compute.python_worker 'Publishes verified nixpod OCI'
+  l4_factory.tcb_verifier -[rw_branch]-> l3_company2.company2_dev 'Records PASSED VerificationGate & Git SHA'
+
+  // =========================================================================
+  // L2 INTERNALS & LOOP 2 DISCOVERY (L2 <-> L3 / L1 / L0)
+  // =========================================================================
+  l2_runtime.company2_runtime.tufte_ui -[rw_branch]-> l2_runtime.company2_runtime.decider_core 'Commands & SSE views'
+  l2_runtime.company2_runtime.decider_core -[rw_branch]-> l2_runtime.company2_runtime.graph_client 'L3 branch I/O'
+  l2_runtime.company2_runtime.decider_core -[rw_branch]-> l2_runtime.company2_runtime.effect_llm 'Type A LLM activity'
+  l2_runtime.company2_runtime.decider_core -[rw_branch]-> l2_runtime.company2_runtime.lakehouse_query 'Zero-copy Arrow/Lance queries'
+  l2_runtime.company2_runtime.decider_core -[rw_branch]-> l2_runtime.company2_runtime.solver_oracle 'Runtime convergence & conservation check'
+
+  l2_runtime.company2_runtime.graph_client -[rw_branch]-> l3_company2.company2_sci 'Proposes hypotheses, posteriors & PPCs'
+  l2_runtime.company2_runtime.solver_oracle -[vvuq_fault]-> l3_company2.company2_dev 'VVUQ Reverse Route: SolverFailure (blocks false falsification)'
+
+  l2_runtime.company2_runtime.decider_core -[dispatches]-> l1_compute.julia_worker 'Dispatches uniform CLI/API sim job'
+  l2_runtime.company2_runtime.decider_core -[dispatches]-> l1_compute.python_worker 'Dispatches uniform CLI/API BayesFlow/BOED job'
+
+  // =========================================================================
+  // L0 PERSISTENCE (Tenant-Isolated)
+  // =========================================================================
+  l3_personal.cameron_self -[persists]-> l0_substrate.personal_graph_store 'MVCC Lance commits'
+  l3_sciexp -[persists]-> l0_substrate.personal_graph_store 'MVCC Lance commits'
+  l3_company2 -[persists]-> l0_substrate.company2_graph_store 'MVCC Lance commits (Company2 tenant)'
+  l2_runtime.company2_runtime.lakehouse_query -[persists]-> l0_substrate.company2_lake 'Zero-copy reads'
+  l1_compute.julia_worker -[persists]-> l0_substrate.company2_lake 'Writes simulated GRN trajectories'
+  l1_compute.python_worker -[persists]-> l0_substrate.company2_lake 'Reads scRNA-seq; writes posteriors'
+}
+
+deployment {
+  cameron_mac = workstation 'Cameron macOS Workstation (nix-darwin)' {
+    instanceOf l4_factory.cos_harness
+    instanceOf l4_factory.arch_sciexp
+    instanceOf l4_factory.arch_company2
+    instanceOf l4_factory.builder_vanixiets
+    instanceOf l4_factory.builder_ironstar
+    instanceOf l4_factory.builder_company2
+  }
+
+  colleague_ws = workstation 'Colleague Workstation' {
+    instanceOf l4_factory.colleague_harness
+    instanceOf l3_personal.colleague_self
+  }
+
+  hetzner_personal = cloud_provider 'Hetzner (Personal / SciExp Fleet via vanixiets)' {
+    magnetite = nixos_host 'magnetite (Clan-Core NixOS — LIVE)' {
+      description 'Personal & SciExp Omnigraph server, Studio UI, CLI auth.'
+      instanceOf l3_personal.cameron_self
+      instanceOf l3_sciexp.sciexp_org
+      instanceOf l3_sciexp.vanixiets_dev
+      instanceOf l3_sciexp.ironstar_dev
+    }
+  }
+
+  hetzner_company2 = cloud_provider 'Hetzner (Company2 Tenant Fleet)' {
+    company2_graph_host = nixos_host 'Company2 Omnigraph Host (Clan-Core NixOS)' {
+      description 'Dedicated Company2-owned Omnigraph host instantiated from vanixiets module (can stage on magnetite on Day 1).'
+      instanceOf l3_company2.company2_org
+      instanceOf l3_company2.company2_dev
+      instanceOf l3_company2.company2_sci
+    }
+
+    company2_runtime_host = nixos_host 'Company2 Runtime VM (Clan-Core NixOS)' {
+      instanceOf l2_runtime.company2_runtime
+    }
+
+    company2_ci_host = nixos_host 'Company2 TCB Build & MMS Verifier (NixOS)' {
+      instanceOf l4_factory.tcb_verifier
+    }
+  }
+
+  cloudflare = cloud_provider 'Cloudflare R2 (Tenant-Isolated Buckets)' {
+    r2_personal = object_store 'R2 Bucket: Personal + SciExp' {
+      instanceOf l0_substrate.personal_graph_store
+    }
+    r2_company2 = object_store 'R2 Bucket: Company2' {
+      instanceOf l0_substrate.company2_graph_store
+      instanceOf l0_substrate.company2_lake
+    }
+  }
+
+  neocloud = cloud_provider 'Modal / dstack / Hyperstack / Verda' {
+    nixpod_pool = serverless_compute 'cameronraysmith/nixpod OCI Worker Pool' {
+      instanceOf l1_compute.julia_worker
+      instanceOf l1_compute.python_worker
+    }
+  }
+}
+
+views {
+  view landscape {
+    title '1. Control & Execution Stack (L5 → L0)'
+    description 'High-level separation of multi-principal L5, out-of-band L4 TCB, tenant-partitioned L3, compiled L2, sandboxed L1, and L0.'
+    include
+      l5_cameron,
+      l5_colleagues,
+      l4_factory,
+      l3_personal,
+      l3_sciexp,
+      l3_company2,
+      l2_runtime,
+      l1_compute,
+      l0_substrate
+    autoLayout TopBottom
+  }
+
+  view founder_membrane {
+    title '2. Founder Proxy & Promotion Membrane (Multi-Principal)'
+    description 'Shows how private thoughts ABOUT Company2 stay isolated inside L3.Self via OrgProxy and asymmetric R/W vs. R/O harness mounts.'
+    include
+      l5_cameron,
+      l5_colleagues,
+      l4_factory.cos_harness,
+      l4_factory.arch_company2,
+      l4_factory.colleague_harness,
+      l3_personal.cameron_self,
+      l3_personal.cameron_self.company2_proxy,
+      l3_personal.colleague_self,
+      l3_sciexp.sciexp_org,
+      l3_company2.company2_org
+    autoLayout LeftRight
+  }
+
+  view l3_unraveling {
+    title '3. L3 Schema Inheritance, Unraveling & VVUQ Firewall'
+    description 'Shows cybernetics-core inheritance, cross-org UpstreamRefs, and the VVUQ Firewall between company2-dev and company2-sci.'
+    include
+      cybernetics_core,
+      l3_sciexp.*,
+      l3_company2.*,
+      l4_factory.arch_sciexp,
+      l4_factory.arch_company2,
+      l4_factory.builder_vanixiets,
+      l4_factory.builder_ironstar,
+      l4_factory.builder_company2
+    autoLayout TopBottom
+  }
+
+  view l2_runtime_internals of l2_runtime.company2_runtime {
+    title '4. Inside L2: Company2 Single-Binary Runtime'
+    description 'In-band Type A Effect-LLM, thin Omnigraph client, and runtime VVUQ oracle—with zero self-modification credentials.'
+    include
+      *,
+      l5_cameron,
+      l3_company2.company2_sci,
+      l3_company2.company2_dev,
+      l1_compute.julia_worker,
+      l1_compute.python_worker,
+      l0_substrate.company2_lake,
+      l4_factory.tcb_verifier
+    autoLayout LeftRight
+  }
+
+  dynamic view coupled_vvuq_loop {
+    title '5. Coupled VVUQ & TCB Loop (Fault → External Repair → Resume)'
+    description 'Traces how a runtime SDE solver divergence trips the VVUQ Firewall, routes across the TCB Boundary to L4, and resumes Loop 2 safely.'
+
+    l2_runtime.company2_runtime.decider_core -> l2_runtime.company2_runtime.effect_llm '1. Draft candidate GRN kinetic spec (Type A LLM)'
+    l2_runtime.company2_runtime.decider_core -> l1_compute.julia_worker '2. Dispatch stochastic GRN simulation'
+    l1_compute.julia_worker -> l0_substrate.company2_lake '3. Persist raw trajectory & solver trace'
+    l2_runtime.company2_runtime.decider_core -> l2_runtime.company2_runtime.solver_oracle '4. Run runtime convergence & conservation check (FAILS)'
+    l2_runtime.company2_runtime.solver_oracle -> l3_company2.company2_dev '5. Trip VVUQ Firewall: emit SolverFailure (block company2-sci falsification)'
+    l3_company2.company2_dev -> l4_factory.builder_company2 '6. CDC triggers external L4 Meta-Agent in isolated worktree'
+    l4_factory.builder_company2 -> l4_factory.tcb_verifier '7. Submit integrator patch for Cargo + MMS synthetic recovery'
+    l4_factory.tcb_verifier -> l3_company2.company2_dev '8. Record PASSED VerificationGate & verified Git SHA'
+    l4_factory.tcb_verifier -> l1_compute.julia_worker '9. Publish verified nixpod OCI image across TCB Boundary'
+    l2_runtime.company2_runtime.decider_core -> l1_compute.julia_worker '10. Resume paused Loop 2 simulation on verified solver'
+    l2_runtime.company2_runtime.decider_core -> l1_compute.python_worker '11. Run BayesFlow amortized SBI posterior inference'
+    l2_runtime.company2_runtime.graph_client -> l3_company2.company2_sci '12. Commit verified posterior & PPCs (clears VVUQ Forward Gate)'
+  }
+
+  deployment view physical_l0 {
+    title '6. Tenant-Isolated Physical L0 Deployment'
+    description 'Separates personal/SciExp magnetite + R2 from Company2 tenant infrastructure.'
+    include
+      cameron_mac.**,
+      colleague_ws.**,
+      hetzner_personal.**,
+      hetzner_company2.**,
+      cloudflare.**,
+      neocloud.**
+    autoLayout TopBottom
+  }
+}

@@ -1,0 +1,160 @@
+model {
+  work = system 'Sequence of work' {
+    settled = track 'Already decided' {
+      pureRust = decision 'Pure Rust wherever feasible' {
+        #decided
+        description 'No C or C++ libraries linked into the binary'
+      }
+      noDuck = decision 'DuckDB removed' {
+        #decided
+      }
+      turso = decision 'Turso replaces SQLite' {
+        #decided
+      }
+      noDagster = decision 'Dagster replaced' {
+        #decided
+        description 'By durable workflows plus a build ledger, in Rust'
+      }
+      openFirst = decision 'ironstar first, in the open' {
+        #decided
+        description 'The architecture is developed in sciexp/ironstar before Company2 uses it'
+      }
+    }
+    toDecide = track 'Still to decide' {
+      reuse = decision 'How the Company2 monorepo uses ironstar' {
+        #undecided
+        description 'Crates as dependencies, or the patterns rebuilt'
+      }
+      schemas = decision 'Who defines table schemas' {
+        #undecided
+        description 'Rust mirrored from the Lean spec, or generated from LinkML'
+      }
+      notify = decision 'Notifier' {
+        #undecided
+        description 'In-process channel, or keep Zenoh'
+      }
+      hosting = decision 'Hosting' {
+        #undecided
+        description 'Provider, machine sizes, merge queue'
+      }
+      cells = decision 'Single-cell table layout' {
+        #undecided
+        description 'Width of gene ids; one table per layer or not'
+      }
+    }
+    ironstarTrack = track 'ironstar' {
+      split = step 'Separate framework from examples' {
+        #planned
+      }
+      eventLog = step 'Event log on Turso' {
+        #planned
+        description 'Replaces SQLite through sqlx'
+      }
+      storageProbe = probe 'Probe: workflow storage on Turso' {
+        #planned
+        description 'duroxide has no Turso storage; one must be written. Settles same-transaction versus outbox.'
+      }
+      durable = step 'Durable workflows joined to the event log' {
+        #planned
+      }
+      engine = step 'Query engine on DataFusion and Lance' {
+        #planned
+        description 'DuckDB removed'
+      }
+      addressBook = step 'Address-book example, no caches' {
+        #planned
+        description 'Edit, ingest, rebuild, search, end to end'
+      }
+      ledger = step 'Build ledger' {
+        #planned
+        description 'Lineage, partitions, backfill, schedules'
+      }
+      caches = step 'Caches, one tier at a time' {
+        #planned
+        description 'Each one measured against the uncached system'
+      }
+      lean = step 'Lean 4 spec replaces Idris2' {
+        #planned
+      }
+      look = step 'Design tokens and rules for figures' {
+        #planned
+      }
+    }
+    company2Track = track 'Company2 monorepo: one small model from the command line' {
+      specify = step 'Specify the one-gene model' {
+        #planned
+        description 'And its table schemas'
+      }
+      simulate = step 'Simulate in Julia, store as tables' {
+        #planned
+      }
+      bridge = probe 'Probe: Python bridge' {
+        #planned
+        description 'Can the compiled Python module be built reproducibly'
+      }
+      train = probe 'Probe: train a posterior network' {
+        #planned
+        description 'New work; the monograph never built one'
+      }
+    }
+    serversTrack = track 'Company2 servers' {
+      ciServer = step 'CI and cache server' {
+        #planned
+      }
+      coreServer = step 'Identity, telemetry, mesh server' {
+        #planned
+      }
+      appServer = step 'Application server' {
+        #planned
+      }
+      agentServer = step 'Agent server' {
+        #planned
+      }
+    }
+    checkExample = checkpoint 'Checkpoint: the example app works without caches'
+    checkPosterior = checkpoint 'Checkpoint: the trained posterior matches the exact answer'
+    checkUser = checkpoint 'Checkpoint: an internal user can see and rerun the result in the internal web application'
+    later = track 'After that (direction only)' {
+      ingest = step 'Ingest public single-cell data at scale' {
+        #planned
+      }
+      scale = step 'Many-gene models; model criticism in the application' {
+        #planned
+      }
+    }
+  }
+
+  work.ironstarTrack.split -[then]-> work.ironstarTrack.eventLog
+  work.ironstarTrack.eventLog -[then]-> work.ironstarTrack.storageProbe
+  work.ironstarTrack.storageProbe -[then]-> work.ironstarTrack.durable
+  work.toDecide.notify -[then]-> work.ironstarTrack.durable
+  work.ironstarTrack.split -[then]-> work.ironstarTrack.engine
+  work.ironstarTrack.durable -[then]-> work.ironstarTrack.addressBook
+  work.ironstarTrack.engine -[then]-> work.ironstarTrack.addressBook
+  work.ironstarTrack.addressBook -[then]-> work.checkExample
+  work.checkExample -[then]-> work.ironstarTrack.ledger
+  work.checkExample -[then]-> work.ironstarTrack.caches
+  work.ironstarTrack.split -[then]-> work.ironstarTrack.lean
+  work.ironstarTrack.split -[then]-> work.ironstarTrack.look
+
+  work.toDecide.schemas -[then]-> work.company2Track.specify
+  work.company2Track.specify -[then]-> work.company2Track.simulate
+  work.company2Track.specify -[then]-> work.company2Track.bridge
+  work.company2Track.simulate -[then]-> work.company2Track.train
+  work.company2Track.bridge -[then]-> work.company2Track.train
+  work.company2Track.train -[then]-> work.checkPosterior
+
+  work.toDecide.hosting -[then]-> work.serversTrack.ciServer
+  work.serversTrack.ciServer -[then]-> work.serversTrack.coreServer
+  work.serversTrack.coreServer -[then]-> work.serversTrack.appServer
+  work.serversTrack.coreServer -[then]-> work.serversTrack.agentServer
+
+  work.toDecide.reuse -[then]-> work.checkUser
+  work.ironstarTrack.ledger -[then]-> work.checkUser
+  work.ironstarTrack.look -[then]-> work.checkUser
+  work.checkPosterior -[then]-> work.checkUser
+  work.serversTrack.appServer -[then]-> work.checkUser
+  work.checkUser -[then]-> work.later.ingest
+  work.toDecide.cells -[then]-> work.later.ingest
+  work.later.ingest -[then]-> work.later.scale
+}
