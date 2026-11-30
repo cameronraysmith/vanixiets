@@ -4,7 +4,9 @@
 # validated by the root pin's otelcol-contrib 0.155.0, the version stibnite
 # runs: validation reads component configuration, not the platform. Later
 # cases run the probe's parser over launchctl, smartctl, sysctl and vm_stat
-# output recorded on stibnite at macOS 26.7.1, the notifier wrapper over a
+# output recorded on stibnite at macOS 26.7.1 and over composed ps listings,
+# the NixOS nix-daemon probe over the same ps parser with a stubbed
+# systemctl, the notifier wrapper over a
 # recording ntfy-send, and otelcol-process's processors over process points. Each
 # clause names its two value sources; each mutant changes
 # one input and runs only its own clause or case, printed as
@@ -313,6 +315,17 @@
             "vanixiets_compressor_bytes"
             "vanixiets_swap_used_bytes"
           ];
+        # The probe's nix-daemon series, typed here from the stale-worker
+        # report's proposal, against the same keep rule.
+        darwinNixDaemonKept =
+          let
+            node = lib.findFirst (
+              j: j.job_name == "node"
+            ) null i.r.agent.receivers.prometheus.config.scrape_configs;
+          in
+          lib.any (
+            c: c.action == "keep" && builtins.match c.regex "nix_daemon_busy_worker_age_seconds" != null
+          ) node.metric_relabel_configs;
         limitersAsDeclared =
           let
             limiter = mibs: {
@@ -839,16 +852,38 @@
         if [ "$#" != 0 ]; then echo "vm_stat stub: unexpected argv $*" >&2; exit 64; fi
         cat "${fixtures}/memory/vm_stat.txt"
       '';
+      # The one ps call both nix-daemon probes make, answered from
+      # ps/<listing>.txt, and systemctl's MainPID answer for the NixOS probe.
+      psStub =
+        listing:
+        pkgs.writeShellScript "ps-stub-${listing}" ''
+          if [ "$*" != ${lib.escapeShellArg self.lib.nixDaemonWorkers.psArgs} ]; then echo "ps stub: unexpected argv $*" >&2; exit 64; fi
+          sed '1{/^#/d}' "${fixtures}/ps/${listing}.txt"
+        '';
+      systemctlStub =
+        mainPid:
+        pkgs.writeShellScript "systemctl-stub-${mainPid}" ''
+          if [ "$*" != "show --property=MainPID --value nix-daemon.service" ]; then echo "systemctl stub: unexpected argv $*" >&2; exit 64; fi
+          echo ${mainPid}
+        '';
       probe =
         c:
-        self.lib.otelHostProbe (pkgs // { smartmontools = smartctlStub; }) {
-          inherit (c) labels devices;
-          inherit (self.lib.otelCollectorSchema) ownerAliases;
-          textfileDir = "@TEXTFILE@";
-          launchctl = "${launchctlStub}";
-          sysctl = "${sysctlStub (c.memory or "normal")}";
-          vmStat = "${vmStatStub}";
-        };
+        if c.platform or "darwin" == "nixos" then
+          self.lib.nixDaemonProbe.probe pkgs {
+            out = "@TEXTFILE@/nix-daemon.prom";
+            systemctl = "${systemctlStub c.mainPid}";
+            ps = "${psStub c.ps}";
+          }
+        else
+          self.lib.otelHostProbe (pkgs // { smartmontools = smartctlStub; }) {
+            inherit (c) labels devices;
+            inherit (self.lib.otelCollectorSchema) ownerAliases;
+            textfileDir = "@TEXTFILE@";
+            launchctl = "${launchctlStub}";
+            sysctl = "${sysctlStub (c.memory or "normal")}";
+            vmStat = "${vmStatStub}";
+            ps = "${psStub (c.ps or "darwin-idle")}";
+          };
       memoryCase = level: {
         labels = [ ];
         devices = [ ];
@@ -861,6 +896,22 @@
         devices = [ ];
         file = "launchd.prom";
         expected = "launchd-${label}.prom";
+      };
+      # The darwin probe reads the master's pid, 98733, from the
+      # org.nixos.nix-daemon recording; the NixOS probe from systemctl.
+      workersCase = listing: expected: {
+        labels = [ ];
+        devices = [ ];
+        ps = listing;
+        file = "nix-daemon.prom";
+        expected = "nix-daemon-${expected}.prom";
+      };
+      nixosWorkersCase = mainPid: expected: {
+        platform = "nixos";
+        inherit mainPid;
+        ps = "linux-busy";
+        file = "nix-daemon.prom";
+        expected = "nix-daemon-${expected}.prom";
       };
       probeCases = {
         runningJob = launchdCase "org.nixos.nix-daemon";
@@ -880,6 +931,12 @@
         memoryNormal = memoryCase "normal";
         memoryWarning = memoryCase "warning";
         memoryCritical = memoryCase "critical";
+        workersBusy = workersCase "darwin-busy" "busy-darwin";
+        workersIdle = workersCase "darwin-idle" "zero";
+        workersNone = workersCase "darwin-none" "zero";
+        workersUnparsed = workersCase "darwin-header" "unparsed";
+        nixosWorkersBusy = nixosWorkersCase "1821" "busy-nixos";
+        nixosDaemonStopped = nixosWorkersCase "0" "zero";
         renamedIntoPlace = {
           labels = [
             "org.nixos.nix-daemon"
@@ -928,8 +985,25 @@
           case = "memoryCritical";
           to = ''emit vanixiets_memory_pressure_level gauge "The kernel's memory pressure level: 1 normal, 2 warning, 4 critical." 1'';
         };
+        daysDropped = {
+          case = "workersBusy";
+          to = ''if (t ~ /-/) t = substr(t, index(t, "-") + 1)'';
+        };
+        idleWorkerCounted = {
+          case = "workersIdle";
+          to = "if (ppid[p] == daemon && seconds(etime[p]) > oldest) oldest = seconds(etime[p])";
+        };
+        stoppedDaemonMatched = {
+          case = "nixosDaemonStopped";
+          to = "if (daemon ~ /^[0-9]*$/)";
+        };
       };
-      probeBin = c: "${probe c}/bin/otel-host-probe";
+      probeBin =
+        c:
+        if c.platform or "darwin" == "nixos" then
+          "${probe c}/bin/nix-daemon-probe"
+        else
+          "${probe c}/bin/otel-host-probe";
       mutateProbe =
         name: m:
         pkgs.runCommand "otel-host-probe-mutant-${name}"
@@ -954,7 +1028,7 @@
         if ! bash "$d.sh" > "$d.out" 2>&1; then cat "$d.out" >&2; echo "probe case ${name}: the probe exited non-zero" >&2; return 2; fi
         ${
           if c.file == null then
-            ''[ "$(ls -A "$d" | sort | tr '\n' ' ')" = "launchd.prom memory.prom smartctl.prom " ] || { ls -la "$d" >&2; return 1; }''
+            ''[ "$(ls -A "$d" | sort | tr '\n' ' ')" = "launchd.prom memory.prom nix-daemon.prom smartctl.prom " ] || { ls -la "$d" >&2; return 1; }''
           else
             ''
               diff -u ${fixtures}/expected/${c.expected} "$d/${c.file}" >&2 || return 1

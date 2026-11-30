@@ -1,0 +1,13 @@
+# Composed from stibnite's `ps -axo pid,ppid,etime` of 2026-11-30: two idle nixd workers and two idle nix-grpc-daemon workers, none with a child; nixd's client 84698 has its own child.
+    0     0 03-07:50:00
+    1     0 03-07:49:58
+98733     1 03-00:22:23
+84700 98733 01-14:26:39
+84701 98733 01-14:26:39
+18443 98733    31:02
+18444 98733    31:01
+84697 20629 01-14:27:00
+84698 84697 01-14:26:59
+84699 84697 01-14:26:59
+85000 84698       00:03
+20629     1 05-02:38:00

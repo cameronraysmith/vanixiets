@@ -1,0 +1,14 @@
+# Composed from stibnite's `ps -axo pid,ppid,etime` of 2026-11-30, its master pid set to the launchctl fixture's: worker 16293 with its hook and a builder, a younger busy worker, two older idle nixd workers.
+    0     0 03-07:50:00
+    1     0 03-07:49:58
+98733     1 03-00:22:23
+16293 98733 02-20:20:05
+71153 16293 02-20:14:43
+75093 16293 02-20:14:27
+86994 75093 02-20:12:03
+84700 98733 03-01:00:00
+84701 98733 03-01:00:00
+18443 98733    01:02:03
+19000 18443       05:12
+84698 84697 01-14:26:59
+20629     1 05-02:38:00

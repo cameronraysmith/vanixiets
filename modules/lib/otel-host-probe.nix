@@ -1,6 +1,6 @@
 # flake.lib.otelHostProbe pkgs { labels; devices; ownerAliases; textfileDir;
 # launchctl ? "/bin/launchctl"; sysctl ? "/usr/sbin/sysctl";
-# vmStat ? "/usr/bin/vm_stat"; }: the darwin probe (ADR-003 items 23, 24;
+# vmStat ? "/usr/bin/vm_stat"; ps ? "/bin/ps"; }: the darwin probe (ADR-003 items 23, 24;
 # design D4), run every 60 s as _prometheus-node-exporter. For each label it
 # runs exactly `launchctl print system/<label>` and writes launchd_job_state,
 # launchd_job_last_exit_code and launchd_job_runs_total (ADR-004:95); for each
@@ -14,11 +14,15 @@
 # level, swap-outs, compressor bytes and swap used, which the darwin memory
 # scraper does not report. launchctl's, sysctl's and vm_stat's text is not
 # API (launchctl(1)); a format change writes no series, which
-# RuleSignalMissing reports. Each file is written to a
+# RuleSignalMissing reports. It also runs exactly `launchctl print
+# system/org.nixos.nix-daemon` and `ps -A -o pid=,ppid=,etime=`, and writes
+# nix_daemon_busy_worker_age_seconds into nix-daemon.prom
+# (flake.lib.nixDaemonWorkers), reading the daemon's pid but never writing
+# it. Each file is written to a
 # temporary name in the textfile directory and renamed, so node_exporter
 # never reads half a file. checks.x86_64-linux.otel-collector-darwin replaces
 # each line marked `# mutant: <name>` and requires that mutant's case to fail.
-{ lib, ... }:
+{ config, lib, ... }:
 {
   flake.lib.otelHostProbe =
     pkgs:
@@ -30,6 +34,7 @@
       launchctl ? "/bin/launchctl",
       sysctl ? "/usr/sbin/sysctl",
       vmStat ? "/usr/bin/vm_stat",
+      ps ? "/bin/ps",
     }:
     pkgs.writeShellApplication {
       name = "otel-host-probe";
@@ -141,6 +146,12 @@
           emit vanixiets_swap_used_bytes gauge "Swap in use, to the 0.01 MiB sysctl prints." "$swap"
         } > "$dir/.memory.prom.$$"
         mv -f "$dir/.memory.prom.$$" "$dir/memory.prom"
+        ${launchctl} print system/org.nixos.nix-daemon > "$tmp/out" 2>&1 || true
+        daemon=$(field pid)
+        if ! ${ps} ${config.flake.lib.nixDaemonWorkers.psArgs} | awk -v daemon="$daemon" ${lib.escapeShellArg config.flake.lib.nixDaemonWorkers.awk} > "$dir/.nix-daemon.prom.$$"; then
+          : > "$dir/.nix-daemon.prom.$$"
+        fi
+        mv -f "$dir/.nix-daemon.prom.$$" "$dir/nix-daemon.prom"
       '';
     };
 }

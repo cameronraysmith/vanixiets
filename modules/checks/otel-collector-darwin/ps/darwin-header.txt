@@ -1,0 +1,4 @@
+# Edited: a ps that printed its header, as without the `=` that suppresses it.
+  PID  PPID ELAPSED
+    1     0 03-07:49:58
+98733     1 03-00:22:23

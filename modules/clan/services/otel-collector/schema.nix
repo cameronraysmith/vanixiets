@@ -133,6 +133,11 @@
       "vanixiets_zpool_device_errors"
       "vanixiets_zpool_scrub_end_timestamp_seconds"
       "vanixiets_zpool_scrub_errors"
+      # The age of the oldest nix-daemon worker with a child process, which
+      # NixDaemonWorkerStuck reads: written to the textfile collector by
+      # flake.modules.nixos.nix-daemon-probe on every host running the
+      # daemon (flake.lib.nixDaemonWorkers).
+      "nix_daemon_busy_worker_age_seconds"
     ];
 
     # The units magnetite's memory budget reports (CAM-111 design D11), as
@@ -224,7 +229,8 @@
 
     # Darwin node_exporter series kept besides smartctlKeep, which the
     # probe's textfile writes under the same names (ADR-004:93, :95-96),
-    # and the probe's memory series, which the darwin memory scraper lacks.
+    # the probe's memory series, which the darwin memory scraper lacks, and
+    # its oldest busy nix-daemon worker's age (flake.lib.nixDaemonWorkers).
     darwinNodeExporterKeep = [
       "launchd_job_state"
       "launchd_job_last_exit_code"
@@ -235,6 +241,7 @@
       "vanixiets_swapouts_total"
       "vanixiets_compressor_bytes"
       "vanixiets_swap_used_bytes"
+      "nix_daemon_busy_worker_age_seconds"
     ];
 
     # ADR-004:121's launchd allow-list, by label, as glob patterns; each

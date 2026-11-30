@@ -15,6 +15,7 @@
     "node-exporter-textfile"
     "postgresql-collation"
     "zpool-probe"
+    "nix-daemon-probe"
     "base-nixpkgs"
     "base-admins"
     "base-caches"
