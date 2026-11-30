@@ -72,7 +72,7 @@ Stakeholders:
 ### D1: Two loops on the same hosts, as two changes with one contract
 - **Choice**: `delegate-fleet-deploys` stays the fast loop: push, on demand, with an answer in the request. This change is the slow loop: pull, after every merge, by the host itself. They share four things, and each is owned once:
   - the set of hosts, `flake.lib.fleetDeployer.targets`, read here, magnetite included (D13);
-  - the development hold, written and released by the deployer and read here (D6);
+  - the development hold, written and released by the deployer and read here (D6); the deployer's side of it is built in this change, because `delegate-fleet-deploys` carries no task for it;
   - `fleet-deploy-watch`, armed and confirmed here as there (D9);
   - the deploy record, which gains the generation number and the hold, release, convergence, rejection and waiting lines (D6, D12).
 - **Rationale**: the push loop answers a requester within minutes and needs a deployer that can reach root. The pull loop must keep going while nobody watches, needs no inbound credential, and must reach laptops that were asleep when the merge happened (A157). One mechanism serves neither well. The closed-loop argument (`GitOps vs. Push Deployments`) is about the second loop.
@@ -84,8 +84,10 @@ Stakeholders:
   2. creates a commit whose tree is the pushed commit's tree and whose parents are the current `deploy` head and the pushed commit, with the trailer `Main: <sha>` and, when needed, `Needs-Push: <host>…` (D11);
   3. signs it with the deploy signing key (D3) and pushes it as `deploy` without force, with an installation token of the App, narrowed to contents write.
 
-  A GitHub ruleset on `deploy` admits pushes from that App only, and forbids force pushes and deletion.
-  The effect's rehearsal (`checks.advance-deploy-rehearsal`) runs the program against a local bare repository: a forward move, a refused backward move, a refused unsigned push, and the trailer on a fixture with a changed activation var.
+  On its first run there is no `deploy` branch (it does not exist on 2026-11-29). The effect then creates the first head: a signed commit with the pushed commit's tree, the pushed commit as its only parent and the trailer `Main: <sha>`, pushed without force as a new branch. Every later run follows steps 1-3.
+
+  A GitHub ruleset on `deploy` and `deploy-wave-*` admits pushes from that App only, and forbids force pushes and deletion; `advance-waves` (D8) moves the wave refs with the same App.
+  The effect's rehearsal (`checks.advance-deploy-rehearsal`) runs the program against a local bare repository: the first run creating `deploy`, a forward move, a refused backward move, a refused unsigned push, and the trailer on a fixture that changes a listed push-only path.
 - **The fact it establishes** (`preferences-nix-ci-cd-integration` §Effect execution strategies): every host's configuration at this commit was built by the required checks and is in the binary cache. No evaluation, build or existing check records that where a host can read it. It cannot be a derivation input, because it is the outcome of that very build.
 - **Rationale**: this is the established pattern (snowfield with a nixbot effect; kleinbem, queze1 and xinyangli with other CI). Hosts poll a branch, so no credential or network path from CI into the fleet is needed.
 - Parent order and tree identity keep `deploy` a forward-only history that comin accepts (it refuses a non-descending `main`). Because closures depend on the tree only (Context), a host evaluating the `deploy` commit gets exactly the closures nixbot built for `main`. D10's obligation keeps it that way.
@@ -142,19 +144,21 @@ Stakeholders:
 
 ### D6: The development hold is a line in the host's deploy record
 - **Choice**:
-  - When `fleet-deploy-request` deploys a host, it first appends `{"host","hold":"<request id>","by":"<requester>","commit":"<sha>","until":"<UTC>","ts"}` to the target's `/var/log/deploy-record.jsonl`, then waits until the host's comin is idle.
-  - `fleet-deploy release <machine>` appends `{"host","release":"<request id>","by","ts"}`.
-  - A hold is active while its `until` lies ahead and no later release names it.
-  - The gate reads the newest hold.
+  - When `fleet-deploy-request` deploys a host, it first appends `{"host","hold":"<request id>","by":"<requester>","session":"<session id>","commit":"<sha>","until":"<UTC>","ts"}` to the target's deploy record through the record's append helper (D12), then waits until the host's comin is idle (`comin status` run as root over its existing connection to the target reports no evaluation, build or deployment in progress; a host without comin counts as idle), then activates.
+  - A hold lasts 24 h by default. A requester may ask for up to 72 h with `deploy <machine> [<commit>] --hold <hours>`; a longer request is refused.
+  - `release <machine> [--session <id>]` is a second verb of the forced command. It appends `{"host","release":"<request id>","by","ts"}` naming the newest active hold. It is allowed to the session whose request set that hold (same requester and same `--session`) and to the person steering through their own requester key, which no agent session can read (the requester keys the sessions use are owned by their omnigent accounts); anyone else is refused.
+  - Hand deploys hold too: `just host update-ask` (`pkgs/by-name/clan-update-ask`) appends a 24 h hold with `by` set to the person running it before it activates, so a deploy from a workstation is not reverted by the next convergence.
+  - A hold is active while its `until` lies ahead and no later release names it. The gate reads the newest hold.
+  - A merged commit is not a release. A hold ends only by a release or by its expiry. A merge says the change is on `main`, not that the developer has finished on that host: a session may still be iterating there, or may have deployed an older commit on purpose to compare or bisect, and releasing on merge would switch the host under it.
   - A held host is reported once a day on `fleet-converge` at low priority, with requester, commit and expiry.
 
-  The writing half is a task proposed to `delegate-fleet-deploys`. This change reads the line, owns the format's judge (D5's check) and owns the report.
+  This change builds the deployer's side (hold, release, comin-idle wait) in `pkgs/by-name/fleet-deploy-request/`, reads the line in the gate, owns the format's judge (D5's check) and owns the report.
 - **Rationale**: the record is on the host, so the hold works with the forge unreachable and survives a reboot. The deployer already writes there as root through its target key, and the record ships to the telemetry store, whose table keeps the hold fields once D12 extends it, so held hosts are visible centrally.
 - **Settles Q5 (how the hold reaches the host)**: the deploy record, not a ref on the forge (`hold/<host>`). A forge ref would need the forge reachable to set and to read, a credential to push it, and a cleanup when it expires; the deploy record has none of these.
-- **Boundary**: source-versus-delivered. Activation keeps writing its own lines (`deploy-record.nix`); the hold lines are appended at run time by the deployer.
+- **Boundary**: source-versus-delivered. Activation keeps writing its own lines (`deploy-record.nix`); the hold and release lines are appended at run time by the deployer and by `clan-update-ask`.
 
 ### D7: Only forward, judged by the commit the host last ran
-- **Choice**: the gate refuses a generation whose `Main:` commit does not descend from the newest commit attributed to this host. That commit comes from the convergence line comin's post-deployment hook writes (D12), or from the `commit` of a deployer hold. When the host has neither (first run, or a deploy by `clan machines update` from a workstation), the gate accepts only the current `deploy` head and records it.
+- **Choice**: the gate refuses a generation whose `Main:` commit does not descend from the newest commit attributed to this host. That commit comes from the convergence line comin's post-deployment hook writes (D12), or from the `commit` of a hold (the deployer's, or the hand deploy's, which names the commit `clan-update-ask` deployed). When the host has neither (first run, or a deploy outside both), the gate accepts only the current `deploy` head and records it.
 - **Rationale**: comin's own forward rule covers its own history only. A push deploy can put a host ahead of `deploy`, and a later convergence to an older `deploy` head would undo a developer's newer `main` (the brief's "never switch to an older revision").
 - **Alternatives considered**: embedding the commit in the closure through `system.configurationRevision`. That would make every commit change every host's closure, and make the signed `deploy` commit's closure differ from what nixbot built for `main`, so `max-jobs = 0` would refuse every convergence (settled in D12).
 
@@ -188,7 +192,7 @@ Stakeholders:
 - **Boundary**: vendored-versus-first-party. The watcher and the health check are ours, shared with `delegate-fleet-deploys`.
 
 ### D10: The closure stays independent of the commit hash
-- **Choice**: a fleet obligation `fleetConvergence` on every machine check of a converging host requires:
+- **Choice**: a fleet obligation `fleetConvergence` is judged on the machine check of every host in `flake.lib.fleetConvergence.enrolled`, a list that starts empty, and requires:
   - `system.configurationRevision == null`, on NixOS and on darwin;
   - comin enabled with exactly D4's remote, branch, signer, confirmer and loopback exporter;
   - comin's environment carrying `max-jobs = 0` and an empty `builders`, and on NixOS `always-allow-substitutes = true`;
@@ -196,14 +200,16 @@ Stakeholders:
   - the gate and health units present;
   - the host in exactly one wave, and magnetite alone in the last.
 
+  A host joins `enrolled` when its pilot wave starts, in the same commit that enables comin on it, so every machine check stays green on `main` before and after. `hosts` and `waves` are the whole plan; `enrolled` is how far it has gone. The wave list's own rules (every host in one wave, magnetite alone and last) are judged from the start.
+
   `checks.x86_64-linux.fleet-convergence-obligations` runs the judge over fixtures with mutants.
 - **Rationale**: D2 depends on the tree alone deciding the closure. `configurationRevision` from `self.rev` is the one known way to break that, and it is checkable. Other reads of the revision are caught at runtime as a missing path (D4) and alerted (D12).
 
 ### D11: A commit that needs a push waits for one
-- **Choice**: `advance-deploy` compares the set of activation-phase and partitioning-phase vars and machine keys of each converging host, between the previous `deploy` head's `Main:` commit and the pushed commit. It writes `Needs-Push: <host>` for each host whose set changed.
+- **Choice**: the paths that only a push deploy uploads are a fixed list per host, `flake.lib.fleetConvergence.pushOnlyPaths`, kept as plain data in `modules/lib/fleet-convergence-push-paths.json`: each host's activation-phase and partitioning-phase vars under `vars/per-machine/<host>/` and its machine key under `sops/machines/<host>/`. The `fleetConvergence` obligation fails a host's machine check when that list differs from what its `clan.core.vars.generators` declare, so nixbot's checks keep the list true. `advance-deploy` reads the file from the checkout and runs `git diff --name-only <previous Main:> <pushed>` over those paths; it writes `Needs-Push: <host>` for each host with a changed path. It evaluates no host.
   The gate refuses such a commit on that host until a deploy record line written after the commit's time shows a push deploy (clan uploads those files at every update; A156). The daily report lists hosts waiting for a push.
-- **Rationale**: a pull deploy uploads nothing. Today those files are the initrd SSH host key and pyrite's ZFS key (survey §4, "Secrets"). Every other secret travels encrypted in the closure and is decrypted on the host with the key it already holds (A155).
-- **Boundary**: vendored-versus-first-party. Which phases clan uploads is clan's, read from `clan.core.vars.generators`.
+- **Rationale**: a pull deploy uploads nothing. Today those files are the initrd SSH host key and pyrite's ZFS key (survey §4, "Secrets"). Every other secret travels encrypted in the closure and is decrypted on the host with the key it already holds (A155). Evaluating each converging host at two commits inside an effect on magnetite, outside the evaluation lock, would cost about ten host-sized evaluations per `main` push; a `git diff` over a list the machine checks keep true costs nothing.
+- **Boundary**: vendored-versus-first-party. Which phases clan uploads is clan's, read from `clan.core.vars.generators` by the obligation; the list and the diff are ours.
 
 ### D12: Reporting and the stuck-host alert
 - **Choice**:
@@ -211,7 +217,11 @@ Stakeholders:
     - the activation line gains `generation`, the number of the system profile link (`/nix/var/nix/profiles/system-<N>-link`) that `/nix/var/nix/profiles/system` names, read by the record script at activation and written only when that link resolves to the activated system (a `test` activation, or one whose profile was not set, writes none);
     - convergence: `{"host","converged":"<deploy sha>","commit":"<Main sha>","closure","generation","ts"}`, appended by the post-deployment hook after a passing health check;
     - rejection (D9), hold and release (D6) and waiting (D5) lines as given there.
-  - `devloop.deploy_record` (`modules/clan/services/otel-collector/schema.nix`) gains the columns `generation`, `commit`, `hold`, `release`, `by`, `until`, `converged`, `rejected`, `reason`, `waiting` and `kind`. `kind` (activation, hold, release, converged, rejected, waiting) is derived by the store's ingest pipeline from which key a line carries, and joins `host` in the primary key, so that two lines of one host in one second stay apart.
+  - `devloop.deploy_record` (`modules/clan/services/otel-collector/schema.nix`) keeps its primary key, `host`, and gains the ordinary columns `kind`, `generation`, `commit`, `hold`, `release`, `by`, `session`, `until`, `converged`, `rejected`, `reason` and `waiting`. GreptimeDB adds nullable columns to an existing table but cannot change its primary key (`modules/lib/greptimedb-log-table.nix`, `ADD COLUMN IF NOT EXISTS`), and rows with one key and one time index collapse into one. So every writer stamps `kind` itself (a line without one, written before the change, is an activation), and every line's `ts` is strictly increasing per host, at millisecond precision:
+    - all writers append through one helper on the host, `deploy-record-append` (`flake.lib`, from `modules/system/deploy-record.nix`): the activation snippet, the gate, the health hook, and the deployer and `clan-update-ask` over SSH;
+    - the helper takes an exclusive `flock` on `/var/log/deploy-record.jsonl.lock`, reads the last line's `ts`, stamps `date -u +%Y-%m-%dT%H:%M:%S.%3NZ` from the coreutils it carries on both platforms, and when that is not later than the last line's, stamps the last line's plus 1 ms;
+    - the store's pipeline parses `ts` with and without milliseconds, so the lines written before the change still ingest.
+  - Readers no longer assume the last line is an activation. The deployer's health check (`fleet_deploy_request.py`, which reads `tail -n 1` and expects `closure`) and devloop-reconcile's C7 (`modules/nixos/devloop-collection.nix`, the last line and the store's newest row) read the newest line, and the newest row, that carries a `closure`.
   - The deployer's `requests.jsonl` on cinnabar is not shipped: the hold line carries the requester and the commit a push deploy took, and the activation line that follows carries its closure.
   - Every refusal that persists past an hour, every rejection, every hold and every needs-push wait is posted to the topic `fleet-converge` (ntfy's `alerter:fleet-*:rw` admits it), high priority for rejections.
   - A host's convergence is measured from closures, not from attribution lines. The `main` commit a host runs is the earliest `main` push (`branch = 'main'`, no pull request) whose `devloop.ci_attribute` row for the host's machine check (`checks.x86_64-linux.nixos-<host>` or `checks.aarch64-darwin.darwin-<host>`) has `outputs_out` equal to the host's newest `deploy_record.closure`. The host is current when that closure equals the newest such row's `outputs_out`; `main` pushes behind counts the distinct `main` commits built after the host's closure was last current. No writer on magnetite records the `deploy` head: nixbot's records already hold it.
@@ -223,7 +233,7 @@ Stakeholders:
 - **Boundary**: source-versus-delivered. The table's columns, the pipeline and the rule are declared here and reach the store only when magnetite is deployed; the lines are appended at run time by activation, the gate, the hook and the deployer.
 
 ### D13: magnetite converges last, behind the evaluation lock and a memory limit
-- **Choice (settles Q9)**: magnetite is a converging host. `flake.lib.fleetConvergence.hosts` is `flake.lib.fleetDeployer.targets`, and magnetite is alone in the last wave (D8).
+- **Choice (settles Q9)**: magnetite is a converging host. `flake.lib.fleetConvergence.hosts` is `flake.lib.fleetDeployer.targets`, and magnetite is alone in the last wave (D8). It joins `enrolled` (D10) when the last wave starts.
   - On every NixOS converging host, comin's unit `path` starts with a lock-wrapped `nix`: a new `flake.lib` wrapper built from `modules/lib/nix-eval-lock.sh`, with its name and message prefix made parameters. It takes the host evaluation lock (`/etc/nix/eval.lock`) for `nix derivation show` and `nix eval` only, and execs `nix` directly for everything else, so comin's substitution never holds nixbot's evaluations up. comin runs `nix` from its unit's `path`, which upstream sets to `config.nix.package` (`nix/module.nix:60-61`). Time waiting for the lock counts against comin's `evalTimeout` (1800 s), and the wrapper's lock dies with it when comin cancels.
   - comin's systemd unit has `MemoryMax`, sized from the peaks task 4.3 measures on pyrite and cinnabar (about 2.4 GiB per toplevel, 2026-11-23, stibnite). Its unit is added to magnetite's `schema.memoryBudgetUnits`, so `magnetite-memory-budget` records it.
   - On magnetite the gate refuses while nixbot reports builds pending or running (`nixbot_queue_depth > 0`, D5), because a switch restarts nixbot and kills the builds in flight.
@@ -305,14 +315,14 @@ The proposed assumptions are below. Each states its violation condition, which b
 
 ## Migration Plan
 
-1. Land the regulators red: D10's obligation, D5's gate check, the effect rehearsal and the `nix` lock wrapper's rehearsal. Converging hosts are an empty list, so nothing changes on any host.
-2. Generate `DEPLOY_SIGNING_KEY`, commit its public half, create the ruleset, and land `advance-deploy`. `deploy` starts moving on every `main` push. No host follows it yet.
-3. Observe-only: enable comin on pyrite and argentum, then cinnabar, then rosegold, with the gate disabled, so the confirmer never accepts. This proves fetch, signature, evaluation memory, the lock wrapper and substitution with `max-jobs = 0` and `always-allow-substitutes` without any activation. Each enablement is a push deploy, since the hosts read the converging list from their own closure. The darwin probe's pressure, swap-out, compressor and swap series land before argentum is enabled, so its two-week record (D15) starts with every signal.
+1. Land the regulators: D10's obligation over `enrolled`, which is empty, D5's gate check, the effect rehearsal, the `nix` lock wrapper's rehearsal, the record's append helper and the readers that take the newest line with a `closure`. No host is enrolled, so every machine check is green and nothing changes on any host's convergence.
+2. The person steering generates `DEPLOY_SIGNING_KEY` and enters it into nixbot's secrets, and creates the ruleset on `deploy` and `deploy-wave-*`, each after approving that step at the time. Then the public half is committed and `advance-deploy` lands; its first run creates `deploy`, which then moves on every `main` push. No host follows it yet.
+3. Observe-only: enable comin on pyrite and argentum, then cinnabar, then rosegold, with the gate disabled, so the confirmer never accepts. Each host joins `enrolled` in the commit that enables comin on it. This proves fetch, signature, evaluation memory, the lock wrapper and substitution with `max-jobs = 0` and `always-allow-substitutes` without any activation. Each enablement is a push deploy, since the hosts read the converging list from their own closure. The darwin probe's pressure, swap-out, compressor and swap series land before argentum is enabled, so its two-week record (D15) starts with every signal.
 4. Land the reporting: the `deploy_record` columns and pipeline, the generation in the activation line, the `comin` scrape, `ConvergenceBehind` and the `fleet-convergence` dashboard, and deploy magnetite so the store and Perses take them.
 5. Enable the gate wave by wave: pyrite first; argentum beside it once its two weeks meet every condition of D15; then cinnabar; then rosegold, under the same conditions.
 6. Enable comin on magnetite observe-only with `MemoryMax` from step 3's peaks, observe one evaluation queue behind nixbot's and the nixbot rule refuse during a busy queue, then enable its gate as the last wave.
 
-Rollback: removing a host from `flake.lib.fleetConvergence.hosts` and push-deploying it stops convergence there. Deleting the ruleset's App bypass stops `deploy` moving. Each is one revertible commit.
+Rollback: removing a host from `flake.lib.fleetConvergence.enrolled` and push-deploying it stops convergence there. Deleting the ruleset's App bypass stops `deploy` moving. Each is one revertible commit.
 
 ## Open Questions
 

@@ -13,7 +13,7 @@ The properties in this capability SHALL be read as guarantees only about what th
 This capability SHALL claim nothing about:
 - root on magnetite, which can read `DEPLOY_SIGNING_KEY` and the App key;
 - a collaborator or merge gate admitting a harmful commit;
-- GitHub enforcing the ruleset on `deploy`;
+- GitHub enforcing its ruleset;
 - comin's fetch, commit selection, signature verification, evaluation and activation beyond the settings and hooks declared here;
 - the binary cache's content beyond Nix's own signature check;
 - a host's behaviour after activation beyond what the health check reads.
@@ -38,6 +38,14 @@ Run for a pushed commit *C*, `advance-deploy` SHALL exit non-zero and push nothi
 - **WHEN** `checks.advance-deploy-rehearsal` runs the program for an ancestor of the current `Main:` commit
 - **THEN** it exits non-zero and `deploy` is unchanged
 
+### Requirement: The first run creates the deploy branch
+
+When no `deploy` branch exists, `advance-deploy` run for a pushed commit *C* SHALL push, without force, a new branch `deploy` whose only commit has *C*'s tree, *C* as its only parent, the trailer `Main: <C>` and the deploy signing key's signature.
+
+#### Scenario: the first run
+- **WHEN** `checks.advance-deploy-rehearsal` runs the program against a bare repository with no `deploy` branch
+- **THEN** `deploy` exists with one signed commit of *C*'s tree, parent *C* and trailer `Main: <C>`, and a second run for a descendant of *C* moves it forward by the two-parent rule
+
 ### Requirement: Each deploy commit carries main's tree and names its main commit
 
 Each commit `advance-deploy` pushes for *C* SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`.
@@ -48,11 +56,19 @@ Each commit `advance-deploy` pushes for *C* SHALL have *C*'s tree, the current `
 
 ### Requirement: Needs-Push trailers name the hosts whose push-only secrets changed
 
-`advance-deploy` SHALL add one `Needs-Push: <host>` trailer for each converging host whose activation-phase or partitioning-phase vars or machine key differ between the previous `Main:` commit and *C*, and none for any other host.
+`advance-deploy` SHALL add one `Needs-Push: <host>` trailer for each converging host with a path in `flake.lib.fleetConvergence.pushOnlyPaths` that `git diff --name-only` reports changed between the previous `Main:` commit and *C*, and none for any other host. It SHALL read the list from `modules/lib/fleet-convergence-push-paths.json` in the checkout and evaluate no host.
 
 #### Scenario: pyrite's activation var changes
-- **WHEN** the rehearsal's fixture changes one of pyrite's activation-phase vars
+- **WHEN** the rehearsal's fixture changes a file under one of pyrite's listed paths
 - **THEN** the pushed commit carries `Needs-Push: pyrite` and no other `Needs-Push` trailer
+
+### Requirement: The push-only path list matches each host's generators
+
+For each host in `flake.lib.fleetConvergence.hosts`, `flake.lib.fleetConvergence.pushOnlyPaths` SHALL list exactly the paths of its activation-phase and partitioning-phase vars and its machine key, as its `clan.core.vars.generators` declare.
+
+#### Scenario: a generator is added without its path
+- **WHEN** the obligations check judges a fixture host with an activation-phase generator whose path the list lacks, and another whose list names a path no generator declares
+- **THEN** each mutant yields exactly one problem naming the host
 
 ### Requirement: The deploy head is signed by the deploy signing key and nothing else is accepted
 
@@ -64,10 +80,14 @@ Each commit `advance-deploy` pushes for *C* SHALL have *C*'s tree, the current `
 
 ### Requirement: Each converging host runs comin on the deploy branch and builds nothing
 
-`flake.lib.fleetConvergence.hosts` SHALL be `flake.lib.fleetDeployer.targets`, magnetite included. `services.comin` SHALL be enabled on each such host and on no other host.
+`flake.lib.fleetConvergence.hosts` SHALL be `flake.lib.fleetDeployer.targets`, magnetite included. `flake.lib.fleetConvergence.enrolled` SHALL be a subset of `hosts`, empty until the first pilot wave starts. `services.comin` SHALL be enabled on each enrolled host and on no other host, and the `fleetConvergence` obligation SHALL be judged on enrolled hosts only.
+
+#### Scenario: nothing enrolled
+- **WHEN** every machine check evaluates with `enrolled` empty
+- **THEN** each passes, and no host enables comin
 
 #### Scenario: a mutant enables comin on magnetite without its bounds
-- **WHEN** `checks.x86_64-linux.fleet-convergence-obligations` judges a fixture in which magnetite enables comin without the lock-wrapped `nix`, and another without `MemoryMax` on comin's unit
+- **WHEN** `checks.x86_64-linux.fleet-convergence-obligations` judges a fixture in which magnetite is enrolled and enables comin without the lock-wrapped `nix`, and another without `MemoryMax` on comin's unit
 - **THEN** each mutant yields exactly one problem naming magnetite
 
 ### Requirement: comin follows one public remote on its wave's branch behind a manual confirmer
@@ -176,7 +196,7 @@ On a host tagged `laptop`, the gate SHALL refuse unless the console has been idl
 
 ### Requirement: The deploy record's line kinds
 
-The deploy record SHALL admit exactly the activation, hold, release, convergence, rejection and waiting lines this capability defines, and the gate SHALL refuse when it reads any other line kind.
+The deploy record SHALL admit exactly the activation, hold, release, convergence, rejection and waiting lines this capability defines, each carrying `kind` (`activation`, `hold`, `release`, `converged`, `rejected` or `waiting`), except activation lines written before this change, which carry none and are activations. The gate SHALL refuse when it reads any other line kind.
 
 #### Scenario: an unknown line kind is read
 - **WHEN** the gate check reads a deploy record containing a line with an unknown key set
@@ -184,7 +204,7 @@ The deploy record SHALL admit exactly the activation, hold, release, convergence
 
 ### Requirement: Hold, release and waiting lines
 
-A hold line SHALL be `{"host","hold","by","commit","until","ts"}`, a release line `{"host","release","by","ts"}`, and a waiting line `{"host","waiting","commit","ts"}` with `waiting` equal to `needs-push`.
+A hold line SHALL be `{"host","kind","hold","by","session","commit","until","ts"}`, a release line `{"host","kind","release","by","ts"}`, and a waiting line `{"host","kind","waiting","commit","ts"}` with `waiting` equal to `needs-push`.
 
 #### Scenario: the gate reads each
 - **WHEN** the gate check reads one fixture line of each of these kinds
@@ -208,11 +228,31 @@ The activation line SHALL be `{"host","closure","previous_closure","generation",
 
 ### Requirement: The telemetry store keeps every field of the deploy record
 
-`devloop.deploy_record` SHALL have the columns `host`, `kind`, `closure`, `previous_closure`, `generation`, `commit`, `hold`, `release`, `by`, `until`, `converged`, `rejected`, `reason`, `waiting` and the time index `ts`, with `host` and `kind` as its primary key. Its ingest pipeline SHALL set `kind` to `activation`, `hold`, `release`, `converged`, `rejected` or `waiting` from the key the line carries.
+`devloop.deploy_record` SHALL keep `host` as its only primary key column and have the ordinary columns `kind`, `closure`, `previous_closure`, `generation`, `commit`, `hold`, `release`, `by`, `session`, `until`, `converged`, `rejected`, `reason`, `waiting` and the time index `ts`. Its ingest pipeline SHALL read `ts` with or without milliseconds and SHALL set `kind` to `activation` for a line without one.
 
 #### Scenario: one line of each kind is shipped
-- **WHEN** `vmTests.x86_64-linux.devloop-ingest` appends one line of each kind to a host's deploy record within one second
+- **WHEN** `vmTests.x86_64-linux.devloop-ingest` appends one line of each kind to a host's deploy record within one second through the append helper
 - **THEN** a query of `devloop.deploy_record` returns six rows for the host, each with its kind and every field the line carried
+
+### Requirement: Every deploy record line of a host has a later timestamp than the one before
+
+Every writer SHALL append to the deploy record through `deploy-record-append`, which holds an exclusive lock on `/var/log/deploy-record.jsonl.lock` while it reads the last line's `ts` and appends, stamps `ts` in UTC at millisecond precision, and stamps the last line's `ts` plus 1 ms when the clock is not later than it.
+
+#### Scenario: two lines in one millisecond
+- **WHEN** `checks.x86_64-linux.deploy-record-order` runs the helper twice with a clock fixed at one millisecond
+- **THEN** the second line's `ts` is the first's plus 1 ms, and both lines are kept
+
+#### Scenario: a clock that steps back
+- **WHEN** the check runs the helper with the clock one second behind the last line
+- **THEN** the new line's `ts` is the last line's plus 1 ms
+
+### Requirement: Readers of the deploy record take the newest line with a closure
+
+The deployer's health check and devloop-reconcile SHALL compare the running system with the newest deploy record line, and the newest stored row, that carries a `closure`, not with the last line or row.
+
+#### Scenario: a hold line is last
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` and the reconcile check judge a record whose last line is a hold or release line after an activation line naming the running system
+- **THEN** neither reports the record as naming another closure
 
 ### Requirement: A convergence line follows only a passing health check
 
@@ -224,11 +264,43 @@ The activation line SHALL be `{"host","closure","previous_closure","generation",
 
 ### Requirement: The gate and the deployer exclude each other on a host
 
-The gate SHALL treat a hold line as starting a deploy through the deployer, and SHALL NOT accept while comin reports a deployment in progress.
+The gate SHALL treat a hold line as starting a deploy through the deployer, and SHALL NOT accept while comin reports a deployment in progress. The deployer SHALL append the hold line before it activates, and SHALL start activating only once `comin status` on the target reports no evaluation, build or deployment in progress, counting a host without comin as idle.
 
 #### Scenario: a request arrives mid-convergence
 - **WHEN** the VM test sends a deploy request while comin is activating a generation
 - **THEN** the deployer's activation starts only after comin's deployment ended, and the gate accepts nothing while the hold is active
+
+### Requirement: A hold lasts 24 hours unless its requester asks for up to 72
+
+A hold's `until` SHALL be 24 h after its `ts` by default. `deploy <machine> [<commit>] --hold <hours>` SHALL set it to that many hours for 1 to 72 hours, and SHALL be refused above 72.
+
+#### Scenario: hold lengths over fixtures
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` parses a request without `--hold`, with `--hold 72` and with `--hold 73`
+- **THEN** the first two write holds of 24 h and 72 h, and the third is refused with status 3
+
+### Requirement: Only the requesting session or the person steering releases a hold
+
+The deployer's forced command SHALL accept `release <machine> [--session <id>]`, appending a release line naming the newest active hold on that host, only from the session whose request set that hold (same requester and same `--session`) or from the person steering's own requester key, a key that no agent session can read, and SHALL refuse it from anyone else.
+
+#### Scenario: release over fixtures
+- **WHEN** the check sends `release pyrite` from the holding session, from another session of the same requester, and with the person steering's own key
+- **THEN** the first and third append a release line, and the second is refused
+
+### Requirement: A merged commit does not release a hold
+
+No component SHALL append a release line, or treat a hold as ended, because a commit was merged or `deploy` advanced. A hold SHALL end only by a release line or by its `until`.
+
+#### Scenario: a merge during a hold
+- **WHEN** the gate check judges an active, unreleased hold with a newer vetted commit than the hold's commit
+- **THEN** the gate refuses
+
+### Requirement: A hand deploy holds its host
+
+`clan-update-ask` (`just host update-ask`) SHALL append a 24 h hold naming the person running it and the commit it deploys before it activates the host.
+
+#### Scenario: the hand deploy's hold
+- **WHEN** `clan-update-ask`'s check runs it against a fixture target
+- **THEN** the target's record gains a hold line with `until` 24 h after its `ts` before the activation line
 
 ### Requirement: The watcher is armed before every convergence and confirmed only by a passing health check
 

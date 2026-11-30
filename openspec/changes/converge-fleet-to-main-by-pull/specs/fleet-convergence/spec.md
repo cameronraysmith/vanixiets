@@ -58,6 +58,24 @@ While a development hold on a host is neither released nor expired, that host SH
 - **WHEN** that hold expires without being released
 - **THEN** pyrite converges to the newest vetted commit it may take, as if never held
 
+### Requirement: A hold lasts a day unless asked for longer, and ends only on release or expiry
+
+A development hold SHALL last 24 hours unless its requester asks for a longer one of at most 72 hours. It SHALL end only when the requesting session or the person steering releases it, or when it expires. A merged commit SHALL NOT end it, because a merge does not mean the person is done on that host. A hand deploy by the person steering SHALL set a 24-hour hold too.
+
+**Discharged by**: `fleet-convergence-interface` requirements `A hold lasts 24 hours unless its requester asks for up to 72`, `Only the requesting session or the person steering releases a hold`, `A merged commit does not release a hold` and `A hand deploy holds its host`.
+
+#### Scenario: a merge during a session's hold
+- **WHEN** a session holds pyrite and a vetted commit containing the session's work appears
+- **THEN** pyrite keeps the session's configuration until the session releases the hold or it expires
+
+#### Scenario: another session tries to release
+- **WHEN** a second session of the same person asks to release that hold
+- **THEN** the hold stays
+
+#### Scenario: the person steering deploys by hand
+- **WHEN** the person steering deploys cinnabar by hand from a workstation
+- **THEN** cinnabar keeps that configuration for 24 hours unless released
+
 ### Requirement: A host that was away converges when it returns
 
 A converging host that was unreachable while one or more vetted commits appeared SHALL converge to the newest of them once it is reachable again, without anyone deploying it.
