@@ -3,14 +3,15 @@ linear_story_id: CAM-150
 linear_story_identifier: CAM-150
 linear_story_title: "Converge the fleet to main by pull after every merge"
 linear_story_url: https://linear.app/cameronraysmith/issue/CAM-150/converge-the-fleet-to-main-by-pull-after-every-merge
-linear_story_state: Todo
+linear_story_state: In Progress
 linear_team: CAM
-last_synced_state: Todo
-last_synced_at: "2026-11-29T01:42:41Z"
+last_synced_state: In Progress
+last_synced_at: "2026-11-30T07:44:47Z"
 review_round: 0
 max_review_rounds: 3
 attempt_log:
   - { at: "2026-11-29T01:42:41Z", transition: "Backlog->Todo", outcome: "posted", note: "Created CAM-150 in Todo (team CAM, no project) on proposal.md; no CAM story covered pull convergence; related to CAM-115; description seeded from proposal.md; bind comment posted; awaiting the operator's answers to Q1-Q9" }
+  - { at: "2026-11-30T07:44:47Z", transition: "Todo->In Progress", outcome: "posted", note: "Moved to In Progress on 2026-11-30 as the first build pull requests landed (#4605 deploy-record helper, readers and store columns; #4606 darwin memory series and comin scrape; #4607 world-assumptions delta, lock-wrapped nix, fleet-convergence library, obligation and gate)" }
 ---
 
 ## Why
