@@ -9,18 +9,23 @@
 let
   release = kernel.modDirVersion;
   kernelBuild = "${kernel.dev}/lib/modules/${release}/build";
+  # ~keep 6.18.65 leaves drivers/bluetooth's hci_uart sources byte-identical; its four header changes compile in from the same kernel tree.
+  prepared = {
+    "6.18.64" = {
+      config = "f3b02781525efd5fb71e11d367f88252c2fd7127ecab98faaeb62ef71db8ea5c";
+      symvers = "d5f0a23a18f44adfed663d55b18bc257bd0e44cd5310301ec4faacea6a2b79c7";
+      autoconf = "16db6f667e784ca2d6c2a53937b08afe97204c87616e37271dc62b1d918993bd";
+    };
+    "6.18.65" = {
+      config = "8be538dac0aeb7d6343bd91607ec1a74cf2ca653d833526507f5d10ca5600f9d";
+      symvers = "8017ffeb607caba9984868c9c0fb5b79cbcf2901577b81de356677345a831896";
+      autoconf = "5e90bb571c8ff1f88e7419cf2b9fab09779cde548dd2e318e4f12bad2e83552b";
+    };
+  };
+  checked = prepared.${kernel.version};
 in
-# Linux 6.18.63 -> 6.18.64 revalidation (kernel.org patch-6.18.63-64 and the two nixpkgs
-# source tarballs): the patch target hci_bcm.c and the other hci_uart sources (hci_ldisc,
-# hci_serdev, hci_h4, hci_bcsp, hci_ll, hci_qca, hci_uart.h, btbcm.h, btqca.h and the
-# Makefile) are byte-identical, so the srcversion is unchanged. The only other changes
-# under drivers/bluetooth and drivers/tty are btqca.c (a WCN3950 baud-rate fix in the
-# separate btqca module, no export change) and the sc16is7xx serial driver. The prepared
-# .config and autoconf.h differ in the release string, the dropped SATA_INIC162X and the
-# LENOVO_WMI_DATA01 -> LENOVO_WMI_CAPDATA rename; Module.symvers only gains three exports
-# and moves two Lenovo WMI ones, none of which this module imports.
-assert lib.assertMsg (kernel.version == "6.18.64" && release == "6.18.64")
-  "hci-uart-macbook: only Linux 6.18.64 has been checked; revalidate source, prepared configuration, ABI and effective module selection before updating";
+assert lib.assertMsg (prepared ? ${kernel.version} && release == kernel.version)
+  "hci-uart-macbook: only Linux 6.18.64 and 6.18.65 have been checked; revalidate source, prepared configuration, ABI and effective module selection before updating";
 kernel.stdenv.mkDerivation {
   pname = "hci-uart-macbook";
   version = "0-unstable-2026-09-14-${release}";
@@ -88,9 +93,9 @@ kernel.stdenv.mkDerivation {
     chmod -R u+w prepared
     test "$(cat prepared/include/config/kernel.release)" = '${release}'
     sha256sum -c <<'HASHES'
-    f3b02781525efd5fb71e11d367f88252c2fd7127ecab98faaeb62ef71db8ea5c  prepared/.config
-    d5f0a23a18f44adfed663d55b18bc257bd0e44cd5310301ec4faacea6a2b79c7  prepared/Module.symvers
-    16db6f667e784ca2d6c2a53937b08afe97204c87616e37271dc62b1d918993bd  prepared/include/generated/autoconf.h
+    ${checked.config}  prepared/.config
+    ${checked.symvers}  prepared/Module.symvers
+    ${checked.autoconf}  prepared/include/generated/autoconf.h
     HASHES
     flagsArray=()
     concatTo flagsArray makeFlags makeFlagsArray

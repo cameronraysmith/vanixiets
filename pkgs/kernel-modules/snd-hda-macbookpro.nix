@@ -12,16 +12,13 @@ let
   kernelBuild = "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build";
   appleFlags = "-DAPPLE_PINSENSE_FIXUP -DAPPLE_CODECS -DCONFIG_SND_HDA_RECONFIG=1 -Wno-unused-variable -Wno-unused-function";
 in
-# Linux 6.18.63 -> 6.18.64 revalidation (kernel.org patch-6.18.63-64 and the two nixpkgs
-# source tarballs): the patch targets sound/hda/codecs/cirrus, codecs/generic.h and
-# common/hda_auto_parser.h, and include/sound/hda_codec.h, are byte-identical. The only
-# header change compiled into this module is a new dsp_mutex in include/sound/hwdep.h's
-# struct snd_hwdep, reached through hda_codec.h; struct hda_codec holds only a pointer
-# to it, and neither the cirrus sources nor this repository's patches and headers touch
-# snd_hwdep, so the layout stays consistent. The other sound/hda changes (realtek
-# alc269.c and the cs35l41 and tas2781 side codecs) are separate modules.
-assert lib.assertMsg (kernel.version == "6.18.64")
-  "snd-hda-macbookpro: only Linux 6.18.64 has been checked; revalidate the source/header layout and module selection before changing this boundary";
+# ~keep 6.18.65 turns hda_codec.jacktbl into a list; the jacktbl-list patch detects that shape.
+assert lib.assertMsg
+  (lib.elem kernel.version [
+    "6.18.64"
+    "6.18.65"
+  ])
+  "snd-hda-macbookpro: only Linux 6.18.64 and 6.18.65 have been checked; revalidate the source/header layout and module selection before changing this boundary";
 stdenv.mkDerivation {
   pname = "snd-hda-macbookpro";
   version = "0-unstable-2026-09-06-${kernel.modDirVersion}";
@@ -32,6 +29,7 @@ stdenv.mkDerivation {
     rev = "89b22ff90b86468b186706861dd18663562defa7";
     hash = "sha256-5iDybAlRG5HldUA24L9+rSlgEiUPZg50K8IYC+Lie4U=";
   };
+  patches = [ ./snd-hda-macbookpro-jacktbl-list.patch ];
 
   nativeBuildInputs = [ kmod ] ++ kernel.moduleBuildDependencies;
   hardeningDisable = [ "pic" ];
