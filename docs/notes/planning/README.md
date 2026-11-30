@@ -4,18 +4,18 @@ This directory is planning material: working diagrams of what is being built and
 They may be wrong, and they are corrected as decisions are made.
 Nothing here is a source of truth for configuration; the flake and its modules are.
 
-The diagrams are written in [LikeC4](https://likec4.dev), whose sources are the `.c4` files under `likec4/`.
-Graph schemas and a Lean charter may later sit beside `likec4/`, each in its own directory.
+The diagrams are written in [LikeC4](https://likec4.dev), whose sources are the `.c4` files under `diagrams/`.
+Graph schemas and a Lean charter may later sit beside `diagrams/`, each in its own directory.
 
 ## The two LikeC4 projects
 
-`likec4/` is one LikeC4 workspace holding two projects, each a directory with its own `likec4.config.json`.
+`diagrams/` is one LikeC4 workspace holding two projects, each a directory with its own `likec4.config.json`.
 LikeC4 finds every config file under the workspace directory, so one command serves or validates both, and neither project's names leak into the other.
 
 | Project | Directory | What it draws |
 |---|---|---|
-| `plan` | `likec4/plan/` | The repositories, the runtime as it is and as planned, the servers and services, and the order of the work |
-| `stack` | `likec4/stack/` | Continuous mechanistic compilation, in one file |
+| `plan` | `diagrams/plan/` | The repositories, the runtime as it is and as planned, the servers and services, and the order of the work |
+| `stack` | `diagrams/stack/` | Continuous mechanistic compilation, in one file |
 
 `plan` follows the layout of the upstream LikeC4 template: `src/_spec.c4` holds the element kinds, `src/deployment/` holds the deployment model, and the remaining files hold the model and its views.
 
@@ -29,12 +29,12 @@ The real names are bound in a private repository, never here.
 
 ### Binding the real names in a private repository
 
-A private repository holds a third LikeC4 project placed beside `plan` and `stack` in the same workspace (for example a checkout of it linked or copied into `likec4/`).
+A private repository holds a third LikeC4 project placed beside `plan` and `stack` in the same workspace (for example a checkout of it linked or copied into `diagrams/`).
 LikeC4 1.61 lets a project import top-level model elements of another project in the same workspace, but its `extend` adds only tags, links and metadata: `extend company2Repo { title '…' }` is a syntax error.
 The private project therefore gives the imported placeholders their real titles in its own views, with an `include … with { title … }` override, and the `plan` model stays unchanged:
 
 ```likec4
-// likec4/private/likec4.config.json: { "name": "private" }
+// diagrams/private/likec4.config.json: { "name": "private" }
 import { company2Repo, internalApp } from 'plan'
 
 views {

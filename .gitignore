@@ -10,6 +10,9 @@ node_modules/
 # Anchored: an unanchored `archive/` also matches openspec/changes/archive/,
 # whose archived change artifacts must stay tracked.
 /archive/
+# LikeC4 renders and generated copies (just planning pdf|gen); the unanchored
+# build/ below also covers it, but this one survives that rule's removal.
+/docs/notes/planning/build/
 
 # TypeScript/npm build artifacts
 dist/

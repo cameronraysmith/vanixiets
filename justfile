@@ -46,6 +46,10 @@ mod host 'justfiles/host.just'
 [group('modules')]
 mod nix 'justfiles/nix.just'
 
+[doc('Validate, serve and render the LikeC4 planning diagrams in docs/notes/planning: validate, serve, pdf, gen')]
+[group('modules')]
+mod planning 'justfiles/planning.just'
+
 # Default command when 'just' is run without arguments
 default: help
 

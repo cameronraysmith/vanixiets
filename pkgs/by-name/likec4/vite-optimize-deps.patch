@@ -1,0 +1,32 @@
+Pre-bundle likec4/core, the module the app imports, instead of @likec4/core.
+
+The dev server's optimizeDeps.include (upstream file
+packages/likec4/src/vite/vite-dev.ts) names @likec4/core and six of its
+subpaths. The published likec4 package does not depend on @likec4/core; it
+bundles it as likec4/core, which is what __app__ imports. So `likec4 serve`
+printed seven "Failed to resolve dependency" warnings and left likec4/core
+out of the pre-bundled dependencies it starts with.
+
+--- a/packages/likec4/src/vite/vite-dev.ts
++++ b/packages/likec4/src/vite/vite-dev.ts
+@@ -150,13 +150,13 @@
+         'react/jsx-dev-runtime',
+         'react-dom/client',
+         'likec4/vite-plugin/internal',
+-        '@likec4/core/styles',
+-        '@likec4/core/geometry',
+-        '@likec4/core/utils',
+-        '@likec4/core/compute-view',
+-        '@likec4/core/types',
+-        '@likec4/core/model',
+-        '@likec4/core',
++        'likec4/core/styles',
++        'likec4/core/geometry',
++        'likec4/core/utils',
++        'likec4/core/compute-view',
++        'likec4/core/types',
++        'likec4/core/model',
++        'likec4/core',
+         'likec4/react',
+         'likec4/model',
+       ],

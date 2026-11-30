@@ -1,0 +1,31 @@
+{
+  "name": "likec4",
+  "version": "1.61.1",
+  "realizedVersion": "1.61.1",
+  "source": {
+    "githubRelease": {
+      "owner": "likec4",
+      "repo": "likec4",
+      "tagTemplate": "v{version}"
+    }
+  },
+  "artifacts": {
+    "src": {
+      "sourceBuild": {
+        "fetcher": {
+          "fetchFromGitHub": {
+            "owner": "likec4",
+            "repo": "likec4"
+          }
+        },
+        "hash": "sha256-OiAwGdZTUAQXaafYksv3pZUgr9t+Vvygph/lxIu/sho=",
+        "depsHash": {
+          "pnpm": {
+            "hash": "sha256-WPXdS6A0NReXErl/w8f1pXY+dR6OoCmU6x1w9qlLd+Q="
+          }
+        }
+      }
+    }
+  },
+  "companions": []
+}

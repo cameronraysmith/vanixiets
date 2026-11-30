@@ -215,6 +215,9 @@ in
           # Fleet topology views (packages/docs/diagrams/topology/*.d2)
           pkgs.d2
           pkgs.svgo
+          # Planning diagrams (docs/notes/planning/diagrams); the same command
+          # the planning app runs.
+          self'.packages.likec4
           # The skills apm deploys into .agents/skills/ shell out to these CLIs.
           # Home-manager supplies them on a fleet machine and nowhere else, so
           # on a CI runner, an agent sandbox, or a fresh checkout a skill loads
