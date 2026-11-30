@@ -201,6 +201,11 @@
             # nixbot: median 12 s, slowest 51 s, all 11 runs 2026-08-31..2026-11-11
             package-moshi-hook.class = "small";
             # nixbot: 0 runs, too few to class (design D4)
+            package-nix-eval-locked = {
+              class = "medium";
+              measured = false;
+            };
+            # nixbot: 0 runs, too few to class (design D4)
             package-nix-update = {
               class = "small";
               measured = false;
@@ -493,6 +498,11 @@
             };
             # nixbot: median 6.4 s, slowest 94 s, 3 runs in 30 days
             package-moshi-hook.class = "small";
+            # nixbot: 0 runs, too few to class (design D4)
+            package-nix-eval-locked = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: 0 runs, too few to class (design D4)
             package-nix-update = {
               class = "small";

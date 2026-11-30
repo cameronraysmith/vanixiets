@@ -14,10 +14,20 @@
 # bubblewrap — the lock reached through a read-only bind mount from a separate
 # PID namespace, in both directions. Defined for x86_64-linux only: the hosts
 # that install the wrapper are Linux.
+#
+# The last rows run nix-eval-locked (pkgs/by-name/nix-eval-locked), the `nix`
+# comin runs on a converging host, around the same stub as `nix`, with
+# comin's own argument forms: while another evaluation holds the lock,
+# `nix derivation show` and `nix eval` wait and `nix build` runs at once.
 { self, lib, ... }:
 {
   perSystem =
-    { pkgs, system, ... }:
+    {
+      pkgs,
+      self',
+      system,
+      ...
+    }:
     let
       stub = pkgs.writeScriptBin "nix-eval-jobs-stub" ''
         #!${pkgs.runtimeShell}
@@ -39,6 +49,17 @@
         lockFile = "lock/eval.lock";
       };
 
+      stubNix = pkgs.runCommand "nix-stub" { } ''
+        mkdir -p $out/bin
+        ln -s ${stub}/bin/nix-eval-jobs-stub $out/bin/nix
+      '';
+      lockedNix = self'.packages.nix-eval-locked.override {
+        realNix = stubNix;
+        lockFile = "lock/eval.lock";
+      };
+      # comin's prefix (nlewo/comin 21ad96a internal/executor/utils.go:73).
+      cominArgs = "--extra-experimental-features 'flakes nix-command' --accept-flake-config";
+
       waitingTail = "; evaluations on this host run one at a time to avoid exhausting memory";
       invisibleLine = "nix-eval-jobs: waiting for the host evaluation lock held by another evaluation on this host (its process is not visible from here)${waitingTail}";
 
@@ -58,12 +79,13 @@
         pkgs.runCommand "nix-eval-lock-rehearsal"
           {
             nativeBuildInputs = [
+              lockedNix
               wrapper
               pkgs.coreutils
               pkgs.gnugrep
               pkgs.bubblewrap
             ];
-            meta.description = "behavioural check: host evaluation lock around nix-eval-jobs";
+            meta.description = "behavioural check: host evaluation lock around nix-eval-jobs and nix";
           }
           ''
             fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -174,6 +196,42 @@
             wait "$waiter" || fail "outside waiter failed after release"
             expect_line run/w4.out "EVALUATOR: args=outside"
 
+            echo "--- nix: a build is not an evaluation and takes no lock"
+            nix ${cominArgs} build '/nix/store/x.drv^*' -L --no-link > run/n1.out 2> run/n1.err
+            expect_line run/n1.out "EVALUATOR: args=--extra-experimental-features flakes nix-command --accept-flake-config build /nix/store/x.drv^* -L --no-link"
+            grep -q 'oom_score_adj=900' run/n1.out && fail "nix build ran as a locked evaluation"
+            [ ! -s run/n1.err ] || { cat run/n1.err; fail "nix build wrote to stderr"; }
+
+            echo "--- nix: an evaluation without the lock file refuses"
+            status=0
+            (cd run && nix eval x > ../run/n-missing.out 2> ../run/n-missing.err) || status=$?
+            [ "$status" = 1 ] || fail "nix eval without the lock: exit status $status, expected 1"
+            grep -q '^EVALUATOR' run/n-missing.out && fail "nix eval ran without the lock"
+            expect_line run/n-missing.err "nix: the host evaluation lock lock/eval.lock is missing or unreadable; refusing to run an unserialised evaluation"
+
+            echo "--- nix: evaluations wait for the holder, a build does not"
+            HOLD_UNTIL=run/release5 nix-eval-jobs holder > /dev/null 2>&1 &
+            holder=$!
+            await_file run/release5.started || fail "holder never started"
+            nix ${cominArgs} derivation show '.#toplevel' -L --show-trace > run/n2.out 2> run/n2.err &
+            show=$!
+            nix ${cominArgs} eval '.#machineId' --json > run/n3.out 2> run/n3.err &
+            eval=$!
+            await -F "nix: waiting for the host evaluation lock held by $me pid $holder" run/n2.err || { cat run/n2.err; fail "nix derivation show printed no waiting line"; }
+            await -F "nix: waiting for the host evaluation lock held by $me pid $holder" run/n3.err || { cat run/n3.err; fail "nix eval printed no waiting line"; }
+            nix ${cominArgs} build '/nix/store/y.drv^*' --no-link > run/n4.out 2> run/n4.err \
+              || fail "nix build failed while the lock was held"
+            expect_line run/n4.out "EVALUATOR: args=--extra-experimental-features flakes nix-command --accept-flake-config build /nix/store/y.drv^* --no-link"
+            grep -q '^EVALUATOR' run/n2.out && fail "nix derivation show ran while the lock was held"
+            grep -q '^EVALUATOR' run/n3.out && fail "nix eval ran while the lock was held"
+            : > run/release5
+            wait "$holder" || fail "holder failed"
+            wait "$show" || fail "nix derivation show failed after release"
+            wait "$eval" || fail "nix eval failed after release"
+            expect_line run/n2.out "EVALUATOR: args=--extra-experimental-features flakes nix-command --accept-flake-config derivation show .#toplevel -L --show-trace"
+            expect_line run/n2.out "EVALUATOR: oom_score_adj=900"
+            expect_line run/n3.out "EVALUATOR: args=--extra-experimental-features flakes nix-command --accept-flake-config eval .#machineId --json"
+
             mkdir -p "$out"
             cp run/*.err "$out/"
           '';
@@ -187,7 +245,11 @@
         nix-eval-lock-rehearsal.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
-        inherit nix-eval-lock-rehearsal;
+        nix-eval-lock-rehearsal =
+          assert lib.assertMsg (
+            self'.packages.nix-eval-locked.nix.drvPath == (self.lib.fleetNix pkgs).drvPath
+          ) "nix-eval-locked: its realNix is not flake.lib.fleetNix";
+          nix-eval-lock-rehearsal;
       };
     };
 }
