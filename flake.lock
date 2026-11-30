@@ -3,16 +3,16 @@
     "argocd-helm-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1795599520,
-        "narHash": "sha256-rmTPG3SnRkY8xAIKcxC5PLkeXKn0mDq8R2pLA+en1VQ=",
+        "lastModified": 1796038077,
+        "narHash": "sha256-9ubqh9vobvuLaaF4AQiYvSVeQ0PBaCAFhXiK261oQDg=",
         "owner": "argoproj",
         "repo": "argo-helm",
-        "rev": "4591fe4aea0add2236597b315dd86c67b1fb297c",
+        "rev": "d4950bf80d3d0a4e9ba692b96052e3f432e51bf5",
         "type": "github"
       },
       "original": {
         "owner": "argoproj",
-        "ref": "argo-cd-10.20.0",
+        "ref": "argo-cd-10.20.2",
         "repo": "argo-helm",
         "type": "github"
       }
