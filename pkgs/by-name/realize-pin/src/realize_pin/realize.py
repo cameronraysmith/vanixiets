@@ -18,6 +18,7 @@ from realize_pin.capabilities import (
     GoModules,
     Http,
     NpmDeps,
+    PnpmDeps,
     Sri,
     Src,
     fod_attr_path,
@@ -46,6 +47,7 @@ from realize_pin.model import (
     NoDepsHash,
     Npm,
     NpmDepsHash,
+    PnpmDepsHash,
     Pin,
     Plan,
     PlanArtifact,
@@ -651,6 +653,8 @@ def _deps_attr(deps: DepsHash) -> tuple[str, FodAttr] | None:
     match deps:
         case NpmDepsHash():
             return ("npm", NpmDeps())
+        case PnpmDepsHash():
+            return ("pnpm", PnpmDeps())
         case CargoDepsHash():
             return ("cargo", CargoDeps())
         case GoDepsHash():

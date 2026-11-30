@@ -106,6 +106,11 @@ class NpmDepsHash:
 
 
 @dataclass(frozen=True)
+class PnpmDepsHash:
+    hash: str
+
+
+@dataclass(frozen=True)
 class CargoDepsHash:
     hash: str
 
@@ -120,7 +125,7 @@ class NoDepsHash:
     pass
 
 
-type DepsHash = NpmDepsHash | CargoDepsHash | GoDepsHash | NoDepsHash
+type DepsHash = NpmDepsHash | PnpmDepsHash | CargoDepsHash | GoDepsHash | NoDepsHash
 
 
 # fetcher
@@ -418,7 +423,7 @@ def parse_checksum(value: Json, where: str) -> Result[Checksum, str]:
 
 
 def parse_deps_hash(value: Json, where: str) -> Result[DepsHash, str]:
-    split = _tag(value, where, ("npm", "cargo", "go", "none"))
+    split = _tag(value, where, ("npm", "pnpm", "cargo", "go", "none"))
     if split.is_error():
         return Error(split.error)
     tag, f = split.ok
@@ -427,7 +432,12 @@ def parse_deps_hash(value: Json, where: str) -> Result[DepsHash, str]:
     h = _str(f, "hash", f"{where}.{tag}")
     if h.is_error():
         return Error(h.error)
-    deps: dict[str, Callable[[str], DepsHash]] = {"npm": NpmDepsHash, "cargo": CargoDepsHash, "go": GoDepsHash}
+    deps: dict[str, Callable[[str], DepsHash]] = {
+        "npm": NpmDepsHash,
+        "pnpm": PnpmDepsHash,
+        "cargo": CargoDepsHash,
+        "go": GoDepsHash,
+    }
     return Ok(deps[tag](h.ok))
 
 

@@ -48,13 +48,18 @@ class NpmDeps:
 
 
 @dataclass(frozen=True)
+class PnpmDeps:
+    pass
+
+
+@dataclass(frozen=True)
 class Custom:
     """A fixed-output derivation reachable as `.#<package>.<name>`."""
 
     name: str
 
 
-type FodAttr = Src | CargoDeps | GoModules | NpmDeps | Custom
+type FodAttr = Src | CargoDeps | GoModules | NpmDeps | PnpmDeps | Custom
 
 
 def fod_attr_path(attr: FodAttr) -> str:
@@ -68,6 +73,8 @@ def fod_attr_path(attr: FodAttr) -> str:
             return "goModules"
         case NpmDeps():
             return "npmDeps"
+        case PnpmDeps():
+            return "pnpmDeps"
         case Custom(name=name):
             return name
 

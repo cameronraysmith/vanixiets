@@ -97,6 +97,7 @@ let
             hash = option sri;
             depsHash = option (union {
               npm.hash = option sri;
+              pnpm.hash = option sri;
               cargo.hash = option sri;
               go.hash = option sri;
               none = { };
