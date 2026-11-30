@@ -1,7 +1,7 @@
 {
   "name": "golem-binary",
-  "version": "1.6.3",
-  "realizedVersion": "1.6.3",
+  "version": "1.6.4",
+  "realizedVersion": "1.6.4",
   "source": {
     "githubRelease": {
       "owner": "golemcloud",
@@ -23,10 +23,10 @@
           "prefetch": {}
         },
         "hashes": {
-          "x86_64-linux": "sha256-yyquaOaDCci/vpPz6e4TABWtJHEJwpJYyLwPSlDRO1E=",
-          "aarch64-linux": "sha256-K2D6KwJX2tOP9Nf9/kNQlSrZFslZ3QuLEVgRY90Lqyg=",
-          "x86_64-darwin": "sha256-jpvjynX6EDsojHVK0CpacOE0pSshwCpxrl/aplZYdoQ=",
-          "aarch64-darwin": "sha256-lx4o0l4J6aU7LJZbgOmjGE+DHe6R0pl35Jplax2j1fI="
+          "x86_64-linux": "sha256-aRABTkPY1qzndzkDsIsdp+D0xdpjuNB4ew7NH7xv4xM=",
+          "aarch64-linux": "sha256-8uPoWx5E30wyqyxFsMUXyKwgf8ZqN+F0WLFkJXLwd48=",
+          "x86_64-darwin": "sha256-BWmA66s9gKx9MikseXYkDqFAP2sqCFRp6xwzMc80Hng=",
+          "aarch64-darwin": "sha256-HD4prn969tiSjdJc7P1PbhTZu5JXMgiknCoaZZ/fyrg="
         }
       }
     }
