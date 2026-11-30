@@ -316,12 +316,15 @@ class Deployer:
         running = self.running(target)
         if running != closure:
             problems.append(f"the running system is {running or '(unreadable)'}, not the deployed {closure}")
-        last = self.ssh(target, "tail -n 1 /var/log/deploy-record.jsonl", capture_output=True, text=True)
+        # The newest line carrying a closure: hold, release and other lines
+        # without one may follow the activation's.
+        last = self.ssh(target, "grep '\"closure\"' /var/log/deploy-record.jsonl | tail -n 1",
+                        capture_output=True, text=True)
         try:
             if json.loads(last.stdout)["closure"] != closure:
-                problems.append("the newest deploy record names another closure")
+                problems.append("the newest deploy record with a closure names another closure")
         except (ValueError, KeyError, TypeError):
-            problems.append("no readable deploy record")
+            problems.append("no readable deploy record with a closure")
         if cls == "nixos":
             failed = self.ssh(target, "systemctl --failed --no-legend --plain", capture_output=True, text=True)
             units = [line.split()[0] for line in failed.stdout.splitlines() if line.strip()]

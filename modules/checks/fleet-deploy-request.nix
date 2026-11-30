@@ -11,6 +11,10 @@
 # the closure it ran before is `rolled-back` (8); a confirmed one is
 # `deployed` (0). Every run arms the watcher through the target's own
 # `fleet-deploy-watch --arm`, never a launchctl command built here.
+# The health check reads the target's deploy record, which the deploy step
+# appends an activation line to: hold and release lines after it leave the
+# deploy `deployed`, and a later line carrying another closure makes it
+# `unhealthy` (7).
 # A target that answers no SSH ends unreachable (5) before the commit is
 # evaluated: none of the resolve, cache and vars stand-ins may run (F83).
 # The deploy path itself is exercised by vmTests.x86_64-linux.fleet-deployer.
@@ -140,7 +144,7 @@
               *) exit 1 ;;
             esac
             ;;
-          "tail -n 1 /var/log/deploy-record.jsonl") printf '{"closure": "%s"}\n' "$(cat "$t/current")" ;;
+          "grep '\"closure\"' /var/log/deploy-record.jsonl | tail -n 1") grep '"closure"' "$t/record" | tail -n 1 ;;
           "sudo launchctl list") echo "PID Status Label" ;;
           *) exit 0 ;;
         esac
@@ -169,7 +173,11 @@
             echo '{"closure": "${deployedClosure}", "targetHost": "op@beta"}'
           '';
           varsCheckCommand = pkgs.writeShellScript "vars-check" "exit 0";
-          deployCommand = pkgs.writeShellScript "deploy" ''echo "$4" >"$HOME/target/current"'';
+          deployCommand = pkgs.writeShellScript "deploy" ''
+            echo "$4" >"$HOME/target/current"
+            printf '{"host":"beta","kind":"activation","closure":"%s","ts":"2026-11-30T12:00:00.000Z"}\n' "$4" >>"$HOME/target/record"
+            cat "$HOME/target/after" >>"$HOME/target/record"
+          '';
           sshCommand = targetStub;
         }
       );
@@ -203,24 +211,47 @@
       );
       deploys = [
         # description, the target's scenario, expected status, jq condition
-        # on the record
+        # on the record, the deploy record's lines after the activation's
         [
           "a confirmed deploy is deployed"
           "confirmed"
           0
           ''.outcome == "deployed"''
+          ""
+        ]
+        [
+          "a confirmed deploy followed by hold and release lines is deployed"
+          "confirmed"
+          0
+          ''.outcome == "deployed"''
+          ''
+            {"host":"beta","kind":"hold","hold":"abc","by":"op","session":"s","commit":"c","until":"2026-12-01T12:00:00.001Z","ts":"2026-11-30T12:00:00.001Z"}
+            {"host":"beta","kind":"release","release":"abc","by":"op","ts":"2026-11-30T12:00:00.002Z"}
+          ''
+        ]
+        [
+          "a later line carrying another closure, then a hold line, is unhealthy"
+          "confirmed"
+          7
+          ''.outcome == "unhealthy" and (.reason | contains("names another closure"))''
+          ''
+            {"host":"beta","kind":"activation","closure":"${previousClosure}","ts":"2026-11-30T12:00:00.001Z"}
+            {"host":"beta","kind":"hold","hold":"abc","by":"op","session":"s","commit":"c","until":"2026-12-01T12:00:00.002Z","ts":"2026-11-30T12:00:00.002Z"}
+          ''
         ]
         [
           "a failed confirmation on the deployed closure is not rolled back"
           "stays"
           9
           ''.outcome == "unconfirmed" and (.reason | contains("${deployedClosure}"))''
+          ""
         ]
         [
           "a failed confirmation back on the previous closure is rolled back"
           "rolls-back"
           8
           ''.outcome == "rolled-back" and (.reason | contains("${previousClosure}"))''
+          ""
         ]
       ];
       deployRun = case: ''
@@ -229,6 +260,8 @@
         mkdir -p "$t"
         echo ${previousClosure} >"$t/previous"
         cp "$t/previous" "$t/current"
+        printf '{"host":"beta","closure":"%s","ts":"2026-11-29T12:00:00Z"}\n' ${previousClosure} >"$t/record"
+        printf '%s' ${lib.escapeShellArg (lib.elemAt case 4)} >"$t/after"
         echo ${lib.elemAt case 1} >"$t/scenario"
         set +e
         SSH_ORIGINAL_COMMAND="deploy beta" fleet-deploy-request op >/dev/null

@@ -121,6 +121,11 @@
             package-dbt-fusion.class = "small";
             # nixbot: median 4.0 s, slowest 33 s, all 7 runs 2026-09-04..2026-11-11
             package-dependency-sources.class = "small";
+            # nixbot: 0 runs, too few to class (design D4)
+            package-deploy-record-append = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 7.9 s, slowest 70 s, all 21 runs 2026-09-01..2026-11-11
             package-devin-cli.class = "small";
             package-docs-diagrams = {
@@ -411,6 +416,11 @@
             package-dbt-fusion.class = "medium";
             # nixbot: median 214 s, slowest 275 s, all 4 runs 2026-10-07..2026-11-11
             package-dependency-sources.class = "medium";
+            # nixbot: 0 runs, too few to class (design D4)
+            package-deploy-record-append = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 186 s, slowest 653 s, all 3 runs 2026-10-07..2026-11-11
             package-devin-cli.class = "medium";
             package-docs-diagrams = {

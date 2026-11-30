@@ -31,7 +31,9 @@
 # outside the five batch messages are not stored; nixbot's evaluation
 # records reach eval_run field for field and its other lines do not; one
 # activation appends one deploy record naming both closures and reaches the
-# store; the documented queries answer on GreptimeDB 1.2.1.
+# store; one line of each kind appended through deploy-record-append within
+# one second reaches it field for field, and a line without kind is stored as
+# an activation; the documented queries answer on GreptimeDB 1.2.1.
 #
 # What it does not establish: the collector's keep-list (`retain`) and body
 # removal, which are defence in depth with no test here, because the
@@ -465,23 +467,56 @@
             added = record_lines()[len(before):]
             assert len(added) == 1, added
             line = added[0]
-            assert set(line) == {"host", "closure", "previous_closure", "ts"}, line
-            assert line["host"] == "store", line
+            # generation is absent here: the container has no system profile.
+            assert set(line) - {"generation"} == {"host", "kind", "closure", "previous_closure", "ts"}, line
+            assert line["host"] == "store" and line["kind"] == "activation", line
             assert line["closure"] == variant, (line, variant)
             assert line["previous_closure"] == original, (line, original)
-            assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", line["ts"]), line
+            assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", line["ts"]), line
             print(f"ok: switch: one line, closure {variant}, previous_closure {original}")
 
-            # Back to the original system, one second later so the second
-            # record has its own (host, ts) key.
-            store.succeed("sleep 1.1")
+            # Back to the original system at once: deploy-record-append gives
+            # the second record a later ts, so it keeps its own (host, ts) key.
             store.succeed(f"{original}/activate")
             lines = record_lines()
             assert lines[-1]["closure"] == original and lines[-1]["previous_closure"] == variant, lines[-1]
+            assert lines[-1]["ts"] > lines[-2]["ts"], lines[-2:]
             wait_rows("deploy_record", len(lines))
-            stored = gsql('SELECT "closure", "previous_closure" FROM "deploy_record" WHERE "host" = \'store\' ORDER BY "ts"')
-            assert stored[-2:] == [[variant, original], [original, variant]], stored
+            stored = gsql('SELECT "closure", "previous_closure", "kind" FROM "deploy_record" WHERE "host" = \'store\' ORDER BY "ts"')
+            assert stored[-2:] == [[variant, original, "activation"], [original, variant, "activation"]], stored
             print("ok: switch: both records reached deploy_record")
+
+            # One line of each kind through the helper within one second,
+            # most of them in one millisecond, and a line written before kind
+            # existed, which the pipeline stores as an activation.
+            store.succeed(
+                f"""printf '%s\\n' '{{"host":"store","closure":"/nix/store/old","ts":"2026-01-01T00:00:00Z"}}' >> {DEPLOY_RECORD}"""
+            )
+            kinds = [
+                {"kind": "activation", "closure": "/nix/store/a", "previous_closure": "/nix/store/b", "generation": "42"},
+                {"kind": "hold", "hold": "abc", "by": "op", "session": "s", "commit": "c1", "until": "2026-12-01T12:00:00.000Z"},
+                {"kind": "release", "release": "abc", "by": "op"},
+                {"kind": "converged", "converged": "d1", "commit": "c1", "closure": "/nix/store/a", "generation": "42"},
+                {"kind": "rejected", "rejected": "d2", "commit": "c2", "reason": "failed unit x"},
+                {"kind": "waiting", "waiting": "needs-push", "commit": "c3"},
+            ]
+            store.succeed(" && ".join(
+                f"deploy-record-append '{json.dumps({'host': 'store', **k})}'" for k in kinds
+            ))
+            lines = record_lines()
+            added = lines[-6:]
+            assert [line["kind"] for line in added] == [k["kind"] for k in kinds], added
+            stamps = [line["ts"] for line in added]
+            assert stamps == sorted(set(stamps)), stamps
+            wait_rows("deploy_record", len(lines))
+            fields = ["kind", "closure", "previous_closure", "generation", "commit", "hold", "release", "by", "session", "converged", "rejected", "reason", "waiting"]
+            columns = ", ".join(f'"{f}"' for f in fields)
+            rows = gsql(f'SELECT {columns}, "until" IS NOT NULL FROM "deploy_record" WHERE "host" = \'store\' ORDER BY "ts" DESC LIMIT 6')[::-1]
+            expected = [[k.get(f) for f in fields] + ["until" in k] for k in kinds]
+            assert rows == expected, (rows, expected)
+            old = gsql('SELECT "kind", "closure" FROM "deploy_record" WHERE "closure" = \'/nix/store/old\' AND "host" = \'store\' ORDER BY "ts"')
+            assert old == [["activation", "/nix/store/old"]], old
+            print("ok: switch: six line kinds in one second reached deploy_record field for field; a line without kind is an activation")
             print("ok: switch")
           '';
 

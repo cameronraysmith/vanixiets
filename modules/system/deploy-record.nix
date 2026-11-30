@@ -1,6 +1,6 @@
 # Deploy record (S2, design D9, D12). Every activation appends one JSON line
 #
-#   {"host":"<hostName>","closure":"<$systemConfig>","previous_closure":"<readlink -f /run/current-system>","ts":"<UTC>"}
+#   {"host":"<hostName>","kind":"activation","closure":"<$systemConfig>","previous_closure":"<readlink -f /run/current-system>","generation":"<N>","ts":"<UTC, ms>"}
 #
 # to /var/log/deploy-record.jsonl, created mode 0644, so a deploy can be
 # attributed to the commits that built its closure. NixOS runs its activation
@@ -15,9 +15,20 @@
 # postActivation writes last, after every other postActivation snippet (see
 # activationOrder), so a snippet that fails under set -e leaves no record of
 # a deploy that did not finish. previous_closure is absent when the link does not
-# exist, as on the first activation of a NixOS boot. Store paths need no JSON
-# escaping, so printf writes the line and no machine needs jq at activation.
-# The host name is a literal fixed at evaluation.
+# exist, as on the first activation of a NixOS boot. generation is the N of
+# the system-<N>-link the system profile names, present only when that link
+# resolves to the activated system (absent for a `test` activation, or a boot
+# into another generation). Store paths need no JSON escaping, so printf
+# writes the object. The host name is a literal fixed at evaluation.
+#
+# Every line reaches the file through deploy-record-append
+# (pkgs/by-name/deploy-record-append), installed on every host, which locks
+# the file and stamps `ts`; the other writers (hold, release, convergence,
+# rejection and waiting lines) call it as root. A line written before it
+# carries no kind and is an activation. flake.lib.deployRecordNewestClosure
+# is the jq program readers use to find the running system's line, the
+# newest one carrying a closure, since the last line need not be an
+# activation.
 #
 # Both modules define the read-only option vanixiets.deployRecord.script.
 # flake.lib.deployRecordObligations, asserted by modules/checks/machines.nix
@@ -34,6 +45,8 @@ let
       hostName,
       file ? "/var/log/deploy-record.jsonl",
       currentSystem ? "/run/current-system",
+      profile ? "/nix/var/nix/profiles/system",
+      append ? lib.getExe pkgs.deploy-record-append,
     }:
     lib.getExe (
       pkgs.writeShellApplication {
@@ -42,14 +55,8 @@ let
         text = ''
           closure=$1
           host=${lib.escapeShellArg hostName}
-          file=${lib.escapeShellArg file}
           current=${lib.escapeShellArg currentSystem}
-          ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          if [ ! -e "$file" ]; then
-            mkdir -p "$(dirname "$file")"
-            touch "$file"
-            chmod 0644 "$file"
-          fi
+          profile=${lib.escapeShellArg profile}
           # A second argument is the previous system read earlier by the
           # caller, empty when there was none (darwin, F86).
           if [ "$#" -ge 2 ]; then
@@ -59,16 +66,28 @@ let
           else
             previous=
           fi
-          if [ -n "$previous" ]; then
-            printf '{"host":"%s","closure":"%s","previous_closure":"%s","ts":"%s"}\n' \
-              "$host" "$closure" "$previous" "$ts" >>"$file"
-          else
-            printf '{"host":"%s","closure":"%s","ts":"%s"}\n' \
-              "$host" "$closure" "$ts" >>"$file"
+          generation=
+          name=$(basename "$profile")
+          link=$(readlink "$profile" 2>/dev/null) || link=
+          if [[ ''${link##*/} =~ ^''${name}-([0-9]+)-link$ ]] &&
+            [ "$(readlink -f "$profile")" = "$(readlink -f "$closure")" ]; then
+            generation=''${BASH_REMATCH[1]}
           fi
+          line=$(printf '{"host":"%s","kind":"activation","closure":"%s"' "$host" "$closure")
+          if [ -n "$previous" ]; then
+            line+=$(printf ',"previous_closure":"%s"' "$previous")
+          fi
+          if [ -n "$generation" ]; then
+            line+=$(printf ',"generation":"%s"' "$generation")
+          fi
+          line+='}'
+          exec ${append} --file ${lib.escapeShellArg file} "$line"
         '';
       }
     );
+
+  # jq -rn: the closure of the newest line carrying one, or "" without one.
+  newestClosure = ''reduce inputs as $l (""; if ($l | type) == "object" and ($l.closure | type) == "string" then $l.closure else . end)'';
 
   scriptOption = lib.mkOption {
     type = lib.types.str;
@@ -220,6 +239,7 @@ in
 {
   flake.lib = {
     inherit activationOrder deployRecordScript deployRecordObligations;
+    deployRecordNewestClosure = newestClosure;
   };
 
   fleetObligations.deployRecordObligations.failures = deployRecordObligations.failures;
@@ -233,6 +253,7 @@ in
           inherit pkgs;
           inherit (config.networking) hostName;
         };
+        environment.systemPackages = [ pkgs.deploy-record-append ];
         # No supportsDryActivation: a dry activation replaces the snippet
         # with a comment, so it appends nothing.
         system.activationScripts.deploy-record.text = invocation config.vanixiets.deployRecord.script;
@@ -252,6 +273,7 @@ in
           inherit pkgs;
           inherit (config.networking) hostName;
         };
+        environment.systemPackages = [ pkgs.deploy-record-append ];
         system.activationScripts.preActivation.text = lib.mkBefore ''
           ${previousVar}=
           if [ -e /run/current-system ]; then

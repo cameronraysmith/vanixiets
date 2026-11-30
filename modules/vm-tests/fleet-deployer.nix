@@ -216,8 +216,8 @@
                 # Writes the deploy record an activation would and leaves
                 # /run/current-system where it is.
                 (pkgs.writeShellScriptBin "half-activate" ''
-                  printf '{"host":"target","closure":"%s","previous_closure":"%s","ts":"x"}\n' \
-                    "$1" "$(readlink -f /run/current-system)" >>/var/log/deploy-record.jsonl
+                  ${lib.getExe pkgs.deploy-record-append} "$(printf '{"host":"target","kind":"activation","closure":"%s","previous_closure":"%s"}' \
+                    "$1" "$(readlink -f /run/current-system)")"
                 '')
               ];
               nix.settings.experimental-features = [ "nix-command" ];

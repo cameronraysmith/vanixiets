@@ -436,11 +436,29 @@
           ];
           timeIndex = "ts";
         };
+        # One row per deploy record line. host stays the only primary key
+        # column, as the store cannot change an existing table's key, and
+        # deploy-record-append gives every line of a host a later ts, at
+        # millisecond precision, than the line before, so no two rows
+        # collapse. kind tells the lines apart; a line written before it
+        # existed is an activation.
         deploy_record = {
           columns = [
             (column "host" "string")
+            ((column "kind" "string") // { default = "activation"; })
             (column "closure" "string")
             (column "previous_closure" "string")
+            (column "generation" "string")
+            (column "commit" "string")
+            (column "hold" "string")
+            (column "release" "string")
+            (column "by" "string")
+            (column "session" "string")
+            (column "until" "timestamp")
+            (column "converged" "string")
+            (column "rejected" "string")
+            (column "reason" "string")
+            (column "waiting" "string")
             (timeIndex "ts")
           ];
           primaryKey = [ "host" ];

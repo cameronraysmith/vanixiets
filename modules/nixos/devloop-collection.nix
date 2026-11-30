@@ -52,6 +52,9 @@ let
     }
   ) tables;
   ddl = lib.mapAttrs (_: table: table.ddl) rendered;
+  # CREATE TABLE IF NOT EXISTS leaves an existing table as it is, so each
+  # table's ALTERs follow it and add a column the allow-list gained.
+  statements = lib.mapAttrs (_: table: [ table.ddl ] ++ table.alters) rendered;
   pipelines = lib.mapAttrs (_: table: table.pipeline) rendered;
 
   # The nixbot side (design D6): the SQL expression behind each alias of the
@@ -423,12 +426,13 @@ let
   #     or flaky;
   #   C6 deploys: the deploy record's lines with ts in the window against
   #     the host's deploy_record rows;
-  #   C7 current-system: the current system against the host's latest
-  #     stored closure; when the deploy record's last line names the
-  #     current system and the store's latest row does not, the store is
-  #     read again every 10 s for up to 120 s first, because that line may
-  #     not be shipped yet (a deploy just before the run, or the timer's
-  #     Persistent catch-up at boot);
+  #   C7 current-system: the current system against the closure of the
+  #     host's latest stored row carrying one; when the deploy record's
+  #     newest line carrying a closure names the current system and the
+  #     store's does not, the store is read again every 10 s for up to 120 s
+  #     first, because that line may not be shipped yet (a deploy just before
+  #     the run, or the timer's Persistent catch-up at boot). Hold, release
+  #     and other lines without a closure may follow it;
   #   C8 eval-runs: the nixbot.service journal's `evaluation finished`
   #     lines whose own ts lies in the window, as (build_id, ts) keys,
   #     against eval_run's, compared as multisets.
@@ -491,10 +495,13 @@ let
         | .[]
         | "\(.[0])\t\(length)"
       '';
-      # The deploy record's lines whose ts lies in [$from, $to).
+      # The deploy record's lines whose ts lies in [$from, $to). ts carries
+      # milliseconds or, on lines written before them, none, and the window's
+      # bounds are whole seconds, so ts compares truncated to the second.
       deployLinesJq = pkgs.writeText "devloop-reconcile-deploy-lines.jq" ''
-        select(.ts >= $from and .ts < $to) | .ts
+        (.ts // "" | sub("\\.[0-9]+Z$"; "Z")) as $s | select($s >= $from and $s < $to) | .ts
       '';
+      newestClosureJq = pkgs.writeText "devloop-reconcile-newest-closure.jq" config.flake.lib.deployRecordNewestClosure;
       # The `evaluation finished` lines of the slurped nixbot.service journal
       # whose own ts lies in [$from, $to) microseconds, one
       # `build_id<TAB>ts_us` line each. nixbot's JSON formatter writes ts
@@ -663,20 +670,21 @@ let
         fi
 
         # C7 reads the store first, because its wait also lets C6 count the rows
-        # the collector ships meanwhile. When the deploy record's last line names
-        # the current system and the store's latest row does not, that line may
-        # not be shipped yet (a deploy just before the run, or the timer's
-        # Persistent catch-up at boot), so the store is read again every 10 s for
-        # up to 120 s before C7 judges.
+        # the collector ships meanwhile. When the deploy record's newest line
+        # with a closure names the current system and the store's latest such
+        # row does not, that line may not be shipped yet (a deploy just before
+        # the run, or the timer's Persistent catch-up at boot), so the store is
+        # read again every 10 s for up to 120 s before C7 judges.
         current=$(readlink -f ${lib.escapeShellArg currentSystem}) || unreadable ${lib.escapeShellArg currentSystem}
-        last=$(tail -n 1 ${lib.escapeShellArg deployRecord} | jq -r '.closure // ""') || unreadable ${lib.escapeShellArg deployRecord}
-        # latest_closure: the host's latest stored closure, or nothing without a row.
+        last=$(jq -rn -f ${newestClosureJq} ${lib.escapeShellArg deployRecord}) || unreadable ${lib.escapeShellArg deployRecord}
+        # latest_closure: the host's latest stored closure, or nothing without
+        # a row carrying one.
         latest_closure() {
           local stored
-          stored=$(storeq "SELECT count(*) FROM $(tbl deploy_record) WHERE \"host\" = '$host'") ||
+          stored=$(storeq "SELECT count(*) FROM $(tbl deploy_record) WHERE \"host\" = '$host' AND \"closure\" IS NOT NULL") ||
             unreadable "$db.deploy_record in the store"
           if [ "$stored" -gt 0 ]; then
-            storeq "SELECT \"closure\" FROM $(tbl deploy_record) WHERE \"host\" = '$host' ORDER BY \"ts\" DESC LIMIT 1" ||
+            storeq "SELECT \"closure\" FROM $(tbl deploy_record) WHERE \"host\" = '$host' AND \"closure\" IS NOT NULL ORDER BY \"ts\" DESC LIMIT 1" ||
               unreadable "$db.deploy_record in the store"
           fi
         }
@@ -802,7 +810,7 @@ in
           message = "devloop-collection: journald/gitea-mq reads gitea-mq.service's journal, so opentelemetry-collector.service must keep SupplementaryGroups systemd-journal, which nixpkgs' collector module sets (design D11); it has ${builtins.toJSON collectorGroups}.";
         }
       ];
-      services.greptimedb.tables.devloop = lib.attrValues ddl;
+      services.greptimedb.tables.devloop = lib.concatLists (lib.attrValues statements);
       services.greptimedb.pipelines.devloop = lib.mapAttrs' (
         name: pipeline: lib.nameValuePair "devloop_${name}" pipeline
       ) pipelines;
