@@ -159,6 +159,10 @@ in
                 pyrite.wait_until_succeeds(f"ping -c1 -W2 {address['electrum']}", timeout=300)
                 electrum.wait_until_succeeds(f"ping -c1 -W2 {address['pyrite']}", timeout=300)
                 pyrite.wait_until_succeeds("tinc -n ${net} dump connections | grep -q '^electrum '", timeout=120)
+                # tincr drops a peer's first packet while it sets up that
+                # peer's key, so reach each resolver before the single dig.
+                for server in ("cinnabar", "magnetite"):
+                    pyrite.wait_until_succeeds(f"ping -c1 -W2 {address[server]}", timeout=120)
                 for server in ("cinnabar", "magnetite"):
                     status, out = dig(pyrite, f"electrum.{domain}", server)
                     assert status == 0 and ipaddress.ip_address(out.strip()) == address["electrum"], (server, out)
