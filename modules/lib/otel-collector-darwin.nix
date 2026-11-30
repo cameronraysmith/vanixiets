@@ -1,5 +1,5 @@
 # flake.lib.otelCollectorDarwin { hostName; certFile; keyFile; caFile;
-# fleetExecutables; }: the darwin agent's and otelcol-process's
+# fleetExecutables; comin; }: the darwin agent's and otelcol-process's
 # configurations as plain attrsets, from flake.lib data and the arguments
 # only, so checks.x86_64-linux.otel-collector-darwin judges
 # them without evaluating a darwin host (design D2, D3, D13). `targets` and
@@ -63,12 +63,17 @@ in
       # The executable names otelcol-process keeps below the darwin floor:
       # the host's fleet daemons', from SC's darwinFleetExecutables.
       fleetExecutables,
+      # Whether comin runs on the host, so the agent scrapes its exporter.
+      comin,
     }:
     let
       # Where the host's row sends agent spans to Langfuse, the daemon's
       # telemetry port (modules/darwin/otel-collector-agent.nix).
       langfuse = flakeLib.observabilityHosts.${hostName}.langfuse;
       agentSessionTarget = "127.0.0.1:8890";
+      # comin's exporter, which fleet convergence binds to loopback on its
+      # default port.
+      cominTarget = "127.0.0.1:4243";
       # The process filter's clause sparing one fleet executable.
       spared = n: ''resource.attributes["process.executable.name"] != ${builtins.toJSON n}'';
       # As the NixOS agent's exporters (modules/clan/services/otel-collector/
@@ -177,6 +182,11 @@ in
                   action = "labeldrop";
                 }
               ];
+            }
+          )
+          ++ lib.optional comin (
+            scrape "comin" cominTarget {
+              metric_relabel_configs = [ (keep schema.cominKeep) ];
             }
           );
           # As every NixOS agent host's, with the same receiver id and
@@ -377,6 +387,10 @@ in
         ++ lib.optional langfuse {
           job = "otelcol-agent-session";
           url = "http://${agentSessionTarget}/metrics";
+        }
+        ++ lib.optional comin {
+          job = "comin";
+          url = "http://${cominTarget}/metrics";
         }
       );
       exporters = builtins.attrNames agent.exporters;

@@ -128,6 +128,7 @@ in
         keyFile = gens.otel-cert.files."key.pem".path;
         inherit caFile;
         inherit fleetExecutables;
+        comin = config.services.comin.enable or false;
       };
       # launchd can start a collector at boot before sops-install-secrets has
       # written the files its settings name; its script polls, bounded, for

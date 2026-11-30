@@ -46,6 +46,7 @@ magnetite sets `net.ipv6.ip_nonlocal_bind = 1`, so the receiver binds its addres
 Every agent runs `host_metrics/memory`, `host_metrics/process`, the `systemd` receiver over `schema.systemdUnits`, and a `prometheus` receiver that scrapes loopback targets every 60 s.
 The `node` job scrapes the loopback node_exporter at `127.0.0.1:9100` and keeps `schema.nodeExporterKeep`.
 The `gitea`, `niks3`, `nixbot` and `greptimedb` jobs exist only where their service is enabled, because a target that never answers would be a permanently down target.
+The `comin` job, likewise only where `services.comin.enable` holds, scrapes comin's exporter at `127.0.0.1:4243`, where fleet convergence binds it, and keeps `schema.cominKeep`, every `comin_*` series; the darwin agent renders the same job from `flake.lib.otelCollectorDarwin`'s `comin` argument, which the darwin fragment sets from `services.comin.enable`, and adds it to the envelope's targets.
 `host_metrics/memory` also runs the `filesystem` scraper over the host's ZFS mountpoints, read from the host's own `fileSystems` with `fsType = "zfs"`, under a `strict` `include_mount_points` list, so container runtime mounts stay out.
 The scraper sets `include_virtual_filesystems = true`, because it otherwise drops every ZFS mount as a `nodev` filesystem, and keeps `system.filesystem.usage` alone.
 A host without ZFS mounts gets no `filesystem` scraper, because an empty strict list is no filter in otelcol.

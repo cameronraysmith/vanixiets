@@ -26,6 +26,7 @@
         fleetExecutables = lib.unique (
           builtins.attrValues self.lib.otelCollectorSchema.process.darwinFleetExecutables
         );
+        comin = false;
       };
       render = args: self.lib.otelCollectorDarwin (renderArgs // args);
 

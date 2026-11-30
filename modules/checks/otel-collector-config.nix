@@ -20,7 +20,9 @@
 # runs no agent-session receiver or pipeline. Each mutant edits the
 # evaluated input and must produce a non-empty failure list
 # (modules/checks/omnigent-environment.nix pattern). The configuration files
-# themselves are validated at build when magnetite's toplevel builds.
+# themselves are validated at build when magnetite's toplevel builds. It
+# also judges the comin scrape over magnetite's collector with comin's
+# enable option set and unset and the darwin collector rendered both ways.
 { self, lib, ... }:
 {
   perSystem =
@@ -1174,6 +1176,86 @@
         ];
 
       actual = failures input;
+
+      # The comin scrape, for fleet convergence: magnetite's collector with
+      # comin's enable option set and unset, and the darwin collector rendered
+      # with and without comin. Value sources: the job typed here from the
+      # interface spec (job `comin` at 127.0.0.1:4243 keeping `comin_*`),
+      # against each rendered scrape list.
+      cominNixos =
+        enable:
+        (self.nixosConfigurations.magnetite.extendModules {
+          modules = [
+            {
+              # comin's own module declares the option on a host importing it.
+              options = lib.optionalAttrs (!(self.nixosConfigurations.magnetite.options.services ? comin)) {
+                services.comin.enable = lib.mkEnableOption "comin";
+              };
+              config.services.comin.enable = lib.mkForce enable;
+            }
+          ];
+        }).config.services.opentelemetry-collector.settings.receivers.prometheus.config.scrape_configs;
+      cominDarwin =
+        comin:
+        (self.lib.otelCollectorDarwin {
+          hostName = "stibnite";
+          certFile = "c";
+          keyFile = "k";
+          caFile = "a";
+          fleetExecutables = [ ];
+          inherit comin;
+        }).agent.receivers.prometheus.config.scrape_configs;
+      cominInput = {
+        nixos = cominNixos true;
+        nixosWithout = cominNixos false;
+        darwin = cominDarwin true;
+        darwinWithout = cominDarwin false;
+      };
+      cominJob = {
+        job_name = "comin";
+        scrape_interval = "60s";
+        static_configs = [ { targets = [ "127.0.0.1:4243" ]; } ];
+        metric_relabel_configs = [
+          {
+            source_labels = [ "__name__" ];
+            regex = "comin_.*";
+            action = "keep";
+          }
+        ];
+      };
+      cominJobs = builtins.filter (job: job.job_name == "comin");
+      cominScrapeHolds =
+        i:
+        cominJobs i.nixos == [ cominJob ]
+        && cominJobs i.darwin == [ cominJob ]
+        && cominJobs i.nixosWithout == [ ]
+        && cominJobs i.darwinWithout == [ ];
+      cominMutants = {
+        cominKeepWidened =
+          i:
+          i
+          // {
+            nixos = map (
+              job: if job.job_name == "comin" then job // { metric_relabel_configs = [ ]; } else job
+            ) i.nixos;
+          };
+        cominDarwinPortOther =
+          i:
+          i
+          // {
+            darwin = map (
+              job:
+              if job.job_name == "comin" then
+                job // { static_configs = [ { targets = [ "127.0.0.1:9243" ]; } ]; }
+              else
+                job
+            ) i.darwin;
+          };
+        cominWithoutComin = i: i // { nixosWithout = i.nixosWithout ++ [ cominJob ]; };
+      };
+      cominAccepted = builtins.attrNames (
+        lib.filterAttrs (_: m: cominScrapeHolds (m cominInput)) cominMutants
+      );
 
       onSettings = update: i: i // { settings = lib.recursiveUpdate i.settings update; };
 
@@ -2430,6 +2512,13 @@
                 "otel-collector-config: an agent-session mutant did not fail its clauses: ${
                   builtins.toJSON (lib.genAttrs agentAccepted (name: agentRejections.${name}))
                 }";
+              assert lib.assertMsg (cominScrapeHolds cominInput)
+                "otel-collector-config: the comin scrape is not job comin at 127.0.0.1:4243 keeping comin_* on exactly the hosts running comin: ${
+                  builtins.toJSON (lib.mapAttrs (_: cominJobs) cominInput)
+                }";
+              assert lib.assertMsg (
+                cominAccepted == [ ]
+              ) "otel-collector-config: a comin scrape mutant was accepted: ${builtins.toJSON cominAccepted}";
               pkgs.runCommand "otel-collector-config" { passthru = { inherit failures; }; } ''
                 # The notifier's rate limit (review F1).
                 test -e ${notifierRehearsal}
@@ -2438,6 +2527,9 @@
                     echo ${lib.escapeShellArg "mutant ${name} rejected: ${builtins.toJSON failed}"}
                   '') agentRejections
                 )}
+                ${lib.concatMapStrings (name: ''
+                  echo ${lib.escapeShellArg "mutant ${name} rejected: cominScrape"}
+                '') (builtins.attrNames cominMutants)}
                 touch "$out"
               ''
             );

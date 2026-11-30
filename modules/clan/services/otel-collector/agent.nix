@@ -306,6 +306,19 @@ in
                 ++ lib.optional (config.services.niks3.enable or false) (scrape "niks3" "127.0.0.1:5752" { })
                 ++ lib.optional (config.services.nixbot.enable or false) (scrape "nixbot" "127.0.0.1:9180" { })
                 ++ lib.optional (config.services ? greptimedb) (scrape "greptimedb" "127.0.0.1:4000" { })
+                # comin's exporter, which fleet convergence binds to
+                # loopback on its default port.
+                ++ lib.optional (config.services.comin.enable or false) (
+                  scrape "comin" "127.0.0.1:4243" {
+                    metric_relabel_configs = [
+                      {
+                        source_labels = [ "__name__" ];
+                        regex = lib.concatStringsSep "|" schema.cominKeep;
+                        action = "keep";
+                      }
+                    ];
+                  }
+                )
                 ++ [
                   # The collector's own queue, failure and refusal counters
                   # (design D4; ADR-003 item 26).
