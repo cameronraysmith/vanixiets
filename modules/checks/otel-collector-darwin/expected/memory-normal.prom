@@ -1,0 +1,12 @@
+# HELP vanixiets_memory_pressure_level The kernel's memory pressure level: 1 normal, 2 warning, 4 critical.
+# TYPE vanixiets_memory_pressure_level gauge
+vanixiets_memory_pressure_level 1
+# HELP vanixiets_swapouts_total Pages swapped out since boot.
+# TYPE vanixiets_swapouts_total counter
+vanixiets_swapouts_total 22543773
+# HELP vanixiets_compressor_bytes Bytes of memory the compressor occupies.
+# TYPE vanixiets_compressor_bytes gauge
+vanixiets_compressor_bytes 16427220992
+# HELP vanixiets_swap_used_bytes Swap in use, to the 0.01 MiB sysctl prints.
+# TYPE vanixiets_swap_used_bytes gauge
+vanixiets_swap_used_bytes 4423480771

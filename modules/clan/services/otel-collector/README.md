@@ -415,15 +415,18 @@ The fleet executables are the names of `process.darwinFleetExecutables` whose la
 `flake.lib.otelHostProbeLabels` selects the probe's labels: the patterns of `schema.launchdLabels` matched, dots literal, against the host's evaluated `launchd.daemons`.
 
 `flake.lib.otelHostProbe` (`modules/lib/otel-host-probe.nix`) is the probe.
-It makes exactly two kinds of vendored call: `/bin/launchctl print system/<label>` per selected label, and the root pin's `smartctl -j -H -A <device>` per `smartDevices` entry.
+It makes exactly three kinds of vendored call: `/bin/launchctl print system/<label>` per selected label, the root pin's `smartctl -j -H -A <device>` per `smartDevices` entry, and the memory reads `/usr/sbin/sysctl -n kern.memorystatus_vm_pressure_level`, `/usr/sbin/sysctl -n vm.swapusage` and `/usr/bin/vm_stat`.
 From the first it writes `launchd_job_state` for the states `running`, `not_running`, `unloaded` and `other`, `launchd_job_last_exit_code` and `launchd_job_runs_total` into `launchd.prom`; it never writes `pid`, and writes each `org.nixos.omnigent-host-<owner>` label as `org.nixos.omnigent-host-<alias>` from `schema.ownerAliases`.
 A label answered `Could not find service` is written in state `unloaded` with no exit code and no runs series.
 `(never exited)` is written as exit code 0; a missing `last exit code` line is written 0 when `last exit reason` is `JETSAM_REASON_MEMORY_IDLE_EXIT`, launchd's routine reclaim of an idle job, and -1 otherwise, as for a job killed by a signal, whose reply has no `last exit reason` either, only `last terminating signal`; a value that is not an integer is written -1.
 From the second it writes smartctl_exporter's eight names under that exporter's `# TYPE`s into `smartctl.prom`, so the store gives stibnite's SMART series the `_total` names pyrite's carry.
+From the memory reads it writes into `memory.prom`, kept by `schema.darwinNodeExporterKeep`, the series the darwin memory scraper does not report: `vanixiets_memory_pressure_level`, the kernel's level as sysctl gives it (1 normal, 2 warning, 4 critical); `vanixiets_swapouts_total`, vm_stat's `Swapouts`; `vanixiets_compressor_bytes`, vm_stat's `Pages occupied by compressor` times the page size its header names; and `vanixiets_swap_used_bytes`, the `used` of `vm.swapusage`, which sysctl prints in MiB to two decimals.
+A reply it cannot parse writes no series of its own.
 Each file is written to a temporary name in the textfile directory and renamed.
 The parser's fixtures under `modules/checks/otel-collector-darwin/launchctl/` are `launchctl print` replies recorded on stibnite at macOS 26.7.1 with their `environment` blocks removed, beside `smartctl-disk0.json` and the expected `.prom` files under `expected/`.
 One is marked as an edited copy, because no allow-listed job showed it when the replies were recorded: `org.nixos.exit-78`.
 `org.nixos.signal-killed` is `org.nixos.otelcol-process`'s reply after its `SIGKILL` on 2026-11-07, with its `default environment` block removed as well (tasks.md 8.4): `runs = 2`, no `last exit code` or `last exit reason` line, and `last terminating signal = Killed: 9`.
+The memory fixtures under `modules/checks/otel-collector-darwin/memory/` are `sysctl -n` and `vm_stat` replies recorded on stibnite on 2026-11-30 at pressure level 1, beside the expected `memory-<level>.prom` files; `pressure-level-warning.txt` and `pressure-level-critical.txt` are edited copies marked as such, because stibnite was at level 1 when they were recorded.
 
 `flake.lib.observabilityNotifyRun` (`modules/lib/observability-notify-run.nix`) is the notifier wrapper, the launchd counterpart of `OnFailure` and the resolve hooks.
 `observability-notify-run -- <command>` runs the command and exits with its code; it posts `FAILED <label> on <host>` when a run fails after a pass or a first run fails, and `RESOLVED <label> on <host>` when a run passes after a posted `FAILED`.

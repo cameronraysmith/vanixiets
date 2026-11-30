@@ -1,5 +1,6 @@
 # flake.lib.otelHostProbe pkgs { labels; devices; ownerAliases; textfileDir;
-# launchctl ? "/bin/launchctl"; }: the darwin probe (ADR-003 items 23, 24;
+# launchctl ? "/bin/launchctl"; sysctl ? "/usr/sbin/sysctl";
+# vmStat ? "/usr/bin/vm_stat"; }: the darwin probe (ADR-003 items 23, 24;
 # design D4), run every 60 s as _prometheus-node-exporter. For each label it
 # runs exactly `launchctl print system/<label>` and writes launchd_job_state,
 # launchd_job_last_exit_code and launchd_job_runs_total (ADR-004:95); for each
@@ -8,8 +9,12 @@
 # pyrite's series carry. A job's pid is never written (ADR-004:125). A
 # missing `last exit code` line is 0 after a jetsam idle exit, launchd's
 # routine reclaim of an idle job, and -1 otherwise, as for a job killed by a
-# signal. launchctl's text is not API (launchctl(1)); a format change writes
-# no series, which RuleSignalMissing reports. Each file is written to a
+# signal. It also runs exactly `sysctl -n kern.memorystatus_vm_pressure_level`,
+# `sysctl -n vm.swapusage` and `vm_stat`, and writes the memory pressure
+# level, swap-outs, compressor bytes and swap used, which the darwin memory
+# scraper does not report. launchctl's, sysctl's and vm_stat's text is not
+# API (launchctl(1)); a format change writes no series, which
+# RuleSignalMissing reports. Each file is written to a
 # temporary name in the textfile directory and renamed, so node_exporter
 # never reads half a file. checks.x86_64-linux.otel-collector-darwin replaces
 # each line marked `# mutant: <name>` and requires that mutant's case to fail.
@@ -23,6 +28,8 @@
       ownerAliases,
       textfileDir,
       launchctl ? "/bin/launchctl",
+      sysctl ? "/usr/sbin/sysctl",
+      vmStat ? "/usr/bin/vm_stat",
     }:
     pkgs.writeShellApplication {
       name = "otel-host-probe";
@@ -112,6 +119,32 @@
         done
         awk -F'\t' '$1 != last { print "# TYPE " $1 " " $2; last = $1 } { print $3 }' < <(sort -s -t$'\t' -k1,1 "$tmp/smart") > "$dir/.smartctl.prom.$$"
         mv -f "$dir/.smartctl.prom.$$" "$dir/smartctl.prom"
+        # sysctl gives the pressure level as the kernel's 1, 2 or 4.
+        emit() { [[ $4 =~ ^[0-9]+$ ]] || return 0; printf '# HELP %s %s\n# TYPE %s %s\n%s %s\n' "$1" "$3" "$1" "$2" "$1" "$4"; }
+        level=$(${sysctl} -n kern.memorystatus_vm_pressure_level 2>&1 || true)
+        ${vmStat} > "$tmp/vm_stat" 2>&1 || true
+        # A vm_stat counter, without the period that ends it; the header
+        # names the page size its page counts are in.
+        counter() { awk -F: -v k="$1" '$1 == k { v = $2; gsub(/[ .]/, "", v); print v; exit }' "$tmp/vm_stat"; }
+        page=$(awk 'NR == 1 && match($0, /page size of ([0-9]+) bytes/, m) { print m[1] }' "$tmp/vm_stat")
+        swapouts=$(counter Swapouts)
+        # mutant: storedInCompressor
+        pages=$(counter "Pages occupied by compressor")
+        compressor=""
+        # mutant: compressorPages
+        [[ $pages =~ ^[0-9]+$ && $page =~ ^[0-9]+$ ]] && compressor=$((pages * page))
+        # sysctl prints vm.swapusage in MiB to two decimals.
+        used=$(${sysctl} -n vm.swapusage 2>&1 | awk '{ for (i = 1; i < NF - 1; i++) if ($i == "used" && $(i + 1) == "=") print $(i + 2) }' || true)
+        # mutant: swapInMiB
+        swap=$(awk -v v="$used" 'BEGIN { if (v ~ /^[0-9]+([.][0-9]+)?M$/) printf "%.0f", substr(v, 1, length(v) - 1) * 1048576 }')
+        {
+          # mutant: pressureLevelConstant
+          emit vanixiets_memory_pressure_level gauge "The kernel's memory pressure level: 1 normal, 2 warning, 4 critical." "$level"
+          emit vanixiets_swapouts_total counter "Pages swapped out since boot." "$swapouts"
+          emit vanixiets_compressor_bytes gauge "Bytes of memory the compressor occupies." "$compressor"
+          emit vanixiets_swap_used_bytes gauge "Swap in use, to the 0.01 MiB sysctl prints." "$swap"
+        } > "$dir/.memory.prom.$$"
+        mv -f "$dir/.memory.prom.$$" "$dir/memory.prom"
       '';
     };
 }

@@ -211,13 +211,18 @@
     ];
 
     # Darwin node_exporter series kept besides smartctlKeep, which the
-    # probe's textfile writes under the same names (ADR-004:93, :95-96).
+    # probe's textfile writes under the same names (ADR-004:93, :95-96),
+    # and the probe's memory series, which the darwin memory scraper lacks.
     darwinNodeExporterKeep = [
       "launchd_job_state"
       "launchd_job_last_exit_code"
       "launchd_job_runs_total"
       "node_textfile_mtime_seconds"
       "node_textfile_scrape_error"
+      "vanixiets_memory_pressure_level"
+      "vanixiets_swapouts_total"
+      "vanixiets_compressor_bytes"
+      "vanixiets_swap_used_bytes"
     ];
 
     # ADR-004:121's launchd allow-list, by label, as glob patterns; each

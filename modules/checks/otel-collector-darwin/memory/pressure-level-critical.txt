@@ -1,0 +1,2 @@
+# Edited copy of pressure-level-normal.txt: level 4 (critical); stibnite showed only normal (1) when recorded on 2026-11-30.
+4

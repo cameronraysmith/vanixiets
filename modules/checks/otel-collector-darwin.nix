@@ -3,9 +3,9 @@
 # from flake.lib data only, judged by R3.1's darwin clauses (ADR-003:240) and
 # validated by the root pin's otelcol-contrib 0.155.0, the version stibnite
 # runs: validation reads component configuration, not the platform. Later
-# cases run the probe's parser over launchctl and smartctl output recorded
-# on stibnite at macOS 26.7.1, the notifier wrapper over a recording
-# ntfy-send, and otelcol-process's processors over process points. Each
+# cases run the probe's parser over launchctl, smartctl, sysctl and vm_stat
+# output recorded on stibnite at macOS 26.7.1, the notifier wrapper over a
+# recording ntfy-send, and otelcol-process's processors over process points. Each
 # clause names its two value sources; each mutant changes
 # one input and runs only its own clause or case, printed as
 # `mutant <name> rejected: <case>`. Relations within one host are the darwin
@@ -290,6 +290,23 @@
             "org.nixos.prometheus-node-exporter"
             "org.nixos.sops-install-secrets"
           ];
+        # The probe's four memory series, typed here from the interface
+        # spec, against the keep rule of the rendered `node` job.
+        darwinMemoryKept =
+          let
+            node = lib.findFirst (
+              j: j.job_name == "node"
+            ) null i.r.agent.receivers.prometheus.config.scrape_configs;
+            kept =
+              name:
+              lib.any (c: c.action == "keep" && builtins.match c.regex name != null) node.metric_relabel_configs;
+          in
+          lib.all kept [
+            "vanixiets_memory_pressure_level"
+            "vanixiets_swapouts_total"
+            "vanixiets_compressor_bytes"
+            "vanixiets_swap_used_bytes"
+          ];
         limitersAsDeclared =
           let
             limiter = mibs: {
@@ -439,6 +456,31 @@
       };
 
       mutants = {
+        swapUsedNotKept = {
+          clause = "darwinMemoryKept";
+          apply =
+            i:
+            lib.recursiveUpdate i {
+              r.agent.receivers.prometheus.config.scrape_configs = map (
+                j:
+                if j.job_name == "node" then
+                  j
+                  // {
+                    metric_relabel_configs = map (
+                      c:
+                      c
+                      // {
+                        regex = lib.concatStringsSep "|" (
+                          lib.remove "vanixiets_swap_used_bytes" (lib.splitString "|" c.regex)
+                        );
+                      }
+                    ) j.metric_relabel_configs;
+                  }
+                else
+                  j
+              ) i.r.agent.receivers.prometheus.config.scrape_configs;
+            };
+        };
         nodeListenEmpty = {
           clause = "nodeTextfileOnLoopback";
           apply = i: i // { r = lib.recursiveUpdate i.r { node.listenAddress = ""; }; };
@@ -704,10 +746,11 @@
         lib.recursiveUpdate input.r.agent { exporters."otlp_http/ingress".sending_queue.queue_sizee = 1; }
       );
 
-      # The probe over launchctl and smartctl replies recorded on stibnite
-      # at macOS 26.7.1, without their environment blocks. Value sources: the
-      # expected files, written by hand from ADR-004:92-95 and the
-      # recordings, against the probe's output from the same recordings.
+      # The probe over launchctl, smartctl, sysctl and vm_stat replies
+      # recorded on stibnite at macOS 26.7.1, launchctl's without their
+      # environment blocks. Value sources: the expected files, written by
+      # hand from ADR-004:92-95, the interface spec's four memory series and
+      # the recordings, against the probe's output from the same recordings.
       fixtures = ./otel-collector-darwin;
       launchctlStub = pkgs.writeShellScript "launchctl-stub" ''
         if [ "$#" != 2 ] || [ "$1" != print ]; then echo "launchctl stub: unexpected argv $*" >&2; exit 64; fi
@@ -720,14 +763,38 @@
         echo "smartctl stub: unexpected argv $*" >&2
         exit 2
       '';
+      # The pressure level's reply for one level; the swap and vm_stat
+      # replies are the one recording.
+      sysctlStub =
+        level:
+        pkgs.writeShellScript "sysctl-stub-${level}" ''
+          case "$*" in
+            "-n kern.memorystatus_vm_pressure_level") sed '1{/^#/d}' "${fixtures}/memory/pressure-level-${level}.txt" ;;
+            "-n vm.swapusage") cat "${fixtures}/memory/swapusage.txt" ;;
+            *) echo "sysctl stub: unexpected argv $*" >&2; exit 64 ;;
+          esac
+        '';
+      vmStatStub = pkgs.writeShellScript "vm_stat-stub" ''
+        if [ "$#" != 0 ]; then echo "vm_stat stub: unexpected argv $*" >&2; exit 64; fi
+        cat "${fixtures}/memory/vm_stat.txt"
+      '';
       probe =
-        labels: devices:
+        c:
         self.lib.otelHostProbe (pkgs // { smartmontools = smartctlStub; }) {
-          inherit labels devices;
+          inherit (c) labels devices;
           inherit (self.lib.otelCollectorSchema) ownerAliases;
           textfileDir = "@TEXTFILE@";
           launchctl = "${launchctlStub}";
+          sysctl = "${sysctlStub (c.memory or "normal")}";
+          vmStat = "${vmStatStub}";
         };
+      memoryCase = level: {
+        labels = [ ];
+        devices = [ ];
+        memory = level;
+        file = "memory.prom";
+        expected = "memory-${level}.prom";
+      };
       launchdCase = label: {
         labels = [ label ];
         devices = [ ];
@@ -749,6 +816,10 @@
           file = "smartctl.prom";
           expected = "smartctl.prom";
         };
+        # normal is recorded; warning and critical are edited copies of it.
+        memoryNormal = memoryCase "normal";
+        memoryWarning = memoryCase "warning";
+        memoryCritical = memoryCase "critical";
         renamedIntoPlace = {
           labels = [
             "org.nixos.nix-daemon"
@@ -781,8 +852,24 @@
           case = "idleExit";
           to = ":";
         };
+        storedInCompressor = {
+          case = "memoryNormal";
+          to = ''pages=$(counter "Pages stored in compressor")'';
+        };
+        compressorPages = {
+          case = "memoryNormal";
+          to = "[[ $pages =~ ^[0-9]+$ ]] && compressor=$pages";
+        };
+        swapInMiB = {
+          case = "memoryNormal";
+          to = ''swap=$(awk -v v="$used" 'BEGIN { if (v ~ /^[0-9]+([.][0-9]+)?M$/) printf "%.0f", substr(v, 1, length(v) - 1) }')'';
+        };
+        pressureLevelConstant = {
+          case = "memoryCritical";
+          to = ''emit vanixiets_memory_pressure_level gauge "The kernel's memory pressure level: 1 normal, 2 warning, 4 critical." 1'';
+        };
       };
-      probeBin = c: "${probe c.labels c.devices}/bin/otel-host-probe";
+      probeBin = c: "${probe c}/bin/otel-host-probe";
       mutateProbe =
         name: m:
         pkgs.runCommand "otel-host-probe-mutant-${name}"
@@ -807,7 +894,7 @@
         if ! bash "$d.sh" > "$d.out" 2>&1; then cat "$d.out" >&2; echo "probe case ${name}: the probe exited non-zero" >&2; return 2; fi
         ${
           if c.file == null then
-            ''[ "$(ls -A "$d" | sort | tr '\n' ' ')" = "launchd.prom smartctl.prom " ] || { ls -la "$d" >&2; return 1; }''
+            ''[ "$(ls -A "$d" | sort | tr '\n' ' ')" = "launchd.prom memory.prom smartctl.prom " ] || { ls -la "$d" >&2; return 1; }''
           else
             ''
               diff -u ${fixtures}/expected/${c.expected} "$d/${c.file}" >&2 || return 1
