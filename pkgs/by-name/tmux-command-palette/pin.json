@@ -1,7 +1,7 @@
 {
   "name": "tmux-command-palette",
-  "version": "dbcaf7666a05b7af34f3ba38c0a67a751188df7a",
-  "realizedVersion": "dbcaf7666a05b7af34f3ba38c0a67a751188df7a",
+  "version": "82a65a8278158f2a84bf1e01f03970bd3f696562",
+  "realizedVersion": "82a65a8278158f2a84bf1e01f03970bd3f696562",
   "source": {
     "gitCommit": {
       "owner": "lost-melody",
@@ -18,7 +18,7 @@
             "repo": "tmux-command-palette"
           }
         },
-        "hash": "sha256-zkQhWRd4AiH9XjfRausvB2MNR3xXirYJA13OtvQ4oGQ=",
+        "hash": "sha256-MHO/6eU0gNd8sF8yjjcNEGOtmXGMSwql5lahZq3+kNc=",
         "depsHash": {
           "none": {}
         }
