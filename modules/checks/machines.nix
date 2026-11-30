@@ -40,6 +40,7 @@
         "commitSigningObligations"
         "compositionRoutes"
         "deployRecordObligations"
+        "fleetConvergence"
         "fleetDeployer"
         "harmoniaGcObligations"
         "hetznerBootLoader"
@@ -109,6 +110,9 @@
     assert lib.assertMsg (
       self.lib.fleetDeployer.problems == [ ]
     ) "flake.lib.fleetDeployer: ${lib.concatStringsSep "; " self.lib.fleetDeployer.problems}";
+    assert lib.assertMsg (
+      self.lib.fleetConvergence.problems == [ ]
+    ) "flake.lib.fleetConvergence: ${lib.concatStringsSep "; " self.lib.fleetConvergence.problems}";
     assert lib.assertMsg (registered == registeredObligations)
       "fleetObligations keys must equal registeredObligations in modules/checks/machines.nix; missing: ${lib.concatStringsSep ", " (lib.subtractLists registered registeredObligations)}; unlisted: ${lib.concatStringsSep ", " (lib.subtractLists registeredObligations registered)}";
     {

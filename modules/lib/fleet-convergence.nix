@@ -1,0 +1,458 @@
+# flake.lib.fleetConvergence: which hosts converge to the vetted `deploy`
+# branch by pulling it with comin, in which order, and the judge of each
+# host's convergence settings (openspec change converge-fleet-to-main-by-pull,
+# design D4, D5, D8, D10, D11, D13).
+#
+# `hosts` and `waves` are the whole plan; `enrolled` is how far it has gone.
+# A host joins `enrolled` in the commit that enables comin on it, so every
+# machine check stays green before and after. `observeOnly` hosts run comin
+# with the gate refusing everything (design D15).
+#
+# The judge runs on every machine check: the comin settings only on enrolled
+# hosts, comin's absence on every other host, and the push-only path list on
+# every host in `hosts`, because advance-deploy reads that list before any
+# host is enrolled. `problems` judges the plan's own data and is asserted
+# empty by modules/checks/machines.nix.
+# checks.x86_64-linux.fleet-convergence-obligations runs both judges over
+# fixtures.
+{
+  config,
+  lib,
+  withSystem,
+  ...
+}:
+let
+  inherit (config.flake.lib)
+    fleetDeployer
+    machineSystems
+    vars
+    ;
+  inventory = config.flake.clan.inventory.machines;
+
+  hosts = fleetDeployer.targets;
+  waves = [
+    [
+      "argentum"
+      "pyrite"
+    ]
+    [ "cinnabar" ]
+    [ "rosegold" ]
+    [ "magnetite" ]
+  ];
+  enrolled = [ ];
+  observeOnly = hosts;
+  # The public half of DEPLOY_SIGNING_KEY; null until the key exists.
+  signer = null;
+  pushOnlyPaths = lib.importJSON ./fleet-convergence-push-paths.json;
+
+  laptops = lib.filter (name: lib.elem "laptop" config.flake.lib.hosts.${name}.tags) hosts;
+  lastHost = "magnetite";
+
+  remote = "https://github.com/cameronraysmith/vanixiets.git";
+  principal = "deploy@vanixiets";
+  # Where an enrolled host installs comin's allowed-signers file, under /etc.
+  allowedSignersEtc = "comin/allowed-signers";
+  allowedSignersLine = key: ''${principal} namespaces="git" ${key}'';
+  exporter = {
+    address = "127.0.0.1";
+    port = 4243;
+  };
+  # Where an enrolled host installs the gate's configuration, under /etc.
+  gateConfigEtc = "fleet-converge/gate.json";
+  nixbotMetrics = "http://127.0.0.1:9180/metrics";
+
+  # The waves as the spec orders them. `waves` is judged against this list, so
+  # a change to either alone fails the machine checks.
+  plan = [
+    [
+      "argentum"
+      "pyrite"
+    ]
+    [ "cinnabar" ]
+    [ "rosegold" ]
+    [ "magnetite" ]
+  ];
+
+  waveOf =
+    waves: name:
+    let
+      found = lib.filter (i: lib.elem name (lib.elemAt waves i)) (lib.range 0 (lib.length waves - 1));
+    in
+    if found == [ ] then null else lib.head found + 1;
+  branchOf = wave: if wave == 1 then "deploy" else "deploy-wave-${toString wave}";
+
+  # The order of `waves` with the named hosts removed and empty waves dropped.
+  without =
+    names: ws: lib.filter (w: w != [ ]) (map (w: lib.sort lib.lessThan (lib.subtractLists names w)) ws);
+
+  # Judge of the plan's data:
+  # - every host of `hosts` in exactly one wave, and no other name in a wave;
+  # - the last wave exactly [ lastHost ];
+  # - the other hosts in the plan's order, blaming each host whose removal
+  #   restores it; judged only when every host is in exactly one wave;
+  # - `enrolled`, `observeOnly` and the push-only list's hosts within `hosts`.
+  planProblems =
+    {
+      hosts,
+      waves,
+      plan,
+      lastHost,
+      enrolled,
+      observeOnly,
+      pushOnlyHosts,
+    }:
+    let
+      counts = name: lib.length (lib.filter (lib.elem name) waves);
+      membership = lib.concatMap (
+        name:
+        let
+          n = counts name;
+        in
+        lib.optional (n == 0) "${name} is in no wave"
+        ++ lib.optional (n > 1) "${name} is in ${toString n} waves"
+      ) hosts;
+      strangers = lib.subtractLists hosts (lib.unique (lib.concatLists waves));
+      last = lib.optionals (waves != [ ]) (lib.last waves);
+      lastProblems = lib.optional (
+        lib.elem lastHost hosts && last != [ lastHost ]
+      ) "${lastHost} is not alone in the last wave";
+      others = lib.remove lastHost hosts;
+      ordered = without [ lastHost ] waves == without [ lastHost ] plan;
+      blamed = lib.filter (
+        name: without [ lastHost name ] waves == without [ lastHost name ] plan
+      ) others;
+      orderProblems = lib.optionals (membership == [ ] && strangers == [ ] && !ordered) (
+        if blamed == [ ] then
+          [ "the waves are not in the order ${builtins.toJSON plan}" ]
+        else
+          map (
+            name: "${name} is in wave ${toString (waveOf waves name)}, not wave ${toString (waveOf plan name)}"
+          ) blamed
+      );
+      outside =
+        what: names:
+        map (name: "${name} is ${what} but not a converging host") (lib.subtractLists hosts names);
+    in
+    membership
+    ++ map (name: "${name} is in a wave but not a converging host") strangers
+    ++ lastProblems
+    ++ orderProblems
+    ++ outside "enrolled" enrolled
+    ++ outside "observe-only" observeOnly
+    ++ outside "listed in the push-only paths" pushOnlyHosts
+    ++ map (name: "${name} has no push-only path list") (lib.subtractLists pushOnlyHosts hosts);
+
+  # `key = value` lines of a NIX_CONFIG, as an attribute set of strings.
+  parseNixConfig =
+    text:
+    lib.listToAttrs (
+      lib.concatMap (
+        line:
+        let
+          m = builtins.match "[[:space:]]*([^=[:space:]]+)[[:space:]]*=[[:space:]]*(.*[^[:space:]])?[[:space:]]*" line;
+        in
+        lib.optional (m != null) (
+          lib.nameValuePair (lib.elemAt m 0) (if lib.elemAt m 1 == null then "" else lib.elemAt m 1)
+        )
+      ) (lib.splitString "\n" text)
+    );
+
+  # Per-host judge over `facts`:
+  #   class                 "nixos" or "darwin"
+  #   configurationRevision system.configurationRevision
+  #   comin                 null when comin is not enabled, else
+  #     remotes             [ { url; credential; branch; } ]
+  #     confirmer           deployConfirmer.mode
+  #     exporter            { address; port; }
+  #     gpgKeys             gpgPublicKeyPaths
+  #     allowedSignersPath  sshAllowedSignersPath
+  #     allowedSigners      the lines of the file under /etc/${allowedSignersEtc}, or null
+  #     postBuild           postBuildCommand, as a string, or null
+  #     postDeployment      postDeploymentCommand, as a string, or null
+  #     nixConfig           NIX_CONFIG of comin's process, parsed
+  #     nix                 "locked" (nix-eval-locked), "stock" (flake.lib.fleetNix) or another name: the `nix` comin runs first
+  #     memoryMax           MemoryMax of comin's unit, or null (NixOS)
+  #     evalLock            whether the host evaluation lock is enabled (NixOS)
+  #     gateScheduled       whether the gate's timer or launchd job is declared
+  #   pushOnly              { listed; declared; } for a host in `hosts`, else null
+  hostProblems =
+    {
+      name,
+      facts,
+      isEnrolled,
+      wave,
+      signer,
+      gate,
+      health,
+    }:
+    let
+      c = facts.comin;
+      nixos = facts.class == "nixos";
+      cominProblems =
+        lib.optional (
+          facts.configurationRevision != null
+        ) "${name} sets system.configurationRevision, so its closure depends on the commit hash"
+        ++ (
+          if lib.length c.remotes != 1 then
+            [ "${name}'s comin has ${toString (lib.length c.remotes)} remotes, not one" ]
+          else
+            let
+              r = lib.head c.remotes;
+            in
+            lib.optional (r.url != remote) "${name}'s comin remote is ${r.url}, not ${remote}"
+            ++ lib.optional r.credential "${name}'s comin remote carries a credential"
+            ++ lib.optional (
+              wave != null && r.branch != branchOf wave
+            ) "${name}'s comin follows ${r.branch}, not ${branchOf wave} (wave ${toString wave})"
+        )
+        ++ lib.optional (
+          c.confirmer != "manual"
+        ) "${name}'s comin deploy confirmer is ${c.confirmer}, not manual"
+        ++
+          lib.optional (c.exporter != exporter)
+            "${name}'s comin exporter listens on ${c.exporter.address}:${toString c.exporter.port}, not ${exporter.address}:${toString exporter.port}"
+        ++ lib.optional (c.gpgKeys != [ ]) "${name}'s comin accepts GPG keys"
+        ++ (
+          if signer == null then
+            [ "${name} is enrolled but flake.lib.fleetConvergence.signer is null" ]
+          else
+            lib.optional
+              (
+                c.allowedSignersPath != "/etc/${allowedSignersEtc}"
+                || c.allowedSigners != [ (allowedSignersLine signer) ]
+              )
+              "${name}'s comin allowed signers are not exactly ${allowedSignersLine signer} in /etc/${allowedSignersEtc}"
+        )
+        ++ lib.optional (
+          c.postBuild != gate
+        ) "${name}'s comin post-build command is not fleet-converge-gate"
+        ++ lib.optional (
+          health == null || c.postDeployment != health
+        ) "${name}'s comin post-deployment command is not fleet-converge-health"
+        ++ lib.optional (
+          c.nixConfig.max-jobs or null != "0" || c.nixConfig.builders or null != ""
+        ) "${name}'s comin environment does not set max-jobs = 0 and an empty builders"
+        ++ lib.optional (
+          nixos && c.nixConfig.always-allow-substitutes or null != "true"
+        ) "${name}'s comin environment does not set always-allow-substitutes = true"
+        ++ lib.optional (
+          nixos && c.nix != "locked"
+        ) "${name}'s comin runs ${c.nix} first, not nix-eval-locked"
+        ++ lib.optional (!nixos && c.nix != "stock") "${name}'s comin runs ${c.nix}, not flake.lib.fleetNix"
+        ++ lib.optional (nixos && c.memoryMax == null) "${name}'s comin unit has no MemoryMax"
+        ++ lib.optional (nixos && !c.evalLock) "${name} runs comin without the host evaluation lock"
+        ++ lib.optional (!c.gateScheduled) "${name} does not schedule fleet-converge-gate";
+      pushProblems = lib.optionals (facts.pushOnly != null) (
+        let
+          missing = lib.subtractLists facts.pushOnly.listed facts.pushOnly.declared;
+          extra = lib.subtractLists facts.pushOnly.declared facts.pushOnly.listed;
+        in
+        lib.optional (missing != [ ])
+          "${name}'s push-only path list lacks ${lib.concatStringsSep ", " missing}, which its generators upload only by push"
+        ++
+          lib.optional (extra != [ ])
+            "${name}'s push-only path list names ${lib.concatStringsSep ", " extra}, which no activation-phase or partitioning-phase generator declares"
+      );
+    in
+    pushProblems
+    ++ (
+      if isEnrolled then
+        if c == null then [ "${name} is enrolled but does not enable comin" ] else cominProblems
+      else
+        lib.optional (c != null) "${name} enables comin but is not enrolled"
+    );
+
+  # The paths only a push deploy uploads for a host (design D11): its machine
+  # key and the secret files of its activation-phase and partitioning-phase
+  # generators (clan-core d718bcf clan_lib/vars/upload.py).
+  pushOnlyPathsOf =
+    name: hostConfig:
+    let
+      generators = config.flake.lib.secretsBackend.generatorsOf hostConfig;
+    in
+    lib.sort lib.lessThan (
+      [
+        "sops/machines/${name}"
+        "sops/secrets/${name}-age.key"
+      ]
+      ++ lib.concatLists (
+        lib.mapAttrsToList (
+          generator: spec:
+          map
+            (
+              file:
+              vars.relPath {
+                inherit generator file;
+                machine = if spec.share then null else name;
+              }
+            )
+            (
+              lib.attrNames (
+                lib.filterAttrs (
+                  _: file:
+                  file.secret
+                  && lib.elem file.neededFor [
+                    "activation"
+                    "partitioning"
+                  ]
+                ) spec.files
+              )
+            )
+        ) generators
+      )
+    );
+
+  packagesOf = name: withSystem machineSystems.${name} ({ config, ... }: config.packages);
+
+  factsOf =
+    name: hostConfig:
+    let
+      class = inventory.${name}.machineClass;
+      nixos = class == "nixos";
+      packages = packagesOf name;
+      cfg = hostConfig.services.comin;
+      enabled = hostConfig.services ? comin && cfg.enable;
+      unit = hostConfig.systemd.services.comin;
+      daemon = hostConfig.launchd.daemons.comin;
+      environment = if nixos then unit.environment else daemon.serviceConfig.EnvironmentVariables or { };
+      stockBin = "${config.flake.lib.fleetNix hostConfig._module.args.pkgs}/bin";
+      nixOf =
+        if nixos then
+          let
+            first = lib.head (unit.path ++ [ null ]);
+          in
+          if first == null then
+            "nothing"
+          else if
+            (packages.nix-eval-locked or null) != null && first.outPath == packages.nix-eval-locked.outPath
+          then
+            "locked"
+          else
+            first.name or (toString first)
+        else
+          let
+            first = lib.head (lib.splitString ":" (environment.PATH or ""));
+          in
+          if first == stockBin then "stock" else first;
+      etc = hostConfig.environment.etc.${allowedSignersEtc} or null;
+      pathString = p: if p == null then null else toString p;
+    in
+    {
+      inherit class;
+      configurationRevision = hostConfig.system.configurationRevision or null;
+      comin =
+        if !enabled then
+          null
+        else
+          {
+            remotes = map (r: {
+              inherit (r) url;
+              credential = (r.auth.access_token_path or "") != "" || (r.auth.ssh_deploy_key_path or "") != "";
+              branch = r.branches.main.name;
+            }) cfg.remotes;
+            confirmer = cfg.deployConfirmer.mode;
+            exporter = {
+              address = cfg.exporter.listen_address;
+              inherit (cfg.exporter) port;
+            };
+            gpgKeys = cfg.gpgPublicKeyPaths;
+            allowedSignersPath = cfg.sshAllowedSignersPath;
+            allowedSigners =
+              if etc == null || etc.text or null == null then
+                null
+              else
+                lib.filter (l: l != "") (lib.splitString "\n" etc.text);
+            postBuild = pathString cfg.postBuildCommand;
+            postDeployment = pathString cfg.postDeploymentCommand;
+            nixConfig = parseNixConfig (environment.NIX_CONFIG or "");
+            nix = nixOf;
+            memoryMax = if nixos then unit.serviceConfig.MemoryMax or null else null;
+            evalLock = nixos && hostConfig.services.nixEvalLock.enable;
+            gateScheduled =
+              if nixos then
+                hostConfig.systemd.timers ? fleet-converge-gate
+              else
+                hostConfig.launchd.daemons ? fleet-converge-gate;
+          };
+      pushOnly =
+        if lib.elem name hosts then
+          {
+            listed = pushOnlyPaths.${name} or [ ];
+            declared = pushOnlyPathsOf name hostConfig;
+          }
+        else
+          null;
+    };
+
+  failures =
+    name: hostConfig:
+    let
+      packages = packagesOf name;
+    in
+    hostProblems {
+      inherit name signer;
+      facts = factsOf name hostConfig;
+      isEnrolled = lib.elem name enrolled;
+      wave = waveOf waves name;
+      gate = lib.getExe packages.fleet-converge-gate;
+      health =
+        if packages ? fleet-converge-health then lib.getExe packages.fleet-converge-health else null;
+    };
+
+  # What fleet-converge-gate reads on a host, installed under
+  # /etc/${gateConfigEtc} by the host's convergence module.
+  gateConfigOf = name: {
+    host = name;
+    laptop = lib.elem name laptops;
+    observeOnly = lib.elem name observeOnly;
+    nixbotMetrics = if name == lastHost then nixbotMetrics else null;
+    idleSeconds = 1800;
+    record = "/var/log/deploy-record.jsonl";
+    log = "/var/log/fleet-converge-gate.log";
+    activationWait = 7200;
+    confirmWindow = 300;
+  };
+in
+{
+  fleetObligations.fleetConvergence.failures = failures;
+
+  flake.lib.fleetConvergence = {
+    inherit
+      hosts
+      waves
+      enrolled
+      observeOnly
+      signer
+      pushOnlyPaths
+      laptops
+      lastHost
+      remote
+      principal
+      allowedSignersEtc
+      allowedSignersLine
+      exporter
+      gateConfigEtc
+      plan
+      waveOf
+      branchOf
+      planProblems
+      parseNixConfig
+      hostProblems
+      pushOnlyPathsOf
+      factsOf
+      failures
+      gateConfigOf
+      ;
+    problems = planProblems {
+      inherit
+        hosts
+        waves
+        plan
+        lastHost
+        enrolled
+        observeOnly
+        ;
+      pushOnlyHosts = lib.attrNames pushOnlyPaths;
+    };
+  };
+}

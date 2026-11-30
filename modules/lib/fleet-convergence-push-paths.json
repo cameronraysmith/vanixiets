@@ -1,0 +1,25 @@
+{
+  "argentum": [
+    "sops/machines/argentum",
+    "sops/secrets/argentum-age.key"
+  ],
+  "cinnabar": [
+    "sops/machines/cinnabar",
+    "sops/secrets/cinnabar-age.key",
+    "vars/per-machine/cinnabar/initrd-ssh/id_ed25519"
+  ],
+  "magnetite": [
+    "sops/machines/magnetite",
+    "sops/secrets/magnetite-age.key",
+    "vars/per-machine/magnetite/initrd-ssh/id_ed25519"
+  ],
+  "pyrite": [
+    "sops/machines/pyrite",
+    "sops/secrets/pyrite-age.key",
+    "vars/per-machine/pyrite/zfs/key"
+  ],
+  "rosegold": [
+    "sops/machines/rosegold",
+    "sops/secrets/rosegold-age.key"
+  ]
+}
