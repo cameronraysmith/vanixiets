@@ -77,6 +77,14 @@ in
         }
         // extra;
 
+      # nix-grpc-daemon's metrics listener where the host runs the daemon
+      # with one (the nix-builders builder role), as on darwin.
+      nixGrpcDaemonMetrics =
+        if config.services.nix-grpc-daemon.enable or false then
+          config.services.nix-grpc-daemon.metricsListen
+        else
+          null;
+
       zerotierScrape = scrape "zerotierone" "127.0.0.1:9993" {
         authorization = {
           type = "Bearer";
@@ -314,6 +322,17 @@ in
                       {
                         source_labels = [ "__name__" ];
                         regex = lib.concatStringsSep "|" schema.cominKeep;
+                        action = "keep";
+                      }
+                    ];
+                  }
+                )
+                ++ lib.optional (nixGrpcDaemonMetrics != null) (
+                  scrape "nix-grpc-daemon" nixGrpcDaemonMetrics {
+                    metric_relabel_configs = [
+                      {
+                        source_labels = [ "__name__" ];
+                        regex = lib.concatStringsSep "|" schema.nixGrpcDaemonKeep;
                         action = "keep";
                       }
                     ];

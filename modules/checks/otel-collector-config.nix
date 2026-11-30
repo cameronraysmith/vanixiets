@@ -22,7 +22,9 @@
 # (modules/checks/omnigent-environment.nix pattern). The configuration files
 # themselves are validated at build when magnetite's toplevel builds. It
 # also judges the comin scrape over magnetite's collector with comin's
-# enable option set and unset and the darwin collector rendered both ways.
+# enable option set and unset and the darwin collector rendered both ways,
+# and the nix-grpc-daemon scrape over magnetite's collector with the
+# daemon's metrics listener set and unset.
 { self, lib, ... }:
 {
   perSystem =
@@ -1256,6 +1258,51 @@
       };
       cominAccepted = builtins.attrNames (
         lib.filterAttrs (_: m: cominScrapeHolds (m cominInput)) cominMutants
+      );
+
+      # The nix-grpc-daemon scrape on the NixOS builders: magnetite's
+      # collector as its builder role configures it, with metricsListen at
+      # 127.0.0.1:9464, and with metricsListen unset. Value sources: the job
+      # typed here from the role (job `nix-grpc-daemon` at 127.0.0.1:9464
+      # keeping the in-flight gauge, phase histogram and NAR byte counter),
+      # against each rendered scrape list.
+      nixGrpcDaemonNixos =
+        metricsListen:
+        (self.nixosConfigurations.magnetite.extendModules {
+          modules = [ { services.nix-grpc-daemon.metricsListen = lib.mkForce metricsListen; } ];
+        }).config.services.opentelemetry-collector.settings.receivers.prometheus.config.scrape_configs;
+      nixGrpcDaemonInput = {
+        nixos = collector.settings.receivers.prometheus.config.scrape_configs;
+        nixosWithout = nixGrpcDaemonNixos null;
+      };
+      nixGrpcDaemonJob = {
+        job_name = "nix-grpc-daemon";
+        scrape_interval = "60s";
+        static_configs = [ { targets = [ "127.0.0.1:9464" ]; } ];
+        metric_relabel_configs = [
+          {
+            source_labels = [ "__name__" ];
+            regex = "nix_grpc_inflight|nix_grpc_phase_seconds_(bucket|sum|count)|nix_grpc_nar_bytes_total";
+            action = "keep";
+          }
+        ];
+      };
+      nixGrpcDaemonJobs = builtins.filter (job: job.job_name == "nix-grpc-daemon");
+      nixGrpcDaemonScrapeHolds =
+        i: nixGrpcDaemonJobs i.nixos == [ nixGrpcDaemonJob ] && nixGrpcDaemonJobs i.nixosWithout == [ ];
+      onNixGrpcDaemonJob =
+        f: i: i // { nixos = map (job: if job.job_name == "nix-grpc-daemon" then f job else job) i.nixos; };
+      nixGrpcDaemonMutants = {
+        nixGrpcDaemonKeepWidened = onNixGrpcDaemonJob (job: job // { metric_relabel_configs = [ ]; });
+        nixGrpcDaemonPortOther = onNixGrpcDaemonJob (
+          job: job // { static_configs = [ { targets = [ "127.0.0.1:9465" ]; } ]; }
+        );
+        nixGrpcDaemonMissing =
+          i: i // { nixos = builtins.filter (job: job.job_name != "nix-grpc-daemon") i.nixos; };
+        nixGrpcDaemonWithoutListener = i: i // { nixosWithout = i.nixosWithout ++ [ nixGrpcDaemonJob ]; };
+      };
+      nixGrpcDaemonAccepted = builtins.attrNames (
+        lib.filterAttrs (_: m: nixGrpcDaemonScrapeHolds (m nixGrpcDaemonInput)) nixGrpcDaemonMutants
       );
 
       onSettings = update: i: i // { settings = lib.recursiveUpdate i.settings update; };
@@ -2520,6 +2567,12 @@
               assert lib.assertMsg (
                 cominAccepted == [ ]
               ) "otel-collector-config: a comin scrape mutant was accepted: ${builtins.toJSON cominAccepted}";
+              assert lib.assertMsg (nixGrpcDaemonScrapeHolds nixGrpcDaemonInput)
+                "otel-collector-config: the nix-grpc-daemon scrape is not job nix-grpc-daemon at 127.0.0.1:9464 keeping schema.nixGrpcDaemonKeep exactly where the daemon's metrics listener is set: ${
+                  builtins.toJSON (lib.mapAttrs (_: nixGrpcDaemonJobs) nixGrpcDaemonInput)
+                }";
+              assert lib.assertMsg (nixGrpcDaemonAccepted == [ ])
+                "otel-collector-config: a nix-grpc-daemon scrape mutant was accepted: ${builtins.toJSON nixGrpcDaemonAccepted}";
               pkgs.runCommand "otel-collector-config" { passthru = { inherit failures; }; } ''
                 # The notifier's rate limit (review F1).
                 test -e ${notifierRehearsal}
@@ -2531,6 +2584,9 @@
                 ${lib.concatMapStrings (name: ''
                   echo ${lib.escapeShellArg "mutant ${name} rejected: cominScrape"}
                 '') (builtins.attrNames cominMutants)}
+                ${lib.concatMapStrings (name: ''
+                  echo ${lib.escapeShellArg "mutant ${name} rejected: nixGrpcDaemonScrape"}
+                '') (builtins.attrNames nixGrpcDaemonMutants)}
                 touch "$out"
               ''
             );

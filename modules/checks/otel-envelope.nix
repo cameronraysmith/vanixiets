@@ -85,6 +85,29 @@
           static_configs = [ { targets = [ "127.0.0.1:${toString secondTargetPort}" ]; } ];
         }
       ];
+      # A NixOS builder's receivers: the node target up, and nix-grpc-daemon's
+      # metrics down, as between builds once the socket-activated daemon
+      # has exited; C2 leaves that job alone on NixOS.
+      nixGrpcDaemonJob.prometheus.config.scrape_configs = [
+        {
+          job_name = "node";
+          metrics_path = "/ok";
+          static_configs = [ { targets = [ "127.0.0.1:${toString targetPort}" ]; } ];
+        }
+        {
+          job_name = "nix-grpc-daemon";
+          static_configs = [ { targets = [ "127.0.0.1:${toString secondTargetPort}" ]; } ];
+        }
+      ];
+      # The same with comin's exporter down too, which C2 still judges.
+      nixGrpcDaemonAndCominJobs.prometheus.config.scrape_configs =
+        nixGrpcDaemonJob.prometheus.config.scrape_configs
+        ++ [
+          {
+            job_name = "comin";
+            static_configs = [ { targets = [ "127.0.0.1:${toString secondTargetPort}" ]; } ];
+          }
+        ];
       # stibnite's envelope: the darwin renderer's job names on the target
       # stub's port, its exporters, and C5 over stubbed launchctl and top.
       # Value sources for C5: the physical footprints in the recorded top
@@ -95,17 +118,23 @@
       # which the fragment passes too. The ps stub's resident sizes are what
       # a C5 reading RSS, the c5ReadsRss mutant, would see instead.
       # The darwin targets are rendered by otelCollectorDarwin, the library's
-      # or a mutant's, with the agent-session daemon's, if it is judged,
-      # pointed at the down port as its outage.
+      # or a mutant's, with the agent-session daemon's, if it is judged, and
+      # nix-grpc-daemon's, if NIXGRPCDAEMONMETRICS is set, pointed at the
+      # down port as their outage.
       darwinTargetsOf =
-        otelCollectorDarwin:
+        otelCollectorDarwin: nixGrpcDaemonMetrics:
         map
           (
             t:
             t
             // {
               url =
-                if t.job == "otelcol-agent-session" then
+                if
+                  builtins.elem t.job [
+                    "otelcol-agent-session"
+                    "nix-grpc-daemon"
+                  ]
+                then
                   "http://127.0.0.1:${toString secondTargetPort}/metrics"
                 else
                   "http://127.0.0.1:${toString targetPort}/ok";
@@ -118,8 +147,22 @@
             caFile = "a";
             fleetExecutables = [ ];
             comin = false;
-            nixGrpcDaemonMetrics = null;
+            inherit nixGrpcDaemonMetrics;
           }).targets;
+      darwinEnvelope =
+        l: nixGrpcDaemonMetrics:
+        envelope {
+          hostName = "stibnite";
+          targets = darwinTargetsOf l.otelCollectorDarwin nixGrpcDaemonMetrics;
+          darwinMemory = {
+            launchctl = "${launchctlStub}";
+            top = "${topStub}";
+            limits = {
+              "org.nixos.otelcol" = 268435456;
+              "org.nixos.otelcol-process" = 134217728;
+            };
+          };
+        };
       # C5's logged reading of LABEL: the footprint in bytes the top stub's
       # fixture names and the limit typed in the variant, the two numbers
       # the verdict compares.
@@ -169,6 +212,10 @@
         agentSlow = envelope { targets = target "/slow"; };
         agentTwoTargets = envelope { targets = l.otelEnvelopeTargets twoTargets; };
         agentWithAgentSessionJob = envelope { targets = l.otelEnvelopeTargets agentSessionJob; };
+        agentWithNixGrpcDaemonJob = envelope { targets = l.otelEnvelopeTargets nixGrpcDaemonJob; };
+        agentWithNixGrpcDaemonAndComin = envelope {
+          targets = l.otelEnvelopeTargets nixGrpcDaemonAndCominJobs;
+        };
         ingress = envelope {
           hostName = "magnetite";
           ingress = true;
@@ -224,18 +271,9 @@
             };
           };
         };
-        darwin = envelope {
-          hostName = "stibnite";
-          targets = darwinTargetsOf l.otelCollectorDarwin;
-          darwinMemory = {
-            launchctl = "${launchctlStub}";
-            top = "${topStub}";
-            limits = {
-              "org.nixos.otelcol" = 268435456;
-              "org.nixos.otelcol-process" = 134217728;
-            };
-          };
-        };
+        darwin = darwinEnvelope l null;
+        # stibnite's builder role sets the daemon's metrics listener.
+        darwinWithNixGrpcDaemon = darwinEnvelope l "127.0.0.1:9464";
         # stibnite's agent-session daemon's own envelope
         # (darwin-agent-session-telemetry design D4, D9): its four exporters
         # with Langfuse's failed sends exempt, and C5 at the 640 MiB
@@ -337,6 +375,26 @@
           source = true;
           from = "flake.lib.otelEnvelopeJudgedTargets = judged;";
           to = "flake.lib.otelEnvelopeJudgedTargets = lib.id;";
+        };
+        # The NixOS-only exemption is for nix-grpc-daemon alone, applies on
+        # NixOS, and leaves stibnite's always-on daemon judged.
+        nixGrpcDaemonTargetJudged = {
+          case = "nixGrpcDaemonTargetExempt";
+          source = true;
+          from = ''!(builtins.elem (builtins.head (lib.splitString "@" target.job)) nixosC2Exempt)'';
+          to = "true";
+        };
+        nixosExemptionWidened = {
+          case = "nixGrpcDaemonExemptionOnlyItsJob";
+          source = true;
+          from = ''nixosC2Exempt = [ "nix-grpc-daemon" ];'';
+          to = ''nixosC2Exempt = [ "nix-grpc-daemon" "comin" ];'';
+        };
+        nixGrpcDaemonExemptEverywhere = {
+          case = "darwinNixGrpcDaemonTargetJudged";
+          source = true;
+          from = ''c2Exempt = [ "otelcol-agent-session" ];'';
+          to = ''c2Exempt = [ "otelcol-agent-session" "nix-grpc-daemon" ];'';
         };
         budgetVerdictNotCarried = {
           case = "budgetBreachCarried";
@@ -862,6 +920,30 @@
           run darwin "$s" darwin-healthy up 0 && run darwin "$s" darwin-healthy up 0 \
             && grep -q '^otel-envelope: C2 targets: ok$' "$work/out"
         }
+        # nix-grpc-daemon's metrics down on two runs, as between builds on a
+        # NixOS builder, fail no envelope there; another job down beside it
+        # still does, and stibnite's always-on daemon down fails C2.
+        case_nixGrpcDaemonTargetExempt() {
+          local s
+          s=$(mktemp -d)
+          run agentWithNixGrpcDaemonJob "$s" agent-healthy up 0 && run agentWithNixGrpcDaemonJob "$s" agent-healthy up 0 \
+            && grep -q '^otel-envelope: C2 targets: ok$' "$work/out"
+        }
+        case_nixGrpcDaemonExemptionOnlyItsJob() {
+          local s
+          s=$(mktemp -d)
+          run agentWithNixGrpcDaemonAndComin "$s" agent-healthy up 0 \
+            && run agentWithNixGrpcDaemonAndComin "$s" agent-healthy up 1 \
+            && grep -qx 'otel-envelope: C2 targets: FAIL comin down on this run and the previous one' "$work/out"
+        }
+        case_darwinNixGrpcDaemonTargetJudged() {
+          local s
+          s=$(mktemp -d)
+          local -x C5_TOP_101=agent-134M C5_TOP_202=process-102M
+          run darwinWithNixGrpcDaemon "$s" darwin-healthy up 0 && run darwinWithNixGrpcDaemon "$s" darwin-healthy up 1 \
+            && grep -qx 'otel-envelope: C2 targets: FAIL nix-grpc-daemon down on this run and the previous one' "$work/out" \
+            && [ "$(grep -c ': FAIL' "$work/out")" = 1 ]
+        }
         # That collector's own envelope still fails when it is down, on
         # NixOS and on stibnite.
         case_agentSessionCollectorDown() {
@@ -941,6 +1023,9 @@
         "darwinLangfuseSendFailed"
         "agentSessionTargetExempt"
         "darwinAgentSessionTargetExempt"
+        "nixGrpcDaemonTargetExempt"
+        "nixGrpcDaemonExemptionOnlyItsJob"
+        "darwinNixGrpcDaemonTargetJudged"
         "agentSessionCollectorDown"
       ];
       allCases = lib.concatStringsSep " " caseNames;

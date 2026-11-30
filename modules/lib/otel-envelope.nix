@@ -120,7 +120,8 @@
 # `<job>@<host:port>` in a job with more than one target, and a job's
 # authorization.credentials_file becomes the credential of that file's
 # name. flake.lib.otelEnvelopeJudgedTargets targets drops the exempt jobs'
-# targets from a list of targets, for the darwin agent's typed list.
+# targets from a list of targets, for the darwin agent's typed list; the
+# NixOS-only exemption applies to otelEnvelopeTargets alone.
 { config, lib, ... }:
 let
   flakeLib = config.flake.lib;
@@ -130,12 +131,27 @@ let
   # own envelope judges it, so its outage does not hold the host's fleet
   # envelope failed and mute a fleet failure behind it
   # (darwin-agent-session-telemetry design D18; operator, 2026-11-24).
+  # mutant: nixGrpcDaemonExemptEverywhere
   c2Exempt = [ "otelcol-agent-session" ];
   judged = builtins.filter (
     target:
     # mutant: agentSessionTargetJudged
     !(builtins.elem (builtins.head (lib.splitString "@" target.job)) c2Exempt)
   );
+
+  # The NixOS nix-grpc-daemon is socket-activated and exits after 10 idle
+  # minutes, so its endpoint is down between builds by design. The darwin
+  # daemon runs always and stays judged: this list applies only in
+  # otelEnvelopeTargets, which renders the NixOS collectors' targets.
+  # mutant: nixosExemptionWidened
+  nixosC2Exempt = [ "nix-grpc-daemon" ];
+  judgedNixos =
+    targets:
+    builtins.filter (
+      target:
+      # mutant: nixGrpcDaemonTargetJudged
+      !(builtins.elem (builtins.head (lib.splitString "@" target.job)) nixosC2Exempt)
+    ) (judged targets);
 
   # The budget run's clock, read before C1 and C2, whose 10 s probes could
   # otherwise carry a run started at minute 00 into minute 01.
@@ -350,7 +366,7 @@ in
 
   flake.lib.otelEnvelopeTargets =
     receivers:
-    judged (
+    judgedNixos (
       lib.concatMap (
         name:
         lib.concatMap (

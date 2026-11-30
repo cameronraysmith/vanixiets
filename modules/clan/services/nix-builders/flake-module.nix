@@ -376,7 +376,13 @@ in
                 ];
                 # Socket activation binds the wildcard at boot, before the mesh
                 # is up; the firewall keeps the port off every other interface.
-                services.nix-grpc-daemon.listen = "[::]:${toString port}";
+                services.nix-grpc-daemon = {
+                  listen = "[::]:${toString port}";
+                  # Loopback only; the host's fleet collector scrapes it. The
+                  # daemon exits after its idle timeout, so the endpoint is up
+                  # only around builds (flake.lib.otelEnvelopeTargets).
+                  metricsListen = "127.0.0.1:9464";
+                };
                 networking.firewall.interfaces = lib.genAttrs (meshInterfaces config) (_: {
                   allowedTCPPorts = [ port ];
                 });
