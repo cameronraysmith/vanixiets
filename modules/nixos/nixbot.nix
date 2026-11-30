@@ -183,6 +183,9 @@ in
         # (8388608 / 65536 = 128).
         buildConcurrency = 128;
 
+        # Below gitea-mq's one-hour batch check timeout, so a stuck attribute fails as itself first; above the longest successful attribute (49 min).
+        buildTimeout = 55 * 60;
+
         # iets at 5 x 3072 (CAM-111 design D9 (a), the first capacity rung).
         # The paired replay of 2026-11-19 (20 commits, both evaluators in this
         # sandbox, logs/cam-111-replay/) gave identical derivations and cache

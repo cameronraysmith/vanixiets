@@ -10,9 +10,10 @@
 # rather than a transcription of it. It also pins the facts that span modules
 # or upstream behaviour: the unit's memory/OOM knob set, the binary-cache
 # uploader set, that nixbot serves both GitHub repositories, that every
-# declared effect secret is used, and that darwin checks are required like
-# every other check, with their derivations unchanged. Values set as literals in
-# modules/nixos/nixbot.nix are not restated here.
+# declared effect secret is used, that darwin checks are required like every
+# other check, with their derivations unchanged, and that nixbot's
+# per-attribute timeout ends before gitea-mq's batch check timeout. Values set
+# as literals in modules/nixos/nixbot.nix are not restated here.
 #
 # The repository-root config file is nixbot.toml. nixbot prefers that name over
 # the legacy buildbot-nix.toml it also still reads
@@ -72,6 +73,21 @@
         (f.userAllowlist == null && f.repoAllowlist == null)
         || (f.userAllowlist != null && builtins.elem (owner fullName) f.userAllowlist)
         || (f.repoAllowlist != null && builtins.elem fullName f.repoAllowlist);
+
+      # gitea-mq's checkTimeout in seconds, from its "<n>h", "<n>m" or "<n>s"
+      # form; null for any other form, which fails the comparison below.
+      durationSeconds =
+        text:
+        let
+          m = builtins.match "([0-9]+)([hms])" text;
+          unit = {
+            h = 3600;
+            m = 60;
+            s = 1;
+          };
+        in
+        if m == null then null else lib.toInt (builtins.head m) * unit.${builtins.elemAt m 1};
+      queueCheckTimeout = durationSeconds magnetite.services.gitea-mq.checkTimeout;
     in
     {
       # Size classes (declare-test-size-classes design D1, D2): the median of
@@ -140,6 +156,15 @@
                   check.drvPath == config.allSystems.aarch64-darwin.checks.jj-pr-tags-rehearsal.drvPath;
               };
             linuxRepresentativeIgnoreFailure = self.checks.x86_64-linux.jj-pr-tags-rehearsal ? ignoreFailure;
+
+            # An attribute stuck past nixbot's timeout fails as itself only
+            # if the timeout ends it before gitea-mq gives up on the whole
+            # batch (Mic92/nixbot executor.py:935-962 against gitea-mq's
+            # checkTimeout); 2955 s, the longest successful attribute over the
+            # 30 days before the timeout was set, must not be cut.
+            buildTimeoutBelowQueueTimeout =
+              queueCheckTimeout != null && nixbot.buildTimeout < queueCheckTimeout;
+            buildTimeoutAboveLongestSuccess = nixbot.buildTimeout > 2955;
           };
           expected = {
             # Both repositories' secrets files are wired to nixbot's
@@ -163,6 +188,8 @@
               sameDerivation = true;
             };
             linuxRepresentativeIgnoreFailure = false;
+            buildTimeoutBelowQueueTimeout = true;
+            buildTimeoutAboveLongestSuccess = true;
           };
         };
       };
