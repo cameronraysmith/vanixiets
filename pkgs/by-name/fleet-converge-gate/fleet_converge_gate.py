@@ -1,0 +1,433 @@
+"""fleet-converge-gate: decide whether comin may deploy the pending generation.
+
+Run by comin's post-build command and by a timer on a converging host. It
+accepts the generation (arms the rollback watcher, then
+`comin confirmation accept`) only when no refusal rule applies, and otherwise
+leaves it pending. The decision is the pure function `decide` over the deploy
+record's lines, the generation's commits and trailers, and the host's facts;
+everything else gathers those inputs or acts on the result.
+
+Modes:
+  fleet-converge-gate              judge the pending generation on this host
+  fleet-converge-gate --judge F    decide over the fixture F (JSON: config,
+                                   facts, generation, now, record path), append
+                                   the decision's lines to that record and
+                                   print the decision as JSON; touches nothing
+                                   else
+
+The configuration is FLEET_CONVERGE_GATE_CONFIG, default
+/etc/fleet-converge/gate.json, rendered from
+flake.lib.fleetConvergence.gateConfigOf.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.request
+from datetime import datetime, timezone
+
+DEFAULT_CONFIG = "/etc/fleet-converge/gate.json"
+
+# The keys each deploy record line kind carries: (required, optional).
+KINDS = {
+    "activation": ({"host", "closure", "ts"}, {"kind", "previous_closure", "generation"}),
+    "hold": ({"host", "kind", "hold", "by", "commit", "until", "ts"}, {"session"}),
+    "release": ({"host", "kind", "release", "by", "ts"}, set()),
+    "converged": ({"host", "kind", "converged", "commit", "closure", "ts"}, {"generation"}),
+    "rejected": ({"host", "kind", "rejected", "commit", "reason", "ts"}, set()),
+    "waiting": ({"host", "kind", "waiting", "commit", "ts"}, set()),
+}
+
+TRAILER = re.compile(r"^([A-Za-z-]+):[ \t]*(.*?)[ \t]*$")
+
+
+class Unreadable(Exception):
+    pass
+
+
+def parse_ts(value):
+    if not isinstance(value, str):
+        raise ValueError(f"timestamp {value!r} is not a string")
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def format_ts(moment):
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond // 1000:03d}Z"
+
+
+def kind_of(line):
+    """The line's kind, or None when its key set is not one of KINDS."""
+    kind = line.get("kind", "activation")
+    if kind not in KINDS:
+        return None
+    required, optional = KINDS[kind]
+    keys = set(line)
+    if not required <= keys or not keys <= required | optional:
+        return None
+    if kind == "waiting" and line["waiting"] != "needs-push":
+        return None
+    return kind
+
+
+def read_record(texts):
+    """Parse deploy record lines into (kind, line, ts) triples, oldest first."""
+    entries = []
+    for number, text in enumerate(texts, 1):
+        if not text.strip():
+            continue
+        try:
+            line = json.loads(text)
+        except json.JSONDecodeError:
+            raise Unreadable(f"line {number} is not JSON: {text.strip()[:200]}")
+        kind = kind_of(line) if isinstance(line, dict) else None
+        if kind is None:
+            raise Unreadable(f"line {number} is of no known kind: {text.strip()[:200]}")
+        try:
+            ts = parse_ts(line["ts"])
+            if kind == "hold":
+                parse_ts(line["until"])
+        except ValueError as e:
+            raise Unreadable(f"line {number}: {e}")
+        entries.append((kind, line, ts))
+    return entries
+
+
+def trailers(message):
+    """The trailer block of a commit message: name -> list of values."""
+    paragraphs = [p for p in (message or "").strip().split("\n\n") if p.strip()]
+    found = {}
+    if len(paragraphs) < 2:
+        return found
+    for text in paragraphs[-1].splitlines():
+        m = TRAILER.match(text)
+        if m:
+            found.setdefault(m.group(1).lower(), []).append(m.group(2))
+    return found
+
+
+def generation_of(message):
+    """The Main: commit and the Needs-Push: hosts a deploy commit names."""
+    t = trailers(message)
+    mains = t.get("main", [])
+    needs = [h for value in t.get("needs-push", []) for h in value.split()]
+    return (mains[0] if len(mains) == 1 else None), needs
+
+
+def active_hold(entries, now):
+    holds = [line for kind, line, _ in entries if kind == "hold"]
+    if not holds:
+        return None
+    newest = holds[-1]
+    released = any(
+        kind == "release" and line["release"] == newest["hold"] and ts >= parse_ts(newest["ts"])
+        for kind, line, ts in entries
+    )
+    if released or parse_ts(newest["until"]) <= now:
+        return None
+    return newest
+
+
+def attributed_commit(entries):
+    """The newest commit a convergence or hold line attributes to the host."""
+    for kind, line, _ in reversed(entries):
+        if kind in ("converged", "hold"):
+            return line["commit"]
+    return None
+
+
+def pushed_since(entries, moment):
+    """Whether an activation newer than `moment` is a push deploy: its closure
+    is named by no convergence line."""
+    converged = {line["closure"] for kind, line, _ in entries if kind == "converged"}
+    return any(
+        kind == "activation" and ts > moment and line["closure"] not in converged
+        for kind, line, ts in entries
+    )
+
+
+def decide(config, facts, generation, entries_or_error, now):
+    """The gate's decision.
+
+    config      host, laptop, observeOnly, nixbotMetrics, idleSeconds
+    facts       deploying (bool), idleSeconds (number or None), onAC (bool or
+                None), queueDepth (number or None), headMain (sha or None),
+                descends ({sha: bool}: whether the generation's Main: commit
+                descends from or equals sha), mainTime (UTC string), and, after
+                an evaluation on darwin, pressureLevel and swapouts
+    generation  {uuid, deploy, message} or None when nothing is pending
+    entries     read_record's result, or an Unreadable
+
+    Returns {accept, refusals: [[code, text]], append: [line], log: [text]}.
+    The first refusal is the reason reported; `append` holds at most the
+    needs-push waiting line, written the first time a commit waits.
+    """
+    host = config["host"]
+    result = {"accept": False, "refusals": [], "append": [], "log": []}
+    refuse = lambda code, text: result["refusals"].append([code, text])  # noqa: E731
+
+    if generation is None:
+        result["log"].append(f"fleet-converge-gate: {host}: no generation is pending")
+        return result
+    main, needs = generation_of(generation.get("message"))
+    deploy = generation["deploy"]
+    label = f"{host} generation {generation['uuid']} ({deploy[:12]}, main {(main or '?')[:12]})"
+    if "pressureLevel" in facts or "swapouts" in facts:
+        result["log"].append(
+            f"fleet-converge-gate: {label} evaluated: memory pressure level "
+            f"{facts.get('pressureLevel', 'unknown')}, swap-outs {facts.get('swapouts', 'unknown')}"
+        )
+
+    if isinstance(entries_or_error, Unreadable):
+        refuse("record", f"the deploy record is unreadable: {entries_or_error}")
+    elif main is None:
+        refuse("trailer", "the deploy commit names no single Main: commit")
+    else:
+        entries = entries_or_error
+        if config.get("observeOnly"):
+            refuse("observe-only", "the host is observe-only")
+        if facts.get("deploying"):
+            refuse("deploying", "comin reports a deployment in progress")
+        hold = active_hold(entries, now)
+        if hold is not None:
+            refuse("hold", f"held by {hold['by']} at {hold['commit'][:12]} until {hold['until']}")
+        if any(kind == "rejected" and line["commit"] == main for kind, line, _ in entries):
+            refuse("rejected", f"main {main[:12]} was rejected on this host")
+        attributed = attributed_commit(entries)
+        if attributed is None:
+            if main != facts.get("headMain"):
+                refuse("backward", f"no commit is attributed to the host and main {main[:12]} is not the deploy head's")
+        elif facts.get("descends", {}).get(attributed) is not True:
+            refuse("backward", f"main {main[:12]} does not descend from {attributed[:12]}, the host's newest attributed commit")
+        if host in needs:
+            main_time = facts.get("mainTime")
+            if main_time is None or not pushed_since(entries, parse_ts(main_time)):
+                refuse("needs-push", f"main {main[:12]} needs a push deploy to {host}")
+                if not any(kind == "waiting" and line["commit"] == main for kind, line, _ in entries):
+                    result["append"].append({"host": host, "kind": "waiting", "waiting": "needs-push", "commit": main})
+        if config.get("laptop"):
+            idle, on_ac = facts.get("idleSeconds"), facts.get("onAC")
+            if idle is None or idle < config["idleSeconds"]:
+                refuse("laptop-active", f"the console was active {idle if idle is not None else 'at an unknown time'} s ago")
+            if on_ac is not True:
+                refuse("laptop-battery", "the host is not on AC power")
+        if config.get("nixbotMetrics"):
+            depth = facts.get("queueDepth")
+            if depth is None:
+                refuse("nixbot-unknown", "nixbot_queue_depth could not be read")
+            elif depth != 0:
+                refuse("nixbot-busy", f"nixbot has {depth:g} builds pending or running")
+
+    if result["refusals"]:
+        code, text = result["refusals"][0]
+        others = [c for c, _ in result["refusals"][1:]]
+        also = f" (and {len(others)} more: {', '.join(others)})" if others else ""
+        result["log"].append(f"fleet-converge-gate: {label} refused: {code}: {text}{also}")
+    else:
+        result["accept"] = True
+        result["log"].append(f"fleet-converge-gate: {label} accepted")
+    return result
+
+
+# -- the host's facts -------------------------------------------------------
+
+
+def run(*args, check=True):
+    return subprocess.run(args, check=check, capture_output=True, text=True)
+
+
+def read_metric(url, name):
+    try:
+        with urllib.request.urlopen(url, timeout=10) as response:
+            body = response.read().decode()
+    except OSError:
+        return None
+    for text in body.splitlines():
+        parts = text.split()
+        if len(parts) == 2 and parts[0] == name:
+            try:
+                return float(parts[1])
+            except ValueError:
+                return None
+    return None
+
+
+def idle_seconds(darwin):
+    """Seconds since the console was last used; None when unknown."""
+    try:
+        if darwin:
+            out = run("ioreg", "-c", "IOHIDSystem", "-d", "4").stdout
+            m = re.search(r'"HIDIdleTime" = (\d+)', out)
+            return int(m.group(1)) / 1e9 if m else None
+        session = run("loginctl", "show-seat", "seat0", "-p", "ActiveSession", "--value", check=False).stdout.strip()
+        if not session:
+            return float("inf")
+        props = dict(
+            p.split("=", 1)
+            for p in run("loginctl", "show-session", session, "-p", "IdleHint", "-p", "IdleSinceHintMonotonic").stdout.split()
+            if "=" in p
+        )
+        if props.get("IdleHint") != "yes":
+            return 0.0
+        since = int(props["IdleSinceHintMonotonic"]) / 1e6
+        with open("/proc/uptime") as f:
+            return float(f.read().split()[0]) - since
+    except (OSError, subprocess.CalledProcessError, KeyError, ValueError):
+        return None
+
+
+def on_ac(darwin):
+    try:
+        if darwin:
+            return "'AC Power'" in run("pmset", "-g", "ps").stdout
+        base = "/sys/class/power_supply"
+        mains = []
+        for name in os.listdir(base):
+            with open(f"{base}/{name}/type") as f:
+                if f.read().strip() == "Mains":
+                    with open(f"{base}/{name}/online") as g:
+                        mains.append(g.read().strip() == "1")
+        return any(mains) if mains else None
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def memory_facts():
+    """Memory pressure level and swap-out count on darwin, after an evaluation."""
+    facts = {}
+    try:
+        facts["pressureLevel"] = int(run("sysctl", "-n", "kern.memorystatus_vm_pressure_level").stdout.strip())
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        pass
+    try:
+        m = re.search(r"^Swapouts:\s+(\d+)\.?$", run("vm_stat").stdout, re.MULTILINE)
+        if m:
+            facts["swapouts"] = int(m.group(1))
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    return facts
+
+
+def comin_state(config):
+    return json.loads(run(config.get("cominCommand", "comin"), "status", "--json").stdout)
+
+
+def pending_generation(state):
+    uuid = (state.get("deploy_confirmer") or {}).get("submitted") or ""
+    if not uuid:
+        return None
+    for g in (state.get("store") or {}).get("generations") or []:
+        if g.get("uuid") == uuid:
+            git = (g.get("source") or {}).get("git") or {}
+            return {"uuid": uuid, "deploy": git.get("selected_commit_id", ""), "message": git.get("selected_commit_msg", "")}
+    return {"uuid": uuid, "deploy": "", "message": ""}
+
+
+def host_facts(config, state, generation, entries, phase):
+    darwin = sys.platform == "darwin"
+    repo = (state.get("builder") or {}).get("repository_path") or ""
+    facts = {"deploying": bool((state.get("deployer") or {}).get("is_deploying"))}
+    main, _ = generation_of(generation.get("message"))
+    if main and repo:
+        git = lambda *a: run("git", "-C", repo, *a, check=False)  # noqa: E731
+        shown = git("show", "-s", "--format=%cI", main)
+        if shown.returncode == 0:
+            facts["mainTime"] = format_ts(parse_ts(shown.stdout.strip()))
+        if not isinstance(entries, Unreadable):
+            attributed = attributed_commit(entries)
+            if attributed:
+                facts["descends"] = {attributed: git("merge-base", "--is-ancestor", attributed, main).returncode == 0}
+    # The newest head of the followed branch comin fetched, from its one remote.
+    status = (state.get("fetcher") or {}).get("git_repository_status") or {}
+    remotes = status.get("remotes") or []
+    if len(remotes) == 1:
+        facts["headMain"] = generation_of((remotes[0].get("main") or {}).get("commit_msg"))[0]
+    if config.get("laptop"):
+        facts["idleSeconds"] = idle_seconds(darwin)
+        facts["onAC"] = on_ac(darwin)
+    if config.get("nixbotMetrics"):
+        facts["queueDepth"] = read_metric(config["nixbotMetrics"], "nixbot_queue_depth")
+    if darwin and phase == "build":
+        facts.update(memory_facts())
+    return facts
+
+
+def log(config, lines):
+    for text in lines:
+        print(text)
+    path = config.get("log")
+    if path:
+        try:
+            with open(path, "a") as f:
+                for text in lines:
+                    f.write(f"{format_ts(datetime.now(timezone.utc))} {text}\n")
+        except OSError as e:
+            print(f"fleet-converge-gate: cannot write {path}: {e}", file=sys.stderr)
+
+
+def read_lines(path):
+    try:
+        with open(path) as f:
+            return f.read().splitlines()
+    except FileNotFoundError:
+        return []
+
+
+def judge_fixture(path):
+    with open(path) as f:
+        fixture = json.load(f)
+    record = fixture["record"]
+    now = parse_ts(fixture["now"])
+    try:
+        entries = read_record(read_lines(record))
+    except Unreadable as e:
+        entries = e
+    result = decide(fixture["config"], fixture["facts"], fixture.get("generation"), entries, now)
+    with open(record, "a") as f:
+        for line in result["append"]:
+            f.write(json.dumps({**line, "ts": format_ts(now)}) + "\n")
+    print(json.dumps(result))
+    return 0
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--judge":
+        return judge_fixture(sys.argv[2])
+    if len(sys.argv) != 1:
+        print("usage: fleet-converge-gate [--judge FIXTURE]", file=sys.stderr)
+        return 2
+    with open(os.environ.get("FLEET_CONVERGE_GATE_CONFIG", DEFAULT_CONFIG)) as f:
+        config = json.load(f)
+    state = comin_state(config)
+    generation = pending_generation(state)
+    try:
+        entries = read_record(read_lines(config["record"]))
+    except Unreadable as e:
+        entries = e
+    facts = host_facts(config, state, generation, entries, os.environ.get("COMIN_PHASE")) if generation else {}
+    result = decide(config, facts, generation, entries, datetime.now(timezone.utc))
+    for line in result["append"]:
+        subprocess.run([config.get("appendCommand", "deploy-record-append"), json.dumps(line)], check=True)
+    log(config, result["log"])
+    if not result["accept"]:
+        return 0
+    # comin accepts whatever generation is submitted, so the gate accepts only
+    # if it is still the one judged.
+    if pending_generation(comin_state(config)) != generation:
+        log(config, [f"fleet-converge-gate: {config['host']}: the pending generation changed while it was judged"])
+        return 0
+    watch_id = generation["uuid"].replace("-", "")[:12]
+    watch = config.get("watchCommand", "fleet-deploy-watch")
+    args = [watch_id, str(config["activationWait"]), str(config["confirmWindow"])]
+    if sys.platform == "darwin":
+        subprocess.run([watch, "--arm", *args], check=True)
+    else:
+        subprocess.run(["systemctl", "stop", "fleet-deploy-watch-*"], check=False)
+        subprocess.run(["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", watch, *args], check=True)
+    subprocess.run([config.get("cominCommand", "comin"), "confirmation", "accept"], check=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

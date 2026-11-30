@@ -133,6 +133,11 @@
               measured = false;
             };
             # nixbot: 0 runs, too few to class (design D4)
+            package-fleet-converge-gate = {
+              class = "medium";
+              measured = false;
+            };
+            # nixbot: 0 runs, too few to class (design D4)
             package-fleet-deploy-request = {
               class = "medium";
               measured = false;
@@ -430,6 +435,11 @@
             package-devin-cli.class = "medium";
             package-docs-diagrams = {
               class = "small";
+              measured = false;
+            };
+            # nixbot: 0 runs, too few to class (design D4)
+            package-fleet-converge-gate = {
+              class = "medium";
               measured = false;
             };
             # nixbot: median 10 s, slowest 52 s, 7 runs in 30 days
