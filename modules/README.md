@@ -176,7 +176,7 @@ Import the export matching the consumer's module class; packages come from that 
 The aggregate adds jq through its Home Manager module or as a system package.
 The exports are opt-in: Omnigent workers import `homeManager.cli-tools`; human terminal declarations stay independent.
 
-`cli-host-inspection` is the exception, serving whoever lands on a host, person or agent: `fastfetch` (`fastfetch --format json`), `nix-info`, and on Linux `pciutils` and `usbutils`, all reporting without root.
+`cli-host-inspection` is the exception, serving whoever lands on a host, person or agent: `fastfetch` (`fastfetch --format json`), `nix-info`, `dix` (`dix diff` between two system generations), and on Linux `pciutils` and `usbutils`, all reporting without root.
 The NixOS and nix-darwin `base` aspects put it on the system PATH of every account on every machine, root included.
 `homeManager.engineering-tools` imports it into every home, including the standalone `claude-sandbox` and `ubuntu` profiles, which have no system configuration.
 

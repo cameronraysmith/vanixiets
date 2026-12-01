@@ -10,6 +10,7 @@ in
       # The wrapped `fastfetch` adds apple-sdk (about 440 MiB) on darwin and ddcutil and xfconf on Linux for desktop modules.
       pkgs.fastfetch-unwrapped
       pkgs.nix-info
+      pkgs.dix
     ]
     ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
       pkgs.pciutils
