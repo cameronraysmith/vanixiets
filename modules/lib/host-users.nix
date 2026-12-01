@@ -154,10 +154,34 @@ in
         night-light
       ];
       overrides =
-        { osConfig, ... }:
+        {
+          config,
+          lib,
+          osConfig,
+          ...
+        }:
         {
           # Validate with the exact derivation installed by nixpkgs' NixOS module.
           programs.niri.package = osConfig.programs.niri.package;
+          # Bitwarden is left out: its own "start automatically" setting writes
+          # ~/.config/autostart/bitwarden.desktop, which starts it into the tray.
+          programs.niri.startupWorkspaces = [
+            {
+              workspace = "term";
+              appId = "org.wezfurlong.wezterm";
+              command = lib.getExe' config.programs.wezterm.package "wezterm";
+            }
+            {
+              workspace = "web";
+              appId = "zen-beta";
+              command = lib.getExe' config.programs.zen-browser.finalPackage "zen-beta";
+            }
+            {
+              workspace = "code";
+              appId = "dev.zed.Zed";
+              command = lib.getExe' config.programs.zed-editor.package "zeditor";
+            }
+          ];
           # The omnigraph desktop client, on a workstation used at a display.
           programs.omnigraph.studio.enable = true;
         };

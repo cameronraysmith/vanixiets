@@ -2,10 +2,62 @@
 {
   flake.modules.homeManager.niri =
     { config, lib, ... }:
+    let
+      startupWorkspaces = config.programs.niri.startupWorkspaces;
+    in
     {
       imports = [ inputs.niri-flake.homeModules.config ];
 
-      programs.niri.settings = {
+      options.programs.niri.startupWorkspaces = lib.mkOption {
+        description = ''
+          Applications niri starts at login, each on its own named workspace. The workspaces
+          are created in list order, and a window rule matching `appId` with at-startup=true
+          opens the application's first window there.
+        '';
+        default = [ ];
+        type = lib.types.listOf (
+          lib.types.submodule {
+            options = {
+              workspace = lib.mkOption {
+                type = lib.types.str;
+                description = "Name of the workspace the application opens on.";
+              };
+              appId = lib.mkOption {
+                type = lib.types.str;
+                description = "The window's Wayland app-id, the StartupWMClass of its desktop entry.";
+              };
+              command = lib.mkOption {
+                type = lib.types.str;
+                description = "Executable niri spawns, without arguments.";
+              };
+            };
+          }
+        );
+      };
+
+      # niri orders named workspaces by attribute key.
+      config.programs.niri.settings.workspaces = lib.listToAttrs (
+        lib.imap1 (index: app: {
+          name = "${toString index}-${app.workspace}";
+          value.name = app.workspace;
+        }) startupWorkspaces
+      );
+      config.programs.niri.settings.spawn-at-startup = map (app: {
+        argv = [ app.command ];
+      }) startupWorkspaces;
+      # at-startup confines each rule to niri's first 60 seconds, so a window of the
+      # same app opened later stays on the focused workspace.
+      config.programs.niri.settings.window-rules = map (app: {
+        matches = [
+          {
+            app-id = "^${lib.escapeRegex app.appId}$";
+            at-startup = true;
+          }
+        ];
+        open-on-workspace = app.workspace;
+      }) startupWorkspaces;
+
+      config.programs.niri.settings = {
         layout.focus-ring.enable = false;
         hotkey-overlay.skip-at-startup = true;
         # stibnite's com.apple.screencapture location; the DMS screenshot binds below use the same directory.

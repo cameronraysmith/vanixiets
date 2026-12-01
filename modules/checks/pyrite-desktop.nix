@@ -305,7 +305,23 @@ in
                 before = [ ];
                 after = [ ];
               }
-            && niri.settings.spawn-at-startup == [ ]
+            && lib.all (
+              entry:
+              !lib.elem (baseNameOf (builtins.head entry.argv)) (
+                competingUnits
+                ++ [
+                  "dms"
+                  "dux-shell"
+                  "qs"
+                ]
+              )
+            ) niri.settings.spawn-at-startup
+            &&
+              map (workspace: workspace.name) (builtins.attrValues niri.settings.workspaces) == [
+                "term"
+                "web"
+                "code"
+              ]
             && lib.all (name: !(builtins.hasAttr name home.systemd.user.services)) competingUnits
             && lib.all (name: !(config.systemd.user.services.${name}.enable or false)) competingUnits
             && !home.services.network-manager-applet.enable;
