@@ -244,6 +244,7 @@ in
         primary = true;
         uid = 501;
         overrides.deploysWithoutScreenSession = true;
+        zenBrowser.profilePath = "aqmuri6r.Default (release)";
       };
       cameron = {
         admin = true;
