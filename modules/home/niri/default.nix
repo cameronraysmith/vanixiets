@@ -45,9 +45,16 @@
       config.programs.niri.settings.spawn-at-startup = map (app: {
         argv = [ app.command ];
       }) startupWorkspaces;
+      config.programs.niri.settings.window-rules = [
+        # WezTerm asks for no size, so it would get niri's default half-width column.
+        {
+          matches = [ { app-id = "^org\\.wezfurlong\\.wezterm$"; } ];
+          open-maximized = true;
+        }
+      ]
       # at-startup confines each rule to niri's first 60 seconds, so a window of the
       # same app opened later stays on the focused workspace.
-      config.programs.niri.settings.window-rules = map (app: {
+      ++ map (app: {
         matches = [
           {
             app-id = "^${lib.escapeRegex app.appId}$";
