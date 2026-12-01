@@ -92,6 +92,12 @@
             typstWithPackages
           ];
 
+          config.keymaps = ''
+            vim.keymap.set("n", "<leader>gj", function()
+              Snacks.terminal("jjui", { cwd = LazyVim.root.git() })
+            end, { desc = "jjui (Root Dir)" })
+          '';
+
           config.options = ''
             vim.opt.number = false
             vim.opt.relativenumber = false
