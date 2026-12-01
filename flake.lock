@@ -546,17 +546,14 @@
       "inputs": {
         "nixpkgs": [
           "nixpkgs"
-        ],
-        "treefmt-nix": [
-          "treefmt-nix"
         ]
       },
       "locked": {
-        "lastModified": 1795603073,
-        "narHash": "sha256-uB0muCAo2KndunhvNCLoekDTbu0fsUVpp4ixyExHSB0=",
+        "lastModified": 1796115820,
+        "narHash": "sha256-9/jZYPIx9Y27vHPQtpTReY0SfwADgVqdkoLapnPE1CQ=",
         "owner": "Mic92",
         "repo": "gitea-mq",
-        "rev": "9dfeceb46419c73dc4f11d480ff52a8cb718e0c5",
+        "rev": "e9704aa9534d9aba882b8c7fcf70fba882acbfdc",
         "type": "github"
       },
       "original": {
