@@ -34,14 +34,11 @@ else
   remote=$user@$fqdn
   drv=$(nix eval --raw "$clone#${class}Configurations.\"$host\".config.system.build.toplevel.drvPath")
   new=$(nix build --no-link --print-out-paths --eval-store auto --store "ssh-ng://$remote" "$drv^*")
-  ssh "$remote" sh -s -- "$new" <<'DIFF'
-if command -v dix >/dev/null; then
-  dix diff /run/current-system "$1"
-else
-  echo "clan-update-ask: dix is not on this host's PATH; nix store diff-closures instead"
-  nix store diff-closures /run/current-system "$1"
-fi
-DIFF
+  dixdrv=$(nix eval --raw "$clone#${class}Configurations.\"$host\".pkgs.dix.drvPath")
+  dix=$(nix build --no-link --print-out-paths --eval-store auto --store "ssh-ng://$remote" "$dixdrv^out")
+  # Both store paths expand here on purpose; the target runs dix by its store path.
+  # shellcheck disable=SC2029
+  ssh "$remote" "$dix/bin/dix" diff /run/current-system "$new"
   update=(--build-host "$remote")
 fi
 
