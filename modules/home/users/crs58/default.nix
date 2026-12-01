@@ -247,6 +247,10 @@ let
       # modules/home/ai/moshi for how the launcher consumes it.
       services.moshi-hook.pairingTokenFile = config.sops.secrets.moshi-pairing-token.path;
 
+      # huggingface_hub reads the token from this file when HF_TOKEN is unset,
+      # so the value never enters the environment.
+      home.sessionVariables.HF_TOKEN_PATH = config.sops.secrets.huggingface-token.path;
+
       # Devin Outposts worker tokens, one file per outpost queue so each can be
       # rotated on its own. Not a containment boundary: a token issued for one
       # outpost lists every outpost through the account-level endpoint, so both
