@@ -272,7 +272,7 @@ References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.
 
 ### D15: An unused issued key is revoked and deleted, not rotated
 
-- **Choice**: When a due key is no longer used, the sitting revokes it at its issuer and deletes it and its registry entry, rather than rotating it. The candidates on 2026-11-28 are `aws-credentials`, `firecrawl-api-key`, `glm-api-key` and `huggingface-token` in the crs58 home, and `GITHUB_TOKEN` in `secrets/shared.yaml`. The step templates offer "revoke and delete" beside "rotate" for every issued entry.
+- **Choice**: When a due key is no longer used, the sitting revokes it at its issuer and deletes it and its registry entry, rather than rotating it. The candidates on 2026-11-28 were `aws-credentials`, `firecrawl-api-key`, `glm-api-key` and `huggingface-token` in the crs58 home, and `GITHUB_TOKEN` in `secrets/shared.yaml`; `huggingface-token` left the list on 2026-11-30, when it was rotated for the `hf` CLI (`HF_TOKEN_PATH`) and the Hugging Face MCP server. The step templates offer "revoke and delete" beside "rotate" for every issued entry.
 
 ## Risks / Trade-offs
 
