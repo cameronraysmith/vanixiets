@@ -92,11 +92,18 @@
             typstWithPackages
           ];
 
+          config.options = ''
+            vim.opt.number = false
+            vim.opt.relativenumber = false
+            vim.diagnostic.enable(false)
+          '';
+
           config.autocmds = ''
             vim.api.nvim_create_autocmd("FileType", {
-              pattern = { "markdown" },
-              callback = function(ev)
-                vim.diagnostic.enable(false, { bufnr = ev.buf })
+              group = vim.api.nvim_create_augroup("spell_off", { clear = true }),
+              pattern = { "text", "plaintex", "typst", "gitcommit", "markdown" },
+              callback = function()
+                vim.opt_local.spell = false
               end,
             })
           '';
