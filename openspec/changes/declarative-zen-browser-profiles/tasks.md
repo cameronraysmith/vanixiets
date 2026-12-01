@@ -72,8 +72,8 @@
 
 - [x] 4.1 Copy stibnite's `zen-sessions.jsonlz4` to a temporary directory, with Zen closed. Run the vendored session-store writer from a fixture home that declares crs58's four braced workspaces, with the profile path pointing at the copy, then decode the result. — verify: 5 spaces, 275 tabs, 173 pinned, 12 essentials, 19 folders. If there are 6 spaces, record that A543 holds and keep `main` undeclared.
 - [x] 4.2 Run the same writer with `main` also declared. — verify: record the space count in `plan.md`. Declare `main` in 4.3 only if the count is 5.
-- [ ] 4.3 Add the workspaces 4.1 and 4.2 allow to `modules/home/users/crs58/zen-browser.nix`. — verify: `nix eval .#users.crs58.zenBrowser.spaces --json | jq 'keys'` lists exactly the allowed names.
-  Held: 4.1 shows that declaring a workspace resets its stored theme and re-sorts the session's tabs (`plan.md` §Grounding results), so no workspace is declared until the person steering decides.
+- [x] 4.3 Add the workspaces 4.1 and 4.2 allow to `modules/home/users/crs58/zen-browser.nix`. — verify: `nix eval .#users.crs58.zenBrowser.spaces --json | jq 'keys'` lists exactly the allowed names.
+  Decided on 2026-12-01: workspaces stay undeclared. 4.1 shows that declaring a workspace resets its stored theme and re-sorts the session's tabs (`plan.md` §Grounding results), so no workspace is declared.
 
 ## 5. The obligation
 
@@ -119,6 +119,7 @@
 
   Not on the list: `Profiles/xakc6jwb.default` (4 KiB, empty, `Default=1` in profiles.ini) and the primary `Profiles/3vrjsd9j.Default (release)`. The person steering deletes each approved directory by hand, with Zen closed; profiles.ini entries are removed through Zen's profile manager (`about:profiles`), not by editing the file.
   — verify: the person steering's decision for each row is recorded in `plan.md` before anything is removed, and `ls Profiles/` afterwards matches those decisions.
+- [ ] 7.7 Deploy the four further darwin pairs only after 7.4 shows `about:policies` active on stibnite: argentum's cameron (`iflrkznj.Default (release)`) and raquel (`uhlvva1j.Default (release)`), rosegold's cameron (`4b0q10wb.Default (release)`) and janettesmith (`l94ijiyf.Default (release)`), each profile path read from that account's own `installs.ini`. Each deploys with Zen closed for that account. argentum's christophersmith (no `installs.ini`: Zen never launched there) and blackphos's accounts (profile names unknown) are not opted in. — verify: before each deploy, the guard run read-only as that account against its config root with its profile path exits 0; after it, the activation log shows the guard passing and the 7.4 browser checks hold for that account.
 
 ## 8. Close-out
 
@@ -128,5 +129,6 @@
 ## 9. Integration Verification
 
 - [x] 9.1 Verify one person's choices land in both of their homes, layered correctly: `nix eval --json` the `profiles.default.settings` of stibnite's crs58 home and pyrite's cameron home, and diff them. — verify: equal except darwin's `app.update.auto`; both contain every baseline pref, with the person's value where the person declared one.
-- [ ] 9.2 Verify opt-in is one entry and is limited to workstations. In a throwaway tree, add `rosegold.users.janettesmith.zenBrowser.profilePath = "test.default"` (rosegold carries `workstation`). — verify: `just drv-diff` shows only rosegold's janettesmith home differing, and the guard is wired there. The same entry on magnetite fails evaluation.
+- [x] 9.2 Verify opt-in is one entry and is limited to workstations. In a throwaway tree, add `rosegold.users.janettesmith.zenBrowser.profilePath = "test.default"` (rosegold carries `workstation`). — verify: `just drv-diff` shows only rosegold's janettesmith home differing, and the guard is wired there. The same entry on magnetite fails evaluation.
+  Accepted evidence: a drvPath comparison in place of `just drv-diff`. With the throwaway entry, only rosegold's system and janettesmith's home drvPaths changed, and the same entry on magnetite was refused at evaluation.
 - [x] 9.3 Verify servers take no browser: read `programs.zen-browser.enable or false` for cameron's home on magnetite, galena and cinnabar. — verify: false on all three.

@@ -251,10 +251,12 @@ in
         shellAndKeysFromUserService = true;
         omnigraphClient = true;
         overrides.deploysWithoutScreenSession = true;
+        zenBrowser.profilePath = "iflrkznj.Default (release)";
       };
       raquel = {
         uid = 503;
         overrides.deploysWithoutScreenSession = true;
+        zenBrowser.profilePath = "uhlvva1j.Default (release)";
       };
     };
     rosegold.users = {
@@ -262,6 +264,7 @@ in
         primary = true;
         uid = 501;
         overrides.deploysWithoutScreenSession = true;
+        zenBrowser.profilePath = "l94ijiyf.Default (release)";
       };
       cameron = {
         admin = true;
@@ -269,6 +272,7 @@ in
         shellAndKeysFromUserService = true;
         omnigraphClient = true;
         overrides.deploysWithoutScreenSession = true;
+        zenBrowser.profilePath = "4b0q10wb.Default (release)";
       };
     };
   };
