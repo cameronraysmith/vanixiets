@@ -49,6 +49,7 @@
         "nixEvalJobsObligations"
         "omnigentFleetObligations"
         "omnigraphAccess"
+        "perUserMacDefaults"
         "postgresqlBackupObligations"
         "r2UsageObligations"
         "resolverReloadObligations"

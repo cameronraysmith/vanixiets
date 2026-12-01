@@ -1,0 +1,48 @@
+# The declared drvPath differences of per-user-mac-defaults, for
+# `just drv-diff <parent> <commit> openspec/changes/per-user-mac-defaults/drv-delta.txt`.
+# Every standalone home and NixOS configuration keeps its drvPath: mac-defaults
+# reaches only the homes the darwin integration composes, which are part of
+# each Mac's toplevel.
+darwin.stibnite changed  # crs58's home writes the per-account keys and restarts the Dock on change; userDefaults text gone (design D1, D2, D9)
+darwin.blackphos changed  # both attached homes take mac-defaults; the Brewfile gains google-chrome (design D2, D11)
+darwin.argentum changed  # three attached homes take mac-defaults; the Brewfile gains google-chrome (design D2, D11)
+darwin.rosegold changed  # both attached homes take mac-defaults; the Brewfile gains google-chrome (design D2, D11)
+checks.aarch64-darwin.darwin-stibnite changed  # embeds darwin.stibnite's toplevel (modules/checks/machines.nix)
+checks.aarch64-darwin.darwin-blackphos changed  # embeds darwin.blackphos's toplevel (modules/checks/machines.nix)
+checks.aarch64-darwin.darwin-argentum changed  # embeds darwin.argentum's toplevel (modules/checks/machines.nix)
+checks.aarch64-darwin.darwin-rosegold changed  # embeds darwin.rosegold's toplevel (modules/checks/machines.nix)
+checks.x86_64-linux.per-user-mac-defaults-obligations added  # the obligation's fixture check (design D7), modules/checks/per-user-mac-defaults-obligations.nix
+checks.x86_64-linux.fleet-alert changed  # renders every testSizes.checks entry (flake.lib.checkSizes), which gains per-user-mac-defaults-obligations
+checks.x86_64-linux.justfile-references changed  # its source fileset takes all of modules/ and packages/docs (modules/checks/justfile-references.nix)
+
+# The domain-model page under packages/docs is source of the docs package;
+# every check that builds or consumes that package changes with it. apps-build
+# changes only through its deploy-docs input, which embeds the package.
+checks.x86_64-linux.agent-skills-index changed
+checks.x86_64-linux.apps-build changed
+checks.x86_64-linux.deploy-docs-rehearsal changed
+checks.x86_64-linux.package-vanixiets-docs changed
+checks.x86_64-linux.package-vanixiets-docs-payload changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-action-negative-control changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-negative-control changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-report changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-runner-controls changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-topology-negative-control changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-webkit-negative-control changed
+checks.x86_64-linux.package-vanixiets-docs-test-linkcheck changed
+checks.x86_64-linux.package-vanixiets-docs-test-typecheck changed
+checks.x86_64-linux.package-vanixiets-docs-test-unit changed
+checks.aarch64-darwin.package-vanixiets-docs changed
+checks.aarch64-darwin.package-vanixiets-docs-payload changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-action-negative-control changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-negative-control changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-report changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-runner-controls changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-topology-negative-control changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-webkit-negative-control changed
+checks.aarch64-darwin.package-vanixiets-docs-test-linkcheck changed
+checks.aarch64-darwin.package-vanixiets-docs-test-typecheck changed
+checks.aarch64-darwin.package-vanixiets-docs-test-unit changed
+checks.aarch64-darwin.apps-build changed

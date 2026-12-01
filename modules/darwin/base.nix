@@ -10,6 +10,7 @@
     "base-etc-hosts"
     "base-homebrew"
     "base-launchd-wait4path"
+    "base-mac-dock-apps"
     "base-nix-cleanup-gcroots"
     "base-nix-eval-jobs"
     "base-nix-settings"

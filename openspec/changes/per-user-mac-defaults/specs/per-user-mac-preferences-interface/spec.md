@@ -168,14 +168,19 @@ Trust boundary: the step only signals the account's own Dock process; whether th
 
 ### Requirement: The perUserMacDefaults obligation and its check
 
-Every darwin machine check SHALL judge `fleetObligations.perUserMacDefaults` (judge `flake.lib.perUserMacDefaultsObligations.failures` in `modules/home/mac-defaults/obligation.nix`, key in `registeredObligations` of `modules/checks/machines.nix`), and `checks.x86_64-linux.per-user-mac-defaults-obligations` SHALL run the judge through `flake.lib.mkJudgeCheck`, size class `small`.
+Every darwin machine check SHALL judge `fleetObligations.perUserMacDefaults` (judge `flake.lib.perUserMacDefaultsObligations.failures` in `modules/home/mac-defaults/obligation.nix`, key in `registeredObligations` of `modules/checks/machines.nix`), and `checks.x86_64-linux.per-user-mac-defaults-obligations` SHALL run the judge through `flake.lib.mkJudgeCheck`.
 
 Trust boundary: evaluated configurations only; not whether an application is on disk or its cask installed.
+
+#### Scenario: The check's size class
+
+- **WHEN** `testSizes.checks.per-user-mac-defaults-obligations` is read
+- **THEN** it is `{ class = "medium"; measured = false; }`, the class of a check nixbot has not yet measured
 
 #### Scenario: The clauses
 
 - **WHEN** the judge reads a darwin host configuration
-- **THEN** it fails, naming the host and account, on (1) a `system.requiresPrimaryUser` element starting `system.defaults.`; (2) an attachment whose home lacks the marker option `vanixiets.macDefaults`; (3) an app tile in `com.apple.dock.persistent-apps` whose `_CFURLString` is not a table path, which only a raw tile set through `overrides` or `preferences` can produce, since `dockApps` is an enum of the table; (4) a tile whose table provider is not among the host's `homebrew.casks` or `homebrew.masApps` names, which for `dockApps` tiles only a regression of `base-mac-dock-apps` can produce
+- **THEN** it fails, naming the host and account, on (1) a `system.requiresPrimaryUser` element starting `system.defaults.`, or, when there is none, a non-empty `system.activationScripts.userDefaults.text`, which also catches per-account options that list omits (`system.defaults.iCal`); (2) an attachment whose home lacks the marker option `vanixiets.macDefaults`; (3) an app tile in `com.apple.dock.persistent-apps` whose `_CFURLString` is not a table path, which only a raw tile set through `overrides` or `preferences` can produce, since `dockApps` is an enum of the table; (4) a tile whose table provider is not among the host's `homebrew.casks` or `homebrew.masApps` names, which for `dockApps` tiles only a regression of `base-mac-dock-apps` can produce
 
 #### Scenario: The machine checks pass on the change
 
@@ -184,7 +189,7 @@ Trust boundary: evaluated configurations only; not whether an application is on 
 
 #### Scenario: Each clause has a mutant
 
-- **WHEN** the fixture check runs its mutants: a host setting `system.defaults.dock.autohide`; an attachment home without `mac-defaults`; an override tile naming a path absent from the table; and, for clause 4, a fixture host built without `base-mac-dock-apps` whose attached person docks a table cask that host does not otherwise install
+- **WHEN** the fixture check runs its mutants: for clause 1, a host setting `system.defaults.dock.autohide` and a host setting `system.defaults.iCal."first day of week"`; an attachment home without `mac-defaults`; an override tile naming a path absent from the table; and, for clause 4, a fixture host built without `base-mac-dock-apps` whose attached person docks a table cask that host does not otherwise install
 - **THEN** each mutant yields exactly its own clause's message, and the correct fixture yields none
 
 ### Requirement: The move is accepted on an identity comparison

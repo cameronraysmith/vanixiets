@@ -1,15 +1,10 @@
-# macOS finder settings
-{ ... }:
+# Finder. The path bar's stored key is ShowPathbar; home-manager's typed
+# ShowPathBar names a different key.
 {
-  flake.modules.darwin.base-system-defaults =
+  flake.modules.homeManager.mac-defaults =
+    { lib, ... }:
     {
-      config,
-      lib,
-      pkgs,
-      ...
-    }:
-    {
-      system.defaults.finder = {
+      targets.darwin.defaults."com.apple.finder" = lib.mapAttrs (_: lib.mkDefault) {
         _FXShowPosixPathInTitle = false;
         _FXSortFoldersFirst = false;
         AppleShowAllExtensions = true;

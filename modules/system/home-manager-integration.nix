@@ -61,11 +61,17 @@ let
             backupFileExtension = "before-home-manager";
             # Every home's packages in one sorted order (system/package-order.nix).
             sharedModules = [ flakeConfig.flake.modules.homeManager.package-order ];
-            # The pair's overrides are imported after the person's modules and
-            # the attachment's extra imports.
+            # The pair's overrides are imported after the person's modules,
+            # the class's home parts (darwin) and the attachment's extra
+            # imports.
             users = lib.mapAttrs (account: attachment: {
               imports =
-                flakeConfig.flake.users.${account}.modules ++ attachment.extraImports ++ [ attachment.overrides ];
+                flakeConfig.flake.users.${account}.modules
+                ++ lib.optionals (class == "darwin") (
+                  map (name: flakeConfig.flake.modules.homeManager.${name}) flakeConfig.flake.darwinHomeParts
+                )
+                ++ attachment.extraImports
+                ++ [ attachment.overrides ];
               _module.args.flake = homeFlake;
             }) attachments;
           };
@@ -130,10 +136,18 @@ let
     };
 in
 {
-  flake.lib.homeFlake = config.flake // {
-    inherit inputs;
+  options.flake.darwinHomeParts = lib.mkOption {
+    type = lib.types.listOf lib.types.str;
+    default = [ ];
+    description = "Home-manager modules every attached home on a darwin host imports, by flake.modules.homeManager name; each feature contributes its own name.";
   };
 
-  flake.modules.nixos.home-manager-integration = integration "nixos";
-  flake.modules.darwin.home-manager-integration = integration "darwin";
+  config.flake = {
+    lib.homeFlake = config.flake // {
+      inherit inputs;
+    };
+
+    modules.nixos.home-manager-integration = integration "nixos";
+    modules.darwin.home-manager-integration = integration "darwin";
+  };
 }

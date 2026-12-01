@@ -37,17 +37,6 @@ let
   ];
   # Parts stated in several files on purpose, with exactly those files.
   multiFile = {
-    darwin.base-system-defaults = map (n: "modules/darwin/system-defaults/${n}.nix") [
-      "custom-user-prefs"
-      "dock"
-      "finder"
-      "input-devices"
-      "loginwindow"
-      "misc-defaults"
-      "nsglobaldomain"
-      "screencapture"
-      "window-manager"
-    ];
     homeManager.ai-claude-code = map (n: "modules/home/ai/claude-code/${n}.nix") [
       "ccstatusline-settings"
       "default"

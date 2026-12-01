@@ -40,12 +40,12 @@ modules/
 │   └── inventory/      # Service instances and machine inventory
 ├── containers/         # OCI container build definitions
 ├── darwin/             # Darwin-specific system modules
-│   └── system-defaults/
 ├── home/               # Home-manager modules
 │   ├── ai/             # AI tooling (claude-code, mcp)
 │   ├── base/           # Foundation (xdg, fonts)
 │   ├── core/           # Core tools (ssh, gpg)
 │   ├── development/    # Dev tools (git, editors)
+│   ├── mac-defaults/   # Per-account Mac preferences
 │   ├── modules/        # Reusable option definitions
 │   ├── packages/       # Package sets
 │   ├── shell/          # Shell config (zsh, fish, starship)

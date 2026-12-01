@@ -165,11 +165,11 @@ System-wide: 10 preference keys and the chime.
 
 ### D7: Fleet obligation `perUserMacDefaults`, beside the aspect
 - **Choice**: judge `flake.lib.perUserMacDefaultsObligations.failures` in `modules/home/mac-defaults/obligation.nix`, registered as `fleetObligations.perUserMacDefaults = { classes = [ "darwin" ]; … }` and added to the literal `registeredObligations` list (`modules/checks/machines.nix:38`). It fails, naming host and account, when:
-  1. an element of `system.requiresPrimaryUser` starts with `system.defaults.`;
+  1. an element of `system.requiresPrimaryUser` starts with `system.defaults.`, or, when none does, `system.activationScripts.userDefaults.text` is non-empty: at `594c680c` `defaults-write.nix` writes `system.defaults.iCal` for the primary user without listing it in `requiresPrimaryUser`;
   2. an attachment selected by the integration (every attachment of a darwin host) has a home without the aspect's marker option `vanixiets.macDefaults`;
   3. a `com.apple.dock.persistent-apps` app tile's `_CFURLString` is not a `macApplications` path; this can fire only for raw tiles set through `overrides` or `preferences`, because `dockApps` is an enum of the table;
   4. a tile's table entry has a provider the host does not install (cask not in `homebrew.casks` names, mas not in `homebrew.masApps` names); for `dockApps` tiles this fires only if D11's derivation regresses.
-  Fixtures and mutants: `checks.x86_64-linux.per-user-mac-defaults-obligations`, `flake.lib.mkJudgeCheck`, a correct fixture and one mutant per clause, with its `testSizes.checks` entry (`small`). The clause-4 mutant's host is built without `base-mac-dock-apps`; with it, the docked cask would be installed and the clause could not fire.
+  Fixtures and mutants: `checks.x86_64-linux.per-user-mac-defaults-obligations`, `flake.lib.mkJudgeCheck`, a correct fixture and one mutant per clause, with its `testSizes.checks` entry (`medium`, `measured = false`, the class of an unmeasured check in `modules/checks/README.md`). The clause-4 mutant's host is built without `base-mac-dock-apps`; with it, the docked cask would be installed and the clause could not fire.
 - **Concept**: fleet obligation, machine-check rung; all four Macs have machine checks.
 
 ### D8: Accepting the move: identity for crs58

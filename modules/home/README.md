@@ -36,6 +36,18 @@ The `sandbox` aggregate does this for `programs.bash.enable` and `services.ssh-a
 Reusable options and shared data are named deferred modules or `flake.lib` values, never `_name.nix` files pulled in through `imports`; `core/catppuccin.nix` shows the pattern.
 Neither Den (`github:denful/den`, an aspect framework over dendritic flake-parts, which drupol's infra uses) nor `flake-file` (generating `flake.nix` from modules) is adopted here; both are evaluated in `github:drupol/infra`.
 
+## Mac preferences
+
+`mac-defaults/` writes the per-account macOS preferences (Dock, Finder, keyboard, trackpad, screenshots, applications' update policy) into each person's own account with `targets.darwin.defaults`; the login window, macOS updates and the startup chime are the Mac's own and stay in `modules/darwin/system-defaults.nix`.
+It is selected by `flake.darwinHomeParts`, not by `aggregates`: `home-parts.nix` contributes its name, and the integration imports it into every attached home on a Mac, so a new attachment needs nothing else; standalone homes and Omnigent worker homes do not take it.
+A feature directory may declare, beside its home modules, the person attribute it reads, its contribution to a home-parts list and its judge: here `person-options.nix` declares `flake.users.<account>.macDefaults`, `home-parts.nix` contributes to `flake.darwinHomeParts`, and `obligation.nix` registers the `perUserMacDefaults` fleet obligation.
+A person's values live in `users/<account>/mac-defaults.nix`: `dockApps`, names from `flake.lib.macApplications` (`modules/lib/mac-applications.nix`), and `preferences`, a module in the option space of home-manager's `targets.darwin.defaults`, whose declared options are type-checked and whose other domains and keys are not.
+Every Mac a person is attached to installs the casks of their Dock (`modules/darwin/mac-dock-apps.nix`).
+
+Values are layered by priority, so each layer replaces the one below, lists included: the baseline at `lib.mkDefault` on each key, the person's `dockApps` and `preferences` at `lib.mkOverride 900`, and the attachment's `overrides` at normal priority.
+A person who sets a key to `null` leaves it unwritten, keeping whatever their account holds.
+Two keys differ from home-manager's typed options: `AppleMetricUnits` is stored as the integer `0`, which home-manager types as a bool, so it is written under the domain `"-g"`, the same store as `NSGlobalDomain`; and Finder's path bar is the key `ShowPathbar`, not home-manager's `ShowPathBar`, which names another key.
+
 ## Selectable development capabilities
 
 `flake.modules.homeManager.repository-acquisition` supplies `ghq`, `ghq-sync`, `dependency-sources` and direct `zoxide` lookup without enabling interactive shell hooks.
@@ -124,6 +136,7 @@ The fifth builds the sandbox profile that the Devin snapshot activates.
   Its command is `zeditor` on both, from nixpkgs' package here and from the `zeditor` darwin aspect (`modules/darwin/zeditor.nix`) that `darwin-workstation` imports, because ZFS's event daemon is `zed` on a ZFS host's system PATH.
   Delta is `pkgs.zed-delta` from an overlay here and the `zed-delta` cask on every Mac, through the `zed-delta` darwin aspect (`modules/darwin/zed-delta.nix`) that `darwin-workstation` imports; its command is `zed-delta` on both, because `delta` is the git diff pager that git, jj and lazygit call.
   On Linux the overlay's wrapper runs Delta, its desktop entries included, with `safe.bareRepository=all` through `GIT_CONFIG_COUNT`, so git accepts the bare repositories Delta manages under `~/.local/share/delta` while the account's own setting stays `explicit`.
+- `mac-defaults/` — each person's macOS preferences and Dock on every Mac they are attached to, selected by `flake.darwinHomeParts` (Mac preferences, above).
 - `modules/` — option-declaring home-manager modules consumed by aggregates: `agents-md`, and `managed-configs`, which writes configuration files an application also rewrites at runtime as declared settings plus app-owned keys kept from the existing file.
 - `publishing/` — document and media production (Quarto, ImageMagick, PDF tools, SVG tools, mermaid, asciinema).
 - `security/` — secrets and key handling (age, sops, ssh-to-age, Bitwarden CLI, YubiKey, gitleaks, aws-vault).
