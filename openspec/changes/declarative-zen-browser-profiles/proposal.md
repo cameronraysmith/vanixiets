@@ -1,3 +1,18 @@
+---
+linear_story_id: CAM-153
+linear_story_identifier: CAM-153
+linear_story_title: "Declare Zen browser profiles as a shared baseline plus each person's own choices"
+linear_story_url: https://linear.app/cameronraysmith/issue/CAM-153/declare-zen-browser-profiles-as-a-shared-baseline-plus-each-persons
+linear_story_state: Todo
+linear_team: CAM
+last_synced_state: Todo
+last_synced_at: "2026-12-01T09:06:35Z"
+review_round: 0
+max_review_rounds: 3
+attempt_log:
+  - { at: "2026-12-01T09:06:35Z", transition: "Backlog->Todo", outcome: "posted", note: "Created CAM-153 in Todo (team CAM, no label) on proposal.md; no existing CAM story covered Zen browser profiles; description seeded from proposal.md's Why and What Changes; bind comment posted; state read back as Todo; no linear_project bound by decision (team-only), so the archive-time spec mirror will be skipped" }
+---
+
 ## Why
 
 The steering person's primary Zen profile on stibnite is configured by hand. A copy of part of it is declared for pyrite only, in a module that hard-codes one person's prefs and extensions. Nothing stops the two from drifting apart, and nobody else can take Zen without copying that person's choices. The inventory shows about 30 settings, 12 extensions, the search engines, the shortcuts and userChrome already match. That is the moment to split the declaration into a shared baseline plus per-person choices, adopt the stibnite profile without losing data, and let others opt in with one entry.
