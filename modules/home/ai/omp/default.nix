@@ -281,6 +281,10 @@ let
             # third pi-lineage agent from the same expression.
             hideThinkingBlock = lib.mkDefault config.aiAgentSettings.hideThinkingBlock;
             symbolPreset = lib.mkDefault "nerd";
+            startup = {
+              quiet = lib.mkDefault true;
+              checkUpdate = lib.mkDefault false;
+            };
             # Named for omp's own theme registry rather than the catppuccin flavor
             # aiAgentSettings.theme carries, which pi and atomic resolve against a
             # vendored theme file; the two are not interchangeable strings.
