@@ -36,7 +36,7 @@
       # Overwriting $XDG_CONFIG_HOME/nix/nix.conf from the nix store marks the fact that the
       # global configuration should not be overridden without privilege escalation.
       #
-      home.file."~/.config/nix/nix.conf".text = ''
+      xdg.configFile."nix/nix.conf".text = ''
         # WARNING: this file is generated from an alternative to the nix.settings option in
         # your Home Manager configuration at $XDG_CONFIG_HOME/nix/nix.conf
         # or $HOME/.config/nix/nix.conf.
