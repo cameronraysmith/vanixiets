@@ -226,10 +226,33 @@ in
       polkitPam = config.security.pam.services.polkit-1;
       u2f = config.security.pam.u2f;
       polkitHelper = config.systemd.services."polkit-agent-helper@".serviceConfig;
-      polkitAuthLines = lib.filter (lib.hasPrefix "auth ") (lib.splitString "\n" polkitPam.text);
-      polkitAuthIndex = module: lib.lists.findFirstIndex (lib.hasInfix "/${module}") null polkitAuthLines;
-      polkitU2fIndex = polkitAuthIndex "pam_u2f.so";
-      polkitUnixIndex = polkitAuthIndex "pam_unix.so";
+      authLines = service: lib.filter (lib.hasPrefix "auth ") (lib.splitString "\n" service.text);
+      authIndex =
+        service: module: lib.lists.findFirstIndex (lib.hasInfix "/${module}") null (authLines service);
+      authLine = service: module: builtins.elemAt (authLines service) (authIndex service module);
+      polkitAuthLines = authLines polkitPam;
+      polkitU2fIndex = authIndex polkitPam "pam_u2f.so";
+      polkitUnixIndex = authIndex polkitPam "pam_unix.so";
+      u2fPinBeforeUnix =
+        service:
+        let
+          u2fIndex = authIndex service "pam_u2f.so";
+          unixIndex = authIndex service "pam_unix.so";
+          words = lib.splitString " " (authLine service "pam_u2f.so");
+        in
+        service.u2f.enable
+        && service.u2f.control == "sufficient"
+        && u2fIndex != null
+        && unixIndex != null
+        && u2fIndex < unixIndex
+        && lib.hasPrefix "auth sufficient " (authLine service "pam_u2f.so")
+        && lib.all (setting: lib.elem setting words) [
+          "authfile=${u2f.settings.authfile}"
+          "origin=pam://pyrite"
+          "appid=pam://pyrite"
+          "cue"
+          "pinverification=1"
+        ];
       bitwardenSocket = "${home.home.homeDirectory}/.bitwarden-ssh-agent.sock";
     in
     {
@@ -330,7 +353,7 @@ in
           ) (builtins.attrNames expectedIpc);
         }
         {
-          message = "pyrite desktop: native password lock and logind integration";
+          message = "pyrite desktop: native lock with password or YubiKey PIN and touch, and logind integration";
           assertion =
             settings.lockPamPath == "/etc/pam.d/dankshell"
             && settings.lockPamExternallyManaged
@@ -345,7 +368,7 @@ in
             && !pam.allowNullPassword
             && !pam.rootOK
             && !pam.fprintAuth
-            && !pam.u2f.enable
+            && u2fPinBeforeUnix pam
             && pam.rules.auth.unix.enable
             && pam.rules.auth.unix.modulePath == "${pkgs.pam}/lib/security/pam_unix.so"
             && pam.rules.auth.deny.enable
@@ -433,10 +456,7 @@ in
                 "cue"
               ]
             )
-            && lib.all (service: !lib.hasInfix "pam_u2f" service.text) [
-              pam
-              loginPam
-            ]
+            && !(lib.hasInfix "pinverification" (authLine polkitPam "pam_u2f.so"))
             && (polkitHelper.PrivateDevices or true) == false
             && lib.all (rule: lib.elem rule (lib.toList (polkitHelper.DeviceAllow or [ ]))) [
               "/dev/urandom r"
@@ -578,7 +598,7 @@ in
             )
             && !loginPam.rootOK
             && !loginPam.fprintAuth
-            && !loginPam.u2f.enable
+            && u2fPinBeforeUnix loginPam
             && loginPam.rules.auth.unix.enable
             && loginPam.rules.auth.unix.modulePath == "${pkgs.pam}/lib/security/pam_unix.so"
             && loginPam.rules.auth.deny.enable
