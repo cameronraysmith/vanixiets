@@ -194,8 +194,8 @@ in
         overrides.deploysWithoutScreenSession = true;
       };
     };
-    # Both laptop accounts are deployed while they have no screen session on
-    # the laptop, so neither may run a gui-domain launchd agent.
+    # All three laptop accounts are deployed while they have no screen session
+    # on the laptop, so none may run a gui-domain launchd agent.
     argentum.users = {
       christophersmith = {
         primary = true;
@@ -207,6 +207,10 @@ in
         uid = 502;
         shellAndKeysFromUserService = true;
         omnigraphClient = true;
+        overrides.deploysWithoutScreenSession = true;
+      };
+      raquel = {
+        uid = 503;
         overrides.deploysWithoutScreenSession = true;
       };
     };

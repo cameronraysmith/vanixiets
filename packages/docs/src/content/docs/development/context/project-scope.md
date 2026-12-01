@@ -50,7 +50,7 @@ Darwin hosts (aarch64-darwin):
 - `stibnite` primary daily workstation (crs58)
 - `blackphos` secondary workstation (raquel, admin: crs58)
 - `rosegold` family workstation (janettesmith, admin: cameron)
-- `argentum` family workstation (christophersmith, admin: cameron)
+- `argentum` family workstation (christophersmith, raquel, admin: cameron)
 
 NixOS VPS hosts (x86_64-linux):
 - `cinnabar` zerotier coordinator, foundation infrastructure (Hetzner Cloud)

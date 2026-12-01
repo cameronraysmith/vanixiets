@@ -67,7 +67,7 @@ modules/
     │   │   └── default.nix
     │   ├── rosegold/        # Multi-user (janettesmith primary, cameron admin)
     │   │   └── default.nix
-    │   └── argentum/        # Multi-user (christophersmith primary, cameron admin)
+    │   └── argentum/        # Multi-user (christophersmith primary, raquel, cameron admin)
     │       └── default.nix
     └── nixos/               # NixOS host configurations
         ├── cinnabar/        # Server (cameron)

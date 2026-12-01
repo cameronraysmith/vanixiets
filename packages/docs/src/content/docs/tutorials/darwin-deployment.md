@@ -54,7 +54,7 @@ The infrastructure includes four darwin machines and four NixOS machines:
 - **stibnite** - crs58's primary workstation (single user)
 - **blackphos** - raquel's workstation (dual user: raquel primary, crs58 admin)
 - **rosegold** - janettesmith's workstation (dual user: janettesmith primary, cameron admin)
-- **argentum** - christophersmith's workstation (dual user: christophersmith primary, cameron admin)
+- **argentum** - christophersmith's workstation (three users: christophersmith primary, raquel, cameron admin)
 
 **Key differences from NixOS:**
 
