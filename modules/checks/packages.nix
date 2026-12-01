@@ -330,6 +330,10 @@
               class = "small";
               measured = false;
             };
+            package-wifi-link-watchdog = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 8.4 s, slowest 50 s, all 11 runs 2026-09-03..2026-11-11
             package-worktrunk-bin.class = "small";
             # nixbot: median 127 s, slowest 634 s, all 10 runs 2026-09-04..2026-11-09
@@ -619,6 +623,10 @@
               measured = false;
             };
             package-vanixiets-secrets = {
+              class = "small";
+              measured = false;
+            };
+            package-wifi-link-watchdog = {
               class = "small";
               measured = false;
             };
