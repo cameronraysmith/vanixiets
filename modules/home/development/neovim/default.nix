@@ -95,6 +95,8 @@
             markdown-toc
             texliveWithPackages
             typstWithPackages
+            # Language server for the likec4 filetype (plugins.likec4 below).
+            likec4
           ];
 
           config.keymaps = ''
@@ -107,6 +109,9 @@
             vim.opt.number = false
             vim.opt.relativenumber = false
             vim.diagnostic.enable(false)
+            -- options.lua loads before any buffer opens, so files named on
+            -- the command line get these filetypes too.
+            vim.filetype.add({ extension = { c4 = "likec4", likec4 = "likec4" } })
           '';
 
           config.autocmds = ''
@@ -207,6 +212,26 @@
                   opts = {
                     fuzzy = {
                       implementation = "lua",
+                    },
+                  },
+                },
+              }
+            '';
+
+            # nvim-lspconfig ships no likec4 configuration, so the server spec
+            # carries the whole vim.lsp.config definition.
+            likec4 = ''
+              return {
+                {
+                  "neovim/nvim-lspconfig",
+                  opts = {
+                    servers = {
+                      likec4 = {
+                        mason = false,
+                        cmd = { "likec4", "lsp", "--stdio" },
+                        filetypes = { "likec4" },
+                        root_markers = { "likec4.config.json", ".git" },
+                      },
                     },
                   },
                 },
