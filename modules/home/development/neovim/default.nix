@@ -67,6 +67,9 @@
               astro.enable = false;
               go.enable = true;
               json.enable = true;
+              # lean.nvim runs `lake serve` from the elan toolchain that the
+              # languages aggregate (languages/proof-assistants.nix) installs.
+              lean.enable = true;
               markdown = {
                 enable = true;
                 installDependencies = true;
