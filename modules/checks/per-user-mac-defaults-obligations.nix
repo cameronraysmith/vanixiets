@@ -81,6 +81,13 @@
           problems = 1;
           says = "google-chrome, whose cask google-chrome this Mac does not install";
         };
+        currentHostOutsideException = {
+          host = fixture {
+            overrides.targets.darwin.currentHostDefaults."com.apple.controlcenter".BatteryShowPercentage = true;
+          };
+          problems = 1;
+          says = "writes current-host key com.apple.controlcenter BatteryShowPercentage";
+        };
       };
       messagesOf = case: o.failures "fixture" case.host;
     in

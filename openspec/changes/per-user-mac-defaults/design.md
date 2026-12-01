@@ -64,7 +64,7 @@ System-wide: 10 preference keys and the chime.
 - An obligation that fails a Mac whose configuration regresses.
 
 **Non-Goals:**
-- Changing any preference value, adding keys, or moving a key to `-currentHost`.
+- Changing any preference value, adding keys, or moving a key to `-currentHost`, beyond the per-keyboard modifier mappings of D2, which macOS keeps only in the current-host store.
 - Managing keys nobody manages today, or removing keys the fleet stops managing.
 - Changing which applications any Mac installs, or what `system.primaryUser` is used for besides user defaults.
 - Omnigent worker homes and standalone homes; NixOS desktops (pyrite's pinned applications are `workstation-parity`'s).
@@ -80,7 +80,7 @@ System-wide: 10 preference keys and the chime.
 - **Boundary**: first-party source; delivered system-scope writes unchanged.
 
 ### D2: The aspect `flake.modules.homeManager.mac-defaults`, written with `targets.darwin.defaults`
-- **Choice**: a home aggregate directory `modules/home/mac-defaults/`; its home-module files (`global-domain.nix`, `dock.nix`, `finder.nix`, `input-devices.nix`, `screencapture.nix`, `window-manager.nix`, `misc.nix`, `app-prefs.nix`, `person.nix`) assign into `flake.modules.homeManager.mac-defaults`. Every baseline value is `lib.mkDefault` on its own key, never on a whole domain. Only `targets.darwin.defaults`; never `currentHostDefaults`. `voiceink-settings.json` moves beside `app-prefs.nix`.
+- **Choice**: a home aggregate directory `modules/home/mac-defaults/`; its home-module files (`global-domain.nix`, `dock.nix`, `finder.nix`, `input-devices.nix`, `screencapture.nix`, `window-manager.nix`, `misc.nix`, `app-prefs.nix`, `person.nix`, `keyboard-modifier-mappings.nix`) assign into `flake.modules.homeManager.mac-defaults`. Every baseline value is `lib.mkDefault` on its own key, never on a whole domain. Every baseline and `preferences` key goes through `targets.darwin.defaults`. The one exception is `keyboard-modifier-mappings.nix`: it writes the person's `macDefaults.keyboardModifierMappings` (no baseline) to `targets.darwin.currentHostDefaults.NSGlobalDomain."com.apple.keyboard.modifiermapping.<VendorID>-<ProductID>-0"` at `lib.mkOverride 900`, because macOS keeps a keyboard's modifier remaps only in the current-host store. No other `currentHostDefaults` key is written. `voiceink-settings.json` moves beside `app-prefs.nix`.
 - **Concept**: den aspect of the homeManager class; key `vanixiets/homeManager/mac-defaults`, so two import routes apply it once (gen's identity dedup).
 - **Rationale**: home-manager runs as each account, renders with the same `toPlist`, and imports at the same per-key granularity (probe in Context). Per-key `mkDefault` keeps a domain's other keys at baseline when one is overridden.
 - **Exact-value rules**, from home-manager's typed options (`opts-allhosts.nix`):
@@ -88,7 +88,7 @@ System-wide: 10 preference keys and the chime.
   - Finder uses the freeform key `ShowPathbar`, never home-manager's typed `ShowPathBar`, a different key.
   - `persistent-apps` takes app paths; home-manager's `apply` builds nix-darwin's tile dictionaries.
   - the duplicates (`AppleSpacesSwitchOnActivate`, `spans-displays`) become one definition each.
-- **Alternatives**: our own `defaults write` script (re-implements a vendored module); `currentHostDefaults` for trackpad keys (moves a value's store; forbidden here).
+- **Alternatives**: our own `defaults write` script (re-implements a vendored module); `currentHostDefaults` for trackpad keys (moves a value's store; forbidden here); nix-darwin's `system.keyboard` or `hidutil` for the modifier remaps (`UserKeyMapping` applies to every account and does not survive a restart, so it cannot carry one person's choice).
 - **Boundary**: vendored writer and renderer used as is; first-party values; D8 checks source and delivered sides.
 
 ### D3: Selection: the typed option `flake.darwinHomeParts`, appended by the integration

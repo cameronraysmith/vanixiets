@@ -2,7 +2,7 @@
 
 ### Requirement: The mac-defaults home aggregate writes the per-account keys
 
-`flake.modules.homeManager.mac-defaults` (home-module files under `modules/home/mac-defaults/`) SHALL write the `(domain, key)` pairs nix-darwin formerly wrote for the primary user, through `targets.darwin.defaults` only, each at `lib.mkDefault` on its own key, never on a whole domain, and SHALL NOT set `targets.darwin.currentHostDefaults`.
+`flake.modules.homeManager.mac-defaults` (`modules/home/mac-defaults/`) SHALL write the `(domain, key)` pairs nix-darwin formerly wrote for the primary user, through `targets.darwin.defaults` only, each at `lib.mkDefault` on its own key, never on a whole domain, and SHALL NOT set `targets.darwin.currentHostDefaults` save for the modifier mappings below.
 
 Trust boundary: what home-manager is asked to import; the vendored writers' behaviour is the scenario below; per-account storage is A409.
 
@@ -10,11 +10,6 @@ Trust boundary: what home-manager is asked to import; the vendored writers' beha
 
 - **WHEN** home-manager `54f903fd` `modules/targets/darwin/user-defaults/default.nix` and nix-darwin `594c680c` `modules/system/defaults-write.nix` are read, here and at each input bump
 - **THEN** they issue only `defaults import` and `defaults write`, never `defaults delete`
-
-#### Scenario: No current-host keys are written
-
-- **WHEN** `home-manager.users.crs58.config.targets.darwin.currentHostDefaults` is evaluated on stibnite
-- **THEN** it has no non-null key
 
 #### Scenario: Keys whose home-manager option differs from the stored key
 
@@ -25,6 +20,27 @@ Trust boundary: what home-manager is asked to import; the vendored writers' beha
 
 - **WHEN** `modules/home/mac-defaults/` is listed
 - **THEN** `voiceink-settings.json` is beside `app-prefs.nix`, which writes the VoiceInk keys
+
+### Requirement: Keyboard modifier mappings are the one current-host write
+
+`keyboard-modifier-mappings.nix` SHALL write each entry of the person's `macDefaults.keyboardModifierMappings`, at `lib.mkOverride 900` with no baseline, to `targets.darwin.currentHostDefaults.NSGlobalDomain."com.apple.keyboard.modifiermapping.<name>"` as `HIDKeyboardModifierMappingSrc`/`Dst` integer pairs in the person's order.
+
+macOS keeps these remaps only in the current-host store, and activation overwrites a change made in System Settings.
+
+#### Scenario: Only modifier mappings are written to the current host
+
+- **WHEN** `home-manager.users.<account>.config.targets.darwin.currentHostDefaults` is evaluated for crs58 on stibnite and blackphos and cameron on argentum and rosegold
+- **THEN** its only non-null key is `NSGlobalDomain."com.apple.keyboard.modifiermapping.12951-6505-0"`, holding crs58's five Moonlander pairs in his order, and its rendering with `lib.generators.toPlist { escape = true; }` equals, for that key, `defaults -currentHost export -g -` read on stibnite as crs58 before the change (same order, `<integer>` values)
+
+#### Scenario: Observed on stibnite in a test account, 2026-12-01
+
+- **WHEN** the five Moonlander pairs, in reverse order, are imported with home-manager's command (`defaults -currentHost import NSGlobalDomain <file>`, run as the account) into a logged-out account while crs58 holds the console, and that account then takes the console by fast user switching
+- **THEN** the Moonlander's `HIDKeyboardModifierMappingPairs` (ioreg) keep crs58's order after the import, show the imported order within 2 s of the switch and keep it, and show crs58's order again when crs58 takes the console back; the import leaves the account's other current-host keys unchanged; no replug is needed
+
+#### Scenario: A person without modifier mappings writes no current-host key
+
+- **WHEN** `home-manager.users.raquel.config.targets.darwin.currentHostDefaults` is evaluated on argentum
+- **THEN** it has no non-null key, and raquel's `home.activation.setDarwinDefaults` runs no `defaults -currentHost` command
 
 ### Requirement: The darwin home parts are a declared list appended by the integration
 
@@ -52,12 +68,17 @@ Trust boundary: what home-manager is asked to import; the vendored writers' beha
 
 ### Requirement: The person entity carries a typed macDefaults attribute
 
-`modules/home/mac-defaults/person-options.nix` SHALL declare `flake.users.<account>.macDefaults` by re-declaring `options.flake.users` as `attrsOf (submodule { options.macDefaults = …; })`, with `dockApps` and `preferences`; values SHALL live in `modules/home/users/<account>/mac-defaults.nix`; `meta` SHALL gain nothing; `mac-defaults` SHALL read the person as `flake.users.${flake.lib.accountOf config.home.username}`.
+`modules/home/mac-defaults/person-options.nix` SHALL declare `flake.users.<account>.macDefaults` by re-declaring `options.flake.users` as `attrsOf (submodule { options.macDefaults = …; })`, with `dockApps`, `preferences` and `keyboardModifierMappings`; values SHALL live in `modules/home/users/<account>/mac-defaults.nix`; `meta` SHALL gain nothing; `mac-defaults` SHALL read the person as `flake.users.${flake.lib.accountOf config.home.username}`.
 
 #### Scenario: The option types and defaults
 
 - **WHEN** `options.flake.users.<account>.macDefaults` is read
-- **THEN** `dockApps` is `nullOr (listOf (enum (attrNames flake.lib.macApplications)))` with default `null`, and `preferences` is a `deferredModule` with default `{ }`, whose option space is home-manager's `targets.darwin.defaults` submodule (`opts-allhosts.nix` at the locked input)
+- **THEN** `dockApps` is `nullOr (listOf (enum (attrNames flake.lib.macApplications)))` with default `null`, `preferences` is a `deferredModule` with default `{ }`, whose option space is home-manager's `targets.darwin.defaults` submodule (`opts-allhosts.nix` at the locked input), and `keyboardModifierMappings` is an `attrsOf (listOf (submodule { Src; Dst; }))` with default `{ }`, whose names match `[0-9]+-[0-9]+-0` and whose `Src` and `Dst` are TN2450 keyboard-page usages (`0x700000000` + a usage up to `0xFF`) or Fn (`0xFF00000003`)
+
+#### Scenario: A modifier mapping outside the type
+
+- **WHEN** a throwaway person's `keyboardModifierMappings` is named `12951-6505` or holds a pair whose `Src` is `57`
+- **THEN** evaluating that person's record fails, naming the offending name (the option's `apply`) or value (the type of `Src` and `Dst`)
 
 #### Scenario: The lists are read
 
@@ -180,7 +201,7 @@ Trust boundary: evaluated configurations only; not whether an application is on 
 #### Scenario: The clauses
 
 - **WHEN** the judge reads a darwin host configuration
-- **THEN** it fails, naming the host and account, on (1) a `system.requiresPrimaryUser` element starting `system.defaults.`, or, when there is none, a non-empty `system.activationScripts.userDefaults.text`, which also catches per-account options that list omits (`system.defaults.iCal`); (2) an attachment whose home lacks the marker option `vanixiets.macDefaults`; (3) an app tile in `com.apple.dock.persistent-apps` whose `_CFURLString` is not a table path, which only a raw tile set through `overrides` or `preferences` can produce, since `dockApps` is an enum of the table; (4) a tile whose table provider is not among the host's `homebrew.casks` or `homebrew.masApps` names, which for `dockApps` tiles only a regression of `base-mac-dock-apps` can produce
+- **THEN** it fails, naming the host and account, on (1) a `system.requiresPrimaryUser` element starting `system.defaults.`, or, when there is none, a non-empty `system.activationScripts.userDefaults.text`, which also catches per-account options that list omits (`system.defaults.iCal`); (2) an attachment whose home lacks the marker option `vanixiets.macDefaults`; (3) an app tile in `com.apple.dock.persistent-apps` whose `_CFURLString` is not a table path, which only a raw tile set through `overrides` or `preferences` can produce, since `dockApps` is an enum of the table; (4) a tile whose table provider is not among the host's `homebrew.casks` or `homebrew.masApps` names, which for `dockApps` tiles only a regression of `base-mac-dock-apps` can produce; (5) a non-null `targets.darwin.currentHostDefaults` key of an attached home outside `NSGlobalDomain` or not matching `^com\.apple\.keyboard\.modifiermapping\.`, which only `overrides` or a regression of the aggregate can produce
 
 #### Scenario: The machine checks pass on the change
 
@@ -189,7 +210,7 @@ Trust boundary: evaluated configurations only; not whether an application is on 
 
 #### Scenario: Each clause has a mutant
 
-- **WHEN** the fixture check runs its mutants: for clause 1, a host setting `system.defaults.dock.autohide` and a host setting `system.defaults.iCal."first day of week"`; an attachment home without `mac-defaults`; an override tile naming a path absent from the table; and, for clause 4, a fixture host built without `base-mac-dock-apps` whose attached person docks a table cask that host does not otherwise install
+- **WHEN** the fixture check runs its mutants: for clause 1, a host setting `system.defaults.dock.autohide` and a host setting `system.defaults.iCal."first day of week"`; an attachment home without `mac-defaults`; an override tile naming a path absent from the table; for clause 4, a fixture host built without `base-mac-dock-apps` whose attached person docks a table cask that host does not otherwise install; and, for clause 5, an override setting the current-host key `com.apple.controlcenter.BatteryShowPercentage`
 - **THEN** each mutant yields exactly its own clause's message, and the correct fixture yields none
 
 ### Requirement: The move is accepted on an identity comparison

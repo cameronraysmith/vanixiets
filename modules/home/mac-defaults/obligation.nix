@@ -1,8 +1,9 @@
 # The judge every darwin machine check asserts: no per-account preference is
 # left to nix-darwin, which writes it for the admin account only; every
-# attached home imports mac-defaults; and every application tile of each
-# home's Dock is a table application that its Mac installs, so no Dock shows
-# a placeholder for a missing application.
+# attached home imports mac-defaults; every current-host key a home writes is
+# a keyboard modifier mapping of NSGlobalDomain; and every application tile of
+# each home's Dock is a table application that its Mac installs, so no Dock
+# shows a placeholder for a missing application.
 { config, lib, ... }:
 let
   inherit (config.flake.lib) macApplications;
@@ -43,13 +44,28 @@ let
           tiles =
             if marked then home.targets.darwin.defaults."com.apple.dock".persistent-apps or null else null;
           paths = lib.filter (p: p != null) (map appPath (if tiles == null then [ ] else tiles));
+          currentHost = if marked then home.targets.darwin.currentHostDefaults else { };
+          currentHostKeys = lib.concatMap (
+            domain:
+            map (key: { inherit domain key; }) (
+              lib.attrNames (lib.filterAttrs (_: v: v != null) currentHost.${domain})
+            )
+          ) (lib.attrNames currentHost);
+          outsideException =
+            k:
+            k.domain != "NSGlobalDomain"
+            || builtins.match "com\\.apple\\.keyboard\\.modifiermapping\\..*" k.key == null;
         in
         if !marked then
           [
             "${name}: ${account}'s home does not import mac-defaults (no vanixiets.macDefaults); every attached home on a Mac takes flake.darwinHomeParts"
           ]
         else
-          lib.concatMap (
+          map (
+            k:
+            "${name}: ${account}'s home writes current-host key ${k.domain} ${k.key}; only NSGlobalDomain's com.apple.keyboard.modifiermapping.* keys belong in the current-host store"
+          ) (lib.filter outsideException currentHostKeys)
+          ++ lib.concatMap (
             path:
             if !(byPath ? ${path}) then
               [ "${name}: ${account}'s Dock names ${path}, which is not in flake.lib.macApplications" ]

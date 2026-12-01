@@ -46,7 +46,7 @@ That is the same granularity as nix-darwin's per-key `defaults write`, so moving
 Neither writer restarts anything except nix-darwin's `killall -qu <primaryUser> Dock` after the user writes, every activation with a non-empty dock set; home-manager has no Dock restart.
 Neither calls `activateSettings` (absent from nix-darwin at `594c680c`; the binary exists on macOS 26.7.1 at `/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings`).
 
-Decision: home-manager `targets.darwin.defaults` only; no `currentHostDefaults`, because nix-darwin writes none of these keys with `-currentHost` and the invariant forbids moving a key to another store.
+Decision: home-manager `targets.darwin.defaults` for every key nix-darwin wrote; no `currentHostDefaults` for them, because nix-darwin writes none of these keys with `-currentHost` and the invariant forbids moving a key to another store. The exception is a person's per-keyboard modifier mappings (`com.apple.keyboard.modifiermapping.<VendorID>-<ProductID>-0` in `NSGlobalDomain`): macOS keeps them only in the current-host store, nix-darwin never wrote them, so writing them with `currentHostDefaults` moves nothing.
 
 ## Q3. Can every value be expressed identically in home-manager?
 

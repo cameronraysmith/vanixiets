@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- No preference value, type or domain changes for crs58 and cameron; no key moves to `-currentHost`.
+- No preference value, type or domain changes for crs58 and cameron; no key moves to `-currentHost`. The one current-host write is a person's per-keyboard modifier mappings (`macDefaults.keyboardModifierMappings`, `NSGlobalDomain."com.apple.keyboard.modifiermapping.<VendorID>-<ProductID>-0"`), which macOS keeps only in that store; crs58's Moonlander entry equals his stored value.
 - `AppleMetricUnits` under domain `"-g"` as integer `0`; Finder writes `ShowPathbar`.
 - Priorities: baseline `lib.mkDefault` per key; person `lib.mkOverride 900`; attachment `overrides` normal.
 - Person data only in `flake.users.<account>.macDefaults`, declared in `modules/home/mac-defaults/person-options.nix`, valued in `modules/home/users/<account>/mac-defaults.nix`; resolved with `flake.lib.accountOf`; `meta` and `aliases-fold.nix` untouched.
