@@ -651,11 +651,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795762868,
-        "narHash": "sha256-AIY9sc3+S79j1AtO/AxKaRlMMPgtxRTGtJsK7WPVLW4=",
+        "lastModified": 1796119114,
+        "narHash": "sha256-ejfgSNqB23ZjkOwOFPpWTUi5uYofKKIL52iObuzofCU=",
         "owner": "NousResearch",
         "repo": "hermes-agent",
-        "rev": "1d15aad1dfa8e9e5fcbd2082cad5666a0907a07d",
+        "rev": "cc1ccd082232f08bae6bdc4728b3fa1b5be2113b",
         "type": "github"
       },
       "original": {
