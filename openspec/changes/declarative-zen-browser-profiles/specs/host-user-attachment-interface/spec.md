@@ -35,6 +35,15 @@
 - **WHEN** the attachments with a non-null `zenBrowser` are listed with their `profilePath`
 - **THEN** they are pyrite `cameron` with `"v390cpau.Default Profile"` and stibnite `crs58` with `"3vrjsd9j.Default (release)"`; no attachment lists `zen-browser` in `extraImports`; and a `zenBrowser` on a host whose tags are null or lack `workstation` fails evaluation naming the host, the account and the tags
 
+### Requirement: Attachment constraints fail when read
+
+Reading an attachment field, or a host's `primaryUser`, SHALL `throw`, naming `flake.fleet.hosts.<host>.users.<account>.<field>`, when: two attachments on a host have `primary`; a darwin host lacks exactly one `admin`; a NixOS attachment has `admin`; a darwin attachment lacks `uid` or a NixOS one has it; a darwin attachment has `sopsBridge`; `zenBrowser` is set on a host whose `tags` are null or lack `"workstation"`; or the account is not a `flake.users` key.
+
+#### Scenario: Each constraint has a mutant
+
+- **WHEN** a throwaway tree applies each violation in turn and evaluates the field it constrains
+- **THEN** each evaluation fails naming the host and account, and `builtins.tryEval` of the same read returns `success = false`
+
 ### Requirement: One home-manager integration aspect per class
 
 `flake.modules.{nixos,darwin}.home-manager-integration`, imported by every NixOS and darwin host, SHALL be the only writer of home-manager's integration settings, SHALL generate from the host's attachments the values the scenario "What the aspect generates" lists, and SHALL add no assertion of its own that an attached account exists, which could not fail (the last two scenarios). `custom.laptop.primaryUser` SHALL NOT exist; `laptop.nix` SHALL read the registry's `primaryUser`.
@@ -44,8 +53,8 @@
 - **WHEN** the aspect's definitions are read
 - **THEN** it sets `home-manager.useGlobalPkgs`, `useUserPackages` and `backupFileExtension`, and `home-manager.sharedModules = [ flake.modules.homeManager.package-order ]` (every home's packages in one sorted order). It sets one `home-manager.users.<account>` per attachment:
   - on NixOS, `{ imports = flake.users.<account>.modules ++ fieldParts ++ extraImports ++ [ overrides ]; _module.args.flake = flake.lib.homeFlake; }`;
-  - on darwin, `{ imports = flake.users.<account>.modules ++ map (n: flake.modules.homeManager.${n}) config.flake.darwinHomeParts ++ fieldParts ++ extraImports ++ [ overrides ]; _module.args.flake = flake.lib.homeFlake; }`;
-  - in that order, where `fieldParts` is `lib.concatLists (lib.mapAttrsToList (field: parts: lib.optionals (attachment.${field} != null) (parts attachment.${field})) flake.attachmentFieldParts)`.
+  - on darwin, `{ imports = flake.users.<account>.modules ++ map (n: flake.modules.homeManager.${n}) config.flake.darwinHomeParts ++ fieldParts ++ extraImports ++ [ overrides ]; _module.args.flake = flake.lib.homeFlake; }`, where `flake.darwinHomeParts` is a `listOf str` option this aspect's file declares;
+  - in that order, where `fieldParts` is `lib.concatLists (lib.mapAttrsToList (field: parts: lib.optionals ((attachment.${field} or null) != null) (parts attachment.${field})) flake.attachmentFieldParts)`, and `or null` lets an attachment value that lacks a field, as a fixture's raw attachment does, select nothing.
 
   Because a list option's equal-priority definitions merge by import depth as well as sibling order (A344), an `overrides` list whose order reaches a derivation carries an order priority, as stibnite's crs58 `home.packages` does with `lib.mkAfter`, which keeps it in its parent-revision order. On NixOS it also sets `hm-sops-bridge.users` for the attachments with `sopsBridge`; on darwin, `system.primaryUser` from the `admin` attachment and `users.users.<account>.uid` from each `uid`
 

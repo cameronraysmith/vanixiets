@@ -62,13 +62,19 @@ let
             # Every home's packages in one sorted order (system/package-order.nix).
             sharedModules = [ flakeConfig.flake.modules.homeManager.package-order ];
             # The pair's overrides are imported after the person's modules,
-            # the class's home parts (darwin) and the attachment's extra
-            # imports.
+            # the class's home parts (darwin), the parts the attachment's
+            # fields select (flake.attachmentFieldParts) and the attachment's
+            # extra imports.
             users = lib.mapAttrs (account: attachment: {
               imports =
                 flakeConfig.flake.users.${account}.modules
                 ++ lib.optionals (class == "darwin") (
                   map (name: flakeConfig.flake.modules.homeManager.${name}) flakeConfig.flake.darwinHomeParts
+                )
+                ++ lib.concatLists (
+                  lib.mapAttrsToList (
+                    field: parts: lib.optionals ((attachment.${field} or null) != null) (parts attachment.${field})
+                  ) flakeConfig.flake.attachmentFieldParts
                 )
                 ++ attachment.extraImports
                 ++ [ attachment.overrides ];
@@ -140,6 +146,12 @@ in
     type = lib.types.listOf lib.types.str;
     default = [ ];
     description = "Home-manager modules every attached home on a darwin host imports, by flake.modules.homeManager name; each feature contributes its own name.";
+  };
+
+  options.flake.attachmentFieldParts = lib.mkOption {
+    type = lib.types.attrsOf (lib.types.functionTo (lib.types.listOf lib.types.raw));
+    default = { };
+    description = "Home modules an attachment field selects, keyed by the field's name: each function maps a non-null field value to the modules every home of such an attachment imports, after the class home parts and before extraImports. Each feature contributes its own field's entry.";
   };
 
   config.flake = {

@@ -55,6 +55,19 @@ Read at the locked revisions; the implementer re-reads before relying on any of 
 
 The guard is first-party, so no vendored consumer's argument list applies. The session writer in task 4 is vendored. Its probe runs the flake's own activation fragment, built from a fixture home, not a hand-written jq command.
 
+### Grounding results (2026-12-01)
+
+- **1.1 vendored option paths.** Read through `nixosConfigurations.pyrite.options.home-manager.users.valueMeta.attrs.cameron.configuration.options.programs.zen-browser` (the `getSubOptions [ ]` route lacks the per-attachment imports): `profiles.<n>.{settings,search,containers,containersForce,spaces,spacesForce,keyboardShortcuts,userChrome,path}`, `policies`, `package`, `configPath`, `darwinDefaultsId` and `finalPackage` all resolve. Their `.declarations` name the importing aspect (`modules/home/zen-browser/default.nix, via option flake.modules.homeManager.zen-browser`), because `homeModules.beta` is a function value without its own `_file`; the defining files were read in the store copies: `hm-module/default.nix` (mkFirefoxModule with `defaultsId = "app.zen-browser.zen"`), `package.nix`, `session/spaces.nix:189-191` (`uuid = "{${s.id}}"`), `keyboard-shortcuts.nix`, and home-manager `mkFirefoxModule.nix:266` (`package`), `:435` (`finalPackage`), `:1168-1174` (defaults), `:1181` (profiles.ini). On pyrite's cameron home, `home.file."/home/cameron/.config/zen/profiles.ini"` exists with target `.config/zen/profiles.ini`.
+- **1.2 pyrite's config root** (`ssh pyrite.vanixiets.internal`, read only): `profiles.ini` has one section, `[Profile0]` `Default=1`, `Name=Default Profile`, `Path=v390cpau.Default Profile`; it is home-manager's link. No `installs.ini`. `v390cpau.Default Profile` is the default profile.
+- **3.6 the guard against stibnite's real root** (read only):
+  - `zen-profile-guard "$HOME/Library/Application Support/zen" "3vrjsd9j.Default (release)"`: no output, exit 0 (also exit 0 with the module's `.../Zen` spelling, APFS being case-insensitive);
+  - `zen-profile-guard "$HOME/Library/Application Support/zen" wrong`: exit 1, printing `no install in .../installs.ini opens Profiles/wrong; its installs open:` then `Default=Profiles/3vrjsd9j.Default (release)` twice and `Default=Profiles/wqult0xo.Default (twilight)`.
+- **4.1 the session writer on a copy.** `zen-sessions.jsonlz4` was copied to a temporary directory while Zen was running (last written 04:39, copied 05:15; it decoded cleanly): 5 spaces, 275 tabs, 173 pinned, 12 essentials, 19 folders, 19 groups. The vendored `zen-browser-default` activation entry, built from a fixture home importing the aspect with the four braced workspaces declared and `configPath` on the copy, left 5 spaces, 275 tabs, 173 pinned, 12 essentials and 19 folders. It also:
+  - reset each declared workspace's theme to the module's defaults: `gradientColors` emptied (1 colour each before), `opacity` 0.5, `texture` 0.0;
+  - re-sorted the `tabs` array by `index` (same 275 rows, each unchanged, in a different order).
+- **4.2 with `main` also declared:** 6 spaces, `main` twice (`0108b344-…` and `{0108b344-…}`). A543 holds; `main` stays undeclared.
+- **4.3 not done.** The counts allow the four braced workspaces, but declaring them would lose their stored themes and reorder the session's tabs, which the person record cannot express (it has no theme field). crs58 declares no spaces; the decision goes back to the person steering.
+
 ## Review Focus
 
 1. A pair override of a baseline key flagged as drift: pinned by the obligation's pair-override fixture (task 5).
@@ -64,6 +77,19 @@ The guard is first-party, so no vendored consumer's argument list applies. The s
 5. pyrite's compact mode staying on: the explicit eval in 2.6 and the observation in 7.2.
 
 ---
+
+## Results
+
+- **2.3** `flake.lib.inventoryMembers` for every instance and role (15 instances) is equal at the parent and with `workstation` on pyrite.
+- **2.6** `zen.view.compact.enable-at-startup`: false on stibnite's crs58 home and pyrite's cameron home, true on pyrite at the parent; no attachment sets it.
+- **3.3** pyrite's cameron `user.js`, parent against change, differs only by compact mode true→false and the added `browser.ml.enable`, `zen.glance.activation-method`, `zen.tabs.vertical.right-side`, `zen.workspaces.show-workspace-indicator`, `zen.workspaces.indicator-name-center` and ten `print.printer_Mozilla_Save_to_PDF.*` prefs. `search.json.mozlz4`, `chrome/userChrome.css` and `profiles.ini` keep their store paths; the `ExtensionSettings` key set, the other policies and the shortcut ids are unchanged (the seven baseline add-ons were all declared before).
+- **9.2** In a throwaway tree, `rosegold.users.janettesmith.zenBrowser.profilePath = "test.default"` changes only rosegold's toplevel and its janettesmith home, which gains `zenProfileGuard`; rosegold's cameron home and every other darwin toplevel and pyrite's keep their drvPaths. The same entry on magnetite fails naming its tags. A full `just drv-diff` of the throwaway pair was not run.
+- **2.1, 2.2** In a throwaway tree: `extensions."not an id"` fails with `flake.users.crs58.zenBrowser.extensions.not an id: not an AMO add-on id`, `settings."services.sync.username"` with `flake.users.crs58.zenBrowser.settings.services.sync.username: identity, sync and credential prefs are refused`; a space id `main` and a container colour `grey` fail their option types, naming `flake.users.crs58.zenBrowser.spaces.main.id` and `….containers.c.color`; `magnetite.users.cameron.zenBrowser` fails naming tags `["nixos","cloud","hetzner","peer"]`, and the same on `pixel7` names tags `null`.
+- **3.2** A throwaway attachment field `x` with `flake.attachmentFieldParts.x` reaches pyrite's cameron home only (not magnetite's cameron, galena's tara, stibnite's crs58 or rosegold's cameron), with `system/home-manager-integration.nix` unchanged.
+- **8.1** One-shot branches: the guard's "installs.ini absent" warning, kept for future darwin adopters; the `main` gate, which holds (4.2: 6 spaces), and crs58's record declares no spaces at all (4.3 held), so `rg -n main modules/home/users/crs58/zen-browser.nix` finds nothing.
+- **9.1** stibnite's crs58 and pyrite's cameron `profiles.default.settings` (48 and 47 keys) differ only by stibnite's `app.update.auto`; no shared key differs, and both hold every baseline pref.
+- **9.3** `programs.zen-browser.enable or false` is false for cameron on magnetite, galena and cinnabar.
+- **7.1** `just drv-diff` from trunk `94342bc97638` to this change, re-judged against `drv-delta.txt`: PASS. Only `nixos.pyrite` and `darwin.stibnite` differ among toplevels and no standalone home differs; the checks that differ are declared there. Adding `workstation` to pyrite regenerates `packages/docs/diagrams/topology/fleet.json`, so the docs package and its checks change with it, and the new `pkgs/by-name/zen-profile-guard` changes the two checks whose source is `pkgs/by-name`.
 
 ### Task 0: Ordering (tasks.md 0.1–0.2)
 

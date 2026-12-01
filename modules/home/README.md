@@ -48,6 +48,22 @@ Values are layered by priority, so each layer replaces the one below, lists incl
 A person who sets a key to `null` leaves it unwritten, keeping whatever their account holds.
 Two keys differ from home-manager's typed options: `AppleMetricUnits` is stored as the integer `0`, which home-manager types as a bool, so it is written under the domain `"-g"`, the same store as `NSGlobalDomain`; and Finder's path bar is the key `ShowPathbar`, not home-manager's `ShowPathBar`, which names another key.
 
+## Browser profiles
+
+`zen-browser/` declares a person's Zen profile as three layers, each beating the one below: the fleet baseline in the aspect at `lib.mkDefault` on each key (`flake.lib.zenBrowserBaseline`: no saved passwords or form data, no DNS over HTTPS, no telemetry, the in-app updater off, and the seven baseline add-ons from AMO as `normal_installed`), the person's record at `lib.mkOverride 900`, and the attachment's `overrides` at normal priority.
+The feature declares the person's record, `flake.users.<account>.zenBrowser` (`zen-browser/person.nix`: add-ons beyond the baseline, prefs, search engines and keywords, containers, workspaces, shortcuts, userChrome, homepage), and a person writes it in `users/<account>/zen-browser.nix`; its `apply` refuses a malformed add-on id and any identity, sync or credential pref.
+Search, containers, workspaces, shortcuts and userChrome are written only when the person declares them, so an adopter's own engines and containers stay.
+
+A home takes the browser only through its attachment's `zenBrowser.profilePath` (`modules/lib/host-users.nix`), allowed on a host tagged `workstation`: `zen-browser/default.nix` contributes `flake.attachmentFieldParts.zenBrowser`, which imports the aspect and sets the profile directory, and the integration imports the parts of every non-null field.
+On Linux the home installs the flake's wrapped `zen-beta` and writes `profiles.ini`, so the declared directory is the one Zen opens.
+On a Mac the `zen` cask of `darwin.base-homebrew` is the application, and its policies reach it through the `app.zen-browser.zen` user defaults; Zen selects its profile through `installs.ini` and rewrites `profiles.ini` itself, so the home leaves both to Zen, and the activation step `zenProfileGuard` (`pkgs/by-name/zen-profile-guard`) stops the activation when no install opens the declared directory.
+A person new to Zen on a Mac launches it once, then records the directory it created.
+The `zenBrowserObligations` fleet obligation (`zen-browser/obligations.nix`) judges every opted-in home in the machine checks.
+
+Stays manual: Firefox Sync sign-in, logins, cookies, history, tabs, pins, essentials and folders, add-on data and whether an add-on is enabled, add-ons not on AMO, the toolbar layout and mods, the backup taken before a Mac's profile is first adopted, and deleting unused profiles, which only the person does, by hand.
+A workspace is declared only under the id Zen stores it with; one stored without braces is left undeclared, because the vendored writer adds braces and would add a second workspace.
+Declaring a workspace also replaces its stored theme (gradient colours, opacity, texture) with the vendored module's defaults and re-sorts the session's tabs by their `index`, and a person's record cannot yet declare a workspace theme.
+
 ## Selectable development capabilities
 
 `flake.modules.homeManager.repository-acquisition` supplies `ghq`, `ghq-sync`, `dependency-sources` and direct `zoxide` lookup without enabling interactive shell hooks.

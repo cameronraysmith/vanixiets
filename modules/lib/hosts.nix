@@ -377,6 +377,7 @@ in
       stateVersion = "26.05";
       tags = [
         "nixos"
+        "workstation"
         "laptop"
         "peer"
       ];

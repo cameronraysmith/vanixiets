@@ -54,6 +54,7 @@
         "r2UsageObligations"
         "resolverReloadObligations"
         "sopsBootInstallObligations"
+        "zenBrowserObligations"
       ];
       registered = builtins.attrNames config.fleetObligations;
 

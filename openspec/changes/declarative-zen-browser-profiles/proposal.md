@@ -3,14 +3,15 @@ linear_story_id: CAM-153
 linear_story_identifier: CAM-153
 linear_story_title: "Declare Zen browser profiles as a shared baseline plus each person's own choices"
 linear_story_url: https://linear.app/cameronraysmith/issue/CAM-153/declare-zen-browser-profiles-as-a-shared-baseline-plus-each-persons
-linear_story_state: Todo
+linear_story_state: In Progress
 linear_team: CAM
-last_synced_state: Todo
-last_synced_at: "2026-12-01T09:06:35Z"
+last_synced_state: In Progress
+last_synced_at: "2026-12-01T10:43:13Z"
 review_round: 0
 max_review_rounds: 3
 attempt_log:
   - { at: "2026-12-01T09:06:35Z", transition: "Backlog->Todo", outcome: "posted", note: "Created CAM-153 in Todo (team CAM, no label) on proposal.md; no existing CAM story covered Zen browser profiles; description seeded from proposal.md's Why and What Changes; bind comment posted; state read back as Todo; no linear_project bound by decision (team-only), so the archive-time spec mirror will be skipped" }
+  - { at: "2026-12-01T10:43:13Z", transition: "Todo->In Progress", outcome: "posted", note: "first tasks.md checkboxes ticked in the implementation commit; CAM-153 moved to In Progress in Linear by the steering session and read back" }
 ---
 
 ## Why

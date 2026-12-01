@@ -77,6 +77,24 @@ let
               default = false;
               description = "Whether this account's home reaches the person's omnigraph server with the person's token: the host is then a client of the omnigraph-access instance whose person holds the account (flake.lib.omnigraphAccess.problems fails a mark that no instance's person holds).";
             };
+            zenBrowser = lib.mkOption {
+              type = types.nullOr (
+                types.submodule {
+                  options.profilePath = lib.mkOption {
+                    type = types.strMatching "[^/]+";
+                    description = "The profile directory under the browser's profiles root.";
+                  };
+                }
+              );
+              default = null;
+              # A phone's tags is null, so null is tested before membership.
+              apply =
+                v:
+                assert lib.assertMsg (v == null || (host.tags != null && lib.elem "workstation" host.tags))
+                  "${at}.zenBrowser: set on a host whose tags (${builtins.toJSON host.tags}) are null or lack \"workstation\"";
+                v;
+              description = "The Zen profile directory this pair adopts or creates; non-null selects the parts flake.attachmentFieldParts.zenBrowser names. On darwin it is the directory Zen's installs.ini selects.";
+            };
             extraImports = lib.mkOption {
               # raw, not deferredModule: a deferredModule list wraps each
               # module in a fresh one, losing its key, so a module also
@@ -148,11 +166,11 @@ in
       extraImports = with homeModules; [
         niri
         dms
-        zen-browser
         bitwarden-key-pins
         linux-workstation
         night-light
       ];
+      zenBrowser.profilePath = "v390cpau.Default Profile";
       overrides =
         {
           config,
@@ -191,6 +209,7 @@ in
       admin = true;
       uid = 501;
       omnigraphClient = true;
+      zenBrowser.profilePath = "3vrjsd9j.Default (release)";
       extraImports = [ homeModules.bitwarden-key-pins ];
       overrides =
         { pkgs, lib, ... }:

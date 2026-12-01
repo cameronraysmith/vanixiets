@@ -1,0 +1,54 @@
+# The declared drvPath differences of declarative-zen-browser-profiles, for
+# `just drv-diff <parent> <commit> openspec/changes/declarative-zen-browser-profiles/drv-delta.txt`.
+# Only the homes of the two opted-in attachments change: pyrite's cameron
+# (the person's prefs at mkOverride 900, compact mode off) and stibnite's
+# crs58 (the Zen files, defaults and guard). Standalone homes keep their
+# drvPaths: person data is read only by homes that import the aspect.
+nixos.pyrite changed  # cameron's home: user.js gains the person's stibnite prefs, compact mode off (design D4, D11)
+darwin.stibnite changed  # crs58's home gains the Zen profile files, the app.zen-browser.zen defaults, the guard step and lmodern, which its font.name.* prefs name (design D2, D3, D8)
+checks.x86_64-linux.nixos-pyrite changed  # embeds nixos.pyrite's toplevel (modules/checks/machines.nix)
+checks.aarch64-darwin.darwin-stibnite changed  # embeds darwin.stibnite's toplevel (modules/checks/machines.nix)
+checks.x86_64-linux.eval-zen-browser-lib added  # the mapper test (design D9), modules/home/zen-browser/lib.test.nix
+checks.x86_64-linux.zen-profile-guard added  # the guard's fixture check (design D9), modules/checks/zen-profile-guard.nix
+checks.x86_64-linux.zen-browser-obligations added  # the obligation's fixture check (design D9), modules/checks/zen-browser-obligations.nix
+checks.x86_64-linux.package-zen-profile-guard added  # the guard package (design D8), pkgs/by-name/zen-profile-guard
+checks.aarch64-darwin.package-zen-profile-guard added  # the guard package (design D8), pkgs/by-name/zen-profile-guard
+checks.x86_64-linux.fleet-alert changed  # renders every testSizes.checks entry (flake.lib.checkSizes), which gains the four new checks
+checks.x86_64-linux.justfile-references changed  # its source fileset takes all of modules/ (modules/checks/justfile-references.nix)
+checks.x86_64-linux.pin-realized changed  # its source is pkgs/by-name, which gains zen-profile-guard (modules/checks/pin-realized.nix)
+checks.aarch64-darwin.pin-realized changed  # its source is pkgs/by-name, which gains zen-profile-guard (modules/checks/pin-realized.nix)
+checks.x86_64-linux.updater-repository-paths changed  # its source is pkgs/by-name, which gains zen-profile-guard (modules/checks/hooks.nix)
+checks.aarch64-darwin.updater-repository-paths changed  # its source is pkgs/by-name, which gains zen-profile-guard (modules/checks/hooks.nix)
+checks.x86_64-linux.fleet-topology-fresh changed  # packages/docs/diagrams/topology/fleet.json gains pyrite's workstation tag (modules/checks/fleet-topology.nix)
+
+# fleet.json under packages/docs is source of the docs package; every check
+# that builds or consumes that package changes with it. apps-build changes
+# only through its deploy-docs input, which embeds the package.
+checks.x86_64-linux.agent-skills-index changed
+checks.x86_64-linux.apps-build changed
+checks.x86_64-linux.deploy-docs-rehearsal changed
+checks.x86_64-linux.package-vanixiets-docs changed
+checks.x86_64-linux.package-vanixiets-docs-payload changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-action-negative-control changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-negative-control changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-report changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-runner-controls changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-topology-negative-control changed
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-webkit-negative-control changed
+checks.x86_64-linux.package-vanixiets-docs-test-linkcheck changed
+checks.x86_64-linux.package-vanixiets-docs-test-typecheck changed
+checks.x86_64-linux.package-vanixiets-docs-test-unit changed
+checks.aarch64-darwin.apps-build changed
+checks.aarch64-darwin.package-vanixiets-docs changed
+checks.aarch64-darwin.package-vanixiets-docs-payload changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-action-negative-control changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-negative-control changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-report changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-runner-controls changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-topology-negative-control changed
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-webkit-negative-control changed
+checks.aarch64-darwin.package-vanixiets-docs-test-linkcheck changed
+checks.aarch64-darwin.package-vanixiets-docs-test-typecheck changed
+checks.aarch64-darwin.package-vanixiets-docs-test-unit changed

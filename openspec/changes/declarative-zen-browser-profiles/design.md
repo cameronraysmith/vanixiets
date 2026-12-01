@@ -167,6 +167,7 @@ Each decision names the den or clan concept it uses, what a new person or host n
 
 ### D10: Den, the registry and clan-core
 - **Den and the registry agree.** Den's aspect-settings pattern has the aspect declare its typed slot on the entity. The registry already merges an entity option re-declared from another file (`host-users.nix:119` on `flake.fleet.hosts`). So the feature declares `flake.users.<account>.zenBrowser` in its own directory (D5), the convention shared with `per-user-mac-defaults`. The relation's mark is read by the home-writing aspect (D6), as `omnigraphClient` is read by its consumer.
+- **Drift from den.** The feature keys (`zenBrowser` here, `macDefaults` from `per-user-mac-defaults`) sit beside the person entity's own fields rather than under a reserved namespace like den's `settings.<aspectPath>`, so a feature name can collide with an entity field; such a collision fails evaluation as a duplicate option declaration.
 - **Clan.** Multi-host behaviour is an inventory service with roles, and accounts come from the `users` service. A browser profile has no roles and no cross-host traffic, and `users` creates NixOS accounts only (A343), so it cannot carry the darwin home. **Den's relation-triggered aspect wins.**
   The `workstation` tag is a registry fact that clan's inventory also carries. The opt-in asserts it, but no clan role selects it (task 2.3 checks membership is unchanged).
   No clan vars are needed, because no secret enters the profile (D5 refuses sync and credential prefs). Clan-core being in maintenance mode (A360) argues against new coupling.
@@ -230,7 +231,7 @@ Deployment order: **pyrite, then stibnite**. The tag edit changes the shared reg
    - the 5 workspaces, 173 pins and 12 essentials are intact;
    - `about:policies` lists the baseline;
    - `about:support` names the same profile directory.
-5. **Rollback**: revert the attachment entry and redeploy. That removes the links (user.js, chrome), the defaults keys and the guard. Then restore any file from the step 2 backup. Zen's own selection was never changed, so no profile switch is needed.
+5. **Rollback**: revert the attachment entry and redeploy. That removes the links (user.js, chrome) and the guard. It leaves the `app.zen-browser.zen` defaults keys in place, because home-manager writes them with `defaults import`, which merges and never deletes; remove them by hand as the account: `defaults delete app.zen-browser.zen EnterprisePoliciesEnabled; defaults delete app.zen-browser.zen ExtensionSettings; defaults delete app.zen-browser.zen DisableAppUpdate; defaults delete app.zen-browser.zen DisableTelemetry`. Then restore any file from the step 2 backup. Zen's own selection was never changed, so no profile switch is needed.
 
 ## Open Questions
 

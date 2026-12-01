@@ -338,6 +338,11 @@
             package-worktrunk-bin.class = "small";
             # nixbot: median 127 s, slowest 634 s, all 10 runs 2026-09-04..2026-11-09
             package-xsra.class = "medium";
+            # nixbot: 0 runs, too few to class
+            package-zen-profile-guard = {
+              class = "medium";
+              measured = false;
+            };
           };
           aarch64-darwin = {
             # nixbot: 0 runs, too few to class (design D4)
@@ -636,6 +641,11 @@
             package-xsra = {
               class = "large";
               reason = packageBuild;
+            };
+            # nixbot: 0 runs, too few to class
+            package-zen-profile-guard = {
+              class = "medium";
+              measured = false;
             };
           };
         }
