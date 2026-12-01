@@ -67,8 +67,10 @@
               astro.enable = false;
               go.enable = true;
               json.enable = true;
-              # lean.nvim runs `lake serve` from the elan toolchain that the
-              # languages aggregate (languages/proof-assistants.nix) installs.
+              # lean.nvim runs `lake serve` from whichever `lake` comes first on
+              # PATH: a project's dev shell, or the elan proxy (installed by the
+              # languages aggregate, languages/proof-assistants.nix) for the
+              # project's `lean-toolchain`.
               lean.enable = true;
               markdown = {
                 enable = true;
@@ -118,6 +120,20 @@
           '';
 
           plugins = {
+            # lean.nvim calls on_imports_out_of_date on every diagnostics report
+            # saying "Imports are out of date and must be rebuilt", and its
+            # default opens a vim.ui.select prompt each time. The no-op keeps
+            # the stale state in the infoview only; rebuild with `lake build`
+            # and `:LeanRestartFile`.
+            lean = ''
+              return {
+                "Julian/lean.nvim",
+                opts = {
+                  on_imports_out_of_date = function() end,
+                },
+              }
+            '';
+
             snacks = ''
               return {
                 "folke/snacks.nvim",
