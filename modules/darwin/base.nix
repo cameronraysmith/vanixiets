@@ -9,6 +9,7 @@
     "base-essentials"
     "base-etc-hosts"
     "base-homebrew"
+    "base-keyboard"
     "base-launchd-wait4path"
     "base-mac-dock-apps"
     "base-nix-cleanup-gcroots"
