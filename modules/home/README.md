@@ -48,6 +48,10 @@ Values are layered by priority, so each layer replaces the one below, lists incl
 A person who sets a key to `null` leaves it unwritten, keeping whatever their account holds.
 Two keys differ from home-manager's typed options: `AppleMetricUnits` is stored as the integer `0`, which home-manager types as a bool, so it is written under the domain `"-g"`, the same store as `NSGlobalDomain`; and Finder's path bar is the key `ShowPathbar`, not home-manager's `ShowPathBar`, which names another key.
 
+`raycast.nix` seeds Raycast's `com.raycast.macos` domain with crs58's interface choices and Raycast's own policy keys `SkipInitialSetup` and `ReplaceDefaultLauncher`: Raycast v2 reads them at its first launch in an account, skips its walkthrough and takes ⌘Space from Spotlight, then keeps its settings in its own database, so a later activation changes nothing a person has set in Raycast.
+The keys are first-launch seeds that stay in the account's store without being the live setting, so a value in a person's record reaches only an account that has not launched Raycast yet.
+Stays manual: the hotkey preset, the Window Management hotkeys, extensions, snippets, quicklinks and extension logins, which each person brings over with Raycast's own Export and Import Settings & Data; and on a Mac still running Raycast v1, the upgrade to v2, by hand, before the seeded keys mean anything.
+
 ## Browser profiles
 
 `zen-browser/` declares a person's Zen profile as three layers, each beating the one below: the fleet baseline in the aspect at `lib.mkDefault` on each key (`flake.lib.zenBrowserBaseline`: no saved passwords or form data, no DNS over HTTPS, no telemetry, the in-app updater off, and the seven baseline add-ons from AMO as `normal_installed`), the person's record at `lib.mkOverride 900`, and the attachment's `overrides` at normal priority.

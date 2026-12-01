@@ -2,7 +2,7 @@
 
 ### Requirement: The mac-defaults home aggregate writes the per-account keys
 
-`flake.modules.homeManager.mac-defaults` (home-module files under `modules/home/mac-defaults/`) SHALL write the 121 `(domain, key)` pairs nix-darwin formerly wrote for the primary user, through `targets.darwin.defaults` only, each at `lib.mkDefault` on its own key, never on a whole domain, and SHALL NOT set `targets.darwin.currentHostDefaults`.
+`flake.modules.homeManager.mac-defaults` (home-module files under `modules/home/mac-defaults/`) SHALL write the `(domain, key)` pairs nix-darwin formerly wrote for the primary user, through `targets.darwin.defaults` only, each at `lib.mkDefault` on its own key, never on a whole domain, and SHALL NOT set `targets.darwin.currentHostDefaults`.
 
 Trust boundary: what home-manager is asked to import; the vendored writers' behaviour is the scenario below; per-account storage is A409.
 
@@ -11,10 +11,10 @@ Trust boundary: what home-manager is asked to import; the vendored writers' beha
 - **WHEN** home-manager `54f903fd` `modules/targets/darwin/user-defaults/default.nix` and nix-darwin `594c680c` `modules/system/defaults-write.nix` are read, here and at each input bump
 - **THEN** they issue only `defaults import` and `defaults write`, never `defaults delete`
 
-#### Scenario: The written keys are counted
+#### Scenario: No current-host keys are written
 
-- **WHEN** `home-manager.users.crs58.config.targets.darwin.defaults` is evaluated on stibnite and its non-null keys are listed per domain, with `"-g"` and `NSGlobalDomain` folded together
-- **THEN** there are 121 pairs in the 17 domains `NSGlobalDomain`, `com.apple.LaunchServices`, `com.apple.dock`, `com.apple.finder`, `com.apple.AppleMultitouchMouse`, `com.apple.driver.AppleMultitouchMouse.mouse`, `com.apple.AppleMultitouchTrackpad`, `com.apple.driver.AppleBluetoothMultitouch.trackpad`, `com.apple.screencapture`, `com.apple.spaces`, `com.apple.WindowManager`, `com.apple.ActivityMonitor`, `com.apple.menuextra.clock`, `net.imput.helium`, `com.openai.codex`, `com.steipete.codexbar` and `com.prakashjoshipax.VoiceInk`, and `targets.darwin.currentHostDefaults` has no non-null key
+- **WHEN** `home-manager.users.crs58.config.targets.darwin.currentHostDefaults` is evaluated on stibnite
+- **THEN** it has no non-null key
 
 #### Scenario: Keys whose home-manager option differs from the stored key
 
@@ -85,7 +85,7 @@ Every key `mac-defaults` writes SHALL be settable for one person through that pe
 
 #### Scenario: Every baseline key is overridable
 
-- **WHEN** a throwaway person's `preferences` sets every one of the 121 pairs to another value of its type
+- **WHEN** a throwaway person's `preferences` sets every pair the aggregate writes to another value of its type
 - **THEN** that person's evaluated `targets.darwin.defaults` holds the person's value for each, and crs58's holds the baseline's
 
 #### Scenario: A person leaves a key alone
