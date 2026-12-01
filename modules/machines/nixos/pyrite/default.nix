@@ -594,12 +594,14 @@ in
         baobab
       ];
 
-      # A YubiKey touch answers polkit prompts in place of the password. dankshell (the
-      # lock screen) takes the key's FIDO2 PIN plus a touch first and falls through to
+      # A YubiKey touch answers polkit prompts in place of the password, and dankshell (the
+      # lock screen) takes the key's FIDO2 PIN plus a touch first, falling through to
       # pam_unix without the key. login (which greetd substacks, so the greeter and the
-      # text console) asks for the password first, so a typed password also unlocks the
-      # GNOME keyring; an empty or wrong password moves on to the PIN and touch. The
-      # global u2f switch stays off so no other service gains a key login.
+      # text console) must stay password-only: pam_gnome_keyring there hands whatever was
+      # typed to the keyring daemon as the login password, and after a login that
+      # succeeded on the key that text is not the password, so the daemon offers to
+      # re-encrypt the login keyring with it. The global u2f switch stays off so no
+      # other service gains a key login.
       security.pam.u2f.settings = {
         authfile = pkgs.writeText "u2f-keys" (builtins.readFile ./u2f-keys);
         origin = "pam://pyrite";
@@ -609,17 +611,6 @@ in
       security.pam.services.polkit-1.u2f = {
         enable = true;
         control = "sufficient";
-      };
-      security.pam.services.login = {
-        u2f = {
-          enable = true;
-          control = "sufficient";
-        };
-        rules.auth.u2f = {
-          settings.pinverification = 1;
-          # nixpkgs warns against constant orders; this stays relative to pam_unix.
-          order = config.security.pam.services.login.rules.auth.unix.order + 50;
-        };
       };
       security.pam.services.dankshell = {
         u2f = {

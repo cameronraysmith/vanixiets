@@ -233,14 +233,18 @@ in
       polkitAuthLines = authLines polkitPam;
       polkitU2fIndex = authIndex polkitPam "pam_u2f.so";
       polkitUnixIndex = authIndex polkitPam "pam_unix.so";
-      u2fPinRule =
+      u2fPinBeforeUnix =
         service:
         let
+          u2fIndex = authIndex service "pam_u2f.so";
+          unixIndex = authIndex service "pam_unix.so";
           words = lib.splitString " " (authLine service "pam_u2f.so");
         in
         service.u2f.enable
         && service.u2f.control == "sufficient"
-        && authIndex service "pam_u2f.so" != null
+        && u2fIndex != null
+        && unixIndex != null
+        && u2fIndex < unixIndex
         && lib.hasPrefix "auth sufficient " (authLine service "pam_u2f.so")
         && lib.all (setting: lib.elem setting words) [
           "authfile=${u2f.settings.authfile}"
@@ -249,26 +253,6 @@ in
           "cue"
           "pinverification=1"
         ];
-      u2fPinBeforeUnix =
-        service:
-        u2fPinRule service
-        && authIndex service "pam_unix.so" != null
-        && authIndex service "pam_u2f.so" < authIndex service "pam_unix.so";
-      # Every pam_unix line precedes pam_u2f, and pam_deny follows it.
-      u2fPinAfterUnix =
-        service:
-        let
-          lines = authLines service;
-          u2fIndex = authIndex service "pam_u2f.so";
-          denyIndex = authIndex service "pam_deny.so";
-        in
-        u2fPinRule service
-        && authIndex service "pam_unix.so" != null
-        && lib.all (index: !(lib.hasInfix "/pam_unix.so" (builtins.elemAt lines index))) (
-          lib.range u2fIndex (builtins.length lines - 1)
-        )
-        && denyIndex != null
-        && u2fIndex < denyIndex;
       bitwardenSocket = "${home.home.homeDirectory}/.bitwarden-ssh-agent.sock";
     in
     {
@@ -630,7 +614,8 @@ in
             )
             && !loginPam.rootOK
             && !loginPam.fprintAuth
-            && u2fPinAfterUnix loginPam
+            && !loginPam.u2f.enable
+            && !lib.hasInfix "pam_u2f" loginPam.text
             && loginPam.rules.auth.unix.enable
             && loginPam.rules.auth.unix.modulePath == "${pkgs.pam}/lib/security/pam_unix.so"
             && loginPam.rules.auth.deny.enable
