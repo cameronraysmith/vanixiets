@@ -122,5 +122,13 @@
         };
         Service.Environment = [ "DMS_DISABLE_POLKIT=0" ];
       };
+      # systemd-xdg-autostart-generator names its units app-<id>@autostart.service, and this
+      # prefix drop-in also reaches every other app-*.service. A tray client that starts before
+      # DMS's StatusNotifierWatcher exists never shows its icon; DMS reports ready only after
+      # its tray is up.
+      xdg.configFile."systemd/user/app-.service.d/after-dms.conf".text = ''
+        [Unit]
+        After=dms.service
+      '';
     };
 }
