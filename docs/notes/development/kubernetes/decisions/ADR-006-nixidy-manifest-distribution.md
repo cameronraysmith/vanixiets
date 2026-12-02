@@ -4,6 +4,9 @@
 
 Accepted (2026-01-20)
 
+Superseded for `cryolite` by ADR-008 D8.1 (2026-09-04), whose OCI artifact carries SOPS-encrypted Secrets and so needs no private manifest repository (D8.10).
+This record still holds for the frozen `local-k3d` prototype; ADR-008 does not reverse it.
+
 ## Context
 
 Nixidy generates ArgoCD Application manifests from Nix expressions, enabling type-safe GitOps configuration.

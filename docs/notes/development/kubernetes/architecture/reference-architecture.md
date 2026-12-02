@@ -332,6 +332,9 @@ Cilium provides networking, cert-manager handles TLS, sops-secrets-operator decr
 
 ### Layer 4: Applications (nixidy/ArgoCD)
 
+Superseded for `cryolite` by [ADR-008 D8.1](../decisions/ADR-008-reconciler-and-artifact-transport.md#d81-flux-is-the-reconciler-of-cryolite-narrowed-rev-2): easykubenix renders `cryolite` and Flux reconciles it from a digest-pinned OCI artifact.
+This layer still describes the frozen `local-k3d` prototype.
+
 nixidy generates ArgoCD Application resources from Nix modules for application workloads.
 This phase depends on ArgoCD being installed by Phase 3b; nixidy does not install ArgoCD.
 

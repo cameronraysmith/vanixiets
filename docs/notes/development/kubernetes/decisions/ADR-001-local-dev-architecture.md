@@ -4,6 +4,8 @@
 
 Accepted
 
+Decision 7 is superseded for `cryolite` by ADR-008 D8.1 (2026-09-04) and still holds for the frozen `local-k3d` prototype.
+
 ## Context
 
 The vanixiets infrastructure requires a local Kubernetes development environment that provides high-fidelity parity with production Hetzner deployment.
@@ -99,6 +101,8 @@ This maintains production parity with hetzkube which uses Cilium.
 - Calico provides similar features but is more complex to configure with k3s.
 
 ### Decision 7: easykubenix/kluctl for Infrastructure, nixidy/ArgoCD for Applications
+
+Superseded for `cryolite` by [ADR-008 D8.1](./ADR-008-reconciler-and-artifact-transport.md#d81-flux-is-the-reconciler-of-cryolite-narrowed-rev-2): easykubenix renders `cryolite` and Flux reconciles it from a digest-pinned OCI artifact, while this decision still holds for the frozen `local-k3d` prototype.
 
 **Context**: GitOps deployment requires a mechanism to render and apply Kubernetes manifests from Nix expressions.
 The architecture must cleanly separate infrastructure concerns from application workload management.
