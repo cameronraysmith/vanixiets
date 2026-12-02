@@ -294,6 +294,34 @@ class Publish(Scratch):
         self.assertIn("waiting for the publishing lock held by pid 4242", err)
         self.assertEqual(self.remote_branch("feature"), self.commit_of(self.change))
 
+    def test_a_publish_waiting_for_its_merge_releases_the_publish_lock(self):
+        first = subprocess.Popen(
+            [sys.executable, HERE / "publish.py", "publish", "--wait", self.change, "feature", "feat(x): add x"],
+            cwd=self.work, env=self.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        self.addCleanup(first.communicate)
+        self.addCleanup(first.kill)
+        for line in first.stdout:
+            if line == "ENQUEUED\n":
+                break
+        else:
+            self.fail(f"the first publish exited {first.wait()} before enqueueing: {first.stderr.read()}")
+        other = self.new_change("main@origin", "feat(y): add y\n", "y.txt", "y\n")
+        second = subprocess.Popen(
+            [sys.executable, HERE / "publish.py", "publish", "--hold", other, "other", "feat(y): add y"],
+            cwd=self.work, env=self.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        try:
+            err = second.communicate(timeout=30)[1]
+        except subprocess.TimeoutExpired:
+            second.kill()
+            second.communicate()
+            self.fail("the second publish waited for the publishing lock while the first waited for its merge")
+        self.assertEqual(second.returncode, 0, err)
+        self.assertNotIn("waiting for the publishing lock", err)
+        self.assertEqual(self.remote_branch("other"), self.commit_of(other))
+        self.assertIsNone(first.poll())
+
     def test_rebuild_join_takes_the_publish_lock(self):
         with open(self.env["VANIXIETS_PUBLISH_LOCK"], "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)

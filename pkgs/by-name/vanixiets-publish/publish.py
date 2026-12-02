@@ -231,7 +231,7 @@ class _Lock:
 
 
 class PublishingLock:
-    """flock(2) on the publishing lock, held for a whole publish or join rebuild; the holder's pid is the file's content."""
+    """flock(2) on the publishing lock, held for a whole join rebuild or a publish up to its enqueue, never for `--wait`; the holder's pid is the file's content."""
 
     NOTICE_SECONDS = 30
 
@@ -364,11 +364,10 @@ def publish(checkout, args):
 
     if args.hold:
         say("held: not enqueued")
-        return
+        return None
     checkout.gh("pr", "merge", number, "--auto", "--rebase", "--match-head-commit", rev)
     say("ENQUEUED")
-    if args.wait:
-        wait_for_merge(checkout, number)
+    return number
 
 
 def failed_checks(text):
@@ -442,7 +441,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     lock = argparse.ArgumentParser(add_help=False)
     lock.add_argument("--lock", default=os.environ.get("VANIXIETS_JJ_LOCK", "/tmp/vanixiets-jj.lock"), help="the checkout's jj lock file (default $VANIXIETS_JJ_LOCK or /tmp/vanixiets-jj.lock)")
-    lock.add_argument("--publish-lock", default=os.environ.get("VANIXIETS_PUBLISH_LOCK", "/tmp/vanixiets-publish.lock"), help="the publishing lock, held for a whole publish or join rebuild (default $VANIXIETS_PUBLISH_LOCK or /tmp/vanixiets-publish.lock)")
+    lock.add_argument("--publish-lock", default=os.environ.get("VANIXIETS_PUBLISH_LOCK", "/tmp/vanixiets-publish.lock"), help="the publishing lock, held for a join rebuild or a publish up to its enqueue (default $VANIXIETS_PUBLISH_LOCK or /tmp/vanixiets-publish.lock)")
     parser = argparse.ArgumentParser(prog="publish")
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("publish", prog="publish", parents=[lock], help="push a change, open its pull request and enqueue it")
@@ -470,7 +469,9 @@ def main(argv=None):
             publish(checkout, args)
         else:
             with PublishingLock(args.publish_lock):
-                (publish if args.command == "publish" else rebuild_join)(checkout, args)
+                enqueued = (publish if args.command == "publish" else rebuild_join)(checkout, args)
+            if args.command == "publish" and args.wait and enqueued is not None:
+                wait_for_merge(checkout, enqueued)
     except Stop as stop:
         print(stop, file=sys.stderr)
         return 1

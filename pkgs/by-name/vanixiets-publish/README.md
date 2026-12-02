@@ -39,7 +39,8 @@ A stop prints its reason (`CONFLICT`, `SIGN_FAILED`, `CHANGED`, `NOT_FAST_FORWAR
 The restack rewrites other sessions' chains in a shared checkout, so announce it to them, and run it after each landing and before starting a new chain.
 
 Both commands take the checkout's jj lock (flock(2) on `$VANIXIETS_JJ_LOCK`, `/tmp/vanixiets-jj.lock` by default, or `--lock <path>`) around their jj commands, so run them bare: wrapping them in `flock` on the same file deadlocks.
-`publish` and `rebuild-join` also hold an exclusive publishing lock (`$VANIXIETS_PUBLISH_LOCK`, `/tmp/vanixiets-publish.lock` by default, or `--publish-lock <path>`) for their whole run, so two sessions' publishes and restacks run one after the other, the waiting one naming the holder's pid every 30 s; `--print-body` does not take it.
+`publish` and `rebuild-join` also hold an exclusive publishing lock (`$VANIXIETS_PUBLISH_LOCK`, `/tmp/vanixiets-publish.lock` by default, or `--publish-lock <path>`), so two sessions' publishes and restacks run one after the other, the waiting one naming the holder's pid every 30 s; `--print-body` does not take it.
+`rebuild-join` holds it for its whole run and `publish` until it has enqueued or held the pull request; `--wait` polls for the merge after releasing it, so a publish waiting for the queue does not hold up other sessions' publishes.
 
 `publish` does not evaluate the flake, run the prek hooks or wait for the checks before enqueueing.
 nixbot evaluates and builds every pull request, treefmt runs as a check, and `--auto` enqueues only once the required checks `nixbot/nix-eval`, `nixbot/nix-build` and `nixbot/effects` pass, so a failing change stops in the queue rather than on `main`.
