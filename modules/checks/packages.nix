@@ -295,6 +295,11 @@
             package-repo-sync.class = "small";
             # nixbot: median 7.0 s, slowest 33 s, all 8 runs 2026-09-05..2026-11-11
             package-seed-age-key.class = "small";
+            # nixbot: 0 runs, too few to class
+            package-ssh-sk = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 11 s, slowest 35 s, 5 runs in 30 days
             package-stack-land.class = "small";
             # nixbot: median 4.7 s, slowest 98 s, 13 runs in 30 days
@@ -610,6 +615,11 @@
             package-repo-sync.class = "small";
             # nixbot: median 89 s, slowest 373 s, all 3 runs 2026-10-21..2026-11-11
             package-seed-age-key.class = "medium";
+            # nixbot: 0 runs, too few to class
+            package-ssh-sk = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 45 s, slowest 134 s, 4 runs in 30 days
             package-stack-land.class = "small";
             # nixbot: median 52 s, slowest 571 s, 13 runs in 30 days

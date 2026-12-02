@@ -11,6 +11,7 @@
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFXI36PvOzvuJQKVXWbfQE7Mdb6avTKU1+rV1kgy8tvp pixel7-termux"
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfLrd+a18Vg+gi3zG5bwGJGxANS0k/9SwSJfxaa1udV pixel11-moshi"
       ];
+      steeringKey = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIKDWRXvDBal6R8z0LLgCjQBRot0Z0kRXf87QTaDFPDSdAAAAFnNzaDp2YW5peGlldHMtc3RlZXJpbmc= crs58 steering";
       retiredSigningKeys = [
         {
           key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINdO9rInDa9HvdtZZxmkgeEdAlTupCy3BgA/sqSGyUH+";

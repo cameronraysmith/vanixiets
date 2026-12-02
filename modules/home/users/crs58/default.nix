@@ -45,7 +45,10 @@ let
         # invokes it until someone opts in. The credential helper needs no
         # such entry — generated config references it by absolute store path.
         pkgs.buzz-git-sign-nostr
-      ];
+      ]
+      # Apple's ssh stays `ssh` on a Mac (modules/home/security/tools.nix); the
+      # steering key goes through ssh-sk. Elsewhere nixpkgs OpenSSH is `ssh`.
+      ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.ssh-sk;
 
       aiSkills.extraSkills = flake.lib.linearSkills pkgs;
 

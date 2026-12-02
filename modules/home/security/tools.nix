@@ -18,8 +18,9 @@
           yubikey-manager
         ]
         ++ lib.optionals (!stdenv.hostPlatform.isDarwin) [
-          # Darwin: system SSH uses Network.framework for zerotier feth routing
-          # Nix openssh uses BSD sockets which can't route to virtual interfaces
+          # Darwin keeps Apple's ssh: macOS Local Network privacy refuses a
+          # Nix-built client's connection over ZeroTier's feth interface.
+          # pkgs/by-name/ssh-sk carries nixpkgs OpenSSH for security keys.
           openssh
         ];
     };
