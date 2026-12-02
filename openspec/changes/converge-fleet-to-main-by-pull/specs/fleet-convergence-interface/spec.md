@@ -308,27 +308,35 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 ### Requirement: The watcher is armed before every convergence and confirmed only by a passing health check
 
-`fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300` before `comin confirmation accept`. `fleet-converge-health` SHALL confirm that watcher locally only after a passing health check, run after a 60 s settle.
+`fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300 <rejected line>` before `comin confirmation accept`, where the rejected line names the host, the `deploy` commit and its `Main:` commit. `fleet-converge-health` SHALL confirm that watcher locally (`fleet-deploy-watch --confirm <id>`) only after a passing health check, run after a 60 s settle.
 
 #### Scenario: a convergence that cuts the host off
 - **WHEN** the VM test converges a host to a generation that drops its network
-- **THEN** the watcher returns the host to its previous closure within 360 s of activation
+- **THEN** the watcher returns the host to its previous closure within 360 s of activation, and appends one rejected line
+
+### Requirement: The watcher takes one local verdict, from root, for the id it watches
+
+The watcher SHALL take a local confirmation or rejection only from root and only for the id it watches. The first of a confirmation, a rejection and the end of its window SHALL win, and the others SHALL be refused. A watcher armed without a rejected line, as the deployer arms it, SHALL append none.
+
+#### Scenario: local verdicts over fixtures
+- **WHEN** `checks.x86_64-linux.fleet-deploy-watch` gives a watcher armed with a rejected line a local confirmation, a local rejection followed by a confirmation, a confirmation followed by a rejection, a verdict for another id, a verdict from a user other than root, and no verdict until its window ends, on NixOS and as the darwin job
+- **THEN** the confirmation ends it without returning the host; the rejection returns the host at once with one rejected line carrying its reason and the confirmation after it is refused; the rejection after a confirmation, the other id's verdict and the other user's verdict are refused and nothing is returned; the window's end returns the host with one rejected line and a late confirmation is refused; and a watcher armed without a rejected line returns the host and appends nothing
 
 ### Requirement: The health check reads the running closure, failed units, the forge, the cache and the collector
 
 `fleet-converge-health` SHALL pass only when:
-- `readlink -f /run/current-system` equals the generation comin deployed;
-- `systemctl --failed` is empty (NixOS), or every `org.nixos.*` launchd job last exited 0 (darwin);
-- the forge and `https://cache.scientistexperience.net` answer;
+- `readlink -f /run/current-system` equals the generation comin deployed, and the newest deploy record line carrying a `closure` names it;
+- no unit is failed that was not failed when the gate armed the watcher (NixOS), or no stopped `org.nixos.*` launchd job last exited other than 0 (darwin);
+- the forge and `https://cache.scientistexperience.net` each answer at least once within the settle period;
 - the host's collector unit runs.
 
 #### Scenario: the health check over fixtures
-- **WHEN** the health script is run over fixtures for a pass, a failed unit, a wrong closure and an unreachable cache
-- **THEN** only the first passes
+- **WHEN** `checks.x86_64-linux.fleet-converge-health` runs the health script over fixtures for a pass, a failed unit, a wrong closure and an unreachable cache, beside the rollback watcher armed as the gate arms it
+- **THEN** only the first passes, confirming the watcher and appending one convergence line; each other rejects the generation, the watcher returns the host, and the record gains one rejected line naming the failure and no convergence line
 
 ### Requirement: A failed health check rolls the host back and rejects the commit
 
-On a failed health check, `fleet-converge-health` SHALL set the system profile to the previous generation, activate it, append a rejected line naming the `deploy` commit and its `Main:` commit, and post at high priority.
+On a failed health check, `fleet-converge-health` SHALL reject the generation to the watcher (`fleet-deploy-watch --reject <id> <reason>`). The watcher, in its own unit or job, SHALL then append the rejected line naming the `deploy` commit and its `Main:` commit, once, set the system profile to the previous generation and activate it. The rejected line SHALL be posted at high priority.
 
 #### Scenario: a failing unit after converging
 - **WHEN** the on-demand VM test converges a host whose new generation contains a failing unit
