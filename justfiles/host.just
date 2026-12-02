@@ -7,17 +7,17 @@ import 'common.just'
 list:
     @just --list host
 
-[doc('Activate darwin configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
+[doc('Activate darwin configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
 [positional-arguments]
 darwin hostname *FLAGS:
     {{ nix_cmd }} run .#vanixiets-activate -- darwin "$@"
 
-[doc('Activate NixOS configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
+[doc('Activate NixOS configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
 [positional-arguments]
 os hostname *FLAGS:
     {{ nix_cmd }} run .#vanixiets-activate -- os "$@"
 
-[doc('Activate home-manager configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
+[doc('Activate home-manager configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
 [positional-arguments]
 home username *FLAGS:
     {{ nix_cmd }} run .#vanixiets-activate -- home "$@"

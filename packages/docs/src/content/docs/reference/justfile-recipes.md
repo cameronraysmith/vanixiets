@@ -106,9 +106,9 @@ Activate and bootstrap hosts: darwin, os, home, update-ask, upgrade-cask, bootst
 |--------|------------|-------------|
 | `just host bootstrap` | `*ARGS` | Idempotent post-nix bootstrap: install direnv if missing, report status; for a first-contact nix install use make bootstrap |
 | `just host bootstrap-verify` | `*ARGS` | Verify host nix, flakes, direnv and flake metadata (mirror of make verify) |
-| `just host darwin` | `hostname *FLAGS` | Activate darwin configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
-| `just host home` | `username *FLAGS` | Activate home-manager configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
-| `just host os` | `hostname *FLAGS` | Activate NixOS configuration; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
+| `just host darwin` | `hostname *FLAGS` | Activate darwin configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
+| `just host home` | `username *FLAGS` | Activate home-manager configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
+| `just host os` | `hostname *FLAGS` | Activate NixOS configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
 | `just host update-ask` | `host *FLAGS` | Build a clan machine from origin/main, diff its closure against the running system, and update it only after a yes, since clan has no confirmation step before activation, unlike nh --ask |
 | `just host upgrade-cask` | `cask` | Upgrade one cask, including a `version :latest` cask such as wezterm@nightly (activation never upgrades) |
 

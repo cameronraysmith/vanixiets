@@ -2,12 +2,14 @@
   lib,
   writeShellApplication,
   coreutils,
+  git,
   nix,
 }:
 writeShellApplication {
   name = "vanixiets-activate";
   runtimeInputs = [
     coreutils
+    git
     nix
   ];
   # Homebrew is the host's (/opt/homebrew/bin/brew) and runs with the host's
