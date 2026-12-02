@@ -32,7 +32,7 @@ Trust boundary: what nix-darwin `594c680c` `modules/users/default.nix` does with
 #### Scenario: The other Macs are evaluated
 
 - **WHEN** argentum's, rosegold's and blackphos's `system.build.toplevel.drvPath` are compared before and after the change
-- **THEN** they are equal
+- **THEN** they differ only by the uid comparison's wording ("a recorded account"), which `darwin-account-uid-agreement-interface` gives every Mac, and their configurations hold no test account
 
 ### Requirement: Each activation removes the test account from admin
 
@@ -111,17 +111,17 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 
 #### Scenario: The private key's places are listed
 
-- **WHEN** the operator lists where `runner`'s private key is kept
+- **WHEN** the operator lists where `runner`'s private key is kept, after the copy it was generated into has been deleted
 - **THEN** they are the key store item `sops-runner-user-ssh`, `/Users/runner/.ssh/id_ed25519` and its age form in `/Users/runner/.config/sops/age/keys.txt`, and no file in the repository
 
 ### Requirement: The testAccounts obligation and its mutants
 
-`modules/darwin/test-accounts.nix` SHALL define `flake.lib.testAccountObligations.failures` and register `fleetObligations.testAccounts` (`classes = [ "darwin" ]`, in `registeredObligations` between `sopsBootInstallObligations` and `zenBrowserObligations`) with four clauses, each failure prefixed `testAccounts:`; `modules/checks/test-account-obligations.nix` SHALL judge a passing fixture and one mutant per clause, its `testSizes.checks` entry beside it.
+`modules/darwin/test-accounts.nix` SHALL define `flake.lib.testAccountObligations.failures` and register `fleetObligations.testAccounts` (`classes = [ "darwin" ]`, in `registeredObligations` between `sopsBootInstallObligations` and `zenBrowserObligations`), each failure prefixed `testAccounts:`; `modules/checks/test-account-obligations.nix` SHALL judge a passing fixture and mutants of every clause, its `testSizes.checks` entry beside it.
 
 #### Scenario: The clauses are read
 
 - **WHEN** the judge is read
-- **THEN** it fails a host on which (1) `users.users.<a>.uid` is not the recorded uid or another `users.users` entry has that uid; (2) `home-manager.users.<a>`, an `hm-sops-bridge` user `<a>`, a launchd daemon `sops-nix-<a>` or a launchd primer for `<a>`, or `environment.etc."profiles/per-user/<a>"` exists, or `system.primaryUser` is `<a>`; (3) the admin-removal snippet for `<a>` is absent, an entry of `nix.settings.trusted-users` is `*`, `<a>`, `@staff` or `@g` with `<a>` in `users.groups.g.members`, `security.sudo.extraConfig` contains `<a>`, or `<a>` is a member of a declared group; (4) an application of `flake.lib.dockAppsOf "<a>"` is not installed under `flake.lib.perUserMacDefaultsObligations.installedOn`
+- **THEN** it fails a host whose `test-accounts.records`, the records the aspect used, differ from `flake.fleet.hosts.<host>.testAccounts`, and a host on which (1) `users.users.<a>.uid` is not the recorded uid or another `users.users` entry has that uid; (2) `home-manager.users.<a>`, an `hm-sops-bridge` user `<a>`, a launchd daemon `sops-nix-<a>` or a launchd primer for `<a>`, or `environment.etc."profiles/per-user/<a>"` exists, or `system.primaryUser` is `<a>`; (3) the admin-removal snippet for `<a>` is absent, an entry of `nix.settings.trusted-users` or `nix.settings.extra-trusted-users` is `*`, `<a>`, `@staff`, `@everyone`, `@localaccounts` or `@g` with `<a>` in `users.groups.g.members`, `security.sudo.extraConfig` contains `<a>`, or `<a>` is a member of a declared group; (4) an application of `flake.lib.dockAppsOf "<a>"` is not installed under `flake.lib.perUserMacDefaultsObligations.installedOn`
 
 #### Scenario: The machine check of stibnite
 
@@ -131,7 +131,7 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 #### Scenario: Each mutant yields only its clause
 
 - **WHEN** `nix build .#checks.x86_64-linux.test-account-obligations` runs
-- **THEN** it passes, the correct fixture yields no failure, and each mutant (another account at uid 502; a `home-manager.users.runner`; `@staff` in `trusted-users`; `google-chrome` in runner's Dock list on a host without its cask) yields exactly its own clause
+- **THEN** it passes, the correct fixture yields no failure, and each mutant (records other than the registry's; another account at uid 502; a `home-manager.users.runner`; `@staff`, `@everyone` or `runner` in `trusted-users` or `extra-trusted-users`; one cask of runner's Dock not installed) yields exactly its own failure
 
 ### Requirement: The confounder inventory is typed data
 
@@ -168,7 +168,7 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 
 ### Requirement: The application reset table
 
-`modules/lib/test-account-app-resets.nix` SHALL declare `flake.testAccountAppResets : attrsOf (submodule { bundleIds; domains; paths; keychainServices; symbolicHotKeys; })`, every `paths` entry relative to the home and free of `..`, and `modules/home/mac-defaults/raycast-reset.nix` SHALL define its `raycast` entry.
+`modules/lib/test-account-app-resets.nix` SHALL declare `flake.testAccountAppResets : attrsOf (submodule { bundleIds; appPaths; domains; paths; keychainServices; symbolicHotKeys; })`, every `paths` entry relative to the home with no empty, `.` or `..` component and no control character, and `modules/home/mac-defaults/raycast-reset.nix` SHALL define its `raycast` entry.
 
 #### Scenario: Raycast's entry is read
 
@@ -182,12 +182,22 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 
 ### Requirement: The reset program refuses before it removes
 
-`pkgs/by-name/test-account-reset` (app `.#test-account-reset`) SHALL, before removing anything, refuse unless `id -un`, `id -u` and the host name equal a `flake.lib.testAccounts` record; refuse when `/dev/console` is owned by the account or `launchctl print gui/<uid>` succeeds; in `app` mode, refuse when a process of the entry's `bundleIds` runs under the uid or the name is not in `flake.testAccountAppResets`.
+`pkgs/by-name/test-account-reset` (app `.#test-account-reset`) SHALL, before removing anything, refuse an account, uid and host that are not a `flake.lib.testAccounts` record and a logged-in account, and in `app` mode refuse an unknown name, a running application of the entry, a failing `mdfind`, and a path whose parent resolves outside the home; it SHALL read an entry's paths NUL-separated.
+
+#### Scenario: What counts as logged in and running
+
+- **WHEN** the refusals are read
+- **THEN** the account is logged in when it owns `/dev/console` or `launchctl print gui/<uid>` succeeds, and an application of the entry runs when a process under the uid runs from one of its `appPaths`, names one of its `bundleIds`, or runs from a bundle `mdfind` finds for one
 
 #### Scenario: The refusals under stubs
 
-- **WHEN** the package's check runs the program with stubbed `id`, `stat`, `launchctl`, `pgrep` and host name for: another account; the right account on another host; a console owned by runner; a live `gui/502` domain; a running `com.raycast.macos`; an unknown application
+- **WHEN** the package's check runs the program with stubbed `id`, `stat`, `launchctl`, `pgrep`, `mdfind` and host name for: another account; the right account on another host; a console owned by runner; a live `gui/502` domain; a process running from `/Applications/Raycast.app`; a process naming `com.raycast.macos`; a process running from a Raycast bundle `mdfind` prints; a failing `mdfind`; an unknown application; an entry path under a home folder that is a symlink out of the home
 - **THEN** each run exits non-zero with its own message, the unknown-application message lists the known names, and the stubbed `defaults`, `rm`, `security`, `tccutil` and `plutil` were never called
+
+#### Scenario: A path holding a newline
+
+- **WHEN** the package's check gives an entry the path `Library/Caches/a<newline>b`
+- **THEN** that one path is removed, and `Library/Caches/a` and `Library/Caches/b` are kept
 
 ### Requirement: The reset program's two modes
 

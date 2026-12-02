@@ -1,10 +1,12 @@
 # checks.x86_64-linux.darwin-uid-preflight: each darwin host's activation-time
 # uid comparison (home-manager-integration.uidPreflight,
-# modules/system/home-manager-integration.nix) passes when every attached
-# account has its recorded uid or is absent, and fails naming the account when
-# one has its recorded uid + 1; each attached account is the mismatched one in
-# turn. A stub `id` first on PATH stands in for macOS's Directory Services
-# lookup, so this shows how the rendered text behaves, not any Mac's accounts.
+# modules/system/home-manager-integration.nix) passes when every recorded
+# account (home-manager-integration.recordedUids: the attachments and the
+# test accounts) has its recorded uid or is absent, and fails naming the
+# account when one has its recorded uid + 1; each recorded account is the
+# mismatched one in turn. A stub `id` first on PATH stands in for macOS's
+# Directory Services lookup, so this shows how the rendered text behaves, not
+# any Mac's accounts.
 #
 # The cases run the rendered bash, so the check is a build, not a
 # flake.lib.mkJudgeCheck judge over Nix values: a judge of the text would
@@ -35,7 +37,7 @@ in
             host:
             let
               cfg = flake.darwinConfigurations.${host}.config.home-manager-integration;
-              uids = lib.mapAttrs (_: a: a.uid) cfg.attachments;
+              uids = lib.mapAttrs (_: r: r.uid) cfg.recordedUids;
               script = pkgs.writeText "${host}-uid-preflight" cfg.uidPreflight;
             in
             ''
@@ -61,15 +63,15 @@ in
           chmod +x stub/id
           export PATH="$PWD/stub:$PATH"
           fail() { echo "darwin-uid-preflight: $*" >&2; exit 1; }
-          # Every attached account at its recorded uid: passes.
+          # Every recorded account at its recorded uid: passes.
           matches() {
             UID_TABLE=$3 ${pkgs.bash}/bin/bash -e "$2" || fail "$1: failed with every account at its recorded uid"
           }
-          # No attached account exists yet: passes.
+          # No recorded account exists yet: passes.
           absent() {
             UID_TABLE=/dev/null ${pkgs.bash}/bin/bash -e "$2" || fail "$1: failed with every account absent"
           }
-          # One attached account at its recorded uid + 1: fails, naming it.
+          # One recorded account at its recorded uid + 1: fails, naming it.
           mismatch() {
             if UID_TABLE=$3 ${pkgs.bash}/bin/bash -e "$2" 2>err; then
               fail "$1: passed with $4 at its recorded uid + 1"

@@ -295,6 +295,16 @@
             package-stack-land.class = "small";
             # nixbot: median 4.7 s, slowest 98 s, 13 runs in 30 days
             package-terraform.class = "small";
+            # nixbot: 0 runs, too few to class
+            package-test-account-reset = {
+              class = "small";
+              measured = false;
+            };
+            # nixbot: 0 runs, too few to class
+            package-test-account-shell = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: 1 run, too few to class (design D4)
             package-tincapp-network-pixel11 = {
               class = "medium";
@@ -596,6 +606,16 @@
             package-stack-land.class = "small";
             # nixbot: median 52 s, slowest 571 s, 13 runs in 30 days
             package-terraform.class = "small";
+            # nixbot: 0 runs, too few to class
+            package-test-account-reset = {
+              class = "small";
+              measured = false;
+            };
+            # nixbot: 0 runs, too few to class
+            package-test-account-shell = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: 2 runs, too few to class (design D4)
             package-tincapp-network-pixel11 = {
               class = "medium";

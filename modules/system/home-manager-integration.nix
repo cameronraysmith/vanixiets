@@ -2,8 +2,10 @@
 # the host's user attachments (flake.fleet.hosts.<host>.users,
 # lib/host-users.nix): one home per attachment, the secret bridge (NixOS), and
 # nix-darwin's admin account, the attached accounts' uids and the
-# activation-time comparison of those uids with each account's real uid
-# (darwin).
+# activation-time comparison of every recorded account's uid with that
+# account's real uid (darwin). The recorded accounts are the attachments and
+# whatever other aspects add, such as darwin/test-accounts.nix's test
+# accounts.
 #
 # Each host imports home-manager's own module at machine level, beside this
 # aspect; importing it from the clan user services duplicated catppuccin's
@@ -35,6 +37,7 @@ let
       attachments = config.home-manager-integration.attachments;
       accounts = lib.attrNames attachments;
       admins = lib.filter (account: attachments.${account}.admin) accounts;
+      recorded = config.home-manager-integration.recordedUids;
     in
     {
       options.home-manager-integration.attachments = lib.mkOption {
@@ -49,7 +52,27 @@ let
         type = lib.types.lines;
         internal = true;
         readOnly = true;
-        description = "The activation-time comparison of each attached account's uid with its record (darwin; empty on NixOS).";
+        description = "The activation-time comparison of each recorded account's uid with its record (darwin; empty on NixOS).";
+      };
+
+      options.home-manager-integration.recordedUids = lib.mkOption {
+        type = lib.types.attrsOf (
+          lib.types.submodule {
+            options = {
+              uid = lib.mkOption {
+                type = lib.types.ints.positive;
+                description = "The uid the account must have.";
+              };
+              record = lib.mkOption {
+                type = lib.types.str;
+                description = "The option path of the record the uid comes from, named in a mismatch.";
+              };
+            };
+          }
+        );
+        internal = true;
+        default = { };
+        description = "The accounts uidPreflight compares, keyed by account name: on darwin every attachment, with its record flake.fleet.hosts.<host>.users.<account>.uid, and what other aspects add.";
       };
 
       config = lib.mkMerge [
@@ -100,13 +123,17 @@ let
           # nix-darwin's admin account, never inferred from the primary user.
           system.primaryUser = lib.mkIf (admins != [ ]) (lib.head admins);
           users.users = lib.mapAttrs (_: attachment: { inherit (attachment) uid; }) attachments;
+          home-manager-integration.recordedUids = lib.mapAttrs (account: attachment: {
+            inherit (attachment) uid;
+            record = "flake.fleet.hosts.${hostName}.users.${account}.uid";
+          }) attachments;
 
           # nix-darwin warns about and skips an existing account whose uid is
           # not users.users.<a>.uid, and activation succeeds. This comparison
           # runs first in `activate` (preActivation, under set -e, before
           # nix-darwin's checks and every step that changes the Mac; also under
           # `darwin-rebuild check`, not in the boot-time activate-system
-          # daemon) and fails on every attached account that exists with
+          # daemon) and fails on every recorded account that exists with
           # another uid. An absent account passes: nix-darwin creates it with
           # the recorded uid. String comparison, so a non-numeric `id` output
           # is a mismatch. Order 600: after deploy-record's mkBefore read of
@@ -116,23 +143,23 @@ let
           # checks.x86_64-linux.darwin-uid-preflight runs this text under a
           # stub `id`.
           home-manager-integration.uidPreflight = ''
-            # home-manager-integration: each attached account's uid against its record
+            # home-manager-integration: each recorded account's uid against its record
             uidMismatches=()
             ${lib.concatMapStringsSep "\n" (
               account:
               let
-                uid = toString attachments.${account}.uid;
+                uid = toString recorded.${account}.uid;
               in
               ''
                 u=$(id -u ${lib.escapeShellArg account} 2>/dev/null) || u=
                 if [[ -n "$u" && "$u" != ${uid} ]]; then
-                  uidMismatches+=(${lib.escapeShellArg "${hostName}: account ${account} has uid "}"$u"${lib.escapeShellArg ", recorded ${uid} at flake.fleet.hosts.${hostName}.users.${account}.uid"})
+                  uidMismatches+=(${lib.escapeShellArg "${hostName}: account ${account} has uid "}"$u"${lib.escapeShellArg ", recorded ${uid} at ${recorded.${account}.record}"})
                 fi''
-            ) accounts}
+            ) (lib.attrNames recorded)}
             if (( ''${#uidMismatches[@]} )); then
-              printf >&2 '\e[1;31merror: an attached account has a uid other than its record, aborting activation\e[0m\n'
+              printf >&2 '\e[1;31merror: a recorded account has a uid other than its record, aborting activation\e[0m\n'
               printf >&2 '  %s\n' "''${uidMismatches[@]}"
-              printf >&2 'Correct the record in modules/lib/host-users.nix, or the account, and deploy again.\n'
+              printf >&2 'Correct the record in modules/lib/host-users.nix or modules/lib/test-accounts.nix, or the account, and deploy again.\n'
               exit 1
             fi
           '';

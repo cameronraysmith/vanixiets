@@ -40,6 +40,7 @@ in
       ++ (with flakeModules; [
         base
         home-manager-integration
+        test-accounts
         deploy-record
         ssh-ca-trust
         ssh-known-hosts

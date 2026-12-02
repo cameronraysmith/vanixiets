@@ -22,17 +22,19 @@ let
     in
     if url != null && lib.hasSuffix ".app" path then path else null;
 
+  # Whether a Mac installs an application's provider: macOS's own, a cask it
+  # installs, or a Mac App Store app it installs.
+  installedOn =
+    hostConfig: provider:
+    provider ? system
+    || (provider ? cask && lib.elem provider.cask (map (c: c.name) hostConfig.homebrew.casks))
+    || (provider ? mas && lib.elem provider.mas (lib.attrNames hostConfig.homebrew.masApps));
+
   failures =
     name: hostConfig:
     let
       homes = hostConfig.home-manager.users;
-      casks = map (c: c.name) hostConfig.homebrew.casks;
-      masApps = lib.attrNames hostConfig.homebrew.masApps;
-      installed =
-        provider:
-        provider ? system
-        || (provider ? cask && lib.elem provider.cask casks)
-        || (provider ? mas && lib.elem provider.mas masApps);
+      installed = installedOn hostConfig;
       describe =
         provider: if provider ? cask then "cask ${provider.cask}" else "Mac App Store app ${provider.mas}";
 
@@ -97,7 +99,7 @@ let
 in
 {
   flake.lib.perUserMacDefaultsObligations = {
-    inherit failures;
+    inherit failures installedOn;
   };
 
   fleetObligations.perUserMacDefaults = {

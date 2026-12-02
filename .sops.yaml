@@ -7,13 +7,14 @@ keys:
 
   # User identity keys: ssh-to-age of the first sshKeys entry in modules/home/users/<u>/meta.nix
   # (admin-user is crs58's); the operator identity, admin-user, is a recipient of every rule
-  - &admin-user age1vn8fpkmkzkjttcuc3prq3jrp7t5fsrdqey74ydu5p88keqmcupvs8jtmv8  # from sops-admin-user-ssh (cameron/crs58/runner/jovyan)
+  - &admin-user age1vn8fpkmkzkjttcuc3prq3jrp7t5fsrdqey74ydu5p88keqmcupvs8jtmv8  # from sops-admin-user-ssh (cameron/crs58/jovyan)
   - &raquel-user age12w0rmmskrds6m334w7qrcmpms5lpe3llah6wf8ry5jtatvuxku2sarl8ut  # from sops-raquel-user-ssh (raquel)
   - &janettesmith-user age1mqfqckczkulpne7265j5cxn0pspdlxd3d0kav368u2c2fwknnc4qe27dec  # derived from SSH key via ssh-to-age
   - &christophersmith-user age1xz7gmqx7m0pn8u2nq8x05efq6dj52ym6c9gat5xj4am6x9sauq6sfzd2fn  # derived from SSH key via ssh-to-age
   - &tara-user age1krkf4ht5r2uufp0qkj6eu7pj9j04n7lz0tjlazmqzc3lhnjqt99sam42yp  # from sops-tara-user-ssh in Bitwarden
   - &ubuntu-user age1mg67ytvlmsyj6a7hk7v0p905jydx4vd483yqqsejf0n0vncmhy4sgu43kj  # from devin-ubuntu-ssh in Bitwarden via ssh-to-age
   - &claude-sandbox-user age1sfddwr9waenu8du9mpxj7l4cfz7w3pkng4tc6xk4k4z09wj9tu8smr9xcf  # from sops-claude-sandbox in Bitwarden via ssh-to-age (2026-11-21)
+  - &runner-user age1e4stxh6x4xzvyjhc5rg3vj2e4u5696mu0szccaxeg5hnuw65duvstap9n8  # from sops-runner-user-ssh (runner, stibnite's test account)
 
   # Darwin host keys: ssh-to-age of the host key pinned in modules/system/ssh-known-hosts.nix
   - &blackphos age1ez8lkukzdjn8vqj8ly4k5y9eql5gz00mwyz3h2qhkh5m5tdzmc3swxkmdq   # from sops-blackphos-ssh
@@ -62,6 +63,14 @@ creation_rules:
         - *admin
         - *admin-user
         - *claude-sandbox-user
+
+  # runner, stibnite's test account: canary values only
+  - path_regex: secrets/home-manager/users/runner/.*\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *admin-user
+        - *runner-user
 
   - path_regex: secrets/home-manager/users/christophersmith/.*\.yaml$
     key_groups:

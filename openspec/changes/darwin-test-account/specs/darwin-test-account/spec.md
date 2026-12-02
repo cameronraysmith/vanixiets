@@ -151,9 +151,9 @@ The test account SHALL be able to remove everything in its private home except w
 
 ### Requirement: Other accounts and hosts are unchanged
 
-Adding the test account SHALL NOT change any person's home configuration, any attached account, or any host other than stibnite.
+Adding the test account SHALL NOT change any person's home configuration, any attached account, or any host other than stibnite, except that every Mac's uid comparison names the accounts it compares as recorded accounts.
 
 #### Scenario: The homes of people are compared
 
 - **WHEN** every person's home configuration and every host's configuration are compared before and after the change
-- **THEN** only stibnite's configuration, the test account's home configuration and the repository's checks differ
+- **THEN** only stibnite's configuration, the test account's home configuration, the repository's checks and the uid comparison's wording on argentum, rosegold and blackphos differ

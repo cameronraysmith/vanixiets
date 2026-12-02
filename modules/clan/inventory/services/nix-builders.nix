@@ -13,8 +13,8 @@ let
   # Laptops in interactive use: a minority share of the machine, run at
   # Background QoS so the owner's foreground work keeps the CPU and I/O.
   # Their nix-grpc-daemon account takes the upstream darwin default uid and
-  # gid 450, clear of every declared account (501 crs58, 502 runner, 535
-  # _dnscrypt-proxy, 551 omnigent-cameron).
+  # gid 450, clear of every declared account (501 crs58, 502 runner, the test
+  # account, 535 _dnscrypt-proxy, 551 omnigent-cameron).
   darwinLaptop = {
     systems = [ "aarch64-darwin" ];
     daemonProcessType = "Background";

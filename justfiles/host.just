@@ -34,6 +34,22 @@ upgrade-cask cask:
 update-ask host *FLAGS:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#clan-update-ask" -- "$@"
 
+# pkgs/by-name/test-account-shell holds the program; run it as the test account.
+[doc('Start a shell for a test account without the host shell contributions; --report prints what the host still gives it, -c runs one command')]
+[positional-arguments]
+test-account-shell *ARGS:
+    {{ nix_cmd }} run .#test-account-shell -- "$@"
+
+# pkgs/by-name/test-account-reset holds the program; run it as the logged-out test account.
+[doc('Reset one application state on a logged-out test account, by flake.testAccountAppResets name')]
+test-account-reset-app app:
+    {{ nix_cmd }} run .#test-account-reset -- app {{ app }}
+
+# pkgs/by-name/test-account-reset holds the program; run it as the logged-out test account.
+[doc('Empty the home of a logged-out test account except its key, and recreate the stock folders')]
+test-account-reset-home:
+    {{ nix_cmd }} run .#test-account-reset -- home
+
 # Body lives in modules/apps/bootstrap/bootstrap.{nix,sh}.
 [doc('Idempotent post-nix bootstrap: install direnv if missing, report status; for a first-contact nix install use make bootstrap')]
 bootstrap *ARGS:

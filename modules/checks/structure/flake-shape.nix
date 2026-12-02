@@ -88,6 +88,7 @@
             "raquel@aarch64-darwin"
             "raquel@aarch64-linux"
             "raquel@x86_64-linux"
+            "runner@aarch64-darwin"
             "tara@aarch64-darwin"
             "tara@aarch64-linux"
             "tara@x86_64-linux"

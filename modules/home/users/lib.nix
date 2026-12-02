@@ -212,9 +212,10 @@ in
                   from the committed public file of their
                   `<person>-commit-signing-key` entry of `vanixiets.secrets`.
                   No host may authorize it for login and no secret may be
-                  encrypted to it. Null only for a person whose every host is in
+                  encrypted to it. Null for a person whose every host is in
                   `flake.lib.commitSigningLegacyMachines`, whose homes sign with
-                  the login key until that host is enrolled.
+                  the login key until that host is enrolled, and for a profile
+                  on no clan machine whose homes sign nothing.
                 '';
               };
               retiredSigningKeys = lib.mkOption {
