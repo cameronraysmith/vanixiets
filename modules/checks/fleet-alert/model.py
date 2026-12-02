@@ -1,4 +1,4 @@
-"""Reference model of fleet-alert's instance transition (design D11).
+"""Reference model of fleet-alert's instance transition.
 
 checks.x86_64-linux.fleet-alert's property test compares this model with
 modules/nixos/fleet-alert/transition.jq over generated timelines: posts
@@ -11,17 +11,22 @@ never, an `info` with no RESOLVED and not counted; a failed query on a
 database freezes every instance whose rule is on that database and raises
 one StoreQueryFailing per failing database, labelled `database`, which is
 never frozen; `reporting` and the hosts' last reports are read from
-RuleSignalMissing's database (stand-up-devloop-collection review F7); a
+RuleSignalMissing's database; a
 rule or instance without `database` is on fleet; a host without
 system_memory_usage_bytes freezes its instances; RuleSignalMissing per
 presence selector while an expected host reports, and per always-on host
 absent for 10 min from the last run it reported on (or the first run the
 state saw it missing), with no `for` and no host freeze; R9.1's 24 h count
 over posted FIRINGs and failed.log with one AlertBudgetExceeded per 24 h.
+Alert transitions: `fired` when an instance's phase becomes firing, which
+records firedAt, and `resolved` when a firing instance resolves or is
+deleted without a RESOLVED post; each names the rule, the label set as
+sorted k=v pairs, the host, the severity and the run's time.
 Messages are not modelled.
 """
 
 import copy
+import datetime
 import json
 
 RESOLVE_AFTER = 300
@@ -124,6 +129,7 @@ def frozen(alert, labels, database, observations):
 def advance(instance, condition, now):
     if condition is not None:
         rule, labels, _value = condition
+        was = instance["phase"] if instance is not None else None
         if instance is None:
             nxt = {
                 "alert": rule["alert"],
@@ -148,6 +154,8 @@ def advance(instance, condition, now):
             nxt["phase"] = "firing"
         if nxt["phase"] == "pending" and now - nxt["activeSince"] >= nxt["for"]:
             nxt["phase"] = "firing"
+        if nxt["phase"] == "firing" and was != "firing":
+            nxt["firedAt"] = now
         return nxt
     if instance is None or instance["phase"] == "pending":
         return None
@@ -184,6 +192,26 @@ def title(kind, alert, host):
     return f"[{word}] {alert}" + (f" {host}" if host else "")
 
 
+def iso(seconds):
+    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def event(instance, state, now):
+    labels = instance["labels"]
+    record = {
+        "rule": instance["alert"],
+        "instance": ",".join(f"{key}={labels[key]}" for key in sorted(labels)),
+        "severity": instance["severity"],
+        "state": state,
+        "ts": iso(now),
+    }
+    if labels.get("host_name") is not None:
+        record["host"] = labels["host_name"]
+    if state == "resolved" and instance.get("firedAt") is not None:
+        record["fired_at"] = iso(instance["firedAt"])
+    return record
+
+
 def budget_post(state, observations, now):
     entries = [(f'{f["alert"]} {f["host"]}', f["host"]) for f in state["firings"]]
     entries += [
@@ -209,6 +237,7 @@ def budget_post(state, observations, now):
 def transition(state, observations, now, rules):
     state = normalize(state)
     state["firings"] = [f for f in state["firings"] if f["at"] > now - BUDGET_WINDOW]
+    state_before = state["instances"]
     conds = {}
     for rule, labels, value in conditions(observations, rules, state["hosts"], now):
         conds[instance_id(rule["alert"], labels)] = (rule, labels, value)
@@ -259,7 +288,17 @@ def transition(state, observations, now, rules):
                     "key": {"kind": kind, "id": iid},
                 }
             )
-    return state, posts + budget_post(state, observations, now)
+    events = []
+    for iid in ids:
+        before = state_before.get(iid)
+        after = instances.get(iid)
+        was = before["phase"] if before is not None else None
+        now_phase = after["phase"] if after is not None else None
+        if now_phase == "firing" and was != "firing":
+            events.append(event(after, "fired", now))
+        elif was == "firing" and now_phase in (None, "resolved"):
+            events.append(event(before, "resolved", now))
+    return state, posts + budget_post(state, observations, now), events
 
 
 def mark_posted(state, post):

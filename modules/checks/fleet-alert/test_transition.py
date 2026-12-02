@@ -1,4 +1,4 @@
-"""Property test: transition.jq equals model.py (design D11; tasks.md 4.6).
+"""Property test: transition.jq equals model.py.
 
 Hypothesis generates timelines of runs: the time step, the databases whose
 queries failed (storeErrors, over fleet and devloop), the hosts reporting
@@ -6,13 +6,13 @@ system_memory_usage_bytes, each rule's firing hosts, and the index of the
 first post that fails in that run (the posts before it succeed, as the
 evaluator posts in order and stops at a failure). One jq process folds each
 whole timeline through transition and mark_posted; the model does the same;
-posts and state must be equal at every run. Further properties, written
-from the timeline alone, hold both to posting a RESOLVED only after 5 min
-of absence observed while not frozen, to leaving fleet's posts unchanged by
-a devloop failure, and to one StoreQueryFailing per failing database
-(stand-up-devloop-collection review F7). The test is derandomized, with no
-example database and no deadline, so it is a pure function of its source
-and cannot flake the merge queue.
+posts, events and state must be equal at every run. Further properties,
+written from the timeline alone, hold both to posting a RESOLVED only once
+an instance has been absent and unfrozen for 5 min, to leaving fleet's posts
+unchanged by a devloop failure, and to one StoreQueryFailing per failing
+database. The test is derandomized,
+with no example database and no deadline, so it is a pure function of its
+source and cannot flake the merge queue.
 FLEET_ALERT_JQ_LIB names a directory holding transition.jq.
 """
 
@@ -69,9 +69,10 @@ RULE_DATABASE = {r["alert"]: r["database"] for r in RULES if "database" in r}
 DRIVER = r"""
 include "transition";
 . as $timeline
-| reduce $timeline.steps[] as $s ({state: null, posts: []};
+| reduce $timeline.steps[] as $s ({state: null, posts: [], events: []};
     (.state | transition($s.observations; $s.now; $timeline.rules)) as $r
     | .posts += [$r.posts | map({title, priority, kind: .key.kind, id: .key.id})]
+    | .events += [$r.events]
     | .state = (reduce ($r.posts | if $s.failAt == null then . else .[:$s.failAt] end)[] as $p
                 ($r.state; mark_posted($p))))
 """
@@ -87,6 +88,7 @@ INSTANCE_FIELDS = (
     "absenceFrom",
     "firingPostedAt",
     "lastPostedAt",
+    "firedAt",
 )
 
 
@@ -137,14 +139,16 @@ def run_jq(timeline):
         check=True,
     )
     result = json.loads(done.stdout)
-    return {"posts": result["posts"], "state": project(result["state"])}
+    return {"posts": result["posts"], "events": result["events"], "state": project(result["state"])}
 
 
 def run_model(timeline):
     state = None
     posts = []
+    events = []
     for step in timeline["steps"]:
-        state, planned = model.transition(state, step["observations"], step["now"], timeline["rules"])
+        state, planned, happened = model.transition(state, step["observations"], step["now"], timeline["rules"])
+        events.append(happened)
         posts.append(
             [
                 {"title": p["title"], "priority": p["priority"], "kind": p["key"]["kind"], "id": p["key"]["id"]}
@@ -154,7 +158,7 @@ def run_model(timeline):
         succeeded = planned if step["failAt"] is None else planned[: step["failAt"]]
         for post in succeeded:
             state = model.mark_posted(state, post)
-    return {"posts": posts, "state": project(state)}
+    return {"posts": posts, "events": events, "state": project(state)}
 
 
 step_strategy = st.fixed_dictionaries(
@@ -185,6 +189,8 @@ def test_transition_matches_model(steps):
     actual = run_jq(timeline)
     for index, (want, got) in enumerate(zip(expected["posts"], actual["posts"])):
         assert want == got, f"run {index}: model posts {want}, transition.jq posts {got}"
+    for index, (want, got) in enumerate(zip(expected["events"], actual["events"])):
+        assert want == got, f"run {index}: model events {want}, transition.jq events {got}"
     assert expected["state"] == actual["state"], (
         f"final state differs:\nmodel {json.dumps(expected['state'], sort_keys=True)}\n"
         f"jq    {json.dumps(actual['state'], sort_keys=True)}"
@@ -400,9 +406,75 @@ def test_store_query_failing_is_keyed_by_database(steps):
         assert not titles, f"{name}: StoreQueryFailing titles without their database {titles}"
 
 
+def single(rule_def, steps):
+    """A timeline of one rule, each step (dt, firing hosts, reporting hosts, failAt)."""
+    now = T0
+    built = []
+    for dt, firing, reporting, fail_at in steps:
+        now += dt
+        built.append(
+            {
+                "now": now,
+                "failAt": fail_at,
+                "observations": {
+                    "storeErrors": [],
+                    "reporting": reporting,
+                    "presence": {},
+                    "results": {rule_def["alert"]: [{"labels": {"host_name": h}, "value": "1"} for h in firing]},
+                    "failedLog": [],
+                },
+            }
+        )
+    return {"rules": [rule_def], "steps": built}
+
+
+def flat_events(result):
+    return [(index, e["state"], e.get("fired_at")) for index, run in enumerate(result["events"]) for e in run]
+
+
+def iso(offset):
+    return model.iso(T0 + offset)
+
+
+# The transitions that post nothing are recorded too: an info instance and a
+# firing instance whose FIRING post never succeeded are deleted when they
+# end, each with a `resolved` record naming when it fired; a pending
+# instance that ends records nothing, and a frozen run records nothing.
+def test_events_cases():
+    cases = {
+        "info": (
+            rule("Info", 0, "info"),
+            [(60, ["magnetite"], HOSTS, None), (60, [], HOSTS, None), (300, [], HOSTS, None)],
+            [(0, "fired", None), (2, "resolved", iso(60))],
+        ),
+        "never-posted": (
+            rule("Crit", 0, "critical"),
+            [(60, ["magnetite"], HOSTS, 0), (60, [], HOSTS, 0), (300, [], HOSTS, 0)],
+            [(0, "fired", None), (2, "resolved", iso(60))],
+        ),
+        "pending": (
+            rule("Warn", 600, "warning"),
+            [(60, ["magnetite"], HOSTS, None), (60, [], HOSTS, None), (300, [], HOSTS, None)],
+            [],
+        ),
+        "frozen": (
+            rule("Crit", 0, "critical"),
+            [(60, ["magnetite"], HOSTS, None), (600, [], ["stibnite"], None), (60, ["magnetite"], HOSTS, None)],
+            [(0, "fired", None)],
+        ),
+    }
+    for name, (rule_def, steps, want) in cases.items():
+        timeline = single(rule_def, steps)
+        for runner, run in (("transition.jq", run_jq), ("model", run_model)):
+            got = flat_events(run(timeline))
+            assert got == want, f"{name}: {runner} events {got}, want {want}"
+
+
 if __name__ == "__main__":
     test_transition_matches_model()
     print("ok: transition.jq equals the reference model on every generated timeline")
+    test_events_cases()
+    print("ok: info, never-posted, pending and frozen instances record the transitions they made")
     test_rule_without_expr_matches_rule_with_expr()
     print("ok: a rule without expr but with a results entry fires and resolves as its expr twin")
     test_rule_without_expr_or_results_is_silent()

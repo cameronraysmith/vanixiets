@@ -2,15 +2,15 @@
 # design D11, D15; tasks.md 4.2).
 #
 # Pure: the input is the state (null or {} on a first run), and
-# transition($observations; $now; $rules) returns {state, posts}; nothing
-# here reads a clock, a file or the environment, except in_window, which the
-# evaluator runs under TZ=<window zone>. An instance is one rule plus its
-# result label set. It fires once its condition has held on every run for
-# the rule's `for` (seconds) and resolves once the condition has been absent
-# 300 s; a critical instance is re-posted every 24 h, a warning never, and an
-# info instance posts no RESOLVED and is not counted. A database in
-# $observations.storeErrors freezes every instance whose rule is on it (a
-# rule or an instance without `database` is on fleet) and raises one
+# transition($observations; $now; $rules) returns {state, posts, events};
+# nothing here reads a clock, a file or the environment, except in_window,
+# which the evaluator runs under TZ=<window zone>. An instance is one rule
+# plus its result label set. It fires once its condition has held on every
+# run for the rule's `for` (seconds) and resolves once the condition has
+# been absent 300 s; a critical instance is re-posted every 24 h, a warning
+# never, and an info instance posts no RESOLVED and is not counted. A
+# database in $observations.storeErrors freezes every instance whose rule is
+# on it (a rule or an instance without `database` is on fleet) and raises one
 # StoreQueryFailing per failing database, labelled `database` and never
 # frozen; `reporting` (system_memory_usage_bytes) and state.hosts come from
 # RuleSignalMissing's database, and a host missing from `reporting` freezes
@@ -28,7 +28,12 @@
 # caller adds it. The caller posts in order and applies mark_posted($post)
 # to the saved state
 # after each successful post, so a failed post or a killed run leaves the
-# difference for the next run (D15). modules/checks/fleet-alert/model.py is
+# difference for the next run. `events` are the run's alert
+# transitions, from the state difference alone: `fired` when an instance's
+# phase becomes firing, which also sets its firedAt, and `resolved` when a
+# firing instance becomes resolved or is deleted without a RESOLVED post (an
+# info or never-posted instance). The evaluator appends them to its
+# transition file. modules/checks/fleet-alert/model.py is
 # the reference model the property test compares this file with.
 
 def resolve_after: 300;
@@ -112,7 +117,8 @@ def frozen($inst; $observations):
 
 def advance($inst; $cond; $now):
   if $cond != null then
-    ($inst // { alert: $cond.rule.alert, labels: $cond.labels, phase: "pending",
+    ($inst.phase // null) as $was
+    | ($inst // { alert: $cond.rule.alert, labels: $cond.labels, phase: "pending",
                 activeSince: $now, firingPostedAt: null, lastPostedAt: null })
     | . + { severity: $cond.rule.severity, for: $cond.rule.for,
             summary: ($cond.rule.annotations.summary // ""),
@@ -120,6 +126,7 @@ def advance($inst; $cond; $now):
             value: $cond.value, database: $cond.rule.database, lastSeen: $now, absenceFrom: $now }
     | if .phase == "resolved" then .phase = "firing" else . end
     | if .phase == "pending" and ($now - .activeSince) >= .for then .phase = "firing" else . end
+    | if .phase == "firing" and $was != "firing" then .firedAt = $now else . end
   elif $inst == null then null
   elif $inst.phase == "pending" then null
   elif $inst.phase == "firing" then
@@ -148,6 +155,16 @@ def post_for($id; $inst; $now; $observations):
                     then ($observations.attribution[$host] // "attribution unavailable") else empty end) ]
                  | map(select(. != "")) | join("\n") ),
       key: { kind: $kind, id: $id } };
+
+# One transition-file record. instance is the label set as sorted k=v pairs;
+# fired_at, on a resolution, is when the instance started firing, absent for
+# an instance from a state written before firedAt existed.
+def event($inst; $state; $now):
+  { rule: $inst.alert,
+    instance: ($inst.labels | to_entries | sort_by(.key) | map("\(.key)=\(.value)") | join(",")),
+    severity: $inst.severity, state: $state, ts: ($now | todate) }
+  + (if $inst.labels.host_name != null then {host: $inst.labels.host_name} else {} end)
+  + (if $state == "resolved" and $inst.firedAt != null then {fired_at: ($inst.firedAt | todate)} else {} end);
 
 def budget_post($state; $observations; $now):
   ( [ $state.firings[] | {key: "\(.alert) \(.host)", host} ]
@@ -199,7 +216,13 @@ def transition($observations; $now; $rules):
                  | select($inst != null)
                  | select(frozen($inst; $observations) | not)
                  | post_for($id; $inst; $now; $observations) ]
-               + budget_post($next; $observations; $now) ) };
+               + budget_post($next; $observations; $now) ),
+      events: [ $ids[] as $id
+                | $state.instances[$id] as $prev
+                | $instances[$id] as $cur
+                | if ($cur.phase // null) == "firing" and ($prev.phase // null) != "firing" then event($cur; "fired"; $now)
+                  elif ($prev.phase // null) == "firing" and ($cur == null or $cur.phase == "resolved") then event($prev; "resolved"; $now)
+                  else empty end ] };
 
 def mark_posted($post):
   normalize_state

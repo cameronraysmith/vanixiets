@@ -15,6 +15,8 @@
 # storeErrors, which freezes the instances on them and, after 3 min, raises
 # one StoreQueryFailing per database. It reads the notifier's failed.log,
 # applies transition.jq's pure transition to state.json, writes the state,
+# appends the run's alert transitions to the transition file, which
+# magnetite's collector ships into devloop.alert_event, then
 # posts the heartbeat at priority min, then posts each alert through
 # ntfy-send, which reads the alerter token from NTFY_TOKEN_FILE, and records
 # each successful post with mark_posted, writing the state through a
@@ -325,6 +327,11 @@ let
         }
         jq .state "$work/result.json" | save_state
 
+        # The transitions follow the state that holds them and precede every
+        # post, so a failed post cannot lose one; a run killed between the
+        # state and this append does.
+        jq -c '.events[]' "$work/result.json" >> "$(setting transitionFile)"
+
         if ! ${ntfySend} "ok $now" "$heartbeat_topic" -H "Priority: min"; then
           echo "fleet-alert: heartbeat post failed" >&2
           exit 1
@@ -587,6 +594,7 @@ in
   flake.modules.nixos.fleet-alert =
     {
       config,
+      options,
       lib,
       pkgs,
       ...
@@ -656,6 +664,7 @@ in
             inherit (cfg.evaluator) storeUrl topic heartbeatTopic;
             user = "regulator";
             stateFile = "/var/lib/fleet-alert/state.json";
+            transitionFile = flakeLib.devloopCollection.alertTransitionFile;
             failedLog = "/var/lib/observability-notify/failed.log";
             rules = builtins.fromJSON rendered.json;
           }
@@ -817,6 +826,15 @@ in
               Type = "oneshot";
               ExecStart = lib.getExe evaluator;
               StateDirectory = "fleet-alert";
+              # The transition file is root's and group-writable, so the
+              # dynamic user appends to it while the collector, like any
+              # reader, can read it; a LogsDirectory of a dynamic user would
+              # sit under /var/log/private, which only root can enter. The
+              # "-" lets the unit start while tmpfiles has not yet created
+              # the file; the run then fails at its append, after the state.
+              # Nothing rotates the file: it grows by one line per transition.
+              SupplementaryGroups = [ "fleet-alert-transitions" ];
+              ReadWritePaths = [ "-${flakeLib.devloopCollection.alertTransitionFile}" ];
               LoadCredential =
                 lib.optional (
                   cfg.evaluator.regulatorPasswordFile != null
@@ -839,7 +857,33 @@ in
               AccuracySec = "1s";
             };
           };
+
+          users.groups.fleet-alert-transitions = { };
+          systemd.tmpfiles.settings.fleet-alert-transitions = {
+            ${dirOf flakeLib.devloopCollection.alertTransitionFile}.d = {
+              mode = "0755";
+              user = "root";
+              group = "root";
+            };
+            ${flakeLib.devloopCollection.alertTransitionFile}.f = {
+              mode = "0664";
+              user = "root";
+              group = "fleet-alert-transitions";
+            };
+          };
         })
+
+        # The evaluating host's collector ships the transition file into
+        # devloop.alert_event; a host without the collector's agent role has
+        # no such option.
+        (lib.optionalAttrs (options ? vanixiets.otelCollector.devloopRecordFiles) (
+          lib.mkIf cfg.evaluator.enable {
+            vanixiets.otelCollector.devloopRecordFiles.alert-transition = {
+              file = flakeLib.devloopCollection.alertTransitionFile;
+              table = "alert_event";
+            };
+          }
+        ))
 
         (lib.mkIf cfg.deadman.enable {
           # R9.4's premise on the dead-man's own host (E9.4): its probe and

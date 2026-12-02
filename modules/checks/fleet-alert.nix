@@ -37,10 +37,13 @@
 #   store's PromQL and SQL APIs per run and answers 400 to a query sent to
 #   any database but the one its rule declares. A leg is a timeline of runs
 #   at FLEET_ALERT_NOW. Every run must record one heartbeat at priority min
-#   and post only with NTFY_TOKEN_FILE naming the fixture credential, and
-#   the alert posts of the leg must equal its list; the two-database leg
+#   and post only with NTFY_TOKEN_FILE naming the fixture credential, must
+#   append its alert transitions before its first post, and the alert posts
+#   of the leg must equal its list, as its transitions must where it lists
+#   them; the two-database leg
 #   also requires the server to record each rule's query once on its path
-#   and database. The ten runtime mutants (no state write, `for` 0, no
+#   and database. The eleven runtime mutants (no state write, transitions
+#   appended after the posts, `for` 0, no
 #   store freeze, no absence freeze, no update of when each host last
 #   reported, every query sent to fleet, every instance frozen when any
 #   database fails, magnetite the only always-on host,
@@ -1175,8 +1178,9 @@
         printf '%s' tk_fixture00000000000000000000000 > "$out/alerter-token"
       '';
 
-      # Records each call as { topic, message, headers, tokenFile } and exits
-      # with FLEET_ALERT_POST_STATUS.
+      # Records each call as { topic, message, headers, tokenFile,
+      # transitionLines }, the last the transition file's line count when the
+      # call came, and exits with FLEET_ALERT_POST_STATUS.
       ntfySendStub = pkgs.writeShellScriptBin "ntfy-send" ''
         set -euo pipefail
         message=$1
@@ -1191,9 +1195,13 @@
             shift
           fi
         done
+        lines=0
+        if [ -n "''${FLEET_ALERT_TRANSITIONS:-}" ] && [ -e "$FLEET_ALERT_TRANSITIONS" ]; then
+          lines=$(wc -l < "$FLEET_ALERT_TRANSITIONS")
+        fi
         ${lib.getExe pkgs.jq} -nc --arg topic "$topic" --arg message "$message" \
-          --arg tokenFile "''${NTFY_TOKEN_FILE:-}" \
-          '{topic: $topic, message: $message, headers: $ARGS.positional, tokenFile: $tokenFile}' \
+          --arg tokenFile "''${NTFY_TOKEN_FILE:-}" --argjson transitionLines "$lines" \
+          '{topic: $topic, message: $message, headers: $ARGS.positional, tokenFile: $tokenFile, transitionLines: $transitionLines}' \
           --args "''${headers[@]}" >> "$FLEET_ALERT_POSTS"
         exit "''${FLEET_ALERT_POST_STATUS:-0}"
       '';
@@ -1953,6 +1961,7 @@
             topic = "fleet-alerts";
             heartbeatTopic = "fleet-heartbeat";
             stateFile = "/nonexistent/state.json";
+            transitionFile = "/nonexistent/transitions.jsonl";
             failedLog = "/nonexistent/failed.log";
             rules = rulesList;
           }
@@ -2165,6 +2174,10 @@
           expect = [
             "${toString f} [FIRING] ${alert} magnetite ${priority}"
             "${toString (f + 6)} [RESOLVED] ${alert} magnetite ${priority}"
+          ];
+          transitions = [
+            "${toString f} fired ${alert} magnetite"
+            "${toString (f + 6)} resolved ${alert} magnetite"
           ];
           messages = lib.optionals ((ruleNamed alert).attribution != [ ]) [
             "nix-instantiate 471 MB, nix-eval-jobs 400 MB, niks3 314 MB"
@@ -3566,11 +3579,18 @@
         ''
           echo ${i} > "$leg_dir/step"
           : > "${posts}"
+          before=$(wc -l < "$leg_dir/transitions.jsonl")
           code=0
           FLEET_ALERT_CONFIG="$leg_dir/config.json" FLEET_ALERT_NOW=${toString step.at} \
             FLEET_ALERT_POSTS="${posts}" FLEET_ALERT_POST_STATUS=${toString (step.postStatus or 0)} \
+            FLEET_ALERT_TRANSITIONS="$leg_dir/transitions.jsonl" \
             CREDENTIALS_DIRECTORY=${fixtureCredentials} NTFY_TOKEN_FILE=${fixtureCredentials}/alerter-token \
             "$evaluator" > "$leg_dir/run-${i}.log" 2>&1 || code=$?
+          after=$(wc -l < "$leg_dir/transitions.jsonl")
+          [ "$(jq -s --argjson n "$after" 'all(.[]; .transitionLines == $n)' "${posts}")" = true ] \
+            || miss "${leg.name}: run ${i} posted before it appended its alert transitions"
+          tail -n +$((before + 1)) "$leg_dir/transitions.jsonl" \
+            | jq -r '"${i} \(.state) \(.rule) \(.host // "-")"' >> "$leg_dir/transitions-actual"
           [ "$code" = ${exit} ] \
             || miss "${leg.name}: run ${i} exited $code, expected ${exit}: $(tail -n 3 "$leg_dir/run-${i}.log" | tr '\n' ' ')"
           [ "$(jq -s 'map(select(.topic == "fleet-heartbeat" and any(.headers[]; . == "Priority: min"))) | length' "${posts}")" = ${
@@ -3598,6 +3618,9 @@
           expected = pkgs.writeText "fleet-alert-expected" (
             lib.concatMapStrings (line: line + "\n") leg.expect
           );
+          expectedTransitions = pkgs.writeText "fleet-alert-expected-transitions" (
+            lib.concatMapStrings (line: line + "\n") (leg.transitions or [ ])
+          );
         in
         ''
           echo "--- ${leg.name}"
@@ -3605,6 +3628,8 @@
           leg_dir=$(mktemp -d)
           : > "$leg_dir/actual"
           : > "$leg_dir/messages"
+          : > "$leg_dir/transitions.jsonl"
+          : > "$leg_dir/transitions-actual"
           printf '%s' ${
             lib.escapeShellArg (lib.concatMapStrings (line: line + "\n") (leg.failedLog or [ ]))
           } > "$leg_dir/failed.log"
@@ -3615,8 +3640,8 @@
           for _ in $(seq 100); do [ -s "$leg_dir/port" ] && break; sleep 0.1; done
           if [ -s "$leg_dir/port" ]; then
             jq --arg url "http://127.0.0.1:$(cat "$leg_dir/port")" --arg state "$leg_dir/state.json" \
-              --arg failed "$leg_dir/failed.log" \
-              '.storeUrl = $url | .stateFile = $state | .failedLog = $failed' ${config.file} > "$leg_dir/config.json"
+              --arg failed "$leg_dir/failed.log" --arg transitions "$leg_dir/transitions.jsonl" \
+              '.storeUrl = $url | .stateFile = $state | .failedLog = $failed | .transitionFile = $transitions' ${config.file} > "$leg_dir/config.json"
             ${lib.concatMapStrings (runStep leg) (lib.imap0 (i: step: step // { inherit i; }) leg.steps)}
           else
             miss ${lib.escapeShellArg "${leg.name}: the fixture server did not start"}
@@ -3634,6 +3659,11 @@
           if ! diff -u ${expected} "$leg_dir/actual" >&2; then
             miss ${lib.escapeShellArg "${leg.name}: the alert posts differ from the expected list"}
           fi
+          ${lib.optionalString (leg ? transitions) ''
+            if ! diff -u ${expectedTransitions} "$leg_dir/transitions-actual" >&2; then
+              miss ${lib.escapeShellArg "${leg.name}: the alert transitions differ from the expected list"}
+            fi
+          ''}
           ${lib.concatMapStrings (text: ''
             grep -qF -- ${lib.escapeShellArg text} "$leg_dir/messages" \
               || miss ${lib.escapeShellArg "${leg.name}: no posted message carries: ${text}"}
@@ -3643,6 +3673,21 @@
       mutantTransition =
         name: from: to:
         pkgs.writeText "transition-${name}.jq" (mutateText name from to (builtins.readFile transitionJq));
+
+      # HostOOMKill, whose `for` is 0, fires on the first run and stays
+      # firing on the second: enough for a lost state to post again and for
+      # a late append to follow the post.
+      oomFiresLeg =
+        let
+          leg = fireAndResolve "HostOOMKill";
+        in
+        leg
+        // {
+          name = "HostOOMKill fires on its first run and posts nothing on its second";
+          steps = lib.take 2 leg.steps;
+          expect = lib.take 1 leg.expect;
+          transitions = lib.take 1 leg.transitions;
+        };
 
       # ADR-009 R9.2's runtime mutants; the fifth, a malformed expression, is
       # promtoolRehearsal's.
@@ -3654,7 +3699,23 @@
                 old.text;
           });
           config = realConfig;
-          legs = [ (fireAndResolve "HostOOMKill") ];
+          legs = [ oomFiresLeg ];
+        };
+        # The append moved after the posting loop: every post then precedes
+        # its run's transitions.
+        transitionsAfterPosts = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              let
+                append = ''jq -c '.events[]' "$work/result.json" >> "$(setting transitionFile)"'';
+                loopEnd = ''done < <(jq -c '.posts[]' "$work/result.json")'';
+              in
+              mutateText "transitionsAfterPosts" loopEnd "${loopEnd}\n${append}" (
+                mutateText "transitionsAfterPosts" append ":" old.text
+              );
+          });
+          config = realConfig;
+          legs = [ oomFiresLeg ];
         };
         forZero = {
           evaluator = realEvaluator;
