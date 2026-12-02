@@ -614,6 +614,51 @@ What it establishes: the header of `modules/vm-tests/greptimedb-oom-order.nix`.
 The collector's own unit is not the third consumer, because its `MemoryMax` of 512M makes a consumer inside its cgroup die to the cgroup's own OOM first.
 The VM has no swap, unlike Magnetite's zram.
 
+## On-demand darwin clone tests
+
+No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, blackphos) before it has passed in a clone, and a task whose verification is such a step cites the passing record.
+A system-level effect is one that reaches beyond the acting account's own home, preferences and keychain: another account, privacy grants, the system's accounts and groups, launchd's system domain, `/etc`, or the boot.
+
+A darwin clone test runs in a disposable macOS virtual machine on stibnite, cloned from a suspended base and deleted after the run.
+The tests are `darwinVmTests.aarch64-darwin.<name>` (`vm-tests/darwin/default.nix`): a reduced nix-darwin configuration of the fleet's modules with fixtures, a script, mutants the script must fail, and the packages a passing run records.
+The runner is `apps.aarch64-darwin.darwin-vm-test` (`pkgs/by-name/darwin-vm-test`), a Python program over nixpkgs' test driver whose `TartMachine` runs each command as root through `tart exec`; it uses Tart 2.42.0, the nixpkgs pin's package on that release, by store path.
+
+```sh
+just host darwin-vm-test-bake                              # the base, once and after it goes stale
+just host darwin-vm-test darwin-first-activation-reboot    # one test
+just host darwin-vm-test darwin-test-account-reset --mutant tccutil
+```
+
+The app runs only on stibnite, as its deploy account, and refuses while another macOS guest runs under Tart: Apple's licence allows two, and the second stays free.
+
+### The base
+
+The base, `vanixiets-darwin-base` in `~/.tart`, is made from Cirrus's `macos-tahoe-vanilla` image, macOS 26.6.2 past setup with System Integrity Protection on, pinned by digest and mirrored to `ghcr.io/cameronraysmith/macos-tahoe-vanilla` (`flake.lib.darwinVmTestBase`, `vm-tests/darwin/base.nix`).
+The bake (`just host darwin-vm-test-bake`) adds the Tart guest agent built from source (`pkgs/by-name/tart-guest-agent`) as a root daemon serving `tart exec` before any login, the fleet's Nix installed by hand from stibnite's store, a key the run cache signs with and a seeded store, turns Gatekeeper on and Remote Login off, installs no nix-darwin, and suspends the VM.
+It writes a manifest beside the base, in `~/.tart/vanixiets-darwin-base/`, holding the base's MAC address among the rest, and a run refuses the base when its digest, agent or Nix differs from the revision's, when `tart list` shows no base, or when the base's MAC differs from the manifest's.
+Each run resumes a clone rather than booting it and sets the guest's clock from stibnite's; it moves the test configuration's closure into the guest from a harmonia cache bound to the clone's gateway, or through `tart exec` when the guest cannot fetch the cache within 10 seconds, and a Local Network prompt on stibnite is never answered.
+The bake runs from Terminal.app on stibnite or over ssh into stibnite: its first contact with the guest runs Apple's `ssh`, which, started from an agent's session or another terminal app, raises the Local Network prompt, and that prompt is never answered.
+The bake, the manifest refusal and the closure transfer are written and pass their driver cases, but none has run against a clone yet, so there is no base to clone.
+
+### Records
+
+Records live under the records root `/Users/Shared/vanixiets` (`devloopCollection.darwinVmTestRecordsRoot`), which belongs to stibnite's deploy account with mode 0755; the app refuses to run when it belongs to another account or is writable by others.
+Every run appends one row in `devloop.runtime_test_result`'s shape to the root's `darwin-vm-test/runtime-test-result.jsonl` (`devloopCollection.darwinRuntimeTestResultFile`), which stibnite's collector ships into that table beside pyrite's weekly results.
+A run whose every assertion passed, and that ran no mutant, also writes the root's `darwin-vm-test/passed/<test>/<output-hash>.json` for the configuration's toplevel and for each exercised package, holding the base's manifest and the closure path taken.
+`apps.test-account-reset` (`pkgs/by-name/test-account-reset-gate`) holds the rule in code: it runs the reset only when such a record, owned by that account, names its exact output and the outcome `passed`.
+
+### Classes and the sandbox exception
+
+Each test declares its class in `testSizes.darwinVmTests` beside its definition; a test with no entry fails evaluation, and `checks.aarch64-darwin.test-size-classes` compares the names with the entries.
+A test is declared medium with `measured = false` when added and set from its first run.
+The app arms a timer at the class limit when the clone resumes, with the closure transfer and any restart inside it; when it fires, the run ends `timed_out` and the clone is deleted.
+A clone test reaches outside any build sandbox, to Tart and Virtualization.framework, a harmonia listener and stibnite's clock: this is its exception to the rule that a runtime test is a derivation, and why it is an app rather than a check.
+
+Every pull request evaluates each test, its mutants and its exercised packages through `checks.aarch64-darwin.darwin-vm-test-evaluates-<name>`, and `checks.aarch64-darwin.darwin-vm-test-driver` compiles every script and runs `TartMachine` against a stub `tart`.
+A new clone test needs its `testSizes.darwinVmTests` entry and a `testSizes.checks` entry for its `darwin-vm-test-evaluates-<name>` check.
+
+What a passing run does not cover: how a person's Mac differs from the clone (hardware, FileVault, when the store volume mounts, the person's own state), Tart's or Virtualization.framework's correctness, and anything a desktop session would show.
+
 ## Remote builders
 
 Remote builders are one Clan service, `nix-builders` (`clan/services/nix-builders/`, instance in `clan/inventory/services/nix-builders.nix`).

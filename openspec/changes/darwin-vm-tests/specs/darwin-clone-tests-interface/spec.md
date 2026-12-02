@@ -2,7 +2,7 @@
 
 ### Requirement: The recipe and the app run only on stibnite
 
-`just darwin-vm-test <name>` and `just darwin-vm-test-bake` SHALL run `apps.aarch64-darwin.darwin-vm-test` with `run <name>` and `bake`; the app SHALL invoke the pin's `tart` by store path, and SHALL exit non-zero before invoking it on any host but `stibnite`, printing the host name.
+`just host darwin-vm-test <name>` and `just host darwin-vm-test-bake` SHALL run `apps.aarch64-darwin.darwin-vm-test` with `run <name>` and `bake`; the app SHALL invoke Tart 2.42.0, the pin's `tart` overridden to that release, by store path, and SHALL exit non-zero before invoking it on any host but `stibnite`, printing the host name.
 Trust boundary: what the app observes through `tart` on stibnite; not Tart's or Virtualization.framework's correctness.
 
 #### Scenario: On another host
@@ -13,7 +13,7 @@ Trust boundary: what the app observes through `tart` on stibnite; not Tart's or 
 #### Scenario: The app's Tart
 
 - **WHEN** the app's wrapper is read
-- **THEN** every `tart` it invokes is the pin's `tart` store path, version 2.37.0
+- **THEN** every `tart` it invokes is one `tart` store path, version 2.42.0
 
 ### Requirement: A run refuses while another macOS guest runs
 
@@ -74,7 +74,7 @@ The bake SHALL write `manifest.json` beside the base, holding the digest, the ag
 
 ### Requirement: `TartMachine` runs the test driver's commands through `tart exec` as root
 
-`TartMachine`, a subclass of the pin's `test_driver.machine.BaseMachine`, SHALL run each command through `tart exec <clone> /bin/bash -c` with the Nix profile first on `PATH`, `HOME=/var/root`, the directory `/` and `set -euo pipefail`, and SHALL return the guest's exit status and standard output.
+`TartMachine`, a subclass of the pin's `test_driver.machine.BaseMachine`, SHALL run each command through `tart exec <clone> /bin/bash -c` with the Nix profile first on `PATH`, `HOME=/var/root`, the directory `/` and `set -euo pipefail`, and SHALL return the guest's exit status, read from the command's `EXIT` trap, and its standard output.
 Trust boundary: `tart exec`'s report (A570); commands run as root in the agent daemon's environment (A582).
 
 #### Scenario: A failing command
@@ -86,6 +86,11 @@ Trust boundary: `tart exec`'s report (A570); commands run as root in the agent d
 
 - **WHEN** a script calls `machine.succeed("id -un; echo $HOME; command -v nix")`
 - **THEN** it returns `root`, `/var/root` and a path under `/nix`
+
+#### Scenario: The stream ends without the guest's status
+
+- **WHEN** `tart exec` exits 0 without the `EXIT` trap's line on standard error
+- **THEN** the command raises `RequestedAssertionFailed` naming it
 
 ### Requirement: `TartMachine` waits on launchd jobs and restarts
 
@@ -167,7 +172,7 @@ Evaluating a clone test SHALL fail, naming it, without a `testSizes.darwinVmTest
 #### Scenario: The timer fires
 
 - **WHEN** a test's script sleeps past its class limit
-- **THEN** the app exits non-zero, `tart list` shows no clone of that run, the row's outcome is `timed_out`, and no passing record is written
+- **THEN** the app exits non-zero, `tart list` shows no clone of that run, the row's outcome is `timed_out` with `script_ms` holding the time to the limit, and no passing record is written
 
 ### Requirement: `darwin-first-activation-reboot` asserts first activation, restart and resolver reload
 
@@ -231,22 +236,30 @@ Trust boundary: the clone's unified log and `admin`'s listings; not a desktop se
 
 ### Requirement: Each clone test's evaluation is a gated check
 
-`checks.aarch64-darwin.darwin-vm-test-evaluates-<name>` SHALL exist for every `darwinVmTests` entry: a text file, with its string context discarded, of the drvPaths of the test's configuration toplevel, each mutant's toplevel and each `exercised` package, building none of them, with a `testSizes.checks` entry beside it.
+`checks.aarch64-darwin.darwin-vm-test-evaluates-<name>` SHALL exist for every `darwinVmTests` entry: a text file, with its string context discarded, of the drvPaths of the test's configuration toplevel, each mutant's toplevel and each `exercised` package, building none of them, with a `testSizes.checks` entry beside it. A mutant whose toplevel and `exercised` drvPaths equal the test's SHALL fail that evaluation, naming the mutant.
 
 #### Scenario: A mutant stops evaluating
 
 - **WHEN** a throwaway change makes the resolver mutant of the first-activation test fail to evaluate
 - **THEN** `checks.aarch64-darwin.darwin-vm-test-evaluates-darwin-first-activation-reboot` fails to evaluate, with an error naming the test
 
+#### Scenario: A mutant changes nothing
+
+- **WHEN** a throwaway mutant replaces nothing of its test
+- **THEN** `checks.aarch64-darwin.darwin-vm-test-evaluates-<name>` fails to evaluate, naming that mutant
+
 ### Requirement: The driver and the scripts are a gated check against a stub `tart`
 
 `checks.aarch64-darwin.darwin-vm-test-driver` SHALL byte-compile each test's script and run `TartMachine` in the build sandbox against a stub `tart` first on `PATH`, covering:
-- the exit status and output;
+- the exit status, a lost one included, and output;
 - `succeed` raising, and the refused helpers raising;
-- `wait_for_launchd` on a running job, an exited job and a missing label;
+- `wait_for_launchd`;
 - `restart()`;
 - the guest-count refusal;
-- the class timer.
+- the class timer;
+- the closure transfer's choice of path and its cleanup;
+- the manifest refusals;
+- the `run` and `bake` arguments.
 
 #### Scenario: The driver surface changes
 
@@ -306,11 +319,11 @@ A run whose every assertion passed SHALL write `/Users/Shared/vanixiets/darwin-v
 - the `darwin-test-account-reset` record for that output exists;
 - the record names that output path and outcome `passed`.
 
-Otherwise it SHALL refuse, naming the path and `just darwin-vm-test darwin-test-account-reset`.
+Otherwise it SHALL refuse, naming the path and `just host darwin-vm-test darwin-test-account-reset`.
 
 #### Scenario: No record
 
-- **WHEN** `just test-account-reset-home` runs on stibnite as logged-out `runner` with no passing record for the reset's output
+- **WHEN** `just host test-account-reset-home` runs on stibnite as logged-out `runner` with no passing record for the reset's output
 - **THEN** it exits non-zero before the reset runs, naming the output path and the recipe that would produce the record
 
 #### Scenario: A forged or mismatched record

@@ -464,6 +464,11 @@
               class = "medium";
               measured = false;
             };
+            # nixbot: 0 runs, too few to class
+            package-darwin-vm-test = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 162 s, slowest 526 s, all 3 runs 2026-10-07..2026-11-11
             package-dbt-fusion.class = "medium";
             package-deno-fmt = {
@@ -638,11 +643,21 @@
             };
             # nixbot: median 45 s, slowest 134 s, 4 runs in 30 days
             package-stack-land.class = "small";
+            # nixbot: 0 runs, too few to class
+            package-tart-guest-agent = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 52 s, slowest 571 s, 13 runs in 30 days
             package-terraform.class = "small";
             # nixbot: 0 runs, too few to class
             package-test-account-reset = {
               class = "small";
+              measured = false;
+            };
+            # nixbot: 0 runs, too few to class
+            package-test-account-reset-gate = {
+              class = "medium";
               measured = false;
             };
             # nixbot: 0 runs, too few to class

@@ -40,15 +40,27 @@ update-ask host *FLAGS:
 test-account-shell *ARGS:
     {{ nix_cmd }} run .#test-account-shell -- "$@"
 
-# pkgs/by-name/test-account-reset holds the program; run it as the logged-out test account.
+# pkgs/by-name/test-account-reset-gate runs pkgs/by-name/test-account-reset once a clone run passed it; run it as the logged-out test account.
 [doc('Reset one application state on a logged-out test account, by flake.testAccountAppResets name')]
 test-account-reset-app app:
     {{ nix_cmd }} run .#test-account-reset -- app {{ app }}
 
-# pkgs/by-name/test-account-reset holds the program; run it as the logged-out test account.
+# pkgs/by-name/test-account-reset-gate runs pkgs/by-name/test-account-reset once a clone run passed it; run it as the logged-out test account.
 [doc('Empty the home of a logged-out test account except its key, and recreate the stock folders')]
 test-account-reset-home:
     {{ nix_cmd }} run .#test-account-reset -- home
+
+# pkgs/by-name/darwin-vm-test holds the program; run it on stibnite as its deploy account.
+[doc('Run one darwin clone test in a disposable Tart clone; --mutant NAME runs a mutant, --keep keeps a failed clone')]
+[positional-arguments]
+darwin-vm-test name *FLAGS:
+    {{ nix_cmd }} run .#darwin-vm-test -- run "$@"
+
+# pkgs/by-name/darwin-vm-test holds the program; run it on stibnite as its deploy account, from Terminal.app or over ssh into stibnite: its first contact runs /usr/bin/ssh, which from an agent's session or another terminal app raises the Local Network prompt that is never answered.
+[doc('Make vanixiets-darwin-base, the suspended base darwin clone tests clone; --disk-size GB, --flake PATH')]
+[positional-arguments]
+darwin-vm-test-bake *FLAGS:
+    {{ nix_cmd }} run .#darwin-vm-test -- bake "$@"
 
 # Body lives in modules/apps/bootstrap/bootstrap.{nix,sh}.
 [doc('Idempotent post-nix bootstrap: install direnv if missing, report status; for a first-contact nix install use make bootstrap')]

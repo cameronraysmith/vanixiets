@@ -502,6 +502,27 @@
             "nix_grpc_lookup_seconds_bucket"
             "nix_grpc_build_info"
           ];
+        # stibnite's evaluated fragment against devloopCollection's row file
+        # and the schema's columns: the darwin clone tests' rows are read
+        # from that file, keep exactly devloop.runtime_test_result's columns
+        # and reach that table through their own pipeline.
+        runtimeTestResultShipped =
+          let
+            a = i.fragment.agentSettings;
+            receiver = a.receivers."file_log/runtime-test-result" or { };
+            columns = map (c: c.name) self.lib.otelCollectorSchema.devloop.tables.runtime_test_result.columns;
+          in
+          (receiver.include or null) == [ self.lib.devloopCollection.darwinRuntimeTestResultFile ]
+          && builtins.elem (self.lib.devloopCollection.keepAttributes columns) (receiver.operators or [ ])
+          &&
+            (a.service.pipelines."logs/devloop-runtime_test_result".receivers or null) == [
+              "file_log/runtime-test-result"
+            ]
+          && builtins.elem {
+            key = "vanixiets.table";
+            value = "runtime_test_result";
+            action = "upsert";
+          } (a.processors."resource/devloop-runtime_test_result".attributes or [ ]);
       };
 
       mutants = {
@@ -788,6 +809,20 @@
               fragment.agentSettings.receivers.prometheus.config.scrape_configs = builtins.filter (
                 j: j.job_name != "nix-grpc-daemon"
               ) i.fragment.agentSettings.receivers.prometheus.config.scrape_configs;
+            };
+        };
+        runtimeTestResultColumnDropped = {
+          clause = "runtimeTestResultShipped";
+          apply =
+            i:
+            lib.recursiveUpdate i {
+              fragment.agentSettings.receivers."file_log/runtime-test-result".operators = map (
+                o:
+                if (o.id or null) == "keep-list" then
+                  o // { fields = lib.remove "attributes.build_ms" o.fields; }
+                else
+                  o
+              ) i.fragment.agentSettings.receivers."file_log/runtime-test-result".operators;
             };
         };
       };

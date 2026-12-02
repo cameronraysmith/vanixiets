@@ -284,6 +284,13 @@ let
     eval_run = "journald/nixbot-eval";
   };
 
+  # The darwin clone tests' records root on stibnite and the directory of
+  # their passing records, which pkgs/by-name/test-account-reset-gate reads
+  # before it runs the test account's reset; the root's owner is stibnite's
+  # deploy account (pkgs/by-name/darwin-vm-test).
+  darwinVmTestRecordsRoot = "/Users/Shared/vanixiets";
+  darwinVmTestPassedDir = "${darwinVmTestRecordsRoot}/darwin-vm-test/passed";
+
   # The file flake.modules.nixos.deploy-record appends to (design D9).
   deployRecordFile = "/var/log/deploy-record.jsonl";
 
@@ -291,6 +298,11 @@ let
   # test to each week, which the agent role ships into
   # devloop.runtime_test_result (declare-test-size-classes design D11).
   runtimeTestResultFile = "/var/log/runtime-test-result.jsonl";
+
+  # The file darwin-vm-test appends one row per darwin clone test run to on
+  # stibnite (pkgs/by-name/darwin-vm-test), which stibnite's collector ships
+  # into devloop.runtime_test_result.
+  darwinRuntimeTestResultFile = "${darwinVmTestRecordsRoot}/darwin-vm-test/runtime-test-result.jsonl";
 
   # The keep-list and the body removal are defence in depth: the
   # pre-created tables and each pipeline's VRL reset decide the stored
@@ -762,6 +774,8 @@ in
     inherit
       abandonMarker
       postgresqlMajor
+      darwinVmTestRecordsRoot
+      darwinVmTestPassedDir
       ddl
       pipelines
       queries
@@ -778,6 +792,7 @@ in
       dropBody
       deployRecordFile
       runtimeTestResultFile
+      darwinRuntimeTestResultFile
       ;
   };
 
