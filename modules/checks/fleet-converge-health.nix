@@ -2,9 +2,10 @@
 # beside the real rollback watcher armed as fleet-converge-gate arms it, with
 # stand-ins for comin, systemctl and launchctl and file: URLs for the probes.
 # A pass confirms the watcher and appends one convergence line; a wrong
-# closure, a record naming another, a unit failed since the arm, a stopped
-# org.nixos.* job, a probe silent through the settle or the collector down
-# each make the watcher return the host with one rejected line naming it.
+# closure, a record naming another, a unit failed since the arm, an
+# org.nixos.* job stopped with a status it did not have at the arm, a probe
+# silent through the settle or the collector down each make the watcher
+# return the host with one rejected line naming it.
 { lib, ... }:
 {
   perSystem =
@@ -203,10 +204,34 @@
             judge
             passes
 
-            setup "darwin failed job" darwin
+            # Without a snapshot of the arm every stopped failed job counts.
+            setup "darwin failed job, no snapshot" darwin
             printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t78\torg.nixos.broken\n' >"$r/launchctl-list"
             judge
             fails "launchd job org.nixos.broken last exited 78"
+
+            # A job stopped with the status it had when the gate armed the
+            # watcher failed before the generation; a job failing since, or
+            # stopped with another status, failed under it.
+            setup "darwin failed before the arm" darwin
+            printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t78\torg.nixos.broken\n' >"$r/launchctl-list"
+            echo '{"id":"${watchId}","jobs":{"org.nixos.broken":"78"}}' >"$r/failed-at-arm.json"
+            judge
+            passes
+
+            setup "darwin failed since the arm" darwin
+            printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t78\torg.nixos.broken\n-\t1\torg.nixos.new\n' >"$r/launchctl-list"
+            echo '{"id":"${watchId}","jobs":{"org.nixos.broken":"78"}}' >"$r/failed-at-arm.json"
+            judge
+            fails "launchd job org.nixos.new last exited 1"
+            jq -e 'select(.kind == "rejected") | .reason | contains("org.nixos.broken") | not' "$r/var/log/deploy-record.jsonl" >/dev/null \
+              || fail "$case" "the reason names the job failed before the arm"
+
+            setup "darwin exit status changed since the arm" darwin
+            printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t1\torg.nixos.broken\n' >"$r/launchctl-list"
+            echo '{"id":"${watchId}","jobs":{"org.nixos.broken":"78"}}' >"$r/failed-at-arm.json"
+            judge
+            fails "launchd job org.nixos.broken last exited 1"
 
             # A kept-alive job relaunched after a failure runs with its last
             # exit status still non-zero.

@@ -91,13 +91,16 @@ def settle(config):
 
 
 def failed_at_arm(config, watch_id):
-    """The units fleet-converge-gate found failed when it armed this watcher."""
+    """What fleet-converge-gate found failed when it armed this watcher: the
+    failed units under "units" (NixOS), the stopped org.nixos.* jobs and
+    their last exit statuses under "jobs" (darwin); empty without a snapshot
+    for this id."""
     try:
         with open(config["failedAtArm"]) as f:
             snapshot = json.load(f)
     except (OSError, ValueError):
-        return set()
-    return set(snapshot.get("units") or []) if snapshot.get("id") == watch_id else set()
+        return {}
+    return snapshot if isinstance(snapshot, dict) and snapshot.get("id") == watch_id else {}
 
 
 def problems(config, closure, silent, before):
@@ -114,7 +117,8 @@ def problems(config, closure, silent, before):
     if config["class"] == "nixos":
         failed = run("systemctl", "--failed", "--no-legend", "--plain")
         units = [line.split()[0] for line in failed.stdout.splitlines() if line.strip()]
-        found += [f"failed unit {unit}" for unit in units if unit not in before]
+        failed_before = set(before.get("units") or [])
+        found += [f"failed unit {unit}" for unit in units if unit not in failed_before]
         if run("systemctl", "is-active", "--quiet", config["collector"]).returncode != 0:
             found.append(f"the collector {config['collector']} is not running")
     else:
@@ -124,9 +128,11 @@ def problems(config, closure, silent, before):
             if len(parts) == 3:
                 jobs[parts[2]] = parts
         # A running job keeps its last exit status, so only a stopped one
-        # counts as failed.
+        # counts as failed; one stopped with the status it had at the arm
+        # failed before this generation.
+        failed_before = before.get("jobs") or {}
         for label, (pid, last, _) in sorted(jobs.items()):
-            if label.startswith("org.nixos.") and pid == "-" and last not in ("0", "-"):
+            if label.startswith("org.nixos.") and pid == "-" and last not in ("0", "-") and failed_before.get(label) != last:
                 found.append(f"launchd job {label} last exited {last}")
         if jobs.get(config["collector"], ["-"])[0] == "-":
             found.append(f"the collector {config['collector']} is not running")

@@ -449,28 +449,48 @@ def accept(config, generation):
         return
     # fleet-converge-health derives the same id from COMIN_GENERATION.
     watch_id = generation["uuid"].replace("-", "")[:12]
-    watch = config.get("watchCommand", "fleet-deploy-watch")
     # The line the watcher appends when it returns the host, rejected by the
     # health check or unconfirmed.
     rejected = {"host": host, "rejected": generation["deploy"], "commit": generation_of(generation["message"])[0]}
-    args = [watch_id, str(config["activationWait"]), str(config["confirmWindow"]), json.dumps(rejected)]
-    if sys.platform == "darwin":
-        subprocess.run([watch, "--arm", *args], check=True)
-    else:
-        subprocess.run(["systemctl", "stop", "fleet-deploy-watch-*"], check=False)
-        # fleet-converge-health judges only units that failed after this.
-        if config.get("failedAtArm"):
-            failed = run("systemctl", "--failed", "--no-legend", "--plain", check=False).stdout
-            os.makedirs(os.path.dirname(config["failedAtArm"]), exist_ok=True)
-            with open(config["failedAtArm"], "w") as f:
-                json.dump({"id": watch_id, "units": [line.split()[0] for line in failed.splitlines() if line.strip()]}, f)
-        subprocess.run(["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", watch, *args], check=True)
+    arm(config, watch_id, [watch_id, str(config["activationWait"]), str(config["confirmWindow"]), json.dumps(rejected)])
     try:
         subprocess.run([config.get("cominCommand", "comin"), "confirmation", "accept"], check=True, timeout=COMIN_TIMEOUT)
     except subprocess.TimeoutExpired:
         log(config, [f"fleet-converge-gate: {host}: comin confirmation accept did not answer within {COMIN_TIMEOUT} s"])
         return
     await_deployment_start(config, generation["uuid"])
+
+
+def arm(config, watch_id, args, darwin=sys.platform == "darwin"):
+    """Record what has failed for fleet-converge-health, then arm the
+    watcher: a launchd job on darwin, a systemd transient unit otherwise."""
+    watch = config.get("watchCommand", "fleet-deploy-watch")
+    if not darwin:
+        subprocess.run(["systemctl", "stop", "fleet-deploy-watch-*"], check=False)
+    # fleet-converge-health judges only what failed after this.
+    if config.get("failedAtArm"):
+        os.makedirs(os.path.dirname(config["failedAtArm"]), exist_ok=True)
+        with open(config["failedAtArm"], "w") as f:
+            json.dump({"id": watch_id, **failed_now(darwin)}, f)
+    if darwin:
+        subprocess.run([watch, "--arm", *args], check=True)
+    else:
+        subprocess.run(["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", watch, *args], check=True)
+
+
+def failed_now(darwin):
+    """What fleet-converge-health counts as failed: the failed units (NixOS),
+    or the stopped org.nixos.* launchd jobs by their last exit status
+    (darwin)."""
+    if not darwin:
+        failed = run("systemctl", "--failed", "--no-legend", "--plain", check=False).stdout
+        return {"units": [line.split()[0] for line in failed.splitlines() if line.strip()]}
+    jobs = {}
+    for line in run("launchctl", "list", check=False).stdout.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) == 3 and parts[2].startswith("org.nixos.") and parts[0] == "-" and parts[1] not in ("0", "-"):
+            jobs[parts[2]] = parts[1]
+    return {"jobs": jobs}
 
 
 def await_deployment_start(config, uuid):

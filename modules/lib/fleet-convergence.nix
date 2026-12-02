@@ -413,8 +413,9 @@ let
       health = lib.getExe packages.fleet-converge-health;
     };
 
-  # The NixOS units failed when the gate armed the watcher, written by the
-  # gate and read by fleet-converge-health.
+  # What had failed when the gate armed the watcher, the NixOS units or the
+  # darwin org.nixos.* jobs, written by the gate and read by
+  # fleet-converge-health.
   failedAtArm = "/run/fleet-converge/failed-at-arm.json";
 
   # What fleet-converge-gate reads on a host, installed under

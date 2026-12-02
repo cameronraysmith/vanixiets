@@ -13,6 +13,8 @@
 # generation taken, or the gate's wait for that times out with a log line.
 # A comin status that hangs is cut off: before the acceptance the gate does
 # not accept, and while it waits for the start the wait ends with the log line.
+# The arm step run as on darwin, against a stand-in launchctl, records only
+# the stopped org.nixos.* jobs whose last exit was not 0.
 { lib, ... }:
 {
   perSystem =
@@ -455,7 +457,9 @@
               self'.packages.deploy-record-append
               pkgs.flock
               pkgs.jq
+              pkgs.python3
             ];
+            source = ../../pkgs/by-name/fleet-converge-gate/fleet_converge_gate.py;
           }
           ''
             failed=0
@@ -598,6 +602,42 @@
             said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/idle.json timeout 60 fleet-converge-gate)
             if [ -n "$said" ] || [ -e "$TMPDIR/idle.log" ] || [ "$(wc -l <"$TMPDIR/live.jsonl")" != 1 ]; then
               echo "live, nothing pending: $said; log: $(cat "$TMPDIR/idle.log" 2>/dev/null)"
+              failed=1
+            fi
+
+            # The darwin arm records the stopped org.nixos.* jobs that last
+            # exited other than 0, under the watcher's id, and leaves out
+            # running jobs, clean exits and other labels; a mutant that also
+            # records running jobs is caught.
+            mkdir -p "$TMPDIR/darwin"
+            printf 'PID\tStatus\tLabel\n412\t-9\torg.nixos.running\n-\t0\torg.nixos.clean\n-\t78\torg.nixos.broken\n-\t1\tcom.example.other\n' >"$TMPDIR/darwin/list"
+            printf '#!/bin/sh\ncat "$TMPDIR/darwin/list"\n' >"$TMPDIR/darwin/launchctl"
+            printf '#!/bin/sh\necho "$*" >"$TMPDIR/darwin/armed"\n' >"$TMPDIR/darwin/watch"
+            chmod +x "$TMPDIR/darwin/launchctl" "$TMPDIR/darwin/watch"
+            jq -n --arg d "$TMPDIR/darwin" '{failedAtArm: ($d + "/run/failed-at-arm.json"), watchCommand: ($d + "/watch")}' >"$TMPDIR/darwin/config.json"
+            # darwin_arm SOURCE: the arm step of SOURCE, as on darwin.
+            darwin_arm() {
+              rm -f "$TMPDIR/darwin/run/failed-at-arm.json" "$TMPDIR/darwin/armed"
+              PATH=$TMPDIR/darwin:$PATH python3 -c '
+            import importlib.util, json, sys
+            spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
+            gate = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gate)
+            gate.arm(json.load(open(sys.argv[2])), "u1", ["u1", "7200", "300", "{}"], darwin=True)
+            ' "$1" "$TMPDIR/darwin/config.json"
+            }
+            snapshot='. == {"id": "u1", "jobs": {"org.nixos.broken": "78"}}'
+            darwin_arm "$source" || { echo "darwin arm: the arm step failed"; failed=1; }
+            jq -e "$snapshot" "$TMPDIR/darwin/run/failed-at-arm.json" >/dev/null \
+              || { echo "darwin arm: the arm's failed jobs: $(cat "$TMPDIR/darwin/run/failed-at-arm.json" 2>/dev/null)"; failed=1; }
+            [ "$(cat "$TMPDIR/darwin/armed" 2>/dev/null)" = "--arm u1 7200 300 {}" ] \
+              || { echo "darwin arm: the watcher was not armed as the launchd job"; failed=1; }
+            sed 's/parts\[0\] == "-" and //' "$source" >"$TMPDIR/darwin/mutant.py"
+            if cmp -s "$source" "$TMPDIR/darwin/mutant.py"; then
+              echo "darwin arm: the mutant is the gate itself"
+              failed=1
+            elif darwin_arm "$TMPDIR/darwin/mutant.py" && jq -e "$snapshot" "$TMPDIR/darwin/run/failed-at-arm.json" >/dev/null; then
+              echo "darwin arm: a mutant recording running jobs passes"
               failed=1
             fi
 

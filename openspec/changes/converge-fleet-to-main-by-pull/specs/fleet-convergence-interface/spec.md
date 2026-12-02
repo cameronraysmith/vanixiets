@@ -326,13 +326,17 @@ The watcher SHALL take a local confirmation or rejection only from root and only
 
 `fleet-converge-health` SHALL pass only when:
 - `readlink -f /run/current-system` equals the generation comin deployed, and the newest deploy record line carrying a `closure` names it;
-- no unit is failed that was not failed when the gate armed the watcher (NixOS), or no stopped `org.nixos.*` launchd job last exited other than 0 (darwin);
+- no unit (NixOS) or stopped `org.nixos.*` launchd job with a non-zero last exit (darwin) is failed unless the gate recorded it, a job with that exit, at the arm;
 - the forge and `https://cache.scientistexperience.net` each answer at least once within the settle period;
 - the host's collector unit runs.
 
 #### Scenario: the health check over fixtures
 - **WHEN** `checks.x86_64-linux.fleet-converge-health` runs the health script over fixtures for a pass, a failed unit, a wrong closure and an unreachable cache, beside the rollback watcher armed as the gate arms it
 - **THEN** only the first passes, confirming the watcher and appending one convergence line; each other rejects the generation, the watcher returns the host, and the record gains one rejected line naming the failure and no convergence line
+
+#### Scenario: a failure from before the arm
+- **WHEN** `checks.x86_64-linux.fleet-converge-health` runs the health script on darwin with a stopped `org.nixos.*` job that last exited 78, and the gate's record of the arm holds that job with status 78, holds it with another status, holds only another job, or is missing
+- **THEN** the first passes; each other rejects the generation naming the job, and a job the record holds with its status is not named; without a record for the watcher's id every failed unit or stopped job counts, on NixOS as on darwin
 
 ### Requirement: A failed health check rolls the host back and rejects the commit
 
