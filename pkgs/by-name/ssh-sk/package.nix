@@ -22,7 +22,9 @@ symlinkJoin {
       key and its file handle is kept nowhere: a release from a Mac downloads
       the handle into a throwaway directory, uses it and deletes it.
       `ssh-keygen -K` names the handle for application ssh:vanixiets-steering
-      id_ed25519_sk_rk_vanixiets-steering.
+      id_ed25519_sk_rk_vanixiets-steering, whichever security key holds it,
+      so attach only one security key while running it: a second downloads
+      to the same file name.
 
           d=$(mktemp -d)
           (cd "$d" && ssh-keygen-sk -K)

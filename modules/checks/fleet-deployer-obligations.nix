@@ -7,8 +7,8 @@
 #   reach outside the role policy (shared server: operators; personal
 #   machine: its primary user and the admin).
 # - steeringProblems fails a steering key that is also a session key,
-#   another requester's steering key (once per holder), or a login or
-#   signing key.
+#   another steering key (once per holder, the same person's included), or
+#   a login or signing key.
 # - hostProblems fails a missing primary-user account, a non-target or a
 #   second account carrying the deployer's key, a target without exactly the
 #   restricted key line (on the deployer host, the line that also admits
@@ -131,17 +131,22 @@
         ];
 
       # steering key fixtures
-      steerKey = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tSteerSteerSteerSteerSte op";
+      steerKeyMaterial = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tSteerSteerSteerSteerSte";
+      steerKey = "${steerKeyMaterial} op";
+      secondSteerKey = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tSecondSecondSecondSecond op second";
       otherSteerKey = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tOtherOtherOtherOtherOth pat";
       steeringArgs = {
         requesters = {
           op = {
             sshPublicKey = reqKey;
-            steeringKey = steerKey;
+            steeringKeys = [
+              steerKey
+              secondSteerKey
+            ];
           };
           pat = {
             sshPublicKey = other;
-            steeringKey = otherSteerKey;
+            steeringKeys = [ otherSteerKey ];
           };
         };
         others = [ key ];
@@ -152,7 +157,12 @@
           problems = 0;
         };
         steeringIsSessionKey = {
-          args = lib.recursiveUpdate steeringArgs { requesters.op.steeringKey = "${other} as-steering"; };
+          args = lib.recursiveUpdate steeringArgs {
+            requesters.op.steeringKeys = [
+              steerKey
+              "${other} as-steering"
+            ];
+          };
           problems = 1;
         };
         steeringIsLoginOrSigningKey = {
@@ -162,10 +172,25 @@
           problems = 1;
         };
         steeringShared = {
-          args = lib.recursiveUpdate steeringArgs { requesters.pat.steeringKey = steerKey; };
+          args = lib.recursiveUpdate steeringArgs { requesters.pat.steeringKeys = [ steerKey ]; };
+          problems = 2;
+        };
+        # The second copy has no comment, so its message names it by position.
+        steeringRepeated = {
+          args = lib.recursiveUpdate steeringArgs {
+            requesters.op.steeringKeys = [
+              steerKey
+              steerKeyMaterial
+            ];
+          };
           problems = 2;
         };
       };
+      steeringNamed =
+        d.steeringProblems steeringCases.steeringRepeated.args == [
+          "op's steering key \"op\" is also a session, login, signing or other steering key"
+          "op's steering key 2 is also a session, login, signing or other steering key"
+        ];
 
       # host fixtures
       host = {
@@ -477,6 +502,10 @@
           {
             assertion = derivedTargets;
             message = "targetsFrom misderives the targets";
+          }
+          {
+            assertion = steeringNamed;
+            message = "steeringProblems names a steering key neither by its comment nor by its position";
           }
         ];
       };
