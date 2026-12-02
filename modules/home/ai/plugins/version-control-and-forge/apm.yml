@@ -33,5 +33,5 @@ dependencies:
     # realize-pin keeps this ref and the pin's sourceRev in step through the
     # pin's apmRef companion.
     - git: Mergifyio/mergify-cli
-      ref: 9f10daff934abd6809b7b531ae7e9516125c8a76
+      ref: ec687644224a85743602da754077d4ae41ba3c70
       skills: [mergify-stack]
