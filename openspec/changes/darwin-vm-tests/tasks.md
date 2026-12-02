@@ -12,9 +12,9 @@
 
 ## 2. The guest agent, the base literals and the fixture host
 
-- [ ] 2.1 Add `pkgs/by-name/tart-guest-agent/` (buildGoModule at the revision task 1.1 read, `meta.license = licenses.fsl11Asl20`, null off darwin) and its `testSizes.checks` entry on `aarch64-darwin` — verify: `nix build .#packages.aarch64-darwin.tart-guest-agent` succeeds and `result/bin/tart-guest-agent --help` lists `--run-rpc`; `nix eval .#packages.x86_64-linux --apply 'p: p ? tart-guest-agent'` prints `false`
-- [ ] 2.2 Add `modules/vm-tests/darwin/base.nix` holding the digest, the Cirrus and mirror references and the agent revision as literals, exported as `flake.lib.darwinVmTestBase` — verify: `nix eval --json .#lib.darwinVmTestBase` prints all four
-- [ ] 2.3 Make `modules/darwin/base-essentials.nix:59` read `hosts.${hostName}.stateVersion or 4`, 4 being every darwin record's value (`modules/lib/hosts.nix:386-457`) — verify: a `darwinSystem` evaluation with host name `dvt` evaluates; the toplevel drvPaths of stibnite, argentum, rosegold and blackphos equal their parent revision's
+- [x] 2.1 Add `pkgs/by-name/tart-guest-agent/` (buildGoModule at the revision task 1.1 read, `meta.license = licenses.fsl11Asl20`, null off darwin) and its `testSizes.checks` entry on `aarch64-darwin` — verify: `nix build .#packages.aarch64-darwin.tart-guest-agent` succeeds and `result/bin/tart-guest-agent --help` lists `--run-rpc`; `nix eval .#packages.x86_64-linux --apply 'p: p ? tart-guest-agent'` prints `false`
+- [x] 2.2 Add `modules/vm-tests/darwin/base.nix` holding the digest, the Cirrus and mirror references and the agent revision as literals, exported as `flake.lib.darwinVmTestBase` — verify: `nix eval --json .#lib.darwinVmTestBase` prints all four
+- [x] 2.3 Make `modules/darwin/base-essentials.nix:59` read `hosts.${hostName}.stateVersion or 4`, 4 being every darwin record's value (`modules/lib/hosts.nix:386-457`) — verify: a `darwinSystem` evaluation with host name `dvt` evaluates; the toplevel drvPaths of stibnite, argentum, rosegold and blackphos equal their parent revision's
 
 ## 3. The app, the machine class and the driver check
 

@@ -55,8 +55,10 @@ in
 
       # The host's state version, from its registry record
       # (flake.fleet.hosts.<host>.stateVersion, modules/lib/hosts.nix): the
-      # version the Mac was first set up with.
-      system.stateVersion = hosts.${config.networking.hostName}.stateVersion;
+      # version the Mac was first set up with. A host the registry lacks, such
+      # as a darwin clone test's fixture host `dvt`, takes 4, every darwin
+      # record's value.
+      system.stateVersion = hosts.${config.networking.hostName}.stateVersion or 4;
 
       # Timezone for all darwin machines
       time.timeZone = "America/New_York";

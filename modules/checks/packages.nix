@@ -638,6 +638,11 @@
             };
             # nixbot: median 45 s, slowest 134 s, 4 runs in 30 days
             package-stack-land.class = "small";
+            # nixbot: 0 runs, too few to class
+            package-tart-guest-agent = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 52 s, slowest 571 s, 13 runs in 30 days
             package-terraform.class = "small";
             # nixbot: 0 runs, too few to class
