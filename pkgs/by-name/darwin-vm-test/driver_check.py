@@ -282,7 +282,9 @@ def case_class_timer(stub, tmp):
 
 def case_rows(stub, tmp):
     me = __import__("pwd").getpwuid(os.getuid()).pw_name
-    records = dvt.Records(tmp / "records", me)
+    root = tmp / "records"
+    paths = (root, root / "darwin-vm-test" / "runtime-test-result.jsonl", root / "darwin-vm-test" / "passed")
+    records = dvt.Records(*paths, me)
     records.ensure()
     row = dict.fromkeys(dvt.ROW_COLUMNS, None) | {"host": "stibnite", "test": "t", "outcome": "passed"}
     records.append_row(row)
@@ -294,7 +296,7 @@ def case_rows(stub, tmp):
     except AssertionError:
         pass
     try:
-        dvt.Records(tmp / "records", "someone-else").ensure()
+        dvt.Records(*paths, "someone-else").ensure()
         raise Failed("a run as another account than the operator was not refused")
     except dvt.Refusal as e:
         expect("someone-else" in str(e), f"the refusal does not name the operator: {e}")

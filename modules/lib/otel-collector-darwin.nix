@@ -1,5 +1,5 @@
 # flake.lib.otelCollectorDarwin { hostName; certFile; keyFile; caFile;
-# fleetExecutables; comin; nixGrpcDaemonMetrics; }: the darwin agent's and
+# fleetExecutables; comin; nixGrpcDaemonMetrics; recordFiles ? …; }: the darwin agent's and
 # otelcol-process's configurations as plain attrsets, from flake.lib data and
 # the arguments only, so checks.x86_64-linux.otel-collector-darwin judges
 # them without evaluating a darwin host (design D2, D3, D13). `targets` and
@@ -68,6 +68,17 @@ in
       # nix-grpc-daemon's --metrics-listen address where the host runs the
       # daemon with one, else null; the agent scrapes it.
       nixGrpcDaemonMetrics,
+      # The host's JSON-lines record files shipped into devloop, a name mapped
+      # to { file; table; }, as the NixOS agent's devloopRecordFiles: each
+      # renders its file_log receiver, its resource processor and a logs
+      # pipeline into its table. The deploy record keeps the receiver id every
+      # NixOS agent host uses, so the stored rows have the same shape.
+      recordFiles ? {
+        deploy-record = {
+          file = flakeLib.devloopCollection.deployRecordFile;
+          table = "deploy_record";
+        };
+      },
     }:
     let
       # Where the host's row sends agent spans to Langfuse, the daemon's
@@ -197,10 +208,11 @@ in
               metric_relabel_configs = [ (keep schema.nixGrpcDaemonKeep) ];
             }
           );
-          # As every NixOS agent host's, with the same receiver id and
-          # settings, so the stored rows have the same shape (design D11).
-          "file_log/deploy-record" = {
-            include = [ flakeLib.devloopCollection.deployRecordFile ];
+        }
+        // lib.mapAttrs' (
+          name: entry:
+          lib.nameValuePair "file_log/${name}" {
+            include = [ entry.file ];
             start_at = "beginning";
             storage = "file_storage";
             operators = [
@@ -209,12 +221,12 @@ in
                 id = "parse-line";
               }
               (flakeLib.devloopCollection.keepAttributes (
-                map (column: column.name) schema.devloop.tables.deploy_record.columns
+                map (column: column.name) schema.devloop.tables.${entry.table}.columns
               ))
               flakeLib.devloopCollection.dropBody
             ];
-          };
-        };
+          }
+        ) recordFiles;
         processors = {
           memory_limiter = {
             check_interval = "1s";
@@ -233,24 +245,29 @@ in
               action = "upsert";
             }
           ];
-          "resource/devloop-deploy_record".attributes = [
-            {
-              key = "vanixiets.database";
-              value = "devloop";
-              action = "upsert";
-            }
-            {
-              key = "vanixiets.table";
-              value = "deploy_record";
-              action = "upsert";
-            }
-            {
-              key = "host.name";
-              value = hostName;
-              action = "upsert";
-            }
-          ];
-        };
+        }
+        // lib.mapAttrs' (
+          _: entry:
+          lib.nameValuePair "resource/devloop-${entry.table}" {
+            attributes = [
+              {
+                key = "vanixiets.database";
+                value = "devloop";
+                action = "upsert";
+              }
+              {
+                key = "vanixiets.table";
+                value = entry.table;
+                action = "upsert";
+              }
+              {
+                key = "host.name";
+                value = hostName;
+                action = "upsert";
+              }
+            ];
+          }
+        ) recordFiles;
         exporters = {
           "otlp_http/ingress" = ingressExporter (mib 400);
           "otlp_http/ingress-logs" = ingressExporter (mib 16);
@@ -266,26 +283,31 @@ in
               };
             }
           ];
-          pipelines."metrics/host" = {
-            receivers = [
-              "host_metrics/memory"
-              "otlp"
-              "prometheus"
-            ];
-            processors = [
-              "memory_limiter"
-              "resource/agent"
-            ];
-            exporters = [ "otlp_http/ingress" ];
-          };
-          pipelines."logs/devloop-deploy_record" = {
-            receivers = [ "file_log/deploy-record" ];
-            processors = [
-              "memory_limiter"
-              "resource/devloop-deploy_record"
-            ];
-            exporters = [ "otlp_http/ingress-logs" ];
-          };
+          pipelines = {
+            "metrics/host" = {
+              receivers = [
+                "host_metrics/memory"
+                "otlp"
+                "prometheus"
+              ];
+              processors = [
+                "memory_limiter"
+                "resource/agent"
+              ];
+              exporters = [ "otlp_http/ingress" ];
+            };
+          }
+          // lib.mapAttrs' (
+            name: entry:
+            lib.nameValuePair "logs/devloop-${entry.table}" {
+              receivers = [ "file_log/${name}" ];
+              processors = [
+                "memory_limiter"
+                "resource/devloop-${entry.table}"
+              ];
+              exporters = [ "otlp_http/ingress-logs" ];
+            }
+          ) recordFiles;
         };
       };
     in

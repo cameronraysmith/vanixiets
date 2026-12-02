@@ -303,19 +303,19 @@ def refuse_running_guests(tart: str) -> None:
 
 
 class Records:
-    """The rows and passing records under a directory only the deploy account may write."""
+    """The rows and passing records under a root only the deploy account may write; the paths are handed in."""
 
-    def __init__(self, root: pathlib.Path, operator: str) -> None:
+    def __init__(self, root: pathlib.Path, rows: pathlib.Path, passed: pathlib.Path, operator: str) -> None:
         self.root = root
+        self.rows = rows
+        self.passed = passed
         self.operator = operator
-        self.dir = root / "darwin-vm-test"
-        self.rows = self.dir / "runtime-test-result.jsonl"
 
     def ensure(self) -> None:
         me = pwd.getpwuid(os.getuid()).pw_name
         if me != self.operator:
             raise Refusal(f"run darwin-vm-test as {self.operator}, who owns {self.root}; this is {me}")
-        for path in (self.root, self.dir):
+        for path in (self.root, self.rows.parent):
             if not path.exists():
                 path.mkdir(mode=0o755)
                 path.chmod(0o755)
@@ -334,7 +334,7 @@ class Records:
             f.write(json.dumps(row) + "\n")
 
     def write_passed(self, test: str, output: str, record: dict) -> pathlib.Path:
-        directory = self.dir / "passed" / test
+        directory = self.passed / test
         directory.mkdir(mode=0o755, parents=True, exist_ok=True)
         path = directory / f"{pathlib.PurePath(output).name.split('-', 1)[0]}.json"
         tmp = path.with_suffix(".tmp")
@@ -407,7 +407,12 @@ def run_script(test: Test, machine: TartMachine, run_start: dt.datetime) -> None
 
 def run(config: dict, args: argparse.Namespace) -> int:
     refuse_unless_host(config["host"])
-    records = Records(pathlib.Path(config["recordsRoot"]), config["operator"])
+    records = Records(
+        pathlib.Path(config["recordsRoot"]),
+        pathlib.Path(config["rowFile"]),
+        pathlib.Path(config["passedDir"]),
+        config["operator"],
+    )
     records.ensure()
     tart = config["tart"]
     refuse_running_guests(tart)

@@ -134,6 +134,7 @@ in
             config.services.nix-grpc-daemon.metricsListen
           else
             null;
+        recordFiles = config.vanixiets.otelCollector.devloopRecordFiles;
       };
       # launchd can start a collector at boot before sops-install-secrets has
       # written the files its settings name; its script polls, bounded, for
@@ -207,9 +208,32 @@ in
         default = { };
         description = "The agent-session daemon's settings, flake.lib.agentSessionCollector's, where the host's row sets agentTelemetry.";
       };
+      # The NixOS agent role's option of the same name and shape.
+      options.vanixiets.otelCollector.devloopRecordFiles = lib.mkOption {
+        type = lib.types.attrsOf (
+          lib.types.submodule {
+            options = {
+              file = lib.mkOption {
+                type = lib.types.str;
+                description = "The JSON-lines file the host appends one record per line to.";
+              };
+              table = lib.mkOption {
+                type = lib.types.str;
+                description = "The devloop table, a key of otelCollectorSchema.devloop.tables, whose allow-listed columns each line carries.";
+              };
+            };
+          }
+        );
+        default = { };
+        description = "The host's JSON-lines record files the agent ships into devloop, each through file_log/<name>; every host lists the deploy record as `deploy-record`.";
+      };
 
       config = lib.mkMerge [
         {
+          vanixiets.otelCollector.devloopRecordFiles.deploy-record = {
+            file = flakeLib.devloopCollection.deployRecordFile;
+            table = "deploy_record";
+          };
           vanixiets.otelCollector.darwin = {
             agentSettings = rendered.agent;
             processSettings = rendered.process;

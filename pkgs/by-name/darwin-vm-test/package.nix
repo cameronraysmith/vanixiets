@@ -14,6 +14,11 @@
   makeWrapper,
   writeText,
   fetchurl,
+  # The records root and its row file and passing-record directory, from
+  # flake.lib.devloopCollection, their one source.
+  recordsRoot ? inputs.self.lib.devloopCollection.darwinVmTestRecordsRoot,
+  rowFile ? inputs.self.lib.devloopCollection.darwinRuntimeTestResultFile,
+  passedDir ? inputs.self.lib.devloopCollection.darwinVmTestPassedDir,
 }:
 let
   # Tart 2.42.0 or later: earlier versions leak a descriptor per `tart exec`
@@ -36,7 +41,7 @@ let
       tart = lib.getExe tartRelease;
       host = "stibnite";
       operator = inputs.self.lib.hosts.stibnite.deployUser;
-      recordsRoot = "/Users/Shared/vanixiets";
+      inherit recordsRoot rowFile passedDir;
       base = inputs.self.lib.darwinVmTestBase // {
         name = "vanixiets-darwin-base";
       };

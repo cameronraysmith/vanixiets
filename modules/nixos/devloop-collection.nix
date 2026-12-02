@@ -299,6 +299,11 @@ let
   # devloop.runtime_test_result (declare-test-size-classes design D11).
   runtimeTestResultFile = "/var/log/runtime-test-result.jsonl";
 
+  # The file darwin-vm-test appends one row per darwin clone test run to on
+  # stibnite (pkgs/by-name/darwin-vm-test), which stibnite's collector ships
+  # into devloop.runtime_test_result.
+  darwinRuntimeTestResultFile = "${darwinVmTestRecordsRoot}/darwin-vm-test/runtime-test-result.jsonl";
+
   # The keep-list and the body removal are defence in depth: the
   # pre-created tables and each pipeline's VRL reset decide the stored
   # columns, and no test can see either operator fail (plan review F15).
@@ -787,6 +792,7 @@ in
       dropBody
       deployRecordFile
       runtimeTestResultFile
+      darwinRuntimeTestResultFile
       ;
   };
 
