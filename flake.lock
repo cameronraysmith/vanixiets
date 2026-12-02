@@ -229,11 +229,11 @@
     },
     "crane_3": {
       "locked": {
-        "lastModified": 1793836618,
-        "narHash": "sha256-TREenflwEjxOSq292FYwbc3kEm7TDRtXCZRNWEdjBmg=",
+        "lastModified": 1794962885,
+        "narHash": "sha256-zrweT2tXbcWiJMACOhOr2eYFJKVa6g59ouRaZ3BS5Do=",
         "owner": "ipetkov",
         "repo": "crane",
-        "rev": "79fd63528501446749c09f08cad486a58c7d173e",
+        "rev": "95e62def851e9d650f0eab63cb4f59a3306e20bd",
         "type": "github"
       },
       "original": {
@@ -1670,17 +1670,14 @@
         "fenix": [],
         "nixpkgs": [
           "nixpkgs"
-        ],
-        "treefmt-nix": [
-          "treefmt-nix"
         ]
       },
       "locked": {
-        "lastModified": 1795428426,
-        "narHash": "sha256-rT+hOB96Fp9ALxIbkfk7rWunAuULPda6aKr9+uGCafA=",
+        "lastModified": 1796118498,
+        "narHash": "sha256-Camb8ludDU7WptwbI7BQ9V7tjGs0l1r5N0Y1TMcBMd8=",
         "owner": "Mic92",
         "repo": "tincr",
-        "rev": "457908ae775007e3f26fe5857a6ccab5eb4db2da",
+        "rev": "f3239d2c5111b7b589b0356dce4ab1186a61465f",
         "type": "github"
       },
       "original": {
