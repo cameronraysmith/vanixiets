@@ -39,6 +39,10 @@
           class = "medium";
           measured = false;
         };
+        vm-test-evaluates-devloop-ingest-flow = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-devloop-ingest-reconcile = {
           class = "medium";
           measured = false;

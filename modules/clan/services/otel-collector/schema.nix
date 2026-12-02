@@ -436,6 +436,9 @@
             (column "status" "string")
             (column "pr_number" "int64")
             (column "branch" "string")
+            # The repository, owner/name; null on a row stored before the
+            # column existed that no classification has named yet.
+            (column "project" "string")
           ];
           primaryKey = [ "build_id" ];
           timeIndex = "finished_at";
@@ -457,6 +460,46 @@
           primaryKey = [
             "batch"
             "msg"
+          ];
+          timeIndex = "ts";
+        };
+        # One row per gitea-mq queue record: `enqueued PR` with the head
+        # commit, `pr batched` and `pr dequeued` with the exit reason
+        # (modules/nixos/gitea-mq-queue-records.patch). A pull request
+        # enqueued twice keeps two rows of one key, told apart by ts.
+        mq_event = {
+          columns = [
+            (column "pr" "int64")
+            (column "msg" "string")
+            (column "position" "int64")
+            (column "head" "string")
+            (column "batch" "int64")
+            (column "reason" "string")
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "pr"
+            "msg"
+          ];
+          timeIndex = "ts";
+        };
+        # One row per alert-instance transition, from the file
+        # fleet-alert.service appends to on the evaluating host. instance is
+        # the instance's labels as sorted k=v pairs; fired_at is set on a
+        # resolution, the time the instance started firing.
+        alert_event = {
+          columns = [
+            (column "rule" "string")
+            (column "instance" "string")
+            (column "host" "string")
+            (column "severity" "string")
+            (column "state" "string")
+            (column "fired_at" "timestamp")
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "rule"
+            "instance"
           ];
           timeIndex = "ts";
         };

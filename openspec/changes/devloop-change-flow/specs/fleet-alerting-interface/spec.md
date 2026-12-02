@@ -33,7 +33,7 @@
 
 ### Requirement: The evaluator appends its alert transitions before posting
 
-`fleet-alert.service` SHALL append each pass's `events` as JSON lines to `/var/log/fleet-alert/transitions.jsonl` (`LogsDirectory = "fleet-alert"`, file mode 0644) after writing the state file and before its first post. `fleet-deadman.service`, which shares `transition.jq` on cinnabar, SHALL NOT append its events; its one rule reports the alerting path itself.
+`fleet-alert.service` SHALL append each pass's `events` as JSON lines to `/var/log/fleet-alert/transitions.jsonl` (created by systemd-tmpfiles as root's, group `fleet-alert-transitions`, mode 0664, the unit joining that group) after writing the state file and before its first post. `fleet-deadman.service`, which shares `transition.jq` on cinnabar, SHALL NOT append its events; its one rule reports the alerting path itself.
 
 **Discharged by**: `checks.x86_64-linux.fleet-alert`'s evaluator case against its fixture server, which reads the transition file before the recording `ntfy-send`'s first post.
 

@@ -2,9 +2,14 @@
 
 ### Requirement: gitea-mq journals each queue entry's batch and exit
 
-magnetite's gitea-mq package SHALL carry `modules/nixos/gitea-mq-queue-records.patch`, rebased on and applied after `gitea-mq-batch-settle.patch` and `gitea-mq-mirror-while-testing.patch`. It SHALL journal `msg="pr batched"` (`batch`, `pr`) per member after `FormBatch` commits, and `msg="pr dequeued"` (`pr`, `reason`, and `batch` when the entry has one) for each exit, only after the `SaveBatch` or `Dequeue` that deletes the entry succeeds.
+magnetite's gitea-mq package SHALL carry `modules/nixos/gitea-mq-queue-records.patch`, applied after `gitea-mq-batch-settle.patch` and `gitea-mq-mirror-while-testing.patch`. It SHALL add the head commit as `head` to `msg="enqueued PR"`, journal `msg="pr batched"` (`batch`, `pr`) per member after `FormBatch` commits, and journal `msg="pr dequeued"` (`pr`, `reason`, `batch` if any) per exit, only after the `SaveBatch` or `Dequeue` that deletes the entry succeeds.
 
 **Discharged by**: the patch's Go test, run by the gitea-mq package build, resting on world assumption `A584 — gitea-mq accepts each queue entry with one exact line, and all but two of its exit paths pass one function with a reason`.
+
+#### Scenario: A pull request is enqueued
+
+- **WHEN** a new queue entry is created for a pull request whose head is commit C
+- **THEN** the `enqueued PR` line carries `pr`, `position` and `head=C`, which the patch's Go test shows; nothing else the dev-loop history collects names a pull request's commit
 
 #### Scenario: An entry leaves inside a batch
 
@@ -33,14 +38,14 @@ magnetite's gitea-mq package SHALL carry `modules/nixos/gitea-mq-queue-records.p
 
 ### Requirement: The collector parses gitea-mq's queue messages from its journal
 
-The collector on magnetite SHALL run `journald/gitea-mq-queue` over `gitea-mq.service` with `journald/gitea-mq`'s all-boots wrapper, start, storage and retry settings and `grep = 'msg="(enqueued PR|pr batched|pr dequeued)"'`, keeping `pr`, `msg`, `position`, `batch` and `reason`, into `devloop.mq_event`, whose time index `ts` is the journal timestamp and whose primary key is `(pr, msg)`.
+The collector on magnetite SHALL run `journald/gitea-mq-queue` over `gitea-mq.service` with `journald/gitea-mq`'s all-boots wrapper, start, storage and retry settings and `grep = 'msg="(enqueued PR|pr batched|pr dequeued)"'`, keeping `pr`, `msg`, `position`, `head`, `batch` and `reason`, into `devloop.mq_event`, whose time index `ts` is the journal timestamp and whose primary key is `(pr, msg)`.
 
 **Discharged by**: `vmTests.x86_64-linux.devloop-ingest-flow`'s `mqEvents` case, resting on world assumptions `A46 — GreptimeDB 1.2.1 keeps one row per key and time in a pre-created non-append table` and `A584 — gitea-mq accepts each queue entry with one exact line, and all but two of its exit paths pass one function with a reason`.
 
-#### Scenario: The stub prints the three messages and the poller's line
+#### Scenario: The stub prints the four golden lines and the poller's line
 
-- **WHEN** the stub `gitea-mq.service` prints the patch test's golden `enqueued PR`, `pr batched` and `pr dequeued` lines and one `enqueued PR from api` line
-- **THEN** `devloop.mq_event` holds exactly three rows, field for field, and none for the poller's line
+- **WHEN** the stub `gitea-mq.service` prints the patch test's four golden lines, an `enqueued PR`, a `pr batched`, a `pr dequeued` with a batch and a `pr dequeued` without one, and one `enqueued PR from api` line
+- **THEN** `devloop.mq_event` holds exactly four rows, field for field, the batchless exit with a null `batch`, and none for the poller's line
 
 ### Requirement: The build table records each build's repository
 
@@ -102,7 +107,7 @@ On a host that runs `fleet-alert.service`, `modules/nixos/fleet-alert.nix` SHALL
 
 ### Requirement: devloop-reconcile compares queue events and alert transitions with their sources every day
 
-`devloop-reconcile` SHALL compare, for the previous UTC day, as C9 the `gitea-mq.service` journal lines matching the queue receiver's grep with `devloop.mq_event` row for row by `pr`, `msg`, `ts`, `position`, `batch` and `reason`, and as C10 the lines of `/var/log/fleet-alert/transitions.jsonl` with `devloop.alert_event` row for row by every column, each failing with samples of the missing and extra rows.
+`devloop-reconcile` SHALL compare, for the previous UTC day, as C9 the `gitea-mq.service` journal lines matching the queue receiver's grep with `devloop.mq_event` row for row by `pr`, `msg`, `ts`, `position`, `head`, `batch` and `reason`, and as C10 the lines of `/var/log/fleet-alert/transitions.jsonl` with `devloop.alert_event` row for row by every column, each failing with samples of the missing and extra rows.
 
 **Discharged by**: `vmTests.x86_64-linux.devloop-ingest-reconcile`'s C9 and C10 mutant legs, resting on world assumption `A48 — magnetite's journal keeps gitea-mq's lines for longer than the reconcile's window`.
 
@@ -130,7 +135,7 @@ On a host that runs `fleet-alert.service`, `modules/nixos/fleet-alert.nix` SHALL
 
 Every query that ties a `devloop.deploy_record` activation row to a commit SHALL take the commit from a row of the same host with `converged` and `commit` set, at that row's `ts`, or from a row of the same host with `hold`, `commit` and `closure` set followed, before its `until` and before a release of it, by an activation row of the same host whose `closure` is the same store path, at the activation's `ts`. It SHALL NOT match closures across hosts or with `ci_attribute.outputs_out`.
 
-**Discharged by**: `vmTests.x86_64-linux.perses-greptimedb`'s expectation case over a hold, a convergence, a released hold, an expired hold, a hold never followed by its activation and an activation with neither, resting on world assumption `A586 — The main branch moves only forward, and only through the merge queue`.
+**Discharged by**: `vmTests.x86_64-linux.perses-greptimedb`'s expectation case over a hold, a convergence, a released hold, an expired hold, a hold never followed by its activation and an activation with neither, resting on world assumption `A586 — The main branch moves only forward`.
 
 #### Scenario: A hold is released before any activation
 
@@ -141,6 +146,22 @@ Every query that ties a `devloop.deploy_record` activation row to a commit SHALL
 
 - **WHEN** two holds name the same closure with different commits and one activation follows both
 - **THEN** the activation is attributed to the newer hold's commit
+
+### Requirement: An activation is attributed through a convergence only before the host's next activation
+
+A query that decides whether an activation is attributed SHALL count a convergence row only with `commit` set, naming the activation's `closure`, at or after the activation and before the host's next activation.
+
+**Discharged by**: `vmTests.x86_64-linux.perses-greptimedb`'s expectation case over a convergence after a rollback and a convergence without a commit, and its mutants dropping either condition, resting on world assumption `A586 — The main branch moves only forward`.
+
+#### Scenario: A host converges on a closure after activating another
+
+- **WHEN** a host activates closure C, then another closure, then C again, and records a convergence on C
+- **THEN** only the last activation of C is attributed through that convergence, and the first is unattributed
+
+#### Scenario: A convergence line carries no commit
+
+- **WHEN** a convergence row names the activation's closure with a null `commit`
+- **THEN** the activation is unattributed, as the lead-time panels, which read only convergences with a commit, also treat it
 
 ### Requirement: devloop-ingest-flow shows the queue and alert collection paths
 

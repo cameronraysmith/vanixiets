@@ -5,7 +5,7 @@
 An admitted person SHALL be able to read, for each pull request landed in a chosen range, one row of the change-flow view giving each stage of its flow, from its first build to the attributed deploys of commits containing it, all from the dev-loop history.
 A host with no attributed deploy of a commit containing the change SHALL be shown as not having run it, never estimated from closures.
 
-**Discharged by**: `fleet-dashboard-interface` requirement `Every panel query returns its fixture's expected values` and `devloop-collection-interface` requirement `The collector parses gitea-mq's queue messages from its journal`, resting on world assumptions `A585 — gitea-mq journals a fast-forward landing's commit before it ends the queue entries that landing landed`, `A586 — The main branch moves only forward, and only through the merge queue` and `A587 — The build service starts a pull request's first build within minutes of its opening`; the container test's expectation case and the operator's recorded walk of three landed pull requests one week after deploy discharge it.
+**Discharged by**: `fleet-dashboard-interface` requirement `Every panel query returns its fixture's expected values` and `devloop-collection-interface` requirement `The collector parses gitea-mq's queue messages from its journal`, resting on world assumptions `A585 — gitea-mq journals a fast-forward landing's commit before it ends the queue entries that landing landed`, `A586 — The main branch moves only forward` and `A587 — The build service builds each pull request's head commit, at times long after its opening`; the container test's expectation case and the operator's recorded walk of three landed pull requests one week after deploy discharge it.
 
 #### Scenario: A row is read
 
@@ -22,6 +22,11 @@ A host with no attributed deploy of a commit containing the change SHALL be show
 - **WHEN** a batch is bisected and lands its first half, then its second half
 - **THEN** each pull request's row shows the landed commit of the part that landed it
 
+#### Scenario: A pull request's first build carries no pull request number
+
+- **WHEN** the build service built a pull request's head commit with no pull request number on the build or its attribute outcomes, and the merge queue later recorded that commit as the pull request's head at enqueue
+- **THEN** the row's first build is that build, and it reads as when the build service first built the pull request, not when the pull request was opened
+
 #### Scenario: A host deploys a later commit
 
 - **WHEN** a host's first attributed deploy after a change's landing is of a commit landed later
@@ -32,9 +37,9 @@ A host with no attributed deploy of a commit containing the change SHALL be show
 - **WHEN** a landed change leaves a host's closure as it was
 - **THEN** its landing-to-deploy on that host runs until that host's next attributed deploy of a commit landed at or after it, which a person reads as the time until the host next took any change, not as time spent deploying this one
 
-#### Scenario: A host deploys a stack merge's commit
+#### Scenario: A host deploys a commit no landing announced
 
-- **WHEN** a host's attributed deploy is of a commit that no fast-forward landing announced, such as the forge's commit for a stack merge
+- **WHEN** a host's attributed deploy is of a commit that no fast-forward landing announced, such as the forge's commit for a stack merge or a commit pushed to the main branch directly
 - **THEN** that deploy counts for no change's lead time, and the view counts it per day among attributed deploys whose commit is not a landed commit
 
 #### Scenario: A host deploys without an attribution entry
@@ -46,12 +51,17 @@ A host with no attributed deploy of a commit containing the change SHALL be show
 
 The change-flow view SHALL show, per day of a chosen range and counting only this repository's builds, the throughput, lead time, queue wait and batch size of changes.
 
-**Discharged by**: `fleet-dashboard-interface` requirement `Every panel query returns its fixture's expected values` and `devloop-collection-interface` requirement `The build table records each build's repository`, resting on world assumptions `A44 — gitea-mq announces each batch transition in one of five exact journal messages`, `A585 — gitea-mq journals a fast-forward landing's commit before it ends the queue entries that landing landed` and `A586 — The main branch moves only forward, and only through the merge queue`.
+**Discharged by**: `fleet-dashboard-interface` requirement `Every panel query returns its fixture's expected values` and `devloop-collection-interface` requirement `The build table records each build's repository`, resting on world assumptions `A44 — gitea-mq announces each batch transition in one of five exact journal messages`, `A585 — gitea-mq journals a fast-forward landing's commit before it ends the queue entries that landing landed` and `A586 — The main branch moves only forward`.
 
 #### Scenario: The measures are read
 
 - **WHEN** a person reads the view over a week
-- **THEN** each day shows pull requests landed, batches, landed commits and deploys that changed a closure per host; the 50th and 90th percentiles of first build to landing, last queue entry to landing, landing to the first attributed deploy per host, and landing to the last host; the queue wait of pull requests' first builds against a one-hour objective, of queue entries until their batch formed, and formation-to-land; and the mean and largest batch at formation and the pull requests per landing
+- **THEN** each day shows pull requests landed, batches, landed commits and deploys that changed a closure per host; the 50th and 90th percentiles of first build to landing, last queue entry to landing, landing to the first attributed deploy per host, and landing to the last converging host that took the change, with the pull requests not yet on every converging host counted beside them; the queue wait of pull-request-lane builds' first attempts against a one-hour objective, of queue entries until their batch formed, and formation-to-land; and the mean and largest batch at formation and the pull requests per landing
+
+#### Scenario: A converging host has not taken a change
+
+- **WHEN** a pull request landed after a converging host's last convergence in the range
+- **THEN** its landing-to-last-host time is counted over the converging hosts that took it, and it is counted among the pull requests not yet on every converging host
 
 #### Scenario: Another repository's pull request builds
 
@@ -77,7 +87,7 @@ The change-flow view SHALL show, per day of a chosen range and counting only thi
 
 The change-flow view SHALL show, per day of a chosen range, how often builds, queue entries, batches and deploys failed or were retried, the change failure rate over deploys that changed a closure, and the time to restore of those change failures.
 
-**Discharged by**: `fleet-dashboard-interface` requirement `Every panel query returns its fixture's expected values` and `fleet-alerting-interface` requirement `The evaluator computes an alert transition for every instance that fires or resolves`, resting on world assumption `A586 — The main branch moves only forward, and only through the merge queue`.
+**Discharged by**: `fleet-dashboard-interface` requirement `Every panel query returns its fixture's expected values` and `fleet-alerting-interface` requirement `The evaluator computes an alert transition for every instance that fires or resolves`, resting on world assumption `A586 — The main branch moves only forward`.
 
 #### Scenario: The measures are read
 
@@ -108,3 +118,8 @@ The change-flow view SHALL show, per day of a chosen range, how often builds, qu
 
 - **WHEN** the build service cancels merge-queue builds because the batch landed first
 - **THEN** the failure share for the merge-queue lane does not count them
+
+#### Scenario: A build's lane is decided
+
+- **WHEN** a build builds a merge-queue batch, or else carries a pull request number on itself or on an attribute outcome, or builds a commit the merge queue recorded as a pull request's head, or none of these
+- **THEN** it counts in the merge-queue lane, the pull-request lane, the pull-request lane, or the main lane respectively, so a batch build of a single pull request's head is a merge-queue build; the main lane holds direct pushes to the main branch and any pull-request build that carries no number and was never enqueued, which the panel's description names

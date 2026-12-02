@@ -1,0 +1,497 @@
+diff --git a/internal/batch/batch.go b/internal/batch/batch.go
+index c0a9627..27218a7 100644
+--- a/internal/batch/batch.go
++++ b/internal/batch/batch.go
+@@ -77,11 +77,51 @@ type Engine struct {
+ 	// formed without waiting for the poll tick. Optional.
+ 	Advance func()
+ 
+-	mu    sync.Mutex // guards locks and landedStacks
++	mu    sync.Mutex // guards locks, landedStacks and exits
+ 	locks map[string]*sync.Mutex
+ 	// landedStacks holds stack tops handed to the forge's async stack merge,
+ 	// which stay open and labeled until it finishes.
+ 	landedStacks map[int64]landedStack
++	// exits holds, per batch, the members taken out since its last save; their
++	// records wait until the save that deletes their entries has committed.
++	exits map[int64][]exit
++}
++
++type exit struct {
++	pr     int64
++	reason metrics.Reason
++}
++
++// markExit queues the exit record of a member that the next save deletes.
++func (e *Engine) markExit(b *pg.Batch, pr int64, reason metrics.Reason) {
++	e.mu.Lock()
++	defer e.mu.Unlock()
++	if e.exits == nil {
++		e.exits = make(map[int64][]exit)
++	}
++	e.exits[b.ID] = append(e.exits[b.ID], exit{pr: pr, reason: reason})
++}
++
++// save persists b and deletes removeEntries, then records the exits marked
++// since b's last save. A failed save drops them unrecorded: the entries it
++// was to delete may never be deleted by this batch.
++func (e *Engine) save(ctx context.Context, b *pg.Batch, removeEntries ...int64) error {
++	err := e.Queue.SaveBatch(ctx, b, removeEntries...)
++	e.mu.Lock()
++	exits := e.exits[b.ID]
++	delete(e.exits, b.ID)
++	e.mu.Unlock()
++	if err != nil {
++		return err
++	}
++	for _, x := range exits {
++		queue.LogDequeued(x.pr, string(x.reason), batchOf(b))
++	}
++	return nil
++}
++
++func batchOf(b *pg.Batch) pgtype.Int8 {
++	return pgtype.Int8{Int64: b.ID, Valid: true}
+ }
+ 
+ type landedStack struct {
+@@ -319,7 +359,7 @@ func (e *Engine) Build(ctx context.Context, b *pg.Batch) error {
+ 	b.TestingStartedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
+ 	first := b.Builds == 0
+ 	b.Builds++
+-	if err := e.Queue.SaveBatch(ctx, b, b.EjectedIds...); err != nil {
++	if err := e.save(ctx, b, b.EjectedIds...); err != nil {
+ 		return err
+ 	}
+ 
+@@ -491,12 +531,13 @@ func (e *Engine) HandlePass(ctx context.Context, b *pg.Batch) error {
+ 	b.LandedIds = append(b.LandedIds, landed...)
+ 	b.CurrentIds = nil
+ 	build := popNext(b)
+-	if err := e.Queue.SaveBatch(ctx, b, slices.Concat(landed, b.EjectedIds)...); err != nil {
++	if err := e.save(ctx, b, slices.Concat(landed, b.EjectedIds)...); err != nil {
+ 		return err
+ 	}
+ 	slog.Info("batch landed", "batch", b.ID, "sha", sha, "prs", len(entries))
+ 	for i := range entries {
+ 		metrics.Dequeued(e.Forge.Kind(), e.Owner, e.Repo, &entries[i], metrics.ReasonMerged)
++		queue.LogDequeued(entries[i].PrNumber, string(metrics.ReasonMerged), batchOf(b))
+ 	}
+ 
+ 	desc := fmt.Sprintf("Merged via batch #%d", b.ID)
+@@ -578,11 +619,12 @@ func (e *Engine) landStack(ctx context.Context, b *pg.Batch, ent *pg.QueueEntry)
+ 	b.LandedIds = append(b.LandedIds, landed...)
+ 	b.CurrentIds = nil
+ 	build := popNext(b)
+-	if err := e.Queue.SaveBatch(ctx, b, slices.Concat(landed, b.EjectedIds)...); err != nil {
++	if err := e.save(ctx, b, slices.Concat(landed, b.EjectedIds)...); err != nil {
+ 		return err
+ 	}
+ 	slog.Info("batch landed", "batch", b.ID, "sha", b.BranchSha.String, "prs", 1, "via", "stack merge", "pr", ent.PrNumber)
+ 	metrics.Dequeued(e.Forge.Kind(), e.Owner, e.Repo, ent, metrics.ReasonMerged)
++	queue.LogDequeued(ent.PrNumber, string(metrics.ReasonMerged), batchOf(b))
+ 
+ 	// The next batch would race GitHub's merge on the target, so wait for it;
+ 	// unlike ensureMergedOrClose, never close, which would race it too.
+@@ -672,7 +714,7 @@ func (e *Engine) OnMemberRemoved(ctx context.Context, targetBranch string, batch
+ 	b.Pending = loadPending(b.Pending).drop(id).bytes()
+ 	b.EjectedIds = append(b.EjectedIds, id)
+ 	if !wasCurrent {
+-		return e.Queue.SaveBatch(ctx, b, b.EjectedIds...)
++		return e.save(ctx, b, b.EjectedIds...)
+ 	}
+ 	if len(b.CurrentIds) == 0 {
+ 		return e.next(ctx, b)
+@@ -781,7 +823,7 @@ func (e *Engine) stack(ctx context.Context, base string, heads []string, branch
+ // state guard) and then runs Build.
+ func (e *Engine) rebuild(ctx context.Context, b *pg.Batch) error {
+ 	b.State = pg.BatchStateForming
+-	if err := e.Queue.SaveBatch(ctx, b, b.EjectedIds...); err != nil {
++	if err := e.save(ctx, b, b.EjectedIds...); err != nil {
+ 		return err
+ 	}
+ 	return e.Build(ctx, b)
+@@ -824,7 +866,7 @@ func (e *Engine) finish(ctx context.Context, b *pg.Batch, build bool) error {
+ // next pops the pending stack and rebuilds, or finishes the batch.
+ func (e *Engine) next(ctx context.Context, b *pg.Batch) error {
+ 	build := popNext(b)
+-	if err := e.Queue.SaveBatch(ctx, b, b.EjectedIds...); err != nil {
++	if err := e.save(ctx, b, b.EjectedIds...); err != nil {
+ 		return err
+ 	}
+ 	return e.finish(ctx, b, build)
+@@ -841,6 +883,7 @@ func (e *Engine) eject(ctx context.Context, b *pg.Batch, ent *pg.QueueEntry, rea
+ 	// The next SaveBatch deletes EjectedIds from the queue.
+ 	b.EjectedIds = append(b.EjectedIds, ent.ID)
+ 	metrics.Dequeued(e.Forge.Kind(), e.Owner, e.Repo, ent, reason)
++	e.markExit(b, ent.PrNumber, reason)
+ }
+ 
+ func (e *Engine) ejectCurrent(ctx context.Context, b *pg.Batch, reason metrics.Reason, state pg.CheckState, statusDesc, comment string) {
+@@ -956,6 +999,7 @@ func (e *Engine) holdBlocked(ctx context.Context, b *pg.Batch, entries []pg.Queu
+ 			"post comment failed", "pr", ent.PrNumber)
+ 		// The next SaveBatch deletes EjectedIds from the queue.
+ 		b.EjectedIds = append(b.EjectedIds, ent.ID)
++		e.markExit(b, ent.PrNumber, metrics.ReasonBlocked)
+ 	}
+ 	b.CurrentIds = slices.DeleteFunc(b.CurrentIds, func(id int64) bool {
+ 		_, ok := blocked[id]
+diff --git a/internal/batch/records_test.go b/internal/batch/records_test.go
+new file mode 100644
+index 0000000..bcca6ad
+--- /dev/null
++++ b/internal/batch/records_test.go
+@@ -0,0 +1,146 @@
++package batch_test
++
++import (
++	"bytes"
++	"context"
++	"fmt"
++	"log/slog"
++	"regexp"
++	"slices"
++	"strings"
++	"sync"
++	"testing"
++
++	"github.com/Mic92/gitea-mq/internal/forge"
++)
++
++// queueRecords is the collector's journald grep for the queue records, plus
++// the landing line that a landed member's exit record must follow.
++var queueRecords = regexp.MustCompile(`msg="(enqueued PR|pr batched|pr dequeued|batch landed)"`)
++
++type lockedBuffer struct {
++	mu  sync.Mutex
++	buf bytes.Buffer
++}
++
++func (l *lockedBuffer) Write(p []byte) (int, error) {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	return l.buf.Write(p)
++}
++
++// captureRecords installs the text handler cmd/gitea-mq uses, without the
++// time attribute, and returns the queue records logged since.
++func captureRecords(t *testing.T) func() []string {
++	t.Helper()
++	out := &lockedBuffer{}
++	prev := slog.Default()
++	t.Cleanup(func() { slog.SetDefault(prev) })
++	slog.SetDefault(slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{
++		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
++			if len(groups) == 0 && a.Key == slog.TimeKey {
++				return slog.Attr{}
++			}
++			return a
++		},
++	})))
++	return func() []string {
++		out.mu.Lock()
++		defer out.mu.Unlock()
++		var lines []string
++		for line := range strings.SplitSeq(out.buf.String(), "\n") {
++			if queueRecords.MatchString(line) {
++				lines = append(lines, line)
++			}
++		}
++		return lines
++	}
++}
++
++func wantRecords(t *testing.T, got []string, want ...string) {
++	t.Helper()
++	if !slices.Equal(got, want) {
++		t.Fatalf("records:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
++	}
++}
++
++func TestRecords_BatchedAndMerged(t *testing.T) {
++	e, f, _, ctx := setup(t, 10, 20)
++	f.merged[10], f.merged[20] = true, true
++	records := captureRecords(t)
++
++	b, err := e.FormAndBuild(ctx, "main")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := e.HandlePass(ctx, b); err != nil {
++		t.Fatal(err)
++	}
++	wantRecords(t, records(),
++		fmt.Sprintf(`level=INFO msg="pr batched" batch=%d pr=10`, b.ID),
++		fmt.Sprintf(`level=INFO msg="pr batched" batch=%d pr=20`, b.ID),
++		fmt.Sprintf(`level=INFO msg="batch landed" batch=%d sha=m(m(main0,sha10),sha20) prs=2`, b.ID),
++		fmt.Sprintf(`level=INFO msg="pr dequeued" pr=10 reason=merged batch=%d`, b.ID),
++		fmt.Sprintf(`level=INFO msg="pr dequeued" pr=20 reason=merged batch=%d`, b.ID),
++	)
++}
++
++func TestRecords_EjectedAfterSave(t *testing.T) {
++	e, f, svc, ctx := setup(t, 10, 20)
++	f.conflict["sha20"] = true
++	records := captureRecords(t)
++
++	b, err := e.FormAndBuild(ctx, "main")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if ent, _ := svc.GetEntry(ctx, e.RepoID, 20); ent != nil {
++		t.Fatal("ejected PR #20 still queued")
++	}
++	wantRecords(t, records(),
++		fmt.Sprintf(`level=INFO msg="pr batched" batch=%d pr=10`, b.ID),
++		fmt.Sprintf(`level=INFO msg="pr batched" batch=%d pr=20`, b.ID),
++		fmt.Sprintf(`level=INFO msg="pr dequeued" pr=20 reason=conflict batch=%d`, b.ID),
++	)
++}
++
++func TestRecords_HeldBackBlocked(t *testing.T) {
++	e, f, _, ctx := setup(t, 10, 20)
++	b, err := e.FormAndBuild(ctx, "main")
++	if err != nil {
++		t.Fatal(err)
++	}
++	f.OpenDependenciesFn = func(_ context.Context, _, _ string, n int64) ([]forge.Dependency, error) {
++		if n == 20 {
++			return []forge.Dependency{{Number: 7}}, nil
++		}
++		return nil, nil
++	}
++	records := captureRecords(t)
++
++	if err := e.HandlePass(ctx, b); err != nil {
++		t.Fatal(err)
++	}
++	wantRecords(t, records(),
++		fmt.Sprintf(`level=INFO msg="pr dequeued" pr=20 reason=blocked batch=%d`, b.ID),
++	)
++}
++
++func TestRecords_FailedSaveRecordsNothing(t *testing.T) {
++	e, _, svc, ctx := setup(t, 10)
++	b, err := e.FormAndBuild(ctx, "main")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := svc.CancelLiveBatches(ctx, e.RepoID); err != nil {
++		t.Fatal(err)
++	}
++	records := captureRecords(t)
++
++	// The singleton's failure ejects #10; the save that would delete its
++	// entry finds the batch cancelled.
++	if err := e.HandleFail(ctx, b, "ci/test", ""); err == nil {
++		t.Fatal("HandleFail saved a cancelled batch")
++	}
++	wantRecords(t, records())
++}
+diff --git a/internal/merge/merge.go b/internal/merge/merge.go
+index d2ad127..3c5f214 100644
+--- a/internal/merge/merge.go
++++ b/internal/merge/merge.go
+@@ -56,6 +56,7 @@ func StartTesting(ctx context.Context, f forge.Forge, svc *queue.Service, owner,
+ 			return nil, fmt.Errorf("dequeue conflicting PR #%d: %w", entry.PrNumber, err)
+ 		}
+ 		metrics.Dequeued(f.Kind(), owner, repo, entry, metrics.ReasonConflict)
++		queue.LogDequeued(entry.PrNumber, string(metrics.ReasonConflict), entry.ActiveBatchID)
+ 		SkipPendingMirroredChecks(ctx, f, owner, repo, entry.PrHeadSha)
+ 		return &StartTestingResult{Removed: true}, nil
+ 	}
+@@ -76,6 +77,7 @@ func StartTesting(ctx context.Context, f forge.Forge, svc *queue.Service, owner,
+ 			return nil, fmt.Errorf("dequeue PR #%d after merge error: %w", entry.PrNumber, err)
+ 		}
+ 		metrics.Dequeued(f.Kind(), owner, repo, entry, metrics.ReasonError)
++		queue.LogDequeued(entry.PrNumber, string(metrics.ReasonError), entry.ActiveBatchID)
+ 		SkipPendingMirroredChecks(ctx, f, owner, repo, entry.PrHeadSha)
+ 		return &StartTestingResult{Removed: true}, nil
+ 	}
+diff --git a/internal/monitor/monitor.go b/internal/monitor/monitor.go
+index 52ecdad..866f2d1 100644
+--- a/internal/monitor/monitor.go
++++ b/internal/monitor/monitor.go
+@@ -213,6 +213,7 @@ func removeFromQueue(ctx context.Context, deps *Deps, entry *pg.QueueEntry, reas
+ 		return err
+ 	}
+ 	metrics.Dequeued(deps.Forge.Kind(), deps.Owner, deps.Repo, entry, reason)
++	queue.LogDequeued(entry.PrNumber, string(reason), entry.ActiveBatchID)
+ 	merge.SkipPendingMirroredChecks(ctx, deps.Forge, deps.Owner, deps.Repo, entry.PrHeadSha)
+ 
+ 	return nil
+diff --git a/internal/poller/poller.go b/internal/poller/poller.go
+index 820c551..7638d06 100644
+--- a/internal/poller/poller.go
++++ b/internal/poller/poller.go
+@@ -107,6 +107,7 @@ func removePR(ctx context.Context, deps *Deps, result *PollResult, entry *pg.Que
+ 		return err
+ 	}
+ 	metrics.Dequeued(deps.Forge.Kind(), deps.Owner, deps.Repo, entry, opts.reason)
++	queue.LogDequeued(entry.PrNumber, string(opts.reason), entry.ActiveBatchID)
+ 	merge.SkipPendingMirroredChecks(ctx, deps.Forge, deps.Owner, deps.Repo, entry.PrHeadSha)
+ 
+ 	if opts.cancelIntent {
+diff --git a/internal/queue/batch.go b/internal/queue/batch.go
+index a4af477..2d8d559 100644
+--- a/internal/queue/batch.go
++++ b/internal/queue/batch.go
+@@ -17,7 +17,10 @@ var ErrBatchNotLive = errors.New("batch is no longer live")
+ // active_batch_id set. Returns nil when there is nothing queued.
+ // max <= 0 means "everything currently queued".
+ func (s *Service) FormBatch(ctx context.Context, repoID int64, targetBranch string, max int) (*pg.Batch, error) {
+-	var batch pg.Batch
++	var (
++		batch pg.Batch
++		prs   []int64
++	)
+ 	if max <= 0 {
+ 		// Postgres LIMIT NULL is awkward through sqlc; a generous cap is
+ 		// effectively "all".
+@@ -36,8 +39,10 @@ func (s *Service) FormBatch(ctx context.Context, repoID int64, targetBranch stri
+ 			return nil
+ 		}
+ 		ids := make([]int64, len(entries))
++		prs = make([]int64, len(entries))
+ 		for i, e := range entries {
+ 			ids[i] = e.ID
++			prs[i] = e.PrNumber
+ 		}
+ 		batch, err = q.CreateBatch(ctx, pg.CreateBatchParams{
+ 			RepoID:       repoID,
+@@ -58,6 +63,9 @@ func (s *Service) FormBatch(ctx context.Context, repoID int64, targetBranch stri
+ 	if err != nil || batch.ID == 0 {
+ 		return nil, err
+ 	}
++	for _, pr := range prs {
++		LogBatched(batch.ID, pr)
++	}
+ 	return &batch, nil
+ }
+ 
+diff --git a/internal/queue/queue.go b/internal/queue/queue.go
+index f12d50f..504056c 100644
+--- a/internal/queue/queue.go
++++ b/internal/queue/queue.go
+@@ -90,7 +90,7 @@ func (s *Service) Enqueue(ctx context.Context, repoID, prNumber int64, prHeadSHA
+ 	}
+ 
+ 	if isNew {
+-		slog.Info("enqueued PR", "pr", prNumber, "position", pos)
++		LogEnqueued(prNumber, pos, entry.PrHeadSha)
+ 	} else {
+ 		slog.Debug("PR already in queue", "pr", prNumber, "position", pos)
+ 	}
+diff --git a/internal/queue/records.go b/internal/queue/records.go
+new file mode 100644
+index 0000000..5dde1ba
+--- /dev/null
++++ b/internal/queue/records.go
+@@ -0,0 +1,32 @@
++package queue
++
++import (
++	"log/slog"
++
++	"github.com/jackc/pgx/v5/pgtype"
++)
++
++// The three queue records below are read back from the journal by an
++// external collector that matches msg exactly and parses the attributes by
++// name, so their messages and keys are a contract: change them only together
++// with that reader.
++
++// LogEnqueued records a new queue entry and the head commit it was accepted at.
++func LogEnqueued(pr, position int64, head string) {
++	slog.Info("enqueued PR", "pr", pr, "position", position, "head", head)
++}
++
++// LogBatched records one member of a batch, after FormBatch has committed it.
++func LogBatched(batch, pr int64) {
++	slog.Info("pr batched", "batch", batch, "pr", pr)
++}
++
++// LogDequeued records an entry's exit. Call it only after the write that
++// deleted the entry has committed, so that a failed write leaves no record.
++func LogDequeued(pr int64, reason string, batch pgtype.Int8) {
++	if batch.Valid {
++		slog.Info("pr dequeued", "pr", pr, "reason", reason, "batch", batch.Int64)
++		return
++	}
++	slog.Info("pr dequeued", "pr", pr, "reason", reason)
++}
+diff --git a/internal/queue/records_test.go b/internal/queue/records_test.go
+new file mode 100644
+index 0000000..bfaea52
+--- /dev/null
++++ b/internal/queue/records_test.go
+@@ -0,0 +1,69 @@
++package queue_test
++
++import (
++	"bytes"
++	"log/slog"
++	"regexp"
++	"strings"
++	"testing"
++
++	"github.com/Mic92/gitea-mq/internal/queue"
++	"github.com/jackc/pgx/v5/pgtype"
++)
++
++// receiverGrep is the collector's journald grep for the queue records.
++var receiverGrep = regexp.MustCompile(`msg="(enqueued PR|pr batched|pr dequeued)"`)
++
++// TestQueueRecordLines logs each queue record through the text handler that
++// cmd/gitea-mq installs and compares it with its golden line.
++func TestQueueRecordLines(t *testing.T) {
++	var buf bytes.Buffer
++	prev := slog.Default()
++	t.Cleanup(func() { slog.SetDefault(prev) })
++	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{
++		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
++			if len(groups) == 0 && a.Key == slog.TimeKey {
++				return slog.Attr{}
++			}
++			return a
++		},
++	})))
++
++	cases := []struct {
++		log    func()
++		golden string
++	}{
++		{
++			func() { queue.LogEnqueued(4712, 1, "b85d0e837ea8b67b41005c637df41d06daba203e") },
++			`level=INFO msg="enqueued PR" pr=4712 position=1 head=b85d0e837ea8b67b41005c637df41d06daba203e`,
++		},
++		{
++			func() { queue.LogBatched(1019, 4712) },
++			`level=INFO msg="pr batched" batch=1019 pr=4712`,
++		},
++		{
++			func() { queue.LogDequeued(4712, "merged", pgtype.Int8{Int64: 1019, Valid: true}) },
++			`level=INFO msg="pr dequeued" pr=4712 reason=merged batch=1019`,
++		},
++		{
++			func() { queue.LogDequeued(4713, "closed", pgtype.Int8{}) },
++			`level=INFO msg="pr dequeued" pr=4713 reason=closed`,
++		},
++	}
++	for _, c := range cases {
++		buf.Reset()
++		c.log()
++		got := strings.TrimSuffix(buf.String(), "\n")
++		if got != c.golden {
++			t.Errorf("got  %s\nwant %s", got, c.golden)
++		}
++		if !receiverGrep.MatchString(got) {
++			t.Errorf("receiver grep does not match %s", got)
++		}
++	}
++
++	poller := `level=INFO msg="enqueued PR from api" pr=4712`
++	if receiverGrep.MatchString(poller) {
++		t.Errorf("receiver grep matches the poller's line %s", poller)
++	}
++}

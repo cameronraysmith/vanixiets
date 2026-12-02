@@ -11,3 +11,8 @@ time=2026-10-21T10:01:05.000Z level=INFO msg="batch done" batch=2 landed=1 eject
 time=2026-10-21T10:01:06.000Z level=INFO msg="batch reconcile build failed" batch=2 build=14 err="exit status 1"
 time=2026-10-21T10:02:00.000Z level=INFO msg="batch formed" batch=3 branch=gitea-mq/batch/3 members=1 extra_key=dropped
 time=2026-10-21T10:02:01.000Z level=INFO msg="discovery: reconciled" repos=1
+time=2026-10-21T10:03:00.000Z level=INFO msg="enqueued PR" pr=4712 position=1 head=b85d0e837ea8b67b41005c637df41d06daba203e
+time=2026-10-21T10:03:00.500Z level=INFO msg="enqueued PR from api" pr=4712
+time=2026-10-21T10:03:01.000Z level=INFO msg="pr batched" batch=1019 pr=4712
+time=2026-10-21T10:03:02.000Z level=INFO msg="pr dequeued" pr=4712 reason=merged batch=1019
+time=2026-10-21T10:03:03.000Z level=INFO msg="pr dequeued" pr=4713 reason=closed

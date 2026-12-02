@@ -94,6 +94,9 @@ let
         "= /metrics" = {
           return = "404";
         };
+        "= /projects/fleet/dashboards/devloop" = {
+          return = "301 /projects/fleet/dashboards/change-flow$is_args$args";
+        };
       };
     };
     client = {
@@ -280,6 +283,15 @@ let
     "9-metricsServed" = set [ "vhost" "locations" "= /metrics" "return" ] "200";
     "9-extraLocation" = set [ "vhost" "locations" "/dashboard/" ] {
       proxyPass = "http://127.0.0.1:4000";
+    };
+    "9-redirectElsewhere" = set [
+      "vhost"
+      "locations"
+      "= /projects/fleet/dashboards/devloop"
+      "return"
+    ] "301 https://example.org/projects/fleet/dashboards/change-flow$is_args$args";
+    "9-redirectProxied" = set [ "vhost" "locations" "= /projects/fleet/dashboards/devloop" ] {
+      proxyPass = "http://127.0.0.1:8095";
     };
     "10-secondGroup" = set [ "client" "scopeMaps" "other_access" ] [ "openid" ];
     "11-pluginsOnTmpfs" = set [ "settings" "plugin" "path" ] "/run/perses/plugins";

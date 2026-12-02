@@ -15,7 +15,7 @@ S1's store and collector, S2's dev-loop collection and S3's alert evaluator run 
 - Its WAL and caches live on the ZFS dataset `zroot/root/greptimedb` at `/var/lib/greptimedb`, with a 16G quota and a 12G reservation.
 - Its table data goes to Cloudflare R2, bucket `sciexp`, under the prefix `projects/vanixiets/observability/store/`.
 - `greptimedb-schema.service` creates the databases and sets their retention each time the store starts.
-- `opentelemetry-collector.service` on magnetite collects magnetite's host, unit, process-memory, ZFS, filesystem, OOM-kill and service metrics, receives the other agents' exports on its ZeroTier address, and writes both to the store; it also copies nixbot's builds and attributes, gitea-mq's batch transitions and every collecting host's deploy records into `devloop`.
+- `opentelemetry-collector.service` on magnetite collects magnetite's host, unit, process-memory, ZFS, filesystem, OOM-kill and service metrics, receives the other agents' exports on its ZeroTier address, and writes both to the store; it also copies nixbot's builds and attributes, gitea-mq's batch transitions and queue entries, fleet-alert's alert transitions and every collecting host's deploy records into `devloop`.
 - `opentelemetry-collector.service` on every other collecting host collects that host's own metrics and deploy records and exports them over mutual TLS to magnetite (see "Agent hosts and their certificates").
 - `otel-envelope.timer` runs `otel-envelope.service` every 5 min on every collecting host to check that host's collector, and on magnetite also the store's series and row budget once an hour (see "Responding to an otel-envelope failure").
 - `devloop-pg-grants.service` grants the collector's and the reconcile's PostgreSQL roles their columns of nixbot's database once per boot, and at an activation only when the unit changes, after waiting up to 300 s for the columns to exist.
@@ -33,7 +33,7 @@ The store holds three databases.
 | Database | Retention | Written by |
 |---|---|---|
 | `fleet` | 30 days | the collector, from S1 |
-| `devloop` | 365 days | the collector, from S2: nixbot's builds and attributes, gitea-mq's batch transitions and every collecting host's deploy records |
+| `devloop` | 365 days | the collector, from S2: nixbot's builds and attributes, gitea-mq's batch transitions and queue entries, fleet-alert's alert transitions and every collecting host's deploy records |
 | `agent` | 90 days | nothing until S7 |
 
 The store has four users: `admin` (read and write), `collector` (write only), `perses` (read only) and `regulator` (read only).
@@ -50,8 +50,13 @@ The views are in the project `fleet`:
 - `fleet-hosts`, selected by `host_name`: memory and ARC pressure, swap, the largest processes, OOM kills, ZFS file systems, pool states, pool capacity and fragmentation, pool errors and the time since each pool's last scrub, quota use of each dataset with a quota, and ARC, failed and restarting units, exporter health and NVMe health; beside them, for every host whatever the selection, the memory budget of the host nixbot evaluates on: each listed unit's memory, ZFS ARC and its limit, the RAM zram uses and available memory.
   Its host list is every host that stores `system_memory_usage_bytes`, stibnite among them since 2026-11-06; stibnite has no ZFS, OOM-kill or unit series, and no panel shows its launchd jobs.
   Its units panels read the units the collector stores, which do not include `perses` itself.
-- `devloop`: four panels of bars per 24 h from the start of the dashboard's range: pull-request queue wait at the 50th, 90th and 99th percentile, batch formation to landing at the 50th and 90th percentile, activations per host, and the iets evaluator's largest memory peak against nixbot's 20 GiB throttle level beside its 90th-percentile wall time.
+- `change-flow`: each change from its first CI build through the merge queue to the hosts running it, in bars per 24 h from the start of the dashboard's range, counting only `cameronraysmith/vanixiets` builds.
+  `recent-changes` gives one row per pull request landed in the range: its first CI build, last queue entry, batch and its formation, landed commit and time, the first attributed deploy on any host of a commit containing it, the time by which every host that took it had done so, and how many hosts did.
+  The throughput panels count pull requests landed, batches done, landed commits and closure-changing deploys per host, with those that carry no attribution entry; the lead-time panels give the 50th and 90th percentile of first build to landing, last queue entry to landing, landing to deploy per host and landing to the last converging host that took the change, beside the count of pull requests not yet on every converging host; the queue-wait panels give the CI queue wait of pull-request-lane builds against its 1 h objective, the merge-queue wait and batch formation to landing; `batch-size` gives the mean and largest batch and the pull requests per landed commit.
+  The failure and retry panels give the CI failure ratio per lane, the failing checks, reruns, requeues, queue exits by reason, bisected and flaky batches, deploy rejections, deploys of commits no landing announced, the change failure rate and the time to restore; `evaluation` keeps the iets evaluator's largest memory peak against nixbot's 20 GiB throttle level beside its 90th-percentile wall time, and `build-repositories` counts builds per repository, `unknown` included.
+  A build's lane is merge queue when its branch starts with `gitea-mq/batch/`, even when it builds one pull request's head; otherwise pull request when the build or one of its attribute rows carries a pull-request number, or one of its attribute rows' commit is a head the merge queue recorded at enqueue; and main otherwise, which also holds pull-request builds with no number whose commit was never queued.
   Each SQL chart bins its rows per 24 h from the range's start, not per calendar day, and draws bars, because a chart of one row per event draws nothing over a range of days; `checks.x86_64-linux.perses-lint` rejects an SQL chart that does not bin with `date_bin` from `$__from`, or that draws neither bars nor every point.
+  The dev-loop view's old address, `/projects/fleet/dashboards/devloop`, redirects to `change-flow` for 90 days after the rename.
 
 Every reader holds read permission only, and the server runs read-only: saving, editing or deleting a view or datasource is refused.
 The views reach the store only through Perses' proxy, which adds the `perses` read-only credential itself, so no store password reaches a browser.
@@ -976,7 +981,7 @@ just obs sql devloop --table 'SHOW TABLES'
 just obs promql --table 'count(up) by (host_name)'
 ```
 
-The first lists the six tables, and the second counts each host's `up` series in `fleet`.
+The first lists the eight tables, and the second counts each host's `up` series in `fleet`.
 The database is `obs sql`'s first argument, or the embedded dashboard's connection database; a query run against `public` finds no table.
 
 On magnetite itself, which needs no checkout, query with curl in bash; the statement goes on standard input and the password through a file descriptor, as `obs-query` sends them:
@@ -992,15 +997,17 @@ For PromQL, send `--data-urlencode 'query@-'` to `http://127.0.0.1:4000/v1/prome
 
 The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` prints them.
 
-### The six tables
+### The eight tables
 
 `flake.lib.otelCollectorSchema.devloop.tables` in `modules/clan/services/otel-collector/schema.nix` is the one list of tables and columns, and the store keeps nothing outside it.
 
 | Table | One row per | Columns | Key | Time index |
 |---|---|---|---|---|
 | `ci_attribute` | finished attribute of a nixbot build | `build_id`, `attr`, `system`, `status`, `cached`, `abandoned`, `drv_path`, `outputs_out`, `started_at`, `finished_at`, `eval_wall_ms`, `eval_alloc_bytes`, `commit_sha`, `branch`, `pr_number`, `project` | `build_id`, `attr` | `finished_at` |
-| `ci_build` | finished nixbot build | `build_id`, `created_at`, `started_at`, `finished_at`, `eval_duration_ms`, `status`, `pr_number`, `branch` | `build_id` | `finished_at` |
+| `ci_build` | finished nixbot build | `build_id`, `created_at`, `started_at`, `finished_at`, `eval_duration_ms`, `status`, `pr_number`, `branch`, `project` | `build_id` | `finished_at` |
 | `batch_event` | gitea-mq batch transition | `batch`, `msg`, `build`, `sha`, `failed_check`, `members`, `landed`, `ejected`, `builds`, `flaky`, `ts` | `batch`, `msg` | `ts` |
+| `mq_event` | gitea-mq queue entry, batching or exit | `pr`, `msg`, `position`, `head`, `batch`, `reason`, `ts` | `pr`, `msg` | `ts` |
+| `alert_event` | alert instance's transition, from fleet-alert's transition file | `rule`, `instance`, `host`, `severity`, `state`, `fired_at`, `ts` | `rule`, `instance` | `ts` |
 | `deploy_record` | deploy record line of a host: an activation, or a hold, release, converged, rejected or waiting line, told apart by `kind` | `host`, `kind`, `closure`, `previous_closure`, `generation`, `commit`, `hold`, `release`, `by`, `session`, `until`, `converged`, `rejected`, `reason`, `waiting`, `ts` | `host` | `ts` |
 | `eval_run` | nixbot evaluation, from its `evaluation finished` journal line | `build_id`, `evaluator`, `evaluator_version`, `workers`, `max_memory_mib`, `memory_max_bytes`, `memory_peak_bytes`, `oom_kill`, `wall_ms`, `user_ms`, `system_ms`, `budget_kills`, `worker_kills`, `exit_status`, `ts` | `build_id` | `ts` |
 | `runtime_test_result` | runtime test in a weekly run on pyrite | `host`, `test`, `revision`, `drv_path`, `class`, `limit_s`, `outcome`, `script_ms`, `build_ms`, `finished_at` | `host`, `test` | `finished_at` |
@@ -1011,8 +1018,13 @@ The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` pri
 - `outputs_out` is the attribute's `out` output path; `commit_sha`, `branch`, `pr_number` and `project` (`owner/name`) are its build's.
 - `pr_number` is set for pull-request builds only; `main` builds and `gitea-mq/batch/<n>` builds have none.
 - `ci_build.created_at` is when nixbot queued the build and `started_at` when it started; a build cancelled before it started has no `started_at`.
+- `ci_build.project` is the build's repository as `owner/name`; builds stored before the column existed carry the repository their attribute rows name, written once by `devloop-classify-builds`, or `unknown` when they have none.
 - `batch_event.msg` is one of `batch formed` (with `members`), `batch built` (with `build` and `sha`), `batch landed` (with `sha`), `batch bisecting` (with `build` and `failed_check`) and `batch done` (with `landed`, `ejected`, `builds` and `flaky`); `ts` is the journal's time of the line.
 - A bisected batch repeats `batch built`, `batch landed` and `batch bisecting`, and each repetition is its own row, because its time differs.
+- `mq_event.msg` is one of `enqueued PR` (with `position` and `head`, the pull request's head commit at enqueue), `pr batched` (with `batch`) and `pr dequeued` (with `reason`, and `batch` when the entry was in one); `reason` is `merged` for a landing and otherwise the exit gitea-mq names, such as `check_failed`, `conflict`, `pushed` or `blocked`.
+  A pull request queued twice has two `enqueued PR` rows, told apart by `ts`.
+- `alert_event.state` is `fired` or `resolved`; `instance` is the instance's labels as sorted `k=v` pairs joined by `,`, `host` its `host_name` label, and `fired_at`, on a `resolved` row, when it started firing.
+  An info instance or one never posted is resolved by its deletion from the evaluator's state, so it has a `resolved` row though no RESOLVED was posted.
 - `deploy_record.closure` is the system the host activated and `previous_closure` the one it replaced; a record without `previous_closure` is a boot, not a deploy, and `ts` has whole seconds.
 - An empty value is stored as `NULL`.
 
@@ -1037,6 +1049,7 @@ ORDER BY f."batch"
 ```
 
 Queue wait is the 50th, 90th and 99th percentile of `started_at - created_at` over the first attempt of each pull-request build that started.
+A pull-request build is one the change-flow view puts in its pull-request lane: not on a `gitea-mq/batch/` branch, and carrying a pull-request number on the build or an attribute row, or building a head the merge queue recorded at enqueue.
 A restarted build keeps its `build_id` and `created_at` and gets new start and finish times, so the store holds a second `ci_build` row for it whose wait counts from the original creation; only the row with the smallest `finished_at` per `build_id`, the first attempt, is counted.
 ADR-005 D5-R4's objective is a 90th percentile of at most one hour.
 
@@ -1048,7 +1061,12 @@ SELECT percentile_cont(CAST(CAST(c."started_at" AS BIGINT) - CAST(c."created_at"
 FROM "ci_build" AS c
 JOIN (SELECT "build_id", min("finished_at") AS "first_finished" FROM "ci_build" GROUP BY "build_id") AS f
   ON c."build_id" = f."build_id" AND c."finished_at" = f."first_finished"
-WHERE c."pr_number" IS NOT NULL
+LEFT JOIN (SELECT DISTINCT a."build_id"
+   FROM "ci_attribute" AS a
+   LEFT JOIN "mq_event" AS e ON e."msg" = 'enqueued PR' AND e."head" = a."commit_sha"
+   WHERE a."pr_number" IS NOT NULL OR e."pr" IS NOT NULL) AS n ON n."build_id" = c."build_id"
+WHERE coalesce(c."branch", '') NOT LIKE 'gitea-mq/batch/%'
+  AND (c."pr_number" IS NOT NULL OR n."build_id" IS NOT NULL)
   AND c."started_at" IS NOT NULL
   AND c."created_at" IS NOT NULL
   AND c."finished_at" >= now() - INTERVAL '7 days'
@@ -1093,25 +1111,15 @@ Flakiness and abandonment are computed when a query runs, so a change to their d
 
 ### Attributing a deploy to its commits
 
-A deploy's `closure` is the `outputs_out` of the passing `checks.x86_64-linux.nixos-magnetite` attribute of every build that produced that system:
+The commit a deploy ran is read only from an attribution entry in the host's deploy record, never from its closure:
 
-```sh
-just obs sql devloop --table "$(cat <<'SQL'
-SELECT d."ts", d."closure", a."commit_sha", a."branch", a."pr_number", a."build_id"
-FROM "deploy_record" d
-JOIN "ci_attribute" a ON a."outputs_out" = d."closure"
-WHERE d."host" = 'magnetite'
-  AND a."attr" = 'checks.x86_64-linux.nixos-magnetite'
-  AND a."status" IN ('succeeded', 'skipped_local')
-ORDER BY d."ts" DESC
-LIMIT 20
-SQL
-)"
-```
+- a `converged` line with a `commit` gives that `commit`, at its own `ts`;
+- an activation of the closure of a `hold` line on the same host, after the hold, before its `until` and before a `release` line naming the hold, gives the hold's `commit`, at the activation's `ts`.
 
-One deploy can match several rows, one per build that produced the same closure, such as a pull request's build and the merge queue's; each of their commits built it.
-A deploy whose closure matches no row was built outside CI, an activation outside the closure operator in ADR-005 D5-R7's terms.
-A boot record repeats the booted closure with no `previous_closure`, so a deploy is a record whose `closure` differs from the host's previous record.
+A closure-changing activation with neither is unattributed: the change-flow view counts it per host in `deploys` and counts it for no change.
+An activation is attributed through a convergence only by a `converged` line with a `commit` naming its closure at or after it and before the host's next activation; after a rollback to an earlier closure, the convergence attributes the rollback's activation, not the earlier one.
+A deploy whose commit is a landed commit (a `batch landed` `sha`) runs every change whose landing is at or before that commit's, because `main` moves only forward; a deploy of any other commit, such as the forge's commit of a stack merge or a direct push to `main`, counts for no change and is counted in `deploys-off-landing`.
+A boot record repeats the booted closure with no `previous_closure`, so a deploy is a record whose `closure` differs from its `previous_closure`.
 
 ### When devloop-reconcile fails
 
@@ -1135,6 +1143,8 @@ systemctl show devloop-reconcile -p ExecMainStatus
 | `C5 batch-fields` | a `batch done` row lacks `landed`, `ejected`, `builds` or `flaky` | the `batch done` lines in the same journal; gitea-mq has changed that message's keys |
 | `C6 deploys` | the day's lines of `/var/log/deploy-record.jsonl` and `deploy_record`'s rows for magnetite differ in number | `sudo journalctl -u opentelemetry-collector --since -1d --no-pager \| grep file_log`; then replay `file_log/deploy-record` |
 | `C7 current-system` | the latest `deploy_record` row carrying a `closure` for magnetite does not name `readlink -f /run/current-system`, after the reconcile has retried the store read every 10 s for 120 s while the file's newest line carrying a `closure` already names it (hold, release and other lines without one may follow it) | the newest line of `/var/log/deploy-record.jsonl` with a `closure` and whether the last activation appended one |
+| `C9 queue-events` | a `gitea-mq.service` queue line of the day (`enqueued PR`, `pr batched` or `pr dequeued`) differs from `mq_event`'s rows in any column, or a row has no line | `sudo journalctl -u opentelemetry-collector --since -1d --no-pager \| grep journald`; then replay `journald/gitea-mq-queue` |
+| `C10 alert-transitions` | a line of the day in `/var/log/fleet-alert/transitions.jsonl` differs from `alert_event`'s rows in any column, or a row has no line | `sudo journalctl -u opentelemetry-collector --since -1d --no-pager \| grep file_log`; then replay `file_log/alert-transition` |
 
 A stored attribute row that nixbot no longer has is accepted when nixbot's current `finished_at` for that `(build_id, attr)` is empty or later, because a restarted attribute keeps its key and finishes again.
 It is also accepted when nixbot no longer has the attribute and its build's current `finished_at` is empty or later, because a restarted build deletes its attributes for systems it no longer builds, finished ones included (`Mic92/nixbot@d020013fa:nixbot/nixbot/rerun_exec.py:83-92`).
@@ -1169,7 +1179,9 @@ Each receiver keeps its position in the collector's storage directory, `/var/lib
 | `sqlquery/ci_attribute` | `receiver_sqlquery_ci_attribute` | `ci_attribute` | nixbot's whole retained history, 10,000 rows a minute |
 | `sqlquery/ci_build` | `receiver_sqlquery_ci_build` | `ci_build` | nixbot's whole retained history, 10,000 rows a minute |
 | `journald/gitea-mq` | `receiver_journald_gitea-mq` | `batch_event` | the whole retained journal of `gitea-mq.service`, across every boot, because the receiver runs `journalctl` through a wrapper that adds `--boot=all` |
+| `journald/gitea-mq-queue` | `receiver_journald_gitea-mq-queue` | `mq_event` | the whole retained journal of `gitea-mq.service`, across every boot |
 | `file_log/deploy-record` | `receiver_filelog_deploy-record` | `deploy_record` | the whole of `/var/log/deploy-record.jsonl` |
+| `file_log/alert-transition` | `receiver_filelog_alert-transition` | `alert_event` | the whole of `/var/log/fleet-alert/transitions.jsonl` |
 
 The `exporter_otlp_http_*` files in the same directory hold rows not yet written to the store; never remove one.
 To replay a gap that a reconcile clause names, remove that receiver's position file while the collector is stopped:

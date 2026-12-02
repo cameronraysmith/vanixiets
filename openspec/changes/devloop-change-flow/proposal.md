@@ -13,14 +13,14 @@ The dev-loop view answers four questions about separate stages: CI queue wait, f
 **Panels that follow a change from first build to running host**
 - A table of recent changes, one row per landed pull request: first CI build, enqueue, batch, batch formed, landed commit, first deploy per host, and the time the last converging host took the change.
 - Throughput per day: pull requests landed, batches, landed commits, and deploys per host counting only closure changes.
-- Lead time per day (p50 and p90): first build to landed, enqueue to landed, landed to first deploy per host, and landed to every converging host.
+- Lead time per day (p50 and p90): first CI build to landed (from when CI first built the pull request, which can be up to 83 minutes after its opening), enqueue to landed, landed to first deploy per host, and landed to every converging host.
 - Queue wait per day: CI queue wait against the 1 h objective (kept), merge-queue wait from enqueue to batch, and formation-to-land (kept).
 - Batch sizes: members at formation (mean and max per day) and pull requests per landing.
 - Failure and retry: CI failure ratio per lane without cancelled builds, failing checks (table), nixbot reruns, re-enqueued pull requests, dequeues by reason, bisected batches, rejections, attributed deploys whose commit no landing announced, change failure rate, and time to restore.
 - Evaluation cost (kept, merged into one panel group).
 
 **Three new collections**
-- `devloop.mq_event`: gitea-mq's `enqueued PR` line, which it writes today, plus two lines added by a local patch, `pr batched` and `pr dequeued` (with its reason and batch), the latter written after the save that removes the entry, including for members held back by an open dependency. Read by a second journald receiver on magnetite.
+- `devloop.mq_event`: gitea-mq's `enqueued PR` line, which it writes today and to which a local patch adds the pull request's head commit, plus two lines the patch adds, `pr batched` and `pr dequeued` (with its reason and batch), the latter written after the save that removes the entry, including for members held back by an open dependency. Read by a second journald receiver on magnetite. The head commit is how a pull request's builds are found, since nixbot leaves some of them without the pull request's number.
 - `devloop.deploy_record.commit`: the column exists but is always empty. It is filled by the convergence and hold lines of `converge-fleet-to-main-by-pull`. A deploy is attributed to the commit of a convergence line on the host, or of a hold on the host whose closure is the same store path as a later activation on that same host, before the hold expires or is released. Deploys with neither are shown as unattributed.
 - `devloop.alert_event`: one row per alert-instance transition (fired or resolved). The evaluator appends it to a file on magnetite, and magnetite's agent collector ships the file.
 
