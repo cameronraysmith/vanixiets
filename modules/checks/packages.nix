@@ -139,6 +139,10 @@
               class = "medium";
               measured = false;
             };
+            package-fleet-converge-health = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: 0 runs, too few to class (design D4)
             package-fleet-deploy-request = {
               class = "medium";
@@ -471,6 +475,10 @@
               measured = false;
             };
             package-fleet-converge-gate = {
+              class = "medium";
+              measured = false;
+            };
+            package-fleet-converge-health = {
               class = "medium";
               measured = false;
             };

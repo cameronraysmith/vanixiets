@@ -41,7 +41,8 @@ let
         };
         health = lib.mkOption {
           type = lib.types.nullOr lib.types.package;
-          default = null;
+          default = pkgs.fleet-converge-health;
+          defaultText = lib.literalExpression "pkgs.fleet-converge-health";
           internal = true;
           description = "fleet-converge-health, run by comin after each deployment; null runs nothing.";
         };
@@ -83,6 +84,11 @@ let
 
         environment.etc = {
           ${fleetConvergence.gateConfigEtc}.text = builtins.toJSON (fleetConvergence.gateConfigOf name);
+          ${fleetConvergence.healthConfigEtc}.text = builtins.toJSON (
+            fleetConvergence.healthConfigOf name (
+              if pkgs.stdenv.hostPlatform.isDarwin then "darwin" else "nixos"
+            )
+          );
           ${fleetConvergence.allowedSignersEtc} = lib.mkIf (cfg.signer != null) {
             text = fleetConvergence.allowedSignersLine cfg.signer + "\n";
           };

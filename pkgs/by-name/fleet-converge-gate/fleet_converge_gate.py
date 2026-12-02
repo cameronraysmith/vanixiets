@@ -447,13 +447,23 @@ def accept(config, generation):
     if current != generation:
         log(config, [f"fleet-converge-gate: {host}: the pending generation changed while it was judged"])
         return
+    # fleet-converge-health derives the same id from COMIN_GENERATION.
     watch_id = generation["uuid"].replace("-", "")[:12]
     watch = config.get("watchCommand", "fleet-deploy-watch")
-    args = [watch_id, str(config["activationWait"]), str(config["confirmWindow"])]
+    # The line the watcher appends when it returns the host, rejected by the
+    # health check or unconfirmed.
+    rejected = {"host": host, "rejected": generation["deploy"], "commit": generation_of(generation["message"])[0]}
+    args = [watch_id, str(config["activationWait"]), str(config["confirmWindow"]), json.dumps(rejected)]
     if sys.platform == "darwin":
         subprocess.run([watch, "--arm", *args], check=True)
     else:
         subprocess.run(["systemctl", "stop", "fleet-deploy-watch-*"], check=False)
+        # fleet-converge-health judges only units that failed after this.
+        if config.get("failedAtArm"):
+            failed = run("systemctl", "--failed", "--no-legend", "--plain", check=False).stdout
+            os.makedirs(os.path.dirname(config["failedAtArm"]), exist_ok=True)
+            with open(config["failedAtArm"], "w") as f:
+                json.dump({"id": watch_id, "units": [line.split()[0] for line in failed.splitlines() if line.strip()]}, f)
         subprocess.run(["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", watch, *args], check=True)
     try:
         subprocess.run([config.get("cominCommand", "comin"), "confirmation", "accept"], check=True, timeout=COMIN_TIMEOUT)

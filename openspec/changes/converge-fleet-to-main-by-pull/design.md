@@ -183,16 +183,16 @@ Stakeholders:
 
 ### D9: Health check, rollback and the rejected commit
 - **Choice**:
-  - Before accepting, the gate arms `fleet-deploy-watch <id> 7200 300`, as the deployer does (systemd transient unit; launchd system-domain job on darwin).
+  - Before accepting, the gate arms `fleet-deploy-watch <id> 7200 300 <rejected line>`, as the deployer does (systemd transient unit; launchd system-domain job on darwin), with the id taken from comin's generation and the line `{"host","rejected":"<deploy sha>","commit":"<Main sha>"}` the watcher appends if it returns the host. The deployer arms it without a line and gets none.
   - comin's `postDeploymentCommand` then runs `fleet-converge-health` after a 60 s settle. It checks the same things as the deployer's health check:
-    - `/run/current-system` resolves to the deployed generation;
-    - no failed units (NixOS), or every `org.nixos.*` job last exited 0 (darwin);
-    - the host can reach the forge and the binary cache;
+    - `/run/current-system` resolves to the deployed generation, and the newest deploy record line carrying a `closure` names it;
+    - no unit failed since the gate armed the watcher (NixOS: the gate records `systemctl --failed` when it arms, so a unit already failed then does not reject every commit), or no stopped `org.nixos.*` job whose last exit was not 0 (darwin: a running kept-alive job keeps a non-zero last exit after its relaunch);
+    - the host can reach the forge and the binary cache, each probe retried through the settle period, so a transient miss does not fail it;
     - its collector is running.
-  - On a pass it confirms the watcher locally and appends the convergence line.
-  - On a failure it rolls back at once, to the previous generation by profile plus activation, which writes a deploy record line. It appends `{"host","rejected":"<deploy sha>","commit":"<Main sha>","reason","ts"}`, which the gate honours, and posts at high priority, which halts the waves (D8).
-  - Losing connectivity, so that nothing confirms, is the watcher's case.
-  - `fleet-deploy-watch` gains a local confirm path (the same file, written by root).
+  - On a pass it confirms the watcher locally (`fleet-deploy-watch --confirm <id>`) and appends the convergence line.
+  - On a failure it rejects the generation to the watcher (`fleet-deploy-watch --reject <id> <reason>`), and the watcher rolls back at once, in its own unit or job and not inside comin, whose switch could restart comin mid-rollback: it appends `{"host","kind":"rejected","rejected":"<deploy sha>","commit":"<Main sha>","reason","ts"}`, which the gate honours and which is posted at high priority, halting the waves (D8), then returns to the previous generation by profile plus activation, which writes a deploy record line.
+  - Losing connectivity, or a health check that never ends, so that nothing confirms, is the watcher's case: when its window ends it rolls back the same way and appends the same line, with the reason that nothing confirmed it.
+  - The local verdicts are root's, and the watcher takes them only for the id it watches. Each is linked whole into `<dir>/<id>.verdict`, which fails when one is there, so the first of a confirmation (the health check's, or the deployer's `<id>.confirmed`, which the watcher claims the same way), a rejection and the window's end wins and the others are refused; the rejected line is written once. A watcher that ends any other way, stopped by systemd or launchd or disarmed included, closes the verdict first, so a verdict that arrives later is refused.
 - **Rationale**: comin has neither health checking nor rollback (Context). Unlike the push loop, no requester reads an unhealthy outcome, so a failed check rolls back rather than keeping the host.
 - **Settles Q3 (health check and rollback trigger)**: the check is the deployer's plus forge and cache reachability and a running collector, as listed above, and any failure rolls back, not only lost contact. The commit is marked rejected on that host and the waves halt.
 - **Boundary**: vendored-versus-first-party. The watcher and the health check are ours, shared with `delegate-fleet-deploys`.

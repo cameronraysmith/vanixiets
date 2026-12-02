@@ -490,14 +490,14 @@
             # The gate run whole, with systemd's arming slowed to widen the
             # window between the record's read and comin's acceptance.
             mkdir "$TMPDIR/bin"
-            printf '#!/bin/sh\nexit 0\n' >"$TMPDIR/bin/systemctl"
+            printf '#!/bin/sh\n[ "$1" = --failed ] && echo "old.service loaded failed failed Old"\nexit 0\n' >"$TMPDIR/bin/systemctl"
             printf '#!/bin/sh\nsleep 1\n' >"$TMPDIR/bin/systemd-run"
             chmod +x "$TMPDIR/bin/systemctl" "$TMPDIR/bin/systemd-run"
             export PATH=$TMPDIR/bin:$PATH
             live() {
-              rm -f "$TMPDIR/events" "$TMPDIR/status-reads" "$TMPDIR/race" "$TMPDIR/append-on-accept" "$TMPDIR/starts-after" "$TMPDIR/hang-recheck"
+              rm -f "$TMPDIR/events" "$TMPDIR/status-reads" "$TMPDIR/race" "$TMPDIR/append-on-accept" "$TMPDIR/starts-after" "$TMPDIR/hang-recheck" "$TMPDIR/arm/failed.json"
               echo ${lib.escapeShellArg (builtins.toJSON (activation c1 "2026-11-29T07:59:00Z"))} >"$TMPDIR/live.jsonl"
-              jq --arg record "$TMPDIR/live.jsonl" '.record = $record' ${liveConfig} >"$TMPDIR/live.json"
+              jq --arg record "$TMPDIR/live.jsonl" --arg failed "$TMPDIR/arm/failed.json" '.record = $record | .failedAtArm = $failed' ${liveConfig} >"$TMPDIR/live.json"
             }
 
             # A hold whose append holds the lock as the gate starts.
@@ -520,6 +520,9 @@
               echo "live, hold appended while the gate accepts: $said; events: $(tr '\n' ' ' <"$TMPDIR/events")"
               failed=1
             fi
+            # The units failed when it armed the watcher, for the health check.
+            jq -e '. == {"id": "u1", "units": ["old.service"]}' "$TMPDIR/arm/failed.json" >/dev/null \
+              || { echo "live: the arm's failed units: $(cat "$TMPDIR/arm/failed.json" 2>/dev/null)"; failed=1; }
 
             # The gate keeps the lock until comin shows the accepted
             # generation started, two polls after the acceptance, and then

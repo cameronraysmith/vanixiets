@@ -3,17 +3,22 @@
 # D10). modules/system/fleet-deploy-target.nix installs it on every deploy
 # target at /run/current-system/sw/bin/fleet-deploy-watch and, on darwin,
 # declares the launchd job `--arm` bootstraps into the system domain.
-# launchctl is macOS's own /bin/launchctl.
+# launchctl is macOS's own /bin/launchctl. fleet-converge-gate arms it before
+# comin deploys, and fleet-converge-health gives it its verdict.
 {
   lib,
   writeShellApplication,
   coreutils,
+  deploy-record-append,
+  jq,
   nix,
 }:
 writeShellApplication {
   name = "fleet-deploy-watch";
   runtimeInputs = [
     coreutils
+    deploy-record-append
+    jq
     nix
   ];
   # The script handles every error path itself (see its header).

@@ -399,8 +399,8 @@ in
           packages = withSystem self.lib.machineSystems.${name} ({ config, ... }: config.packages);
         in
         {
-          names = name;
-          problems = 1;
+          names = null;
+          problems = 0;
           judge =
             _:
             d.hostProblems {
@@ -410,12 +410,9 @@ in
               isEnrolled = true;
               wave = d.waveOf d.waves name;
               gate = lib.getExe packages.fleet-converge-gate;
-              health =
-                if packages ? fleet-converge-health then lib.getExe packages.fleet-converge-health else null;
+              health = lib.getExe packages.fleet-converge-health;
             };
-          # With no fleet-converge-health package, the module runs nothing
-          # after a deployment.
-          expected = [ "${name}'s comin post-deployment command is not fleet-converge-health" ];
+          expected = [ ];
         };
     in
     lib.optionalAttrs (system == "x86_64-linux") {

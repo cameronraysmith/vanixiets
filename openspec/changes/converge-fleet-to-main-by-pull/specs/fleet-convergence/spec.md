@@ -136,7 +136,7 @@ magnetite, where the build service runs, SHALL NOT change configuration by conve
 
 When a converging host fails its health check after a convergence, or stops answering before the check confirms it, it SHALL return to the configuration it ran before, without a person, and SHALL NOT converge to that commit again.
 
-**Discharged by**: `fleet-convergence-interface` requirements `The watcher is armed before every convergence and confirmed only by a passing health check`, `The health check reads the running closure, failed units, the forge, the cache and the collector`, `A failed health check rolls the host back and rejects the commit` and `The gate refuses a rejected commit`.
+**Discharged by**: `fleet-convergence-interface` requirements `The watcher is armed before every convergence and confirmed only by a passing health check`, `The watcher takes one local verdict, from root, for the id it watches`, `The health check reads the running closure, failed units, the forge, the cache and the collector`, `A failed health check rolls the host back and rejects the commit` and `The gate refuses a rejected commit`.
 
 #### Scenario: a service fails on cinnabar after converging
 - **WHEN** a service on cinnabar has failed at the end of the settle period after a convergence

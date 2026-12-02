@@ -59,6 +59,7 @@ let
     group = "";
   };
   gateConfigEtc = "fleet-converge/gate.json";
+  healthConfigEtc = "fleet-converge/health.json";
   nixbotMetrics = "http://127.0.0.1:9180/metrics";
 
   # The waves as the spec orders them. `waves` is judged against this list, so
@@ -234,7 +235,7 @@ let
           c.postBuild != gate
         ) "${name}'s comin post-build command is not fleet-converge-gate"
         ++ lib.optional (
-          health == null || c.postDeployment != health
+          c.postDeployment != health
         ) "${name}'s comin post-deployment command is not fleet-converge-health"
         ++ lib.optional (
           c.nixConfig.max-jobs or null != "0" || c.nixConfig.builders or null != ""
@@ -409,9 +410,12 @@ let
       isEnrolled = lib.elem name enrolled;
       wave = waveOf waves name;
       gate = lib.getExe packages.fleet-converge-gate;
-      health =
-        if packages ? fleet-converge-health then lib.getExe packages.fleet-converge-health else null;
+      health = lib.getExe packages.fleet-converge-health;
     };
+
+  # The NixOS units failed when the gate armed the watcher, written by the
+  # gate and read by fleet-converge-health.
+  failedAtArm = "/run/fleet-converge/failed-at-arm.json";
 
   # What fleet-converge-gate reads on a host, installed under
   # /etc/${gateConfigEtc} by the host's convergence module.
@@ -425,6 +429,29 @@ let
     log = "/var/log/fleet-converge-gate.log";
     activationWait = 7200;
     confirmWindow = 300;
+    inherit failedAtArm;
+  };
+
+  # What fleet-converge-health reads on a host of `class` ("nixos" or
+  # "darwin"), installed under /etc/${healthConfigEtc} by the host's
+  # convergence module. The probes are the forge's smart-HTTP endpoint and
+  # the cache's info file; the collector is the otel-collector agent's unit
+  # or launchd job.
+  healthConfigOf = name: class: {
+    host = name;
+    inherit class;
+    record = "/var/log/deploy-record.jsonl";
+    currentSystem = "/run/current-system";
+    profile = "/nix/var/nix/profiles/system";
+    settle = 60;
+    probeTimeout = 10;
+    probeInterval = 5;
+    inherit failedAtArm;
+    probes = {
+      forge = "${remote}/info/refs?service=git-upload-pack";
+      cache = "${config.flake.lib.fleetDeployer.requestConfig.cacheStore}/nix-cache-info";
+    };
+    collector = if class == "nixos" then "opentelemetry-collector" else "org.nixos.otelcol";
   };
 in
 {
@@ -447,6 +474,7 @@ in
       exporter
       grpcSocket
       gateConfigEtc
+      healthConfigEtc
       plan
       waveOf
       branchOf
@@ -457,6 +485,7 @@ in
       factsOf
       failures
       gateConfigOf
+      healthConfigOf
       ;
     problems = planProblems {
       inherit

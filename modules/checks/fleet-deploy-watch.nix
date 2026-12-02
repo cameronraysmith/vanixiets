@@ -8,8 +8,16 @@
 #   confirms; the watcher ends promptly without rolling back, and on darwin
 #   unloads its job;
 # - changed, confirmed: ends promptly without rolling back;
-# - changed, unconfirmed: returns to the recorded system once the window ends;
+# - changed, unconfirmed: returns to the recorded system once the window ends,
+#   and, armed without a rejected line as the deployer arms it, appends none;
 # - unchanged, unconfirmed: ends after activation-wait without rolling back.
+#
+# Armed with a rejected line as fleet-converge-gate arms it: a root
+# `--confirm` ends it without returning; a `--reject` returns at once with
+# one rejected line; the second verdict, the deployer's confirmation after a
+# reject, another id's, a non-root one and any after the window's or a stop's
+# closing verdict are refused; the window's end or a reject at it gives one
+# rejected line.
 #
 # The watcher on a real host is observed by vmTests.x86_64-linux.fleet-deployer
 # (NixOS) and task 5.4 of delegate-fleet-deploys (darwin).
@@ -42,6 +50,7 @@
             nativeBuildInputs = [
               self'.packages.fleet-deploy-watch
               launchctl
+              pkgs.jq
             ];
           }
           ''
@@ -54,7 +63,7 @@
               export FLEET_DEPLOY_WATCH_ROOT=$TMPDIR/root-$RANDOM
               r=$FLEET_DEPLOY_WATCH_ROOT
               mkdir -p "$r/run" "$r/var/run/fleet-deploy" "$r/run/fleet-deploy" "$r/etc/fleet-deploy-watch" \
-                "$r/sys/old/bin" "$r/sys/new" "$r/nix/var/nix/profiles"
+                "$r/sys/old/bin" "$r/sys/new" "$r/nix/var/nix/profiles" "$r/var/log"
               for s in "$r/sys/old/activate" "$r/sys/old/bin/switch-to-configuration"; do
                 printf '#!${pkgs.runtimeShell}\necho rolled-back >>"%s/rollbacks"\nln -sfn "%s/sys/old" "%s/run/current-system"\n' "$r" "$r" "$r" >"$s"
                 chmod +x "$s"
@@ -65,17 +74,32 @@
               if [ "$os" = Darwin ]; then confirm=$r/var/run/fleet-deploy; else confirm=$r/run/fleet-deploy; fi
             }
 
-            # start <id> <activation-wait> <confirm-window>
+            # start <id> <activation-wait> <confirm-window> [<rejected-line>]
             start() {
               if [ "$os" = Darwin ]; then
-                echo "$2 $3" | sed "s/^/$1 /" >"$r/var/run/fleet-deploy/request"
+                if [ "$#" = 4 ]; then
+                  printf '%s %s %s\n%s\n' "$1" "$2" "$3" "$4" >"$r/var/run/fleet-deploy/request"
+                else
+                  echo "$2 $3" | sed "s/^/$1 /" >"$r/var/run/fleet-deploy/request"
+                fi
                 FLEET_DEPLOY_WATCH_OS=Darwin fleet-deploy-watch --run >"$r/log" 2>&1 &
               else
-                FLEET_DEPLOY_WATCH_OS=Linux fleet-deploy-watch "$1" "$2" "$3" >"$r/log" 2>&1 &
+                FLEET_DEPLOY_WATCH_OS=Linux fleet-deploy-watch "$@" >"$r/log" 2>&1 &
               fi
               pid=$!
               sleep 1
             }
+
+            # give <uid> <args>: a verdict from the host, as <uid>.
+            give() {
+              uid=$1
+              shift
+              FLEET_DEPLOY_WATCH_OS=$os FLEET_DEPLOY_WATCH_UID=$uid fleet-deploy-watch "$@" >>"$r/verdicts" 2>&1
+            }
+
+            line='{"host":"pyrite","rejected":"dddd","commit":"mmmm"}'
+            rejections() { cat "$r/var/log/deploy-record.jsonl" 2>/dev/null | grep -c '"kind":"rejected"' || true; }
+            switched() { ln -sfn "$r/sys/new" "$r/run/current-system"; sleep 6; }
 
             # ended <case> <seconds>: the watcher exits within <seconds>.
             ended() {
@@ -116,6 +140,7 @@
               if ended "changed, unconfirmed" 20; then
                 rolledBack || fail "changed, unconfirmed" "did not roll back: $(tr '\n' ';' <"$r/log")"
                 [ "$(readlink "$r/run/current-system")" = "$r/sys/old" ] || fail "changed, unconfirmed" "not back on the recorded system"
+                [ -e "$r/var/log/deploy-record.jsonl" ] && fail "changed, unconfirmed" "appended to the record without a rejected line"
               fi
 
               setup "$os"
@@ -124,6 +149,100 @@
                 rolledBack && fail "unchanged, unconfirmed" "rolled back"
                 unloaded || fail "unchanged, unconfirmed" "job not unloaded"
               fi
+
+              setup "$os"
+              start local 7200 300 "$line"
+              switched
+              give 0 --confirm local || fail "local confirm" "refused: $(cat "$r/verdicts")"
+              if ended "local confirm" 7; then
+                rolledBack && fail "local confirm" "rolled back"
+                unloaded || fail "local confirm" "job not unloaded"
+                [ "$(rejections)" = 0 ] || fail "local confirm" "appended a rejected line"
+              fi
+
+              setup "$os"
+              start rejected 7200 300 "$line"
+              switched
+              give 0 --reject rejected "failed unit x.service" || fail "local reject" "refused: $(cat "$r/verdicts")"
+              give 0 --confirm rejected && fail "local reject" "a confirmation after the rejection was accepted"
+              if ended "local reject" 7; then
+                rolledBack || fail "local reject" "did not roll back: $(tr '\n' ';' <"$r/log")"
+                [ "$(rejections)" = 1 ] || fail "local reject" "$(rejections) rejected lines, not 1"
+                jq -e 'select(.kind == "rejected") | .reason == "failed unit x.service" and .rejected == "dddd" and .commit == "mmmm" and .host == "pyrite"' \
+                  "$r/var/log/deploy-record.jsonl" >/dev/null || fail "local reject" "wrong rejected line: $(cat "$r/var/log/deploy-record.jsonl")"
+              fi
+
+              setup "$os"
+              start first 7200 300 "$line"
+              switched
+              give 0 --confirm first || fail "confirm, then reject" "confirmation refused: $(cat "$r/verdicts")"
+              give 0 --reject first "late" && fail "confirm, then reject" "the rejection was accepted"
+              if ended "confirm, then reject" 7; then
+                rolledBack && fail "confirm, then reject" "rolled back"
+                [ "$(rejections)" = 0 ] || fail "confirm, then reject" "appended a rejected line"
+              fi
+
+              setup "$os"
+              start watched 7200 300 "$line"
+              switched
+              give 0 --reject stale "stale" && fail "unknown id" "a rejection of another id was accepted"
+              give 0 --confirm stale && fail "unknown id" "a confirmation of another id was accepted"
+              give 1000 --reject watched "not root" && fail "not root" "a rejection from another user was accepted"
+              sleep 6
+              kill -0 "$pid" 2>/dev/null || fail "unknown id" "the watcher ended: $(tr '\n' ';' <"$r/log")"
+              rolledBack && fail "unknown id" "rolled back"
+              give 0 --confirm watched || fail "unknown id" "the watched id's confirmation was refused: $(cat "$r/verdicts")"
+              ended "unknown id" 7 || true
+
+              setup "$os"
+              start window 7200 5 "$line"
+              ln -sfn "$r/sys/new" "$r/run/current-system"
+              if ended "unconfirmed with a rejected line" 20; then
+                rolledBack || fail "unconfirmed with a rejected line" "did not roll back"
+                [ "$(rejections)" = 1 ] || fail "unconfirmed with a rejected line" "$(rejections) rejected lines, not 1"
+              fi
+              [ "$(head -n 1 "$confirm/window.verdict")" = unconfirmed ] || fail "unconfirmed with a rejected line" "the window claimed no verdict"
+              echo window >"$confirm/watching"
+              give 0 --confirm window && fail "unconfirmed with a rejected line" "a late confirmation was accepted"
+
+              setup "$os"
+              start edge 7200 5 "$line"
+              ln -sfn "$r/sys/new" "$r/run/current-system"
+              # The window ends at the watcher's poll about 10 s after start.
+              sleep 9
+              if give 0 --reject edge "edge reason"; then won=1; else won=0; fi
+              if ended "reject at the window's end" 12; then
+                rolledBack || fail "reject at the window's end" "did not roll back"
+                [ "$(rejections)" = 1 ] || fail "reject at the window's end" "$(rejections) rejected lines, not 1"
+                if grep -q 'edge reason' "$r/var/log/deploy-record.jsonl"; then said=1; else said=0; fi
+                [ "$said" = "$won" ] || fail "reject at the window's end" "reject accepted: $won, its reason recorded: $said"
+              fi
+
+              setup "$os"
+              start legacy 7200 300 "$line"
+              switched
+              give 0 --reject legacy "failed unit x.service" || fail "deployer confirm after a reject" "reject refused"
+              touch "$confirm/legacy.confirmed"
+              if ended "deployer confirm after a reject" 7; then
+                rolledBack || fail "deployer confirm after a reject" "did not roll back: $(tr '\n' ';' <"$r/log")"
+                [ "$(rejections)" = 1 ] || fail "deployer confirm after a reject" "$(rejections) rejected lines, not 1"
+              fi
+
+              setup "$os"
+              start stopped 7200 300 "$line"
+              switched
+              if [ "$os" = Darwin ]; then
+                FLEET_DEPLOY_WATCH_OS=Darwin fleet-deploy-watch --disarm
+                [ "$(head -n 1 "$confirm/stopped.verdict")" = ended ] || fail "stopped" "--disarm closed no verdict"
+              fi
+              kill -TERM "$pid"
+              if ended "stopped" 7; then
+                rolledBack && fail "stopped" "rolled back"
+                [ "$(head -n 1 "$confirm/stopped.verdict")" = ended ] || fail "stopped" "no closing verdict"
+              fi
+              echo stopped >"$confirm/watching"
+              give 0 --confirm stopped && fail "stopped" "a later confirmation was accepted"
+              give 0 --reject stopped "late" && fail "stopped" "a later rejection was accepted"
             done
             [ "$failed" = 0 ]
             touch $out
