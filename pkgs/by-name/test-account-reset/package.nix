@@ -5,7 +5,7 @@
 # silently). Each refusal must exit non-zero before any mutator runs, an app
 # reset must call exactly the entry's removals, a home reset must keep the
 # keep-list and leave every protected location untouched and listed, and no
-# run may reach a prompt.
+# run may reach a prompt or call tccutil, by its path or on PATH.
 {
   lib,
   inputs,
@@ -107,9 +107,12 @@ writeShellApplication {
     delete-generic-password) ${rm} -f "$STUB_KEYCHAIN" ;;
     esac
     EOF
+    # tccutil, by its macOS path and first on PATH, records any call; a reset
+    # from any account reaches the system TCC database, so none may happen.
     stub tccutil <<'EOF'
-    echo "tccutil $*" >>"$STUB_CALLS"
+    echo "tccutil $*" >>"$STUB_TCCUTIL"
     EOF
+    cp "$t/stub/tccutil" "$t/watch/tccutil"
     stub plutil <<'EOF'
     echo "plutil $*" >>"$STUB_CALLS"
     EOF
@@ -151,9 +154,10 @@ writeShellApplication {
         STUB_CONSOLE=''${CONSOLE_:-root} STUB_GUI=''${GUI_:-0} STUB_PROCESS=''${PROCESS_:-} \
         STUB_MDFIND=''${MDFIND_:-} STUB_MDFIND_EXIT=''${MDFIND_EXIT_:-0} \
         STUB_GUARDED=$guardedPaths STUB_SILENT="$fullDiskPaths"$'\n'"''${SILENT_:-}" \
-        STUB_PROMPTS=$t/prompts STUB_CALLS=$calls STUB_KEYCHAIN=$t/keychain \
+        STUB_PROMPTS=$t/prompts STUB_CALLS=$calls STUB_KEYCHAIN=$t/keychain STUB_TCCUTIL=$t/tccutil \
         "''${PROGRAM_:-$program}" "$@" >"$t/out" 2>"$t/err" || status=$?
       [ ! -e "$t/prompts" ] || fail "a privacy prompt was reached: $(cat "$t/prompts")"
+      [ ! -e "$t/tccutil" ] || fail "tccutil was called: $(cat "$t/tccutil")"
       return "$status"
     }
     # A refusal exits non-zero, says `$1`, and calls no stubbed mutator.
@@ -191,7 +195,6 @@ writeShellApplication {
     grep -qx "security delete-generic-password -s com.raycast.macos" "$calls" || fail "keychain item not removed: $(cat "$calls")"
     grep -qx "plutil -remove AppleSymbolicHotKeys.64 .*" "$calls" || fail "hotkey 64 not removed: $(cat "$calls")"
     grep -qx "defaults import com.apple.symbolichotkeys .*" "$calls" || fail "hotkeys not imported: $(cat "$calls")"
-    grep -qx "tccutil reset All com.raycast.macos" "$calls" || fail "grants not reset: $(cat "$calls")"
 
     # A table the Nix option would reject, to show what the program itself
     # does with it: a path holding a newline is one path, and a path whose
@@ -262,7 +265,6 @@ writeShellApplication {
     for g in "''${guarded[@]}" "''${fullDisk[@]}"; do
       grep -qF "  $home/$g (" "$t/out" || fail "$g was not listed as left: $(cat "$t/out")"
     done
-    grep -qx "tccutil reset All" "$calls" || fail "the account's grants were not reset: $(cat "$t/err")"
 
     # An entry outside the protected locations that macOS refuses is named
     # and fails the reset; nothing else is listed as refused.

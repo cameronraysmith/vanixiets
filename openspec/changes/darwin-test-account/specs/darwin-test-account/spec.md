@@ -118,7 +118,12 @@ The test account SHALL be able to remove one application's state, leaving the ap
 #### Scenario: Raycast is reset
 
 - **WHEN** `runner`, not logged in, resets Raycast
-- **THEN** Raycast's preferences, its seeded ones included, its files and keychain items in `runner`'s private home, Spotlight's shortcut setting and Raycast's privacy grants are removed; after `runner`'s home is activated again, which writes the seeded preferences back, Raycast's next first launch in `runner` starts from its seeded settings and its factory settings only
+- **THEN** Raycast's preferences, its seeded ones included, its files and keychain items in `runner`'s private home and Spotlight's shortcut setting are removed, and its privacy grants are left alone; after `runner`'s home is activated again, which writes the seeded preferences back, Raycast's next first launch in `runner` starts from its seeded settings and its factory settings only
+
+#### Scenario: Privacy grants are left alone
+
+- **WHEN** any reset of the test account runs
+- **THEN** it changes no privacy grant of any account, since a `tccutil reset` run by any account reaches the system privacy database and every account's grants (A567)
 
 #### Scenario: The test account is logged in
 
@@ -147,7 +152,7 @@ The test account SHALL be able to remove everything in its private home except w
 #### Scenario: A whole-home reset
 
 - **WHEN** `runner`, not logged in, resets its whole home
-- **THEN** its private home holds only its own key, macOS's standard folders and the protected locations the reset named, `Library` holding nothing but the guarded and Full Disk Access-only locations it left, each named, and `Public` empty; its privacy grants are reset; its next login starts as a fresh start apart from its key and what the named protected locations hold; and no privacy prompt was raised
+- **THEN** its private home holds only its own key, macOS's standard folders and the protected locations the reset named, `Library` holding nothing but the guarded and Full Disk Access-only locations it left, each named, and `Public` empty; privacy grants are left alone; its next login starts as a fresh start apart from its key, its privacy grants and what the named protected locations hold; and no privacy prompt was raised
 
 #### Scenario: The reset meets a protected location
 

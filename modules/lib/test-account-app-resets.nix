@@ -22,7 +22,7 @@ in
         {
           options = {
             bundleIds = strings // {
-              description = "Bundle identifiers: a running process of one refuses the reset, and each one's privacy grants are reset.";
+              description = "Bundle identifiers: a running process of one refuses the reset. The reset leaves their privacy grants alone.";
             };
             appPaths = lib.mkOption {
               type = types.listOf (types.strMatching "/.+\\.app");

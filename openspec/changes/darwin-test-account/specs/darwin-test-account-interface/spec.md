@@ -192,7 +192,7 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 #### Scenario: The refusals under stubs
 
 - **WHEN** the package's check runs the program with stubbed `id`, `stat`, `launchctl`, `pgrep`, `mdfind` and host name for: another account; the right account on another host; a console owned by runner; a live `gui/502` domain; a process running from `/Applications/Raycast.app`; a process naming `com.raycast.macos`; a process running from a Raycast bundle `mdfind` prints; a failing `mdfind`; an unknown application; an entry path under a home folder that is a symlink out of the home; entry paths `Library/Containers/com.raycast.macos`, `desktop/x`, `Library/Application Support` and one below each Full Disk Access-only location; an entry path under a home folder that is a symlink to `Desktop`
-- **THEN** each run exits non-zero with its own message, the unknown-application message lists the known names, each protected-location message names the protected location, and the stubbed `defaults`, `rm`, `security`, `tccutil` and `plutil` were never called
+- **THEN** each run exits non-zero with its own message, the unknown-application message lists the known names, each protected-location message names the protected location, and the stubbed `defaults`, `rm`, `security` and `plutil` were never called
 
 #### Scenario: A path holding a newline
 
@@ -201,13 +201,18 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 
 ### Requirement: The reset program's two modes
 
-In `app` mode the reset program SHALL remove exactly what the entry names and print each removal; in `home` mode it SHALL remove all but the keep-list and the protected locations, empty `Library` and `Public` in place, reset the account's grants and exit non-zero listing every other entry it could not remove.
+In `app` mode the reset program SHALL remove exactly what the entry names and print each removal; in `home` mode it SHALL remove all but the keep-list and the protected locations, empty `Library` and `Public` in place and exit non-zero listing every other entry it could not remove. Neither mode SHALL run `tccutil` (A567).
 Recipes `just host test-account-reset-app <app>`, `just host test-account-reset-home` and `just host test-account-shell` SHALL each be one line running the app.
 
 #### Scenario: What app mode does
 
 - **WHEN** the `app` mode's commands are read
-- **THEN** it runs `defaults delete` for each domain, removes each path under the home, deletes each keychain service's generic passwords, removes each hotkey id from `com.apple.symbolichotkeys` `AppleSymbolicHotKeys` (export, `plutil -remove`, import), and runs `tccutil reset All` for each bundle id
+- **THEN** it runs `defaults delete` for each domain, removes each path under the home, deletes each keychain service's generic passwords, and removes each hotkey id from `com.apple.symbolichotkeys` `AppleSymbolicHotKeys` (export, `plutil -remove`, import)
+
+#### Scenario: No privacy grant is touched under stubs
+
+- **WHEN** the package's check runs every case with a `tccutil` stub that records any call, both at `/usr/bin/tccutil` and first on the program's `PATH`
+- **THEN** no run records a call
 
 #### Scenario: What home mode keeps
 
