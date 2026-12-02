@@ -230,6 +230,11 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** the guarded `Movies`, `Music` and `Pictures` are read
 - **THEN** only the media and Photos libraries inside them prompt, not the folders themselves; they are guarded whole because a library's name and place inside them are the user's choice, so no fixed path names every one
 
+#### Scenario: Two kinds that are neither prompts nor Full Disk Access
+
+- **WHEN** what kept the 51 entries a whole-home reset run as runner on 2026-12-02 could not remove is read back as root with `ls -ldeO`
+- **THEN** two kinds appear. Stock folders such as `Library/Caches`, `Library/Logs`, `Library/Fonts`, `Library/Preferences` and `Public/Drop Box` carry `0: group:everyone deny delete`, which keeps the folder and lets its contents go; the reset empties them in place. Folders with no ACL, such as `Library/Biome`, `Library/Weather`, `Library/Accounts` and `Library/Application Support/FaceTime`, whose contents not even root can list, are data vaults or System Integrity Protection locations: XNU's `bsd/sys/stat.h` defines `UF_DATAVAULT` with "entitlement required for reading", and which of these carry that flag is [INFERENCE]; the reset leaves and lists them, and the refused listing raises no prompt
+
 #### Scenario: Evidence recorded so far
 
 - **WHEN** the evidence is read
