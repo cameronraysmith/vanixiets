@@ -1,7 +1,7 @@
 {
   "name": "mergify-cli-bin",
-  "version": "2026.12.2",
-  "realizedVersion": "2026.12.2",
+  "version": "2026.12.3",
+  "realizedVersion": "2026.12.3",
   "source": {
     "githubRelease": {
       "owner": "Mergifyio",
@@ -28,10 +28,10 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-JbZmfpZi6j83q66unNUZQmMENp+Gyf5bB5c+JCZTpWE=",
-          "aarch64-linux": "sha256-v+rP2rdB6rEIU7E6JIsPLnts4YLmAw62e4giWjZdvKE=",
-          "x86_64-darwin": "sha256-sXZoyIYQ2kiPlGWDi6jbAULXet+c+QrHqAaFyvTvzfg=",
-          "aarch64-darwin": "sha256-Tf39FXO5oY9Q7SJfNuLre6aG8I8WIZv2EASUbHT+XJs="
+          "x86_64-linux": "sha256-kSUZM2eOdmfw5AqDBWw4hwO6yFUBKVlAKqywJcmlPDo=",
+          "aarch64-linux": "sha256-mROGYMF4Hvcq39fGYD37CY/cqgr9giwew7qxXtocnU0=",
+          "x86_64-darwin": "sha256-O/fDHk4OM6V+l4TsUzsVXoQqSusHAe0QIAydNTnKRNg=",
+          "aarch64-darwin": "sha256-YGVdfMlnHZcmPqRf8Ru2qsUbrd78BRYNEsYDVRe5XEo="
         }
       }
     }
