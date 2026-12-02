@@ -64,15 +64,27 @@ Each session writes its own snapshot and its own stable link, so several session
 - `logs/todo.md`: pointed at the session's snapshot only by the session the human names as coordinator.
 
 Re-export on every change: an item added, moved or marked, a PR number or stage appearing.
+Every question or "waiting on you" put to the human in chat enters Decisions for you or Actions for you in the same turn; the queue, not the chat, is where the human follows up.
+
+Create the first snapshot whole with the write tool.
+Every later snapshot is a copy of the previous one changed only where it changed, which sends a few lines instead of the whole file and refuses to apply if the file moved underneath:
 
 ```bash
 session=orch-a                                # this session's name
-stamp=$(date +%Y%m%d-%H%M%S)
-snapshot="todo-$session-$stamp.md"
-# write the queue to "logs/$snapshot" with the write tool, then:
+prev=$(readlink "logs/todo-$session.md")
+snapshot="todo-$session-$(date +%Y%m%d-%H%M%S).md"
+cp "logs/$prev" "logs/$snapshot"
 ln -sfn "$snapshot" "logs/todo-$session.md"
 ln -sfn "$snapshot" logs/todo.md              # coordinator session only
 ```
+
+Then, in omp:
+
+1. Run the `grep` tool on the new snapshot for the lines that change (the header's time line, the item, the section heading an item goes under); its result carries the file's `[path#TAG]` and line numbers.
+2. Apply one `edit` call against that tag: `PUT N.=N:` replaces an item, `CUT N.=N` removes one, `PUT >N:` adds one under the heading on line N.
+3. Batch every change since the last snapshot into that one edit, and take the copy step in a turn already spent on the work that caused the change.
+
+Never rewrite the whole file to change a few lines, and never change items with `sed` or `awk`: a reworded item stops matching their pattern without any error.
 
 Give the human the stable link once; afterwards each re-export only changes its target.
 
@@ -125,6 +137,8 @@ Marks: [x] agree with the recommendation, [-] decline (write your alternative af
 - Copying work-item detail (acceptance criteria, task lists) into the queue instead of naming the OpenSpec change, Linear issue or PR.
 - Overwriting one fixed file, or another session's file, instead of a new snapshot behind the session's own stable link.
 - Acting on `[x]` for an irreversible step whose item text did not state it.
+- Asking the human something in chat without adding it to the queue in the same turn.
+- Rewriting the whole snapshot, or patching it with `sed` or `awk`, instead of copying it and editing the changed lines against the grep tag.
 
 ## Related skills
 
