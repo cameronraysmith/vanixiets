@@ -149,7 +149,7 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 #### Scenario: The environment it starts
 
 - **WHEN** the program's exec line is read
-- **THEN** it is `env -i` with only `HOME`, `USER`, `LOGNAME`, `SHELL=/bin/zsh`, `TERM`, `LANG`, `TMPDIR`, `PATH` set to macOS's `/etc/paths` followed by the entries of `/etc/paths.d/10-cryptex` and `/etc/paths.d/10-pmk-global`, and `NIX_SSL_CERT_FILE=/nix/var/nix/profiles/default/etc/ssl/certs/ca-bundle.crt`, running `/bin/zsh -d` that sources `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` and then runs an interactive `zsh -d`, or the command given with `-c`
+- **THEN** it is `env -i` with only `HOME`, `USER`, `LOGNAME`, `SHELL=/bin/zsh`, `TERM`, `LANG`, `TMPDIR`, `PATH` set to macOS's `/etc/paths` followed by the entries of `/etc/paths.d/10-cryptex` and `/etc/paths.d/10-pmk-global`, and `NIX_SSL_CERT_FILE=/nix/var/nix/profiles/default/etc/ssl/certs/ca-bundle.crt`, running `/bin/zsh -f`, which reads none of the account's start-up files, that sources `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` and then runs an interactive `zsh -d`, or the command given with `-c`
 
 #### Scenario: Run as runner with a command
 
@@ -165,6 +165,11 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 
 - **WHEN** crs58 runs `nix run .#test-account-shell`
 - **THEN** it exits non-zero naming crs58 and that it is no test account of stibnite
+
+#### Scenario: The account's start-up files run once
+
+- **WHEN** the package's check runs the program with a real `env` and `zsh` for an account whose `~/.zshenv` appends to `PATH`, once with a command and once with `--report` and a probe printing `PATH`
+- **THEN** the command and the probe both see macOS's `PATH` followed by that tail exactly once
 
 ### Requirement: The application reset table
 
@@ -201,7 +206,7 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 
 ### Requirement: The reset program's two modes
 
-In `app` mode the reset program SHALL remove exactly what the entry names and print each removal; in `home` mode it SHALL remove all but the keep-list and the protected locations, empty `Library` and `Public` in place and exit non-zero listing every other entry it could not remove. Neither mode SHALL run `tccutil` (A567).
+In `app` mode the reset program SHALL remove exactly what the entry names and print each removal; in `home` mode it SHALL remove all but the keep-list, the protected locations and the unlistable folders, and exit non-zero listing every other entry it could not remove. Neither mode SHALL run `tccutil` (A567).
 Recipes `just host test-account-reset-app <app>`, `just host test-account-reset-home` and `just host test-account-shell` SHALL each be one line running the app.
 
 #### Scenario: What app mode does
@@ -217,7 +222,7 @@ Recipes `just host test-account-reset-app <app>`, `just host test-account-reset-
 #### Scenario: What home mode keeps
 
 - **WHEN** the `home` mode's keep-list and folders are read
-- **THEN** it keeps `.ssh/id_ed25519`, `.ssh/id_ed25519.pub`, `.config/sops/age/keys.txt` and `.CFUserTextEncoding`, leaves every protected location as it is, and empties `Library` (0700) and `Public` (0755) in place
+- **THEN** it keeps `.ssh/id_ed25519`, `.ssh/id_ed25519.pub`, `.config/sops/age/keys.txt` and `.CFUserTextEncoding`, leaves every protected location as it is, empties every folder carrying the stock deny-delete ACL in place, and recreates `Library` (0700) and `Public` (0755) when missing; a `Public` without the ACL is removed and recreated by `mkdir -p` as a plain folder, without the ACL or `Drop Box`
 
 ### Requirement: The reset program's protected locations
 
@@ -230,8 +235,22 @@ The reset program SHALL hold two fixed lists of protected locations relative to 
 
 #### Scenario: Protected locations under stubs
 
-- **WHEN** the package's check runs `home` mode with `rm`, `mkdir` and `chmod` stubs that record a privacy prompt for an argument at or below a guarded location, and, for `rm`, one holding it, and that fail without a prompt for one at or below a Full Disk Access-only location or another entry given as refusing; the program's own listing of the folders it descends into is not watched
-- **THEN** no run records a prompt; every file in a protected location remains, `Desktop`'s mode is unchanged and every protected location is listed; the run succeeds with `Library` keeping only protected locations and `Public` empty; and with `Library/Keychains` refusing, the run fails naming that entry alone
+- **WHEN** the package's check runs `home` mode with `rm`, `mkdir`, `chmod` and `ls` stubs that record a privacy prompt for an argument at or below a guarded location, and, for `rm`, one holding it, and that fail without a prompt for one at or below a Full Disk Access-only location or another entry given as refusing; the program's own listing of the folders it descends into is not watched
+- **THEN** no run records a prompt; every file in a protected location remains, `Desktop`'s mode is unchanged and every protected location is listed; the run succeeds; and with `Library/stuck` refusing, the run fails naming that entry alone
+
+### Requirement: The reset program's stock and unlistable folders
+
+In `home` mode the reset program SHALL descend into, and so empty in place, every folder whose `ls -lde` shows macOS's stock `group:everyone deny delete` ACL, and SHALL leave and list, under a heading of their own and without failing, the folders it could not remove whose listing fails with `Operation not permitted`; a listing failing for any other reason SHALL refuse the folder, and a folder it could not remove but can list SHALL be examined entry by entry.
+
+#### Scenario: Stock and unlistable folders under stubs
+
+- **WHEN** the package's check runs `home` mode with an `ls -lde` stub showing the ACL for `Library`, `Public`, `Public/Drop Box`, `Library/Caches` and `Library/Fonts`, and `rm` and `ls` stubs refusing `Library/Biome`, `Library/Application Support/FaceTime` and `Library/Metadata/CoreSpotlight` even a listing
+- **THEN** the run succeeds; each ACL folder remains, emptied; `Public` holds only an empty `Drop Box`; the three unlistable folders remain and are listed under their heading; and `Library/Metadata` keeps only `CoreSpotlight` and is not refused
+
+#### Scenario: A listing refused by permissions
+
+- **WHEN** the package's check runs `home` mode with an `ls` stub failing the listing of `.cache/nix` with `Permission denied`
+- **THEN** the run fails naming `.cache/nix` alone as refused, and `.cache`, which holds it, is not named
 
 #### Scenario: A Raycast reset on stibnite
 

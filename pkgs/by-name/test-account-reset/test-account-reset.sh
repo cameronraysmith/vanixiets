@@ -216,12 +216,17 @@ if [[ $mode == app ]]; then
 fi
 
 # home mode: everything but the keep-list and the protected locations goes.
-# Library and Public, which macOS's deny-delete ACL keeps, are emptied in
-# place and come back if missing; the protected standard folders are left as
-# they are.
+# A folder carrying macOS's stock `group:everyone deny delete` ACL (Library,
+# Public and stock folders in them such as Library/Caches or Public/Drop Box)
+# keeps the folder but not its contents, so it is emptied in place; Library
+# and Public come back if missing, a Public without the ACL as a plain
+# folder without Drop Box. A folder that is left after its removal and whose
+# listing fails with "Operation not permitted", as a data vault, a System
+# Integrity Protection location or a privacy location outside the lists
+# does, is left and listed; any other entry left is refused.
 keep=(.ssh/id_ed25519 .ssh/id_ed25519.pub .config/sops/age/keys.txt .CFUserTextEncoding)
-emptied=(Library Public)
 left=()
+sealed=()
 refused=()
 
 kept() {
@@ -240,17 +245,13 @@ holds_kept() {
   return 1
 }
 
-emptied_in_place() {
-  local e
-  for e in "${emptied[@]}"; do
-    [[ ${1,,} == "${e,,}" ]] && return 0
-  done
-  return 1
+deny_delete() {
+  [[ $(/bin/ls -lde -- "$1" 2>/dev/null) == *"group:everyone deny delete"* ]]
 }
 
 # A protected location is matched by its name before anything stats it.
 prune() {
-  local rel=$1 entry relative location
+  local rel=$1 entry relative location listing
   shopt -s dotglob nullglob
   for entry in "$home${rel:+/$rel}"/*; do
     relative=${entry#"$home"/}
@@ -259,12 +260,27 @@ prune() {
     elif location=$(protecting "$relative"); then
       left+=("$location")
     elif [[ -d $entry && ! -L $entry ]] &&
-      { holds_kept "$relative" || emptied_in_place "$relative" || protected_below "$relative" >/dev/null; }; then
+      { holds_kept "$relative" || protected_below "$relative" >/dev/null || deny_delete "$entry"; }; then
       prune "$relative"
     else
       /bin/rm -rf -- "$entry" 2>/dev/null || true
-      if [[ -e $entry || -L $entry ]]; then
+      if [[ ! -e $entry && ! -L $entry ]]; then
+        continue
+      elif [[ -L $entry || ! -d $entry ]]; then
         refused+=("$entry")
+      elif ! listing=$(LC_ALL=C /bin/ls -A -- "$entry" 2>&1 >/dev/null); then
+        if [[ $listing == *"Operation not permitted"* ]]; then
+          sealed+=("$entry")
+        else
+          refused+=("$entry")
+        fi
+      else
+        # What is left inside is classified entry by entry; the folder itself
+        # is refused only when it stays though nothing is left in it.
+        prune "$relative"
+        if [[ -z $(/bin/ls -A -- "$entry" 2>/dev/null) ]]; then
+          refused+=("$entry")
+        fi
       fi
     fi
   done
@@ -278,6 +294,10 @@ echo "emptied $home except ${keep[*]} and the protected locations; privacy grant
 if ((${#left[@]})); then
   echo "left as they are, since macOS opens them only after a privacy prompt, which needs a desktop session of $account, or with Full Disk Access:"
   printf '  %s\n' "${left[@]}"
+fi
+if ((${#sealed[@]})); then
+  echo "left as they are, since macOS refuses to list them, even to their owner (data vaults, System Integrity Protection, or a privacy location outside the lists):"
+  printf '  %s\n' "${sealed[@]}"
 fi
 
 if ((${#refused[@]})); then

@@ -1,10 +1,10 @@
 # test-account-shell [--report | -c COMMAND]
 #
 # A shell for a test account (flake.lib.testAccounts) under a cleared
-# environment with macOS's own PATH, no global zsh start-up files (zsh -d) and
-# the upstream Nix installer's profile script in their place; the account's
-# own start-up files still run. --report prints every entry of
-# flake.lib.testAccountConfounders with its handling and its probe's output.
+# environment with macOS's own PATH and the upstream Nix installer's profile
+# script, sourced by a zsh -f, in place of the global zsh start-up files; the
+# zsh -d it then starts runs the account's own start-up files once. --report
+# prints every flake.lib.testAccountConfounders entry with its probe's output.
 # package.nix sets $records and $confounders, JSON files, above this text.
 
 usage() {
@@ -74,11 +74,11 @@ environment=(
 case $mode in
 shell)
   # shellcheck disable=SC2016 # expanded by the zsh it starts
-  exec /usr/bin/env -i "${environment[@]}" /bin/zsh -d -c '. "$1"; exec /bin/zsh -d -i' zsh "$daemon_script"
+  exec /usr/bin/env -i "${environment[@]}" /bin/zsh -f -c '. "$1"; exec /bin/zsh -d -i' zsh "$daemon_script"
   ;;
 command)
   # shellcheck disable=SC2016 # expanded by the zsh it starts
-  exec /usr/bin/env -i "${environment[@]}" /bin/zsh -d -c '. "$1"; exec /bin/zsh -d -c "$2"' zsh "$daemon_script" "$command_line"
+  exec /usr/bin/env -i "${environment[@]}" /bin/zsh -f -c '. "$1"; exec /bin/zsh -d -c "$2"' zsh "$daemon_script" "$command_line"
   ;;
 report)
   echo "test-account-shell report: $account (uid $uid) on $host, $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -93,7 +93,7 @@ report)
     if [[ -n $probe ]]; then
       echo "  probe: $probe"
       # shellcheck disable=SC2016 # expanded by the zsh it starts
-      /usr/bin/env -i "${environment[@]}" /bin/zsh -d -c '. "$1"; eval "$2"' zsh "$daemon_script" "$probe" 2>&1 |
+      /usr/bin/env -i "${environment[@]}" /bin/zsh -f -c '. "$1"; exec /bin/zsh -d -c "$2"' zsh "$daemon_script" "$probe" 2>&1 |
         sed 's/^/    /' || echo "    (the probe failed)"
     fi
   done < <(jq -c '.[]' "$confounders")

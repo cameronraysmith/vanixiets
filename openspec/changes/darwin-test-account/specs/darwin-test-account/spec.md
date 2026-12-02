@@ -147,17 +147,22 @@ The test account SHALL be able to remove one application's state, leaving the ap
 
 ### Requirement: The test account's whole home can be reset
 
-The test account SHALL be able to remove everything in its private home except what macOS needs, its own key and the locations macOS guards with a privacy prompt or opens only with Full Disk Access, under the same refusals as an application reset and without touching a protected location; every protected location left and every other entry macOS refuses to remove SHALL be named, and a refused entry SHALL make the reset fail. This relies on A557, A558 and A567.
+The test account SHALL be able to remove everything in its private home except what macOS needs, its own key, the locations macOS guards with a privacy prompt or opens only with Full Disk Access, and the folders macOS will not list, under the same refusals as an application reset and without touching a protected location; each one left and every other entry macOS refuses to remove SHALL be named, and a refused entry SHALL make the reset fail. This relies on A557, A558 and A567.
 
 #### Scenario: A whole-home reset
 
 - **WHEN** `runner`, not logged in, resets its whole home
-- **THEN** its private home holds only its own key, macOS's standard folders and the protected locations the reset named, `Library` holding nothing but the guarded and Full Disk Access-only locations it left, each named, and `Public` empty; privacy grants are left alone; its next login starts as a fresh start apart from its key, its privacy grants and what the named protected locations hold; and no privacy prompt was raised
+- **THEN** its private home holds only its own key, macOS's standard folders and the protected and unlistable locations the reset named; `Library` and `Public` hold nothing but macOS's stock folders, emptied in place, and the protected and unlistable locations left, each named; privacy grants are left alone; its next login starts as a fresh start apart from its key, its privacy grants and what the named locations hold; and no privacy prompt was raised
 
 #### Scenario: The reset meets a protected location
 
 - **WHEN** a whole-home reset finds a location macOS guards with a prompt, such as `~/Desktop` or `~/Library/Containers`, or one it opens only with Full Disk Access, such as `~/.Trash` or `~/Library/Application Support/com.apple.TCC`
 - **THEN** it reads, creates and removes nothing there, names it, and does not fail for it, since a prompt needs a desktop session of the account, which the account lacks while it is reset, and every account that has logged in holds a Full Disk Access-only location
+
+#### Scenario: The reset meets a stock or unlistable folder
+
+- **WHEN** a whole-home reset finds a folder carrying macOS's stock `group:everyone deny delete` ACL, such as `~/Library/Caches` or `~/Public/Drop Box`, or a folder whose listing macOS refuses with `Operation not permitted`, even to its owner, such as `~/Library/Biome`
+- **THEN** it empties the first in place and keeps it, and leaves the second and names it under its own heading; neither fails the reset, while a folder whose listing fails for another reason is refused
 
 #### Scenario: macOS refuses an entry
 
