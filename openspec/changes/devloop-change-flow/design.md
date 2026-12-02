@@ -14,7 +14,7 @@ Joining pull requests to deploys by closure equality gave negative lead times. H
 Sources read for this design:
 - gitea-mq at the pinned `e9704aa9` (`flake.lock:571`, the same as `ghq` HEAD). It logs `enqueued PR` with `pr` and `position` once per new entry (`internal/queue/queue.go:93`), through the text handler `key_value_parser` reads (`cmd/gitea-mq/main.go:53`; `devloop-collection.nix:947-966`), and a second line, `enqueued PR from <source>`, from the poller (`internal/poller/poller.go:368`). `dequeued PR` (`queue.go:105`) covers only exits through `Service.Dequeue`. Exits pass `metrics.Dequeued` with a reason (`internal/metrics`; reasons `merged`, `closed`, `retargeted`, `pushed`, `cancelled`, `draft`, `blocked`, `check_failed`, `timeout`, `success_timeout`, `conflict`, `error`) on every path but two: `holdBlocked` and repository removal (A584). `FormBatch` holds the member entries, with their PR numbers, in its transaction (`internal/queue/batch.go:19-61`). Queue entries are deleted on exit (`internal/store/pg/query.sql:13-15`, `:96-97`), so gitea-mq's own database cannot answer for the past.
 - gitea-mq's Prometheus counters (`gitea_mq_prs_enqueued_total`, `prs_dequeued_total{reason}`, `merged_pr_queue_duration_seconds`) are process-local, reset on restart, carry no PR, and are not scraped.
-- nixbot at the pinned `f15752b7` has no table holding a pull request's opening time. A build's `created_at` is the earliest time the fleet holds for a pull request.
+- nixbot at the pinned `f15752b7` has no table holding a pull request's opening time. A build's `created_at` is the earliest time the fleet holds for a pull request. On 2026-12-02, for the last 20 merged pull requests, 9 first builds started within 10 minutes of the opening and 11 later, up to 5,001 s (A587). nixbot records a pull request's build with the base branch, `main`, and leaves `pr_number` null on some: 5 of those 20 first builds had none, while their `ci_attribute` rows carry the head commit.
 - `converge-fleet-to-main-by-pull` (in progress) defines the commit-bearing deploy record lines:
   - hold: `{"host","hold","by","session","commit","closure","until","ts"}`, appended by the deployer before it activates (task 5.4, code done);
   - convergence: `{"host","converged","commit","closure","generation","ts"}`, appended after a passing health check;
@@ -61,13 +61,14 @@ Stakeholders: the person steering, who reads the view; agent sessions that query
   | `pr` | int64 | pull request number (vanixiets alone; `modules/nixos/gitea-mq.nix` keeps `repos = [ "cameronraysmith/vanixiets" ]`) |
   | `msg` | string | `enqueued PR`, `pr batched` or `pr dequeued` |
   | `position` | int64 | queue position at enqueue |
+  | `head` | string | the pull request's head commit at enqueue, on `enqueued PR` |
   | `batch` | int64 | batch number for `pr batched`, and for `pr dequeued` when the entry was in a batch |
   | `reason` | string | dequeue reason, from gitea-mq's fixed `metrics.Reason` set |
   | `ts` | timestamp, time index | the journal's `__REALTIME_TIMESTAMP`, as for `batch_event` |
 
   Primary key `(pr, msg)`. Two events of one PR with one message differ in `ts`, so a re-enqueue keeps both rows (A46).
 - **Source**: gitea-mq's journal on magnetite.
-  - `enqueued PR` exists today.
+  - `enqueued PR` exists today with `pr` and `position`. The patch adds `head`, the `prHeadSHA` that `Service.Enqueue` already receives and stores in the entry (`internal/queue/queue.go:59-93`). Nothing else the change collects names a pull request's commit: `ci_build.pr_number` is null on some pull-request builds (A587), and `batch_event` names only batch commits.
   - A new patch, `modules/nixos/gitea-mq-queue-records.patch`, rebased on and applied after `gitea-mq-batch-settle.patch` (which already edits `internal/batch/batch.go`) and `gitea-mq-mirror-while-testing.patch`, adds two lines:
     - `pr batched` (`batch`, `pr`), one per member, after `FormBatch` commits;
     - `pr dequeued` (`pr`, `reason`, and `batch` when the entry has one), for every exit, written only after the `SaveBatch` or `Dequeue` that deletes the entry succeeds. Upstream's `metrics.Dequeued` is not that point: an ejection calls it before the `SaveBatch` that deletes the entry (`internal/batch/batch.go:786-787`). So the patch collects the batch path's exits with their reasons and logs them once `SaveBatch` returns, and logs the poller's, merge's and monitor's exits after `Dequeue` returns.
@@ -78,8 +79,8 @@ Stakeholders: the person steering, who reads the view; agent sessions that query
 - **Retention**: the `devloop` database's 365 days.
 - **Joins**:
   - `mq_event.batch = batch_event.batch`. The landed commit of a merged PR is the `sha` of its batch's newest `batch landed` at or before the `pr dequeued` row (A585).
-  - `mq_event.pr = ci_build.pr_number`, restricted to vanixiets builds (D4).
-- **Reconcile**: C9 compares the previous day's three messages in the journal with `mq_event` row for row, by `pr`, `msg`, `ts`, `position`, `batch` and `reason`. C3 compares only per-message counts, so C9 cannot reuse it.
+  - A build belongs to PR P when any of its `ci_attribute` rows has `commit_sha` equal to the `head` of one of P's `enqueued PR` rows, or `pr_number = P` on the build or on any of its attribute rows, restricted to vanixiets builds (D4). P's first build is the earliest such build's `created_at`. A build of a head P had before its last push is found only if it carries P's number. On the 20 pull requests of A587 this join found every first build; `ci_build.pr_number` alone missed 5.
+- **Reconcile**: C9 compares the previous day's three messages in the journal with `mq_event` row for row, by `pr`, `msg`, `ts`, `position`, `head`, `batch` and `reason`. C3 compares only per-message counts, so C9 cannot reuse it.
 - **Rationale**: the journal is the only place the history survives. gitea-mq deletes queue entries, and its counters carry no PR. Two lines, written where the batch is formed and after each entry's deletion succeeds, cover every entry and every exit but repository removal, without changing the batch state machine.
 - **Alternatives**:
   - a `sqlquery` receiver on gitea-mq's database: entries are deleted on exit, so it would miss every exit between polls;
@@ -91,10 +92,10 @@ Stakeholders: the person steering, who reads the view; agent sessions that query
 ### D3: `deploy_record.commit` is read, not written, by this change; attribution follows the gate's rule
 
 - **Choice**: the commit a deploy ran is the `commit` of:
-  - (a) a convergence line on the host, at its own `ts`; or
+  - (a) a convergence line with a `commit` on the host, at its own `ts`; or
   - (b) a hold line on the host whose `closure` is the same store path as a later activation line's on that same host (never across hosts), before the hold's `until` and before a release of it, at the activation's `ts`.
 
-  This is the rule `converge-fleet-to-main-by-pull`'s gate uses (its D7), so the gate and the view cannot disagree. Convergence lines carry the deploy commit's `Main:` trailer (`pkgs/by-name/fleet-converge-health/fleet_converge_health.py:165`). A closure-changing activation (`closure` differs from `previous_closure`) with neither is shown as unattributed, a count per host per day, and is never matched by closure. A deploy is "from main" when its commit equals a fast-forward `batch landed` `sha`.
+  This is the rule `converge-fleet-to-main-by-pull`'s gate uses (its D7), so the gate and the view cannot disagree. Convergence lines carry the deploy commit's `Main:` trailer (`pkgs/by-name/fleet-converge-health/fleet_converge_health.py:165`). A closure-changing activation (`closure` differs from `previous_closure`) with neither is shown as unattributed, a count per host per day, and is never matched by closure. Under (a), an activation counts as attributed only by a convergence line with a `commit` naming its closure at or after it and before the host's next activation, so a convergence after a rollback to an earlier closure does not attribute that closure's earlier activation. A deploy is "from main" when its commit equals a fast-forward `batch landed` `sha`.
 - **Source**: deploy record lines written by the deployer (`fleet-deploy-request`), `clan-update-ask` (converge task 5.5) and comin's post-deployment hook (converge D12).
 - **Table and columns**: existing `devloop.deploy_record`: `host`, `kind`, `closure`, `commit`, `hold`, `converged`, `rejected`, `until`, `release`, `ts`. Nothing is added.
 - **Receiver**: the existing `file_log/deploy-record` on every agent host.
@@ -103,7 +104,7 @@ Stakeholders: the person steering, who reads the view; agent sessions that query
   - `deploy_record.commit = batch_event.sha` where `msg = 'batch landed'`, giving landed-to-deploy;
   - `deploy_record.commit = ci_attribute.commit_sha`.
 - **Landed to deploy for a landed commit S on host H**: the earliest attributed deploy on H whose commit is a landed commit whose landing is at or after S's. By A586, a later commit of `main` contains S. For a PR that leaves H's closure unchanged, this runs until H's next closure-changing landing is deployed, so it measures H's deploy cadence, not this PR's cost.
-- **Commits that are not landed commits**: a stack landing logs the batch branch's commit (`internal/batch/batch.go:528`), but GitHub's `merge-async` (`internal/github/forge.go:516-523`) writes its own merge commit, which becomes `main`. A deploy at that commit, or at a commit not on `main`, is attributed but has no landing time; it counts for no lead time and is counted in `deploys-off-landing`. A585 and the landed-commit join are restricted to fast-forward landings.
+- **Commits that are not landed commits**: a stack landing logs the batch branch's commit (`internal/batch/batch.go:528`), but GitHub's `merge-async` (`internal/github/forge.go:516-523`) writes its own merge commit, which becomes `main`. The repository's owner also pushes fast-forward commits to `main` directly, such as flake input updates, which no `batch landed` line announces (A586: 39 since 2026-09-09). A deploy at either kind of commit, or at a commit not on `main`, is attributed but has no landing time; it counts for no lead time and is counted in `deploys-off-landing`. A585 and the landed-commit join are restricted to fast-forward landings.
 - **Rationale**: closures depend only on the tree, and `system.configurationRevision` stays unset (converge Context), so the activation itself cannot know its commit. Writing one would rebuild every host per commit and break converge's D10 obligation.
 - **Alternatives**:
   - closure equality with `ci_attribute.outputs_out`: gave negative lead times in the audit;
@@ -153,29 +154,29 @@ Rules for every query:
 - Ranked lists use the `Table` plugin with a synthetic `to_timestamp_millis($__to) AS "ts"`.
 - A Perses series takes one value column, so a multi-measure panel has one query per measure.
 - Vanixiets builds are those with `project = 'cameronraysmith/vanixiets'` (D4). No query counts a null or `unknown` `project` as any repository's.
-- Lanes are pull request (`pr_number IS NOT NULL`), main (`branch = 'main'`) and merge queue (otherwise). Cancelled builds are excluded from outcome measures.
+- Lanes, for vanixiets builds, tested in this order: merge queue when `branch LIKE 'gitea-mq/batch/%'`, even when the batch is one pull request's head; pull request when `pr_number` is set on the build or on any of its `ci_attribute` rows, or when one of its `ci_attribute` rows' `commit_sha` is the `head` of an `enqueued PR` row; main otherwise. nixbot records a pull request's build with branch `main` and sometimes no `pr_number` (A587), so neither column alone separates the pull-request lane from the main lane. The main lane holds direct pushes to `main` (A586) and a residue: pull-request builds that carry no number and whose commit was never enqueued. Of the 53 builds since 2026-12-01 with branch `main` and a null `pr_number`, 12 carry a PR number on an attribute row and 41 are the head commit of a merged pull request, so on 2026-12-02 the rule puts all 53 in the pull-request lane and the residue is empty; the panel descriptions name it. Cancelled builds are excluded from outcome measures. `queue-wait` counts the pull-request lane's builds.
 
 | Group | Panel id | What it shows | Tables |
 |---|---|---|---|
 | One change | `recent-changes` (Table) | per PR landed in range: first CI build, last enqueue, batch, batch formed, landed sha and time, first deploy on any host, time the last converging host took it, hosts deployed | `ci_build`, `mq_event`, `batch_event`, `deploy_record` |
 | Throughput | `landed-per-day` | PRs landed (`pr dequeued` reason `merged`), batches done, landed commits (`batch landed`) | `mq_event`, `batch_event` |
-| | `deploys` (kept, fixed) | closure-changing activations per host per day, and unattributed ones (D3) | `deploy_record` |
-| Lead time | `lead-build-to-land` | p50/p90 first CI build to landed, per landing day | `ci_build`, `mq_event`, `batch_event` |
+| | `deploys` (kept, fixed) | closure-changing activations per host per day, and unattributed ones (D3: no valid hold of the closure, and no convergence line with a commit naming it before the host's next activation) | `deploy_record` |
+| Lead time | `lead-build-to-land` | p50/p90 first CI build to landed, per landing day; it starts when CI first built the PR, not when the PR was opened, so it understates lead time by nixbot's acceptance delay (A587: up to 83 min) | `ci_build`, `ci_attribute`, `mq_event`, `batch_event` |
 | | `lead-enqueue-to-land` | p50/p90 last enqueue to landed | `mq_event`, `batch_event` |
 | | `lead-land-to-deploy` | p50/p90 landed to first attributed deploy, per host; for a PR that leaves host H's closure unchanged, this runs until H's next attributed deploy of a commit landed at or after it, which is the time until H next took any change | `batch_event`, `deploy_record` |
-| | `lead-land-to-converged` | p90 landed to the last converging host taking it (hosts with a convergence line in range) | `batch_event`, `deploy_record` |
-| Queue wait | `queue-wait` (kept) | CI queue wait p50/p90/p99 of first attempts, vanixiets PR builds, with a constant 3600 s objective series and the PR build count | `ci_build` |
+| | `lead-land-to-converged` | p50/p90 landed to the last converging host taking it, per PR over the converging hosts (a convergence line with a commit in range) that took it; and the PRs landed per day not yet on every converging host, the censoring the percentiles leave out | `batch_event`, `deploy_record` |
+| Queue wait | `queue-wait` (kept) | CI queue wait p50/p90/p99 of first attempts of vanixiets pull-request-lane builds (the `ci-failure-ratio` lane, so numberless builds found through an attribute row or a queued head count), with a constant 3600 s objective series and the PR build count | `ci_build`, `ci_attribute`, `mq_event` |
 | | `merge-queue-wait` | p50/p90 last enqueue to `pr batched` | `mq_event` |
 | | `formation-to-land` (kept) | p50/p90 formation to done | `batch_event` |
 | Batch size | `batch-size` | mean and max `members` at formation, mean PRs per landing (`pr dequeued` merged rows per `batch landed`) | `batch_event`, `mq_event` |
-| Failure and retry | `ci-failure-ratio` | failed / (all but cancelled) per lane per day | `ci_build` |
+| Failure and retry | `ci-failure-ratio` | failed / (all but cancelled) per lane per day; the main lane includes the residue of unnumbered, never-enqueued pull-request builds | `ci_build`, `ci_attribute`, `mq_event` |
 | | `failing-checks` (Table) | attr, status, builds, last failure, top 50 | `ci_attribute` |
 | | `reruns` | builds with more than one stored attempt per day | `ci_build` |
 | | `requeues` | PRs with more than one `enqueued PR` row in range | `mq_event` |
 | | `dequeues-by-reason` | `pr dequeued` per reason per day, `merged` excluded | `mq_event` |
 | | `bisected-batches` | batches with `builds > 1` at `batch done`, and flaky batches | `batch_event` |
 | | `deploy-rejections` | rejections per host per day | `deploy_record` |
-| | `deploys-off-landing` | attributed deploys whose commit is not a landed commit (stack merges, non-main commits) per host per day | `deploy_record`, `batch_event` |
+| | `deploys-off-landing` | attributed deploys whose commit is not a landed commit (stack merges, direct pushes to `main`, non-main commits) per host per day | `deploy_record`, `batch_event` |
 | | `change-failure-rate` | change failures (designation in `world-assumptions`) over closure-changing deploys, per day: a rejection within 2 h, or a warning or critical instance on the same host whose `fired` `ts` is within 2 h of the deploy, blamed only on the most recent closure-changing deploy before it, ignoring instances whose rule and labels fired in the 24 h before the deploy and the rules `RuleSignalMissing`, `AlertEvaluatorSilent` and `StoreQueryFailing`. A rule whose `for` is 2 h or more never counts | `deploy_record`, `alert_event` |
 | | `time-to-restore` | p50/max `fired_at` to `resolved` for the instances counted above | `alert_event`, `deploy_record` |
 | Evaluation | `evaluation` (kept) | p90 wall time and max peak/ceiling per evaluator, OOM and budget kills | `eval_run` |
@@ -190,16 +191,16 @@ Kept panels keep their ids. The `deploys` panel's description links the `fleet-c
   - `emit_devloop` writes a fixture in which every panel has at least two daily bins and the joins are told apart:
     - PR numbers and batch numbers from disjoint ranges, so a join on the wrong column returns nothing;
     - an `sciexp/ironstar` build with the same `pr_number` as a vanixiets PR and an earlier `created_at`; a `ci_build` row with a null `project` whose `ci_attribute` rows name `sciexp/ironstar`, which must come out as ironstar; and a null-`project` row with no attribute rows, which must come out `unknown`. The test runs `devloop-classify-builds` against its store after writing the fixture and before the expectation case;
-    - three lanes and a cancelled build; two PRs batched and landed together; a bisected batch landing in two parts with a PR ejected `check_failed`; a re-enqueued PR; a member held back `blocked`;
+    - three lanes and a cancelled build; at each lane edge: a pull-request build with a null `pr_number` and no numbered attribute row, found only through an `enqueued PR` `head`; a merge-queue batch build whose commit is a queued head; a direct push to `main` with a null `pr_number`; and a never-enqueued pull-request build with no number, which falls in the main lane's residue; two PRs batched and landed together; a bisected batch landing in two parts with a PR ejected `check_failed`; a re-enqueued PR; a member held back `blocked`; a PR whose first build has a null `pr_number` and is found by its head commit;
     - after a landing S, a host deploying an earlier landing's commit, never S's own, then a later landing's commit; a deploy of a stack merge's commit no landing announced;
-    - a hold followed by an activation of its closure, a hold released, one expired and one never followed by its activation; a convergence line; an activation with no attribution entry; a rejection;
-    - for change failure: two closure-changing deploys on one host within 2 h, an alert on another host, one at 2 h + 1 s, one before the deploy, an info alert, one whose rule and labels fired in the 24 h before the deploy, and one `RuleSignalMissing`.
+    - a hold followed by an activation of its closure, a hold released, one expired and one never followed by its activation; a convergence line; a converging host that took only the earliest landing; a convergence on a closure after a rollback to it, whose earlier activation stays unattributed; a convergence line without a commit; an activation with no attribution entry; a rejection;
+    - for change failure: two closure-changing deploys on one host within 2 h, an alert on another host, one at 2 h + 1 s, one before the deploy, an info alert, one whose rule and labels fired in the 24 h before the deploy, and one `RuleSignalMissing`; one day with two restored alerts of different durations.
   - A new case compares each query's rows with an `expected` map rendered beside the fixture, keyed by `<panel>/<query index>`; the existing case only requires a minimum row count (`modules/vm-tests/perses-greptimedb.nix:418`). A panel query missing from the map fails evaluation, as `notQueryChecked` placement does.
-  - A `MUTANTS` table in `devloop-ingest.nix`'s form (`:1545-1551`: name to expression, old and new text) holds one mutant per join or predicate: the newest-landing join, the project filter, the attribution's host, release and expiry conditions, the forward-landing rule, the 2 h window, the most-recent-deploy rule, the 24 h prior-firing rule and the excluded rules. Each must change its query's rows. One more mutant skips the classification run, which must change `build-repositories`' rows.
+  - A `MUTANTS` table in `devloop-ingest.nix`'s form (`:1545-1551`: name to expression, old and new text) holds one mutant per join or predicate: the newest-landing join, the project filter, the first build's head-commit join, each lane predicate (build `pr_number`, attribute `pr_number`, enqueued head, batch branch, and the batch branch tested first), queue-wait's lane predicate and its batch exclusion, the attribution's host, release and expiry conditions, the convergence's commit and next-activation conditions, the converging hosts' commit condition, the old every-converging-host filter, the forward-landing rule, the 2 h window, the most-recent-deploy rule, the 24 h prior-firing rule, the excluded rules, and a quantile swap in `lead-land-to-deploy`, `lead-land-to-converged` and `time-to-restore`. Each must change its query's rows. One more mutant skips the classification run, which must change `build-repositories`' rows.
   - The class stays small: about 30 more queries and as many mutants, each under 1 s against tens of rows. The first run records the script time.
 - `vmTests.x86_64-linux.devloop-ingest` (medium) is unchanged. It measured 266.11 s of 300 on 2026-11-30, so new cases there would breach its class.
 - A new `vmTests.x86_64-linux.devloop-ingest-flow` (medium, `measured = false` until its first run), built from the same container module, holds ingest cases only:
-  - `mqEvents`: the stub `gitea-mq.service` prints the patch test's golden lines and an `enqueued PR from api` line, and exactly three rows reach `mq_event` field for field;
+  - `mqEvents`: the stub `gitea-mq.service` prints the patch test's four golden lines and an `enqueued PR from api` line, and exactly four rows reach `mq_event` field for field, the batchless exit with a null `batch`;
   - `alertEvents`: a fired and a resolved line appended to the transition file reach `alert_event`;
   - `ciBuildProject`: `ci_build` rows carry `project`;
   - `flowQueries`: the lead-time, attribution and change-failure queries over the rows the collector itself wrote, each compared with named expected rows, with its own `MUTANTS` table, one per join or predicate.
@@ -227,6 +228,7 @@ Kept panels keep their ids. The `deploys` panel's description links the `fleet-c
 | Alert transitions are shipped from the evaluator's transition file | devloop-collection-interface | interface | devloop-ingest-flow `alertEvents` | A46 |
 | devloop-reconcile compares queue events and alert transitions with their sources every day | devloop-collection-interface | interface | devloop-ingest-reconcile C9/C10 legs | A48 |
 | A deploy's commit is read only from an attribution entry | devloop-collection-interface | interface | perses-greptimedb expectation case | A586 |
+| An activation is attributed through a convergence only before the host's next activation | devloop-collection-interface | interface | perses-greptimedb expectation case and its convergence mutants | A586 |
 | devloop-ingest-flow shows the queue and alert collection paths | devloop-collection-interface | interface | the test's own cases and its `MUTANTS` table | — |
 | The reconcile's queue and alert legs run in devloop-ingest-reconcile | devloop-collection-interface | interface | the test's own cases | — |
 | The queue and alert collection states its own trust boundary | devloop-collection-interface | interface | none (statement) | — |
@@ -272,6 +274,6 @@ Rollback: revert the commits and deploy magnetite.
 1. Redirect or hard cutover for `/projects/fleet/dashboards/devloop`? If redirect, is 90 days right?
 2. Change failure, as now defined: a warning or critical instance starting to fire on the host within 2 h of a closure-changing deploy, blaming only the most recent such deploy, ignoring instances that fired in the 24 h before it and the alerting-path rules, or a rejection. Is that the definition you want?
 3. Should the two gitea-mq lines be proposed upstream to Mic92/gitea-mq, which would end the local patch?
-4. Pull-request opening and review times need the forge (GitHub webhooks or API) and a credential. Take that as a later change, or fold it in here?
+4. Pull-request opening and review times need the forge (GitHub webhooks or API) and a credential. Decided 2026-12-02: a later change. Its reason is A587's evidence: 11 of the last 20 merged pull requests were first built more than 10 minutes after opening, up to 83 minutes, so first CI build to landed understates lead time from opening and no correction is applied here.
 5. Should `alert_event` live in `devloop` (365 d, chosen here) or in a database of its own?
 6. `devloop-ingest` is at 89% of its medium limit. Is a separate `devloop-ingest-flow` test preferred, or should `devloop-ingest` be reclassed large?
