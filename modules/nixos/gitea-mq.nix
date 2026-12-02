@@ -90,11 +90,18 @@
         # poll snapshot applied after its batch landed left a pending mirror
         # that nothing updates (gitea-mq/docs-preview on #4297). Drop it once
         # upstream no longer mirrors a check for a batch that is not testing.
+        # Queue records (local patch, applies on top of both): the enqueue
+        # line gains the head commit, and each batch member and each exit is
+        # journalled once its write has committed, for the devloop.mq_event
+        # receiver; its Go tests compare the lines with the receiver's grep,
+        # and -v puts their names in the build log.
         package = options.services.gitea-mq.package.default.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ./gitea-mq-batch-settle.patch
             ./gitea-mq-mirror-while-testing.patch
+            ./gitea-mq-queue-records.patch
           ];
+          checkFlags = (old.checkFlags or [ ]) ++ [ "-v" ];
         });
       };
 
