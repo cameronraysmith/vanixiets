@@ -82,15 +82,16 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
   - A `requiredSystemFeatures = [ "apple-virt" ]` derivation with `__noChroot`: impure in fact while cached as pure.
   - A shell script: it would re-implement `retry`, logging and the assertion API that nixpkgs' driver already has.
 
-### D2: Tart 2.37.0 from the nixpkgs pin, in the app's runtime inputs
+### D2: Tart 2.42.0, the pin's package on a newer release, in the app's runtime inputs
 
-- **Choice**: `pkgs.tart` at the pin (`619c39f6`, `pkgs/by-name/ta/tart/package.nix`, version 2.37.0, `licenses.fsl11Asl20`), with `allowUnfree` already set (`modules/nixpkgs/base-defaults.nix:63`). It is invoked by store path from the app. Tart keeps its VMs in `~/.tart`.
+- **Choice**: `pkgs.tart` at the pin (`bd5b7d01`, `pkgs/by-name/ta/tart/package.nix`, version 2.37.0, `licenses.fsl11Asl20`), with `allowUnfree` already set (`modules/nixpkgs/base-defaults.nix:63`), overridden in `pkgs/by-name/darwin-vm-test/package.nix` to the 2.42.0 release archive. It is invoked by store path from the app. Tart keeps its VMs in `~/.tart`.
 - **Rationale**:
   - FSL-1.1-ALv2 names internal use a permitted purpose (A572).
   - The release binary carries the virtualization entitlement.
   - A runtime input keeps stibnite's configuration unchanged.
-- **Boundary**: vendored. Tart's behaviour is read from its source at `2c9bfc44` and re-read at the 2.37.0 tag in task 1.1. Where the two differ, the tag wins and the assumption is restated.
-- **Alternatives considered**: the Homebrew tap `openai/tools/tart`, which adds a cask to a person's Mac for one app's use; a newer Tart through an overlay, which is not needed for any feature the slice uses.
+  - 2.37.0's control socket does not pass a side's EOF on to the other, so each `tart exec` leaks a descriptor until the VM process crashes after about 250 of them (openai/tart#1410, fixed by #1411 in 2.42.0). The bake alone sends more than that (seven per build user, 32 users), and a `restart()` polls `tart exec true` once a second. 2.42.0 also holds the agent channel's HTTP/2 window at 64 KiB (A570), recovers from transient accept errors on the control socket (#1351), and no longer fails `tart stop` when the VM exits just before SIGKILL (#1441).
+- **Boundary**: vendored. Tart's behaviour was read from its source at `2c9bfc44`, re-read at the 2.37.0 tag (`9bb2af24`) and again at the 2.42.0 tag (`6430e84a`) in task 1.1. Where they differ, the 2.42.0 tag wins and the assumption is restated; the line numbers below are that tag's.
+- **Alternatives considered**: the Homebrew tap `openai/tools/tart`, which adds a cask to a person's Mac for one app's use; 2.42.0 through an overlay, which would change `pkgs.tart` for every consumer of the package set rather than for the app.
 
 ### D3: the base comes from Cirrus's vanilla Tahoe image by digest, plus our own bake of the guest agent and Nix
 
@@ -102,7 +103,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
   3. Makes first contact through Apple's `/usr/bin/ssh` as `admin`.
   4. Installs the Tart guest agent, built with Nix from openai/tart-guest-agent at a revision the repository records (`pkgs/by-name/tart-guest-agent/`), as the root LaunchDaemon `org.vanixiets.tart-guest-rpc` running `--run-rpc`.
      - In that mode the agent opens only its virtio-socket listener (A582).
-     - On macOS it signals its parent to stop unless it runs under Tart (`internal/command/root.go:89-93`), so the base boots only under Tart.
+     - On macOS it signals its parent to stop unless it runs under Tart (`internal/command/root.go:87-94`), so the base boots only under Tart.
   5. Runs `spctl --global-enable` and turns Remote Login off.
   6. Installs the fleet's Nix (`modules/system/nix-package.nix`), with `trusted-users` holding root and `admin` and the experimental features the fleet sets.
   7. Adds the run cache's public key, generated at bake and kept beside the base outside the repository, to `trusted-public-keys`.
@@ -129,7 +130,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
 
 ### D4: `TartMachine` implements nixpkgs' `BaseMachine` over `tart exec`
 
-- **Choice**: the app imports `test_driver` from the pin's `nixos-test-driver` and subclasses `BaseMachine` (`nixos/lib/test-driver/src/test_driver/machine/__init__.py:383-460`; `_execute` at :1004-1011).
+- **Choice**: the app imports `test_driver` from the pin's `nixos-test-driver` and subclasses `BaseMachine` (`nixos/lib/test-driver/src/test_driver/machine/__init__.py:381-457`; `_execute` at :1001-1008, nixpkgs `bd5b7d01`).
   - **Starting and stopping.**
     - `start` resumes the clone with `tart run --no-graphics` and waits for `tart exec true`.
     - `shutdown` and `wait_for_shutdown` use `tart stop`.
@@ -147,7 +148,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
 - **Rationale**:
   - `tart exec` passes the guest's exit status through (A570) and needs no network.
   - Reusing the driver keeps one assertion vocabulary across NixOS and darwin tests.
-  - The retry backoff already in the driver (0.1 s doubling to 1 s, `machine/__init__.py:239`, :244) carries over.
+  - The driver's retry, one attempt a second until the timeout (`machine/__init__.py:208-248`), carries over.
 - **Boundary**: vendored-versus-first-party. `BaseMachine` is an internal class of the vendored driver, not a public API. D12's `darwin-vm-test-driver` check runs `TartMachine` against a stub `tart` in the darwin sandbox, so a pin bump that changes the abstract surface fails a check rather than a hand run.
 - **Alternatives considered**:
   - SSH: Local Network privacy blocks Nix-built clients (A575), and it needs keys.
@@ -166,7 +167,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
 - **Rationale**:
   - Every clone of one suspended base has the same MAC address, so two at once would share a NAT lease (A568).
   - A clone test already depends on stibnite; a time server would add a second outside party.
-- **Alternatives considered**: a cold boot per run, which costs a boot always rather than where a case needs one; random MAC addresses per clone, which discard the saved state (`VMDirectory.swift:224-230`).
+- **Alternatives considered**: a cold boot per run, which costs a boot always rather than where a case needs one; random MAC addresses per clone, which discard the saved state (`VMDirectory.swift:223-230`).
 
 ### D6: the closure through a host cache, with an exec pipe as fallback
 
@@ -338,7 +339,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
 
 ### D13: what stays out, and why
 
-- **Desktop-session tests** (Dock, Raycast seeds, Zen profile guard, secure-input watch, the reset's logged-in and running-application refusals): they need a GUI login as a specific account. Tart's unattended-login API needs macOS 27 on host and guest (`Commands/Run.swift:311-331`), and TCC grants cannot be scripted with System Integrity Protection on.
+- **Desktop-session tests** (Dock, Raycast seeds, Zen profile guard, secure-input watch, the reset's logged-in and running-application refusals): they need a GUI login as a specific account. Tart's guest provisioning API, which can log an account in automatically, needs macOS 27 on host and guest (`Commands/Run.swift:311-331`), and TCC grants cannot be scripted with System Integrity Protection on.
 - **Homebrew casks**: gigabytes downloaded per run.
 - **comin**: no darwin host enrolled (`modules/lib/fleet-convergence.nix:39`).
 - **Multi-node**: one MAC address per suspended base (A568) and two guests at most (A571).

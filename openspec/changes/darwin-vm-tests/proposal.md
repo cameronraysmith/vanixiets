@@ -11,7 +11,7 @@ Disposable macOS clones on stibnite make that rule cheap to follow for the two c
 - New: `just darwin-vm-test <name>` runs `apps.aarch64-darwin.darwin-vm-test`.
   - The app is impure, runs on stibnite only, and is never part of `checks`.
   - It refuses while another macOS guest runs.
-  - It uses Tart 2.37.0 from the nixpkgs pin.
+  - It uses Tart 2.42.0, the nixpkgs pin's package on the newer release, whose control socket no longer leaks a descriptor per `tart exec`.
 - New: a `bake` mode makes the base `vanixiets-darwin-base`.
   - The source is Cirrus's `macos-tahoe-vanilla`, pinned by a digest recorded in the repository and mirrored to `ghcr.io/cameronraysmith`. It is macOS 26.6.2 past setup, with an admin account and System Integrity Protection on, and no Homebrew or guest agent.
   - The bake adds the Tart guest agent, built by Nix and run as a root daemon. It turns Gatekeeper on and Remote Login off. It installs the fleet's Nix, a seeded store and a trusted cache key. No nix-darwin is installed.

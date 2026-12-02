@@ -2,7 +2,7 @@
 
 ### Requirement: The recipe and the app run only on stibnite
 
-`just darwin-vm-test <name>` and `just darwin-vm-test-bake` SHALL run `apps.aarch64-darwin.darwin-vm-test` with `run <name>` and `bake`; the app SHALL invoke the pin's `tart` by store path, and SHALL exit non-zero before invoking it on any host but `stibnite`, printing the host name.
+`just darwin-vm-test <name>` and `just darwin-vm-test-bake` SHALL run `apps.aarch64-darwin.darwin-vm-test` with `run <name>` and `bake`; the app SHALL invoke Tart 2.42.0, the pin's `tart` overridden to that release, by store path, and SHALL exit non-zero before invoking it on any host but `stibnite`, printing the host name.
 Trust boundary: what the app observes through `tart` on stibnite; not Tart's or Virtualization.framework's correctness.
 
 #### Scenario: On another host
@@ -13,7 +13,7 @@ Trust boundary: what the app observes through `tart` on stibnite; not Tart's or 
 #### Scenario: The app's Tart
 
 - **WHEN** the app's wrapper is read
-- **THEN** every `tart` it invokes is the pin's `tart` store path, version 2.37.0
+- **THEN** every `tart` it invokes is one `tart` store path, version 2.42.0
 
 ### Requirement: A run refuses while another macOS guest runs
 

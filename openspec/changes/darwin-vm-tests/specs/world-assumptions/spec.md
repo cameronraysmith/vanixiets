@@ -7,8 +7,8 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 #### Scenario: The source read
 
-- **WHEN** Tart's source at `2c9bfc44` is read
-- **THEN** `VMDirectory.swift:207-217` copies `config.json`, `nvram.bin`, `disk.img` and `state.vzvmsave`, `Commands/Clone.swift:120-121` regenerates the MAC address only when the source is not suspended, and `Commands/Clone.swift:8-16` describes the clone as copy-on-write; the same lines are to be confirmed at the 2.37.0 tag the nixpkgs pin packages
+- **WHEN** Tart's source at `2c9bfc44`, at the 2.37.0 tag (`9bb2af24`) the nixpkgs pin packages and at the 2.42.0 tag (`6430e84a`) the app runs is read
+- **THEN** at the 2.42.0 tag `VMDirectory.swift:207-217` copies `config.json`, `nvram.bin`, `disk.img` and `state.vzvmsave`, `Commands/Clone.swift:118-119` regenerates the MAC address only when another local VM holds it and the source is not suspended, `Commands/Clone.swift:139` makes the copy, and `Commands/Clone.swift:8-16` describes the clone as copy-on-write
 
 #### Scenario: A clone loses the state or the address
 
@@ -22,8 +22,8 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 #### Scenario: The source read
 
-- **WHEN** Tart's source at `2c9bfc44` is read
-- **THEN** `Commands/Run.swift:370-374` forces suspendable mode for a suspended VM and `Commands/Run.swift:558-569` restores from `state.vzvmsave`, deletes it and resumes, behind `#available(macOS 14, *)`; the equivalence condition is not recorded in Tart's source and is believed from Virtualization.framework's save and restore contract
+- **WHEN** Tart's source at the 2.42.0 tag is read
+- **THEN** `Commands/Run.swift:372-374` forces suspendable mode for a suspended VM and `Commands/Run.swift:561-569` restores from `state.vzvmsave`, deletes it and resumes, behind `#available(macOS 14, *)`; the equivalence condition is not recorded in Tart's source and is believed from Virtualization.framework's save and restore contract
 
 #### Scenario: A resume boots or fails
 
@@ -37,8 +37,8 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 #### Scenario: The source read
 
-- **WHEN** Tart's source at `2c9bfc44` is read
-- **THEN** `Commands/Exec.swift:10-27`, :99-160 and :188-196, `ControlSocket.swift:20-22` and :73-115, `GuestAgentChannel.swift:10-20` and `Root.swift:163-168` show this, with the agent's HTTP/2 window held at 64 KiB to avoid data loss in the virtio socket device
+- **WHEN** Tart's source at the 2.42.0 tag is read
+- **THEN** `Commands/Exec.swift:10-27`, :99-161 and :188-202, `ControlSocket.swift:20` (port 8080) and :61-171, `GuestAgentChannel.swift:10-31` and `Root.swift:163-185` show this. `GuestAgentChannel.swift:19-20` holds the agent channel's HTTP/2 window at 64 KiB to work around data loss in the virtio socket device, and `ControlSocket.swift:117-171` passes each side's EOF on to the other, so a `tart exec` no longer leaks a descriptor; the 2.37.0 tag had neither. `tart exec` takes the guest's status only from the agent's exit event (`Exec.swift:195-196`, `Root.swift:164-169`): a stream that ends without one leaves it exiting 0, and Tart's own errors exit with Tart's codes (:171-185), so its status alone does not tell a lost stream from the guest's result, and `TartMachine` reads the guest's status from its command's `EXIT` trap
 
 #### Scenario: A status or output is lost
 
@@ -53,22 +53,22 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: The sources read
 
 - **WHEN** the sources are read
-- **THEN** Tart's `docs/orchard/using-orchard-cli.md:75` names the "internal Apple EULA limit"; Tart's `Commands/Run.swift:578-600` reports `virtualMachineLimitExceeded` with the running VMs; the prior art `nazarewk-iac/nix-configs` `docs/tasks/2026-09/darwin-vm-testing/tart.research.md` verdict 2 quotes the SLA's "two (2)" copies
+- **THEN** Tart's `docs/orchard/using-orchard-cli.md:75` names the "internal Apple EULA limit"; Tart's `Commands/Run.swift:578-600` at the 2.42.0 tag reports `virtualMachineLimitExceeded` with the running VMs; the prior art `nazarewk-iac/nix-configs` `docs/tasks/2026-09/darwin-vm-testing/tart.research.md` verdict 2 quotes the SLA's "two (2)" copies
 
 #### Scenario: The licence changes
 
 - **WHEN** a macOS release's licence allows fewer copies or excludes testing, or Virtualization.framework refuses a second guest on stibnite
 - **THEN** this assumption is void; the one-clone-at-a-time rule stands but the room left for the operator is re-examined
 
-### Requirement: A572 — Tart's licence permits the fleet's internal use, and the nixpkgs pin packages a signed release
+### Requirement: A572 — Tart's licence permits the fleet's internal use, and the app runs a signed upstream release
 
-It is true, independent of what this fleet builds, that Tart from 2.33.0 is licensed FSL-1.1-ALv2, whose permitted purposes include internal use, and that the fleet's nixpkgs pin packages Tart 2.37.0 from the upstream release archive under `licenses.fsl11Asl20`.
+It is true, independent of what this fleet builds, that Tart from 2.33.0 is licensed FSL-1.1-ALv2, whose permitted purposes include internal use, and that the fleet's nixpkgs pin packages Tart 2.37.0 from the upstream release archive under `licenses.fsl11Asl20`, which `pkgs/by-name/darwin-vm-test` overrides to the 2.42.0 release archive.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
 #### Scenario: The sources read
 
 - **WHEN** the sources are read
-- **THEN** nixpkgs `619c39f6` `pkgs/by-name/ta/tart/package.nix` holds `version = "2.37.0"`, fetches `https://github.com/openai/tart/releases/download/${version}/tart.tar.gz` and sets `license = lib.licenses.fsl11Asl20`; `lib/licenses/licenses.nix` marks that licence `free = false`, which the fleet's `allowUnfree` admits; the licence text at Tart's `LICENSE` names "your internal use and access" a permitted purpose
+- **THEN** nixpkgs `bd5b7d01` `pkgs/by-name/ta/tart/package.nix` holds `version = "2.37.0"` (:17), fetches `https://github.com/openai/tart/releases/download/${version}/tart.tar.gz` (:20) and sets `license = lib.licenses.fsl11Asl20` (:51); `lib/licenses/licenses.nix:666-671` marks that licence `free = false`, which the fleet's `allowUnfree` admits; the licence text at Tart's `LICENSE:45`, unchanged at the 2.37.0 and 2.42.0 tags, names "your internal use and access" a permitted purpose
 
 #### Scenario: The licence or package changes
 
@@ -111,7 +111,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 #### Scenario: The sources read
 
-- **WHEN** Tart's source and documentation at `2c9bfc44` are read
+- **WHEN** Tart's source and documentation at `2c9bfc44`, at the 2.37.0 tag and at the 2.42.0 tag are read
 - **THEN** `Network/NetworkShared.swift:7` attaches `VZNATNetworkDeviceAttachment`, and `docs/faq.md:66-78` documents host access at the router's address on the default network only
 
 #### Scenario: The guest cannot reach the host
@@ -157,7 +157,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: The sources read
 
 - **WHEN** the sources are read
-- **THEN** Tart's `docs/faq.md:59-62` and `Commands/Run.swift:362-368` restrict `--nested` to Linux guests on M3 or later with macOS 15, and the prior art `nazarewk-iac/nix-configs` `definition.md` blocker 13 reads `kern.hv_support: 0` inside a macOS guest
+- **THEN** Tart's `docs/faq.md:59-62` and `Commands/Run.swift:362-368` at the 2.42.0 tag restrict `--nested` to Linux guests on M3 or later with macOS 15, and the prior art `nazarewk-iac/nix-configs` `definition.md` blocker 13 reads `kern.hv_support: 0` inside a macOS guest
 
 #### Scenario: A guest supports nesting
 
@@ -234,8 +234,8 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** openai/tart-guest-agent at `6d4bd9c7` and cirruslabs/macos-image-templates at `d6a3774b` are read
 - **THEN**:
   - `internal/command/root.go:76-83` maps `--run-daemon` to disk resizing and `--run-agent` to the vdagent and the RPC server;
-  - :89-93 signal the agent's parent to stop on macOS unless Tart's version device is found, so an image with the agent boots only under Tart;
-  - :189-210 listen on virtio socket port 8080, through `internal/vsock/listener.go:18-41`, an `AF_VSOCK` listener and nothing else, so `--run-rpc` alone needs no desktop session;
+  - :87-94 signal the agent's parent to stop on macOS unless Tart's version device is found, so an image with the agent boots only under Tart;
+  - :190-217 listen on virtio socket port 8080, through `internal/vsock/listener.go:17-40`, an `AF_VSOCK` listener and nothing else, so `--run-rpc` alone needs no desktop session;
   - `data/tart-guest-agent.plist` (`/Library/LaunchAgents`, `--run-agent`) and `data/tart-guest-daemon.plist` (`/Library/LaunchDaemons`, `--run-daemon`) are installed by `templates/base.pkr.hcl:174-199`.
   Whether the root daemon form answers before any login, and in which environment, is measurement M6, still to be observed.
 
