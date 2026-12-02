@@ -547,6 +547,23 @@
                   )
                   post({"resourceMetrics": [resource({}, omnigraph_metrics)]})
                   post({"resourceMetrics": [resource({}, zfs_metrics)]})
+                  # nix-grpc-daemon's in-flight calls, which the remote builds
+                  # panel reads by kind.
+                  post(
+                      {
+                          "resourceMetrics": [
+                              resource(
+                                  {},
+                                  [
+                                      metric(
+                                          "nix_grpc_inflight",
+                                          series(lambda i: 1, {"kind": "BuildDerivation"}) + series(lambda i: 0, {"kind": "FetchNars"}),
+                                      )
+                                  ],
+                              )
+                          ]
+                      }
+                  )
 
 
               def emit_devloop(host):
