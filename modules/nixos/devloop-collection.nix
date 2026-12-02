@@ -12,9 +12,10 @@
 # default) has deleted those rows. checks.x86_64-linux.devloop-queries runs
 # the queries and grants against the nixbot input's migrations (D14, D15).
 # The NixOS module also creates the two readers' roles and their column
-# grants, and the collector's five source receivers, each stamping its rows
+# grants, and the collector's six source receivers, each stamping its rows
 # for the ingress role's `routing/logs` (D4, D6, D7, D9, D10);
-# vmTests.x86_64-linux.devloop-ingest runs them against a real store (D16).
+# vmTests.x86_64-linux.devloop-ingest and devloop-ingest-flow run them
+# against a real store.
 { config, lib, ... }:
 let
   inherit (config.flake.lib.otelCollectorSchema.devloop) tables;
@@ -39,6 +40,7 @@ let
   # attribute: the journal's __REALTIME_TIMESTAMP (design D7).
   recordTimestamps = {
     batch_event = [ "ts" ];
+    mq_event = [ "ts" ];
   };
 
   # The table statements and ingest pipelines, rendered by
@@ -82,7 +84,7 @@ let
       };
     };
     ci_build = {
-      from = "builds b";
+      from = "builds b JOIN projects p ON p.id = b.project_id";
       selects = {
         build_id = "b.id";
         created_at = "b.created_at";
@@ -92,6 +94,7 @@ let
         status = "b.status";
         pr_number = "b.pr_number";
         branch = "b.branch";
+        project = "p.owner || '/' || p.name";
       };
     };
   };
@@ -191,6 +194,21 @@ let
     map (column: column.name) tables.batch_event.columns
   );
 
+  # The keys gitea-mq's queue records keep (gitea-mq-queue-records.patch):
+  # mq_event's columns other than its time index, the journal's timestamp.
+  mqEventKeys = lib.filter (name: name != tables.mq_event.timeIndex) (
+    map (column: column.name) tables.mq_event.columns
+  );
+
+  # The queue records' messages; in the grep the closing quote leaves out the
+  # poller's `enqueued PR from <source>`.
+  mqEventMessages = lib.concatStringsSep "|" [
+    "enqueued PR"
+    "pr batched"
+    "pr dequeued"
+  ];
+  mqEventGrep = ''msg="(${mqEventMessages})"'';
+
   # The keys nixbot's `evaluation finished` lines keep
   # (nixbot-evaluation-record.patch): every eval_run column, ts included,
   # which is the record's own `ts`, nixbot's JSON formatter's timestamp.
@@ -221,6 +239,9 @@ let
     # finished_at and keeps created_at (Mic92/nixbot@d020013fa:
     # nixbot/nixbot/db_gen/maintenance.py:96-123), so a rerun is a second row
     # of the build, the one with the later finished_at, whose wait is inflated.
+    # A pull-request build is one the change-flow view puts in its
+    # pull-request lane: not on a merge-queue batch branch, and numbered on
+    # itself or an attribute row, or building a queued head.
     queueWait = ''
       SELECT percentile_cont(CAST(CAST(c."started_at" AS BIGINT) - CAST(c."created_at" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS "p50_s",
              percentile_cont(CAST(CAST(c."started_at" AS BIGINT) - CAST(c."created_at" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS "p90_s",
@@ -229,7 +250,12 @@ let
       FROM "ci_build" AS c
       JOIN (SELECT "build_id", min("finished_at") AS "first_finished" FROM "ci_build" GROUP BY "build_id") AS f
         ON c."build_id" = f."build_id" AND c."finished_at" = f."first_finished"
-      WHERE c."pr_number" IS NOT NULL
+      LEFT JOIN (SELECT DISTINCT a."build_id"
+         FROM "ci_attribute" AS a
+         LEFT JOIN "mq_event" AS e ON e."msg" = 'enqueued PR' AND e."head" = a."commit_sha"
+         WHERE a."pr_number" IS NOT NULL OR e."pr" IS NOT NULL) AS n ON n."build_id" = c."build_id"
+      WHERE coalesce(c."branch", ''') NOT LIKE 'gitea-mq/batch/%'
+        AND (c."pr_number" IS NOT NULL OR n."build_id" IS NOT NULL)
         AND c."started_at" IS NOT NULL
         AND c."created_at" IS NOT NULL
         AND c."finished_at" >= now() - INTERVAL '7 days'
@@ -281,6 +307,7 @@ let
     ci_attribute = "sqlquery/ci_attribute";
     ci_build = "sqlquery/ci_build";
     batch_event = "journald/gitea-mq";
+    mq_event = "journald/gitea-mq-queue";
     eval_run = "journald/nixbot-eval";
   };
 
@@ -303,6 +330,11 @@ let
   # stibnite (pkgs/by-name/darwin-vm-test), which stibnite's collector ships
   # into devloop.runtime_test_result.
   darwinRuntimeTestResultFile = "${darwinVmTestRecordsRoot}/darwin-vm-test/runtime-test-result.jsonl";
+
+  # The file fleet-alert.service appends one line per alert transition to,
+  # which the agent role ships into devloop.alert_event where the evaluator
+  # runs (modules/nixos/fleet-alert.nix).
+  alertTransitionFile = "/var/log/fleet-alert/transitions.jsonl";
 
   # The keep-list and the body removal are defence in depth: the
   # pre-created tables and each pipeline's VRL reset decide the stored
@@ -447,7 +479,13 @@ let
   #     and other lines without a closure may follow it;
   #   C8 eval-runs: the nixbot.service journal's `evaluation finished`
   #     lines whose own ts lies in the window, as (build_id, ts) keys,
-  #     against eval_run's, compared as multisets.
+  #     against eval_run's, compared as multisets;
+  #   C9 queue-events: the gitea-mq.service journal's queue records in the
+  #     window, by __REALTIME_TIMESTAMP, against mq_event's rows, every
+  #     column compared, as multisets;
+  #   C10 alert-transitions: the transition file's lines whose ts lies in
+  #     the window against alert_event's rows, every column compared, as
+  #     multisets.
   # nixbot is read by peer as devloop-reconcile through
   # devloopCollection.reconcileQueries; the store as `regulator` through
   # greptimedbSql (modules/lib/greptimedb-envelope.nix), which reads
@@ -455,8 +493,8 @@ let
   # fails on an empty answer, so every store query here counts first and
   # reads keys only after a non-zero count (S1 review F3). Exit 1 when a
   # clause fails; exit 2, naming the source on stderr, when nixbot, the
-  # journal, the deploy record, the current system or the store cannot be
-  # read, or an environment value is malformed.
+  # journal, the deploy record, the transition file, the current system or
+  # the store cannot be read, or an environment value is malformed.
   devloopReconcile =
     pkgs:
     {
@@ -465,6 +503,7 @@ let
       storeUrl ? "http://127.0.0.1:4000",
       hostName,
       deployRecord ? "/var/log/deploy-record.jsonl",
+      alertTransitions ? alertTransitionFile,
       currentSystem ? "/run/current-system",
     }:
     let
@@ -528,6 +567,35 @@ let
         | ((($c.s + "Z") | fromdateiso8601) * 1000000 + ((($c.f // "") + "000000")[0:6] | tonumber)) as $us
         | select($us >= $from and $us < $to)
         | "\(.build_id // "NULL")\t\($us)"
+      '';
+      # The slurped gitea-mq.service journal entries in [$from, $to)
+      # microseconds whose MESSAGE is a queue record, one
+      # `pr<TAB>msg<TAB>ts<TAB>position<TAB>head<TAB>batch<TAB>reason` line
+      # each in mq_event's column order, NULL for an absent key.
+      queueLinesJq = pkgs.writeText "devloop-reconcile-queue-lines.jq" ''
+        def kv($m; $k): ([$m | capture("(?:^| )\($k)=(?<v>[^ \"]+)") | .v] | first) // "NULL";
+        .[]
+        | select(.MESSAGE | type == "string")
+        | (.__REALTIME_TIMESTAMP | tonumber) as $t
+        | select($t >= $from and $t < $to)
+        | .MESSAGE as $m
+        | ($m | capture("msg=\"(?<msg>${mqEventMessages})\"") | .msg) as $msg
+        | [kv($m; "pr"), $msg, ($t | tostring), kv($m; "position"), kv($m; "head"), kv($m; "batch"), kv($m; "reason")]
+        | join("\t")
+      '';
+      # The transition file's lines whose ts lies in [$from, $to)
+      # microseconds, one line each in alert_event's column order, NULL for
+      # an absent field and times as microseconds.
+      alertLinesJq = pkgs.writeText "devloop-reconcile-alert-lines.jq" ''
+        def us: capture("^(?<s>[^.Z]+)(\\.(?<f>[0-9]+))?Z$") as $c
+          | (($c.s + "Z") | fromdateiso8601) * 1000000 + ((($c.f // "") + "000000")[0:6] | tonumber);
+        fromjson?
+        | select(type == "object")
+        | (.ts | us) as $t
+        | select($t >= $from and $t < $to)
+        | [.rule, .instance, .host, .severity, .state, (.fired_at | if . == null then null else us end), $t]
+        | map(if . == null then "NULL" else tostring end)
+        | join("\t")
       '';
     in
     pkgs.writeShellApplication {
@@ -765,6 +833,52 @@ let
           ok "C8 eval-runs"
         fi
 
+        # rowwise CLAUSE TABLE COLUMNS SOURCE_LINES SOURCE_NAME: the source's
+        # rows against the table's rows in the window, every column compared,
+        # as multisets.
+        rowwise() {
+          local clause=$1 table=$2 columns=$3 lines=$4 name=$5 n detail=""
+          n=$(storeq "SELECT count(*) FROM $(tbl "$table") WHERE $(win ts)") || unreadable "$db.$table in the store"
+          if [ "$n" -gt 0 ]; then
+            storeq "SELECT $columns FROM $(tbl "$table") WHERE $(win ts)" > "$work/$table.store.raw" ||
+              unreadable "$db.$table rows in the store"
+          else
+            : > "$work/$table.store.raw"
+          fi
+          LC_ALL=C sort "$lines" > "$work/$table.source"
+          LC_ALL=C sort "$work/$table.store.raw" > "$work/$table.store"
+          LC_ALL=C comm -23 "$work/$table.source" "$work/$table.store" > "$work/$table.missing"
+          LC_ALL=C comm -13 "$work/$table.source" "$work/$table.store" > "$work/$table.extra"
+          if [ -s "$work/$table.missing" ]; then
+            detail="missing from $db.$table: $(sample "$work/$table.missing")"
+          fi
+          if [ -s "$work/$table.extra" ]; then
+            detail="''${detail:+$detail; }not in $name: $(sample "$work/$table.extra")"
+          fi
+          if [ -n "$detail" ]; then
+            fail "$clause" "$detail"
+          else
+            ok "$clause"
+          fi
+        }
+
+        # C9: the queue records of the journal C3 read.
+        jq -r -s --argjson from "$((from_s * 1000000))" --argjson to "$((to_s * 1000000))" -f ${queueLinesJq} \
+          "$work/journal.json" > "$work/queue-lines" || unreadable "the gitea-mq.service journal's queue records"
+        rowwise "C9 queue-events" mq_event '"pr", "msg", "ts", "position", "head", "batch", "reason"' \
+          "$work/queue-lines" "the gitea-mq.service journal"
+
+        # C10: a file that does not exist yet holds no transition.
+        alerts=${lib.escapeShellArg alertTransitions}
+        if [ -e "$alerts" ]; then
+          jq -R -r --argjson from "$((from_s * 1000000))" --argjson to "$((to_s * 1000000))" -f ${alertLinesJq} \
+            "$alerts" > "$work/alert-lines" || unreadable "$alerts"
+        else
+          : > "$work/alert-lines"
+        fi
+        rowwise "C10 alert-transitions" alert_event '"rule", "instance", "host", "severity", "state", "fired_at", "ts"' \
+          "$work/alert-lines" "$alerts"
+
         exit "$failed"
       '';
     };
@@ -786,6 +900,9 @@ in
     inherit
       questions
       batchEventKeys
+      mqEventKeys
+      mqEventGrep
+      alertTransitionFile
       evalRunKeys
       reconcileQueries
       keepAttributes
@@ -976,6 +1093,29 @@ in
                 parse_from = "body.MESSAGE";
               }
               (keepAttributes batchEventKeys)
+              dropBody
+            ];
+          };
+          # gitea-mq's queue records (gitea-mq-queue-records.patch) into
+          # mq_event: the same unit, journal wrapper, cursor handling and
+          # parser as journald/gitea-mq, with its own cursor.
+          "journald/gitea-mq-queue" = {
+            journalctl_path = "${journalctlAllBoots}";
+            units = [ "gitea-mq.service" ];
+            grep = mqEventGrep;
+            start_at = "beginning";
+            storage = "file_storage";
+            retry_on_failure = {
+              enabled = true;
+              max_elapsed_time = "0s";
+            };
+            operators = [
+              {
+                type = "key_value_parser";
+                id = "parse-message";
+                parse_from = "body.MESSAGE";
+              }
+              (keepAttributes mqEventKeys)
               dropBody
             ];
           };

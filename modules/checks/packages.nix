@@ -133,6 +133,10 @@
               class = "medium";
               measured = false;
             };
+            package-devloop-classify-builds = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 7.9 s, slowest 70 s, all 21 runs 2026-09-01..2026-11-11
             package-devin-cli.class = "small";
             package-docs-diagrams = {
@@ -479,6 +483,10 @@
             package-dependency-sources.class = "medium";
             package-deploy-record-append = {
               class = "medium";
+              measured = false;
+            };
+            package-devloop-classify-builds = {
+              class = "small";
               measured = false;
             };
             # nixbot: median 186 s, slowest 653 s, all 3 runs 2026-10-07..2026-11-11

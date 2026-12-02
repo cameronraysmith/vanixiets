@@ -54,6 +54,11 @@ let
     devloop_deploy_record = mib 4;
     devloop_eval_run = mib 4;
     devloop_runtime_test_result = mib 1;
+    # Two devloop tables beyond those 53 MiB: 1 MiB each holds months of
+    # the merge queue's few dozen lines and the alert evaluator's few
+    # transitions a day.
+    devloop_mq_event = mib 1;
+    devloop_alert_event = mib 1;
   };
 
   # Imported by both roles. `package` accepts a single definition, and the
