@@ -10,3 +10,14 @@
   target: '$.spec.panels[*].spec.queries[*].spec.plugin'
   assertion: 'dyn(value).all(p, p.kind != "GreptimeDBTimeSeriesQuery" || !p.spec.query.matches("(?i)\\b(from|join)\\s+(\"[^\"]*\"\\s*([^.\\s]|$)|[^\"(\\s])"))'
   message: "an SQL query names a table without its database; views use no CTEs, whose names cannot carry one"
+# GreptimeDB's plugin steps an SQL chart's grid by the smallest gap between
+# two rows, and the chart hides a point with a gap on both sides unless it
+# draws bars or every point: rows at event times draw nothing over days.
+- name: sql-chart-bins
+  target: '$.spec.panels[*].spec'
+  assertion: 'dyn(value).all(s, s.plugin.kind != "TimeSeriesChart" || s.queries.all(q, q.spec.plugin.kind != "GreptimeDBTimeSeriesQuery" || q.spec.plugin.spec.query.matches("(?i)date_bin\\(\\s*interval\\s+''[^'']+''\\s*,[^()]*,\\s*to_timestamp_millis\\(\\$__from\\)\\s*\\)")))'
+  message: "an SQL chart query does not bin its rows with date_bin from $__from"
+- name: sql-chart-draws-lone-points
+  target: '$.spec.panels[*].spec'
+  assertion: 'dyn(value).all(s, s.plugin.kind != "TimeSeriesChart" || !s.queries.exists(q, q.spec.plugin.kind == "GreptimeDBTimeSeriesQuery") || (has(s.plugin.spec.visual) && ((has(s.plugin.spec.visual.display) && s.plugin.spec.visual.display == "bar") || (has(s.plugin.spec.visual.showPoints) && s.plugin.spec.visual.showPoints == "always"))))'
+  message: "an SQL chart draws neither bars nor every point, so a bin between two empty ones is invisible"

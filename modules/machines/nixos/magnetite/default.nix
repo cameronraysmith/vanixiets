@@ -235,7 +235,7 @@ in
       # because the work they bound is latency-bound rather than CPU-bound.
       # Neither is bounded by RAM: they live in nix-daemon.service, outside the
       # eval cgroup. That cgroup's memory.max is not the binding ceiling either
-      # (nixbot sizes it above physical RAM; MemoryHigh 12G on the service is
+      # (nixbot sizes it above physical RAM; MemoryHigh 20G on the service is
       # what binds, nixbot.nix), and host memory is shared with every other
       # evaluator, which is why evaluations are serialised by the host
       # evaluation lock (modules/nixos/nix-eval-lock.nix). A curl handle costs

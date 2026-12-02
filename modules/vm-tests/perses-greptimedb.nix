@@ -382,7 +382,12 @@
 
 
               def views_failures(views):
-                  """Every committed query through its datasource; the failures."""
+                  """Every committed query through its datasource; the failures.
+
+                  An SQL query that bins with date_bin must return at least
+                  two rows, one per bin of the devloop rows written about 1 h
+                  and 26 h back, so a query that stops binning fails.
+                  """
                   now_ms = int(machine.succeed("date +%s").strip()) * 1000
                   failures = []
                   for view in views.values():
@@ -409,7 +414,8 @@
                                       f"/proxy/globaldatasources/{name}/v1/sql",
                                       "--data-urlencode", f"sql={text}",
                                   )
-                                  good = status == 200 and len(json.loads(body)["output"][0]["records"]["rows"]) > 0
+                                  minimum = 2 if "date_bin(" in spec["query"] else 1
+                                  good = status == 200 and len(json.loads(body)["output"][0]["records"]["rows"]) >= minimum
                               if not good:
                                   failures.append((view["metadata"]["name"], panel_name, text, status, body[:300]))
                   return failures
@@ -575,16 +581,18 @@
 
                   statements = [
                       'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "pr_number", "branch") VALUES '
-                      f"(1, {at(3)}, {at(2.9)}, {at(2)}, 'succeeded', 10, 'pr-10'), (2, {at(2)}, {at(1.9)}, {at(1)}, 'failed', 11, 'pr-11')",
+                      f"(1, {at(3)}, {at(2.9)}, {at(2)}, 'succeeded', 10, 'pr-10'), (2, {at(2)}, {at(1.9)}, {at(1)}, 'failed', 11, 'pr-11'), "
+                      f"(3, {at(27)}, {at(26.9)}, {at(26)}, 'succeeded', 12, 'pr-12')",
                       'INSERT INTO "batch_event" ("batch", "msg", "ts") VALUES '
-                      f"(1, 'batch formed', {at(3)}), (1, 'batch done', {at(2)})",
+                      f"(1, 'batch formed', {at(3)}), (1, 'batch done', {at(2)}), (2, 'batch formed', {at(27)}), (2, 'batch done', {at(26)})",
                       'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "finished_at") VALUES '
                       f"(1, 'checks.x', 'succeeded', {at(2)}), (2, 'checks.y', 'failed', {at(1)})",
                       'INSERT INTO "deploy_record" ("host", "closure", "previous_closure", "ts") VALUES '
-                      f"('{host}', 'closure-b', 'closure-a', {at(1)})",
+                      f"('{host}', 'closure-b', 'closure-a', {at(1)}), ('{host}', 'closure-a', 'closure-0', {at(26)})",
                       'INSERT INTO "eval_run" ("build_id", "evaluator", "evaluator_version", "memory_max_bytes", "memory_peak_bytes", "wall_ms", "exit_status", "ts") VALUES '
                       f"(1, 'nix-eval-jobs', '2.35.4', 22548578304, 17134026752, 148700, 0, {at(2)}), "
-                      f"(2, 'iets', '0.2.0', 22548578304, 18555000000, 45520, 0, {at(1)})",
+                      f"(2, 'iets', '0.2.0', 22548578304, 18555000000, 45520, 0, {at(1)}), "
+                      f"(3, 'iets', '0.2.0', 22548578304, 18100000000, 61200, 0, {at(26)})",
                   ]
                   for statement in statements:
                       store_sql(statement, "devloop", netrc="collector")
@@ -691,14 +699,14 @@
               with subtest("8: SQL reads through greptimedb-sql, and the store refuses an INSERT"):
                   count = 'SELECT count(*) FROM "devloop"."ci_build"'
                   status, body = sql(count)
-                  assert status == 200 and json.loads(body)["output"][0]["records"]["rows"][0][0] == 2, (status, body)
-                  ok("a qualified devloop count returns the 2 rows written")
+                  assert status == 200 and json.loads(body)["output"][0]["records"]["rows"][0][0] == 3, (status, body)
+                  ok("a qualified devloop count returns the 3 rows written")
                   insert = 'INSERT INTO "devloop"."ci_build" ("build_id", "finished_at") VALUES (99, now())'
                   refused, body = sql(insert)
                   assert refused == 403 and NOT_AUTHORIZED in body, (refused, body)
                   print(f"INSERT through greptimedb-sql: {refused} {body.strip()}")
                   status, body = sql(count)
-                  assert json.loads(body)["output"][0]["records"]["rows"][0][0] == 2, body
+                  assert json.loads(body)["output"][0]["records"]["rows"][0][0] == 3, body
                   ok(f"the store refuses the INSERT with {refused} and the count is unchanged")
 
               with subtest("9: routes outside the anchored patterns are refused by Perses"):
@@ -748,7 +756,8 @@
                   failures = views_failures(DASHBOARDS)
                   assert failures == [], json.dumps(failures, indent=1)
                   count = sum(len(p["spec"]["queries"]) for v in DASHBOARDS.values() for p in v["spec"]["panels"].values())
-                  ok(f"all {count} committed queries succeed, and every PromQL query returns series")
+                  binned = sum("date_bin(" in q["spec"]["plugin"]["spec"]["query"] for v in DASHBOARDS.values() for p in v["spec"]["panels"].values() for q in p["spec"]["queries"])
+                  ok(f"all {count} committed queries succeed, every PromQL query returns series, and each of the {binned} date_bin queries returns two bins")
                   mutant = copy.deepcopy(DASHBOARDS)
                   first = mutant["fleet-hosts"]["spec"]["panels"]["memory"]["spec"]["queries"][0]
                   first["spec"]["plugin"]["spec"]["query"] = "system_memory_usage_bytes_nope"
