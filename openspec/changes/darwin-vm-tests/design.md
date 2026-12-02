@@ -325,7 +325,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
     - the test configuration's toplevel;
     - every mutant's toplevel;
     - every `exercised` package, the reset's included.
-    There is one check per test, keyed by name, each with a `testSizes.checks` entry beside it.
+    There is one check per test, keyed by name, each with a `testSizes.checks` entry beside it. A mutant whose drvPaths equal the test's throws, naming it, since the script could not fail on it.
   - **`checks.aarch64-darwin.darwin-vm-test-driver`** byte-compiles each test's script. It then runs `TartMachine`'s unit cases in the build sandbox against a stub `tart` on `PATH`, covering:
     - exit status passed through, and a `tart exec` that ends without the guest's status raising;
     - stdout returned and stderr logged;

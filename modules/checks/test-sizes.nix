@@ -67,6 +67,7 @@ in
     options.testSizes = {
       checks = entries "checks";
       vmTests = entries "vmTests";
+      darwinVmTests = entries "darwinVmTests";
     };
   };
 

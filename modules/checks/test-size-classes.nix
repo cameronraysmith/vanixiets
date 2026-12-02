@@ -7,8 +7,9 @@
 # check exists on those two systems and each compares its own system's check
 # names with its testSizes.checks entries. The x86_64-linux one also compares
 # the vmTests names of x86_64-linux and aarch64-linux with those systems'
-# testSizes.vmTests entries; runtime tests stay off the gate, so an enormous
-# one is allowed. checks.aarch64-linux is not classed: nothing builds it.
+# testSizes.vmTests entries, and the aarch64-darwin one the darwinVmTests
+# names with testSizes.darwinVmTests; runtime tests stay off the gate, so an
+# enormous one is allowed. checks.aarch64-linux is not classed: nothing builds it.
 #
 # The findings are computed at evaluation from key sets and the literal
 # entries only, so evaluating the check forces no other check's or test's
@@ -80,7 +81,13 @@ in
           entries = config.testSizes.checks;
           gate = true;
         }
-        ++ lib.optionals (system == "x86_64-linux") (vmTestsOf "x86_64-linux" ++ vmTestsOf "aarch64-linux");
+        ++ lib.optionals (system == "x86_64-linux") (vmTestsOf "x86_64-linux" ++ vmTestsOf "aarch64-linux")
+        ++ lib.optionals (system == "aarch64-darwin") (findingsFor {
+          path = "darwinVmTests.aarch64-darwin";
+          names = builtins.attrNames config.darwinVmTests;
+          entries = config.testSizes.darwinVmTests;
+          gate = false;
+        });
     in
     {
       # Size class: a leaf whose build prints a list and exits; it built in

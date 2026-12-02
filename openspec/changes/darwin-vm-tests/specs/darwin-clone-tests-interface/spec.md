@@ -236,12 +236,17 @@ Trust boundary: the clone's unified log and `admin`'s listings; not a desktop se
 
 ### Requirement: Each clone test's evaluation is a gated check
 
-`checks.aarch64-darwin.darwin-vm-test-evaluates-<name>` SHALL exist for every `darwinVmTests` entry: a text file, with its string context discarded, of the drvPaths of the test's configuration toplevel, each mutant's toplevel and each `exercised` package, building none of them, with a `testSizes.checks` entry beside it.
+`checks.aarch64-darwin.darwin-vm-test-evaluates-<name>` SHALL exist for every `darwinVmTests` entry: a text file, with its string context discarded, of the drvPaths of the test's configuration toplevel, each mutant's toplevel and each `exercised` package, building none of them, with a `testSizes.checks` entry beside it. A mutant whose toplevel and `exercised` drvPaths equal the test's SHALL fail that evaluation, naming the mutant.
 
 #### Scenario: A mutant stops evaluating
 
 - **WHEN** a throwaway change makes the resolver mutant of the first-activation test fail to evaluate
 - **THEN** `checks.aarch64-darwin.darwin-vm-test-evaluates-darwin-first-activation-reboot` fails to evaluate, with an error naming the test
+
+#### Scenario: A mutant changes nothing
+
+- **WHEN** a throwaway mutant replaces nothing of its test
+- **THEN** `checks.aarch64-darwin.darwin-vm-test-evaluates-<name>` fails to evaluate, naming that mutant
 
 ### Requirement: The driver and the scripts are a gated check against a stub `tart`
 
