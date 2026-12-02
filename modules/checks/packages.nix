@@ -464,6 +464,11 @@
               class = "medium";
               measured = false;
             };
+            # nixbot: 0 runs, too few to class
+            package-darwin-vm-test = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 162 s, slowest 526 s, all 3 runs 2026-10-07..2026-11-11
             package-dbt-fusion.class = "medium";
             package-deno-fmt = {

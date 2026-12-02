@@ -8,7 +8,7 @@ Disposable macOS clones on stibnite make that rule cheap to follow for the two c
 ## What Changes
 
 **A clone runner on stibnite**
-- New: `just darwin-vm-test <name>` runs `apps.aarch64-darwin.darwin-vm-test`.
+- New: `just host darwin-vm-test <name>` runs `apps.aarch64-darwin.darwin-vm-test`.
   - The app is impure, runs on stibnite only, and is never part of `checks`.
   - It refuses while another macOS guest runs.
   - It uses Tart 2.42.0, the nixpkgs pin's package on the newer release, whose control socket no longer leaks a descriptor per `tart exec`.

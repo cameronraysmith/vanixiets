@@ -50,6 +50,12 @@ test-account-reset-app app:
 test-account-reset-home:
     {{ nix_cmd }} run .#test-account-reset -- home
 
+# pkgs/by-name/darwin-vm-test holds the program; run it on stibnite as its deploy account.
+[doc('Run one darwin clone test in a disposable Tart clone; --mutant NAME runs a mutant, --keep keeps a failed clone')]
+[positional-arguments]
+darwin-vm-test name *FLAGS:
+    {{ nix_cmd }} run .#darwin-vm-test -- run "$@"
+
 # Body lives in modules/apps/bootstrap/bootstrap.{nix,sh}.
 [doc('Idempotent post-nix bootstrap: install direnv if missing, report status; for a first-contact nix install use make bootstrap')]
 bootstrap *ARGS:

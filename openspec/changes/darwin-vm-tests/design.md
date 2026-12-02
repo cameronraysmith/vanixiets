@@ -73,7 +73,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
 
 ### D1: an impure flake app on stibnite, never a derivation
 
-- **Choice**: `apps.aarch64-darwin.darwin-vm-test`, a Python program in `pkgs/by-name/darwin-vm-test/`, run as `just darwin-vm-test <name>` and `just darwin-vm-test-bake` from `justfiles/host.just`.
+- **Choice**: `apps.aarch64-darwin.darwin-vm-test`, a Python program in `pkgs/by-name/darwin-vm-test/`, run as `just host darwin-vm-test <name>` and `just host darwin-vm-test-bake` from `justfiles/host.just`, whose recipes live under the `host` module.
   - It refuses on any host but stibnite, naming the host.
   - It never appears under `checks`, `vmTests` or `packages` as a test result.
 - **Rationale**: a Virtualization.framework guest cannot start inside Nix's darwin sandbox (A576), and the base disk is tens of GiB outside the store. A derivation that relaxed the sandbox would claim a cache hit for a test whose base changed.
@@ -138,7 +138,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
     - `requires_sync` returns false.
   - **The command environment.**
     - `tart exec` has no user, environment or working-directory flags, so every command runs as root in the agent daemon's launchd environment (A582).
-    - `_execute` therefore runs `tart exec <clone> /bin/bash -c 'export PATH=<nix profile>:/usr/bin:/bin:/usr/sbin:/sbin HOME=/var/root; cd /; set -euo pipefail; <cmd>'`. It returns `(status, stdout)` and logs stderr.
+    - `_execute` therefore runs `tart exec <clone> /bin/bash -c '<prelude>; <cmd>'`, whose prelude exports `PATH=<nix profile>:/usr/bin:/bin:/usr/sbin:/sbin` and `HOME=/var/root`, changes to `/`, sets an `EXIT` trap that prints a newline and then `__dvt_exit=<status>` to stderr, and runs `set -euo pipefail`. The leading newline keeps a stderr line without its own newline from swallowing the marker. `_execute` takes the status from the marker's line, raises when it is missing, returns `(status, stdout)` and logs the rest of stderr. `tart exec`'s own status cannot tell a stream that ended without the guest's exit event, which reads as 0, from the guest's result (A570).
     - A step that must run as an account says so with `sudo -u <account> -H` in its command.
   - **New methods.**
     - `wait_for_launchd(label, domain="system")` retries on `launchctl print <domain>/<label>`. It fails at once when the job's `last exit code` is non-zero and it is not running.
@@ -271,7 +271,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
     - M5: each configuration's closure delta against the seeded base;
     - M6: with `/etc/kcpassword` and `autoLoginUser` removed in the measurement clone, whether the agent as a root `--run-rpc` daemon answers `tart exec` after resume and after a cold boot, and the `id -un`, `PATH` and `HOME` it reports. The fallback is Cirrus's LaunchAgent layout under admin's automatic login (A582).
   - **Each first measured run sets its test's class**, with `measured = true` (tasks 6.2 and 7.2).
-  - **The timer.** The app arms a timer at the class limit when the clone resumes and stops it after the last assertion; closure transfer and restart are inside it. When it fires, the app stops and deletes the clone and exits non-zero.
+  - **The timer.** The app arms a timer at the class limit when the clone resumes and stops it after the last assertion; closure transfer and restart are inside it. It raises an exception no `except Exception` in a script or the driver catches. When it fires, the app stops and deletes the clone and exits non-zero, and the row records the script time up to then, since `RuntimeTestCostDrift` reads only rows whose `script_ms` is set (`modules/nixos/fleet-alert/rules.nix:776`).
 - **The sandbox exception.** A clone test reaches outside any build sandbox: Tart and Virtualization.framework, a harmonia listener on stibnite, and stibnite's clock. This is recorded as the clone tests' exception to the size policy's rule that a runtime test is a derivation, and it is why D1 makes them an app.
 - **Rationale**:
   - The size policy judges a runtime test on its script.
@@ -301,8 +301,8 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
     - the record `passed/darwin-test-account-reset/<that output's hash>.json` exists;
     - the record's output path equals the built-in one;
     - the record's outcome is `passed`.
-  - Otherwise it refuses, naming the path and `just darwin-vm-test darwin-test-account-reset`.
-  - `just test-account-reset-app` and `just test-account-reset-home` keep running `.#test-account-reset`. The check is logic, so it lives in the package, not the recipe (`modules/README.md:83`).
+  - Otherwise it refuses, naming the path and `just host darwin-vm-test darwin-test-account-reset`.
+  - `just host test-account-reset-app` and `just host test-account-reset-home` keep running `.#test-account-reset`. The check is logic, so it lives in the package, not the recipe (`modules/README.md:83`).
   - The clone test runs `packages.aarch64-darwin.test-account-reset`, the ungated program, directly.
 - **The rule.**
   - It is stated in the repository-overview agent-context fragment and in `modules/README.md`: no live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, blackphos) before it has passed in a clone.
@@ -327,7 +327,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
     - every `exercised` package, the reset's included.
     There is one check per test, keyed by name, each with a `testSizes.checks` entry beside it.
   - **`checks.aarch64-darwin.darwin-vm-test-driver`** byte-compiles each test's script. It then runs `TartMachine`'s unit cases in the build sandbox against a stub `tart` on `PATH`, covering:
-    - exit status passed through;
+    - exit status passed through, and a `tart exec` that ends without the guest's status raising;
     - stdout returned and stderr logged;
     - `succeed` raising on non-zero;
     - `wait_for_launchd` parsing a running job, an exited job and a missing label;

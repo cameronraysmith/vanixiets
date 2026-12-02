@@ -52,7 +52,7 @@
 - [ ] 7.3 Add `pkgs/by-name/test-account-reset-gate/` (null off darwin; the reset's output path and stibnite's `deployUser` built in; the owner, output-path and outcome checks) with its `testSizes.checks` entry for `package-test-account-reset-gate` on `aarch64-darwin`, and make it the program of `apps.test-account-reset` (`modules/apps/test-account-reset.nix:8`), with no second app name — verify:
   - `nix build .#checks.aarch64-darwin.package-test-account-reset-gate` passes, its cases refusing a missing record, a record owned by another account, a record naming another output path and a record with outcome `failed`, and running a stub reset for a valid record;
   - `nix eval .#apps.aarch64-darwin --apply builtins.attrNames` lists `test-account-reset` and no other reset app;
-  - in a clone, as logged-out `runner` with no record, `just test-account-reset-home` exits non-zero naming the output path and `just darwin-vm-test darwin-test-account-reset`.
+  - in a clone, as logged-out `runner` with no record, `just host test-account-reset-home` exits non-zero naming the output path and `just host darwin-vm-test darwin-test-account-reset`.
 
 ## 8. Records into the store, the rule documented
 
@@ -76,8 +76,8 @@
 ## 9. Integration Verification
 
 - [ ] 9.1 Verify the rule end to end with a fresh reset build. Change the reset program, then on stibnite:
-  1. run `just test-account-reset-home` as logged-out `runner` (refused);
-  2. run `just darwin-vm-test darwin-test-account-reset` (passes, record written);
+  1. run `just host test-account-reset-home` as logged-out `runner` (refused);
+  2. run `just host darwin-vm-test darwin-test-account-reset` (passes, record written);
   3. run the recipe again (proceeds to the reset's own checks).
   — verify: the three outcomes, in order, with the output path named in the refusal equal to the one in the record
 - [ ] 9.2 Verify the gate on a pull request — verify: nixbot's check runs show `checks.aarch64-darwin.darwin-vm-test-evaluates-*`, `darwin-vm-test-driver` and `test-size-classes` succeeded; each class entry's `measured` matches whether a run backs it
