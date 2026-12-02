@@ -88,7 +88,6 @@
 
     nixbot.url = "github:Mic92/nixbot";
     nixbot.inputs.nixpkgs.follows = "nixpkgs";
-    nixbot.inputs.treefmt-nix.follows = "treefmt-nix";
 
     # nixbot's production evaluator, changed by a bump at magnetite's next
     # deploy; a bump is merged only after `just eval-identity` passes on it.
