@@ -39,7 +39,10 @@ else
   # Both store paths expand here on purpose; the target runs dix by its store path.
   # shellcheck disable=SC2029
   ssh "$remote" "$dix/bin/dix" diff /run/current-system "$new"
-  update=(--build-host "$remote")
+  # The registry's targetHost names the ZeroTier address, which macOS Local
+  # Network privacy refuses to clan's Nix-built ssh; activation reaches the
+  # host by the same fqdn the diff uses, and builds there as before.
+  update=(--target-host "$remote")
 fi
 
 printf 'Activate %s? [y/N] ' "$host"
