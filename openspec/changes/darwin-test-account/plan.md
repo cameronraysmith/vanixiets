@@ -98,7 +98,7 @@
 
 - [ ] **Step 1:** Deploy stibnite after landing; read back; read alerts since the deploy started.
 - [ ] **Step 2:** Operator removes the SecureToken; read back; observe at next login.
-- [ ] **Step 3:** From crs58, `sudo -iu runner`; whole-home reset, test shell, `nix run .#home -- runner .` in crs58's checkout, report, Raycast round trip with an activation between reset and login, refusals, restart reading, second whole-home reset; record A552–A566 evidence in the world-assumptions delta.
+- [ ] **Step 3:** From crs58, `sudo -H -u runner <crs58's git by its store path> clone` of `origin/main` into `/Users/Shared/vanixiets-runner`, then `sudo -iu runner`; in that clone, whole-home reset, test shell, `nix run .#home -- runner .`, report, Raycast round trip with an activation between reset and login, refusals, restart reading, second whole-home reset; record A552–A567 evidence in the world-assumptions delta.
 
 ### Task 9–10: Docs and close-out (tasks.md 9, 10)
 

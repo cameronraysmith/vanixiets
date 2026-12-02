@@ -33,7 +33,7 @@ Making it a declared, unprivileged test account with its own standalone home let
 
 ### Modified Capabilities
 - `darwin-account-uid-agreement-interface` (stratum: interface): the comparison renders from recorded uids, attachments and test accounts, and its check makes each recorded account the mismatched one in turn. Trust boundary unchanged: the rendered text under a stub lookup.
-- `world-assumptions` (stratum: world): assumptions A552–A566 (administrator membership, unlock tokens, `zsh -d` and nix-darwin's start-up files, where an application keeps its state, the home layout after a reset, preference caching, the system-wide key mapping, runner's state before the change, staff reads of crs58's checkout, Remote Login's group, `dseditgroup` without Full Disk Access, Nix's default profile, standalone homes and boot, Nix and a foreign-owned checkout) and designations for the test account.
+- `world-assumptions` (stratum: world): assumptions A552–A567 (administrator membership, unlock tokens, `zsh -d` and nix-darwin's start-up files, where an application keeps its state, the home layout after a reset, preference caching, the system-wide key mapping, runner's state before the change, staff reads of crs58's checkout, Remote Login's group, `dseditgroup` without Full Disk Access, Nix's default profile, standalone homes and boot, Nix and a foreign-owned checkout, the home locations macOS guards behind a privacy prompt) and designations for the test account.
 
 ## Impact
 

@@ -92,7 +92,7 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 
 #### Scenario: Activated by the account itself
 
-- **WHEN** crs58 runs `sudo -iu runner`, and runner starts the test shell in crs58's checkout and runs `nix run .#home -- runner .`
+- **WHEN** crs58 runs `sudo -iu runner`, and runner starts the test shell in its own clone of `origin/main` and runs `nix run .#home -- runner .`
 - **THEN** `nh home switch` activates `homeConfigurations."runner@aarch64-darwin"` with no `sudo`
 
 ### Requirement: The test account's secrets are its own
@@ -182,7 +182,7 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 
 ### Requirement: The reset program refuses before it removes
 
-`pkgs/by-name/test-account-reset` (app `.#test-account-reset`) SHALL, before removing anything, refuse an account, uid and host that are not a `flake.lib.testAccounts` record and a logged-in account, and in `app` mode refuse an unknown name, a running application of the entry, a failing `mdfind`, and a path whose parent resolves outside the home; it SHALL read an entry's paths NUL-separated.
+`pkgs/by-name/test-account-reset` (app `.#test-account-reset`) SHALL, before removing anything, refuse an account, uid and host that are not a `flake.lib.testAccounts` record and a logged-in account, and in `app` mode refuse an unknown name, a running application of the entry, a failing `mdfind`, a path whose parent resolves outside the home, and a path that is, lies in or holds a protected location, by name and again once its parent is resolved; it SHALL read an entry's paths NUL-separated.
 
 #### Scenario: What counts as logged in and running
 
@@ -191,8 +191,8 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 
 #### Scenario: The refusals under stubs
 
-- **WHEN** the package's check runs the program with stubbed `id`, `stat`, `launchctl`, `pgrep`, `mdfind` and host name for: another account; the right account on another host; a console owned by runner; a live `gui/502` domain; a process running from `/Applications/Raycast.app`; a process naming `com.raycast.macos`; a process running from a Raycast bundle `mdfind` prints; a failing `mdfind`; an unknown application; an entry path under a home folder that is a symlink out of the home
-- **THEN** each run exits non-zero with its own message, the unknown-application message lists the known names, and the stubbed `defaults`, `rm`, `security`, `tccutil` and `plutil` were never called
+- **WHEN** the package's check runs the program with stubbed `id`, `stat`, `launchctl`, `pgrep`, `mdfind` and host name for: another account; the right account on another host; a console owned by runner; a live `gui/502` domain; a process running from `/Applications/Raycast.app`; a process naming `com.raycast.macos`; a process running from a Raycast bundle `mdfind` prints; a failing `mdfind`; an unknown application; an entry path under a home folder that is a symlink out of the home; entry paths `Library/Containers/com.raycast.macos`, `desktop/x`, `Library/Application Support` and one below each Full Disk Access-only location; an entry path under a home folder that is a symlink to `Desktop`
+- **THEN** each run exits non-zero with its own message, the unknown-application message lists the known names, each protected-location message names the protected location, and the stubbed `defaults`, `rm`, `security`, `tccutil` and `plutil` were never called
 
 #### Scenario: A path holding a newline
 
@@ -201,7 +201,7 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 
 ### Requirement: The reset program's two modes
 
-In `app` mode the reset program SHALL remove exactly what the entry names and print each removal; in `home` mode it SHALL empty the home except a fixed keep-list, recreate the stock folders, reset the account's privacy grants, and exit non-zero listing every entry it could not remove.
+In `app` mode the reset program SHALL remove exactly what the entry names and print each removal; in `home` mode it SHALL remove all but the keep-list and the protected locations, empty `Library` and `Public` in place, reset the account's grants and exit non-zero listing every other entry it could not remove.
 Recipes `just host test-account-reset-app <app>`, `just host test-account-reset-home` and `just host test-account-shell` SHALL each be one line running the app.
 
 #### Scenario: What app mode does
@@ -211,8 +211,22 @@ Recipes `just host test-account-reset-app <app>`, `just host test-account-reset-
 
 #### Scenario: What home mode keeps
 
-- **WHEN** the `home` mode's keep-list and recreated folders are read
-- **THEN** it keeps `.ssh/id_ed25519`, `.ssh/id_ed25519.pub`, `.config/sops/age/keys.txt` and `.CFUserTextEncoding`, and recreates `Desktop`, `Documents`, `Downloads`, `Library`, `Movies`, `Music`, `Pictures` (0700) and `Public` (0755) empty
+- **WHEN** the `home` mode's keep-list and folders are read
+- **THEN** it keeps `.ssh/id_ed25519`, `.ssh/id_ed25519.pub`, `.config/sops/age/keys.txt` and `.CFUserTextEncoding`, leaves every protected location as it is, and empties `Library` (0700) and `Public` (0755) in place
+
+### Requirement: The reset program's protected locations
+
+The reset program SHALL hold two fixed lists of protected locations relative to the home, the guarded ones and the Full Disk Access-only ones (A567), match a path against them by name, case-insensitively, before it reads, creates or removes anything there, never read, create or remove anything at or below one, and list each one `home` mode leaves without failing for it.
+
+#### Scenario: The lists are read
+
+- **WHEN** the reset program's protected locations are read
+- **THEN** the guarded ones are `Desktop`, `Documents`, `Downloads`, `Movies`, `Music`, `Pictures`, `Library/Application Support/AddressBook`, `Library/Calendars`, `Library/CloudStorage`, `Library/Containers`, `Library/Group Containers`, `Library/Mobile Documents` and `Library/Photos`, and the Full Disk Access-only ones are `.Trash`, `Library/Mail`, `Library/Messages`, `Library/Safari` and `Library/Application Support/com.apple.TCC`
+
+#### Scenario: Protected locations under stubs
+
+- **WHEN** the package's check runs `home` mode with `rm`, `mkdir` and `chmod` stubs that record a privacy prompt for an argument at or below a guarded location, and, for `rm`, one holding it, and that fail without a prompt for one at or below a Full Disk Access-only location or another entry given as refusing; the program's own listing of the folders it descends into is not watched
+- **THEN** no run records a prompt; every file in a protected location remains, `Desktop`'s mode is unchanged and every protected location is listed; the run succeeds with `Library` keeping only protected locations and `Public` empty; and with `Library/Keychains` refusing, the run fails naming that entry alone
 
 #### Scenario: A Raycast reset on stibnite
 

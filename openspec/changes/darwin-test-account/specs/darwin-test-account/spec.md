@@ -113,7 +113,7 @@ The repository SHALL keep an inventory of the system contributions stibnite give
 
 ### Requirement: One application's state can be reset on the test account
 
-The test account SHALL be able to remove one application's state, leaving the application at a fresh start for the test account, only while the test account is not logged in and the application is not running for it; any other account, any other host, or a logged-in test account SHALL be refused before anything is removed. This relies on A556 and A558.
+The test account SHALL be able to remove one application's state, leaving the application at a fresh start for the test account, only while the test account is not logged in and the application is not running for it; any other account, any other host, a logged-in test account, or state recorded in a location macOS guards with a privacy prompt or Full Disk Access SHALL be refused before anything is removed. This relies on A556, A558 and A567.
 
 #### Scenario: Raycast is reset
 
@@ -135,18 +135,28 @@ The test account SHALL be able to remove one application's state, leaving the ap
 - **WHEN** a reset is asked for an application the repository records no state for
 - **THEN** it is refused, listing the applications that can be reset
 
+#### Scenario: An application's state lies in a protected location
+
+- **WHEN** a reset is asked for an application whose recorded state is, lies in or holds a location macOS guards with a privacy prompt or opens only with Full Disk Access, such as `~/Library/Containers`, `~/Desktop` or `~/Library/Mail`, by its name or through a symlink
+- **THEN** it is refused, naming the path and the protected location, before anything is read, created or removed in that location
+
 ### Requirement: The test account's whole home can be reset
 
-The test account SHALL be able to remove everything in its private home except what macOS needs and its own key, under the same refusals as an application reset; every entry macOS refuses to remove SHALL be named and SHALL make the reset fail. This relies on A557 and A558.
+The test account SHALL be able to remove everything in its private home except what macOS needs, its own key and the locations macOS guards with a privacy prompt or opens only with Full Disk Access, under the same refusals as an application reset and without touching a protected location; every protected location left and every other entry macOS refuses to remove SHALL be named, and a refused entry SHALL make the reset fail. This relies on A557, A558 and A567.
 
 #### Scenario: A whole-home reset
 
 - **WHEN** `runner`, not logged in, resets its whole home
-- **THEN** its private home holds only macOS's empty standard folders and its own key, its privacy grants are reset, and its next login starts as a fresh start apart from its key
+- **THEN** its private home holds only its own key, macOS's standard folders and the protected locations the reset named, `Library` holding nothing but the guarded and Full Disk Access-only locations it left, each named, and `Public` empty; its privacy grants are reset; its next login starts as a fresh start apart from its key and what the named protected locations hold; and no privacy prompt was raised
+
+#### Scenario: The reset meets a protected location
+
+- **WHEN** a whole-home reset finds a location macOS guards with a prompt, such as `~/Desktop` or `~/Library/Containers`, or one it opens only with Full Disk Access, such as `~/.Trash` or `~/Library/Application Support/com.apple.TCC`
+- **THEN** it reads, creates and removes nothing there, names it, and does not fail for it, since a prompt needs a desktop session of the account, which the account lacks while it is reset, and every account that has logged in holds a Full Disk Access-only location
 
 #### Scenario: macOS refuses an entry
 
-- **WHEN** macOS refuses to remove an entry during a whole-home reset
+- **WHEN** macOS refuses to remove an entry outside the protected locations during a whole-home reset
 - **THEN** the reset names every refused entry and fails, so no residue goes unrecorded
 
 ### Requirement: Other accounts and hosts are unchanged

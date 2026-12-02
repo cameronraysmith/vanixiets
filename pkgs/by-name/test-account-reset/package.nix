@@ -1,11 +1,11 @@
 # test-account-reset: removes one application's state, or everything in the
-# home but the account's key, from a test account (flake.lib.testAccounts,
-# flake.testAccountAppResets). The build runs the program under stubs for
-# macOS's id, scutil, stat, launchctl, pgrep and mdfind, with recording stubs
-# for every command that changes state (defaults, rm, security, tccutil,
-# plutil): each refusal must exit non-zero with its own message before any of
-# them runs, an app reset must call exactly the entry's removals, and a home
-# reset must keep only the keep-list and recreate the stock folders.
+# home but the account's key, from a test account. The build runs the program
+# under stubs for macOS's commands; rm, mkdir and chmod also stand in for a
+# privacy prompt (a guarded path) and Full Disk Access (a path that refuses
+# silently). Each refusal must exit non-zero before any mutator runs, an app
+# reset must call exactly the entry's removals, a home reset must keep the
+# keep-list and leave every protected location untouched and listed, and no
+# run may reach a prompt.
 {
   lib,
   inputs,
@@ -65,10 +65,41 @@ writeShellApplication {
     stub defaults <<'EOF'
     echo "defaults $*" >>"$STUB_CALLS"
     EOF
+    # protected MODE ARG...: an argument at or below a path of STUB_GUARDED
+    # records a privacy prompt and fails, and one at or below a path of
+    # STUB_SILENT fails as macOS refuses without Full Disk Access; in MODE
+    # tree, for a recursive removal, so does an argument holding one. Each
+    # list is newline-separated. The program's own globbing, which lists the
+    # folders it descends into, is not watched.
+    stub protected <<'EOF'
+    mode=$1
+    shift
+    for a in "$@"; do
+      case $a in -*) continue ;; esac
+      for list in STUB_GUARDED STUB_SILENT; do
+        while IFS= read -r g; do
+          [ -n "$g" ] || continue
+          hit=
+          case "$a/" in "$g"/*) hit=1 ;; esac
+          if [ "$mode" = tree ]; then case "$g/" in "$a"/*) hit=1 ;; esac; fi
+          if [ -n "$hit" ]; then
+            [ "$list" = STUB_GUARDED ] && echo "$a" >>"$STUB_PROMPTS"
+            exit 1
+          fi
+        done <<<"''${!list}"
+      done
+    done
+    EOF
     stub rm <<'EOF'
     echo "rm $*" >>"$STUB_CALLS"
+    "$(dirname "$0")/protected" tree "$@" || exit 1
     exec ${rm} "$@"
     EOF
+    mkdir -p "$t/watch"
+    for c in mkdir chmod; do
+      { echo "#!${runtimeShell}"; echo "\"$t/stub/protected\" self \"\$@\" || exit 1"; echo "exec ${coreutils}/bin/$c \"\$@\""; } >"$t/watch/$c"
+      chmod +x "$t/watch/$c"
+    done
     stub security <<'EOF'
     echo "security $*" >>"$STUB_CALLS"
     case $1 in
@@ -95,6 +126,7 @@ writeShellApplication {
       -e "s|/usr/bin/tccutil|$t/stub/tccutil|g" \
       -e "s|/usr/bin/plutil|$t/stub/plutil|g" \
       -e "s|/Users/|$t/Users/|g" \
+      -e "s|^export PATH=\"|export PATH=\"$t/watch:|" \
       "$target" >"$program"
     chmod +x "$program"
     export PATH=${
@@ -106,11 +138,23 @@ writeShellApplication {
     fail() { echo "test-account-reset check: $*" >&2; exit 1; }
 
     calls=$t/calls
+    home=$t/Users/runner
+    guarded=(Desktop Documents Downloads Movies Music Pictures "Library/Application Support/AddressBook"
+      Library/Calendars Library/CloudStorage Library/Containers "Library/Group Containers" "Library/Mobile Documents"
+      Library/Photos)
+    fullDisk=(.Trash Library/Mail Library/Messages Library/Safari "Library/Application Support/com.apple.TCC")
+    guardedPaths=$(printf "$home/%s\n" "''${guarded[@]}")
+    fullDiskPaths=$(printf "$home/%s\n" "''${fullDisk[@]}")
     run() {
+      local status=0
       STUB_USER=''${USER_:-runner} STUB_UID=''${UID_:-502} STUB_HOST=''${HOST_:-stibnite} \
         STUB_CONSOLE=''${CONSOLE_:-root} STUB_GUI=''${GUI_:-0} STUB_PROCESS=''${PROCESS_:-} \
         STUB_MDFIND=''${MDFIND_:-} STUB_MDFIND_EXIT=''${MDFIND_EXIT_:-0} \
-        STUB_CALLS=$calls STUB_KEYCHAIN=$t/keychain "''${PROGRAM_:-$program}" "$@" >"$t/out" 2>"$t/err"
+        STUB_GUARDED=$guardedPaths STUB_SILENT="$fullDiskPaths"$'\n'"''${SILENT_:-}" \
+        STUB_PROMPTS=$t/prompts STUB_CALLS=$calls STUB_KEYCHAIN=$t/keychain \
+        "''${PROGRAM_:-$program}" "$@" >"$t/out" 2>"$t/err" || status=$?
+      [ ! -e "$t/prompts" ] || fail "a privacy prompt was reached: $(cat "$t/prompts")"
+      return "$status"
     }
     # A refusal exits non-zero, says `$1`, and calls no stubbed mutator.
     refused() {
@@ -136,7 +180,6 @@ writeShellApplication {
     refused "no reset entry for nosuch; the applications that can be reset are: raycast" app nosuch
 
     # An app reset removes exactly the entry's state.
-    home=$t/Users/runner
     mkdir -p "$home/Library/Caches/com.raycast.macos" "$home/.config/raycast" "$home/Library/Caches/other"
     touch "$t/keychain"
     ${rm} -f "$calls"
@@ -170,21 +213,63 @@ writeShellApplication {
     PROGRAM_=$t/program2 refused "resolves to $(realpath "$t/outside"), outside $home" app raycast
     [ -d "$t/outside/x" ] || fail "a path behind a symlinked folder was removed"
 
-    # A home reset keeps only the keep-list and recreates the stock folders.
-    mkdir -p "$home/.ssh" "$home/.config/sops/age" "$home/Documents/notes"
-    touch "$home/.ssh/id_ed25519" "$home/.ssh/id_ed25519.pub" "$home/.ssh/known_hosts" \
-      "$home/.config/sops/age/keys.txt" "$home/.config/sops/other.yaml" "$home/.CFUserTextEncoding" \
-      "$home/.zshrc" "$home/Documents/notes/a"
+    # A path that is, lies in or holds a protected location is refused by its
+    # name in any case, and one that reaches one through a symlink once
+    # resolved; each Full Disk Access-only location is refused too.
+    withPaths '["Library/Containers/com.raycast.macos"]'
+    PROGRAM_=$t/program2 refused "$home/Library/Containers/com.raycast.macos touches $home/Library/Containers (other applications' data containers)" app raycast
+    withPaths '["desktop/x"]'
+    PROGRAM_=$t/program2 refused "$home/desktop/x touches $home/Desktop (the Desktop folder)" app raycast
+    withPaths '["Library/Application Support"]'
+    PROGRAM_=$t/program2 refused "$home/Library/Application Support touches $home/Library/Application Support/AddressBook (contacts)" app raycast
+    mkdir -p "$home/Desktop"
+    ln -s "$home/Desktop" "$home/ToDesktop"
+    withPaths '["ToDesktop/x"]'
+    PROGRAM_=$t/program2 refused "$home/ToDesktop/x resolves into $home/Desktop (the Desktop folder)" app raycast
+    for g in "''${fullDisk[@]}"; do
+      withPaths "[\"$g/x\"]"
+      PROGRAM_=$t/program2 refused "$home/$g/x touches $home/$g (" app raycast
+    done
+
+    # A home reset keeps the keep-list, leaves every protected location as it
+    # is and lists it, empties Library and Public in place, and succeeds,
+    # though every Full Disk Access-only location refuses removal.
+    protectedFiles=(Desktop/d Documents/notes/a Downloads/d Movies/m Music/Music/m
+      "Pictures/Photos Library.photoslibrary/db" "Library/Application Support/AddressBook/ab" Library/Calendars/c
+      Library/CloudStorage/s Library/Containers/com.x/c "Library/Group Containers/group.x/g"
+      "Library/Mobile Documents/com~apple~CloudDocs/i" Library/Photos/p
+      .Trash/t Library/Mail/m Library/Messages/m Library/Safari/s "Library/Application Support/com.apple.TCC/TCC.db")
+    keptFiles=(.ssh/id_ed25519 .ssh/id_ed25519.pub .config/sops/age/keys.txt .CFUserTextEncoding)
+    goneFiles=(.ssh/known_hosts .config/sops/other.yaml .zshrc "Library/Application Support/other/o" Library/Caches Public/p)
+    for f in "''${protectedFiles[@]}" "''${keptFiles[@]}" "''${goneFiles[@]}"; do
+      mkdir -p "$(dirname "$home/$f")"
+      touch "$home/$f"
+    done
+    chmod 0750 "$home/Desktop"
     ${rm} -f "$calls"
     run home || fail "home failed: $(cat "$t/err")"
-    left=$(cd "$home" && find . -type f | sort | tr '\n' ' ')
-    [ "$left" = "./.CFUserTextEncoding ./.config/sops/age/keys.txt ./.ssh/id_ed25519 ./.ssh/id_ed25519.pub " ] || fail "home keeps: $left"
-    for folder in Desktop Documents Downloads Library Movies Music Pictures; do
-      [ "$(stat -c %a "$home/$folder")" = 700 ] || fail "$folder is not 0700"
-      [ -z "$(ls -A "$home/$folder")" ] || fail "$folder is not empty"
+    for f in "''${protectedFiles[@]}" "''${keptFiles[@]}"; do
+      [ -e "$home/$f" ] || fail "$f was removed"
     done
-    [ "$(stat -c %a "$home/Public")" = 755 ] || fail "Public is not 0755"
-    grep -qx "tccutil reset All" "$calls" || fail "the account's grants were not reset: $(cat "$calls")"
+    for f in "''${goneFiles[@]}" Linked ToDesktop; do
+      [ ! -e "$home/$f" ] && [ ! -L "$home/$f" ] || fail "$f was kept"
+    done
+    [ "$(stat -c %a "$home/Desktop")" = 750 ] || fail "Desktop's mode was changed"
+    [ "$(ls -A "$home/Library/Application Support" | tr '\n' ' ')" = "AddressBook com.apple.TCC " ] ||
+      fail "Library/Application Support keeps more than AddressBook and com.apple.TCC"
+    [ "$(stat -c %a "$home/Library")" = 700 ] || fail "Library is not 0700"
+    [ "$(stat -c %a "$home/Public")" = 755 ] && [ -z "$(ls -A "$home/Public")" ] || fail "Public is not empty and 0755"
+    for g in "''${guarded[@]}" "''${fullDisk[@]}"; do
+      grep -qF "  $home/$g (" "$t/out" || fail "$g was not listed as left: $(cat "$t/out")"
+    done
+    grep -qx "tccutil reset All" "$calls" || fail "the account's grants were not reset: $(cat "$t/err")"
+
+    # An entry outside the protected locations that macOS refuses is named
+    # and fails the reset; nothing else is listed as refused.
+    mkdir -p "$home/Library/Keychains"
+    touch "$home/Library/Keychains/k"
+    if SILENT_=$home/Library/Keychains run home; then fail "a refused entry did not fail the reset"; fi
+    [ "$(grep '^  ' "$t/err")" = "  $home/Library/Keychains" ] || fail "refused: $(cat "$t/err")"
   '';
   meta = {
     description = "Reset one application's state, or the whole home, of a test account that is logged out";

@@ -200,10 +200,45 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is believed of Nix as runner's shell finds it, independent of what this fleet builds, that `nix run .#home` in a git checkout owned by crs58 and readable by runner evaluates the flake without a `safe.directory` entry.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
+#### Scenario: Observed as runner, 2026-12-02
+
+- **WHEN** runner ran `nix run .#test-account-reset -- home` and `nix run .#test-account-shell` in a clone of `origin/main` owned by crs58
+- **THEN** each failed with `repository path … is not owned by current user (libgit2 error code = 7)`; this assumption is void, and runner works from a clone it owns
+
 #### Scenario: Nix refuses the checkout
 
 - **WHEN** runner's `nix run .#home -- runner .` in crs58's checkout fails on the checkout's ownership
 - **THEN** this assumption is void; runner activates from its own clone
+
+### Requirement: A567 — macOS guards only the listed home locations behind a privacy prompt
+
+It is believed of macOS 26 on stibnite, independent of what this fleet builds, that in a home only the guarded locations prompt, and only the Full Disk Access-only ones refuse silently, a process whose responsible process lacks Full Disk Access, and that an account without a desktop session cannot answer a prompt.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: The sources
+
+- **WHEN** the sources are read
+- **THEN** Apple's "Controlling app access to files in macOS" names `Desktop`, `Documents`, `Downloads`, iCloud Drive and network and removable volumes as prompting, and Full Disk Access as set in System Settings only; Apple's "Protecting local app data using containers on macOS" says access to another app's data or group container prompts; Mark Rowe's "TCC and the macOS Platform Sandbox Policy" shows the platform sandbox raising prompts by storage class, among them AddressBook, Calendar, FileProviderDomain, MediaLibrary, Photos, SystemPolicyAppData and the three folders
+
+#### Scenario: Who is asked
+
+- **WHEN** what decides a prompt is read
+- **THEN** TCC judges the responsible process, not the account or uid: the terminal application crs58 runs `sudo` from, or `sshd-keygen-wrapper` for a login over SSH, and `sudo -iu runner` keeps that process responsible; root is not exempt; when the responsible process holds Full Disk Access no prompt or refusal occurs at all, and the reset still leaves every protected location, some of which it could then have cleared
+
+#### Scenario: Why whole folders
+
+- **WHEN** the guarded `Movies`, `Music` and `Pictures` are read
+- **THEN** only the media and Photos libraries inside them prompt, not the folders themselves; they are guarded whole because a library's name and place inside them are the user's choice, so no fixed path names every one
+
+#### Scenario: Evidence recorded so far
+
+- **WHEN** the evidence is read
+- **THEN** a whole-home reset run as runner on 2026-12-02, before the reset kept out of these locations, left `.Trash`, `Desktop`, `Documents`, `Downloads`, `Library`, `Movies`, `Music`, `Pictures` and `Public` in place; which of them a prompt, Full Disk Access or the stock deny-delete ACL kept was not told apart, and whether a prompt was raised was not observed
+
+#### Scenario: Another location prompts
+
+- **WHEN** a reset of the test account raises a privacy prompt, or macOS documents another prompting location in a home
+- **THEN** this assumption is void; the `darwin-test-account` reset requirements lose their discharge until the location joins the guarded list
 
 ### Requirement: Designations for the test account
 
@@ -224,7 +259,7 @@ The corpus SHALL provide one designation record for each term the `darwin-test-a
 | unlock token | — | the standing macOS gives an account (its SecureToken) to unlock the encrypted startup disk with its password and to pass that standing to other accounts | shared |
 | application state | — | what one application keeps for one account: its preferences, its files in the account's private home, its keychain items, the keyboard shortcuts it changed and the privacy grants given to it | shared |
 | fresh start | — | the condition of an account, or of one application in it, that holds none of the state an earlier use left | world-only |
-| reset | test account | the removal from the test account of one application's state, or of everything in its private home but what macOS needs and the account's own key | shared |
+| reset | test account | the removal from the test account of one application's state, or of everything in its private home but what macOS needs, the account's own key and the locations macOS guards with a privacy prompt or Full Disk Access | shared |
 | logged in | test account | the condition in which the test account has a desktop session on its host, in front or switched away from | shared |
 | canary secret | — | a value delivered to an account through the same means as a secret, whose disclosure lets no one act as anyone | shared |
 | test | test account | a trial the operator runs by hand on the test account, such as the first launch of an application or a keyboard check, whose outcome the operator records; distinct from the repository's checks and runtime tests | world-only |
