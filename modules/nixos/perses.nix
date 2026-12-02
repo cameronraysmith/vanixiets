@@ -35,6 +35,10 @@ let
   # from role bindings, which are wiped with the rest.
   wipe = "rm -rf /var/lib/perses/plugins && if [ -d /var/lib/perses/db ]; then find /var/lib/perses/db -mindepth 1 -maxdepth 1 ! -name users -exec rm -rf {} +; fi";
   strip = ''proxy_set_header x-greptime-auth "";'';
+  # The dev-loop view's old address, redirected on the same host for as
+  # long as the fleet-dashboard spec requires it to reach the change-flow view.
+  oldView = "= /projects/fleet/dashboards/devloop";
+  oldViewReturn = "301 /projects/fleet/dashboards/change-flow$is_args$args";
 
   persesServingFailures =
     {
@@ -138,6 +142,7 @@ let
       locations = vhost.locations or { };
       root = locations."/" or { };
       metrics = locations."= /metrics" or { };
+      redirect = locations.${oldView} or { };
 
       fail =
         clause: ok: message:
@@ -203,13 +208,17 @@ let
           lib.attrNames locations == [
             "/"
             "= /metrics"
+            oldView
           ]
           && (root.proxyPass or null) == "http://127.0.0.1:${toString port}"
           && lib.hasInfix strip (root.extraConfig or "")
           && toString (metrics.return or "") == "404"
         )
-        "the vhost must hold only / proxying to the listener with the x-greptime-auth strip and = /metrics returning 404"
+        "the vhost must hold only / proxying to the listener with the x-greptime-auth strip, = /metrics returning 404 and ${oldView}"
       )
+      (fail 9 (
+        toString (redirect.return or "") == oldViewReturn && (redirect.proxyPass or null) == null
+      ) "the location ${oldView} must return '${oldViewReturn}', a redirect on the same host")
       (fail 10 (
         lib.attrNames (client.scopeMaps or { }) == [ "perses_users" ]
       ) "the client's scope maps must name only perses_users")
@@ -388,6 +397,7 @@ in
           };
           # Perses serves its own metrics on the listener without a session.
           locations."= /metrics".return = "404";
+          locations.${oldView}.return = oldViewReturn;
         };
 
         assertions = [

@@ -82,7 +82,7 @@
             # Case 14 runs every query of these views against the data the
             # test writes.
             queryChecked = [
-              "devloop"
+              "change-flow"
               "fleet-hosts"
               "omnigraph"
             ];
@@ -101,6 +101,17 @@
                 lib.filter (d: lib.elem d.metadata.name queryChecked) provisioned
               )
             );
+            # The rows each change-flow query returns over the fixture; a
+            # query without an entry, or an entry without a query, fails
+            # evaluation.
+            changeFlowExpected = lib.importJSON ./perses-greptimedb-fixture/change-flow-expected.json;
+            changeFlowQueries = lib.concatLists (
+              lib.mapAttrsToList (
+                panel: p: lib.imap0 (i: _: "${panel}/${toString i}") p.spec.queries
+              ) dashboards.change-flow.spec.panels
+            );
+            unexpected = lib.subtractLists (lib.attrNames changeFlowExpected) changeFlowQueries;
+            unqueried = lib.subtractLists changeFlowQueries (lib.attrNames changeFlowExpected);
             committedSql = readJSON resourcesDir "globaldatasource-sql.json";
             openSql = readJSON ./perses-greptimedb "globaldatasource-sql-open.json";
             # Kanidm is absent, so its client is copied from magnetite for the
@@ -141,6 +152,8 @@
           # is not, exactly once, and each name in the two lists is provisioned.
           assert lib.assertMsg (unplaced == [ ] && unprovisioned == [ ] && inBoth == [ ])
             "perses-greptimedb: place every provisioned dashboard in exactly one of queryChecked or notQueryChecked (with its reason); unplaced ${builtins.toJSON unplaced}, listed but not provisioned ${builtins.toJSON unprovisioned}, in both ${builtins.toJSON inBoth}";
+          assert lib.assertMsg (unexpected == [ ] && unqueried == [ ])
+            "perses-greptimedb: change-flow-expected.json must hold exactly the change-flow view's queries; without an entry ${builtins.toJSON unexpected}, without a query ${builtins.toJSON unqueried}";
           # The bypass control's datasource is the committed SQL datasource
           # without allowHeaders under another name, and nothing else.
           assert lib.assertMsg
@@ -184,6 +197,7 @@
                 environment.systemPackages = [
                   pkgs.curl
                   pkgs.jq
+                  pkgs.devloop-classify-builds
                   json2pb
                 ];
 
@@ -262,6 +276,7 @@
               DOMAIN = "${domain}"
               PROMOTE = "${lib.concatStringsSep ";" schema.promotedResourceAttributes}"
               DASHBOARDS = json.loads(${builtins.toJSON (builtins.toJSON dashboards)})
+              CHANGE_FLOW_EXPECTED = json.loads(${builtins.toJSON (builtins.toJSON changeFlowExpected)})
               # Every fleet dashboard the module provisions, from its resource files.
               PROVISIONED = json.loads(${builtins.toJSON (builtins.toJSON fleetNames)})
               # Provisioning runs as Perses starts; the list is complete well
@@ -385,8 +400,8 @@
                   """Every committed query through its datasource; the failures.
 
                   An SQL query that bins with date_bin must return at least
-                  two rows, one per bin of the devloop rows written about 1 h
-                  and 26 h back, so a query that stops binning fails.
+                  two rows, one per bin of the devloop fixture's first and
+                  third day, so a query that stops binning fails.
                   """
                   now_ms = int(machine.succeed("date +%s").strip()) * 1000
                   failures = []
@@ -572,30 +587,29 @@
                   )
 
 
-              def emit_devloop(host):
-                  """Rows into each devloop table the devloop view reads, written as collector."""
-                  now = dt.datetime.fromtimestamp(int(machine.succeed("date +%s").strip()), dt.timezone.utc)
+              ${builtins.readFile ./perses-greptimedb-fixture/change_flow.py}
 
-                  def at(hours):
-                      return (now - dt.timedelta(hours=hours)).strftime("'%Y-%m-%d %H:%M:%S'")
 
-                  statements = [
-                      'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "pr_number", "branch") VALUES '
-                      f"(1, {at(3)}, {at(2.9)}, {at(2)}, 'succeeded', 10, 'pr-10'), (2, {at(2)}, {at(1.9)}, {at(1)}, 'failed', 11, 'pr-11'), "
-                      f"(3, {at(27)}, {at(26.9)}, {at(26)}, 'succeeded', 12, 'pr-12')",
-                      'INSERT INTO "batch_event" ("batch", "msg", "ts") VALUES '
-                      f"(1, 'batch formed', {at(3)}), (1, 'batch done', {at(2)}), (2, 'batch formed', {at(27)}), (2, 'batch done', {at(26)})",
-                      'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "finished_at") VALUES '
-                      f"(1, 'checks.x', 'succeeded', {at(2)}), (2, 'checks.y', 'failed', {at(1)})",
-                      'INSERT INTO "deploy_record" ("host", "closure", "previous_closure", "ts") VALUES '
-                      f"('{host}', 'closure-b', 'closure-a', {at(1)}), ('{host}', 'closure-a', 'closure-0', {at(26)})",
-                      'INSERT INTO "eval_run" ("build_id", "evaluator", "evaluator_version", "memory_max_bytes", "memory_peak_bytes", "wall_ms", "exit_status", "ts") VALUES '
-                      f"(1, 'nix-eval-jobs', '2.35.4', 22548578304, 17134026752, 148700, 0, {at(2)}), "
-                      f"(2, 'iets', '0.2.0', 22548578304, 18555000000, 45520, 0, {at(1)}), "
-                      f"(3, 'iets', '0.2.0', 22548578304, 18100000000, 61200, 0, {at(26)})",
-                  ]
-                  for statement in statements:
+              # The UTC midnight three days back, set by emit_devloop; the
+              # fixture's hours count from it and the expectation case reads
+              # [BASE, BASE + 3 d).
+              BASE = 0
+
+
+              def emit_devloop():
+                  """The change-flow fixture into devloop, written as collector."""
+                  global BASE
+                  BASE = (int(machine.succeed("date +%s").strip()) // DAY - 3) * DAY
+                  for statement in change_flow_fixture(BASE):
                       store_sql(statement, "devloop", netrc="collector")
+
+
+              def change_flow_rows(key, text):
+                  """One change-flow query's rows through greptimedb-sql over [BASE, BASE + 3 d)."""
+                  text = text.replace("$__from", str(BASE * 1000)).replace("$__to", str((BASE + 3 * DAY) * 1000))
+                  status, body = sql(text)
+                  assert status == 200, (key, status, body[:300])
+                  return json.loads(body)["output"][0]["records"]["rows"]
 
 
               start_all()
@@ -612,7 +626,7 @@
               )
               host = machine.succeed("hostname").strip()
               emit_fleet(host)
-              emit_devloop(host)
+              emit_devloop()
               machine.wait_until_succeeds(
                   f"curl -sf --netrc-file {VARS}/perses.netrc -H 'x-greptime-db-name: fleet' "
                   "--data-urlencode 'query=system_memory_usage_bytes' "
@@ -633,7 +647,7 @@
                   ok(f"fleet lists {assert_provisioned('before the restart')}")
 
               with subtest("4: after a restart a planted view is gone and a sign-in record is kept"):
-                  planted = copy.deepcopy(DASHBOARDS["devloop"])
+                  planted = copy.deepcopy(DASHBOARDS["change-flow"])
                   planted["metadata"]["name"] = "planted"
                   machine.succeed(
                       "install -d /var/lib/perses/db/dashboards/fleet && "
@@ -699,14 +713,14 @@
               with subtest("8: SQL reads through greptimedb-sql, and the store refuses an INSERT"):
                   count = 'SELECT count(*) FROM "devloop"."ci_build"'
                   status, body = sql(count)
-                  assert status == 200 and json.loads(body)["output"][0]["records"]["rows"][0][0] == 3, (status, body)
-                  ok("a qualified devloop count returns the 3 rows written")
+                  assert status == 200 and json.loads(body)["output"][0]["records"]["rows"][0][0] == 20, (status, body)
+                  ok("a qualified devloop count returns the 20 rows written")
                   insert = 'INSERT INTO "devloop"."ci_build" ("build_id", "finished_at") VALUES (99, now())'
                   refused, body = sql(insert)
                   assert refused == 403 and NOT_AUTHORIZED in body, (refused, body)
                   print(f"INSERT through greptimedb-sql: {refused} {body.strip()}")
                   status, body = sql(count)
-                  assert json.loads(body)["output"][0]["records"]["rows"][0][0] == 3, body
+                  assert json.loads(body)["output"][0]["records"]["rows"][0][0] == 20, body
                   ok(f"the store refuses the INSERT with {refused} and the count is unchanged")
 
               with subtest("9: routes outside the anchored patterns are refused by Perses"):
@@ -770,6 +784,41 @@
                   status, body = curl("/api/config")
                   assert status == 200 and rendered and json.loads(body)["frontend"]["information"] == rendered, (status, body)
                   ok("/api/config serves frontend.information from the rendered configuration")
+
+              with subtest("16: every change-flow query returns its expected rows, and each mutant changes them"):
+                  expected = change_flow_expected(CHANGE_FLOW_EXPECTED, BASE)
+                  queries = {
+                      f"{panel_name}/{index}": query["spec"]["plugin"]["spec"]["query"]
+                      for panel_name, panel in DASHBOARDS["change-flow"]["spec"]["panels"].items()
+                      for index, query in enumerate(panel["spec"]["queries"])
+                  }
+                  # The classification not yet run: two builds without a
+                  # repository, and the ironstar one among them not counted
+                  # as ironstar's.
+                  skipped = change_flow_rows("build-repositories/0", queries["build-repositories/0"])
+                  assert not rows_equal(skipped, expected["build-repositories/0"]), skipped
+                  print(f"mutant skipClassification rejected: build-repositories/0 returns {skipped}")
+                  print(machine.succeed(f"devloop-classify-builds --password-file {VARS}/admin-password"))
+                  differing = {}
+                  for key, text in queries.items():
+                      got = change_flow_rows(key, text)
+                      if not rows_equal(got, expected[key]):
+                          differing[key] = {"got": got, "expected": expected[key]}
+                  assert differing == {}, json.dumps(differing, indent=1)
+                  ok(f"all {len(queries)} change-flow queries return their expected rows")
+                  for name, (key, old, new) in CHANGE_FLOW_MUTANTS.items():
+                      assert old in queries[key], f"mutant {name} finds nothing to replace in {key}"
+                      got = change_flow_rows(key, queries[key].replace(old, new))
+                      assert not rows_equal(got, expected[key]), f"mutant {name} accepted: {key} returns {got}"
+                      print(f"mutant {name} rejected: {key} returns {got}")
+
+              with subtest("17: the dev-loop view's old address redirects to the change-flow view"):
+                  answer = machine.succeed(
+                      f"curl -sS -o /dev/null -w '%{{http_code}} %{{redirect_url}}' -H 'Host: {DOMAIN}' "
+                      f"'{NGINX}/projects/fleet/dashboards/devloop?start=7d'"
+                  ).strip()
+                  assert answer == f"301 http://{DOMAIN}/projects/fleet/dashboards/change-flow?start=7d", answer
+                  ok(f"/projects/fleet/dashboards/devloop answers {answer}")
             '';
           };
       };

@@ -1,0 +1,1601 @@
+{
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "change-flow",
+    "project": "fleet"
+  },
+  "spec": {
+    "display": {
+      "name": "Change flow",
+      "description": "Each change from its first CI build through the merge queue to the hosts running it, with throughput, lead time, queue wait, batch size, failure and retry, per 24 h from the range start, from the devloop database. Only cameronraysmith/vanixiets builds are counted; a deploy counts for a change only through an attribution entry."
+    },
+    "duration": "7d",
+    "variables": [],
+    "panels": {
+      "recent-changes": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Recent changes",
+            "description": "One row per pull request landed in the range: when CI first built it (not when it was opened), its last queue entry, its batch and the batch's formation, the landed commit and its time, the first attributed deploy on any host of a commit containing it, the time by which every host that took it had done so, and how many hosts did. A host without an attribution entry is not counted as running it."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {}
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT p.\"pr\" AS \"pr\",\n       b.\"first_build\" AS \"first_build\",\n       e.\"last_enqueue\" AS \"last_enqueue\",\n       p.\"batch\" AS \"batch\",\n       f.\"ts\" AS \"batch_formed\",\n       p.\"sha\" AS \"landed_commit\",\n       p.\"landed_at\" AS \"landed_at\",\n       h.\"first_deploy\" AS \"first_deploy\",\n       h.\"last_host\" AS \"last_host\",\n       h.\"hosts\" AS \"hosts\",\n       to_timestamp_millis($__to) AS \"ts\"\nFROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\nLEFT JOIN (SELECT k.\"pr\", min(c.\"created_at\") AS \"first_build\"\n   FROM (SELECT \"build_id\", \"pr_number\" AS \"pr\" FROM \"devloop\".\"ci_build\" WHERE \"pr_number\" IS NOT NULL\n         UNION SELECT \"build_id\", \"pr_number\" AS \"pr\" FROM \"devloop\".\"ci_attribute\" WHERE \"pr_number\" IS NOT NULL\n         UNION SELECT a.\"build_id\", e.\"pr\" FROM \"devloop\".\"ci_attribute\" AS a JOIN \"devloop\".\"mq_event\" AS e ON e.\"msg\" = 'enqueued PR' AND e.\"head\" = a.\"commit_sha\") AS k\n   JOIN \"devloop\".\"ci_build\" AS c ON c.\"build_id\" = k.\"build_id\"\n   WHERE c.\"project\" = 'cameronraysmith/vanixiets'\n   GROUP BY k.\"pr\") AS b ON b.\"pr\" = p.\"pr\"\nLEFT JOIN (SELECT \"pr\", max(\"ts\") AS \"last_enqueue\" FROM \"devloop\".\"mq_event\" WHERE \"msg\" = 'enqueued PR' GROUP BY \"pr\") AS e ON e.\"pr\" = p.\"pr\"\nLEFT JOIN \"devloop\".\"batch_event\" AS f ON f.\"batch\" = p.\"batch\" AND f.\"msg\" = 'batch formed'\nLEFT JOIN (SELECT t.\"pr\", min(t.\"took_at\") AS \"first_deploy\", max(t.\"took_at\") AS \"last_host\", count(*) AS \"hosts\"\n           FROM (SELECT p.\"pr\", p.\"landed_at\", d.\"host\", min(d.\"ts\") AS \"took_at\"\n   FROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\n   JOIN \"devloop\".\"batch_event\" AS l ON l.\"msg\" = 'batch landed' AND l.\"ts\" >= p.\"landed_at\"\n   JOIN (SELECT v.\"host\" AS \"host\", v.\"commit\" AS \"commit\", v.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS v\n   WHERE v.\"kind\" = 'converged' AND v.\"commit\" IS NOT NULL\n   UNION ALL\n   SELECT a.\"host\" AS \"host\", h.\"commit\" AS \"commit\", a.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS a\n   JOIN \"devloop\".\"deploy_record\" AS h ON h.\"host\" = a.\"host\" AND h.\"kind\" = 'hold' AND h.\"closure\" = a.\"closure\" AND h.\"ts\" < a.\"ts\" AND a.\"ts\" < h.\"until\"\n   WHERE a.\"kind\" = 'activation'\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"deploy_record\" AS x WHERE x.\"host\" = h.\"host\" AND x.\"kind\" = 'release' AND x.\"release\" = h.\"hold\" AND x.\"ts\" > h.\"ts\" AND x.\"ts\" <= a.\"ts\")) AS d ON d.\"commit\" = l.\"sha\"\n   GROUP BY p.\"pr\", p.\"landed_at\", d.\"host\") AS t\n           GROUP BY t.\"pr\") AS h ON h.\"pr\" = p.\"pr\"\nWHERE p.\"landed_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nORDER BY p.\"landed_at\", p.\"pr\"\nLIMIT 100"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "landed-per-day": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Landed",
+            "description": "Per 24 h from the range start: pull requests landed (queue exits with reason merged), batches done, and landed commits (batch landed lines)."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"prs_landed\"\nFROM \"devloop\".\"mq_event\"\nWHERE \"msg\" = 'pr dequeued' AND \"reason\" = 'merged'\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"batches_done\"\nFROM \"devloop\".\"batch_event\"\nWHERE \"msg\" = 'batch done'\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"landed_commits\"\nFROM \"devloop\".\"batch_event\"\nWHERE \"msg\" = 'batch landed'\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "deploys": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Deploys",
+            "description": "Per 24 h from the range start, by host: activations that changed the host's closure, and those of them with no attribution entry (no hold of that closure on the host still valid and unreleased, and no convergence line with a commit naming that closure before the host's next activation), which no change is counted as having reached."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "visual": {
+                "display": "bar",
+                "stack": "all"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', a.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"deploys\",\n       a.\"host\" AS \"host\"\nFROM \"devloop\".\"deploy_record\" AS a\nWHERE a.\"kind\" = 'activation' AND a.\"closure\" <> coalesce(a.\"previous_closure\", '')\n  AND a.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1, 3\nORDER BY 1, 3"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', a.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"unattributed\",\n       a.\"host\" AS \"host\"\nFROM \"devloop\".\"deploy_record\" AS a\nLEFT JOIN (SELECT DISTINCT q.\"host\", q.\"ts\" FROM (SELECT a.\"host\" AS \"host\", h.\"commit\" AS \"commit\", a.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS a\n   JOIN \"devloop\".\"deploy_record\" AS h ON h.\"host\" = a.\"host\" AND h.\"kind\" = 'hold' AND h.\"closure\" = a.\"closure\" AND h.\"ts\" < a.\"ts\" AND a.\"ts\" < h.\"until\"\n   WHERE a.\"kind\" = 'activation'\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"deploy_record\" AS x WHERE x.\"host\" = h.\"host\" AND x.\"kind\" = 'release' AND x.\"release\" = h.\"hold\" AND x.\"ts\" > h.\"ts\" AND x.\"ts\" <= a.\"ts\")) AS q) AS m ON m.\"host\" = a.\"host\" AND m.\"ts\" = a.\"ts\"\nLEFT JOIN (SELECT DISTINCT b.\"host\", b.\"ts\"\n   FROM \"devloop\".\"deploy_record\" AS b\n   JOIN \"devloop\".\"deploy_record\" AS v ON v.\"host\" = b.\"host\" AND v.\"kind\" = 'converged' AND v.\"commit\" IS NOT NULL AND v.\"closure\" = b.\"closure\" AND v.\"ts\" >= b.\"ts\"\n   WHERE b.\"kind\" = 'activation'\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"deploy_record\" AS y WHERE y.\"host\" = b.\"host\" AND y.\"kind\" = 'activation' AND y.\"ts\" > b.\"ts\" AND y.\"ts\" <= v.\"ts\")) AS g ON g.\"host\" = a.\"host\" AND g.\"ts\" = a.\"ts\"\nWHERE a.\"kind\" = 'activation' AND a.\"closure\" <> coalesce(a.\"previous_closure\", '')\n  AND a.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\n  AND m.\"host\" IS NULL\n  AND g.\"host\" IS NULL\nGROUP BY 1, 3\nORDER BY 1, 3"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "lead-build-to-land": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "First build to landing",
+            "description": "Seconds from a pull request's first CI build to its landing, per 24 h from the range start by landing: p50 and p90. It starts when CI first built the pull request, not when it was opened, so it reads short by CI's acceptance delay."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', p.\"landed_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(p.\"landed_at\" AS BIGINT) - CAST(b.\"first_build\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS \"p50_s\"\nFROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\nJOIN (SELECT k.\"pr\", min(c.\"created_at\") AS \"first_build\"\n   FROM (SELECT \"build_id\", \"pr_number\" AS \"pr\" FROM \"devloop\".\"ci_build\" WHERE \"pr_number\" IS NOT NULL\n         UNION SELECT \"build_id\", \"pr_number\" AS \"pr\" FROM \"devloop\".\"ci_attribute\" WHERE \"pr_number\" IS NOT NULL\n         UNION SELECT a.\"build_id\", e.\"pr\" FROM \"devloop\".\"ci_attribute\" AS a JOIN \"devloop\".\"mq_event\" AS e ON e.\"msg\" = 'enqueued PR' AND e.\"head\" = a.\"commit_sha\") AS k\n   JOIN \"devloop\".\"ci_build\" AS c ON c.\"build_id\" = k.\"build_id\"\n   WHERE c.\"project\" = 'cameronraysmith/vanixiets'\n   GROUP BY k.\"pr\") AS b ON b.\"pr\" = p.\"pr\"\nWHERE p.\"landed_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', p.\"landed_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(p.\"landed_at\" AS BIGINT) - CAST(b.\"first_build\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS \"p90_s\"\nFROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\nJOIN (SELECT k.\"pr\", min(c.\"created_at\") AS \"first_build\"\n   FROM (SELECT \"build_id\", \"pr_number\" AS \"pr\" FROM \"devloop\".\"ci_build\" WHERE \"pr_number\" IS NOT NULL\n         UNION SELECT \"build_id\", \"pr_number\" AS \"pr\" FROM \"devloop\".\"ci_attribute\" WHERE \"pr_number\" IS NOT NULL\n         UNION SELECT a.\"build_id\", e.\"pr\" FROM \"devloop\".\"ci_attribute\" AS a JOIN \"devloop\".\"mq_event\" AS e ON e.\"msg\" = 'enqueued PR' AND e.\"head\" = a.\"commit_sha\") AS k\n   JOIN \"devloop\".\"ci_build\" AS c ON c.\"build_id\" = k.\"build_id\"\n   WHERE c.\"project\" = 'cameronraysmith/vanixiets'\n   GROUP BY k.\"pr\") AS b ON b.\"pr\" = p.\"pr\"\nWHERE p.\"landed_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "lead-enqueue-to-land": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Last queue entry to landing",
+            "description": "Seconds from a pull request's last entry into the merge queue to its landing, per 24 h from the range start by landing: p50 and p90."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', w.\"landed_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(w.\"landed_at\" AS BIGINT) - CAST(w.\"enqueued_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS \"p50_s\"\nFROM (SELECT p.\"pr\", p.\"landed_at\", max(e.\"ts\") AS \"enqueued_at\"\n      FROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\n      JOIN \"devloop\".\"mq_event\" AS e ON e.\"pr\" = p.\"pr\" AND e.\"msg\" = 'enqueued PR' AND e.\"ts\" <= p.\"landed_at\"\n      GROUP BY p.\"pr\", p.\"landed_at\") AS w\nWHERE w.\"landed_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', w.\"landed_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(w.\"landed_at\" AS BIGINT) - CAST(w.\"enqueued_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS \"p90_s\"\nFROM (SELECT p.\"pr\", p.\"landed_at\", max(e.\"ts\") AS \"enqueued_at\"\n      FROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\n      JOIN \"devloop\".\"mq_event\" AS e ON e.\"pr\" = p.\"pr\" AND e.\"msg\" = 'enqueued PR' AND e.\"ts\" <= p.\"landed_at\"\n      GROUP BY p.\"pr\", p.\"landed_at\") AS w\nWHERE w.\"landed_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "lead-land-to-deploy": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Landing to deploy",
+            "description": "Seconds from a pull request's landing to the first attributed deploy, on each host, of a landed commit containing it, per 24 h from the range start by landing and per host: p50 and p90. For a change that leaves a host's closure as it was, this is the time until the host next took any change."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', t.\"landed_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(t.\"took_at\" AS BIGINT) - CAST(t.\"landed_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS \"p50_s\",\n       t.\"host\" AS \"host\"\nFROM (SELECT p.\"pr\", p.\"landed_at\", d.\"host\", min(d.\"ts\") AS \"took_at\"\n   FROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\n   JOIN \"devloop\".\"batch_event\" AS l ON l.\"msg\" = 'batch landed' AND l.\"ts\" >= p.\"landed_at\"\n   JOIN (SELECT v.\"host\" AS \"host\", v.\"commit\" AS \"commit\", v.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS v\n   WHERE v.\"kind\" = 'converged' AND v.\"commit\" IS NOT NULL\n   UNION ALL\n   SELECT a.\"host\" AS \"host\", h.\"commit\" AS \"commit\", a.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS a\n   JOIN \"devloop\".\"deploy_record\" AS h ON h.\"host\" = a.\"host\" AND h.\"kind\" = 'hold' AND h.\"closure\" = a.\"closure\" AND h.\"ts\" < a.\"ts\" AND a.\"ts\" < h.\"until\"\n   WHERE a.\"kind\" = 'activation'\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"deploy_record\" AS x WHERE x.\"host\" = h.\"host\" AND x.\"kind\" = 'release' AND x.\"release\" = h.\"hold\" AND x.\"ts\" > h.\"ts\" AND x.\"ts\" <= a.\"ts\")) AS d ON d.\"commit\" = l.\"sha\"\n   GROUP BY p.\"pr\", p.\"landed_at\", d.\"host\") AS t\nWHERE t.\"landed_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1, 3\nORDER BY 1, 3"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', t.\"landed_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(t.\"took_at\" AS BIGINT) - CAST(t.\"landed_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS \"p90_s\",\n       t.\"host\" AS \"host\"\nFROM (SELECT p.\"pr\", p.\"landed_at\", d.\"host\", min(d.\"ts\") AS \"took_at\"\n   FROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\n   JOIN \"devloop\".\"batch_event\" AS l ON l.\"msg\" = 'batch landed' AND l.\"ts\" >= p.\"landed_at\"\n   JOIN (SELECT v.\"host\" AS \"host\", v.\"commit\" AS \"commit\", v.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS v\n   WHERE v.\"kind\" = 'converged' AND v.\"commit\" IS NOT NULL\n   UNION ALL\n   SELECT a.\"host\" AS \"host\", h.\"commit\" AS \"commit\", a.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS a\n   JOIN \"devloop\".\"deploy_record\" AS h ON h.\"host\" = a.\"host\" AND h.\"kind\" = 'hold' AND h.\"closure\" = a.\"closure\" AND h.\"ts\" < a.\"ts\" AND a.\"ts\" < h.\"until\"\n   WHERE a.\"kind\" = 'activation'\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"deploy_record\" AS x WHERE x.\"host\" = h.\"host\" AND x.\"kind\" = 'release' AND x.\"release\" = h.\"hold\" AND x.\"ts\" > h.\"ts\" AND x.\"ts\" <= a.\"ts\")) AS d ON d.\"commit\" = l.\"sha\"\n   GROUP BY p.\"pr\", p.\"landed_at\", d.\"host\") AS t\nWHERE t.\"landed_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1, 3\nORDER BY 1, 3"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "lead-land-to-converged": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Landing to the last converging host",
+            "description": "Seconds from a pull request's landing until the last of the hosts with a convergence line in the range that took it took a landed commit containing it, per 24 h from the range start by landing: p50 and p90, each pull request counted over the converging hosts that took it; and the pull requests landed that day that some converging host has not yet taken, on the right axis."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "querySettings": [
+                {
+                  "queryIndex": 2,
+                  "format": {
+                    "unit": "decimal"
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', z.\"landed_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(z.\"last_at\" AS BIGINT) - CAST(z.\"landed_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS \"p50_s\"\nFROM (SELECT t.\"pr\", t.\"landed_at\", max(t.\"took_at\") AS \"last_at\"\n      FROM (SELECT p.\"pr\", p.\"landed_at\", d.\"host\", min(d.\"ts\") AS \"took_at\"\n   FROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\n   JOIN \"devloop\".\"batch_event\" AS l ON l.\"msg\" = 'batch landed' AND l.\"ts\" >= p.\"landed_at\"\n   JOIN (SELECT v.\"host\" AS \"host\", v.\"commit\" AS \"commit\", v.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS v\n   WHERE v.\"kind\" = 'converged' AND v.\"commit\" IS NOT NULL\n   UNION ALL\n   SELECT a.\"host\" AS \"host\", h.\"commit\" AS \"commit\", a.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS a\n   JOIN \"devloop\".\"deploy_record\" AS h ON h.\"host\" = a.\"host\" AND h.\"kind\" = 'hold' AND h.\"closure\" = a.\"closure\" AND h.\"ts\" < a.\"ts\" AND a.\"ts\" < h.\"until\"\n   WHERE a.\"kind\" = 'activation'\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"deploy_record\" AS x WHERE x.\"host\" = h.\"host\" AND x.\"kind\" = 'release' AND x.\"release\" = h.\"hold\" AND x.\"ts\" > h.\"ts\" AND x.\"ts\" <= a.\"ts\")) AS d ON d.\"commit\" = l.\"sha\"\n   GROUP BY p.\"pr\", p.\"landed_at\", d.\"host\") AS t\n      JOIN (SELECT DISTINCT \"host\" FROM \"devloop\".\"deploy_record\" WHERE \"kind\" = 'converged' AND \"commit\" IS NOT NULL AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)) AS m ON m.\"host\" = t.\"host\"\n      GROUP BY t.\"pr\", t.\"landed_at\") AS z\nWHERE z.\"landed_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', z.\"landed_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(z.\"last_at\" AS BIGINT) - CAST(z.\"landed_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS \"p90_s\"\nFROM (SELECT t.\"pr\", t.\"landed_at\", max(t.\"took_at\") AS \"last_at\"\n      FROM (SELECT p.\"pr\", p.\"landed_at\", d.\"host\", min(d.\"ts\") AS \"took_at\"\n   FROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\n   JOIN \"devloop\".\"batch_event\" AS l ON l.\"msg\" = 'batch landed' AND l.\"ts\" >= p.\"landed_at\"\n   JOIN (SELECT v.\"host\" AS \"host\", v.\"commit\" AS \"commit\", v.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS v\n   WHERE v.\"kind\" = 'converged' AND v.\"commit\" IS NOT NULL\n   UNION ALL\n   SELECT a.\"host\" AS \"host\", h.\"commit\" AS \"commit\", a.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS a\n   JOIN \"devloop\".\"deploy_record\" AS h ON h.\"host\" = a.\"host\" AND h.\"kind\" = 'hold' AND h.\"closure\" = a.\"closure\" AND h.\"ts\" < a.\"ts\" AND a.\"ts\" < h.\"until\"\n   WHERE a.\"kind\" = 'activation'\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"deploy_record\" AS x WHERE x.\"host\" = h.\"host\" AND x.\"kind\" = 'release' AND x.\"release\" = h.\"hold\" AND x.\"ts\" > h.\"ts\" AND x.\"ts\" <= a.\"ts\")) AS d ON d.\"commit\" = l.\"sha\"\n   GROUP BY p.\"pr\", p.\"landed_at\", d.\"host\") AS t\n      JOIN (SELECT DISTINCT \"host\" FROM \"devloop\".\"deploy_record\" WHERE \"kind\" = 'converged' AND \"commit\" IS NOT NULL AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)) AS m ON m.\"host\" = t.\"host\"\n      GROUP BY t.\"pr\", t.\"landed_at\") AS z\nWHERE z.\"landed_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', p.\"landed_at\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"not_on_every_host\"\nFROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\nLEFT JOIN (SELECT t.\"pr\", t.\"landed_at\", count(*) AS \"hosts\"\n           FROM (SELECT p.\"pr\", p.\"landed_at\", d.\"host\", min(d.\"ts\") AS \"took_at\"\n   FROM (SELECT r.\"pr\", r.\"batch\", r.\"sha\", r.\"landed_at\"\n   FROM (SELECT d.\"pr\" AS \"pr\", d.\"batch\" AS \"batch\", l.\"sha\" AS \"sha\", l.\"ts\" AS \"landed_at\",\n                row_number() OVER (PARTITION BY d.\"pr\", d.\"ts\" ORDER BY l.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"mq_event\" AS d\n         JOIN \"devloop\".\"batch_event\" AS l ON l.\"batch\" = d.\"batch\" AND l.\"msg\" = 'batch landed' AND l.\"ts\" <= d.\"ts\"\n         WHERE d.\"msg\" = 'pr dequeued' AND d.\"reason\" = 'merged') AS r\n   WHERE r.\"rn\" = 1) AS p\n   JOIN \"devloop\".\"batch_event\" AS l ON l.\"msg\" = 'batch landed' AND l.\"ts\" >= p.\"landed_at\"\n   JOIN (SELECT v.\"host\" AS \"host\", v.\"commit\" AS \"commit\", v.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS v\n   WHERE v.\"kind\" = 'converged' AND v.\"commit\" IS NOT NULL\n   UNION ALL\n   SELECT a.\"host\" AS \"host\", h.\"commit\" AS \"commit\", a.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS a\n   JOIN \"devloop\".\"deploy_record\" AS h ON h.\"host\" = a.\"host\" AND h.\"kind\" = 'hold' AND h.\"closure\" = a.\"closure\" AND h.\"ts\" < a.\"ts\" AND a.\"ts\" < h.\"until\"\n   WHERE a.\"kind\" = 'activation'\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"deploy_record\" AS x WHERE x.\"host\" = h.\"host\" AND x.\"kind\" = 'release' AND x.\"release\" = h.\"hold\" AND x.\"ts\" > h.\"ts\" AND x.\"ts\" <= a.\"ts\")) AS d ON d.\"commit\" = l.\"sha\"\n   GROUP BY p.\"pr\", p.\"landed_at\", d.\"host\") AS t\n           JOIN (SELECT DISTINCT \"host\" FROM \"devloop\".\"deploy_record\" WHERE \"kind\" = 'converged' AND \"commit\" IS NOT NULL AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)) AS m ON m.\"host\" = t.\"host\"\n           GROUP BY t.\"pr\", t.\"landed_at\") AS z ON z.\"pr\" = p.\"pr\" AND z.\"landed_at\" = p.\"landed_at\"\nCROSS JOIN (SELECT count(DISTINCT \"host\") AS \"hosts\" FROM \"devloop\".\"deploy_record\" WHERE \"kind\" = 'converged' AND \"commit\" IS NOT NULL AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)) AS n\nWHERE coalesce(z.\"hosts\", 0) < n.\"hosts\"\n  AND p.\"landed_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "queue-wait": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Pull-request CI queue wait",
+            "description": "Seconds from a vanixiets pull-request build's creation to its start, over each build's first attempt, per 24 h from the range start: p50, p90 and p99 against the 1 h objective, and the builds counted, on the right axis. A pull-request build is one the CI failure ratio panel puts in the pull-request lane. Builds of another repository, or whose repository is unknown, are not counted."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "querySettings": [
+                {
+                  "queryIndex": 4,
+                  "format": {
+                    "unit": "decimal"
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(c.\"started_at\" AS BIGINT) - CAST(c.\"created_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS \"p50_s\"\nFROM \"devloop\".\"ci_build\" AS c\nJOIN (SELECT \"build_id\", min(\"finished_at\") AS \"first_finished\" FROM \"devloop\".\"ci_build\" GROUP BY \"build_id\") AS f\n  ON c.\"build_id\" = f.\"build_id\" AND c.\"finished_at\" = f.\"first_finished\"\nLEFT JOIN (SELECT DISTINCT a.\"build_id\"\n   FROM \"devloop\".\"ci_attribute\" AS a\n   LEFT JOIN \"devloop\".\"mq_event\" AS e ON e.\"msg\" = 'enqueued PR' AND e.\"head\" = a.\"commit_sha\"\n   WHERE a.\"pr_number\" IS NOT NULL OR e.\"pr\" IS NOT NULL) AS n ON n.\"build_id\" = c.\"build_id\"\nWHERE c.\"project\" = 'cameronraysmith/vanixiets'\n  AND coalesce(c.\"branch\", '') NOT LIKE 'gitea-mq/batch/%'\n  AND (c.\"pr_number\" IS NOT NULL OR n.\"build_id\" IS NOT NULL)\n  AND c.\"started_at\" IS NOT NULL\n  AND c.\"created_at\" IS NOT NULL\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(c.\"started_at\" AS BIGINT) - CAST(c.\"created_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS \"p90_s\"\nFROM \"devloop\".\"ci_build\" AS c\nJOIN (SELECT \"build_id\", min(\"finished_at\") AS \"first_finished\" FROM \"devloop\".\"ci_build\" GROUP BY \"build_id\") AS f\n  ON c.\"build_id\" = f.\"build_id\" AND c.\"finished_at\" = f.\"first_finished\"\nLEFT JOIN (SELECT DISTINCT a.\"build_id\"\n   FROM \"devloop\".\"ci_attribute\" AS a\n   LEFT JOIN \"devloop\".\"mq_event\" AS e ON e.\"msg\" = 'enqueued PR' AND e.\"head\" = a.\"commit_sha\"\n   WHERE a.\"pr_number\" IS NOT NULL OR e.\"pr\" IS NOT NULL) AS n ON n.\"build_id\" = c.\"build_id\"\nWHERE c.\"project\" = 'cameronraysmith/vanixiets'\n  AND coalesce(c.\"branch\", '') NOT LIKE 'gitea-mq/batch/%'\n  AND (c.\"pr_number\" IS NOT NULL OR n.\"build_id\" IS NOT NULL)\n  AND c.\"started_at\" IS NOT NULL\n  AND c.\"created_at\" IS NOT NULL\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(c.\"started_at\" AS BIGINT) - CAST(c.\"created_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.99) AS \"p99_s\"\nFROM \"devloop\".\"ci_build\" AS c\nJOIN (SELECT \"build_id\", min(\"finished_at\") AS \"first_finished\" FROM \"devloop\".\"ci_build\" GROUP BY \"build_id\") AS f\n  ON c.\"build_id\" = f.\"build_id\" AND c.\"finished_at\" = f.\"first_finished\"\nLEFT JOIN (SELECT DISTINCT a.\"build_id\"\n   FROM \"devloop\".\"ci_attribute\" AS a\n   LEFT JOIN \"devloop\".\"mq_event\" AS e ON e.\"msg\" = 'enqueued PR' AND e.\"head\" = a.\"commit_sha\"\n   WHERE a.\"pr_number\" IS NOT NULL OR e.\"pr\" IS NOT NULL) AS n ON n.\"build_id\" = c.\"build_id\"\nWHERE c.\"project\" = 'cameronraysmith/vanixiets'\n  AND coalesce(c.\"branch\", '') NOT LIKE 'gitea-mq/batch/%'\n  AND (c.\"pr_number\" IS NOT NULL OR n.\"build_id\" IS NOT NULL)\n  AND c.\"started_at\" IS NOT NULL\n  AND c.\"created_at\" IS NOT NULL\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\", to_timestamp_millis($__from)) AS \"ts\",\n       3600.0 AS \"objective_s\"\nFROM \"devloop\".\"ci_build\" AS c\nJOIN (SELECT \"build_id\", min(\"finished_at\") AS \"first_finished\" FROM \"devloop\".\"ci_build\" GROUP BY \"build_id\") AS f\n  ON c.\"build_id\" = f.\"build_id\" AND c.\"finished_at\" = f.\"first_finished\"\nLEFT JOIN (SELECT DISTINCT a.\"build_id\"\n   FROM \"devloop\".\"ci_attribute\" AS a\n   LEFT JOIN \"devloop\".\"mq_event\" AS e ON e.\"msg\" = 'enqueued PR' AND e.\"head\" = a.\"commit_sha\"\n   WHERE a.\"pr_number\" IS NOT NULL OR e.\"pr\" IS NOT NULL) AS n ON n.\"build_id\" = c.\"build_id\"\nWHERE c.\"project\" = 'cameronraysmith/vanixiets'\n  AND coalesce(c.\"branch\", '') NOT LIKE 'gitea-mq/batch/%'\n  AND (c.\"pr_number\" IS NOT NULL OR n.\"build_id\" IS NOT NULL)\n  AND c.\"started_at\" IS NOT NULL\n  AND c.\"created_at\" IS NOT NULL\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"pr_builds\"\nFROM \"devloop\".\"ci_build\" AS c\nJOIN (SELECT \"build_id\", min(\"finished_at\") AS \"first_finished\" FROM \"devloop\".\"ci_build\" GROUP BY \"build_id\") AS f\n  ON c.\"build_id\" = f.\"build_id\" AND c.\"finished_at\" = f.\"first_finished\"\nLEFT JOIN (SELECT DISTINCT a.\"build_id\"\n   FROM \"devloop\".\"ci_attribute\" AS a\n   LEFT JOIN \"devloop\".\"mq_event\" AS e ON e.\"msg\" = 'enqueued PR' AND e.\"head\" = a.\"commit_sha\"\n   WHERE a.\"pr_number\" IS NOT NULL OR e.\"pr\" IS NOT NULL) AS n ON n.\"build_id\" = c.\"build_id\"\nWHERE c.\"project\" = 'cameronraysmith/vanixiets'\n  AND coalesce(c.\"branch\", '') NOT LIKE 'gitea-mq/batch/%'\n  AND (c.\"pr_number\" IS NOT NULL OR n.\"build_id\" IS NOT NULL)\n  AND c.\"started_at\" IS NOT NULL\n  AND c.\"created_at\" IS NOT NULL\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "merge-queue-wait": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Merge-queue wait",
+            "description": "Seconds from a pull request's last entry into the merge queue to its batch's formation, per 24 h from the range start by formation: p50 and p90."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', w.\"batched_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(w.\"batched_at\" AS BIGINT) - CAST(w.\"enqueued_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS \"p50_s\"\nFROM (SELECT b.\"pr\", b.\"ts\" AS \"batched_at\", max(e.\"ts\") AS \"enqueued_at\"\n      FROM \"devloop\".\"mq_event\" AS b\n      JOIN \"devloop\".\"mq_event\" AS e ON e.\"pr\" = b.\"pr\" AND e.\"msg\" = 'enqueued PR' AND e.\"ts\" <= b.\"ts\"\n      WHERE b.\"msg\" = 'pr batched'\n      GROUP BY b.\"pr\", b.\"ts\") AS w\nWHERE w.\"batched_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', w.\"batched_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(w.\"batched_at\" AS BIGINT) - CAST(w.\"enqueued_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS \"p90_s\"\nFROM (SELECT b.\"pr\", b.\"ts\" AS \"batched_at\", max(e.\"ts\") AS \"enqueued_at\"\n      FROM \"devloop\".\"mq_event\" AS b\n      JOIN \"devloop\".\"mq_event\" AS e ON e.\"pr\" = b.\"pr\" AND e.\"msg\" = 'enqueued PR' AND e.\"ts\" <= b.\"ts\"\n      WHERE b.\"msg\" = 'pr batched'\n      GROUP BY b.\"pr\", b.\"ts\") AS w\nWHERE w.\"batched_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "formation-to-land": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Batch formation to landing",
+            "description": "Seconds from a merge-queue batch's formation to its completion, per 24 h from the range start by completion: p50 and p90."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', d.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(d.\"ts\" AS BIGINT) - CAST(f.\"ts\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS \"p50_s\"\nFROM \"devloop\".\"batch_event\" AS f\nJOIN \"devloop\".\"batch_event\" AS d ON d.\"batch\" = f.\"batch\"\nWHERE f.\"msg\" = 'batch formed'\n  AND d.\"msg\" = 'batch done'\n  AND d.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', d.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(d.\"ts\" AS BIGINT) - CAST(f.\"ts\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS \"p90_s\"\nFROM \"devloop\".\"batch_event\" AS f\nJOIN \"devloop\".\"batch_event\" AS d ON d.\"batch\" = f.\"batch\"\nWHERE f.\"msg\" = 'batch formed'\n  AND d.\"msg\" = 'batch done'\n  AND d.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "batch-size": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Batch size",
+            "description": "Per 24 h from the range start: the mean and the largest number of members at a batch's formation, and the pull requests landed per landed commit."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       avg(CAST(\"members\" AS DOUBLE)) AS \"mean_members\"\nFROM \"devloop\".\"batch_event\"\nWHERE \"msg\" = 'batch formed'\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       max(\"members\") AS \"max_members\"\nFROM \"devloop\".\"batch_event\"\nWHERE \"msg\" = 'batch formed'\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', u.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       CAST(sum(u.\"prs\") AS DOUBLE) / CAST(sum(u.\"landings\") AS DOUBLE) AS \"prs_per_landing\"\nFROM (SELECT \"ts\", 1 AS \"prs\", 0 AS \"landings\" FROM \"devloop\".\"mq_event\" WHERE \"msg\" = 'pr dequeued' AND \"reason\" = 'merged'\n      UNION ALL\n      SELECT \"ts\", 0 AS \"prs\", 1 AS \"landings\" FROM \"devloop\".\"batch_event\" WHERE \"msg\" = 'batch landed') AS u\nWHERE u.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nHAVING sum(u.\"landings\") > 0\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "ci-failure-ratio": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "CI failure ratio by lane",
+            "description": "Failed over finished vanixiets builds, cancelled ones aside, per 24 h from the range start and per lane: merge queue (a gitea-mq/batch/ branch, even when its commit is a pull request's head), pull request (otherwise, a number on the build or an attribute row, or a commit the merge queue recorded as a pull request's head), and main, which holds direct pushes to main and any pull-request build with no number whose commit was never queued."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "percent-decimal"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\", to_timestamp_millis($__from)) AS \"ts\",\n       avg(CASE WHEN c.\"status\" = 'failed' THEN 1.0 ELSE 0.0 END) AS \"failure_ratio\",\n       CASE WHEN c.\"branch\" LIKE 'gitea-mq/batch/%' THEN 'merge queue'\n            WHEN c.\"pr_number\" IS NOT NULL OR n.\"build_id\" IS NOT NULL THEN 'pull request'\n            ELSE 'main' END AS \"lane\"\nFROM \"devloop\".\"ci_build\" AS c\nLEFT JOIN (SELECT DISTINCT a.\"build_id\"\n   FROM \"devloop\".\"ci_attribute\" AS a\n   LEFT JOIN \"devloop\".\"mq_event\" AS e ON e.\"msg\" = 'enqueued PR' AND e.\"head\" = a.\"commit_sha\"\n   WHERE a.\"pr_number\" IS NOT NULL OR e.\"pr\" IS NOT NULL) AS n ON n.\"build_id\" = c.\"build_id\"\nWHERE c.\"project\" = 'cameronraysmith/vanixiets'\n  AND c.\"status\" <> 'cancelled'\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1, 3\nORDER BY 1, 3"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "failing-checks": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Failing checks",
+            "description": "The vanixiets attributes that failed in the range, with their status, the builds they failed in and the last failure; the 50 with the most builds."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {}
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT \"attr\" AS \"attr\",\n       \"status\" AS \"status\",\n       count(DISTINCT \"build_id\") AS \"builds\",\n       max(\"finished_at\") AS \"last_failure\",\n       to_timestamp_millis($__to) AS \"ts\"\nFROM \"devloop\".\"ci_attribute\"\nWHERE \"project\" = 'cameronraysmith/vanixiets'\n  AND \"status\" IN ('failed', 'failed_eval', 'dependency_failed', 'cached_failure')\n  AND \"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1, 2\nORDER BY 3 DESC, 1, 2\nLIMIT 50"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "reruns": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Reruns",
+            "description": "vanixiets builds with more than one stored attempt, per 24 h from the range start by their last attempt."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', r.\"last_finished\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"rerun_builds\"\nFROM (SELECT \"build_id\", max(\"finished_at\") AS \"last_finished\"\n      FROM \"devloop\".\"ci_build\"\n      WHERE \"project\" = 'cameronraysmith/vanixiets'\n      GROUP BY \"build_id\"\n      HAVING count(*) > 1) AS r\nWHERE r.\"last_finished\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "requeues": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Requeued pull requests",
+            "description": "Pull requests that entered the merge queue more than once in the range, per 24 h from the range start by their last entry."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', r.\"last_enqueue\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"requeued_prs\"\nFROM (SELECT \"pr\", max(\"ts\") AS \"last_enqueue\"\n      FROM \"devloop\".\"mq_event\"\n      WHERE \"msg\" = 'enqueued PR'\n        AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\n      GROUP BY \"pr\"\n      HAVING count(*) > 1) AS r\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "dequeues-by-reason": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Queue exits by reason",
+            "description": "Merge-queue exits other than landing, per 24 h from the range start and per reason."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "visual": {
+                "display": "bar",
+                "stack": "all"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"exits\",\n       \"reason\" AS \"reason\"\nFROM \"devloop\".\"mq_event\"\nWHERE \"msg\" = 'pr dequeued'\n  AND \"reason\" <> 'merged'\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1, 3\nORDER BY 1, 3"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "bisected-batches": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Bisected and flaky batches",
+            "description": "Per 24 h from the range start by completion: batches that needed more than one build, and batches marked flaky."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       sum(CASE WHEN \"builds\" > 1 THEN 1 ELSE 0 END) AS \"bisected\"\nFROM \"devloop\".\"batch_event\"\nWHERE \"msg\" = 'batch done'\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       sum(CASE WHEN \"flaky\" THEN 1 ELSE 0 END) AS \"flaky\"\nFROM \"devloop\".\"batch_event\"\nWHERE \"msg\" = 'batch done'\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "deploy-rejections": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Deploy rejections",
+            "description": "Deploys rejected by their health check, per 24 h from the range start and per host."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "visual": {
+                "display": "bar",
+                "stack": "all"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"rejections\",\n       \"host\" AS \"host\"\nFROM \"devloop\".\"deploy_record\"\nWHERE \"kind\" = 'rejected'\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1, 3\nORDER BY 1, 3"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "deploys-off-landing": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Deploys of commits no landing announced",
+            "description": "Attributed deploys whose commit is not a landed commit (the forge's commit of a stack merge, a direct push to main, or a commit not on main), per 24 h from the range start and per host; they count for no lead time."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "visual": {
+                "display": "bar",
+                "stack": "all"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', d.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"deploys\",\n       d.\"host\" AS \"host\"\nFROM (SELECT v.\"host\" AS \"host\", v.\"commit\" AS \"commit\", v.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS v\n   WHERE v.\"kind\" = 'converged' AND v.\"commit\" IS NOT NULL\n   UNION ALL\n   SELECT a.\"host\" AS \"host\", h.\"commit\" AS \"commit\", a.\"ts\" AS \"ts\"\n   FROM \"devloop\".\"deploy_record\" AS a\n   JOIN \"devloop\".\"deploy_record\" AS h ON h.\"host\" = a.\"host\" AND h.\"kind\" = 'hold' AND h.\"closure\" = a.\"closure\" AND h.\"ts\" < a.\"ts\" AND a.\"ts\" < h.\"until\"\n   WHERE a.\"kind\" = 'activation'\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"deploy_record\" AS x WHERE x.\"host\" = h.\"host\" AND x.\"kind\" = 'release' AND x.\"release\" = h.\"hold\" AND x.\"ts\" > h.\"ts\" AND x.\"ts\" <= a.\"ts\")) AS d\nWHERE d.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\n  AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"batch_event\" AS l WHERE l.\"msg\" = 'batch landed' AND l.\"sha\" = d.\"commit\")\nGROUP BY 1, 3\nORDER BY 1, 3"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "change-failure-rate": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Change failure rate",
+            "description": "Closure-changing deploys that were change failures over all of them, per 24 h from the range start by deploy. A deploy fails when, within 2 h after it and before the host's next closure-changing deploy, the host's deploy is rejected or a warning or critical alert instance starts firing there whose rule and labels had not fired in the 24 h before it; RuleSignalMissing, AlertEvaluatorSilent and StoreQueryFailing are not counted, and a rule whose for is 2 h or more never counts."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "percent-decimal"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', a.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       avg(CASE WHEN k.\"deployed_at\" IS NULL THEN 0.0 ELSE 1.0 END) AS \"change_failure_rate\"\nFROM \"devloop\".\"deploy_record\" AS a\nLEFT JOIN (SELECT DISTINCT \"host\", \"deployed_at\" FROM (SELECT b.\"host\", b.\"deployed_at\", b.\"ts\", b.\"rule\", b.\"instance\"\n   FROM (SELECT e.\"host\", e.\"ts\", e.\"rule\", e.\"instance\", a.\"ts\" AS \"deployed_at\",\n                row_number() OVER (PARTITION BY e.\"host\", e.\"ts\", e.\"rule\", e.\"instance\" ORDER BY a.\"ts\" DESC) AS \"rn\"\n         FROM (SELECT f.\"host\", f.\"ts\", f.\"rule\", f.\"instance\"\n   FROM \"devloop\".\"alert_event\" AS f\n   WHERE f.\"state\" = 'fired' AND f.\"severity\" IN ('warning', 'critical')\n     AND f.\"rule\" NOT IN ('RuleSignalMissing', 'AlertEvaluatorSilent', 'StoreQueryFailing')\n   UNION ALL\n   SELECT j.\"host\", j.\"ts\", 'rejected' AS \"rule\", j.\"host\" AS \"instance\"\n   FROM \"devloop\".\"deploy_record\" AS j\n   WHERE j.\"kind\" = 'rejected') AS e\n         JOIN \"devloop\".\"deploy_record\" AS a ON a.\"host\" = e.\"host\" AND a.\"ts\" < e.\"ts\" AND a.\"kind\" = 'activation' AND a.\"closure\" <> coalesce(a.\"previous_closure\", '')) AS b\n   WHERE b.\"rn\" = 1\n     AND CAST(b.\"ts\" AS BIGINT) - CAST(b.\"deployed_at\" AS BIGINT) <= 7200000000\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"alert_event\" AS o\n                     WHERE o.\"rule\" = b.\"rule\" AND o.\"instance\" = b.\"instance\" AND o.\"state\" = 'fired'\n                       AND o.\"ts\" < b.\"deployed_at\" AND CAST(b.\"deployed_at\" AS BIGINT) - CAST(o.\"ts\" AS BIGINT) <= 86400000000))) AS k\n  ON k.\"host\" = a.\"host\" AND k.\"deployed_at\" = a.\"ts\"\nWHERE a.\"kind\" = 'activation' AND a.\"closure\" <> coalesce(a.\"previous_closure\", '')\n  AND a.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "time-to-restore": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Time to restore",
+            "description": "Seconds from a change failure's alert instance starting to fire to its resolution, per 24 h from the range start by firing: p50 and the largest."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "seconds"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', k.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(r.\"ts\" AS BIGINT) - CAST(k.\"ts\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS \"p50_s\"\nFROM (SELECT b.\"host\", b.\"deployed_at\", b.\"ts\", b.\"rule\", b.\"instance\"\n   FROM (SELECT e.\"host\", e.\"ts\", e.\"rule\", e.\"instance\", a.\"ts\" AS \"deployed_at\",\n                row_number() OVER (PARTITION BY e.\"host\", e.\"ts\", e.\"rule\", e.\"instance\" ORDER BY a.\"ts\" DESC) AS \"rn\"\n         FROM (SELECT f.\"host\", f.\"ts\", f.\"rule\", f.\"instance\"\n   FROM \"devloop\".\"alert_event\" AS f\n   WHERE f.\"state\" = 'fired' AND f.\"severity\" IN ('warning', 'critical')\n     AND f.\"rule\" NOT IN ('RuleSignalMissing', 'AlertEvaluatorSilent', 'StoreQueryFailing')\n   UNION ALL\n   SELECT j.\"host\", j.\"ts\", 'rejected' AS \"rule\", j.\"host\" AS \"instance\"\n   FROM \"devloop\".\"deploy_record\" AS j\n   WHERE j.\"kind\" = 'rejected') AS e\n         JOIN \"devloop\".\"deploy_record\" AS a ON a.\"host\" = e.\"host\" AND a.\"ts\" < e.\"ts\" AND a.\"kind\" = 'activation' AND a.\"closure\" <> coalesce(a.\"previous_closure\", '')) AS b\n   WHERE b.\"rn\" = 1\n     AND CAST(b.\"ts\" AS BIGINT) - CAST(b.\"deployed_at\" AS BIGINT) <= 7200000000\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"alert_event\" AS o\n                     WHERE o.\"rule\" = b.\"rule\" AND o.\"instance\" = b.\"instance\" AND o.\"state\" = 'fired'\n                       AND o.\"ts\" < b.\"deployed_at\" AND CAST(b.\"deployed_at\" AS BIGINT) - CAST(o.\"ts\" AS BIGINT) <= 86400000000)) AS k\nJOIN \"devloop\".\"alert_event\" AS r ON r.\"rule\" = k.\"rule\" AND r.\"instance\" = k.\"instance\" AND r.\"state\" = 'resolved' AND r.\"fired_at\" = k.\"ts\"\nWHERE k.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', k.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       max(CAST(CAST(r.\"ts\" AS BIGINT) - CAST(k.\"ts\" AS BIGINT) AS DOUBLE) / 1000000.0) AS \"max_s\"\nFROM (SELECT b.\"host\", b.\"deployed_at\", b.\"ts\", b.\"rule\", b.\"instance\"\n   FROM (SELECT e.\"host\", e.\"ts\", e.\"rule\", e.\"instance\", a.\"ts\" AS \"deployed_at\",\n                row_number() OVER (PARTITION BY e.\"host\", e.\"ts\", e.\"rule\", e.\"instance\" ORDER BY a.\"ts\" DESC) AS \"rn\"\n         FROM (SELECT f.\"host\", f.\"ts\", f.\"rule\", f.\"instance\"\n   FROM \"devloop\".\"alert_event\" AS f\n   WHERE f.\"state\" = 'fired' AND f.\"severity\" IN ('warning', 'critical')\n     AND f.\"rule\" NOT IN ('RuleSignalMissing', 'AlertEvaluatorSilent', 'StoreQueryFailing')\n   UNION ALL\n   SELECT j.\"host\", j.\"ts\", 'rejected' AS \"rule\", j.\"host\" AS \"instance\"\n   FROM \"devloop\".\"deploy_record\" AS j\n   WHERE j.\"kind\" = 'rejected') AS e\n         JOIN \"devloop\".\"deploy_record\" AS a ON a.\"host\" = e.\"host\" AND a.\"ts\" < e.\"ts\" AND a.\"kind\" = 'activation' AND a.\"closure\" <> coalesce(a.\"previous_closure\", '')) AS b\n   WHERE b.\"rn\" = 1\n     AND CAST(b.\"ts\" AS BIGINT) - CAST(b.\"deployed_at\" AS BIGINT) <= 7200000000\n     AND NOT EXISTS (SELECT 1 FROM \"devloop\".\"alert_event\" AS o\n                     WHERE o.\"rule\" = b.\"rule\" AND o.\"instance\" = b.\"instance\" AND o.\"state\" = 'fired'\n                       AND o.\"ts\" < b.\"deployed_at\" AND CAST(b.\"deployed_at\" AS BIGINT) - CAST(o.\"ts\" AS BIGINT) <= 86400000000)) AS k\nJOIN \"devloop\".\"alert_event\" AS r ON r.\"rule\" = k.\"rule\" AND r.\"instance\" = k.\"instance\" AND r.\"state\" = 'resolved' AND r.\"fired_at\" = k.\"ts\"\nWHERE k.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "evaluation": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "nixbot evaluation",
+            "description": "Per 24 h from the range start, over the iets evaluator's evaluations (devloop.eval_run): the largest memory peak against nixbot's 20 GiB throttle level, on the left axis, and the 90th-percentile wall time, on the right."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "bytes"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "querySettings": [
+                {
+                  "queryIndex": 1,
+                  "format": {
+                    "unit": "seconds"
+                  }
+                }
+              ],
+              "thresholds": {
+                "steps": [
+                  {
+                    "value": 21474836480,
+                    "name": "nixbot throttle (20 GiB)"
+                  }
+                ]
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       max(\"memory_peak_bytes\") AS \"max_memory_peak_bytes\"\nFROM \"devloop\".\"eval_run\"\nWHERE \"evaluator\" = 'iets'\n  AND \"memory_peak_bytes\" IS NOT NULL\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(\"wall_ms\" AS DOUBLE) / 1000.0, 0.9) AS \"p90_wall_s\"\nFROM \"devloop\".\"eval_run\"\nWHERE \"evaluator\" = 'iets'\n  AND \"wall_ms\" IS NOT NULL\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "build-repositories": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Builds per repository",
+            "description": "Builds finished in the range per repository: unknown for builds the one-time classification found no repository for, and (none) for any still without one. Only cameronraysmith/vanixiets builds are counted in the other panels."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {}
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT coalesce(\"project\", '(none)') AS \"project\",\n       count(DISTINCT \"build_id\") AS \"builds\",\n       to_timestamp_millis($__to) AS \"ts\"\nFROM \"devloop\".\"ci_build\"\nWHERE \"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "One change",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/recent-changes"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Throughput",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/landed-per-day"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/deploys"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Lead time",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/lead-build-to-land"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/lead-enqueue-to-land"
+              }
+            },
+            {
+              "x": 0,
+              "y": 8,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/lead-land-to-deploy"
+              }
+            },
+            {
+              "x": 12,
+              "y": 8,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/lead-land-to-converged"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Queue wait",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/queue-wait"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/merge-queue-wait"
+              }
+            },
+            {
+              "x": 0,
+              "y": 8,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/formation-to-land"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Batch size",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/batch-size"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Failure and retry",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/ci-failure-ratio"
+              }
+            },
+            {
+              "x": 0,
+              "y": 8,
+              "width": 24,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/failing-checks"
+              }
+            },
+            {
+              "x": 0,
+              "y": 16,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/reruns"
+              }
+            },
+            {
+              "x": 12,
+              "y": 16,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/requeues"
+              }
+            },
+            {
+              "x": 0,
+              "y": 24,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/dequeues-by-reason"
+              }
+            },
+            {
+              "x": 12,
+              "y": 24,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/bisected-batches"
+              }
+            },
+            {
+              "x": 0,
+              "y": 32,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/deploy-rejections"
+              }
+            },
+            {
+              "x": 12,
+              "y": 32,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/deploys-off-landing"
+              }
+            },
+            {
+              "x": 0,
+              "y": 40,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/change-failure-rate"
+              }
+            },
+            {
+              "x": 12,
+              "y": 40,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/time-to-restore"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Evaluation",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/evaluation"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Data quality",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/build-repositories"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
