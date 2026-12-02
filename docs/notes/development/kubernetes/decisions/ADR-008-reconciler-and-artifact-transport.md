@@ -97,6 +97,9 @@ A T1 leaf rejects any `OCIRepository` whose `spec.ref` lacks `digest`.
 
 `dockerTools.buildLayeredImage` is the baseline for anything that fits none of the three; it is not forbidden, but every new image names which of the three consumers it serves.
 
+Every `nix:0` image that a `cryolite` manifest references is pinned in niks3 through `POST /api/pins/{name}` (Mic92/niks3 `server/server.go:684-686` at `2bbb03e`).
+nix-snapshotter realises the store path from the binary cache when a node pulls the image, and niks3 drops a closure 30 days after its last reference (`gc.olderThan` defaults to `720h`, `nix/nixosModules/niks3.nix:679-681` at the same revision), so an unpinned image can disappear while a manifest still runs it.
+
 ### D8.6: VM leaves seed an in-guest registry from the OCI layout, offline
 
 The `vm-k3s-platform` leaf runs a registry service in the guest, loads the OCI layout from the store into it with `crane push --index` or `oras cp` against `localhost`, and points the root `OCIRepository` at `oci://localhost:<port>/<name>` with the same digest the derivation reported.
