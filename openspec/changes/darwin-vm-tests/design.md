@@ -1,0 +1,386 @@
+## Context
+
+### Current state
+
+Every darwin check evaluates or builds.
+Each darwin host's toplevel is built per pull request as `checks.aarch64-darwin.darwin-<host>` (`modules/checks/machines.nix:159-165`).
+Runtime tests exist only for NixOS: `vmTests.x86_64-linux.*` on pyrite (kvm) or magnetite (uid-range), on demand, outside the gate (`modules/README.md:451-511`).
+They are wrapped with a `globalTimeout` at their class limit (`modules/vm-tests/default.nix:42-50`) and evaluated per pull request through `vm-test-evaluates-<name>` (`modules/checks/vm-test-evaluates.nix:1-21`, :119-130).
+
+What no check can show on a Mac is runtime: activation actually running, launchd, Directory Services, configd, and what survives a restart.
+Several darwin modules record such a failure met on a host:
+
+- `modules/darwin/launchd-wait4path.nix:1-5`;
+- `modules/darwin/sops-boot-install.nix:1-22`;
+- `modules/darwin/resolver-reload.nix:1-15` (#4002);
+- `modules/system/fleet-deploy-target.nix:8-11` (F84).
+
+The test account's reset passed its stubbed package check, then ran `tccutil reset` as the test account on stibnite and deleted crs58's privacy grants system-wide (the `darwin-test-account` change's A567, scenario "A tccutil reset reaches every account"; its task 5.4).
+
+### What the NixOS runtime tests' speed rests on, and what transfers
+
+At nixpkgs `4a8ccf8f49fc`:
+
+| NixOS mechanism | Source | On a macOS guest |
+|---|---|---|
+| Host store shared in place (virtiofs/9p), overlay, `nix-store --load-db` | `qemu-vm.nix:27`, :933-936, :1228-1262, :1268-1275, :1483-1505 | No overlayfs; a read-only share is unproven (D6) |
+| Direct kernel boot, no bootloader | `qemu-vm.nix:942-946`, :1357-1362 | Firmware boot; replaced by resume (D5) |
+| Console root shell, one round trip per command | `test-instrumentation.nix:19-73`; `machine/__init__.py:1256-1303` | `tart exec` (D4) |
+| Result is a derivation, cached by inputs | `nixos/lib/testing/run.nix:152-200` | Not possible (D1) |
+| nspawn skips the kernel | `nspawn-container/default.nix:89` | None |
+
+Our QEMU tests take 37–42 s per build with the driver built (`modules/vm-tests/greptimedb-oom-order.nix:34-36`, `tuwunel-server-name-guard.nix:27-29`).
+Nothing here is measured for a clone. The research estimate of 2–4 minutes is an inference, and D10 makes the measurements tasks before any class.
+
+### Requirements and the world they rest on
+
+| Req | Statement (behavioral, `darwin-clone-tests`) | Rests on | Breaks if it fails | Discharged by |
+|---|---|---|---|---|
+| R1 | No live step with system-level effects runs on a person's Mac before it has passed in a clone | A567 (the incident), A579 | a program's first real effects land on a person's Mac | the passing records and the gated `test-account-reset` app (D11); the task convention (D11) |
+| R2 | A clone test leaves the Mac it runs on as it found it, apart from its base, its clones and its records | A568, A571, A574, A575, A576 | the test itself becomes a live step | the app's own footprint, read back by task 8.4; no Local Network prompt answered (D6); the clone off the network while named stibnite (D9) |
+| R3 | A Mac's first activation and its restart behaviour are tried in a clone | A568–A570, A573, A579, A581, A582 | activation and boot failures are first met on a person's Mac | `darwin-first-activation-reboot` (D8) |
+| R4 | The test account's reset is tried in a clone without touching any other account | A567, A573, A583 | a reset reaches another account again | `darwin-test-account-reset` (D9) |
+| R5 | A clone test carries one class, measured as soon as it runs, and fails when its script outlasts the class | A569, A581 | a clone test grows unannounced, or stays classed from a guess | D10 |
+| R6 | A pull request that stops a clone test's configuration evaluating fails | — | a test rots between hand runs | `darwin-vm-test-evaluates-<name>`, `darwin-vm-test-driver` (D12) |
+| R7 | Every assertion of a clone test is seen failing on a mutant before it is trusted | A579 | a case passes vacuously | the mutant lists (D8, D9) |
+| R8 | Every clone test run is recorded where the fleet's runtime test results are | — | a clone test's cost drifts unseen | the run rows and stibnite's collector receiver (D11) |
+
+### Stakeholders
+
+- The operator: runs the tests and makes the live steps.
+- Agents: propose live steps and must cite a passing run.
+- The people whose Macs receive the configurations: argentum, rosegold, blackphos.
+- stibnite: runs the clones and is also a person's Mac.
+
+## Goals / Non-Goals
+
+**Goals:**
+- A disposable clone of a Nix-only Mac, resumed in seconds, driven through the same Python API as the NixOS tests.
+- Two tests that cover the two failure classes the fleet has already paid for: first activation with restart, and the reset.
+- The rule held in code where the incident happened (the `test-account-reset` app gated on a passing record), and stated where agents read it.
+- A pull-request gate that keeps both tests, their mutants and their scripts evaluating, and a check that keeps the driver honest across nixpkgs bumps.
+- Every clone test classed, and each class measured as soon as the test runs.
+- Clone tests' results in `devloop.runtime_test_result`, beside the NixOS runtime tests'.
+
+**Non-Goals:**
+- A Nix-cached result. A clone test is not a derivation (D1).
+- Desktop-session tests, Homebrew casks, comin, multi-node, and a virtiofs store share (Open Questions 3–5 for when each returns).
+- Activating a real host's toplevel per run: stibnite's is 30.5 GiB (measured 2026-12-02).
+- Upgrading any Mac to macOS 27. Unattended login matters only for deferred tests, and nix-darwin #1792 is still open.
+- Testing first boot from stock macOS (Setup Assistant): the base is past it (A573).
+
+## Decisions
+
+### D1: an impure flake app on stibnite, never a derivation
+
+- **Choice**: `apps.aarch64-darwin.darwin-vm-test`, a Python program in `pkgs/by-name/darwin-vm-test/`, run as `just darwin-vm-test <name>` and `just darwin-vm-test-bake` from `justfiles/host.just`.
+  - It refuses on any host but stibnite, naming the host.
+  - It never appears under `checks`, `vmTests` or `packages` as a test result.
+- **Rationale**: a Virtualization.framework guest cannot start inside Nix's darwin sandbox (A576), and the base disk is tens of GiB outside the store. A derivation that relaxed the sandbox would claim a cache hit for a test whose base changed.
+- **Boundary**: source-versus-delivered. The app is delivered through the flake, not through stibnite's configuration, so a run needs no deploy and leaves stibnite's generation alone.
+- **Alternatives considered**:
+  - A `requiredSystemFeatures = [ "apple-virt" ]` derivation with `__noChroot`: impure in fact while cached as pure.
+  - A shell script: it would re-implement `retry`, logging and the assertion API that nixpkgs' driver already has.
+
+### D2: Tart 2.37.0 from the nixpkgs pin, in the app's runtime inputs
+
+- **Choice**: `pkgs.tart` at the pin (`619c39f6`, `pkgs/by-name/ta/tart/package.nix`, version 2.37.0, `licenses.fsl11Asl20`), with `allowUnfree` already set (`modules/nixpkgs/base-defaults.nix:63`). It is invoked by store path from the app. Tart keeps its VMs in `~/.tart`.
+- **Rationale**:
+  - FSL-1.1-ALv2 names internal use a permitted purpose (A572).
+  - The release binary carries the virtualization entitlement.
+  - A runtime input keeps stibnite's configuration unchanged.
+- **Boundary**: vendored. Tart's behaviour is read from its source at `2c9bfc44` and re-read at the 2.37.0 tag in task 1.1. Where the two differ, the tag wins and the assumption is restated.
+- **Alternatives considered**: the Homebrew tap `openai/tools/tart`, which adds a cask to a person's Mac for one app's use; a newer Tart through an overlay, which is not needed for any feature the slice uses.
+
+### D3: the base comes from Cirrus's vanilla Tahoe image by digest, plus our own bake of the guest agent and Nix
+
+- **Choice**: the source is `ghcr.io/cirruslabs/macos-tahoe-vanilla@sha256:eeec54bfe1f076e27786c5d92b89187a05b1d109b5071eb2dcdf02d596e34640`, macOS 26.6.2 (25G83). Its contents beyond stock macOS are A573's: `admin`/`admin` with automatic login and passwordless sudo, FileVault skipped, Screen Sharing and Remote Login on, Gatekeeper off, System Integrity Protection on, no Homebrew and no guest agent.
+
+  `darwin-vm-test bake` does the following:
+  1. Runs `tart clone` of that digest, from the fleet's mirror (below).
+  2. Grows the disk and its APFS container.
+  3. Makes first contact through Apple's `/usr/bin/ssh` as `admin`.
+  4. Installs the Tart guest agent, built with Nix from openai/tart-guest-agent at a revision the repository records (`pkgs/by-name/tart-guest-agent/`), as the root LaunchDaemon `org.vanixiets.tart-guest-rpc` running `--run-rpc`.
+     - In that mode the agent opens only its virtio-socket listener (A582).
+     - On macOS it signals its parent to stop unless it runs under Tart (`internal/command/root.go:89-93`), so the base boots only under Tart.
+  5. Runs `spctl --global-enable` and turns Remote Login off.
+  6. Installs the fleet's Nix (`modules/system/nix-package.nix`), with `trusted-users` holding root and `admin` and the experimental features the fleet sets.
+  7. Adds the run cache's public key, generated at bake and kept beside the base outside the repository, to `trusted-public-keys`.
+  8. Seeds the store with the closure common to the test configurations: their toplevels' intersection at the current revision.
+  9. Starts with `--no-graphics --suspendable`, waits for `tart exec true`, and suspends.
+
+  The base is named `vanixiets-darwin-base`. nix-darwin is never baked; each test activates it from its own closure.
+
+  **Mirror.** The pinned digest is copied once, registry to registry with the pin's `crane copy`, to `ghcr.io/cameronraysmith/macos-tahoe-vanilla`, the registry ADR-008 already uses for the fleet's artifacts (`docs/notes/development/kubernetes/decisions/ADR-008-reconciler-and-artifact-transport.md:87`). Copying the manifest bytes unchanged keeps the digest, so the bake does not depend on Cirrus keeping the image. `tart push` would rebuild the manifest and is not used for this.
+
+  **Manifest.** The source digest, both registry references, the agent's revision and the Nix store path are literals in `modules/vm-tests/darwin/base.nix`. The bake writes them, the seed's toplevels and the key's fingerprint into `manifest.json` beside the base. A run refuses, naming both values, when the manifest's digest, agent or Nix differ from the revision's.
+- **Rationale**:
+  - System Integrity Protection stays on, as on every Mac in the fleet. TCC and the protected home locations then behave as they do on stibnite (A567), which is what the reset test exists to catch.
+  - Nothing else is installed but what `exec` and the tests need.
+  - With no nix-darwin generation in the base, each run's activation is nix-darwin's first, the case no host can test again once activated (D8).
+  - Suspending skips the boot (A569). The seed keeps the per-run delta to the tests' own paths.
+  - The agent as a root daemon in `--run-rpc` mode serves `exec` before any login, which the restart cases need. Cirrus's own layout serves it only from a LaunchAgent in admin's desktop session (A582).
+- **Boundary**: vendored-versus-first-party. The image is vendored and pinned by digest, not a store path: it is 24 GB in Tart's own registry layout, its disk must be writable, and the saved state is bound to stibnite (A580). The agent is vendored source built by us. The bake and its manifest are first-party.
+- **Alternatives considered**:
+  - `ghcr.io/cirruslabs/macos-tahoe-base` (`sha256:65c3133a633fda8753cf1f71f2d55727792d534a2125b0032466563dcc8e58fd`, 27.07 GB) has System Integrity Protection disabled by its CI (`.github/workflows/base.yml:99-109`). It also carries Homebrew and a CI toolchain, the GitHub Actions runner, rows written into admin's TCC database, and `/Users/runner` symlinked to `/Users/admin`, which is our test account's name (`templates/base.pkr.hcl:51-204`).
+  - An image of our own from Apple's IPSW (`tart create --from-ipsw` and a copy of Cirrus's key-typed Setup Assistant template): it matches stibnite's macOS version exactly and keeps Gatekeeper on, and the IPSW could be a fixed-output store path. It costs about an hour per rebuild, and the key-typed script breaks whenever Apple changes a setup pane (Open Question 7).
+  - Updating the vanilla image to 26.7.1 inside the bake: the version would depend on the day of the bake.
+  - Baking nix-darwin in: loses the first-activation case.
+
+### D4: `TartMachine` implements nixpkgs' `BaseMachine` over `tart exec`
+
+- **Choice**: the app imports `test_driver` from the pin's `nixos-test-driver` and subclasses `BaseMachine` (`nixos/lib/test-driver/src/test_driver/machine/__init__.py:383-460`; `_execute` at :1004-1011).
+  - **Starting and stopping.**
+    - `start` resumes the clone with `tart run --no-graphics` and waits for `tart exec true`.
+    - `shutdown` and `wait_for_shutdown` use `tart stop`.
+    - `is_up` uses `tart list`.
+    - `requires_sync` returns false.
+  - **The command environment.**
+    - `tart exec` has no user, environment or working-directory flags, so every command runs as root in the agent daemon's launchd environment (A582).
+    - `_execute` therefore runs `tart exec <clone> /bin/bash -c 'export PATH=<nix profile>:/usr/bin:/bin:/usr/sbin:/sbin HOME=/var/root; cd /; set -euo pipefail; <cmd>'`. It returns `(status, stdout)` and logs stderr.
+    - A step that must run as an account says so with `sudo -u <account> -H` in its command.
+  - **New methods.**
+    - `wait_for_launchd(label, domain="system")` retries on `launchctl print <domain>/<label>`. It fails at once when the job's `last exit code` is non-zero and it is not running.
+    - `restart()` runs `shutdown -r now` (already root, no `sudo`) without checking the status. It waits until `tart exec` fails and then succeeds again, and logs the gap.
+  - **Inherited.** `succeed`, `fail`, `wait_until_succeeds`, `wait_until_fails`, `wait_for_file` and `wait_for_open_port` are used unchanged.
+  - **Raising.** The inherited systemd helpers (`systemctl`, `wait_for_unit`, `get_unit_info`, `get_unit_property`, `require_unit_state`, `start_job`, `stop_job`) and the display methods (`send_key`, `send_chars`, `screenshot`, `wait_for_x`, `wait_for_window`, `get_screen_text`) raise `NotImplementedError` naming the darwin replacement or "no display", so a script ported from a NixOS test fails loudly.
+- **Rationale**:
+  - `tart exec` passes the guest's exit status through (A570) and needs no network.
+  - Reusing the driver keeps one assertion vocabulary across NixOS and darwin tests.
+  - The retry backoff already in the driver (0.1 s doubling to 1 s, `machine/__init__.py:239`, :244) carries over.
+- **Boundary**: vendored-versus-first-party. `BaseMachine` is an internal class of the vendored driver, not a public API. D12's `darwin-vm-test-driver` check runs `TartMachine` against a stub `tart` in the darwin sandbox, so a pin bump that changes the abstract surface fails a check rather than a hand run.
+- **Alternatives considered**:
+  - SSH: Local Network privacy blocks Nix-built clients (A575), and it needs keys.
+  - A fork of the driver: drifts from the NixOS side.
+
+### D5: boot avoidance by resume, real restarts only where a case needs one
+
+- **Choice**: each run clones the base, then resumes the clone.
+  - **One guest at a time.** Before cloning, the app refuses when `tart list` shows any running macOS guest, naming it.
+    - Apple's licence allows two (A571), and Virtualization.framework refuses a guest past its limit only once `tart run` is already under way (`Commands/Run.swift:578-600`).
+    - Refusing first keeps a run from failing midway and keeps the second guest for the operator.
+  - **Clone and resume.** The app runs `tart clone vanixiets-darwin-base dvt-<name>-<stamp>`, which carries the saved state (A568), then `tart run`, which restores it (A569).
+  - **Restarts.** A case that judges boot behaviour calls `restart()` and pays one real boot.
+  - **Cleanup.** A run deletes its clone at the end, and on failure keeps it only with `--keep`.
+  - **Clock.** After each resume and restart, the app sets the guest's clock from stibnite's with `date -u <host time>` before any assertion (A581). It never reaches a network time server, so a clone test's clock depends on stibnite alone.
+- **Rationale**:
+  - Every clone of one suspended base has the same MAC address, so two at once would share a NAT lease (A568).
+  - A clone test already depends on stibnite; a time server would add a second outside party.
+- **Alternatives considered**: a cold boot per run, which costs a boot always rather than where a case needs one; random MAC addresses per clone, which discard the saved state (`VMDirectory.swift:224-230`).
+
+### D6: the closure through a host cache, with an exec pipe as fallback
+
+- **Choice**:
+  1. For each run, the app starts harmonia from the pin on stibnite, bound to the vmnet gateway address (the guest's default route), port chosen free, serving stibnite's store, signing with the bake key. It stops harmonia at the end of the run.
+  2. In the guest, as root: `nix copy --from http://<gateway>:<port> <toplevel>`.
+  3. If the guest cannot fetch the cache's `nix-cache-info` within 10 s, the app instead sends the paths the guest lacks, as `nix-store --export | tart exec -i <clone> nix-store --import`. Those are the paths `nix path-info -r` lists.
+  4. The run record holds the path taken, the bytes and the seconds.
+- **No Local Network permission on stibnite.**
+  - A run never answers a Local Network prompt on stibnite: answering would write a privacy grant into stibnite's own TCC database, a live step with system-level effects.
+  - If M3 shows that harmonia's listener raises such a prompt, the export pipe becomes the only path. The cache path is then removed rather than kept behind a grant.
+- **Rationale**:
+  - Substitution moves only missing paths.
+  - The guest connects out to the host on the default NAT (A574), so no host process dials the guest (A575).
+  - The fallback needs neither network nor keys, at the agent channel's throughput (A570).
+- **Boundary**: source-versus-delivered. The cache serves what stibnite's store holds at run time, so the app first builds the test configuration's toplevel on stibnite.
+- **Alternatives considered**:
+  - `nix copy --to ssh-ng://`: blocked for Nix-built `ssh` per prior art (A575).
+  - A read-only virtiofs share of `/nix/store` registered with `--load-db`: unmeasured whether macOS runs ad-hoc-signed binaries from a virtiofs mount, whether the mount precedes launchd's store-path jobs, and whether it survives suspend (Open Question 5).
+  - A read-write share: corrupts data (A578).
+
+### D7: `darwinVmTests`, reduced configurations beside their scripts
+
+- **Choice**: a per-system option `darwinVmTests.<name>`, holding `{ configuration; script; mutants; exercised; }`.
+  - It is declared in `modules/vm-tests/darwin/default.nix`, beside the NixOS runtime tests, and transposed to `flake.darwinVmTests.aarch64-darwin`.
+  - **`configuration`** is a nix-darwin evaluation (`inputs.nix-darwin.lib.darwinSystem`) of the fleet's darwin modules under test plus fixtures.
+    - It is not an entry of `darwinConfigurations`, whose names must match the inventory (`modules/checks/machines.nix:96-97`).
+    - The first-activation test's host name is the fixture `dvt`.
+    - The reset test's host name is `stibnite`, so the registry's test-account record applies (D9).
+  - **`mutants`** maps a mutant's name to its configuration or its replaced package.
+  - **`exercised`** lists the packages a passing record names.
+  - **`script`** is Python run by the app with `machine` bound to a `TartMachine`.
+  - A test with no `testSizes.darwinVmTests` entry fails evaluation, naming it, as `modules/vm-tests/default.nix:42-50` does for `vmTests`.
+- **Fixture host.** `modules/darwin/base-essentials.nix:59` reads `hosts.${hostName}.stateVersion` and throws for a host the registry lacks. It gains `or 4`, the value of every darwin record (`modules/lib/hosts.nix:386-457`), in the manner of `modules/darwin/test-accounts.nix:152`, so the fixture host evaluates. Every registry host keeps its own value, and its toplevel's drvPath is unchanged; the four darwin toplevels' drvPaths are compared before and after.
+- **Packages.** `pkgs/by-name/darwin-vm-test/`, `pkgs/by-name/tart-guest-agent/` and `pkgs/by-name/test-account-reset-gate/` (D11) yield null off darwin. Each then needs a size-class entry only on `aarch64-darwin` (`modules/README.md:84`).
+- **Rationale**:
+  - A reduced configuration keeps the delta small (D3) and the cause of a failure narrow.
+  - Using the fleet's own modules, not copies, means a module change reaches the test.
+  - `vm-tests/` is already the directory `modules/README.md:41` and :46 name for runtime tests.
+- **Boundary**: first-party. Fixture values (secrets, uids, resolver zones) are test-only and never reach a host.
+- **Alternatives considered**: a real host's toplevel, 30.5 GiB for stibnite (measured); a new top-level `darwin-vm-tests/` directory, which `modules/README.md` would have to add to its exceptions.
+
+### D8: `darwin-first-activation-reboot`
+
+- **Configuration**: host `dvt`, the darwin base parts with no Homebrew, casks or GUI parts, plus:
+  - `test-accounts` with a fixture test account `dvttest`;
+  - the uid preflight with a fixture recorded account;
+  - `sops-boot-install` with a fixture home whose secret is encrypted to a fixture age key, delivered into the clone's home before activation;
+  - `resolver-reload` with two fixture zones;
+  - `launchd-wait4path` covering a daemon whose program is a store path.
+- **Cases, in order**:
+  1. Activate. It exits 0. `/etc` holds nix-darwin's links, and the stock shell files are moved aside.
+  2. `dscl` shows each declared account at its recorded uid. `dvttest` is not in `admin`.
+  3. Restart.
+  4. `wait_for_launchd("org.nixos.activate-system")` exits 0. Each `org.nixos.*` daemon is running or exited 0. The home's secret is on its RAM disk with no login.
+  5. Activate a variant whose second zone's flags differ. `scutil --dns` shows the new flags with no manual touch.
+- **Mutants**, each a variant configuration that must fail its own case:
+  - a recorded uid plus one: case 1 fails before any change, naming the account;
+  - the touch removed from `resolver-reload`: case 5 fails;
+  - the boot-time install daemon removed: case 4's secret is absent;
+  - the `wait4path` prefix removed from the store-path daemon: kept only if it fails in a clone (A579), otherwise dropped with the measurement recorded.
+- **Rationale**: these are the four failures recorded in module headers, plus the nix-darwin #1792 symptom (launchd refusing `activate-system`), and none is visible before activation or restart.
+
+### D9: `darwin-test-account-reset`, the logged-out cases, with the fleet's own reset
+
+- **Configuration**:
+  - Host name `stibnite`.
+  - The `test-accounts` part, which declares `runner` at uid 502 from the registry, and runner's standalone home.
+  - The fleet's own `packages.aarch64-darwin.test-account-reset`, unchanged.
+    - That package embeds `flake.lib.testAccounts` (`pkgs/by-name/test-account-reset/package.nix:20`).
+    - It refuses any account, uid or `LocalHostName` its records do not hold (`test-account-reset.sh:41-46`).
+    - A fixture account on a fixture host would therefore test a different program.
+  - **Off the network while named stibnite.** Before the cases, the script runs `ifconfig en0 down` and only then sets the clone's `LocalHostName` to `stibnite` with `scutil --set`. `tart exec` runs over the virtio socket (A570), so the clone keeps answering, and it never advertises `stibnite.local` on stibnite's network. The interface stays down until the clone is deleted.
+- **The incident assertion.**
+  - **Why not a snapshot.** Reading a TCC database needs Full Disk Access even as root (A583), so a snapshot of TCC rows would fail or pass vacuously.
+  - **Why no seeded grant.** A grant seeded for `admin` lives in admin's own TCC database. The incident's lost grants were system-tccd classes (Accessibility, Input Monitoring, Full Disk Access; A567), which no script can seed with System Integrity Protection on. A `tccutil` call run as `runner` would not show against admin's grant, so such a grant would prove nothing.
+  - **What is asserted.** The evidence A567 used, alone: `log show --start <run start> --predicate 'eventMessage CONTAINS "TCCAccessReset"'` returns no entry for the run. A match on `process == "tccd"` alone would also catch every routine tccd line.
+- **Cases**:
+  1. Record the run's start time, `admin`'s preference-domain names (`sudo -u admin defaults domains`) and `admin`'s top-level home listing (`ls -A /Users/admin`).
+  2. As `runner` (`sudo -u runner -H`), logged out, the reset refuses:
+     - another account: run as `admin`;
+     - another host: `LocalHostName` set to `argentum`, then back to `stibnite`;
+     - an unknown application;
+     - a path in a protected location.
+     Each refusal is named.
+  3. `app raycast` and then `home` complete.
+  4. The log query of the run returns no `TCCAccessReset` entry. `admin`'s preference-domain names and top-level home listing equal case 1's. runner's home holds only the keep-list and what the reset lists as left.
+- **Mutant**: the reset package with `tccutil reset All` added, as `mutants.tccutil`. It must fail case 4 on the log query, which is the incident reproduced inside a clone (A583 records that the mutant produces the line).
+- **Deferred**: the logged-in refusal and the running-application refusal, which need a desktop session as `runner`.
+
+### D10: classes and measurement
+
+- **Choice**:
+  - **Declared at once, measured later.** `testSizes` gains a `darwinVmTests` kind (`modules/checks/test-sizes.nix`). Each test is declared `medium` with `measured = false` when it is added (tasks 6.1 and 7.1), as the size policy declares any runtime test with no run. No evaluation throws while it is unmeasured.
+  - **The structural check covers them.** `checks/test-size-classes.nix:83` compares only the Linux `vmTests`; it gains `darwinVmTests` on `aarch64-darwin`.
+  - **Six measurements**, run with `tart` directly in a clone of the source image before either test lands:
+    - M1: resume-to-exec and restart-to-exec;
+    - M2: the NAT lease and the clock after resume;
+    - M3: harmonia throughput, guest from host, and whether the host listener raises a Local Network prompt, which is never answered (D6);
+    - M4: `tart exec -i` throughput;
+    - M5: each configuration's closure delta against the seeded base;
+    - M6: with `/etc/kcpassword` and `autoLoginUser` removed in the measurement clone, whether the agent as a root `--run-rpc` daemon answers `tart exec` after resume and after a cold boot, and the `id -un`, `PATH` and `HOME` it reports. The fallback is Cirrus's LaunchAgent layout under admin's automatic login (A582).
+  - **Each first measured run sets its test's class**, with `measured = true` (tasks 6.2 and 7.2).
+  - **The timer.** The app arms a timer at the class limit when the clone resumes and stops it after the last assertion; closure transfer and restart are inside it. When it fires, the app stops and deletes the clone and exits non-zero.
+- **The sandbox exception.** A clone test reaches outside any build sandbox: Tart and Virtualization.framework, a harmonia listener on stibnite, and stibnite's clock. This is recorded as the clone tests' exception to the size policy's rule that a runtime test is a derivation, and it is why D1 makes them an app.
+- **Rationale**:
+  - The size policy judges a runtime test on its script.
+  - A restart is part of what D8 proves, so it is script.
+  - The closure transfer depends on the cache, like a NixOS test's node builds (`modules/vm-tests/default.nix:4-11`). It is recorded beside the time and, being inside the timer, bounded but not classed (Open Question 2).
+
+### D11: the rule, the records, and the gated reset
+
+- **Records.**
+  - The app creates `/Users/Shared/vanixiets` with mode 0755, owned by stibnite's operator account (`flake.lib.hosts.stibnite.deployUser`, `crs58`), and refuses to run if it exists with another owner or a looser mode.
+  - Each run writes one row to `/Users/Shared/vanixiets/darwin-vm-test/runtime-test-result.jsonl`.
+    - The row has `devloop.runtime_test_result`'s columns (`modules/clan/services/otel-collector/schema.nix:521-538`): `host`, `test`, `revision`, `drv_path`, `class`, `limit_s`, `outcome`, `script_ms`, `build_ms` and `finished_at`.
+    - Two columns are filled as follows. `drv_path` holds the test configuration's toplevel output path; the column name is the table's. `build_ms` holds the closure transfer.
+  - A passing run also writes `/Users/Shared/vanixiets/darwin-vm-test/passed/<test>/<output-hash>.json` for the toplevel and for each `exercised` package, keyed by output path. It holds the output path, the outcome, the revision, the base manifest, the closure path taken and the row.
+  - The directory is readable by every account. The reset runs as logged-out `runner`, and a whole-home reset empties runner's home, so records cannot live in any account's home.
+- **Into the telemetry store.**
+  - `modules/lib/otel-collector-darwin.nix` hardcodes the `deploy-record` receiver (:202-285). It gains a record-files argument of the shape NixOS's `vanixiets.otelCollector.devloopRecordFiles` has (`modules/clan/services/otel-collector/agent.nix:462-523`): a name mapped to `{ file; table; }`. Each entry renders its `file_log`, its `resource/devloop-<table>` processor and its `logs/devloop-<table>` pipeline. `deploy-record` becomes the default entry.
+  - stibnite's collector fragment sets `runtime-test-result` to the row file into `devloop.runtime_test_result`, as pyrite's weekly run ships its file (`modules/nixos/enormous-tests.nix:66-68`).
+  - `checks.x86_64-linux.otel-collector-darwin` gains a clause that stibnite's rendered configuration holds the receiver with exactly the table's columns kept, and a mutant dropping a column that fails only that clause.
+  - `devloop-ingest` is not re-run. The NixOS receivers and the ingress are unchanged, and the ingress's `routing/logs` already routes every devloop table by its `vanixiets.table` attribute (`modules/clan/services/otel-collector/ingress.nix:181-185`), `runtime_test_result` included.
+  - `RuntimeTestCostDrift`'s summary (`modules/nixos/fleet-alert/rules.nix:779`) says "pyrite's weekly run". It is reworded to "its newest recorded runs" so that it reads true for clone tests.
+  - The receiver is the only change to stibnite's configuration. The summary's new wording changes the fleet-alert host's configuration, and no alert's query or threshold.
+- **The gated reset.**
+  - `apps.test-account-reset` (`modules/apps/test-account-reset.nix:8`) itself becomes the gate, in a clean cutover with no second name. Its program is `pkgs/by-name/test-account-reset-gate/`, which has the fleet's `test-account-reset` output path built in.
+  - It execs the reset with its arguments only when all of the following hold:
+    - `/Users/Shared/vanixiets` and the record file are owned by the operator account;
+    - the record `passed/darwin-test-account-reset/<that output's hash>.json` exists;
+    - the record's output path equals the built-in one;
+    - the record's outcome is `passed`.
+  - Otherwise it refuses, naming the path and `just darwin-vm-test darwin-test-account-reset`.
+  - `just test-account-reset-app` and `just test-account-reset-home` keep running `.#test-account-reset`. The check is logic, so it lives in the package, not the recipe (`modules/README.md:83`).
+  - The clone test runs `packages.aarch64-darwin.test-account-reset`, the ungated program, directly.
+- **The rule.**
+  - It is stated in the repository-overview agent-context fragment and in `modules/README.md`: no live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, blackphos) before it has passed in a clone.
+  - A task whose verification is such a live step cites the passing record.
+  - A system-level effect is one that reaches beyond the acting account's own home, preferences and keychain: another account, privacy grants, the system's accounts and groups, launchd's system domain, `/etc`, the boot.
+- **Rationale**:
+  - The reset is the live step the incident came from. The gate checks the exact output it will run, and the reset package stays runnable in a clone.
+  - The owner check keeps `runner` from writing a passing record for the reset it is about to run. It does not stop `crs58`, or an agent working as `crs58`, from writing one, and that boundary is intended. A record is evidence that the operator account recorded a passing run, not proof that the run took place.
+  - Rows in the table's schema let one alert judge all runtime tests.
+- **Alternatives considered**:
+  - A check inside the reset program: it would also refuse in the clone.
+  - A second app name beside `test-account-reset`: two names for one live step, one of them ungated.
+  - Records keyed by drvPath: a rebuilt but identical output would lose its record, and the gate knows outputs, not derivations.
+  - Holding `darwin-rebuild` behind a record: it is the deploy path for every Mac, which this slice does not cover beyond the reduced configuration.
+
+### D12: two gated checks on `aarch64-darwin`
+
+- **Choice**:
+  - **`checks.aarch64-darwin.darwin-vm-test-evaluates-<name>`** is a `writeText` with its context discarded, as `modules/checks/vm-test-evaluates.nix:119-130` does. It holds the drvPaths of:
+    - the test configuration's toplevel;
+    - every mutant's toplevel;
+    - every `exercised` package, the reset's included.
+    There is one check per test, keyed by name, each with a `testSizes.checks` entry beside it.
+  - **`checks.aarch64-darwin.darwin-vm-test-driver`** byte-compiles each test's script. It then runs `TartMachine`'s unit cases in the build sandbox against a stub `tart` on `PATH`, covering:
+    - exit status passed through;
+    - stdout returned and stderr logged;
+    - `succeed` raising on non-zero;
+    - `wait_for_launchd` parsing a running job, an exited job and a missing label;
+    - `restart()` waiting out a stub outage;
+    - the inherited systemd and display helpers raising;
+    - the guest-count refusal;
+    - the class timer firing.
+- **Rationale**: a configuration or mutant that stops evaluating, a script with a syntax error, and a pin bump that breaks the driver all fail a pull request without any VM.
+
+### D13: what stays out, and why
+
+- **Desktop-session tests** (Dock, Raycast seeds, Zen profile guard, secure-input watch, the reset's logged-in and running-application refusals): they need a GUI login as a specific account. Tart's unattended-login API needs macOS 27 on host and guest (`Commands/Run.swift:311-331`), and TCC grants cannot be scripted with System Integrity Protection on.
+- **Homebrew casks**: gigabytes downloaded per run.
+- **comin**: no darwin host enrolled (`modules/lib/fleet-convergence.nix:39`).
+- **Multi-node**: one MAC address per suspended base (A568) and two guests at most (A571).
+- **virtiofs store share**: three unmeasured unknowns (D6).
+- **macOS 27 on stibnite**: not needed for either test; nix-darwin #1792 is still open.
+
+## Risks / Trade-offs
+
+- [Risk] A resumed clone's NAT lease or clock is wrong (A581). → Mitigation: M2 measures both. D5 syncs the clock before time-dependent cases, and the app renews the lease with `ipconfig set en0 DHCP` if `tart ip` fails.
+- [Risk] The host listener meets a Local Network prompt on stibnite. → Mitigation: M3 measures it. The exec-pipe fallback needs no network. The documented exemption (`AllowedEthernetLocalNetworkAddresses`, Tart `docs/faq.md:86-89`) is an operator choice recorded in Open Question 6, not part of this change.
+- [Risk] The base differs from the fleet's Macs: it runs macOS 26.6.2 against stibnite's 26.7.1, has no FileVault, logs `admin` in automatically, and Gatekeeper may stay off if `spctl --global-enable` needs a confirmation the bake cannot give. → Mitigation: the bake reads back `sw_vers`, `fdesetup status`, `spctl --status` and `csrutil status` into the manifest, and every record carries them. A test whose outcome could depend on one of them names it in its trust boundary. An exact match is Open Question 7.
+- [Risk] The root daemon form of the guest agent does not serve `exec` (A582). → Mitigation: M6 decides it before the bake is written. The fallback is Cirrus's LaunchAgent layout, with restart cases waiting for admin's automatic login.
+- [Risk] A clone's boot differs from a Mac's (store volume timing, FileVault, hardware), so a passing restart case does not cover a person's Mac (A579). → Mitigation: the interface's trust boundary says so. A wait4path mutant that cannot fail is dropped, not kept.
+- [Risk] The base goes stale under the records: the bake changed and the records still name the old base. → Mitigation: each record holds the base manifest, and a run refuses a base whose manifest differs from the revision's.
+- [Risk] `BaseMachine` changes at a pin bump. → Mitigation: `darwin-vm-test-driver` (D12).
+- [Trade-off] Minutes per run, never seconds; a hand-run gate before live steps, never a per-edit loop. → Accepted: the alternative is the first run on a person's Mac.
+- [Trade-off] Results are not cached by Nix. → Accepted: D1; the record is keyed by store path.
+
+## Migration Plan
+
+One host change: stibnite's darwin collector gains the `runtime-test-result` file receiver (D11). It takes effect at stibnite's next deploy, which follows the merge as task 8.3. Until then, rows accumulate in the file and the collector reads it from the beginning once deployed. `RuntimeTestCostDrift`'s reworded summary reaches magnetite at its next deploy.
+
+The order of landing is:
+
+1. Measurements M1–M6 (tasks group 1), outside the repository.
+2. The app, the driver and its check.
+3. The bake.
+4. `darwin-first-activation-reboot`.
+5. `darwin-test-account-reset` and the gated `test-account-reset` app.
+6. The docs, the fragment and stibnite's collector receiver.
+
+Rollback:
+- Revert the change, and deploy stibnite to drop the receiver.
+- `tart delete vanixiets-darwin-base` and removing `/Users/Shared/vanixiets/darwin-vm-test/` reclaim the disk.
+- The rows already in `devloop.runtime_test_result` stay, as pyrite's do.
+
+## Open Questions
+
+1. Should the gated `test-account-reset` app accept an override flag for an emergency reset? This design has none; an operator can run the reset package directly, which the rule forbids but nothing prevents.
+2. Should the class timer exclude the closure transfer, as the NixOS timer excludes node builds? D10 keeps it inside until M5 shows its size.
+3. When stibnite moves to macOS 27, desktop-session tests can use Tart's unattended login. Which comes first: the reset's logged-in refusal, or the Dock?
+4. Is a two-guest multi-node test (the deployer's darwin target) worth a second suspended base?
+5. Does a read-only virtiofs `/nix/store` share with `--load-db` beat substitution? It needs one experiment.
+6. Should stibnite set `AllowedEthernetLocalNetworkAddresses` if M3 shows a prompt? It is a host change outside this slice.
+7. When should the base be rebuilt from Apple's IPSW of stibnite's own macOS version, with Gatekeeper left on? That is option (b) of D3, at about an hour per rebuild and a key-typed setup script to maintain.
