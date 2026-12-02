@@ -11,7 +11,7 @@
 # If upstream's module later grows options worth having, adopting it is
 # deleting these declarations and adding one imports line.
 #
-# Two files are nix-owned, both at user scope, and omp writes both at runtime:
+# Two files omp writes at runtime are nix-owned, both at user scope:
 # config.yml from the /settings, /model, and /theme screens, and WATCHDOG.yml
 # whole from the /advisor editor (src/modes/components/advisor-config.ts). A
 # runtime change to a key not listed in appOwned lasts until the next activation.
@@ -19,20 +19,27 @@
 # project-level roster rather than overridden by it (src/advisor/watchdog.ts
 # collectConfigCandidates), so what is declared here is the fleet-wide baseline.
 #
-# Nothing else is written here. Since omp 18.1.5 user-level configuration under
-# other tools' directories (~/.claude, ~/.codex, ~/.gemini, ...) loads only when
-# opted in through enabledProviders (src/capability/index.ts
-# isUserSourceEnabled); only ~/.omp/agent and ~/.agents load by default. Skills
+# No other runtime-written file is declared. Since omp 18.1.5 user-level
+# configuration under other tools' directories (~/.claude, ~/.codex,
+# ~/.gemini, ...) loads only when opted in through enabledProviders
+# (src/capability/index.ts isUserSourceEnabled); only ~/.omp/agent and
+# ~/.agents load by default. Skills
 # therefore reach omp through ~/.agents/skills, and its user-level context file
 # is ~/.omp/agent/AGENTS.md, written by programs.agents-md. It does not inherit
 # ~/.pi/agent as a configuration root the way atomic does; only the LSP loader
 # consults ~/.pi/agent/lsp.* (src/lsp/config.ts), so
 # aiAgentSettings.piOnlyExtensions has no bearing on it.
 #
-# LSP servers are not declared here either. omp auto-detects them from its
-# 54-entry registry (src/lsp/defaults.json) by requiring a root marker in the
-# project and a resolvable binary, so the roster follows whatever PATH omp is
-# launched with. Pinning it would mean an lsp.yml, which omp only ever reads.
+# Of the LSP servers only TOML's and Markdown's are declared, in lsp.yml,
+# which omp only reads: its registry (src/lsp/defaults.json) has no TOML
+# server, and its Markdown one, marksman, has no aarch64-darwin build in the
+# cache. The rest it detects by root marker and PATH
+# (modules/home/development/language-servers.nix). loadConfig
+# (src/lsp/config.ts) warms up every server whose marker is in the session
+# directory. tombi starts at our repository roots (`.git`, `.jj` for a
+# secondary jj workspace) and Rust, Python and Nix project files;
+# markdown-oxide only where a .moxide.toml asks for it, since indexing this
+# repository's Markdown took 5.6 s and 751 MiB.
 #
 # Outside the configuration directory, programs.omp.browserRelay.extension
 # copies omp's browser relay Chrome extension to a fixed real directory for
@@ -526,6 +533,36 @@ let
           # name, and with it versionKey, where the package is null.
           (lib.optionalAttrs linkFastembedRuntime {
             ${fastembedRuntimeTarget}.source = fastembedRuntime;
+          })
+          (lib.mkIf cfg.enable {
+            omp-lsp = {
+              target = "${cfg.configDir}/lsp.yml";
+              source = yamlFormat.generate "omp-lsp.yml" {
+                servers = {
+                  tombi = {
+                    command = "tombi";
+                    args = [ "lsp" ];
+                    fileTypes = [ ".toml" ];
+                    rootMarkers = [
+                      ".git"
+                      ".jj"
+                      "tombi.toml"
+                      "Cargo.toml"
+                      "pyproject.toml"
+                      "flake.nix"
+                    ];
+                  };
+                  markdown-oxide = {
+                    command = "markdown-oxide";
+                    fileTypes = [
+                      ".md"
+                      ".markdown"
+                    ];
+                    rootMarkers = [ ".moxide.toml" ];
+                  };
+                };
+              };
+            };
           })
         ];
 

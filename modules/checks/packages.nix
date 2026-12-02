@@ -123,6 +123,10 @@
             };
             # nixbot: median 32 s, slowest 91 s, all 10 runs 2026-09-04..2026-11-11
             package-dbt-fusion.class = "small";
+            package-deno-fmt = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 4.0 s, slowest 33 s, all 7 runs 2026-09-04..2026-11-11
             package-dependency-sources.class = "small";
             package-deploy-record-append = {
@@ -458,6 +462,10 @@
             };
             # nixbot: median 162 s, slowest 526 s, all 3 runs 2026-10-07..2026-11-11
             package-dbt-fusion.class = "medium";
+            package-deno-fmt = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 214 s, slowest 275 s, all 4 runs 2026-10-07..2026-11-11
             package-dependency-sources.class = "medium";
             package-deploy-record-append = {

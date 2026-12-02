@@ -120,6 +120,38 @@
           '';
 
           plugins = {
+            # deno fmt keeps GFM task lists, and with --prose-wrap preserve
+            # (its default, always, joins lines) one sentence per line. The
+            # markdown extra's marksman is not cached for aarch64-darwin, so
+            # markdown-oxide, from homeManager.language-servers, serves instead,
+            # only under a .moxide.toml as in omp's lsp.yml (omp/default.nix).
+            markdown = ''
+              return {
+                {
+                  "stevearc/conform.nvim",
+                  opts = function(_, opts)
+                    opts.formatters_by_ft = opts.formatters_by_ft or {}
+                    opts.formatters_by_ft.markdown = { "deno_fmt" }
+                    opts.formatters = opts.formatters or {}
+                    opts.formatters.deno_fmt = { append_args = { "--prose-wrap", "preserve" } }
+                  end,
+                },
+                {
+                  "neovim/nvim-lspconfig",
+                  opts = {
+                    servers = {
+                      marksman = { enabled = false },
+                      markdown_oxide = {
+                        mason = false,
+                        root_markers = { ".moxide.toml" },
+                        workspace_required = true,
+                      },
+                    },
+                  },
+                },
+              }
+            '';
+
             # lean.nvim calls on_imports_out_of_date on every diagnostics report
             # saying "Imports are out of date and must be rebuilt", and its
             # default opens a vim.ui.select prompt each time. The no-op keeps

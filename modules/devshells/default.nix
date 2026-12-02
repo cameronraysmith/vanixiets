@@ -234,7 +234,14 @@ in
           # in a second rather than through a nix build. `just ci renovate`
           # carries its own Renovate (pkgs/by-name/renovate-preview).
           pkgs.renovate
-        ];
+        ]
+        # Every language server modules/home/development/language-servers.nix
+        # gives a home, so a checkout without that home has them too; inside
+        # the shell these copies come first on PATH.
+        ++ flakeLib.languageServerPackages {
+          inherit pkgs;
+          denoFmt = self'.packages.deno-fmt;
+        };
 
         passthru.meta.description = "Development environment with clan CLI and build tools";
       };
