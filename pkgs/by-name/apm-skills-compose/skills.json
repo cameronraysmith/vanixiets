@@ -107,6 +107,7 @@
     "openspec-sync-specs",
     "openspec-update-change",
     "openspec-verify-change",
+    "operator-decision-queue",
     "organization-sign-in",
     "playwright-cli",
     "pr-digest",
