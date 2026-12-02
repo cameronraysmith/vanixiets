@@ -214,15 +214,24 @@ Recipes `just host test-account-reset-app <app>`, `just host test-account-reset-
 - **WHEN** the `app` mode's commands are read
 - **THEN** it runs `defaults delete` for each domain, removes each path under the home, deletes each keychain service's generic passwords, and removes each hotkey id from `com.apple.symbolichotkeys` `AppleSymbolicHotKeys` (export, `plutil -remove`, import)
 
-#### Scenario: No privacy grant is touched under stubs
-
-- **WHEN** the package's check runs every case with a `tccutil` stub that records any call, both at `/usr/bin/tccutil` and first on the program's `PATH`
-- **THEN** no run records a call
-
 #### Scenario: What home mode keeps
 
 - **WHEN** the `home` mode's keep-list and folders are read
 - **THEN** it keeps `.ssh/id_ed25519`, `.ssh/id_ed25519.pub`, `.config/sops/age/keys.txt` and `.CFUserTextEncoding`, leaves every protected location as it is, empties every folder carrying the stock deny-delete ACL in place, and recreates `Library` (0700) and `Public` (0755) when missing; a `Public` without the ACL is removed and recreated by `mkdir -p` as a plain folder, without the ACL or `Drop Box`
+
+### Requirement: The reset program's reach
+
+The reset program SHALL act only on the account's own home, its preference domains and its login keychain, never on a database or service shared by accounts, and its package check SHALL fail on any system command it calls outside a fixed allow-list (A567).
+
+#### Scenario: The allow-list
+
+- **WHEN** the package check's allow-list is read
+- **THEN** it admits `id -un` and `id -u`, `scutil --get LocalHostName`, `stat -f %Su /dev/console`, `launchctl print gui/<uid>`, `pgrep -u <uid> -f <pattern>`, `mdfind` for a bundle id, `defaults delete <domain>` and `defaults export|import com.apple.symbolichotkeys` on a `mktemp` file, `plutil -extract|-remove` on that file, `security find-generic-password|delete-generic-password -s <service>` and `show-keychain-info|unlock-keychain login.keychain`, `rm -rf --`, `ls -lde --` and `ls -A --` under the home, and `mkdir`, `chmod` and `rm` from `PATH` under the home or on a `mktemp` file; nothing else, `tccutil` included
+
+#### Scenario: A forbidden call under stubs
+
+- **WHEN** the package check runs every case with each `/bin`, `/sbin`, `/usr/bin` and `/usr/sbin` command routed through a dispatcher and a `command_not_found_handle` that records any `PATH` lookup outside the runtime inputs
+- **THEN** no run records a call outside the allow-list, and a throwaway `tccutil reset All`, `/usr/bin/sqlite3` or `/usr/bin/defaults write -g` added to the script fails the check
 
 ### Requirement: The reset program's protected locations
 

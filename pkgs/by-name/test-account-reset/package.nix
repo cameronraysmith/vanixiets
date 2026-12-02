@@ -1,11 +1,11 @@
 # test-account-reset: removes one application's state, or everything in the
 # home but the account's key, from a test account. The build runs the program
-# under stubs for macOS's commands; rm, mkdir, chmod and ls also stand in for
-# a privacy prompt, Full Disk Access and data vaults, and ls for the stock
-# deny-delete ACL. Each refusal must exit non-zero before any mutator runs,
-# an app reset must call exactly the entry's removals, a home reset must
-# keep the keep-list and leave each protected or unlistable location listed;
-# no run may reach a prompt or call tccutil, by its path or on PATH.
+# under stubs for macOS's commands behind an allow-list: any other system
+# command, by its path or on PATH, fails the check. rm, mkdir, chmod and ls
+# also stand in for a privacy prompt, Full Disk Access and data vaults, and ls
+# for the deny-delete ACL. Each refusal must exit non-zero before any mutator
+# runs, an app reset must call exactly the entry's removals, and a home reset
+# must keep the keep-list and list each protected or unlistable location.
 {
   lib,
   inputs,
@@ -112,9 +112,16 @@ writeShellApplication {
     *) exec ${coreutils}/bin/ls "$@" ;;
     esac
     EOF
+    # mkdir, chmod and rm found on PATH may name only the home or a mktemp
+    # file, and stand in for the protections as the stubs do.
     mkdir -p "$t/watch"
-    for c in mkdir chmod; do
-      { echo "#!${runtimeShell}"; echo "\"$t/stub/protected\" self \"\$@\" || exit 1"; echo "exec ${coreutils}/bin/$c \"\$@\""; } >"$t/watch/$c"
+    for c in mkdir chmod rm; do
+      {
+        echo "#!${runtimeShell}"
+        echo 'for a in "$@"; do case $a in -* | [0-7][0-7][0-7] | [0-7][0-7][0-7][0-7] | "$STUB_HOME"/* | "$STUB_TMP"/tmp.*) ;; *) echo "'"$c"' $*" >>"$STUB_FORBIDDEN"; exit 1 ;; esac; done'
+        echo "\"$t/stub/protected\" self \"\$@\" || exit 1"
+        echo "exec ${coreutils}/bin/$c \"\$@\""
+      } >"$t/watch/$c"
       chmod +x "$t/watch/$c"
     done
     stub security <<'EOF'
@@ -124,31 +131,62 @@ writeShellApplication {
     delete-generic-password) ${rm} -f "$STUB_KEYCHAIN" ;;
     esac
     EOF
-    # tccutil, by its macOS path and first on PATH, records any call; a reset
-    # from any account reaches the system TCC database, so none may happen.
-    stub tccutil <<'EOF'
-    echo "tccutil $*" >>"$STUB_TCCUTIL"
-    EOF
-    cp "$t/stub/tccutil" "$t/watch/tccutil"
     stub plutil <<'EOF'
     echo "plutil $*" >>"$STUB_CALLS"
     EOF
+    # Every /bin, /sbin, /usr/bin and /usr/sbin command the program names goes
+    # through dispatch NAME ARG..., which records a call outside this
+    # allow-list in STUB_FORBIDDEN and fails it, and passes the rest to NAME's
+    # stub. Each entry is what the program needs and no more: its account,
+    # uid and host (id, scutil), the console owner (stat), its own desktop
+    # session (launchctl print gui/UID), the entry's processes (pgrep -u UID,
+    # mdfind for a bundle id), the account's own preference domains (defaults
+    # delete DOMAIN, symbolic hotkeys exported to and imported from a mktemp
+    # file, edited there by plutil), its login keychain (security on
+    # login.keychain or by service), and removals and listings in its home
+    # (rm -rf, ls -lde, ls -A). Nothing reaches a database or service shared
+    # by accounts, such as tccutil.
+    stub dispatch <<'EOF'
+    name=$1
+    shift
+    home() { case $1 in "$STUB_HOME"/*) true ;; *) false ;; esac; }
+    temp() { case $1 in "$STUB_TMP"/tmp.*) true ;; *) false ;; esac; }
+    ok=
+    case $name in
+    id) case "$*" in -un | -u) ok=1 ;; esac ;;
+    scutil) [ "$*" = "--get LocalHostName" ] && ok=1 ;;
+    stat) [ "$*" = "-f %Su /dev/console" ] && ok=1 ;;
+    launchctl) [ $# = 2 ] && [ "$1" = print ] && case $2 in gui/*) ok=1 ;; esac ;;
+    pgrep) [ $# = 4 ] && [ "$1" = -u ] && [ "$3" = -f ] && ok=1 ;;
+    mdfind) [ $# = 1 ] && case $1 in "kMDItemCFBundleIdentifier == "*) ok=1 ;; esac ;;
+    defaults)
+      case $1 in
+      delete) [ $# = 2 ] && case $2 in /* | -*) ;; *) ok=1 ;; esac ;;
+      export | import) [ $# = 3 ] && [ "$2" = com.apple.symbolichotkeys ] && temp "$3" && ok=1 ;;
+      esac
+      ;;
+    security)
+      case "$1 ''${2-}" in
+      "find-generic-password -s" | "delete-generic-password -s") [ $# = 3 ] && ok=1 ;;
+      "show-keychain-info login.keychain" | "unlock-keychain login.keychain") [ $# = 2 ] && ok=1 ;;
+      esac
+      ;;
+    plutil) case $1 in -extract | -remove) temp "''${!#}" && ok=1 ;; esac ;;
+    rm) [ $# = 3 ] && [ "$1 $2" = "-rf --" ] && home "$3" && ok=1 ;;
+    ls) [ $# = 3 ] && [ "$2" = -- ] && case $1 in -lde | -A) home "$3" && ok=1 ;; esac ;;
+    esac
+    if [ -z "$ok" ]; then
+      echo "$name $*" >>"$STUB_FORBIDDEN"
+      exit 1
+    fi
+    exec "$(dirname "$0")/$name" "$@"
+    EOF
     program=$t/program
-    sed -e "s|/usr/bin/id|$t/stub/id|g" \
-      -e "s|/usr/sbin/scutil|$t/stub/scutil|g" \
-      -e "s|/usr/bin/stat|$t/stub/stat|g" \
-      -e "s|/bin/launchctl|$t/stub/launchctl|g" \
-      -e "s|/usr/bin/pgrep|$t/stub/pgrep|g" \
-      -e "s|/usr/bin/mdfind|$t/stub/mdfind|g" \
-      -e "s|/usr/bin/defaults|$t/stub/defaults|g" \
-      -e "s|/bin/rm|$t/stub/rm|g" \
-      -e "s|/bin/ls|$t/stub/ls|g" \
-      -e "s|/usr/bin/security|$t/stub/security|g" \
-      -e "s|/usr/bin/tccutil|$t/stub/tccutil|g" \
-      -e "s|/usr/bin/plutil|$t/stub/plutil|g" \
-      -e "s|/Users/|$t/Users/|g" \
-      -e "s|^export PATH=\"|export PATH=\"$t/watch:|" \
-      "$target" >"$program"
+    sed -E "s#(^|[^A-Za-z0-9_.-])/(usr/bin|usr/sbin|bin|sbin)/([A-Za-z0-9_.-]+)#\1$t/stub/dispatch \3#g" "$target" |
+      sed -e "s|/Users/|$t/Users/|g" \
+        -e "s|^export PATH=\"\(.*\):[$]PATH\"\$|export PATH=\"$t/watch:\1\"|" \
+        -e '/^export PATH=/a command_not_found_handle() { echo "PATH $*" >>"$STUB_FORBIDDEN"; return 127; }' \
+        >"$program"
     chmod +x "$program"
     export PATH=${
       lib.makeBinPath [
@@ -157,6 +195,13 @@ writeShellApplication {
       ]
     }:$PATH
     fail() { echo "test-account-reset check: $*" >&2; exit 1; }
+    grep -q "^export PATH=\"$t/watch:[^$]*\"$" "$program" || fail "the program's PATH line was not rewritten"
+    # The rewrite sees only literal command paths, so the script may not
+    # reach a command indirectly: no env, xargs, bash -c, sh -c or command
+    # invocation outside a comment.
+    if indirect=$(grep -v '^[[:space:]]*#' "$target" | grep -nE '(^|[^[:alnum:]_.-])(env |xargs|bash -c|sh -c|command )'); then
+      fail "the script reaches a command indirectly: $indirect"
+    fi
 
     calls=$t/calls
     home=$t/Users/runner
@@ -177,10 +222,11 @@ writeShellApplication {
         STUB_MDFIND=''${MDFIND_:-} STUB_MDFIND_EXIT=''${MDFIND_EXIT_:-0} \
         STUB_GUARDED=$guardedPaths STUB_SILENT="$fullDiskPaths"$'\n'"''${SILENT_:-}" \
         STUB_SEALED=$sealedPaths STUB_ACL=$aclPaths STUB_DENIED=''${DENIED_:-} \
-        STUB_PROMPTS=$t/prompts STUB_CALLS=$calls STUB_KEYCHAIN=$t/keychain STUB_TCCUTIL=$t/tccutil \
+        STUB_PROMPTS=$t/prompts STUB_CALLS=$calls STUB_KEYCHAIN=$t/keychain \
+        STUB_HOME=$home STUB_TMP=$TMPDIR STUB_FORBIDDEN=$t/forbidden \
         "''${PROGRAM_:-$program}" "$@" >"$t/out" 2>"$t/err" || status=$?
       [ ! -e "$t/prompts" ] || fail "a privacy prompt was reached: $(cat "$t/prompts")"
-      [ ! -e "$t/tccutil" ] || fail "tccutil was called: $(cat "$t/tccutil")"
+      [ ! -e "$t/forbidden" ] || fail "a system command outside the allow-list was called: $(cat "$t/forbidden")"
       return "$status"
     }
     # A refusal exits non-zero, says `$1`, and calls no stubbed mutator.
