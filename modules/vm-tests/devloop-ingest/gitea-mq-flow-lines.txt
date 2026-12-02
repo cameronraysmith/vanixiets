@@ -1,0 +1,14 @@
+time=2026-10-21T11:00:00.000Z level=INFO msg="enqueued PR" pr=4712 position=1 head=b85d0e837ea8b67b41005c637df41d06daba203e
+time=2026-10-21T11:00:00.500Z level=INFO msg="enqueued PR from api" pr=4712
+time=2026-10-21T11:00:01.000Z level=INFO msg="enqueued PR" pr=4714 position=2 head=d471400000000000000000000000000000004714
+time=2026-10-21T11:00:02.000Z level=INFO msg="batch formed" batch=1019 branch=gitea-mq/batch/1019 members=2
+time=2026-10-21T11:00:02.000Z level=INFO msg="pr batched" batch=1019 pr=4712
+time=2026-10-21T11:00:02.000Z level=INFO msg="pr batched" batch=1019 pr=4714
+time=2026-10-21T11:00:03.000Z level=INFO msg="batch built" batch=1019 build=9310 sha=e101900000000000000000000000000000001019 current=1 pending=0
+time=2026-10-21T11:00:04.000Z level=INFO msg="batch bisecting" batch=1019 build=9310 failed_check=nixbot/nix-build left=1 right=1
+time=2026-10-21T11:00:05.000Z level=INFO msg="batch landed" batch=1019 sha=a101900000000000000000000000000000001019 prs=1
+time=2026-10-21T11:00:06.000Z level=INFO msg="pr dequeued" pr=4712 reason=merged batch=1019
+time=2026-10-21T11:00:07.000Z level=INFO msg="batch landed" batch=1019 sha=b101900000000000000000000000000000001019 prs=1
+time=2026-10-21T11:00:08.000Z level=INFO msg="pr dequeued" pr=4714 reason=merged batch=1019
+time=2026-10-21T11:00:09.000Z level=INFO msg="pr dequeued" pr=4713 reason=closed
+time=2026-10-21T11:00:10.000Z level=INFO msg="batch done" batch=1019 landed=2 ejected=0 builds=2 flaky=false

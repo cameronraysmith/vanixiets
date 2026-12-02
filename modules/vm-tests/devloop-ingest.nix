@@ -61,13 +61,22 @@
       # Size classes (declare-test-size-classes stage 2): devloop-ingest's
       # script measured 229.54 s, 246 s for the whole build, on pyrite on
       # 2026-11-24 (logs/tsc-2-devloop-ingest-20261124-123348.log).
-      # devloop-ingest-reconcile measured 1,490.54 s of script, 1,506 s whole
-      # (logs/tsc-2-reconcile-20261124-123815.log). Started in the last 30
-      # minutes before 00:00 UTC, its reconcile case first sleeps until the
-      # next UTC day, up to about 1,860 s, and the run then finishes with
-      # about 250 s to spare under the enormous limit of 3,600 s.
+      # devloop-ingest-reconcile is enormous, limit 3,600 s. Its reconcile
+      # case runs in two parts, the build, batch, deploy and evaluation legs
+      # and then the queue and alert leg, each inside one UTC day: a part
+      # sleeps into the next UTC day when fewer seconds than its guard
+      # remain, up to its guard plus 60 s. So each guard must exceed its
+      # part's duration, and the whole script plus the larger of the two
+      # worst-case sleeps must stay under 3,600 s: only one part can sleep,
+      # as a part that slept starts the other far from the next midnight.
+      # modules/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         devloop-ingest.class = "medium";
+        # Its cases wait on the receivers' polls, so it is medium.
+        devloop-ingest-flow = {
+          class = "medium";
+          measured = true;
+        };
         devloop-ingest-reconcile = {
           class = "enormous";
           reason = "reconcile's legs wait out the receivers' 60 s polls, which is what the case proves";
@@ -546,6 +555,12 @@
             # Build 605 restarted: nixbot keeps created_at and resets the
             # start, so the rerun row waits 5000 s and must not count.
             builds.append(f"(605, '{at(0)}', '{at(5000)}', '{at(5060)}', 'succeeded', 7, 'pr/7')")
+            # Without a number on the build: 614 numbered on an attribute
+            # row and 616 building a queued head count; 615, a merge-queue
+            # batch build numbered on an attribute row, does not.
+            builds.append(f"(614, '{at(0)}', '{at(660)}', '{at(720)}', 'succeeded', NULL, 'main')")
+            builds.append(f"(615, '{at(0)}', '{at(9000)}', '{at(9060)}', 'succeeded', NULL, 'gitea-mq/batch/9001')")
+            builds.append(f"(616, '{at(0)}', '{at(720)}', '{at(780)}', 'succeeded', NULL, 'main')")
             admin_sql(
                 'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "pr_number", "branch") VALUES '
                 + ", ".join(builds)
@@ -571,9 +586,18 @@
                     for build, attr, status, cached, abandoned, drv in attributes
                 )
             )
+            admin_sql(
+                'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "cached", "abandoned", "drv_path", "pr_number", "commit_sha", "finished_at") VALUES '
+                f"(614, 'checks.x86_64-linux.a', 'succeeded', false, false, '/nix/store/0000000000000000000000000000000I-I.drv', 7, 'h614', '{at(3614)}'), "
+                f"(615, 'checks.x86_64-linux.a', 'succeeded', false, false, '/nix/store/0000000000000000000000000000000J-J.drv', 7, 'h615', '{at(3615)}'), "
+                f"(616, 'checks.x86_64-linux.a', 'succeeded', false, false, '/nix/store/0000000000000000000000000000000K-K.drv', NULL, 'h616', '{at(3616)}')"
+            )
+            admin_sql(f"INSERT INTO \"mq_event\" (\"pr\", \"msg\", \"position\", \"head\", \"ts\") VALUES (7, 'enqueued PR', 1, 'h616', '{at(0)}')")
 
+            # Within a relative 1e-6, as the change-flow expectations are:
+            # percentile_cont answers 712.8 as 712.79994.
             def close(a, b):
-                return abs(a - b) < 1e-6
+                return abs(a - b) <= 1e-6 * max(abs(a), abs(b), 1.0)
 
             questions = config()["questions"]
             formation = gsql(questions["formationToLand"])
@@ -583,14 +607,14 @@
             wait = gsql(questions["queueWait"])
             print(f"queueWait: {wait}")
             assert gsql('SELECT count(*) FROM "ci_build" WHERE "build_id" = 605') == [[2]]
-            assert len(wait) == 1 and wait[0][3] == 11, wait
-            assert close(wait[0][0], 300.0) and close(wait[0][1], 540.0) and close(wait[0][2], 594.0), wait
-            print("ok: documentedQueries: queueWait counts build 605's first attempt only, not its 5000 s rerun")
+            assert len(wait) == 1 and wait[0][3] == 13, wait
+            assert close(wait[0][0], 360.0) and close(wait[0][1], 648.0) and close(wait[0][2], 712.8), wait
+            print("ok: documentedQueries: queueWait counts build 605's first attempt only, not its 5000 s rerun, and the pull-request lane's unnumbered builds 614 and 616 but not merge-queue build 615")
             outcome = gsql(questions["buildOutcome"])
             print(f"buildOutcome: {outcome}")
             assert outcome == [
                 [501, "passed"], [502, "failed"], [503, "passed"], [504, "passed"], [505, "passed"],
-                [506, "failed"], [507, "failed"], [509, "failed"],
+                [506, "failed"], [507, "failed"], [509, "failed"], [614, "passed"], [615, "passed"], [616, "passed"],
             ], outcome
             print("ok: documentedQueries: each of the three questions returns its fixture answer")
             reset_devloop()
@@ -623,6 +647,7 @@
             REAL_RECORD = "/etc/devloop-ingest/deploy-record"
             SWAPPED_RECORD = "/etc/devloop-ingest/mutants/snippet-swaps-closures"
             BATCH = "msg=\"batch (formed|built|landed|bisecting|done)\""
+            QUEUE = "msg=\"(enqueued PR|pr batched|pr dequeued)\""
             CLAUSES = [
                 "C1 attributes",
                 "C2 builds",
@@ -632,8 +657,10 @@
                 "C6 deploys",
                 "C7 current-system",
                 "C8 eval-runs",
+                "C9 queue-events",
+                "C10 alert-transitions",
             ]
-            TABLES = ["ci_attribute", "ci_build", "batch_event", "deploy_record", "eval_run"]
+            TABLES = ["ci_attribute", "ci_build", "batch_event", "deploy_record", "eval_run", "mq_event", "alert_event"]
             EVAL_FIXTURE = "/etc/devloop-ingest/nixbot-eval-lines.txt"
             EVALUATION = "\"msg\": \"evaluation finished\""
             VARS = config()["vars"]
@@ -642,9 +669,9 @@
 
 
             # C7's wait prints this on stderr before each 10 s retry; the
-            # verdict lines are the eight clause lines alone, C8 the last.
+            # verdict lines are the ten clause lines alone, C10 the last.
             WAITING = "devloop-reconcile: C7 current-system: waiting for "
-            VERDICT = re.compile(r"^devloop-reconcile: C[1-8] [a-z-]+: (ok$|FAIL )")
+            VERDICT = re.compile(r"^devloop-reconcile: C([1-9]|10) [a-z-]+: (ok$|FAIL )")
             WAITS = {"n": 0}
 
 
@@ -667,7 +694,7 @@
                 status = int(store.succeed("systemctl show -P ExecMainStatus devloop-reconcile.service").strip())
                 journal = f"journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID={invocation}"
                 if status in (0, 1):
-                    store.wait_until_succeeds(f"{journal} | grep -q '^devloop-reconcile: C8 eval-runs: [oF]'", timeout=60)
+                    store.wait_until_succeeds(f"{journal} | grep -q '^devloop-reconcile: C10 alert-transitions: [oF]'", timeout=60)
                 output = store.succeed(journal).splitlines()
                 lines = [l for l in output if VERDICT.match(l)]
                 WAITS["n"] = sum(1 for l in output if l.startswith(WAITING))
@@ -707,6 +734,10 @@
 
             def batch_lines(command):
                 return int(store.succeed(f"{command} | grep -cE '{BATCH}' || true").strip())
+
+
+            def queue_lines(command):
+                return int(store.succeed(f"{command} | grep -cE '{QUEUE}' || true").strip())
 
 
             def activate(record, closure):
@@ -766,6 +797,8 @@
                     "batch_event": batch_lines(f"cat {FIXTURE_LINES}"),
                     "deploy_record": 1,
                     "eval_run": int(store.succeed(f"grep -c . {EVAL_FIXTURE}").strip()),
+                    "mq_event": queue_lines(f"cat {FIXTURE_LINES}"),
+                    "alert_event": int(store.succeed(f"grep -c . {ALERT_TRANSITIONS} || true").strip()),
                 }
                 for table in TABLES:
                     if table not in touched:
@@ -776,14 +809,20 @@
                     time.sleep(130)
 
 
-            # The case runs about 25 minutes; it starts at least 30 minutes
-            # before 00:00 UTC so every leg's events fall in one UTC day.
-            to_midnight = int(store.succeed("echo $(( 86400 - $(date -u +%s) % 86400 ))").strip())
-            if to_midnight < 1800:
-                print(f"reconcile: {to_midnight} s before 00:00 UTC; waiting for the next day")
-                time.sleep(to_midnight + 60)
-            DAY = utc_today()
-            NEXT_DAY = (datetime.date.fromisoformat(DAY) + datetime.timedelta(days=1)).isoformat()
+            def one_day(guard):
+                """Today's UTC date and the next, after sleeping into the next
+                day when fewer than guard seconds of today remain."""
+                to_midnight = int(store.succeed("echo $(( 86400 - $(date -u +%s) % 86400 ))").strip())
+                if to_midnight < guard:
+                    print(f"reconcile: {to_midnight} s before 00:00 UTC; waiting for the next day")
+                    time.sleep(to_midnight + 60)
+                day = utc_today()
+                return day, (datetime.date.fromisoformat(day) + datetime.timedelta(days=1)).isoformat()
+
+
+            # Clauses C1 to C8 run in one UTC day; the guard exceeds their
+            # duration (the size comment's bound).
+            DAY, NEXT_DAY = one_day(1620)
             X0 = store.succeed("readlink -f /run/current-system").strip()
             X1 = store.succeed("readlink -f /run/current-system/sw").strip()
             assert X0 != X1, (X0, X1)
@@ -908,7 +947,7 @@
                 assert batch_builds > 0, batch_builds
                 fresh_leg(silent=True)
                 start_sources(silent=True)
-                settle(touched=["batch_event"])
+                settle(touched=["batch_event", "mq_event"])
                 rejected("silentStub", ["C4 batch-liveness"], *reconcile(DAY))
 
                 # C5: a devloop_batch_event pipeline that drops flaky.
@@ -958,6 +997,51 @@
                 status, lines = reconcile(DAY)
                 rejected("droppedEvalRow", ["C8 eval-runs"], status, lines)
                 only_missing("C8 eval-runs", "eval_run", 1, lines)
+
+            with subtest("C9 and C10 fail devloop-reconcile naming their clause"):
+                assert utc_today() == DAY, (DAY, utc_today())
+                # The leg runs in a UTC day of its own, after its own guard,
+                # which exceeds the leg's duration.
+                DAY, NEXT_DAY = one_day(420)
+                # The stub's day holds the golden queue records; the
+                # transition file a fired and a resolved line of the day.
+                fresh_leg()
+                start_sources()
+                now = int(store.succeed("date -u +%s").strip())
+                def stamp(s):
+                    return datetime.datetime.fromtimestamp(s, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+                fired = {"rule": "HostMemoryPressure", "instance": "host_name=store", "host": "store", "severity": "warning", "state": "fired", "ts": stamp(now - 60)}
+                resolved = dict(fired, state="resolved", fired_at=stamp(now - 60), ts=stamp(now - 30))
+                store.succeed(f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n{json.dumps(fired)}\n{json.dumps(resolved)}\nEOF")
+                settle()
+                assert queue_lines(f"cat {FIXTURE_LINES}") > 0
+                passes("the queue records and two alert transitions", *reconcile(DAY))
+
+                # C9: a dequeue's reason rewritten in the store, then the row deleted.
+                dequeued = "\"pr\" = 4712 AND \"msg\" = 'pr dequeued'"
+                [[stored_ts]] = gsql(f'SELECT CAST("ts" AS BIGINT) FROM "mq_event" WHERE {dequeued}')
+                admin_sql(
+                    'INSERT INTO "mq_event" ("pr", "msg", "batch", "reason", "ts") '
+                    f"VALUES (4712, 'pr dequeued', 1019, 'closed', to_timestamp_micros({stored_ts}))"
+                )
+                assert gsql(f'SELECT "reason" FROM "mq_event" WHERE {dequeued}') == [["closed"]]
+                rejected("rewrittenReason", ["C9 queue-events"], *reconcile(DAY))
+                admin_sql(f'DELETE FROM "mq_event" WHERE {dequeued}')
+                assert gsql(f'SELECT count(*) FROM "mq_event" WHERE {dequeued}') == [[0]]
+                rejected("droppedQueueRow", ["C9 queue-events"], *reconcile(DAY))
+                admin_sql(
+                    'INSERT INTO "mq_event" ("pr", "msg", "batch", "reason", "ts") '
+                    f"VALUES (4712, 'pr dequeued', 1019, 'merged', to_timestamp_micros({stored_ts}))"
+                )
+                passes("the dequeue row restored", *reconcile(DAY))
+
+                # C10: a transition appended while the collector is stopped.
+                store.succeed("systemctl stop opentelemetry-collector.service")
+                unshipped = dict(fired, rule="HostOOMKill", severity="critical", ts=stamp(now))
+                store.succeed(f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n{json.dumps(unshipped)}\nEOF")
+                rejected("unshippedTransition", ["C10 alert-transitions"], *reconcile(DAY))
+                store.succeed("systemctl start opentelemetry-collector.service")
 
             store.succeed(
                 f"rm -f {DAY_CONF}",
@@ -1555,6 +1639,312 @@
             print("ok: runtimeRules", flush=True)
           '';
 
+          # The queue records of the stub's boot lines, field for field
+          # against the journal: the patch test's golden lines are stored and
+          # the poller's `enqueued PR from api` is not.
+          mqEvents = ''
+            print("=== case mqEvents")
+            QUEUE = re.compile(r'msg="(enqueued PR|pr batched|pr dequeued)"')
+
+
+            def kv(message, key):
+                found = re.search(rf"(?:^| ){key}=(\S+)", message)
+                return found.group(1) if found else None
+
+
+            def number(message, key):
+                value = kv(message, key)
+                return None if value is None else int(value)
+
+
+            fixture = [line for line in store.succeed("cat /etc/devloop-ingest/gitea-mq-lines.txt").splitlines() if QUEUE.search(line)]
+            entries = [
+                json.loads(line)
+                for line in store.succeed("journalctl -u gitea-mq.service -o json --output-fields=MESSAGE --no-pager").splitlines()
+            ]
+            printed = [
+                (entry["MESSAGE"], int(entry["__REALTIME_TIMESTAMP"]))
+                for entry in entries
+                if isinstance(entry.get("MESSAGE"), str) and QUEUE.search(entry["MESSAGE"])
+            ]
+            assert [message for message, _ in printed] == fixture, printed
+            wait_rows("mq_event", len(fixture))
+            want = sorted(
+                [number(m, "pr"), QUEUE.findall(m)[0], number(m, "position"), kv(m, "head"), number(m, "batch"), kv(m, "reason"), ts]
+                for m, ts in printed
+            )
+            got = gsql('SELECT "pr", "msg", "position", "head", "batch", "reason", "ts" FROM "mq_event" ORDER BY "pr", "msg", "ts"')
+            assert got == want, (got, want)
+            assert [row[:6] for row in got] == [
+                [4712, "enqueued PR", 1, "b85d0e837ea8b67b41005c637df41d06daba203e", None, None],
+                [4712, "pr batched", None, None, 1019, None],
+                [4712, "pr dequeued", None, None, 1019, "merged"],
+                [4713, "pr dequeued", None, None, None, "closed"],
+            ], got
+            assert send_failed("mq_event") == 0, send_failed("mq_event")
+            print(f"ok: mqEvents: {len(got)} rows equal the journal's queue records; the poller's line is not stored")
+          '';
+
+          # Two lines appended to the transition file reach alert_event field
+          # for field.
+          alertEvents = ''
+            print("=== case alertEvents")
+            now = int(store.succeed("date -u +%s").strip())
+
+
+            def iso(s):
+                return dt.datetime.fromtimestamp(s, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+            fired = {"rule": "HostMemoryPressure", "instance": "host_name=store", "host": "store", "severity": "warning", "state": "fired", "ts": iso(now - 120)}
+            resolved = dict(fired, state="resolved", fired_at=iso(now - 120), ts=iso(now - 60))
+            store.succeed(f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n{json.dumps(fired)}\n{json.dumps(resolved)}\nEOF")
+            since = f'"ts" >= to_timestamp({now - 120})'
+            retry(
+                lambda _last: gsql(f'SELECT count(*) FROM "alert_event" WHERE {since}') == [[2]],
+                timeout=dt.timedelta(minutes=3),
+            )
+            got = gsql(f'SELECT "rule", "instance", "host", "severity", "state", "fired_at", "ts" FROM "alert_event" WHERE {since} ORDER BY "ts"')
+            want = [
+                ["HostMemoryPressure", "host_name=store", "store", "warning", "fired", None, (now - 120) * 10**6],
+                ["HostMemoryPressure", "host_name=store", "store", "warning", "resolved", (now - 120) * 10**6, (now - 60) * 10**6],
+            ]
+            assert got == want, (got, want)
+            assert send_failed("alert_event") == 0, send_failed("alert_event")
+            print("ok: alertEvents: a fired and a resolved transition reach alert_event field for field")
+          '';
+
+          # Every stored build carries its nixbot project as owner/name.
+          ciBuildProject = ''
+            print("=== case ciBuildProject")
+            want = [
+                [int(build), project]
+                for build, project in (
+                    line.split("|")
+                    for line in psql(
+                        "SELECT b.id, p.owner || '/' || p.name FROM builds b JOIN projects p ON p.id = b.project_id "
+                        "WHERE b.finished_at IS NOT NULL ORDER BY b.id"
+                    ).split()
+                )
+            ]
+            assert want, want
+            retry(
+                lambda _last: gsql('SELECT DISTINCT "build_id", "project" FROM "ci_build" ORDER BY "build_id"') == want,
+                timeout=dt.timedelta(minutes=3),
+            )
+            print(f"ok: ciBuildProject: ci_build carries each build's project: {want}")
+          '';
+
+          # The change-flow view's lead-time, attribution and change-failure
+          # queries, read from the view file, by <panel>/<index>.
+          changeFlow = lib.importJSON ../nixos/perses/resources/dashboard-change-flow.json;
+          viewQuery =
+            key:
+            let
+              parts = lib.splitString "/" key;
+            in
+            (lib.elemAt changeFlow.spec.panels.${lib.head parts}.spec.queries (lib.toInt (lib.last parts)))
+            .spec.plugin.spec.query;
+          flowViewQueries = lib.genAttrs [
+            "recent-changes/0"
+            "lead-build-to-land/0"
+            "lead-land-to-deploy/0"
+            "deploys/1"
+            "change-failure-rate/0"
+            "time-to-restore/0"
+          ] viewQuery;
+
+          # Those queries over rows the collector itself wrote: a batch
+          # bisected into two landings, a pull request whose only build is
+          # found through its queued head, attribution entries on four hosts
+          # and alert transitions around their deploys; each compared with
+          # rows named from the sources, and one mutant per join or predicate.
+          flowQueries = ''
+            print("=== case flowQueries")
+            FLOW_QUERIES = json.loads(${builtins.toJSON (builtins.toJSON flowViewQueries)})
+            FLOW_LINES = "/etc/devloop-ingest/gitea-mq-flow-lines.txt"
+            QUEUED = re.compile(r'msg="(enqueued PR|pr batched|pr dequeued|batch formed|batch built|batch bisecting|batch landed|batch done)"')
+            L1 = "a101900000000000000000000000000000001019"
+            L2 = "b101900000000000000000000000000000001019"
+            store.succeed("systemctl stop gitea-mq.service")
+            reset_devloop()
+            store.succeed(
+                "journalctl --rotate",
+                "sleep 2",
+                "journalctl --vacuum-time=1s",
+                "chgrp systemd-journal /var/log/journal/*/system.journal",
+                f"ln -sfn {FLOW_LINES} /run/devloop-ingest/gitea-mq-lines",
+            )
+            whole = "date_trunc('second', now())"
+            nixbot_rows(
+                "INSERT INTO projects (id, forge, forge_repo_id, owner, name, default_branch, url) OVERRIDING SYSTEM VALUE "
+                "VALUES (2, 'gitea', '2', 'cameronraysmith', 'vanixiets', 'main', 'https://gitea.zt/cameronraysmith/vanixiets'); "
+                "INSERT INTO builds (id, project_id, number, commit_sha, branch, pr_number, status, created_at, started_at, finished_at, eval_completed) "
+                "OVERRIDING SYSTEM VALUE VALUES "
+                f"(9301, 2, 9301, 'b85d0e837ea8b67b41005c637df41d06daba203e', 'main', NULL, 'succeeded', {whole} - interval '30 minutes', {whole} - interval '29 minutes', {whole} - interval '20 minutes', true), "
+                f"(9302, 2, 9302, 'd471400000000000000000000000000000004714', 'pr/4714', 4714, 'succeeded', {whole} - interval '25 minutes', {whole} - interval '24 minutes', {whole} - interval '15 minutes', true); "
+                "INSERT INTO build_attributes (build_id, attr, system, status, cached, started_at, finished_at) VALUES "
+                f"(9301, 'checks.x86_64-linux.flow', 'x86_64-linux', 'succeeded', false, {whole} - interval '21 minutes', {whole} - interval '20 minutes'), "
+                f"(9302, 'checks.x86_64-linux.flow', 'x86_64-linux', 'succeeded', false, {whole} - interval '16 minutes', {whole} - interval '15 minutes')"
+            )
+            created = {
+                int(build): int(epoch) * 10**6
+                for build, epoch in (
+                    line.split("|")
+                    for line in psql("SELECT id, extract(epoch FROM created_at)::bigint FROM builds WHERE id IN (9301, 9302)").split()
+                )
+            }
+            store.succeed("systemctl restart gitea-mq.service")
+            want_lines = [line for line in store.succeed(f"cat {FLOW_LINES}").splitlines() if QUEUED.search(line)]
+
+
+            def journal():
+                out = store.succeed("journalctl -u gitea-mq.service -o json --output-fields=MESSAGE --no-pager")
+                return [
+                    (entry["MESSAGE"], int(entry["__REALTIME_TIMESTAMP"]))
+                    for entry in map(json.loads, out.splitlines())
+                    if isinstance(entry.get("MESSAGE"), str) and QUEUED.search(entry["MESSAGE"])
+                ]
+
+
+            retry(lambda _last: len(journal()) == len(want_lines), timeout=dt.timedelta(minutes=1))
+            printed = journal()
+            assert [message for message, _ in printed] == want_lines, printed
+
+
+            def printed_at(fragment):
+                hits = [ts for message, ts in printed if fragment in message]
+                assert len(hits) == 1, (fragment, hits)
+                return hits[0]
+
+
+            enqueued_4712 = printed_at('msg="enqueued PR" pr=4712')
+            enqueued_4714 = printed_at('msg="enqueued PR" pr=4714')
+            formed = printed_at('msg="batch formed"')
+            landed_1 = printed_at(f"sha={L1}")
+            landed_2 = printed_at(f"sha={L2}")
+            base = (landed_2 // 10**6 + 1) * 10**6
+
+
+            def after(seconds):
+                return base + seconds * 10**6
+
+
+            def iso(us):
+                return dt.datetime.fromtimestamp(us // 10**6, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+            def hold(host, name, until):
+                return {"host": host, "kind": "hold", "hold": name, "by": "flow", "commit": L2, "closure": f"/nix/store/flow-{host}", "until": iso(after(until)), "ts": iso(after(60))}
+
+
+            def activation(host, closure, at):
+                return {"host": host, "kind": "activation", "closure": f"/nix/store/flow-{closure}", "previous_closure": f"/nix/store/flow-{host}-0", "ts": iso(after(at))}
+
+
+            # alpha deploys the second landing through its hold; delta
+            # activates alpha's closure with no hold of its own; gamma's hold
+            # is released and theta's expires before their activations.
+            deploys = [
+                hold("alpha", "H1", 3600),
+                activation("alpha", "alpha", 120),
+                activation("delta", "alpha", 130),
+                hold("gamma", "H2", 3600),
+                {"host": "gamma", "kind": "release", "release": "H2", "by": "flow", "ts": iso(after(90))},
+                activation("gamma", "gamma", 120),
+                hold("theta", "H3", 100),
+                activation("theta", "theta", 150),
+            ]
+            # alpha's warning starts 30 min after its deploy and resolves 20
+            # min later; theta's starts 2 h and 1 s after its deploy.
+            alpha_alert = {"rule": "HostMemoryPressure", "instance": "host_name=alpha", "host": "alpha", "severity": "warning"}
+            transitions = [
+                dict(alpha_alert, state="fired", ts=iso(after(1920))),
+                dict(alpha_alert, state="resolved", fired_at=iso(after(1920)), ts=iso(after(3120))),
+                {"rule": "HostOOMKill", "instance": "host_name=theta", "host": "theta", "severity": "critical", "state": "fired", "ts": iso(after(7351))},
+            ]
+            store.succeed(
+                f"cat >> {DEPLOY_RECORD} <<'EOF'\n" + "\n".join(map(json.dumps, deploys)) + "\nEOF",
+                f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n" + "\n".join(map(json.dumps, transitions)) + "\nEOF",
+            )
+            collector_restart()
+            for table, rows in [("mq_event", 7), ("batch_event", 6), ("deploy_record", len(deploys)), ("alert_event", len(transitions))]:
+                assert wait_rows(table, rows) == rows, (table, rows)
+            retry(
+                lambda _last: gsql('SELECT count(*) FROM "ci_build" WHERE "build_id" IN (9301, 9302)') == [[2]]
+                and gsql('SELECT count(*) FROM "ci_attribute" WHERE "build_id" IN (9301, 9302)') == [[2]],
+                timeout=dt.timedelta(minutes=3),
+            )
+
+            from_ms = (landed_1 // 10**6 - 3600) * 1000
+            to_ms = from_ms + 86400 * 1000
+            day = from_ms * 10**6
+            deployed = after(120)
+            expected = {
+                "recent-changes/0": [
+                    [4712, created[9301], enqueued_4712, 1019, formed, L1, landed_1, deployed, deployed, 1, to_ms],
+                    [4714, created[9302], enqueued_4714, 1019, formed, L2, landed_2, deployed, deployed, 1, to_ms],
+                ],
+                "lead-build-to-land/0": [[day, ((landed_1 - created[9301]) + (landed_2 - created[9302])) / 2e6]],
+                "lead-land-to-deploy/0": [[day, ((deployed - landed_1) + (deployed - landed_2)) / 2e6, "alpha"]],
+                "deploys/1": [[day, 1, "delta"], [day, 1, "gamma"], [day, 1, "theta"]],
+                "change-failure-rate/0": [[day, 0.25]],
+                "time-to-restore/0": [[day, 1200.0]],
+            }
+
+
+            def rows(text):
+                return gsql(text.replace("$__from", str(from_ms)).replace("$__to", str(to_ms)))
+
+
+            def same(got, want):
+                def cell(a, b):
+                    if isinstance(a, float) or isinstance(b, float):
+                        return isinstance(a, (int, float)) and isinstance(b, (int, float)) and abs(a - b) <= 1e-6 * max(abs(a), abs(b), 1.0)
+                    return a == b
+
+                return len(got) == len(want) and all(len(g) == len(w) and all(cell(a, b) for a, b in zip(g, w)) for g, w in zip(got, want))
+
+
+            for key, text in FLOW_QUERIES.items():
+                got = rows(text)
+                assert same(got, expected[key]), (key, got, expected[key])
+                print(f"ok: flowQueries: {key} returns {got}")
+            MUTANTS = {
+                "oldestLanding": ("recent-changes/0", 'ORDER BY l."ts" DESC', 'ORDER BY l."ts" ASC'),
+                "firstBuildNoHead": (
+                    "recent-changes/0",
+                    '\n         UNION SELECT a."build_id", e."pr" FROM "devloop"."ci_attribute" AS a JOIN "devloop"."mq_event" AS e ON e."msg" = \'enqueued PR\' AND e."head" = a."commit_sha"',
+                    "",
+                ),
+                "attributionAnyHost": ("recent-changes/0", "h.\"host\" = a.\"host\" AND h.\"kind\" = 'hold'", "h.\"kind\" = 'hold'"),
+                "attributionAfterRelease": ("recent-changes/0", 'x."ts" <= a."ts"', 'x."ts" < h."ts"'),
+                "attributionAfterExpiry": ("recent-changes/0", ' AND a."ts" < h."until"', ""),
+                "sameLandingOnly": ("recent-changes/0", 'l."ts" >= p."landed_at"', 'l."sha" = p."sha"'),
+                "windowPlusOneSecond": ("change-failure-rate/0", "<= 7200000000", "<= 7201000000"),
+            }
+            for name, (key, old, new) in MUTANTS.items():
+                assert old in FLOW_QUERIES[key], f"mutant {name} finds nothing to replace in {key}"
+                got = rows(FLOW_QUERIES[key].replace(old, new))
+                assert not same(got, expected[key]), f"mutant {name} accepted: {key} returns {got}"
+                print(f"mutant {name} rejected: {key} returns {got}")
+            store.succeed(
+                "ln -sfn /etc/devloop-ingest/gitea-mq-lines.txt /run/devloop-ingest/gitea-mq-lines",
+                "systemctl restart gitea-mq.service",
+            )
+            print("ok: flowQueries")
+          '';
+
+          # The change-flow collection path: the queue and alert receivers,
+          # the build's project, and the view's queries over what they wrote.
+          flowCases = [
+            firstStart
+            mqEvents
+            alertEvents
+            ciBuildProject
+            flowQueries
+          ];
+
           # The collection path, the documented queries and the five SQL
           # alert rules: a medium run (declare-test-size-classes design D8).
           ingestCases = [
@@ -1777,6 +2167,40 @@
                     file = devloop.runtimeTestResultFile;
                     table = "runtime_test_result";
                   };
+                  # fleet-alert's transition file, shipped as magnetite ships
+                  # it, with one seeded transition of an earlier day, so
+                  # firstStart sees alert_event's first send and row.
+                  vanixiets.otelCollector.devloopRecordFiles.alert-transition = {
+                    file = devloop.alertTransitionFile;
+                    table = "alert_event";
+                  };
+                  systemd.services.devloop-ingest-alert-seed = {
+                    description = "One seeded alert transition line";
+                    wantedBy = [ "multi-user.target" ];
+                    before = [ "opentelemetry-collector.service" ];
+                    serviceConfig = {
+                      Type = "oneshot";
+                      RemainAfterExit = true;
+                    };
+                    script = ''
+                      install -d -m 0755 ${dirOf devloop.alertTransitionFile}
+                      if [ ! -s ${devloop.alertTransitionFile} ]; then
+                        install -m 0644 ${
+                          pkgs.writeText "alert-transition-seed.jsonl" (
+                            builtins.toJSON {
+                              rule = "RuleSignalMissing";
+                              instance = "host_name=seed";
+                              host = "seed";
+                              severity = "warning";
+                              state = "fired";
+                              ts = "2026-11-24T00:00:00Z";
+                            }
+                            + "\n"
+                          )
+                        } ${devloop.alertTransitionFile}
+                      fi
+                    '';
+                  };
                   systemd.services.devloop-ingest-runtime-seed = {
                     description = "One seeded runtime-test result line";
                     wantedBy = [ "multi-user.target" ];
@@ -1835,6 +2259,7 @@
                   environment.etc = {
                     "devloop-ingest/gitea-mq-lines.txt".source = ./devloop-ingest/gitea-mq-lines.txt;
                     "devloop-ingest/gitea-mq-empty.txt".text = "";
+                    "devloop-ingest/gitea-mq-flow-lines.txt".source = ./devloop-ingest/gitea-mq-flow-lines.txt;
                     "devloop-ingest/nixbot-eval-lines.txt".source = ./devloop-ingest/nixbot-eval-lines.txt;
                     # The switch case's second system: nixpkgs' nspawn module
                     # disallows `specialisation`, so the variant is this
@@ -1888,6 +2313,7 @@
         lib.optionalAttrs (system == "x86_64-linux") {
           devloop-ingest = devloopIngest "devloop-ingest" ingestCases;
           devloop-ingest-reconcile = devloopIngest "devloop-ingest-reconcile" reconcileCases;
+          devloop-ingest-flow = devloopIngest "devloop-ingest-flow" flowCases;
         };
     };
 }
