@@ -506,7 +506,7 @@ The writers' own behaviour is a trust-boundary note of `per-user-mac-preferences
 It is believed of macOS, independent of what this fleet builds, that the first login of an account that has never been logged into may run first-login setup that writes the Dock's preferences afresh, replacing a Dock application list written into the account before that login.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Evidence**: none recorded yet; to be observed at the first login of raquel on argentum after argentum's deploy, by reading the account's Dock application list before and after that login.
+**Evidence**: none recorded yet. Raquel's first logins on argentum came before argentum's deploy, so they cannot answer it; it is to be observed on a never-used account (a fresh account, or the stibnite test account after a whole-home reset), by reading its Dock application list before and after the first login.
 
 #### Scenario: The first login keeps the written list
 
