@@ -233,18 +233,22 @@ in
       polkitAuthLines = authLines polkitPam;
       polkitU2fIndex = authIndex polkitPam "pam_u2f.so";
       polkitUnixIndex = authIndex polkitPam "pam_unix.so";
-      u2fPinBeforeUnix =
+      u2fPinAfterUnix =
         service:
         let
           u2fIndex = authIndex service "pam_u2f.so";
           unixIndex = authIndex service "pam_unix.so";
+          denyIndex = authIndex service "pam_deny.so";
           words = lib.splitString " " (authLine service "pam_u2f.so");
         in
         service.u2f.enable
         && service.u2f.control == "sufficient"
         && u2fIndex != null
         && unixIndex != null
-        && u2fIndex < unixIndex
+        && denyIndex != null
+        && unixIndex < u2fIndex
+        && u2fIndex < denyIndex
+        && lib.length (lib.filter (lib.hasInfix "/pam_unix.so") (authLines service)) == 1
         && lib.hasPrefix "auth sufficient " (authLine service "pam_u2f.so")
         && lib.all (setting: lib.elem setting words) [
           "authfile=${u2f.settings.authfile}"
@@ -384,7 +388,8 @@ in
             && !pam.allowNullPassword
             && !pam.rootOK
             && !pam.fprintAuth
-            && u2fPinBeforeUnix pam
+            && u2fPinAfterUnix pam
+            && !lib.hasInfix "pam_gnome_keyring" pam.text
             && pam.rules.auth.unix.enable
             && pam.rules.auth.unix.modulePath == "${pkgs.pam}/lib/security/pam_unix.so"
             && pam.rules.auth.deny.enable

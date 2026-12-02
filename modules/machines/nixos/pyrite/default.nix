@@ -594,14 +594,17 @@ in
         baobab
       ];
 
-      # A YubiKey touch answers polkit prompts in place of the password, and dankshell (the
-      # lock screen) takes the key's FIDO2 PIN plus a touch first, falling through to
-      # pam_unix without the key. login (which greetd substacks, so the greeter and the
-      # text console) must stay password-only: pam_gnome_keyring there hands whatever was
-      # typed to the keyring daemon as the login password, and after a login that
-      # succeeded on the key that text is not the password, so the daemon offers to
-      # re-encrypt the login keyring with it. The global u2f switch stays off so no
-      # other service gains a key login.
+      # A YubiKey touch answers polkit prompts in place of the password. dankshell (the
+      # lock screen) asks for the password first and, after an empty or wrong one, for the
+      # key's FIDO2 PIN plus a touch. The lock screen has one input field: it answers the
+      # first PAM prompt with what was submitted and waits for a new submission for each
+      # later prompt. pam_u2f must therefore not come first, or a typed password goes to
+      # the key as a PIN and spends one of its PIN attempts. login (which greetd
+      # substacks, so the greeter and the text console) must stay password-only:
+      # pam_gnome_keyring there hands whatever was typed to the keyring daemon as the
+      # login password, and after a login that succeeded on the key that text is not the
+      # password, so the daemon offers to re-encrypt the login keyring with it. The global
+      # u2f switch stays off so no other service gains a key login.
       security.pam.u2f.settings = {
         authfile = pkgs.writeText "u2f-keys" (builtins.readFile ./u2f-keys);
         origin = "pam://pyrite";
@@ -617,7 +620,11 @@ in
           enable = true;
           control = "sufficient";
         };
-        rules.auth.u2f.settings.pinverification = 1;
+        rules.auth.u2f = {
+          settings.pinverification = 1;
+          # nixpkgs warns against constant orders; this stays relative to pam_unix.
+          order = config.security.pam.services.dankshell.rules.auth.unix.order + 50;
+        };
       };
       # nixpkgs applies these only under the global security.pam.u2f.enable
       # (nixos/modules/security/polkit.nix), which stays off here.
