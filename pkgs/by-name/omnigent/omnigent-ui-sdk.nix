@@ -20,7 +20,7 @@ buildPythonPackage {
     python = "py3";
     dist = "py3";
     platform = "any";
-    hash = "sha256-8Sf5YwiYOm7lFbxOJDKQU1oUYkjRoyX01e8QCkfqhE0=";
+    hash = "sha256-zffJQ8/Edc0r08x6qMLTlDKu7mYoafCjlLYc8MbGmuE=";
   };
 
   dependencies = [

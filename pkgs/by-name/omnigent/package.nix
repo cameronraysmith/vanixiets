@@ -6,10 +6,10 @@
   runCommand,
 }:
 let
-  version = "0.23.0";
-  # omnigent 0.23.0 still caps mcp<2 and imports
+  version = "0.24.0";
+  # omnigent 0.24.0 still caps mcp<2 and imports
   # mcp.client.streamable_http.streamablehttp_client and
-  # mcp.shared.exceptions.McpError, both absent from nixpkgs' mcp 2.2.0. Pin
+  # mcp.shared.exceptions.McpError, both absent from nixpkgs' mcp 2.3.0. Pin
   # mcp 1.29.0, nixpkgs' previous release, in omnigent's package set only, so
   # openai-agents and claude-agent-sdk resolve the same mcp. Remove once an
   # omnigent release accepts mcp 2.
@@ -39,7 +39,7 @@ let
           pyFinal.uvicorn
         ];
         # The inherited check inputs, preCheck and disabledTests describe the
-        # 2.2.0 suite; nixpkgs ran the 1.29.0 suite before the bump.
+        # 2.x suite; nixpkgs ran the 1.29.0 suite before moving to 2.
         doCheck = false;
       });
     };
@@ -49,6 +49,9 @@ let
   omnigent-ui-sdk = py.callPackage ./omnigent-ui-sdk.nix {
     inherit version omnigent-client;
   };
+  # omnigent requires frizbee for the host's fuzzy workspace search; nixpkgs
+  # does not package it.
+  frizbee = py.callPackage ./frizbee.nix { };
 
   # openai-agents 0.22.0 caps websockets<17, below nixpkgs' 17.0.1.
   # https://pypi.org/pypi/openai-agents/0.22.0/json
@@ -67,7 +70,7 @@ let
       python = "py3";
       dist = "py3";
       platform = "any";
-      hash = "sha256-+iZoaujmMzneEpuiuCGembJYCbGLG+KbDhLHYGrXKN0=";
+      hash = "sha256-bJ1y9NOVa8F+KRkSZ4QKLBW1aLArZfjN3uI7Gjc3JUA=";
     };
 
     # openai<2.45 is upstream's transitive cap on openai-agents, not on omnigent's
@@ -86,6 +89,7 @@ let
     ];
 
     dependencies = [
+      frizbee
       omnigent-client
       omnigent-ui-sdk
       openai-agents
@@ -101,6 +105,7 @@ let
       py.filelock
       py.ftfy
       py.httpx
+      py.jsonschema
       py.json5
       py.keyring
       py.mcp

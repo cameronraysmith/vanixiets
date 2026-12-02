@@ -18,7 +18,7 @@ buildPythonPackage {
     python = "py3";
     dist = "py3";
     platform = "any";
-    hash = "sha256-JYrFi4E70R4hP487CUQkXaO6Wt0jrDqRJCFf3cBmAPM=";
+    hash = "sha256-jUUlIGa20OEmOKmKr3nCBa8TEo2KhbJsU+6Wy/IOFtY=";
   };
 
   # Break the circular dependency; the application supplies omnigent and checks imports.
