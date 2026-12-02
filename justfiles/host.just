@@ -40,12 +40,12 @@ update-ask host *FLAGS:
 test-account-shell *ARGS:
     {{ nix_cmd }} run .#test-account-shell -- "$@"
 
-# pkgs/by-name/test-account-reset holds the program; run it as the logged-out test account.
+# pkgs/by-name/test-account-reset-gate runs pkgs/by-name/test-account-reset once a clone run passed it; run it as the logged-out test account.
 [doc('Reset one application state on a logged-out test account, by flake.testAccountAppResets name')]
 test-account-reset-app app:
     {{ nix_cmd }} run .#test-account-reset -- app {{ app }}
 
-# pkgs/by-name/test-account-reset holds the program; run it as the logged-out test account.
+# pkgs/by-name/test-account-reset-gate runs pkgs/by-name/test-account-reset once a clone run passed it; run it as the logged-out test account.
 [doc('Empty the home of a logged-out test account except its key, and recreate the stock folders')]
 test-account-reset-home:
     {{ nix_cmd }} run .#test-account-reset -- home

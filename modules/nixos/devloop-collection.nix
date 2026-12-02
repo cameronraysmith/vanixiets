@@ -284,6 +284,13 @@ let
     eval_run = "journald/nixbot-eval";
   };
 
+  # The darwin clone tests' records root on stibnite and the directory of
+  # their passing records, which pkgs/by-name/test-account-reset-gate reads
+  # before it runs the test account's reset; the root's owner is stibnite's
+  # deploy account (pkgs/by-name/darwin-vm-test).
+  darwinVmTestRecordsRoot = "/Users/Shared/vanixiets";
+  darwinVmTestPassedDir = "${darwinVmTestRecordsRoot}/darwin-vm-test/passed";
+
   # The file flake.modules.nixos.deploy-record appends to (design D9).
   deployRecordFile = "/var/log/deploy-record.jsonl";
 
@@ -762,6 +769,8 @@ in
     inherit
       abandonMarker
       postgresqlMajor
+      darwinVmTestRecordsRoot
+      darwinVmTestPassedDir
       ddl
       pipelines
       queries

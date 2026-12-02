@@ -656,6 +656,11 @@
               measured = false;
             };
             # nixbot: 0 runs, too few to class
+            package-test-account-reset-gate = {
+              class = "medium";
+              measured = false;
+            };
+            # nixbot: 0 runs, too few to class
             package-test-account-shell = {
               class = "small";
               measured = false;
