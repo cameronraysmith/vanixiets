@@ -553,7 +553,7 @@ It uses local `File` storage, so it establishes nothing about R2; a container sh
 
 Both run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`).
 It holds PostgreSQL with the nixbot input's migrations and fixture rows, the telemetry store with its schema job, the collector with the dev-loop logs path, a stub `gitea-mq.service` printing fixture batch lines, and `devloop-reconcile`.
-`devloop-ingest` runs every case but `reconcile`, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`).
+`devloop-ingest` runs every case but `reconcile`, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, and 266.11 s of script on 2026-11-30, 89% of its limit).
 `devloop-ingest-reconcile` runs `firstStart`, its readiness precondition, then `reconcile`, an enormous run (1,490.54 s of script, 1,506 s for the whole build).
 It starts at least 30 minutes before 00:00 UTC or waits for the next UTC day.
 
