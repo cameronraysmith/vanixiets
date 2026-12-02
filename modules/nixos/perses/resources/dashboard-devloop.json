@@ -7,7 +7,7 @@
   "spec": {
     "display": {
       "name": "Dev loop",
-      "description": "Queue wait, batch formation to landing, attribute outcomes, deploys and nixbot evaluations from the devloop database, beside the evaluation host's memory budget."
+      "description": "Queue wait, batch formation to landing, deploys and nixbot evaluations per 24 h from the range start, from the devloop database."
     },
     "duration": "7d",
     "variables": [],
@@ -17,7 +17,7 @@
         "spec": {
           "display": {
             "name": "Pull-request CI queue wait",
-            "description": "Seconds from a build's creation to its start, over each build's first attempt, per day: p50, p90 and p99."
+            "description": "Seconds from a build's creation to its start, over each build's first attempt, per 24 h from the range start: p50, p90 and p99."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
@@ -26,6 +26,9 @@
                 "format": {
                   "unit": "seconds"
                 }
+              },
+              "visual": {
+                "display": "bar"
               },
               "legend": {
                 "position": "bottom",
@@ -44,7 +47,7 @@
                       "kind": "GreptimeDBDatasource",
                       "name": "greptimedb-sql"
                     },
-                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\") AS \"ts\",\n       percentile_cont(CAST(CAST(c.\"started_at\" AS BIGINT) - CAST(c.\"created_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS \"p50_s\"\nFROM \"devloop\".\"ci_build\" AS c\nJOIN (SELECT \"build_id\", min(\"finished_at\") AS \"first_finished\" FROM \"devloop\".\"ci_build\" GROUP BY \"build_id\") AS f\n  ON c.\"build_id\" = f.\"build_id\" AND c.\"finished_at\" = f.\"first_finished\"\nWHERE c.\"pr_number\" IS NOT NULL\n  AND c.\"started_at\" IS NOT NULL\n  AND c.\"created_at\" IS NOT NULL\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(c.\"started_at\" AS BIGINT) - CAST(c.\"created_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS \"p50_s\"\nFROM \"devloop\".\"ci_build\" AS c\nJOIN (SELECT \"build_id\", min(\"finished_at\") AS \"first_finished\" FROM \"devloop\".\"ci_build\" GROUP BY \"build_id\") AS f\n  ON c.\"build_id\" = f.\"build_id\" AND c.\"finished_at\" = f.\"first_finished\"\nWHERE c.\"pr_number\" IS NOT NULL\n  AND c.\"started_at\" IS NOT NULL\n  AND c.\"created_at\" IS NOT NULL\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
                   }
                 }
               }
@@ -59,7 +62,7 @@
                       "kind": "GreptimeDBDatasource",
                       "name": "greptimedb-sql"
                     },
-                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\") AS \"ts\",\n       percentile_cont(CAST(CAST(c.\"started_at\" AS BIGINT) - CAST(c.\"created_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS \"p90_s\"\nFROM \"devloop\".\"ci_build\" AS c\nJOIN (SELECT \"build_id\", min(\"finished_at\") AS \"first_finished\" FROM \"devloop\".\"ci_build\" GROUP BY \"build_id\") AS f\n  ON c.\"build_id\" = f.\"build_id\" AND c.\"finished_at\" = f.\"first_finished\"\nWHERE c.\"pr_number\" IS NOT NULL\n  AND c.\"started_at\" IS NOT NULL\n  AND c.\"created_at\" IS NOT NULL\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(c.\"started_at\" AS BIGINT) - CAST(c.\"created_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS \"p90_s\"\nFROM \"devloop\".\"ci_build\" AS c\nJOIN (SELECT \"build_id\", min(\"finished_at\") AS \"first_finished\" FROM \"devloop\".\"ci_build\" GROUP BY \"build_id\") AS f\n  ON c.\"build_id\" = f.\"build_id\" AND c.\"finished_at\" = f.\"first_finished\"\nWHERE c.\"pr_number\" IS NOT NULL\n  AND c.\"started_at\" IS NOT NULL\n  AND c.\"created_at\" IS NOT NULL\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
                   }
                 }
               }
@@ -74,7 +77,7 @@
                       "kind": "GreptimeDBDatasource",
                       "name": "greptimedb-sql"
                     },
-                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\") AS \"ts\",\n       percentile_cont(CAST(CAST(c.\"started_at\" AS BIGINT) - CAST(c.\"created_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.99) AS \"p99_s\"\nFROM \"devloop\".\"ci_build\" AS c\nJOIN (SELECT \"build_id\", min(\"finished_at\") AS \"first_finished\" FROM \"devloop\".\"ci_build\" GROUP BY \"build_id\") AS f\n  ON c.\"build_id\" = f.\"build_id\" AND c.\"finished_at\" = f.\"first_finished\"\nWHERE c.\"pr_number\" IS NOT NULL\n  AND c.\"started_at\" IS NOT NULL\n  AND c.\"created_at\" IS NOT NULL\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                    "query": "SELECT date_bin(INTERVAL '1 day', c.\"finished_at\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(c.\"started_at\" AS BIGINT) - CAST(c.\"created_at\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.99) AS \"p99_s\"\nFROM \"devloop\".\"ci_build\" AS c\nJOIN (SELECT \"build_id\", min(\"finished_at\") AS \"first_finished\" FROM \"devloop\".\"ci_build\" GROUP BY \"build_id\") AS f\n  ON c.\"build_id\" = f.\"build_id\" AND c.\"finished_at\" = f.\"first_finished\"\nWHERE c.\"pr_number\" IS NOT NULL\n  AND c.\"started_at\" IS NOT NULL\n  AND c.\"created_at\" IS NOT NULL\n  AND c.\"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
                   }
                 }
               }
@@ -87,7 +90,7 @@
         "spec": {
           "display": {
             "name": "Batch formation to landing",
-            "description": "Seconds from a merge-queue batch's formation to its completion, at completion."
+            "description": "Seconds from a merge-queue batch's formation to its completion, per 24 h from the range start by completion: p50 and p90."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
@@ -97,45 +100,8 @@
                   "unit": "seconds"
                 }
               },
-              "legend": {
-                "position": "bottom",
-                "mode": "list"
-              }
-            }
-          },
-          "queries": [
-            {
-              "kind": "TimeSeriesQuery",
-              "spec": {
-                "plugin": {
-                  "kind": "GreptimeDBTimeSeriesQuery",
-                  "spec": {
-                    "datasource": {
-                      "kind": "GreptimeDBDatasource",
-                      "name": "greptimedb-sql"
-                    },
-                    "query": "SELECT d.\"ts\" AS \"ts\",\n       CAST(CAST(d.\"ts\" AS BIGINT) - CAST(f.\"ts\" AS BIGINT) AS DOUBLE) / 1000000.0 AS \"formation_to_land_s\"\nFROM \"devloop\".\"batch_event\" AS f\nJOIN \"devloop\".\"batch_event\" AS d ON d.\"batch\" = f.\"batch\"\nWHERE f.\"msg\" = 'batch formed'\n  AND d.\"msg\" = 'batch done'\n  AND d.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nORDER BY 1"
-                  }
-                }
-              }
-            }
-          ]
-        }
-      },
-      "build-outcomes": {
-        "kind": "Panel",
-        "spec": {
-          "display": {
-            "name": "Attribute outcomes per day",
-            "description": "Evaluated attributes per day by nixbot status."
-          },
-          "plugin": {
-            "kind": "TimeSeriesChart",
-            "spec": {
-              "yAxis": {
-                "format": {
-                  "unit": "decimal"
-                }
+              "visual": {
+                "display": "bar"
               },
               "legend": {
                 "position": "bottom",
@@ -154,7 +120,22 @@
                       "kind": "GreptimeDBDatasource",
                       "name": "greptimedb-sql"
                     },
-                    "query": "SELECT date_bin(INTERVAL '1 day', \"finished_at\") AS \"ts\",\n       count(*) AS \"attributes\",\n       \"status\" AS \"status\"\nFROM \"devloop\".\"ci_attribute\"\nWHERE \"finished_at\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1, 3\nORDER BY 1"
+                    "query": "SELECT date_bin(INTERVAL '1 day', d.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(d.\"ts\" AS BIGINT) - CAST(f.\"ts\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS \"p50_s\"\nFROM \"devloop\".\"batch_event\" AS f\nJOIN \"devloop\".\"batch_event\" AS d ON d.\"batch\" = f.\"batch\"\nWHERE f.\"msg\" = 'batch formed'\n  AND d.\"msg\" = 'batch done'\n  AND d.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '1 day', d.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(CAST(d.\"ts\" AS BIGINT) - CAST(f.\"ts\" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS \"p90_s\"\nFROM \"devloop\".\"batch_event\" AS f\nJOIN \"devloop\".\"batch_event\" AS d ON d.\"batch\" = f.\"batch\"\nWHERE f.\"msg\" = 'batch formed'\n  AND d.\"msg\" = 'batch done'\n  AND d.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
                   }
                 }
               }
@@ -167,7 +148,7 @@
         "spec": {
           "display": {
             "name": "Deploys",
-            "description": "One point per recorded deploy, by host."
+            "description": "Activations per 24 h from the range start, stacked by host; hold, release, convergence, rejection and waiting lines are not counted."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
@@ -177,6 +158,10 @@
                   "unit": "decimal"
                 }
               },
+              "visual": {
+                "display": "bar",
+                "stack": "all"
+              },
               "legend": {
                 "position": "bottom",
                 "mode": "list"
@@ -194,7 +179,7 @@
                       "kind": "GreptimeDBDatasource",
                       "name": "greptimedb-sql"
                     },
-                    "query": "SELECT \"ts\" AS \"ts\",\n       1 AS \"n\",\n       \"host\" AS \"host\"\nFROM \"devloop\".\"deploy_record\"\nWHERE \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nORDER BY 1"
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       count(*) AS \"deploys\",\n       \"host\" AS \"host\"\nFROM \"devloop\".\"deploy_record\"\nWHERE coalesce(\"kind\", 'activation') = 'activation'\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1, 3\nORDER BY 1"
                   }
                 }
               }
@@ -202,12 +187,12 @@
           ]
         }
       },
-      "evaluation-memory": {
+      "evaluation": {
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "nixbot evaluation memory",
-            "description": "Each evaluation's memory peak by evaluator, against its memory ceiling and nixbot's 20 GiB throttle level (devloop.eval_run)."
+            "name": "nixbot evaluation",
+            "description": "Per 24 h from the range start, over the iets evaluator's evaluations (devloop.eval_run): the largest memory peak against nixbot's 20 GiB throttle level, on the left axis, and the 90th-percentile wall time, on the right."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
@@ -217,75 +202,24 @@
                   "unit": "bytes"
                 }
               },
-              "legend": {
-                "position": "bottom",
-                "mode": "list"
-              }
-            }
-          },
-          "queries": [
-            {
-              "kind": "TimeSeriesQuery",
-              "spec": {
-                "plugin": {
-                  "kind": "GreptimeDBTimeSeriesQuery",
-                  "spec": {
-                    "datasource": {
-                      "kind": "GreptimeDBDatasource",
-                      "name": "greptimedb-sql"
-                    },
-                    "query": "SELECT \"ts\" AS \"ts\",\n       \"memory_peak_bytes\" AS \"memory_peak_bytes\",\n       \"evaluator\" AS \"evaluator\"\nFROM \"devloop\".\"eval_run\"\nWHERE \"memory_peak_bytes\" IS NOT NULL\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nORDER BY 1"
+              "visual": {
+                "display": "bar"
+              },
+              "querySettings": [
+                {
+                  "queryIndex": 1,
+                  "format": {
+                    "unit": "seconds"
                   }
                 }
-              }
-            },
-            {
-              "kind": "TimeSeriesQuery",
-              "spec": {
-                "plugin": {
-                  "kind": "GreptimeDBTimeSeriesQuery",
-                  "spec": {
-                    "datasource": {
-                      "kind": "GreptimeDBDatasource",
-                      "name": "greptimedb-sql"
-                    },
-                    "query": "SELECT \"ts\" AS \"ts\",\n       \"memory_max_bytes\" AS \"memory_ceiling_bytes\"\nFROM \"devloop\".\"eval_run\"\nWHERE \"memory_max_bytes\" IS NOT NULL\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nORDER BY 1"
+              ],
+              "thresholds": {
+                "steps": [
+                  {
+                    "value": 21474836480,
+                    "name": "nixbot throttle (20 GiB)"
                   }
-                }
-              }
-            },
-            {
-              "kind": "TimeSeriesQuery",
-              "spec": {
-                "plugin": {
-                  "kind": "GreptimeDBTimeSeriesQuery",
-                  "spec": {
-                    "datasource": {
-                      "kind": "GreptimeDBDatasource",
-                      "name": "greptimedb-sql"
-                    },
-                    "query": "SELECT \"ts\" AS \"ts\",\n       21474836480 AS \"throttle_20GiB\"\nFROM \"devloop\".\"eval_run\"\nWHERE \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nORDER BY 1"
-                  }
-                }
-              }
-            }
-          ]
-        }
-      },
-      "evaluation-wall-time": {
-        "kind": "Panel",
-        "spec": {
-          "display": {
-            "name": "nixbot evaluation wall time",
-            "description": "Each evaluation's wall time by evaluator (devloop.eval_run)."
-          },
-          "plugin": {
-            "kind": "TimeSeriesChart",
-            "spec": {
-              "yAxis": {
-                "format": {
-                  "unit": "seconds"
-                }
+                ]
               },
               "legend": {
                 "position": "bottom",
@@ -304,48 +238,7 @@
                       "kind": "GreptimeDBDatasource",
                       "name": "greptimedb-sql"
                     },
-                    "query": "SELECT \"ts\" AS \"ts\",\n       CAST(\"wall_ms\" AS DOUBLE) / 1000.0 AS \"wall_s\",\n       \"evaluator\" AS \"evaluator\"\nFROM \"devloop\".\"eval_run\"\nWHERE \"wall_ms\" IS NOT NULL\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nORDER BY 1"
-                  }
-                }
-              }
-            }
-          ]
-        }
-      },
-      "memory-budget": {
-        "kind": "Panel",
-        "spec": {
-          "display": {
-            "name": "Evaluation host memory budget",
-            "description": "On the host nixbot evaluates on: each listed unit's memory, the system and user slices' totals, ZFS ARC and its limit, the RAM zram uses, and available memory."
-          },
-          "plugin": {
-            "kind": "TimeSeriesChart",
-            "spec": {
-              "yAxis": {
-                "format": {
-                  "unit": "bytes"
-                }
-              },
-              "legend": {
-                "position": "bottom",
-                "mode": "list"
-              }
-            }
-          },
-          "queries": [
-            {
-              "kind": "TimeSeriesQuery",
-              "spec": {
-                "plugin": {
-                  "kind": "PrometheusTimeSeriesQuery",
-                  "spec": {
-                    "datasource": {
-                      "kind": "PrometheusDatasource",
-                      "name": "greptimedb-promql"
-                    },
-                    "query": "sum by (host_name, unit) (vanixiets_unit_memory_current_bytes)",
-                    "seriesNameFormat": "{{host_name}} {{unit}}"
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       max(\"memory_peak_bytes\") AS \"max_memory_peak_bytes\"\nFROM \"devloop\".\"eval_run\"\nWHERE \"evaluator\" = 'iets'\n  AND \"memory_peak_bytes\" IS NOT NULL\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
                   }
                 }
               }
@@ -354,62 +247,13 @@
               "kind": "TimeSeriesQuery",
               "spec": {
                 "plugin": {
-                  "kind": "PrometheusTimeSeriesQuery",
+                  "kind": "GreptimeDBTimeSeriesQuery",
                   "spec": {
                     "datasource": {
-                      "kind": "PrometheusDatasource",
-                      "name": "greptimedb-promql"
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
                     },
-                    "query": "sum by (host_name) (node_zfs_arc_size) and on (host_name) sum by (host_name) (vanixiets_zram_mem_used_bytes)",
-                    "seriesNameFormat": "{{host_name}} ZFS ARC"
-                  }
-                }
-              }
-            },
-            {
-              "kind": "TimeSeriesQuery",
-              "spec": {
-                "plugin": {
-                  "kind": "PrometheusTimeSeriesQuery",
-                  "spec": {
-                    "datasource": {
-                      "kind": "PrometheusDatasource",
-                      "name": "greptimedb-promql"
-                    },
-                    "query": "sum by (host_name) (node_zfs_arc_c_max) and on (host_name) sum by (host_name) (vanixiets_zram_mem_used_bytes)",
-                    "seriesNameFormat": "{{host_name}} ZFS ARC limit"
-                  }
-                }
-              }
-            },
-            {
-              "kind": "TimeSeriesQuery",
-              "spec": {
-                "plugin": {
-                  "kind": "PrometheusTimeSeriesQuery",
-                  "spec": {
-                    "datasource": {
-                      "kind": "PrometheusDatasource",
-                      "name": "greptimedb-promql"
-                    },
-                    "query": "sum by (host_name) (vanixiets_zram_mem_used_bytes)",
-                    "seriesNameFormat": "{{host_name}} zram RAM"
-                  }
-                }
-              }
-            },
-            {
-              "kind": "TimeSeriesQuery",
-              "spec": {
-                "plugin": {
-                  "kind": "PrometheusTimeSeriesQuery",
-                  "spec": {
-                    "datasource": {
-                      "kind": "PrometheusDatasource",
-                      "name": "greptimedb-promql"
-                    },
-                    "query": "sum by (host_name) (system_linux_memory_available_bytes) and on (host_name) sum by (host_name) (vanixiets_zram_mem_used_bytes)",
-                    "seriesNameFormat": "{{host_name}} available"
+                    "query": "SELECT date_bin(INTERVAL '1 day', \"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       percentile_cont(CAST(\"wall_ms\" AS DOUBLE) / 1000.0, 0.9) AS \"p90_wall_s\"\nFROM \"devloop\".\"eval_run\"\nWHERE \"evaluator\" = 'iets'\n  AND \"wall_ms\" IS NOT NULL\n  AND \"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nGROUP BY 1\nORDER BY 1"
                   }
                 }
               }
@@ -453,7 +297,7 @@
               "width": 12,
               "height": 8,
               "content": {
-                "$ref": "#/spec/panels/build-outcomes"
+                "$ref": "#/spec/panels/deploys"
               }
             },
             {
@@ -462,34 +306,7 @@
               "width": 12,
               "height": 8,
               "content": {
-                "$ref": "#/spec/panels/deploys"
-              }
-            },
-            {
-              "x": 0,
-              "y": 16,
-              "width": 12,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/evaluation-memory"
-              }
-            },
-            {
-              "x": 12,
-              "y": 16,
-              "width": 12,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/evaluation-wall-time"
-              }
-            },
-            {
-              "x": 0,
-              "y": 24,
-              "width": 24,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/memory-budget"
+                "$ref": "#/spec/panels/evaluation"
               }
             }
           ]

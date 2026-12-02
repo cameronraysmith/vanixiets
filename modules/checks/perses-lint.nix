@@ -81,6 +81,8 @@
               select-star = "an SQL query selects *";
               unqualified-table = "an SQL query names a table without its database";
               third-datasource = "a query names a datasource other than";
+              sql-chart-unbinned = "an SQL chart query does not bin its rows";
+              sql-chart-line = "an SQL chart draws neither bars nor every point";
             };
           in
           pkgs.runCommand "perses-lint" { } ''

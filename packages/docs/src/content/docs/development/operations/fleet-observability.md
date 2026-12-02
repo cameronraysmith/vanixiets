@@ -47,10 +47,11 @@ A member who has joined also sees an `Observability` tile under `https://account
 
 The views are in the project `fleet`:
 
-- `fleet-hosts`, selected by `host_name`: memory and ARC pressure, swap, the largest processes, OOM kills, ZFS file systems, pool states, pool capacity and fragmentation, pool errors and the time since each pool's last scrub, quota use of each dataset with a quota, and ARC, failed and restarting units, exporter health and NVMe health.
+- `fleet-hosts`, selected by `host_name`: memory and ARC pressure, swap, the largest processes, OOM kills, ZFS file systems, pool states, pool capacity and fragmentation, pool errors and the time since each pool's last scrub, quota use of each dataset with a quota, and ARC, failed and restarting units, exporter health and NVMe health; beside them, for every host whatever the selection, the memory budget of the host nixbot evaluates on: each listed unit's memory, ZFS ARC and its limit, the RAM zram uses and available memory.
   Its host list is every host that stores `system_memory_usage_bytes`, stibnite among them since 2026-11-06; stibnite has no ZFS, OOM-kill or unit series, and no panel shows its launchd jobs.
   Its units panels read the units the collector stores, which do not include `perses` itself.
-- `devloop`: pull-request queue wait at the 50th, 90th and 99th percentile, formation to landing per batch, build outcomes per day and deploys per host.
+- `devloop`: four panels of bars per 24 h from the start of the dashboard's range: pull-request queue wait at the 50th, 90th and 99th percentile, batch formation to landing at the 50th and 90th percentile, activations per host, and the iets evaluator's largest memory peak against nixbot's 20 GiB throttle level beside its 90th-percentile wall time.
+  Each SQL chart bins its rows per 24 h from the range's start, not per calendar day, and draws bars, because a chart of one row per event draws nothing over a range of days; `checks.x86_64-linux.perses-lint` rejects an SQL chart that does not bin with `date_bin` from `$__from`, or that draws neither bars nor every point.
 
 Every reader holds read permission only, and the server runs read-only: saving, editing or deleting a view or datasource is refused.
 The views reach the store only through Perses' proxy, which adds the `perses` read-only credential itself, so no store password reaches a browser.
@@ -964,7 +965,7 @@ Every night `devloop-reconcile` compares the previous UTC day with the sources, 
 
 ### Reaching the SQL API
 
-The `devloop` view at `obs.` charts queue wait, formation to landing, build outcomes and deploys; for any other query, both read-only accounts can read `devloop`: `perses` from the workstation through the tunnel of "The operator's fallback: the embedded dashboard", and `regulator` through `obs-query`.
+The `devloop` view at `obs.` charts queue wait, formation to landing, deploys and nixbot evaluations; for any other query, both read-only accounts can read `devloop`: `perses` from the workstation through the tunnel of "The operator's fallback: the embedded dashboard", and `regulator` through `obs-query`.
 In the embedded dashboard, set the connection database to `devloop` and use Table Query.
 From a vanixiets checkout on the workstation, `just obs sql <database> '<sql>'` runs one SQL statement as `regulator`, and `just obs promql '<query>'` one PromQL query against `fleet`, a range query with `--start`, `--end` and `--step`; both wrap `nix run .#obs-query`, whose `tql <database> '<tql>'` runs TQL.
 The query travels to magnetite over SSH on standard input, and there `sudo` reads the password and curl receives it through a file descriptor, so neither the query nor the password appears on a command line and the password never leaves magnetite.
@@ -975,7 +976,7 @@ just obs sql devloop --table 'SHOW TABLES'
 just obs promql --table 'count(up) by (host_name)'
 ```
 
-The first lists the four tables, and the second counts each host's `up` series in `fleet`.
+The first lists the six tables, and the second counts each host's `up` series in `fleet`.
 The database is `obs sql`'s first argument, or the embedded dashboard's connection database; a query run against `public` finds no table.
 
 On magnetite itself, which needs no checkout, query with curl in bash; the statement goes on standard input and the password through a file descriptor, as `obs-query` sends them:
@@ -991,7 +992,7 @@ For PromQL, send `--data-urlencode 'query@-'` to `http://127.0.0.1:4000/v1/prome
 
 The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` prints them.
 
-### The four tables
+### The six tables
 
 `flake.lib.otelCollectorSchema.devloop.tables` in `modules/clan/services/otel-collector/schema.nix` is the one list of tables and columns, and the store keeps nothing outside it.
 
@@ -1000,7 +1001,9 @@ The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` pri
 | `ci_attribute` | finished attribute of a nixbot build | `build_id`, `attr`, `system`, `status`, `cached`, `abandoned`, `drv_path`, `outputs_out`, `started_at`, `finished_at`, `eval_wall_ms`, `eval_alloc_bytes`, `commit_sha`, `branch`, `pr_number`, `project` | `build_id`, `attr` | `finished_at` |
 | `ci_build` | finished nixbot build | `build_id`, `created_at`, `started_at`, `finished_at`, `eval_duration_ms`, `status`, `pr_number`, `branch` | `build_id` | `finished_at` |
 | `batch_event` | gitea-mq batch transition | `batch`, `msg`, `build`, `sha`, `failed_check`, `members`, `landed`, `ejected`, `builds`, `flaky`, `ts` | `batch`, `msg` | `ts` |
-| `deploy_record` | activation or boot of a host | `host`, `closure`, `previous_closure`, `ts` | `host` | `ts` |
+| `deploy_record` | deploy record line of a host: an activation, or a hold, release, converged, rejected or waiting line, told apart by `kind` | `host`, `kind`, `closure`, `previous_closure`, `generation`, `commit`, `hold`, `release`, `by`, `session`, `until`, `converged`, `rejected`, `reason`, `waiting`, `ts` | `host` | `ts` |
+| `eval_run` | nixbot evaluation, from its `evaluation finished` journal line | `build_id`, `evaluator`, `evaluator_version`, `workers`, `max_memory_mib`, `memory_max_bytes`, `memory_peak_bytes`, `oom_kill`, `wall_ms`, `user_ms`, `system_ms`, `budget_kills`, `worker_kills`, `exit_status`, `ts` | `build_id` | `ts` |
+| `runtime_test_result` | runtime test in a weekly run on pyrite | `host`, `test`, `revision`, `drv_path`, `class`, `limit_s`, `outcome`, `script_ms`, `build_ms`, `finished_at` | `host`, `test` | `finished_at` |
 
 - `ci_attribute.status` is nixbot's attribute status: `succeeded`, `skipped_local` (already in the cache, not built), `failed`, `failed_eval`, `dependency_failed`, `ignored_failure`, `cancelled`, `building` or `pending`.
 - `abandoned` is true only for an `ignored_failure` row whose error is nixbot's abandonment marker, an optional attribute that had not finished when the required attributes had settled; other `ignored_failure` rows are real failures of optional attributes.
