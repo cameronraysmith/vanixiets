@@ -62,7 +62,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A556 — An application keeps its per-account state in the stores its reset entry names
 
-It is believed of each application with a reset entry, independent of what this fleet builds, that it keeps its state for one account in the preference domains, home paths, login-keychain services, symbolic hotkeys and privacy grants its entry names, apart from login items, which macOS keeps per host.
+It is believed of each application with a reset entry, independent of what this fleet builds, that it keeps its state for one account in the preference domains, home paths, login-keychain services and symbolic hotkeys its entry names, apart from login items, kept per host, and privacy grants, which no reset touches.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge for an application once the violation below is observed for it.
 
 #### Scenario: Evidence recorded so far
@@ -234,6 +234,11 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 - **WHEN** the evidence is read
 - **THEN** a whole-home reset run as runner on 2026-12-02, before the reset kept out of these locations, left `.Trash`, `Desktop`, `Documents`, `Downloads`, `Library`, `Movies`, `Music`, `Pictures` and `Public` in place; which of them a prompt, Full Disk Access or the stock deny-delete ACL kept was not told apart, and whether a prompt was raised was not observed
+
+#### Scenario: A tccutil reset reaches every account
+
+- **WHEN** the unified log of stibnite around the whole-home resets run as runner on 2026-12-02 is read
+- **THEN** it shows the system `tccd` (`tccd_uid=0`) taking `TCCAccessResetInternal` requests from `sender_uid=502` and then deleting crs58's grants system-wide: Accessibility for Raycast, Maccy, BetterDisplay, VoiceInk, the Logitech device manager, Claude, Gemini, Google Drive and Script Editor; Input Monitoring for the Logitech software; PostEvent for Maccy; Full Disk Access for Raycast, the Logitech software, Gemini and Slack; stibnite's keyboards stopped responding minutes later. A `tccutil reset` from any account therefore reaches the system database and every account's grants, and the reset runs none
 
 #### Scenario: Another location prompts
 

@@ -3,9 +3,9 @@
 # Removes one application's state (flake.testAccountAppResets) or everything
 # in the home but a keep-list from a test account (flake.lib.testAccounts),
 # after refusing another account or host, a desktop session, and in app mode
-# an unknown name, a running application or a path in a protected location;
-# neither mode reads, creates or removes anything in one. package.nix sets
-# $records and $resets, JSON files, above this text.
+# an unknown name, a running application or a path in a protected location.
+# It never runs tccutil, whose reset reaches every account's privacy grants.
+# package.nix sets $records and $resets, JSON files, above this text.
 
 usage() {
   echo "usage: test-account-reset app NAME | home" >&2
@@ -212,11 +212,6 @@ if [[ $mode == app ]]; then
       echo "removed symbolic hotkey $key"
     fi
   done < <(jq -r '.symbolicHotKeys[]' <<<"$entry")
-
-  while IFS= read -r bundle; do
-    /usr/bin/tccutil reset All "$bundle"
-    echo "reset privacy grants of $bundle"
-  done < <(jq -r '.bundleIds[]' <<<"$entry")
   exit 0
 fi
 
@@ -279,8 +274,7 @@ prune ""
 mkdir -p "$home/Library" "$home/Public"
 chmod 0700 "$home/Library"
 chmod 0755 "$home/Public"
-/usr/bin/tccutil reset All
-echo "emptied $home except ${keep[*]} and the protected locations; reset its privacy grants"
+echo "emptied $home except ${keep[*]} and the protected locations; privacy grants are left as they are"
 if ((${#left[@]})); then
   echo "left as they are, since macOS opens them only after a privacy prompt, which needs a desktop session of $account, or with Full Disk Access:"
   printf '  %s\n' "${left[@]}"
