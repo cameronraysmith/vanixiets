@@ -1,13 +1,13 @@
 # linear-cli mapping: verbs, document UPSERT, and a worked example
 
 This reference maps every Linear operation the overlay needs onto linear-cli verbs, replacing the disabled Linear MCP entirely.
-Verbs are at linear-cli v2.6.0.
-The bundled linear-cli skill is the authoritative home for every flag spelling and JSON shape below, delegated by subfile: issue verbs in the `linear-cli` skill's `references/issue.md`, document verbs in the `linear-cli` skill's `references/document.md`, `auth whoami` and `--workspace` in the `linear-cli` skill's `references/auth.md`, the `linear api` GraphQL fallback in the `linear-cli` skill's `references/api.md`, and JSON-shape introspection in the `linear-cli` skill's `references/schema.md`.
-This file maps operations to verbs and carries the policy; it is not the source of truth for flag spellings or JSON shapes, which live in those subfiles.
+Verbs are at linear-cli 4.0.0.
+The bundled linear-cli skill is a stub that sends agents to `linear skill show`, the guide the installed binary prints for its own version; that guide and per-command help are the authoritative home for every flag spelling and JSON shape below: `linear skill show issue <verb>` and `linear issue <verb> --help` for issue verbs, `linear skill show document <verb>` and `linear document <verb> --help` for document verbs, `linear auth whoami --help` and `linear --help` (where `--workspace` is a global option) for the workspace gate, `linear skill show api` and `linear api --help` for the GraphQL fallback, and `linear schema --help` for JSON-shape introspection.
+This file maps operations to verbs and carries the policy; it is not the source of truth for flag spellings or JSON shapes, which live in that guide and help.
 The Linear MCP is recommended against and never invoked here.
 
 Prefer file-based content flags over inline content to avoid escaping artifacts; this is the one content-handling policy this file owns.
-Which verbs expose `--json`, a content-file flag, or `--no-interactive` is mechanics with an authoritative home: see the `linear-cli` skill's `references/issue.md` and the `linear-cli` skill's `references/document.md` for per-verb flag availability, and the `## Best Practices for Markdown Content` section of `linear-cli` for why file-based flags are preferred.
+Which verbs expose `--json`, a content-file flag, or the global `--no-input` is mechanics with an authoritative home: run `linear <command> --help` for per-verb flag availability, and read the `## Markdown bodies` section of `linear skill show` (or `linear markdown`, which prints the same rules) for why file-based flags are preferred.
 
 Every linear-cli invocation in this overlay, reads as well as mutations, passes an explicit `--workspace <slug>`, resolved from `workspace.slug` in the openspec/linear.yaml registry.
 A command that omits `--workspace` can resolve through environment or config credentials before reaching the credentials default, so do not rely on an ambient workspace: an unscoped read can query the wrong workspace exactly as an unscoped mutation can write to it.
@@ -23,8 +23,8 @@ The human may optionally choose to bind a project, but a project is never fabric
 
 ## Per-operation verb mapping
 
-Each row maps one former MCP call to a CLI command or records its unavailability under the workspace gate.
-The command help for these verbs is verified against v2.6.0.
+Each row maps one former MCP call to a CLI command.
+The command help for these verbs is verified against 4.0.0.
 Every command, read or mutation, passes an explicit `--workspace <slug>` after the `linear auth whoami` gate has confirmed the workspace, because a command lacking it can resolve through environment or config credentials before reaching the credentials default, so do not rely on an ambient workspace.
 
 | Operation | Former MCP call | linear-cli verb |
@@ -32,7 +32,7 @@ Every command, read or mutation, passes an explicit `--workspace <slug>` after t
 | Confirm workspace (the safety gate) | n/a | `linear auth whoami` |
 | Setup: list teams | `list_teams` | `linear team list` |
 | Setup: list projects | `list_projects` | `linear project list` |
-| Setup: list issue labels | `list_issue_labels` | Unavailable under the workspace gate: `linear label list --workspace` is a boolean label filter, not a workspace selector. |
+| Setup: list issue labels | `list_issue_labels` | `linear label list` |
 | Backlog candidate selection | `list_issues` | `linear issue query` (never before openspec/linear.yaml exists) |
 | Read story context | `list_comments` | `linear issue view`; `linear issue comment list` |
 | Transition state | `save_issue` (id + state) | `linear issue update` (by state name) |
@@ -43,11 +43,10 @@ Every command, read or mutation, passes an explicit `--workspace <slug>` after t
 | Document create | `save_document` (create) | `linear document create` |
 | Document update | `save_document` (update) | `linear document update` |
 
-Which verb maps to which operation is the policy this table owns, and the `--workspace <slug>` rule above applies to every available command; the exact flags for each verb live in the bundled skill: issue verbs in the `linear-cli` skill's `references/issue.md` (including the `linear issue update --description-file <path>` flag, documented there as preferred for markdown content, which the issue-description sync uses), document verbs in the `linear-cli` skill's `references/document.md`, and the setup reads in the `linear-cli` skill's `references/team.md`, the `linear-cli` skill's `references/project.md`, and the `linear-cli` skill's `references/label.md`.
-The excluded `label list` command cannot take `--workspace <slug>` at this version; its help describes `--workspace` as "Show only workspace-level labels (not team-specific)".
-Do not run it through this overlay.
+Which verb maps to which operation is the policy this table owns, and the `--workspace <slug>` rule above applies to every command; the exact flags for each verb live in `linear skill show <command>` and `linear <command> --help`: `linear skill show issue` for issue verbs (its `## Markdown bodies` section names `linear issue update --description-file <path>` as the way to pass markdown, which the issue-description sync uses), `linear skill show document` for document verbs, and `linear team list --help`, `linear project list --help`, and `linear label list --help` for the setup reads.
+At 4.0.0 `--workspace <slug>` is a global option that `label list` accepts like every other command; the label list's own workspace-labels filter is `--workspace-only` ("Show only workspace labels").
 
-Read backlog candidates with `issue query`, not `issue list`; the alias relationship and the `--state`/`--json` reasoning that forces this choice live in the `linear-cli` skill's `references/issue.md`.
+Read backlog candidates with `issue query`: linear-cli 4.0.0 removed `issue list`, which now exits 2 naming `issue mine` and `issue query`, and `issue mine` shows only the caller's own issues, whereas `issue query` takes `--team`, a repeatable `--state` (a type, name, or ID), and `--json` (see `linear skill show issue query` and `linear issue query --help`).
 
 The state transition always passes the team's Linear state NAME via `--state`, not the workflow-state type, because the name disambiguates In Progress from In Review, which share the "started" type.
 
@@ -63,7 +62,7 @@ The `planningHome`/`artifactPaths` status-JSON shape is verified against openspe
 `openspec status --change <change>` only resolves while the change is still active, so the planning root (and, if needed, the capability list from `artifactPaths.specs.existingOutputPaths[]`) is captured in the readiness step before `openspec archive` moves the change into the archive; the worked example below shows the exact single-field `jq` capture, which extracts only the field needed rather than dumping the full status payload.
 The capture guards on repo mode (`select(.planningHome.kind=="repo")`): in workspace mode there is no single main specs dir, the select yields empty, and the spec-mirror is skipped and logged rather than guessed — the same non-blocking, single-openspec-root-per-repo degradation as a missing `linear_project`.
 
-The document commands in this recipe are verified against v2.6.0 using command help and `listCommand` in `src/commands/document/document-list.ts`; the `--json` output of `document list` is a plain array of documents at linear-cli 3.1.0.
+The document commands in this recipe are verified against 4.0.0 using command help and `fetch` in `crates/linear-cli/src/commands/document/list.rs`, which collects a `Vec` of documents; the `--json` output of `document list` is a plain array of documents, as `linear skill show` states for every list.
 
 A capability listed in `defaults.archive_documents.unmirrored` is skipped, because its spec exceeds Linear's document size limit, and the skip is recorded in the attempt log (`{ outcome: "dropped", note: "<capability> exceeds Linear's document size limit; spec mirror skipped" }`).
 For each other capability the change produces:
@@ -81,10 +80,10 @@ The body mirrors only the canonical folded main-spec content at `<planning-root>
 ## The narrow `linear api` GraphQL fallback
 
 Escalate to GraphQL only for fields the document subcommand cannot set or for structured readback when stdout parsing of the create output is insufficient; document create and update lack `--json`.
-Reparenting uses `linear document update <id> --project <p> --workspace <slug>`; its help describes `--project` as "Re-point to project (UUID, slug ID, or name); replaces the current attachment".
+Reparenting uses `linear document update <id> --project <p> --workspace <slug>`; its help describes `--project` as "Move the document to a project (ID, slug, or name)".
 Do not route routine create or update paths through GraphQL; the document and issue subcommands cover them.
-The `linear api` and `linear schema -o <file>` commands, document create/update's lack of `--json`, and `document update --project` are verified against v2.6.0 using command help.
-The corresponding CLI references are the `linear-cli` skill's `references/api.md`, `references/schema.md`, and `references/document.md`.
+The `linear api` and `linear schema -o <file>` commands, document create/update's lack of `--json`, and `document update --project` are verified against 4.0.0 using command help.
+The corresponding CLI guidance is `linear skill show api` (its `## GraphQL fallback` section), `linear api --help`, `linear schema --help`, and `linear skill show document`.
 
 ## End-to-end worked example: one HIL issue Backlog to Done
 
@@ -94,7 +93,7 @@ Every step is guarded by the strictly-behind rule (see references/lifecycle.md):
 The ledger updates that accompany each transition (`last_synced_state`, `last_synced_at`, `review_round`, `attempt_log`) are written to this change's proposal.md frontmatter, not to openspec/linear.yaml.
 
 This trace is a policy-level walkthrough: the ordering, the guards, the archive sequence, and the per-crossing comment discipline are the load-bearing parts.
-The concrete flags and the two document-list jq filters below are illustrative at linear-cli v2.0.0; they are authoritative in the `linear-cli` skill's `references/issue.md`, the `linear-cli` skill's `references/document.md`, the `linear-cli` skill's `references/api.md`, and the `linear-cli` skill's `references/schema.md`, and in the `linear-cli` skill's `references/auth.md` for the `whoami` gate.
+The concrete flags and the two document-list jq filters below are checked against linear-cli 4.0.0 help; `linear skill show <command>` and `linear <command> --help` stay authoritative for them, including `linear skill show auth whoami` for the `whoami` gate.
 
 First, gate on the workspace before any mutation:
 
@@ -109,7 +108,7 @@ Backlog to Todo, fired when proposal.md is created (this step also writes the bi
 linear issue update <id> --state "Todo" --workspace <slug>
 # Seed the Linear issue description (the business "what") distilled from proposal.md Why / What Changes / Capabilities
 # into a stakeholder-facing TL;DR / deliverables / scope / acceptance; technical design stays in design.md.
-# Best-effort and non-blocking; --description-file is preferred for markdown (see the `linear-cli` skill's `references/issue.md`). Record a dropped
+# Best-effort and non-blocking; --description-file is preferred for markdown (see `## Markdown bodies` in `linear skill show`). Record a dropped
 # attempt in the proposal.md attempt_log if Linear is unavailable.
 <distill proposal.md business sections into /tmp/body.md>
 linear issue update <id> --description-file /tmp/body.md --workspace <slug>
@@ -127,11 +126,11 @@ linear issue comment add <id> --body-file /tmp/c.md --workspace <slug>
 ```
 
 In Progress to In Review, fired when verify.md is created.
-The transition is attempted; `linear issue update --state "In Review"` throws NotFoundError on a team that has no "In Review" state, so that error is caught and recorded in the attempt log as a dropped best-effort write, leaving the issue In Progress (see references/lifecycle.md):
+The transition is attempted; on a team that has no "In Review" state, `linear issue update --state "In Review"` fails with exit status 3 (not found) and `Workflow state not found: 'In Review' in team <KEY>`, so that error is caught and recorded in the attempt log as a dropped best-effort write, leaving the issue In Progress (see references/lifecycle.md):
 
 ```bash
 # Guard: proceed only if Linear is strictly behind In Review.
-# Attempt; a NotFoundError (no "In Review" state on this team) is caught and logged, leaving the issue In Progress.
+# Attempt; a not-found failure (exit 3, no "In Review" state on this team) is caught and logged, leaving the issue In Progress.
 linear issue update <id> --state "In Review" --workspace <slug>
 printf 'Verification artifact written; the change is ready for roborev and documenter review.\n' > /tmp/c.md
 linear issue comment add <id> --body-file /tmp/c.md --workspace <slug>
@@ -227,8 +226,8 @@ Here the local milestone files show the change at In Review (proposal.md, a firs
 # 1. Resolve the local phase from milestone-file existence (the authoritative current-phase signal).
 #    proposal.md + first tasks.md `- [x]` + verify.md, not yet archived  =>  local phase is "In Review".
 # 2. Read the current Linear state. The `issue view --json` verb is in
-#    the `linear-cli` skill's `references/issue.md`; the `.state.name` payload shape is
-#    authoritative in the `linear-cli` skill's `references/api.md` and the `linear-cli` skill's `references/schema.md`
+#    `linear skill show issue view` and `linear issue view --help` (one issue prints one object); the `.state.name`
+#    payload shape is checked against 4.0.0 with a live `issue view --json` read and is authoritative in the schema
 #    (introspect via `linear schema -o <file>` if the shape is in doubt at the pinned version).
 CUR=$(linear issue view <id> --json --workspace <slug> | jq -r '.state.name')   # => "Todo"
 # 3. Compute strictly-behind: "Todo" is two states behind "In Review".

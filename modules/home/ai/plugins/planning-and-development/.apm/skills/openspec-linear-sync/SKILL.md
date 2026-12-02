@@ -16,7 +16,7 @@ If `openspec/linear.yaml` is missing outside proposal setup, the Linear hook no-
 
 ## Dependencies and degradation
 
-This overlay depends on the bundled linear-cli skill (the single `linear-cli/` skill directory with its reference subfiles) for every Linear verb.
+This overlay depends on the bundled linear-cli skill (the single `linear-cli/` skill directory, a stub that sends agents to `linear skill show`, the guide the installed binary prints) for every Linear verb.
 The linear-cli skill may be delivered only to a subset of users or agents; this overlay lands in `src/core` and so reaches all agents, and an agent that loads it without the linear-cli skill present simply no-ops, degrading gracefully as described below.
 
 The overlay recommends against the Linear MCP and never invokes it, because the MCP is disabled in this environment.
