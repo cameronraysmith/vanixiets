@@ -105,16 +105,21 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
      - In that mode the agent opens only its virtio-socket listener (A582).
      - On macOS it signals its parent to stop unless it runs under Tart (`internal/command/root.go:87-94`), so the base boots only under Tart.
   5. Runs `spctl --global-enable` and turns Remote Login off.
-  6. Installs the fleet's Nix (`modules/system/nix-package.nix`), with `trusted-users` holding root and `admin` and the experimental features the fleet sets.
+  6. Installs the fleet's Nix (`modules/system/nix-package.nix`), with `trusted-users` holding root and `admin` and the experimental features the fleet sets. No installer runs: nixpkgs packages no Nix installer tarball, and only a hand install puts the store path that module names into the guest, with no network and no upstream script. Through `tart exec`, as root, the bake:
+     - adds an APFS volume `Nix Store` with `diskutil apfs addVolume` and enables ownership on it, an entry `nix` in `/etc/synthetic.conf`, an `/etc/fstab` line for its UUID, and the LaunchDaemon `org.nixos.darwin-store` that mounts it at boot;
+     - creates the group `nixbld` at gid 350 and the users `_nixbld1`–`_nixbld32` from uid 351, the ids nix-darwin checks (`ids.uids.nixbld`, `ids.gids.nixbld`);
+     - unpacks that Nix's closure from stibnite's store through `tart exec -i`, registers it with `nix-store --load-db`, fed by `nix-store --dump-db` on stibnite, and checks it with `nix-store --verify --check-contents`;
+     - writes `/etc/nix/nix.conf`, points `/nix/var/nix/profiles/default` at that Nix, and starts the `org.nixos.nix-daemon` LaunchDaemon. Each run moves that `nix.conf` to `/etc/nix/nix.conf.before-nix-darwin` once its closure is in, because nix-darwin's activation refuses an `/etc` file it does not recognise;
+     - verifies `nix --version` against that Nix's version, and `nix store ping` as root and as `admin`.
   7. Adds the run cache's public key, generated at bake and kept beside the base outside the repository, to `trusted-public-keys`.
   8. Seeds the store with the closure common to the test configurations: their toplevels' intersection at the current revision.
-  9. Starts with `--no-graphics --suspendable`, waits for `tart exec true`, and suspends.
+  9. Runs `sync; shutdown -h now` in the guest and waits for the VM to stop, then starts it with `--no-graphics --suspendable`, waits for `tart exec true`, and suspends.
 
   The base is named `vanixiets-darwin-base`. nix-darwin is never baked; each test activates it from its own closure.
 
   **Mirror.** The pinned digest is copied once, registry to registry with the pin's `crane copy`, to `ghcr.io/cameronraysmith/macos-tahoe-vanilla`, the registry ADR-008 already uses for the fleet's artifacts (`docs/notes/development/kubernetes/decisions/ADR-008-reconciler-and-artifact-transport.md:87`). Copying the manifest bytes unchanged keeps the digest, so the bake does not depend on Cirrus keeping the image. `tart push` would rebuild the manifest and is not used for this.
 
-  **Manifest.** The source digest, both registry references, the agent's revision and the Nix store path are literals in `modules/vm-tests/darwin/base.nix`. The bake writes them, the seed's toplevels and the key's fingerprint into `manifest.json` beside the base. A run refuses, naming both values, when the manifest's digest, agent or Nix differ from the revision's.
+  **Manifest.** The source digest, both registry references, the agent's revision and the Nix store path are literals in `modules/vm-tests/darwin/base.nix`. The bake writes them, the seed's toplevels, the key's fingerprint and the base's MAC address from its `config.json` into `manifest.json` beside the base. A run refuses, naming both values, when the manifest's digest, agent or Nix differ from the revision's, when `tart list` shows no base, or when the base's MAC differs from the manifest's.
 - **Rationale**:
   - System Integrity Protection stays on, as on every Mac in the fleet. TCC and the protected home locations then behave as they do on stibnite (A567), which is what the reset test exists to catch.
   - Nothing else is installed but what `exec` and the tests need.
@@ -172,7 +177,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
 ### D6: the closure through a host cache, with an exec pipe as fallback
 
 - **Choice**:
-  1. For each run, the app starts harmonia from the pin on stibnite, bound to the vmnet gateway address (the guest's default route), port chosen free, serving stibnite's store, signing with the bake key. It stops harmonia at the end of the run.
+  1. For each run, the app starts harmonia from the pin on stibnite, bound to the vmnet gateway address (the guest's default route), port chosen free, serving stibnite's store, signing with the bake key. It refuses, starting nothing, unless that address is a private IPv4 address of one of stibnite's `bridge` interfaces, so an empty or foreign gateway never exposes the store on another interface. It stops harmonia at the end of the run.
   2. In the guest, as root: `nix copy --from http://<gateway>:<port> <toplevel>`.
   3. If the guest cannot fetch the cache's `nix-cache-info` within 10 s, the app instead sends the paths the guest lacks, as `nix-store --export | tart exec -i <clone> nix-store --import`. Those are the paths `nix path-info -r` lists.
   4. The run record holds the path taken, the bytes and the seconds.
@@ -334,7 +339,10 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
     - `restart()` waiting out a stub outage;
     - the inherited systemd and display helpers raising;
     - the guest-count refusal;
-    - the class timer firing.
+    - the class timer firing;
+    - the closure transfer taking `cache` or, when the stub cache does not answer within the probe, `exec-pipe`, sending nothing to a guest that holds the closure, and leaving no harmonia running;
+    - a missing or stale manifest refused, naming both values, before any `tart` call;
+    - the `run` and `bake` arguments.
 - **Rationale**: a configuration or mutant that stops evaluating, a script with a syntax error, and a pin bump that breaks the driver all fail a pull request without any VM.
 
 ### D13: what stays out, and why
@@ -353,6 +361,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
 - [Risk] The base differs from the fleet's Macs: it runs macOS 26.6.2 against stibnite's 26.7.1, has no FileVault, logs `admin` in automatically, and Gatekeeper may stay off if `spctl --global-enable` needs a confirmation the bake cannot give. → Mitigation: the bake reads back `sw_vers`, `fdesetup status`, `spctl --status` and `csrutil status` into the manifest, and every record carries them. A test whose outcome could depend on one of them names it in its trust boundary. An exact match is Open Question 7.
 - [Risk] The root daemon form of the guest agent does not serve `exec` (A582). → Mitigation: M6 decides it before the bake is written. The fallback is Cirrus's LaunchAgent layout, with restart cases waiting for admin's automatic login.
 - [Risk] A clone's boot differs from a Mac's (store volume timing, FileVault, hardware), so a passing restart case does not cover a person's Mac (A579). → Mitigation: the interface's trust boundary says so. A wait4path mutant that cannot fail is dropped, not kept.
+- [Risk] The hand install of Nix (D3 step 6) skips the installer's own checks: an existing `/nix`, a FileVault-encrypted volume, Spotlight and Time Machine exclusions, and the shell profile hooks. → Mitigation: the base is a fresh vanilla image with FileVault skipped (A573); every command reaches Nix by store path or `PATH`, not a shell profile; and the bake verifies `nix --version` and `nix store ping` as root and as `admin`, after the install and again after the cold boot before the suspend.
 - [Risk] The base goes stale under the records: the bake changed and the records still name the old base. → Mitigation: each record holds the base manifest, and a run refuses a base whose manifest differs from the revision's.
 - [Risk] `BaseMachine` changes at a pin bump. → Mitigation: `darwin-vm-test-driver` (D12).
 - [Trade-off] Minutes per run, never seconds; a hand-run gate before live steps, never a per-edit loop. → Accepted: the alternative is the first run on a person's Mac.

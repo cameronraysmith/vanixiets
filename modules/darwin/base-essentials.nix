@@ -1,6 +1,6 @@
 { config, ... }:
 let
-  inherit (config.flake.lib) hosts;
+  inherit (config.flake.lib) hosts fleetNixExperimentalFeatures;
 in
 {
   flake.modules.darwin.base-essentials =
@@ -26,10 +26,7 @@ in
 
       # The nix features and trusted users every Mac shares.
       nix.settings = {
-        experimental-features = [
-          "nix-command"
-          "flakes"
-        ];
+        experimental-features = fleetNixExperimentalFeatures;
         trusted-users = [
           "root"
           "@admin" # darwin's wheel equivalent

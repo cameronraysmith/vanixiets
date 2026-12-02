@@ -29,13 +29,13 @@
 
 ## 5. The bake
 
-- [ ] 5.1 Implement `bake` (D3: mirror at the digest, the agent daemon, Gatekeeper on, Remote Login off, Nix, the cache key, the seed, suspend, the manifest) and run it — verify: notice sent first (expected 30–60 min); the manifest holds the digest, agent and Nix store paths, the key fingerprint, `sw_vers` 26.6.2, `csrutil` enabled, `spctl` and `fdesetup` readings; a clone of the base meets the interface scenario `A fresh bake`; the clone deleted
+- [ ] 5.1 Implement `bake` (D3: mirror at the digest, the agent daemon, Gatekeeper on, Remote Login off, Nix, the cache key, the seed, suspend, the manifest) and run it — verify: notice sent first (expected 30–60 min); the manifest holds the digest, agent and Nix store paths, the key fingerprint, the base's MAC, `sw_vers` 26.6.2, `csrutil` enabled, `spctl` and `fdesetup` readings; a clone of the base meets the interface scenario `A fresh bake`; the clone deleted. The bake's own checks are recorded as evidence beside M1 and M6: `tart exec` answering after the agent's install, `nix-store --verify --check-contents` after the load, `verify_nix` (`nix --version`, `nix store ping` as root and as `admin`) after the install and again after the cold boot
 - [ ] 5.2 Change the Nix store path in a throwaway tree and start a run — verify: it refuses before cloning, naming both store paths
 - [ ] 5.3 Start a run while a throwaway macOS guest runs under Tart — verify: it refuses naming that guest and creates no clone
 
 ## 6. `darwin-first-activation-reboot`
 
-- [ ] 6.1 Add the reduced configuration for host `dvt` and its fixtures (D8), its mutants and script, and its `testSizes.darwinVmTests` entry `class = "medium"; measured = false;` — verify: `nix build .#checks.aarch64-darwin.darwin-vm-test-evaluates-darwin-first-activation-reboot` passes; `nix build` of its toplevel succeeds on stibnite
+- [ ] 6.1 Add the reduced configuration for host `dvt` and its fixtures (D8), its mutants and script, and its `testSizes.darwinVmTests` entry `class = "medium"; measured = false;` — verify: `nix build .#checks.aarch64-darwin.darwin-vm-test-evaluates-darwin-first-activation-reboot` passes; `nix build` of its toplevel succeeds on stibnite; the script asserts that activation got past nix-darwin's `/etc` check, with `/etc/nix/nix.conf.before-nix-darwin` present
 - [ ] 6.2 Run each mutant: recorded uid plus one, resolver touch removed, boot-time install daemon removed, `wait4path` prefix removed — verify: notice sent first if a run is expected over 5 min; each of the first three fails on its own assertion only and writes no passing record; the `wait4path` mutant's outcome recorded, and if it passed, the mutant and its assertion removed with the reason in design.md (A579)
 - [ ] 6.3 Run the test, then set its class from the run's script time with `measured = true` — verify: every case passes; a passing record names the toplevel's output path; the row holds the closure path's time in `build_ms`; `tart list` shows no clone afterwards; no harmonia process remains; the entry records the measured time beside it
 

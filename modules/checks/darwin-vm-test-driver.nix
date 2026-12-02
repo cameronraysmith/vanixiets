@@ -37,8 +37,7 @@
               ${s.file} darwinVmTests.${system}.${s.name}.script ||
               { echo "the script of darwinVmTests.${system}.${s.name} does not compile" >&2; exit 1; }
           '') scripts}
-          PYTHONPATH=${app}/lib/darwin-vm-test:${app.pythonPath} ${app.python.interpreter} ${app.driverCases} \
-            ${lib.getExe app} ${app.config}
+          PYTHONPATH=${app}/lib/darwin-vm-test:${app.pythonPath} ${app.python.interpreter} ${app.driverCases} ${app.config}
           touch $out
         '';
       };

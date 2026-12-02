@@ -56,6 +56,12 @@ test-account-reset-home:
 darwin-vm-test name *FLAGS:
     {{ nix_cmd }} run .#darwin-vm-test -- run "$@"
 
+# pkgs/by-name/darwin-vm-test holds the program; run it on stibnite as its deploy account, from Terminal.app or over ssh into stibnite: its first contact runs /usr/bin/ssh, which from an agent's session or another terminal app raises the Local Network prompt that is never answered.
+[doc('Make vanixiets-darwin-base, the suspended base darwin clone tests clone; --disk-size GB, --flake PATH')]
+[positional-arguments]
+darwin-vm-test-bake *FLAGS:
+    {{ nix_cmd }} run .#darwin-vm-test -- bake "$@"
+
 # Body lives in modules/apps/bootstrap/bootstrap.{nix,sh}.
 [doc('Idempotent post-nix bootstrap: install direnv if missing, report status; for a first-contact nix install use make bootstrap')]
 bootstrap *ARGS:

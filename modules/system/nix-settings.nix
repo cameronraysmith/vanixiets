@@ -1,6 +1,6 @@
 { config, ... }:
 let
-  inherit (config.flake.lib) hosts;
+  inherit (config.flake.lib) hosts fleetNixExperimentalFeatures;
 in
 {
   flake.modules.nixos.base-nix-settings =
@@ -9,10 +9,7 @@ in
       # Nix settings for all machines
       nix = {
         settings = {
-          experimental-features = [
-            "nix-command"
-            "flakes"
-          ];
+          experimental-features = fleetNixExperimentalFeatures;
           trusted-users = [
             "root"
             "@wheel"

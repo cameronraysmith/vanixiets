@@ -1,16 +1,22 @@
 """The cases of checks.aarch64-darwin.darwin-vm-test-driver.
 
-Run as `python driver_check.py APP CONFIG` with darwin_vm_test importable.
-Each case drives TartMachine, the refusals, the class timer or the row writer
-against a stub tart written here, which answers from a scenario and refuses
-any guest command not sent in the form TartMachine promises: root's PATH and
-HOME, the directory /, and `set -euo pipefail`. A failing case names itself.
+Run as `python driver_check.py CONFIG` with darwin_vm_test importable.
+Each case drives TartMachine, the refusals, the class timer, the row writer,
+the closure transfer or the base's manifest against a stub tart written here,
+which answers from a scenario and refuses any guest command not sent in the
+form TartMachine promises: root's PATH and HOME, the directory /, and
+`set -euo pipefail`. The transfer cases add a stub nix-store and a stub
+harmonia. A failing case names itself.
 """
 
+import contextlib
 import datetime as dt
+import io
 import json
 import os
 import pathlib
+import pwd
+import re
 import subprocess
 import sys
 import tempfile
@@ -54,7 +60,8 @@ elif cmd == "run":
 elif cmd == "stop":
     (state / "stop").write_text("")
 elif cmd == "exec":
-    rest = args[2:]
+    fed = args[1] == "-i"
+    rest = args[3:] if fed else args[2:]
     if rest == ["true"]:
         sys.exit(0 if answers() else 1)
     if rest == ["/sbin/shutdown", "-r", "now"]:
@@ -76,7 +83,13 @@ elif cmd == "exec":
         with open(state / "clock.log", "a") as clock:
             clock.write(command + "\n")
         sys.exit(0)
-    status, out, err = scenario["commands"].get(command, [127, "", "stub tart: unknown command " + command])
+    if fed:
+        with open(state / "stdin.log", "a") as log:
+            log.write(json.dumps([command, len(sys.stdin.buffer.read())]) + "\n")
+    known = scenario["commands"].get(command)
+    if known is None:
+        known = next((p[1:] for p in scenario.get("patterns", []) if re.fullmatch(p[0], command)), None)
+    status, out, err = known or [127, "", "stub tart: unknown command " + command]
     sys.stdout.write(out)
     sys.stderr.write(err)
     sys.exit(status)
@@ -309,27 +322,262 @@ def case_rows(stub, tmp):
     (tmp / "records").chmod(0o755)
 
 
-def case_host(stub, tmp, app, config):
+def run_app(args: list[str], config: pathlib.Path, **env: str) -> subprocess.CompletedProcess:
+    """The app's module with CONFIG in place of the built-in one, which its wrapper sets and no caller overrides."""
+    return subprocess.run(
+        [sys.executable, "-m", "darwin_vm_test", *args],
+        capture_output=True,
+        text=True,
+        env=os.environ | {"DARWIN_VM_TEST_CONFIG": str(config), **env},
+    )
+
+
+def case_host(stub, tmp, config):
     scutil = stub.bin / "scutil"
     scutil.write_text("#!/bin/sh\necho argentum\n")
     scutil.chmod(0o755)
     stubbed = tmp / "config.json"
     stubbed.write_text(json.dumps(json.loads(pathlib.Path(config).read_text()) | {"tart": str(stub.tart)}))
     before = len(stub.calls())
-    proc = subprocess.run(
-        [app, "run", "darwin-first-activation-reboot"],
-        capture_output=True,
-        text=True,
-        env=os.environ | {"DARWIN_VM_TEST_CONFIG": str(stubbed)},
-    )
+    proc = run_app(["run", "darwin-first-activation-reboot"], stubbed)
     scutil.unlink()
     expect(proc.returncode != 0, "the app ran on argentum")
     expect("argentum" in proc.stderr, f"the app's refusal does not name argentum: {proc.stderr}")
     expect(len(stub.calls()) == before, "the app invoked tart on argentum")
 
 
+NIX_STORE_STUB = r'''
+import json, os, pathlib, sys
+closure = json.loads(pathlib.Path(os.environ["STUB_STATE"], "closure.json").read_text())
+args = sys.argv[1:]
+if args[:2] == ["--query", "--requisites"]:
+    print("\n".join(closure))
+elif args[:2] == ["--query", "--size"]:
+    print("\n".join("1000" for _ in args[2:]))
+elif args[0] == "--export":
+    sys.stdout.buffer.write(b"nar" * 1000 * len(args[1:]))
+else:
+    sys.exit(97)
+'''
+
+HARMONIA_STUB = r'''
+import time
+time.sleep(600)
+'''
+
+CLOSURE = [f"/nix/store/{c * 32}-{n}" for c, n in (("a", "dep"), ("b", "toplevel"))]
+
+
+def write_stub(stub: Stub, name: str, source: str) -> pathlib.Path:
+    path = stub.bin / name
+    path.write_text(f"#!{sys.executable}\n{source}")
+    path.chmod(0o755)
+    return path
+
+
+MOVE_CONF = "mv /etc/nix/nix.conf /etc/nix/nix.conf.before-nix-darwin"
+
+IFCONFIG_STUB = r'''
+print("lo0: flags=8049<UP,LOOPBACK>\n\tinet 127.0.0.2 netmask 0xff000000")
+print("bridge100: flags=8863<UP,BROADCAST>\n\tinet 127.0.0.1 netmask 0xffffff00")
+print("en0: flags=8863<UP,BROADCAST>\n\tinet 10.9.9.9 netmask 0xffffff00")
+'''
+
+
+def transfer_scenario(
+    stub: Stub, guest_lacks: list[str], cache_status: int, gateway: str = "127.0.0.1"
+) -> pathlib.Path:
+    """A guest lacking GUEST_LACKS of CLOSURE behind GATEWAY, whose fetch of the host cache exits CACHE_STATUS."""
+    (stub.state / "closure.json").write_text(json.dumps(CLOSURE))
+    write_stub(stub, "nix-store", NIX_STORE_STUB)
+    write_stub(stub, "ifconfig", IFCONFIG_STUB)
+    stub.scenario(
+        {
+            "xargs nix-store --check-validity --print-invalid": [0, "".join(p + "\n" for p in guest_lacks), ""],
+            "route -n get default | awk '/gateway:/ {print $2}'": [0, gateway + "\n", ""],
+            "nix-store --import >/dev/null": [0, "", ""],
+            MOVE_CONF: [0, "", ""],
+        },
+        patterns=[
+            [r"curl -fsS --max-time \d+ http://127\.0\.0\.1:\d+/nix-cache-info >/dev/null", cache_status, "", ""],
+            [r"nix copy --from http://127\.0\.0\.1:\d+ " + re.escape(CLOSURE[1]), 0, "", ""],
+        ],
+    )
+    return write_stub(stub, "harmonia", HARMONIA_STUB)
+
+
+def expect_conf_moved_last(stub: Stub) -> None:
+    sent = guest_commands(stub)
+    expect(sent[-1:] == [MOVE_CONF], f"the bake's nix.conf was not moved aside after the transfer: {sent[-3:]}")
+
+
+def guest_commands(stub: Stub) -> list[str]:
+    return [c[-1].split("set -euo pipefail; ", 1)[-1] for c in stub.calls() if c[0] == "exec"]
+
+
+def harmonia_pids(logger: Capture) -> list[int]:
+    return [int(m[1]) for line in logger.lines if (m := re.match(r"harmonia (\d+) serving", line))]
+
+
+def expect_harmonia_gone(logger: Capture) -> None:
+    pids = harmonia_pids(logger)
+    expect(len(pids) == 1, f"harmonia was started {len(pids)} times, not once")
+    try:
+        os.kill(pids[0], 0)
+    except ProcessLookupError:
+        return
+    raise Failed(f"harmonia {pids[0]} still runs after the transfer")
+
+
+def case_transfer_cache(stub, tmp):
+    exe = transfer_scenario(stub, CLOSURE, 0)
+    m, logger = machine(stub, tmp)
+    got = dvt.transfer(m, [CLOSURE[1]], str(exe), tmp / "cache-key.sec", tmp)
+    expect(got["path"] == "cache", f"a reachable cache was not used: {got}")
+    expect(got["bytes"] == 2000, f"the bytes the guest lacked are {got['bytes']}, not 2000")
+    sent = guest_commands(stub)
+    expect(any(c.startswith("nix copy --from http://127.0.0.1:") for c in sent), "nix copy --from did not run")
+    expect("nix-store --import >/dev/null" not in sent, "the exec pipe ran although the cache answered")
+    conf = (tmp / "harmonia.toml").read_text()
+    expect('bind = "127.0.0.1:' in conf, f"harmonia is not bound to the guest's gateway: {conf}")
+    expect(str(tmp / "cache-key.sec") in conf, f"harmonia does not sign with the bake's key: {conf}")
+    expect_harmonia_gone(logger)
+    expect_conf_moved_last(stub)
+
+
+def case_transfer_fallback(stub, tmp):
+    exe = transfer_scenario(stub, CLOSURE[1:], 7)
+    m, logger = machine(stub, tmp)
+    began = time.monotonic()
+    got = dvt.transfer(m, [CLOSURE[1]], str(exe), tmp / "cache-key.sec", tmp, probe_s=1)
+    expect(time.monotonic() - began < 8, "the probe outlasted its limit")
+    expect(got["path"] == "exec-pipe", f"an unreachable cache did not fall back to the exec pipe: {got}")
+    expect(got["bytes"] == 1000, f"the bytes the guest lacked are {got['bytes']}, not 1000")
+    expect(not any(c.startswith("nix copy") for c in guest_commands(stub)), "nix copy ran against an unreachable cache")
+    fed = [json.loads(line) for line in (stub.state / "stdin.log").read_text().splitlines()]
+    expect(
+        ["nix-store --import >/dev/null", 3000] in fed,
+        f"the guest's import was not fed the export of the one path it lacked: {fed}",
+    )
+    expect_harmonia_gone(logger)
+    expect_conf_moved_last(stub)
+
+
+def case_transfer_nothing(stub, tmp):
+    exe = transfer_scenario(stub, [], 0)
+    m, logger = machine(stub, tmp)
+    got = dvt.transfer(m, [CLOSURE[1]], str(exe), tmp / "cache-key.sec", tmp)
+    expect(got["path"] == "none" and got["bytes"] == 0, f"a guest holding the closure was sent it: {got}")
+    expect(not harmonia_pids(logger), "harmonia was started for a guest holding the closure")
+    expect_conf_moved_last(stub)
+
+
+def case_transfer_gateway(stub, tmp):
+    for gateway in ("", "10.9.9.9"):
+        exe = transfer_scenario(stub, CLOSURE, 0, gateway=gateway)
+        m, logger = machine(stub, tmp)
+        try:
+            dvt.transfer(m, [CLOSURE[1]], str(exe), tmp / "cache-key.sec", tmp)
+            raise Failed(f"a cache was served to the gateway {gateway!r}")
+        except dvt.Refusal as e:
+            expect("no cache was started" in str(e), f"the refusal of {gateway!r} does not say so: {e}")
+        expect(not harmonia_pids(logger), f"harmonia was started for the gateway {gateway!r}")
+
+
+def case_manifest(stub, tmp):
+    os.environ["TART_HOME"] = str(tmp / "tart")
+    tart = str(stub.tart)
+    try:
+        base = dvt.Base(
+            {"base": {"name": "base", "digest": "sha256:d"}, "agent": "/nix/store/a-agent", "nix": "/nix/store/n-nix"}
+        )
+        stub.scenario({}, vms=[{"Name": "base", "Running": False}])
+        try:
+            base.refuse_stale(tart)
+            raise Failed("a base with no manifest was accepted")
+        except dvt.Refusal as e:
+            expect("darwin-vm-test-bake" in str(e), f"the refusal of a missing manifest does not name the bake: {e}")
+        vm = tmp / "tart" / "vms" / "base"
+        vm.mkdir(parents=True)
+        (vm / "config.json").write_text(json.dumps({"macAddress": "aa:aa:aa:aa:aa:aa"}))
+        base.dir.mkdir(parents=True)
+        current = base.expected | {"mac": "aa:aa:aa:aa:aa:aa", "seed": ["/nix/store/t-toplevel"]}
+        base.manifest.write_text(json.dumps(current))
+        expect(base.refuse_stale(tart)["seed"] == ["/nix/store/t-toplevel"], "a current manifest was not returned")
+        for key, other in (
+            ("digest", "sha256:e"),
+            ("agent", "/nix/store/b-agent"),
+            ("nix", "/nix/store/m-nix"),
+            ("mac", "bb:bb:bb:bb:bb:bb"),
+        ):
+            base.manifest.write_text(json.dumps(current | {key: other}))
+            try:
+                base.refuse_stale(tart)
+                raise Failed(f"a manifest with another {key} was accepted")
+            except dvt.Refusal as e:
+                expect(other in str(e) and current[key] in str(e), f"the refusal does not name both {key}s: {e}")
+        base.manifest.write_text(json.dumps(current))
+        stub.scenario({}, vms=[])
+        try:
+            base.refuse_stale(tart)
+            raise Failed("a manifest whose VM tart does not list was accepted")
+        except dvt.Refusal as e:
+            expect("tart list shows no VM base" in str(e), f"the refusal does not name the missing VM: {e}")
+    finally:
+        del os.environ["TART_HOME"]
+
+
+def case_arguments(stub, tmp):
+    p = dvt.parser()
+    a = p.parse_args(["bake", "--flake", "/src", "--disk-size", "80"])
+    expect(a.act is dvt.bake and a.flake == "/src" and a.disk_size == 80, f"bake's arguments parsed as {a}")
+    a = p.parse_args(["run", "t", "--mutant", "m", "--keep"])
+    expect(a.act is dvt.run and (a.name, a.mutant, a.keep) == ("t", "m", True), f"run's arguments parsed as {a}")
+    for bad in (["bake", "t"], ["run"], ["bake", "--disk-size", "big"]):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                p.parse_args(bad)
+            raise Failed(f"{bad} was accepted")
+        except SystemExit:
+            pass
+
+
+def case_stale_base(stub, tmp, config):
+    scutil = stub.bin / "scutil"
+    scutil.write_text("#!/bin/sh\necho stibnite\n")
+    scutil.chmod(0o755)
+    loaded = json.loads(pathlib.Path(config).read_text())
+    older = "/nix/store/" + "0" * 32 + "-nix-older"
+    manifest = tmp / "tart" / loaded["base"]["name"] / "manifest.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps({"digest": loaded["base"]["digest"], "agent": loaded["agent"], "nix": older}))
+    stubbed = tmp / "config.json"
+    me = pwd.getpwuid(os.getuid()).pw_name
+    records = tmp / "records"
+    stubbed.write_text(
+        json.dumps(
+            loaded
+            | {
+                "tart": str(stub.tart),
+                "recordsRoot": str(records),
+                "rowFile": str(records / "darwin-vm-test" / "runtime-test-result.jsonl"),
+                "passedDir": str(records / "darwin-vm-test" / "passed"),
+                "operator": me,
+            }
+        )
+    )
+    proc = run_app(["run", "darwin-first-activation-reboot"], stubbed, TART_HOME=str(tmp / "tart"))
+    scutil.unlink()
+    expect(proc.returncode != 0, "the app ran on a base whose Nix differs from the revision's")
+    expect(
+        older in proc.stderr and loaded["nix"] in proc.stderr,
+        f"the refusal does not name both Nix store paths: {proc.stderr}",
+    )
+    expect(not stub.calls(), "the app invoked tart before refusing the stale base")
+
+
 def main() -> None:
-    app, config = sys.argv[1:3]
+    config = sys.argv[1]
     cases = [
         case_exit_status,
         case_lost_status,
@@ -342,17 +590,24 @@ def main() -> None:
         case_guest_count,
         case_class_timer,
         case_rows,
+        case_transfer_cache,
+        case_transfer_fallback,
+        case_transfer_nothing,
+        case_manifest,
+        case_arguments,
+        case_transfer_gateway,
     ]
+    app_cases = [case_host, case_stale_base]
     failures = 0
-    for case in [*cases, case_host]:
+    for case in [*cases, *app_cases]:
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
             stub = Stub(root)
             tmp = root / "tmp"
             tmp.mkdir()
             try:
-                if case is case_host:
-                    case(stub, tmp, app, config)
+                if case in app_cases:
+                    case(stub, tmp, config)
                 else:
                     case(stub, tmp)
                 print(f"{case.__name__}: passed")

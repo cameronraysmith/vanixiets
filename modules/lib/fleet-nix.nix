@@ -2,6 +2,10 @@
 # system's nix.package (system/nix-package.nix), the default devShell's `nix`
 # and every tool that pins a Nix of its own, so they cannot drift apart.
 #
+# fleetNixExperimentalFeatures: the experimental features every machine's
+# nix.settings enables (system/nix-settings.nix, darwin/base-essentials.nix),
+# and the darwin clone tests' base sets in its guest's nix.conf.
+#
 # withFleetNix: a program that runs `nix` from PATH, with fleetNix first on
 # its PATH, for programs whose result a host or a cluster consumes (nh's build
 # before activation, nixidy's rendered manifests): they evaluate with the
@@ -14,6 +18,11 @@
 { config, lib, ... }:
 {
   flake.lib.fleetNix = pkgs: pkgs.nixVersions.nix_2_35;
+
+  flake.lib.fleetNixExperimentalFeatures = [
+    "nix-command"
+    "flakes"
+  ];
 
   flake.lib.withFleetNix =
     pkgs: name: package:

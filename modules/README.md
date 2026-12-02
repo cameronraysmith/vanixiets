@@ -624,6 +624,7 @@ The tests are `darwinVmTests.aarch64-darwin.<name>` (`vm-tests/darwin/default.ni
 The runner is `apps.aarch64-darwin.darwin-vm-test` (`pkgs/by-name/darwin-vm-test`), a Python program over nixpkgs' test driver whose `TartMachine` runs each command as root through `tart exec`; it uses Tart 2.42.0, the nixpkgs pin's package on that release, by store path.
 
 ```sh
+just host darwin-vm-test-bake                              # the base, once and after it goes stale
 just host darwin-vm-test darwin-first-activation-reboot    # one test
 just host darwin-vm-test darwin-test-account-reset --mutant tccutil
 ```
@@ -633,16 +634,17 @@ The app runs only on stibnite, as its deploy account, and refuses while another 
 ### The base
 
 The base, `vanixiets-darwin-base` in `~/.tart`, is made from Cirrus's `macos-tahoe-vanilla` image, macOS 26.6.2 past setup with System Integrity Protection on, pinned by digest and mirrored to `ghcr.io/cameronraysmith/macos-tahoe-vanilla` (`flake.lib.darwinVmTestBase`, `vm-tests/darwin/base.nix`).
-The bake is to add the Tart guest agent built from source (`pkgs/by-name/tart-guest-agent`) as a root daemon serving `tart exec` before any login, the fleet's Nix, a key the run cache signs with and a seeded store, turn Gatekeeper on and Remote Login off, install no nix-darwin, and suspend the VM.
-It is to write a manifest beside the base, and a run is to refuse a base whose digest, agent or Nix differs from the revision's.
-Each run resumes a clone rather than booting it and sets the guest's clock from stibnite's; it is to move the test configuration's closure into the guest from a harmonia cache bound to the clone's gateway, or through `tart exec` when the cache is unreachable, and a Local Network prompt on stibnite is never answered.
-The bake, the manifest refusal and the closure transfer are pending: until they land and have run against a clone, there is no base to clone.
+The bake (`just host darwin-vm-test-bake`) adds the Tart guest agent built from source (`pkgs/by-name/tart-guest-agent`) as a root daemon serving `tart exec` before any login, the fleet's Nix installed by hand from stibnite's store, a key the run cache signs with and a seeded store, turns Gatekeeper on and Remote Login off, installs no nix-darwin, and suspends the VM.
+It writes a manifest beside the base, in `~/.tart/vanixiets-darwin-base/`, holding the base's MAC address among the rest, and a run refuses the base when its digest, agent or Nix differs from the revision's, when `tart list` shows no base, or when the base's MAC differs from the manifest's.
+Each run resumes a clone rather than booting it and sets the guest's clock from stibnite's; it moves the test configuration's closure into the guest from a harmonia cache bound to the clone's gateway, or through `tart exec` when the guest cannot fetch the cache within 10 seconds, and a Local Network prompt on stibnite is never answered.
+The bake runs from Terminal.app on stibnite or over ssh into stibnite: its first contact with the guest runs Apple's `ssh`, which, started from an agent's session or another terminal app, raises the Local Network prompt, and that prompt is never answered.
+The bake, the manifest refusal and the closure transfer are written and pass their driver cases, but none has run against a clone yet, so there is no base to clone.
 
 ### Records
 
 Records live under the records root `/Users/Shared/vanixiets` (`devloopCollection.darwinVmTestRecordsRoot`), which belongs to stibnite's deploy account with mode 0755; the app refuses to run when it belongs to another account or is writable by others.
 Every run appends one row in `devloop.runtime_test_result`'s shape to the root's `darwin-vm-test/runtime-test-result.jsonl` (`devloopCollection.darwinRuntimeTestResultFile`), which stibnite's collector ships into that table beside pyrite's weekly results.
-A run whose every assertion passed, and that ran no mutant, also writes the root's `darwin-vm-test/passed/<test>/<output-hash>.json` for the configuration's toplevel and for each exercised package; the base's manifest and the closure path taken, which the record is to hold as well, are pending with the bake and the closure transfer.
+A run whose every assertion passed, and that ran no mutant, also writes the root's `darwin-vm-test/passed/<test>/<output-hash>.json` for the configuration's toplevel and for each exercised package, holding the base's manifest and the closure path taken.
 `apps.test-account-reset` (`pkgs/by-name/test-account-reset-gate`) holds the rule in code: it runs the reset only when such a record, owned by that account, names its exact output and the outcome `passed`.
 
 ### Classes and the sandbox exception

@@ -1,19 +1,25 @@
 # darwin-vm-test: the darwin clone tests' runner, apps.darwin-vm-test. It is a
 # Python program over nixpkgs' test driver, so a clone test's script uses the
-# NixOS tests' assertion vocabulary; it invokes the pin's tart by store path,
-# and the host, operator account and base it acts on are built in.
+# NixOS tests' assertion vocabulary; it invokes Tart 2.42.0 (below) and the
+# pin's harmonia by store path, and the host, operator account and base it
+# acts on are built in, with the guest agent and the fleet's Nix the bake
+# installs and a run compares with the base's manifest.
 # checks.aarch64-darwin.darwin-vm-test-driver runs driver_check.py against a
 # stub tart. Only aarch64-darwin is packaged; elsewhere this file yields null.
 {
   lib,
   stdenv,
+  pkgs,
   inputs,
   python3,
   nixos-test-driver,
   tart,
+  harmonia,
+  tart-guest-agent,
   makeWrapper,
   writeText,
   fetchurl,
+  gnutar,
   # The records root and its row file and passing-record directory, from
   # flake.lib.devloopCollection, their one source.
   recordsRoot ? inputs.self.lib.devloopCollection.darwinVmTestRecordsRoot,
@@ -36,6 +42,9 @@ let
     _: lib.filter (d: (d.pythonModule or false) != false) nixos-test-driver.propagatedBuildInputs
   );
   pythonPath = "${nixos-test-driver}/${python3.sitePackages}";
+  # The fleet's Nix (system/nix-package.nix) and the features every machine
+  # enables, which the bake installs in the base's guest.
+  nix = inputs.self.lib.fleetNix pkgs;
   config = writeText "darwin-vm-test.json" (
     builtins.toJSON {
       tart = lib.getExe tartRelease;
@@ -45,6 +54,11 @@ let
       base = inputs.self.lib.darwinVmTestBase // {
         name = "vanixiets-darwin-base";
       };
+      harmonia = lib.getExe harmonia;
+      agent = "${tart-guest-agent}";
+      nix = "${nix}";
+      nixVersion = lib.getVersion nix;
+      nixExperimentalFeatures = inputs.self.lib.fleetNixExperimentalFeatures;
     }
   );
 in
@@ -62,6 +76,12 @@ else
       makeWrapper ${python.interpreter} $out/bin/darwin-vm-test \
         --add-flags "-m darwin_vm_test" \
         --prefix PYTHONPATH : $out/lib/darwin-vm-test:${pythonPath} \
+        --prefix PATH : ${
+          lib.makeBinPath [
+            nix
+            gnutar
+          ]
+        } \
         --set DARWIN_VM_TEST_CONFIG ${config}
       runHook postInstall
     '';

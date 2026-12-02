@@ -256,7 +256,10 @@ Trust boundary: the clone's unified log and `admin`'s listings; not a desktop se
 - `wait_for_launchd`;
 - `restart()`;
 - the guest-count refusal;
-- the class timer.
+- the class timer;
+- the closure transfer's choice of path and its cleanup;
+- the manifest refusals;
+- the `run` and `bake` arguments.
 
 #### Scenario: The driver surface changes
 

@@ -108,6 +108,7 @@ Activate and bootstrap hosts: darwin, os, home, update-ask, upgrade-cask, bootst
 | `just host bootstrap-verify` | `*ARGS` | Verify host nix, flakes, direnv and flake metadata (mirror of make verify) |
 | `just host darwin` | `hostname *FLAGS` | Activate darwin configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
 | `just host darwin-vm-test` | `name *FLAGS` | Run one darwin clone test in a disposable Tart clone; --mutant NAME runs a mutant, --keep keeps a failed clone |
+| `just host darwin-vm-test-bake` | `*FLAGS` | Make vanixiets-darwin-base, the suspended base darwin clone tests clone; --disk-size GB, --flake PATH |
 | `just host home` | `username *FLAGS` | Activate home-manager configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
 | `just host os` | `hostname *FLAGS` | Activate NixOS configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
 | `just host test-account-reset-app` | `app` | Reset one application state on a logged-out test account, by flake.testAccountAppResets name |
