@@ -9,7 +9,6 @@
         pkgs.just
         pkgs.uncomment-bin
         pkgs.ratchet
-        pkgs.shellcheck
         pkgs.jaq
         pkgs.yq
       ];

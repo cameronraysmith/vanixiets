@@ -31,7 +31,6 @@
         pixi
         poethepoet
         pydeps
-        pyright
         python
       ];
     };
