@@ -190,26 +190,27 @@ in
                   `users.users.<u>.openssh.authorizedKeys.keys` setters.
                 '';
               };
-              steeringKey = lib.mkOption {
-                type = lib.types.nullOr steeringKeyLine;
-                default = null;
+              steeringKeys = lib.mkOption {
+                type = lib.types.listOf steeringKeyLine;
+                default = [ ];
                 description = ''
-                  Public half of the person's steering key for the fleet
-                  deployer: an `sk-ssh-ed25519@openssh.com` key the person
-                  generates resident on a security key with user verification,
-                  so no account an agent session runs as holds its private
+                  Public halves of the person's steering keys for the fleet
+                  deployer: `sk-ssh-ed25519@openssh.com` keys the person
+                  generates resident on security keys with user verification,
+                  so no account an agent session runs as holds a private
                   half:
                   `ssh-keygen-sk -t ed25519-sk -O resident -O verify-required -O application=ssh:vanixiets-steering -C "<name> steering"`
                   (plain `ssh-keygen` on Linux).
                   Neither property shows in the public half. The deployer's
-                  line for it carries `verify-required`, so a key made without
+                  line for each carries `verify-required`, so a key made without
                   user verification fails closed: sshd refuses its signatures.
-                  The deployer admits it to release holds on the hosts the
-                  person reaches, never to deploy. It must differ from every
-                  login, signing and deploy-request key. A person has one
-                  steering key, so a lost security key ends their steering until
-                  a new key is set here; meanwhile a hold still ends by its
-                  session's release or its expiry. Null renders no line.
+                  The deployer admits them to release holds on the hosts the
+                  person reaches, never to deploy. Each must differ from every
+                  login, signing and deploy-request key and from every other
+                  steering key. There is one key per security key the person
+                  carries, so losing one leaves the others; a hold still ends
+                  by its session's release or its expiry. An empty list renders
+                  no line.
                 '';
               };
               signingKey = lib.mkOption {
