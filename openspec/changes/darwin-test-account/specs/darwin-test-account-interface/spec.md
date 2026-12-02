@@ -140,7 +140,7 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 #### Scenario: The inventory is read
 
 - **WHEN** `nix eval --json .#lib.testAccountConfounders` runs
-- **THEN** it prints 22 entries: the Nix daemon and its settings (residual; its probe also shows that an untrusted user's `nix` ignores `flake.nix`'s extra substituters); nix-darwin's environment script (removed); the global zsh and bash start-up files (removed); the system packages (removed); the per-user profile (absent); the per-user sops daemon and launchd primer (absent); `secure-input-watch` (absent); the Homebrew prefix (removed); stock `/etc/paths` and `/etc/paths.d` entries (stock); casks, Mac App Store applications and fonts (residual); third-party launch agents and `MacGPG2` (residual); system defaults (residual); per-account defaults (absent); the Caps Lock mapping (residual); DNS (residual); mesh reachability (residual); the SSH client's `/etc/ssh/ssh_config`, its included settings and known hosts (residual); trust stores (residual); Nix's default profile and the installer hook (residual); sudo (absent); reads through staff (residual); system daemons (residual)
+- **THEN** it prints 22 entries: the Nix daemon and its settings (residual; its probe also shows that an untrusted user's `nix` ignores `flake.nix`'s extra substituters); nix-darwin's environment script (removed); the global zsh and bash start-up files (removed); the system packages (removed); the per-user profile (absent); the per-user sops daemon and launchd primer (absent); `secure-input-watch` (absent); the Homebrew prefix (residual; `/etc/paths.d/homebrew` is dropped, but a development home's `~/.zshenv` appends `/opt/homebrew/bin` after the stock entries, and its probe shows where `/opt/homebrew/bin` sits on PATH relative to them and what `command -v brew` finds); stock `/etc/paths` and `/etc/paths.d` entries (stock); casks, Mac App Store applications and fonts (residual); third-party launch agents and `MacGPG2` (residual); system defaults (residual); per-account defaults (absent); the Caps Lock mapping (residual); DNS (residual); mesh reachability (residual); the SSH client's `/etc/ssh/ssh_config`, its included settings and known hosts (residual); trust stores (residual); Nix's default profile and the installer hook (residual); sudo (absent); reads through staff (residual); system daemons (residual)
 
 ### Requirement: The test shell
 
@@ -154,7 +154,7 @@ The aspect SHALL add a postActivation snippet that prints a warning naming the a
 #### Scenario: Run as runner with a command
 
 - **WHEN** `runner` runs `nix run .#test-account-shell -- -c 'echo $PATH; whence -p git just'`
-- **THEN** the PATH holds no `/run/current-system/sw/bin`, no `/etc/profiles/per-user` and no `/opt/homebrew/bin`, and `git` and `just` resolve to runner's home profile or to nothing
+- **THEN** the PATH holds no `/run/current-system/sw/bin` and no `/etc/profiles/per-user`, `/opt/homebrew/bin` appears only after macOS's stock entries, where runner's own home appends it, and `git` and `just` resolve to runner's home profile or to nothing
 
 #### Scenario: A desktop application
 

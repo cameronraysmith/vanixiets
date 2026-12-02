@@ -87,9 +87,10 @@ let
       handling = "absent";
     }
     {
-      name = "Homebrew prefix /opt/homebrew and /etc/paths.d/homebrew";
-      source = "base-homebrew";
-      handling = "removed";
+      name = "Homebrew prefix /opt/homebrew (incus, mas, pinentry-mac): /etc/paths.d/homebrew dropped, but a development home's ~/.zshenv appends /opt/homebrew/bin after the stock entries";
+      source = "base-homebrew; home/shell/session-path.nix (programs.zsh.envExtra of every development home)";
+      handling = "residual";
+      probe = "p=(\${(s.:.)PATH}); l=0; for e in $(cat /etc/paths /etc/paths.d/10-cryptex /etc/paths.d/10-pmk-global); do i=\${p[(ie)$e]}; (( i <= $#p && i > l )) && l=$i; done; i=\${p[(ie)/opt/homebrew/bin]}; if (( i > $#p )); then print -r -- \"/opt/homebrew/bin: not on PATH\"; else print -r -- \"/opt/homebrew/bin: PATH entry $i of $#p; the last stock entry is entry $l\"; fi; print -r -- \"brew: $(command -v brew || print -r -- none)\"";
     }
     {
       name = "stock /etc/paths and /etc/paths.d/{10-cryptex,10-pmk-global}; Xcode's /etc/paths.d/100-rvictl dropped";
