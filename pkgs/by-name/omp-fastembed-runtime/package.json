@@ -1,0 +1,13 @@
+{
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"fastembed": "3.0.0"
+	},
+	"overrides": {
+		"@anush008/tokenizers": "0.6.0"
+	},
+	"trustedDependencies": [
+		"onnxruntime-node"
+	]
+}

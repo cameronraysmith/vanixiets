@@ -236,6 +236,11 @@
             };
             # nixbot: median 4.1 s, slowest 98 s, 14 runs in 30 days
             package-omp-browser-relay-extension.class = "small";
+            # no nixbot runs yet, too few to class
+            package-omp-fastembed-runtime = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 18 s, slowest 37 s, 3 runs in 30 days
             package-ouroboros.class = "small";
             # nixbot: 1 run, too few to class (design D4)
