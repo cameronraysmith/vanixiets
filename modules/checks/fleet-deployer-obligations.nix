@@ -6,6 +6,9 @@
 # - policyProblems fails a disabled, excluded or non-system target and a
 #   reach outside the role policy (shared server: operators; personal
 #   machine: its primary user and the admin).
+# - steeringProblems fails a steering key that is also a session key,
+#   another requester's steering key (once per holder), or a login or
+#   signing key.
 # - hostProblems fails a missing primary-user account, a non-target or a
 #   second account carrying the deployer's key, a target without exactly the
 #   restricted key line (on the deployer host, the line that also admits
@@ -126,6 +129,43 @@
           "a"
           "b"
         ];
+
+      # steering key fixtures
+      steerKey = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tSteerSteerSteerSteerSte op";
+      otherSteerKey = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tOtherOtherOtherOtherOth pat";
+      steeringArgs = {
+        requesters = {
+          op = {
+            sshPublicKey = reqKey;
+            steeringKey = steerKey;
+          };
+          pat = {
+            sshPublicKey = other;
+            steeringKey = otherSteerKey;
+          };
+        };
+        others = [ key ];
+      };
+      steeringCases = {
+        steeringApart = {
+          args = steeringArgs;
+          problems = 0;
+        };
+        steeringIsSessionKey = {
+          args = lib.recursiveUpdate steeringArgs { requesters.op.steeringKey = "${other} as-steering"; };
+          problems = 1;
+        };
+        steeringIsLoginOrSigningKey = {
+          args = steeringArgs // {
+            others = [ "${steerKey} login" ];
+          };
+          problems = 1;
+        };
+        steeringShared = {
+          args = lib.recursiveUpdate steeringArgs { requesters.pat.steeringKey = steerKey; };
+          problems = 2;
+        };
+      };
 
       # host fixtures
       host = {
@@ -409,6 +449,13 @@
             judge = c: d.policyProblems c.args;
           }
         ) policyCases
+        // lib.mapAttrs (
+          _: case:
+          case
+          // {
+            judge = c: d.steeringProblems c.args;
+          }
+        ) steeringCases
         // hostCases;
     in
     lib.optionalAttrs (system == "x86_64-linux") {

@@ -32,6 +32,7 @@ let
   people = config.flake.users;
   homeModules = config.flake.modules.homeManager;
   signingKeyLine = lib.types.strMatching "ssh-ed25519 [A-Za-z0-9+/]+=*( .*)?";
+  steeringKeyLine = lib.types.strMatching "sk-ssh-ed25519@openssh\\.com [A-Za-z0-9+/]+=*( .*)?";
 
   # A person's home content: `module` is a home-manager module holding what
   # is particular to the person, left as written, and the person's state
@@ -187,6 +188,20 @@ in
                   SSH public keys authorized for this user across machines
                   and clan inventory services. Consumed by per-host
                   `users.users.<u>.openssh.authorizedKeys.keys` setters.
+                '';
+              };
+              steeringKey = lib.mkOption {
+                type = lib.types.nullOr steeringKeyLine;
+                default = null;
+                description = ''
+                  Public half of the person's steering key for the fleet
+                  deployer: an `sk-ssh-ed25519@openssh.com` key the person
+                  generates on a security key with user verification
+                  (`ssh-keygen -t ed25519-sk -O verify-required`), so no account
+                  an agent session runs as holds its private half. The
+                  deployer admits it to release holds on the hosts the person
+                  reaches, never to deploy. It must differ from every login,
+                  signing and deploy-request key. Null renders no line.
                 '';
               };
               signingKey = lib.mkOption {

@@ -8,6 +8,8 @@
 # and stamps the UTC clock at millisecond precision, or that `ts` plus 1 ms
 # when the clock is not later (two lines in one millisecond, a clock that
 # stepped back). A last line without a readable `ts` imposes no bound.
+# fleet-converge-gate holds the same lock from its read of the record to
+# comin's acceptance, so a line appended meanwhile waits for it.
 # Exit 2 on a malformed call, nothing appended.
 file=/var/log/deploy-record.jsonl
 if [ "$#" -ge 2 ] && [ "$1" = --file ]; then

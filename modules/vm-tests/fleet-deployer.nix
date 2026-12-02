@@ -158,6 +158,7 @@
                     confirmWindow = 20;
                     activationWait = 120;
                     rollbackGrace = 60;
+                    cominWait = 30;
                     # The stand-ins receive the flake reference the real steps use;
                     # each refuses anything but a git reference pinned to a commit
                     # and reads the commit's files from the worktree it names.

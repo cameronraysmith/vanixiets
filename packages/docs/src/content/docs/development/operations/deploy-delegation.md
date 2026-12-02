@@ -16,23 +16,32 @@ From an omnigent worker whose owner holds a request credential:
 fleet-deploy <host>                      # at the head of main
 fleet-deploy <host> <commit>             # at a merged commit
 fleet-deploy <host> --session <id>       # the id is logged, not verified
+fleet-deploy <host> --hold 48            # hold the host for 48 h instead of 24 h (at most 72)
+ssh fleet-deployer release <host> --session <id>   # end this session's hold on the host
 ```
 
 `fleet-deploy` is `ssh fleet-deployer deploy …`. The SSH alias names `cinnabar.zt`, the account `fleet-deployer` and the worker's request key, with no agent.
 Nothing else can be run through it: any other command is refused.
 
+Before it activates, a deploy appends a hold line to the host's deploy record, 24 h long unless `--hold <hours>` asks for 1 to 72, and then waits until comin on the host has no evaluation, build or deployment in progress (a host without comin is idle).
+While the hold is active, comin's gate converges nothing on the host, so the session can keep working on what it deployed.
+A hold ends only when it expires or is released; a merge to `main` does not end it.
+`release <host>` ends the newest active hold on the host. It is allowed to the session that set that hold (the same requester and the same `--session`) and to the person steering through their steering key, which releases holds and deploys nothing. While a deploy of the host holds its lock, a release ends busy.
+A deploy that ends without activating (busy, or failed before or in `clan machines update`) releases its own hold, and says so.
+
 | Exit | Outcome | Meaning |
 |---|---|---|
 | 0 | deployed | the host runs the commit's configuration, answers, and reports no failed unit or job |
-| 3 | refused | malformed request, host outside the requester's reach, commit not on `main`, NixOS closure not built by CI, or a failed `clan vars check`; nothing was contacted |
-| 4 | busy | another deploy of the host held its lock for 10 minutes |
+| 0 | released | the hold is released |
+| 3 | refused | malformed request, host outside the requester's reach, commit not on `main`, NixOS closure not built by CI, a failed `clan vars check`, a hold over 72 h, or a release of a hold that is not active or was set by another session; nothing was contacted for a deploy |
+| 4 | busy | another deploy of the host held its lock for 10 minutes, or comin on the host stayed busy for an hour (the deploy's hold is released); for a release, a deploy of the host holds its lock |
 | 5 | unreachable | the host did not answer within 10 s (asleep or away); nothing was queued |
-| 6 | failed | `clan machines update` failed; the host's watcher was stopped |
-| 7 | unhealthy | deployed and answering, but a unit or job failed, or the deploy record names another closure; the host keeps the configuration |
+| 6 | failed | `clan machines update` failed; the host's watcher was stopped and the deploy's hold released |
+| 7 | unhealthy | deployed and answering, but a unit or job failed, or the newest deploy record line with a closure names another closure; the host keeps the configuration |
 | 8 | rolled back | the host stopped answering after activation, so it returns to its previous system within 5 minutes by itself |
 
 Every request is appended to `/var/lib/fleet-deployer/requests.jsonl` on cinnabar and posted to the ntfy topic `fleet-deploy`, with refusals, unhealthy deploys and rollbacks at high priority.
-The host's own deploy record (`/var/log/deploy-record.jsonl`) is the second witness.
+The host's own deploy record (`/var/log/deploy-record.jsonl`) is the second witness, and carries the hold and release lines.
 
 ## Who may deploy what
 
@@ -53,6 +62,7 @@ The machine checks fail when a disabled or excluded machine would be in reach, o
 1. Make the person an operator in `modules/lib/fleet-deployer.nix`, or the primary user of their machine (`primary = true` on their attachment in `modules/lib/host-users.nix`). The requesters are the owners in `flake.fleet.workers` (`modules/lib/fleet-workers.nix`), so a person with an omnigent worker is a requester with nothing more to declare.
 2. Enable `deployRequestKey` for their worker, generate its vars on stibnite with `clan vars generate <agent host> --generator omnigent-<user>-deploy-request`, and commit both together.
 3. Deploy cinnabar, which picks up the new forced-command line, and the agent hosts, which deliver the key.
+4. To let the person release holds themselves, have them generate a steering key on their security key with user verification (`ssh-keygen -t ed25519-sk -O verify-required`), commit its public half as their `flake.users.<account>.meta.steeringKey` and deploy cinnabar. No clan vars generator holds it, so no agent session can read it, and each use needs the key's PIN and touch.
 
 ## Revoking
 

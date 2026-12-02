@@ -1,19 +1,33 @@
-"""fleet-deploy-request: the deployer's forced command (design D1-D12).
+"""fleet-deploy-request: the deployer's forced command.
 
 sshd runs `fleet-deploy-request <requester>` for every connection to the
-deployer account, with the requested command in SSH_ORIGINAL_COMMAND:
+deployer account made with a requester's session key, and
+`fleet-deploy-request --steering <requester>` for one made with the person's
+own steering key, with the requested command in SSH_ORIGINAL_COMMAND:
 
-    deploy <machine> [<commit>] [--session <id>]
+    deploy <machine> [<commit>] [--hold <hours>] [--session <id>]
+    release <machine> [--session <id>]
+
+A deploy first appends a hold line to the target's deploy record through
+deploy-record-append (24 h, or --hold 1-72 h), then waits until comin on the
+target reports no evaluation, build or deployment in progress (a target
+without comin is idle), then activates.
+A deploy that ends before it activates releases its own hold. A release
+appends a release line naming the newest active hold on the target, under
+the host's deploy lock; it is allowed to the session that set that hold
+(same requester and same --session) and to the steering key of a requester
+who reaches the target. A steering key releases only; it never deploys.
+Nothing else ends a hold but its `until`.
 
 Every request ends in exactly one exit status, recorded in requests.jsonl and
 posted to the fleet-deploy topic by fleet-deploy-notify on the deployer host:
 
-    0 deployed   3 refused   4 busy   5 unreachable
+    0 deployed or released   3 refused   4 busy   5 unreachable
     6 failed     7 unhealthy 8 rolled-back 9 unconfirmed
 
 rolled-back is reported only after the target is read running the closure it
 ran before the deploy; a target the deployer cannot confirm that is not read
-back on it is unconfirmed (F84).
+back on it is unconfirmed.
 
 The configuration (FLEET_DEPLOY_CONFIG, JSON) is rendered from
 flake.lib.fleetDeployer.requestConfig. Five steps can be replaced by commands
@@ -30,15 +44,18 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 STATUS = {
     "deployed": 0,
+    "released": 0,
     "refused": 3,
     "busy": 4,
     "unreachable": 5,
@@ -51,6 +68,22 @@ STATUS = {
 COMMIT = re.compile(r"[0-9a-f]{7,40}")
 SESSION = re.compile(r"[A-Za-z0-9._-]{1,64}")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,62}")
+HOURS = re.compile(r"[0-9]{1,3}")
+HOLD_HOURS = 24
+HOLD_MAX_HOURS = 72
+
+USAGE = ("the commands are: deploy <machine> [<commit>] [--hold <hours>] [--session <id>] "
+         "and release <machine> [--session <id>]")
+
+# Absolute paths in the system profile, which carries the helper on every
+# target and comin on every host that runs it.
+RECORD = "/var/log/deploy-record.jsonl"
+APPEND = "/run/current-system/sw/bin/deploy-record-append"
+COMIN = "/run/current-system/sw/bin/comin"
+# comin's state as JSON, `absent` on a host without comin, `not-running` when
+# its daemon does not answer.
+COMIN_STATUS = f"if [ -x {COMIN} ]; then {COMIN} status --json || echo not-running; else echo absent; fi"
+COMIN_POLL = 5
 
 
 class Outcome(Exception):
@@ -60,38 +93,62 @@ class Outcome(Exception):
         self.reason = reason
 
 
-def parse(command: str, requester: str, config: dict, record: dict | None = None) -> dict:
+class Activated(Outcome):
+    """An outcome after the target already runs the deployed closure, whose
+    hold therefore stays."""
+
+
+def parse(command: str, requester: str, config: dict, record: dict | None = None,
+          steering: bool = False) -> dict:
     """Parse and authorize one request; raise Outcome('refused') otherwise.
 
-    Each of session, target, machine and commit is written to record once it
-    is known (machine and commit once valid), so a refusal still records the
-    fields established before it. ssh joins the client's arguments with
-    spaces, so every word between `deploy` and the commit or --session is the
-    target as received, and a refusal names it whole, quoted as JSON. A
-    command is printable ASCII, so this quoting is the same as jq's tojson,
-    which fleet-deploy-notify's notice.jq uses.
+    Each of verb, session, hours, target, machine and commit is written to
+    record once it is known (machine and commit once valid), so a refusal
+    still records the fields established before it. ssh joins the client's
+    arguments with spaces, so every word between the verb and the commit or
+    the first option is the target as received, and a refusal names it whole,
+    quoted as JSON. A command is printable ASCII, so this quoting is the same
+    as jq's tojson, which fleet-deploy-notify's notice.jq uses.
     """
     record = {} if record is None else record
     words = command.split(" ") if command else []
     printable = command.isascii() and command.isprintable()
     if any(w == "" for w in words) or len(command) > 200 or not printable:
         raise Outcome("refused", "malformed command")
-    if not words or words[0] != "deploy":
-        raise Outcome("refused", "the only command is: deploy <machine> [<commit>] [--session <id>]")
+    if not words or words[0] not in ("deploy", "release"):
+        raise Outcome("refused", USAGE)
+    verb = record["verb"] = words[0]
     rest = words[1:]
-    if "--session" in rest:
-        i = rest.index("--session")
-        if i + 2 != len(rest) or not SESSION.fullmatch(rest[i + 1]):
-            raise Outcome("refused", "--session takes one id of at most 64 [A-Za-z0-9._-]")
-        record["session"] = rest[i + 1]
-        rest = rest[:i]
+    first = next((i for i, w in enumerate(rest) if w in ("--session", "--hold")), len(rest))
+    options, rest = rest[first:], rest[:first]
+    hours = HOLD_HOURS if verb == "deploy" else None
+    seen = set()
+    while options:
+        flag, value = options[0], options[1] if len(options) > 1 else None
+        if flag in seen:
+            raise Outcome("refused", f"{flag} is given twice")
+        seen.add(flag)
+        if flag == "--session":
+            if value is None or not SESSION.fullmatch(value):
+                raise Outcome("refused", "--session takes one id of at most 64 [A-Za-z0-9._-]")
+            record["session"] = value
+        elif flag == "--hold":
+            if verb != "deploy":
+                raise Outcome("refused", "--hold is an option of deploy")
+            if value is None or not HOURS.fullmatch(value) or not 1 <= int(value) <= HOLD_MAX_HOURS:
+                raise Outcome("refused", f"--hold takes a whole number of hours from 1 to {HOLD_MAX_HOURS}")
+            hours = int(value)
+        else:
+            raise Outcome("refused", f"after the machine only --hold <hours> and --session <id> may follow; {USAGE}")
+        options = options[2:]
+    record["hours"] = hours
     if not rest:
-        raise Outcome("refused", "expected: deploy <machine> [<commit>]")
+        raise Outcome("refused", f"expected: {verb} <machine>")
 
     def target(name: str) -> bool:
         return bool(NAME.fullmatch(name)) and name in config["targets"]
 
-    if len(rest) == 2 and target(rest[0]):
+    if verb == "deploy" and len(rest) == 2 and target(rest[0]):
         machine, commit = rest
     else:
         machine, commit = " ".join(rest), None
@@ -103,9 +160,12 @@ def parse(command: str, requester: str, config: dict, record: dict | None = None
         if not COMMIT.fullmatch(commit):
             raise Outcome("refused", "a commit is 7-40 lowercase hexadecimal digits")
         record["commit"] = commit
+    if steering and verb != "release":
+        raise Outcome("refused", "a steering key only releases holds; deploys come from session keys")
     if machine not in config["requesters"].get(requester, []):
-        raise Outcome("refused", f"{requester} may not deploy {machine}")
-    return {"machine": machine, "commit": commit, "session": record.get("session")}
+        raise Outcome("refused", f"{requester} may not {verb} {machine}")
+    return {"verb": verb, "machine": machine, "commit": commit, "session": record.get("session"),
+            "hours": hours}
 
 
 def say(message: str) -> None:
@@ -121,9 +181,10 @@ def output(argv: list[str], **kwargs) -> str:
 
 
 class Deployer:
-    def __init__(self, config: dict, requester: str):
+    def __init__(self, config: dict, requester: str, steering: bool = False):
         self.config = config
         self.requester = requester
+        self.steering = steering
         self.state = Path(config["stateDir"])
         self.run_dir = Path(config["runDir"])
         self.ssh_key = self.state / "keys" / "id_ed25519"
@@ -138,6 +199,130 @@ class Deployer:
         with os.fdopen(fd, "a") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             f.write(json.dumps(entry, sort_keys=True) + "\n")
+
+    def append(self, machine: str, target: str, line: dict) -> None:
+        """Append one line to the target's deploy record through its helper, as root."""
+        argument = shlex.quote(json.dumps(line, separators=(",", ":")))
+        if self.ssh(target, self.root(machine, f"{APPEND} {argument}")).returncode != 0:
+            raise Outcome("failed", f"could not append a {line['kind']} line to the deploy record of {target}")
+
+    def hold(self, machine: str, target: str, request: dict, commit: str, closure: str) -> None:
+        until = datetime.now(timezone.utc) + timedelta(hours=request["hours"])
+        line = {"host": machine, "kind": "hold", "hold": self.id, "by": self.requester}
+        if request["session"] is not None:
+            line["session"] = request["session"]
+        line["commit"] = commit
+        line["closure"] = closure
+        line["until"] = until.strftime("%Y-%m-%dT%H:%M:%S.") + f"{until.microsecond // 1000:03d}Z"
+        self.append(machine, target, line)
+        say(f"hold {self.id} on {machine} until {line['until']}")
+
+    def release_own(self, machine: str, target: str, outcome: Outcome) -> Outcome:
+        """Release this request's hold before it ends without an activation,
+        so the host is held only by deploys that ran."""
+        try:
+            self.append(machine, target, {"host": machine, "kind": "release", "release": self.id,
+                                          "by": self.requester})
+            note = f"hold {self.id} is released"
+        except Outcome:
+            note = f"hold {self.id} could not be released and stays until it expires"
+        return Outcome(outcome.outcome, f"{outcome.reason}; {note}")
+
+    def active_hold(self, target: str) -> dict | None:
+        """The newest hold line on the target, when its until lies ahead and
+        no release names it: the hold fleet-converge-gate reads."""
+        found = self.ssh(target, f"grep -E '\"kind\":\"(hold|release)\"' {RECORD}", capture_output=True, text=True)
+        if found.returncode not in (0, 1):
+            raise Outcome("failed", f"could not read the deploy record of {target}")
+        lines = []
+        for text in found.stdout.splitlines():
+            try:
+                line = json.loads(text)
+            except ValueError:
+                continue
+            if isinstance(line, dict):
+                lines.append(line)
+        holds = [line for line in lines if line.get("kind") == "hold"]
+        if not holds:
+            return None
+        newest = holds[-1]
+        if any(line.get("kind") == "release" and line.get("release") == newest.get("hold") for line in lines):
+            return None
+        try:
+            until = datetime.fromisoformat(newest["until"])
+            if until <= datetime.now(timezone.utc):
+                return None
+        except (KeyError, TypeError, ValueError):
+            return None
+        return newest
+
+    def comin_busy(self, machine: str, target: str) -> str | None:
+        """What comin on the target has in progress, or None when it is idle,
+        not running or not installed."""
+        try:
+            status = self.ssh(target, self.root(machine, f"sh -c {shlex.quote(COMIN_STATUS)}"),
+                              capture_output=True, text=True, timeout=self.config["probeTimeout"] + 30)
+        except subprocess.TimeoutExpired:
+            return "an unanswered comin status"
+        text = status.stdout.strip()
+        if status.returncode != 0:
+            return "an unreadable comin status"
+        if text in ("absent", "not-running"):
+            return None
+        try:
+            state = json.loads(text)
+            builder = state.get("builder") or {}
+            deployer = state.get("deployer") or {}
+            deployment = deployer.get("deployment") or {}
+        except (ValueError, AttributeError):
+            return "an unreadable comin status"
+        busy = [phase for phase, on in (
+            ("evaluation", builder.get("is_evaluating") is True),
+            ("build", builder.get("is_building") is True),
+            ("deployment", deployer.get("is_deploying") is True or deployment.get("status") == "running"),
+            # A generation comin was told to deploy and has not started yet.
+            ("pending deployment", deployer.get("generation_to_deploy") is not None),
+        ) if on]
+        return " and ".join(f"a {phase}" for phase in busy) or None
+
+    def await_comin(self, machine: str, target: str) -> None:
+        deadline = time.monotonic() + self.config["cominWait"]
+        last = None
+        while True:
+            busy = self.comin_busy(machine, target)
+            if busy is None:
+                return
+            if time.monotonic() >= deadline:
+                raise Outcome("busy", f"comin on {machine} had {busy} in progress for {self.config['cominWait']} s")
+            if busy != last:
+                say(f"comin on {machine} has {busy} in progress; waiting")
+                last = busy
+            time.sleep(COMIN_POLL)
+
+    def release(self, request: dict, entry: dict) -> tuple[str, str]:
+        machine = request["machine"]
+        target = self.config["targets"][machine]["targetHost"]
+        if not self.reachable(target):
+            raise Outcome("unreachable", f"{target} did not answer within {self.config['probeTimeout']} s")
+        # The host lock keeps a release from ending the hold of a deploy that
+        # is still waiting for comin or activating.
+        host_lock = self.lock(self.run_dir / "lock" / machine, self.config["lockWait"])
+        if host_lock is None:
+            raise Outcome("busy", f"a deploy of {machine} held the lock for {self.config['lockWait']} s")
+        with host_lock:
+            hold = self.active_hold(target)
+            if hold is None:
+                raise Outcome("refused", f"{machine} has no active hold")
+            entry["hold"] = hold.get("hold")
+            holder = f"{hold.get('by')} (session {hold.get('session') or 'none'})"
+            if not self.steering and (hold.get("by"), hold.get("session")) != (self.requester, request["session"]):
+                raise Outcome("refused", f"hold {hold.get('hold')} on {machine} was set by {holder}; only that session "
+                                         "or a steering key releases it")
+            line = {"host": machine, "kind": "release", "release": hold["hold"], "by": self.requester}
+            if self.steering:
+                line["steering"] = True
+            self.append(machine, target, line)
+        return "released", f"hold {hold['hold']} on {machine}, set by {holder}, is released"
 
     # -- ssh to a target ---------------------------------------------------
     def ssh(self, target: str, command: str, timeout: int | None = None, **kwargs):
@@ -243,7 +428,6 @@ class Deployer:
                 ["clan", "machines", "update", "--flake", ref, machine, "--target-host", target])
         return run(argv, env=self.env()).returncode == 0
 
-    # -- rollback watcher (D10) --------------------------------------------
     def arm(self, machine: str, target: str) -> None:
         c = self.config
         watch = "/run/current-system/sw/bin/fleet-deploy-watch"
@@ -253,7 +437,7 @@ class Deployer:
                        f"systemd-run --quiet --collect --unit fleet-deploy-watch-{self.id} {watch} {args}")
         else:
             # The target's own job, declared in its configuration, bootstrapped
-            # into launchd's system domain as root (F84). A Mac still on a
+            # into launchd's system domain as root. A Mac still on a
             # system without that job is deployed once by hand first; its old
             # watcher does not know --arm.
             if self.ssh(target, "test -r /etc/fleet-deploy-watch/job.plist").returncode != 0:
@@ -306,7 +490,6 @@ class Deployer:
             state = f"runs {running}"
         return Outcome("unconfirmed", f"{target} was not confirmed and {state}, not the previous {previous}")
 
-    # -- health (D11) --------------------------------------------------------
     def health(self, machine: str, target: str, closure: str) -> list[str]:
         problems = []
         cls = self.config["targets"][machine]["class"]
@@ -340,12 +523,14 @@ class Deployer:
     # -- the request ---------------------------------------------------------
     def handle(self, request: dict, entry: dict) -> tuple[str, str]:
         """Run one parsed request; each field is written to entry once resolved."""
+        if request["verb"] == "release":
+            return self.release(request, entry)
         machine = request["machine"]
         commit = self.gate(request["commit"])
         entry["commit"] = commit
         say(f"{machine} at {commit}")
         # A host that is asleep or off the network fails here, before the
-        # commit is evaluated (F83), at the address flake.lib.hosts declares.
+        # commit is evaluated, at the address flake.lib.hosts declares.
         declared = self.config["targets"][machine]["targetHost"]
         if not self.reachable(declared):
             raise Outcome("unreachable", f"{declared} did not answer within {self.config['probeTimeout']} s")
@@ -376,17 +561,33 @@ class Deployer:
             host_lock = self.lock(self.run_dir / "lock" / machine, self.config["lockWait"])
             if host_lock is None:
                 raise Outcome("busy", f"another deploy of {machine} held the lock for {self.config['lockWait']} s")
-            slot = self.slot(self.config["lockWait"])
-            if slot is None:
-                raise Outcome("busy", "every deploy slot stayed taken")
-            previous = self.running(target)
-            if previous is None:
-                raise Outcome("failed", f"could not read the running system of {target}")
-            entry["previous"] = previous
-            self.arm(machine, target)
-            if not self.deploy(ref, machine, target, closure):
-                self.disarm(machine, target)
-                raise Outcome("failed", "the deploy command failed")
+            # The hold comes first, so comin's gate accepts nothing new while
+            # the deployer waits for what comin already started.
+            self.hold(machine, target, request, commit, closure)
+            entry["hold"] = self.id
+            try:
+                self.await_comin(machine, target)
+                slot = self.slot(self.config["lockWait"])
+                if slot is None:
+                    raise Outcome("busy", "every deploy slot stayed taken")
+                previous = self.running(target)
+                if previous is None:
+                    raise Outcome("failed", f"could not read the running system of {target}")
+                entry["previous"] = previous
+                self.arm(machine, target)
+                if not self.deploy(ref, machine, target, closure):
+                    self.disarm(machine, target)
+                    # clan can fail after switch-to-configuration activated.
+                    if self.running(target) == closure:
+                        raise Activated("failed", f"the deploy command failed, but {target} runs {closure}; "
+                                                  f"hold {self.id} stays; health not checked")
+                    raise Outcome("failed", "the deploy command failed")
+            except Activated:
+                raise
+            except Outcome as o:
+                raise self.release_own(machine, target, o)
+            except Exception as e:  # noqa: BLE001 - the hold is released whatever ended the request
+                raise self.release_own(machine, target, Outcome("failed", f"{type(e).__name__}: {e}"))
             slot.close()
             say(f"activated; settling {self.config['settle']} s")
             time.sleep(self.config["settle"])
@@ -407,16 +608,20 @@ class Deployer:
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "id": self.id,
             "requester": self.requester,
+            "steering": self.steering,
             "command": command[:200],
+            "verb": None,
             "session": None,
+            "hours": None,
             "machine": None,
             "target": None,
             "commit": None,
+            "hold": None,
             "closure": None,
             "previous": None,
         }
         try:
-            request = parse(command, self.requester, self.config, entry)
+            request = parse(command, self.requester, self.config, entry, self.steering)
             outcome, reason = self.handle(request, entry)
         except Outcome as o:
             outcome, reason = o.outcome, o.reason
@@ -488,19 +693,27 @@ def main() -> int:
         return 0
     config = json.loads(Path(os.environ["FLEET_DEPLOY_CONFIG"]).read_text())
     command = os.environ.get("SSH_ORIGINAL_COMMAND", "")
-    if len(sys.argv) == 3 and sys.argv[1] == "--parse":
+    args = sys.argv[1:]
+    parsing = args[:1] == ["--parse"]
+    if parsing:
+        args = args[1:]
+    steering = args[:1] == ["--steering"]
+    if steering:
+        args = args[1:]
+    if len(args) != 1 or not NAME.fullmatch(args[0]):
+        print("usage: fleet-deploy-request [--parse] [--steering] <requester>", file=sys.stderr)
+        return STATUS["refused"]
+    requester = args[0]
+    if parsing:
         # The fixture check: parse SSH_ORIGINAL_COMMAND for one requester.
         try:
-            print(json.dumps(parse(command, sys.argv[2], config)))
+            print(json.dumps(parse(command, requester, config, steering=steering)))
             return 0
         except Outcome as o:
             print(o.reason)
             return STATUS[o.outcome]
-    if len(sys.argv) != 2 or not NAME.fullmatch(sys.argv[1]):
-        print("usage: fleet-deploy-request <requester>", file=sys.stderr)
-        return STATUS["refused"]
     private_environment(Path(config["stateDir"]))
-    return Deployer(config, sys.argv[1]).main(command)
+    return Deployer(config, requester, steering).main(command)
 
 
 if __name__ == "__main__":

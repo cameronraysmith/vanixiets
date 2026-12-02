@@ -5,12 +5,20 @@
 # status 3. Then the forced command itself runs refused requests against a
 # fixture forge, with the resolve and cache steps stubbed, and each
 # requests.jsonl record must keep every field known when it was refused (F79).
-# Last, it deploys to a darwin fixture target played by sshCommand, which
-# fails the confirmation in two of three runs (F84): a target still running
+# Then it deploys to a darwin fixture target played by sshCommand, which
+# fails the confirmation in two runs: a target still running
 # the deployed closure is `unconfirmed` (9), never `rolled-back`; one back on
 # the closure it ran before is `rolled-back` (8); a confirmed one is
-# `deployed` (0). Every run arms the watcher through the target's own
+# `deployed` (0). Every run that activates arms the watcher through the target's own
 # `fleet-deploy-watch --arm`, never a launchctl command built here.
+# Each deploy must append one hold line with its closure, 24 h or as long as
+# `--hold` asks, through the real deploy-record-append before it reads
+# comin's status, and activate only once comin reports nothing in progress;
+# comin absent or not running is idle, and busy or unreadable throughout ends
+# busy (4). A deploy that does not activate releases its own hold; one whose
+# deploy command fails after activating keeps it. Releases
+# against seeded holds append a release line only for the holding session or
+# the steering key, and only while no deploy holds the host's lock.
 # A target that answers no SSH ends unreachable (5) before the commit is
 # evaluated: none of the resolve, cache and vars stand-ins may run (F83).
 # The deploy path itself is exercised by vmTests.x86_64-linux.fleet-deployer.
@@ -117,6 +125,12 @@
           "deploy al\tpha"
           ''.outcome == "refused" and .reason == "malformed command" and .target == null''
         ]
+        [
+          "a hold over 72 hours is refused before anything is resolved"
+          "op"
+          "deploy alpha --session s-6 --hold 73"
+          ''.outcome == "refused" and .reason == "--hold takes a whole number of hours from 1 to 72" and .commit == null and .hold == null and $notice == "refused: op asked to deploy ? at main (session s-6): --hold takes a whole number of hours from 1 to 72"''
+        ]
       ];
       # A darwin target played from $HOME/target: HOME is the state directory
       # in every step (private_environment). The confirmation's result is the
@@ -124,6 +138,36 @@
       # closure, as its watcher would.
       previousClosure = "/nix/store/11111111111111111111111111111111-previous";
       deployedClosure = "/nix/store/22222222222222222222222222222222-deployed";
+      append = lib.getExe self'.packages.deploy-record-append;
+      # comin's `status --json` (nlewo/comin 21ad96a, protojson with proto
+      # names): busy in one or more phases, and with nothing in progress.
+      cominState =
+        {
+          evaluating ? false,
+          building ? false,
+          deploying ? false,
+          status ? "done",
+          pending ? false,
+        }:
+        builtins.toJSON {
+          builder = {
+            is_evaluating = evaluating;
+            is_building = building;
+          };
+          deployer = {
+            is_deploying = deploying;
+            deployment.status = status;
+            generation_to_deploy = if pending then { uuid = "g-1"; } else null;
+          };
+        };
+      cominBusy = cominState {
+        building = true;
+        deploying = true;
+        status = "running";
+      };
+      cominIdle = cominState { };
+      # $t/comin is `absent`, `not-running`, `unreadable`, or the number of
+      # reads that find comin as $t/busy says before it is idle.
       targetStub = pkgs.writeShellScript "fixture-target" ''
         t=$HOME/target
         printf '%s\n' "$2" >>"$t/commands"
@@ -140,10 +184,38 @@
               *) exit 1 ;;
             esac
             ;;
+          "sudo /run/current-system/sw/bin/deploy-record-append "*)
+            eval "set -- ''${2#sudo /run/current-system/sw/bin/deploy-record-append }"
+            exec ${append} --file "$t/record" "$@"
+            ;;
+          "sudo sh -c "*"comin status --json"*)
+            busy=$(cat "$t/comin")
+            case $busy in
+              absent | not-running) echo "$busy" ;;
+              unreadable) echo "rpc error: code = Unavailable" ;;
+              0) echo ${lib.escapeShellArg cominIdle} ;;
+              *)
+                echo $((busy - 1)) >"$t/comin"
+                cat "$t/busy"
+                ;;
+            esac
+            ;;
+          "grep -E '\"kind\":\"(hold|release)\"' /var/log/deploy-record.jsonl") grep -E '"kind":"(hold|release)"' "$t/record" ;;
           "grep '\"closure\"' /var/log/deploy-record.jsonl | tail -n 1") grep '"closure"' "$t/record" | tail -n 1 ;;
           "sudo launchctl list") echo "PID Status Label" ;;
           *) exit 0 ;;
         esac
+      '';
+      # The hold the request wrote: exactly one line naming it, its fields,
+      # and its length (until less ts, within the time the request took to
+      # append it).
+      holdCheck = pkgs.writeText "hold-check.jq" ''
+        def t: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
+        [.[] | select(.kind == "hold" and .hold == $id)]
+        | length == 1
+          and (.[0] | .host == "beta" and .by == "op" and .commit == $head and .closure == "${deployedClosure}"
+            and .session == (if $session == "" then null else $session end)
+            and ((.until | t) - (.ts | t) - $hours * 3600 | if . < 0 then -. else . end) <= 5)
       '';
       deployConfig = pkgs.writeText "fleet-deploy-deploy-fixture.json" (
         builtins.toJSON {
@@ -164,15 +236,19 @@
           confirmWindow = 0;
           rollbackGrace = 0;
           activationWait = 60;
+          cominWait = 12;
           cacheStore = "fixture-cache";
           resolveCommand = pkgs.writeShellScript "resolve" ''
             echo '{"closure": "${deployedClosure}", "targetHost": "op@beta"}'
           '';
           varsCheckCommand = pkgs.writeShellScript "vars-check" "exit 0";
           deployCommand = pkgs.writeShellScript "deploy" ''
+            echo DEPLOY >>"$HOME/target/commands"
+            if [ "$(cat "$HOME/target/fail" 2>/dev/null)" = before ]; then exit 1; fi
             echo "$4" >"$HOME/target/current"
             printf '{"host":"beta","kind":"activation","closure":"%s","ts":"2026-11-30T12:00:00.000Z"}\n' "$4" >>"$HOME/target/record"
             cat "$HOME/target/after" >>"$HOME/target/record"
+            if [ "$(cat "$HOME/target/fail" 2>/dev/null)" = after ]; then exit 1; fi
           '';
           sshCommand = targetStub;
         }
@@ -206,73 +282,343 @@
         }
       );
       deploys = [
-        # description, the target's scenario, expected status, jq condition
-        # on the record, the deploy record's lines after the activation's
-        [
-          "a confirmed deploy is deployed"
-          "confirmed"
-          0
-          ''.outcome == "deployed"''
-          ""
-        ]
-        [
-          "a confirmed deploy followed by hold and release lines is deployed"
-          "confirmed"
-          0
-          ''.outcome == "deployed"''
-          ''
+        {
+          description = "a confirmed deploy is deployed, with a 24 h hold on a host without comin";
+          outcome = ''.outcome == "deployed" and .hours == 24 and .hold == .id'';
+        }
+        {
+          description = "a confirmed deploy followed by hold and release lines is deployed";
+          outcome = ''.outcome == "deployed"'';
+          after = ''
             {"host":"beta","kind":"hold","hold":"abc","by":"op","session":"s","commit":"c","until":"2026-12-01T12:00:00.001Z","ts":"2026-11-30T12:00:00.001Z"}
             {"host":"beta","kind":"release","release":"abc","by":"op","ts":"2026-11-30T12:00:00.002Z"}
-          ''
-        ]
-        [
-          "a later line carrying another closure, then a hold line, is unhealthy"
-          "confirmed"
-          7
-          ''.outcome == "unhealthy" and (.reason | contains("names another closure"))''
-          ''
+          '';
+        }
+        {
+          description = "a later line carrying another closure, then a hold line, is unhealthy";
+          status = 7;
+          outcome = ''.outcome == "unhealthy" and (.reason | contains("names another closure"))'';
+          after = ''
             {"host":"beta","kind":"activation","closure":"${previousClosure}","ts":"2026-11-30T12:00:00.001Z"}
             {"host":"beta","kind":"hold","hold":"abc","by":"op","session":"s","commit":"c","until":"2026-12-01T12:00:00.002Z","ts":"2026-11-30T12:00:00.002Z"}
-          ''
+          '';
+        }
+        {
+          description = "a failed confirmation on the deployed closure is not rolled back";
+          scenario = "stays";
+          status = 9;
+          outcome = ''.outcome == "unconfirmed" and (.reason | contains("${deployedClosure}"))'';
+        }
+        {
+          description = "a failed confirmation back on the previous closure is rolled back";
+          scenario = "rolls-back";
+          status = 8;
+          outcome = ''.outcome == "rolled-back" and (.reason | contains("${previousClosure}"))'';
+        }
+        {
+          description = "--hold 72 writes a 72 h hold";
+          command = "deploy beta --hold 72 --session s-72";
+          session = "s-72";
+          hours = 72;
+          comin = "0";
+          outcome = ''.outcome == "deployed" and .hours == 72 and .session == "s-72"'';
+        }
+        {
+          description = "a host whose comin does not run is idle";
+          comin = "not-running";
+          outcome = ''.outcome == "deployed"'';
+        }
+        {
+          description = "comin busy for two reads is waited for, then the deploy proceeds";
+          comin = "2";
+          reads = 3;
+          outcome = ''.outcome == "deployed"'';
+        }
+        {
+          description = "comin busy throughout ends busy and releases its own hold";
+          comin = "1000";
+          reads = null;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.reason | contains("a build and a deployment")) and (.id as $id | .reason | endswith("hold \($id) is released"))'';
+        }
+        {
+          description = "comin evaluating only is busy";
+          comin = "1";
+          busy = cominState { evaluating = true; };
+          reads = 2;
+          outcome = ''.outcome == "deployed"'';
+        }
+        {
+          description = "a running deployment alone is busy";
+          comin = "1";
+          busy = cominState { status = "running"; };
+          reads = 2;
+          outcome = ''.outcome == "deployed"'';
+        }
+        {
+          description = "an unreadable comin status is busy, not idle";
+          comin = "unreadable";
+          reads = null;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.reason | contains("an unreadable comin status")) and (.reason | endswith("is released"))'';
+        }
+        {
+          description = "a deploy command failing before activation releases its own hold";
+          fail = "before";
+          status = 6;
+          released = true;
+          outcome = ''.outcome == "failed" and (.id as $id | .reason == "the deploy command failed; hold \($id) is released")'';
+        }
+        {
+          description = "a deploy command failing after activation keeps the hold";
+          fail = "after";
+          status = 6;
+          outcome = ''.outcome == "failed" and (.id as $id | .reason == "the deploy command failed, but op@beta runs ${deployedClosure}; hold \($id) stays; health not checked")'';
+        }
+        {
+          description = "a generation comin is about to deploy is busy";
+          comin = "1";
+          busy = cominState { pending = true; };
+          reads = 2;
+          outcome = ''.outcome == "deployed"'';
+        }
+        {
+          description = "a generation comin keeps about to deploy ends busy";
+          comin = "1000";
+          busy = cominState { pending = true; };
+          reads = null;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.reason | contains("a pending deployment in progress"))'';
+        }
+      ];
+      deployRun =
+        {
+          description,
+          outcome,
+          scenario ? "confirmed",
+          status ? 0,
+          after ? "",
+          command ? "deploy beta",
+          session ? "",
+          hours ? 24,
+          comin ? "absent",
+          busy ? cominBusy,
+          reads ? 1,
+          activates ? true,
+          fail ? "",
+          released ? !activates,
+        }:
+        ''
+          t=$TMPDIR/deploy-state/target
+          rm -rf "$t"
+          mkdir -p "$t"
+          echo ${previousClosure} >"$t/previous"
+          cp "$t/previous" "$t/current"
+          printf '{"host":"beta","closure":"%s","ts":"2026-11-29T12:00:00Z"}\n' ${previousClosure} >"$t/record"
+          printf '%s' ${lib.escapeShellArg after} >"$t/after"
+          echo ${scenario} >"$t/scenario"
+          echo ${comin} >"$t/comin"
+          printf '%s' ${lib.escapeShellArg busy} >"$t/busy"
+          echo ${lib.escapeShellArg fail} >"$t/fail"
+          : >"$t/commands"
+          set +e
+          SSH_ORIGINAL_COMMAND=${lib.escapeShellArg command} fleet-deploy-request op >/dev/null
+          status=$?
+          line=$(tail -n 1 "$TMPDIR/deploy-state/requests.jsonl")
+          jq -e ${lib.escapeShellArg outcome} <<<"$line" >/dev/null
+          holds=$?
+          id=$(jq -r .id <<<"$line")
+          jq -s -e --arg id "$id" --arg head "$head" --arg session ${lib.escapeShellArg session} \
+            --argjson hours ${toString hours} -f ${holdCheck} "$t/record" >/dev/null
+          held=$?
+          # A request that did not activate releases its own hold, once.
+          releases=$(jq -c --arg id "$id" 'select(.kind == "release" and .release == $id)' "$t/record" | wc -l)
+          # The hold is appended before comin is read, and the activation
+          # follows comin's last read.
+          awk -v activates=${if activates then "1" else "0"} '
+            /deploy-record-append/ && !h { h = NR }
+            /comin status --json/ { c = NR }
+            /^DEPLOY$/ { d = NR }
+            END { exit !(h && c && h < c && (activates ? c < d : !d)) }
+          ' "$t/commands"
+          ordered=$?
+          reads=$(grep -c 'comin status --json' "$t/commands")
+          armed=0
+          ${lib.optionalString activates ''
+            grep -qx 'sudo /run/current-system/sw/bin/fleet-deploy-watch --arm [0-9a-f]\{12\} 60 0' "$t/commands"
+            armed=$?
+          ''}
+          set -e
+          if [ "$status" != ${toString status} ] || [ "$holds" != 0 ] || [ "$held" != 0 ] || [ "$ordered" != 0 ] \
+            || [ "$armed" != 0 ] || [ "$releases" != ${if released then "1" else "0"} ] ${
+              lib.optionalString (reads != null) ''|| [ "$reads" != ${toString reads} ]''
+            }; then
+            echo "deploy "${lib.escapeShellArg description}": status $status, record $line, comin reads $reads, hold $held, order $ordered, deploy record: $(tr '\n' ';' <"$t/record"), target commands: $(tr '\n' ';' <"$t/commands")"
+            failed=1
+          fi
+        '';
+      # Releases of beta against seeded lines: description, key, command,
+      # the seeded lines, expected status, and the hold a release line must
+      # name (empty when nothing may be appended).
+      holdLine =
+        id: by: session: until:
+        builtins.toJSON (
+          {
+            host = "beta";
+            kind = "hold";
+            hold = id;
+            inherit by until;
+            commit = "0123abc";
+            ts = "2026-11-30T12:00:00.000Z";
+          }
+          // lib.optionalAttrs (session != null) { inherit session; }
+        );
+      ahead = "2099-01-01T00:00:00.000Z";
+      releases = [
+        [
+          "the holding session releases its hold"
+          "op"
+          "release beta --session s-1"
+          [ (holdLine "abc" "op" "s-1" ahead) ]
+          0
+          "abc"
         ]
         [
-          "a failed confirmation on the deployed closure is not rolled back"
-          "stays"
-          9
-          ''.outcome == "unconfirmed" and (.reason | contains("${deployedClosure}"))''
+          "another session of the same requester is refused"
+          "op"
+          "release beta --session s-2"
+          [ (holdLine "abc" "op" "s-1" ahead) ]
+          3
           ""
         ]
         [
-          "a failed confirmation back on the previous closure is rolled back"
-          "rolls-back"
-          8
-          ''.outcome == "rolled-back" and (.reason | contains("${previousClosure}"))''
+          "a release without the hold's session is refused"
+          "op"
+          "release beta"
+          [ (holdLine "abc" "op" "s-1" ahead) ]
+          3
           ""
+        ]
+        [
+          "the steering key releases a session's hold"
+          "--steering op"
+          "release beta"
+          [ (holdLine "abc" "op" "s-1" ahead) ]
+          0
+          "abc"
+        ]
+        [
+          "the steering key releases another requester's hold"
+          "--steering op"
+          "release beta"
+          [ (holdLine "abc" "pat" "x" ahead) ]
+          0
+          "abc"
+        ]
+        [
+          "a sessionless hold is released by its sessionless requester"
+          "op"
+          "release beta"
+          [ (holdLine "abc" "op" null ahead) ]
+          0
+          "abc"
+        ]
+        [
+          "an expired hold is not released"
+          "op"
+          "release beta --session s-1"
+          [ (holdLine "abc" "op" "s-1" "2020-01-01T00:00:00.000Z") ]
+          3
+          ""
+        ]
+        [
+          "a released hold is not released again"
+          "--steering op"
+          "release beta"
+          [
+            (holdLine "abc" "op" "s-1" ahead)
+            ''{"host":"beta","kind":"release","release":"abc","by":"op","ts":"2026-11-30T12:00:01.000Z"}''
+          ]
+          3
+          ""
+        ]
+        [
+          "a newer hold supersedes the session's older one"
+          "op"
+          "release beta --session s-1"
+          [
+            (holdLine "abc" "op" "s-1" ahead)
+            (holdLine "def" "op" "s-2" ahead)
+          ]
+          3
+          ""
+        ]
+        [
+          "a release while a deploy holds the host lock ends busy"
+          "op"
+          "release beta --session s-1"
+          [ (holdLine "abc" "op" "s-1" ahead) ]
+          4
+          ""
+          true
         ]
       ];
-      deployRun = case: ''
-        t=$TMPDIR/deploy-state/target
-        rm -rf "$t"
-        mkdir -p "$t"
-        echo ${previousClosure} >"$t/previous"
-        cp "$t/previous" "$t/current"
-        printf '{"host":"beta","closure":"%s","ts":"2026-11-29T12:00:00Z"}\n' ${previousClosure} >"$t/record"
-        printf '%s' ${lib.escapeShellArg (lib.elemAt case 4)} >"$t/after"
-        echo ${lib.elemAt case 1} >"$t/scenario"
-        set +e
-        SSH_ORIGINAL_COMMAND="deploy beta" fleet-deploy-request op >/dev/null
-        status=$?
-        line=$(tail -n 1 "$TMPDIR/deploy-state/requests.jsonl")
-        jq -e ${lib.escapeShellArg (lib.elemAt case 3)} <<<"$line" >/dev/null
-        holds=$?
-        grep -qx 'sudo /run/current-system/sw/bin/fleet-deploy-watch --arm [0-9a-f]\{12\} 60 0' "$t/commands"
-        armed=$?
-        set -e
-        if [ "$status" != ${toString (lib.elemAt case 2)} ] || [ "$holds" != 0 ] || [ "$armed" != 0 ]; then
-          echo "deploy "${lib.escapeShellArg (lib.elemAt case 0)}": status $status, record $line, target commands: $(tr '\n' ';' <"$t/commands")"
-          failed=1
-        fi
-      '';
+      releaseRun =
+        case:
+        let
+          status = lib.elemAt case 4;
+          steering = lib.hasPrefix "--steering" (lib.elemAt case 1);
+          locked = lib.length case > 6 && lib.elemAt case 6;
+        in
+        ''
+          t=$TMPDIR/deploy-state/target
+          rm -rf "$t"
+          mkdir -p "$t" "$TMPDIR/deploy-run/lock"
+          printf '%s\n' ${lib.concatMapStringsSep " " lib.escapeShellArg (lib.elemAt case 3)} >"$t/record"
+          : >"$t/commands"
+          before=$(wc -l <"$t/record")
+          ${lib.optionalString locked ''
+            ( flock -x 9; sleep 2 ) 9>>"$TMPDIR/deploy-run/lock/beta" &
+            locker=$!
+            sleep 0.5
+          ''}
+          set +e
+          SSH_ORIGINAL_COMMAND=${lib.escapeShellArg (lib.elemAt case 2)} fleet-deploy-request ${lib.elemAt case 1} >/dev/null
+          status=$?
+          ${lib.optionalString locked ''
+            wait "$locker"
+          ''}
+          line=$(tail -n 1 "$TMPDIR/deploy-state/requests.jsonl")
+          lines=$(wc -l <"$t/record")
+          named=${lib.escapeShellArg (lib.elemAt case 5)}
+          if [ -n "$named" ]; then
+            tail -n 1 "$t/record" | jq -e --arg named "$named" --argjson steering ${lib.boolToString steering} '
+              keys == (["by", "host", "kind", "release", "ts"] + (if $steering then ["steering"] else [] end) | sort)
+              and .release == $named and .by == "op" and .host == "beta"
+              and (if $steering then .steering == true else true end)
+            ' >/dev/null && [ "$lines" = $((before + 1)) ]
+          else
+            [ "$lines" = "$before" ]
+          fi
+          appended=$?
+          jq -e --arg outcome ${
+            if status == 0 then
+              "released"
+            else if status == 4 then
+              "busy"
+            else
+              "refused"
+          } '.verb == "release" and .outcome == $outcome' <<<"$line" >/dev/null
+          recorded=$?
+          set -e
+          if [ "$status" != ${toString status} ] || [ "$appended" != 0 ] || [ "$recorded" != 0 ]; then
+            echo "release "${lib.escapeShellArg (lib.elemAt case 0)}": status $status, record $line, deploy record: $(tr '\n' ';' <"$t/record")"
+            failed=1
+          fi
+        '';
       notice = "${self'.packages.fleet-deploy-request}/share/fleet-deploy-request/notice.jq";
       record = case: ''
         set +e
@@ -391,6 +737,86 @@
           "shell"
           3
         ]
+        [
+          "op"
+          "deploy alpha --hold 72"
+          0
+        ]
+        [
+          "op"
+          "deploy alpha 0123abc --hold 1 --session s-1"
+          0
+        ]
+        [
+          "op"
+          "deploy alpha --hold 73"
+          3
+        ]
+        [
+          "op"
+          "deploy alpha --hold 0"
+          3
+        ]
+        [
+          "op"
+          "deploy alpha --hold 24h"
+          3
+        ]
+        [
+          "op"
+          "deploy alpha --hold"
+          3
+        ]
+        [
+          "op"
+          "deploy alpha --hold 2 --hold 3"
+          3
+        ]
+        [
+          "op"
+          "release alpha"
+          0
+        ]
+        [
+          "op"
+          "release alpha --session s-1"
+          0
+        ]
+        [
+          "op"
+          "release alpha 0123abc"
+          3
+        ]
+        [
+          "op"
+          "release alpha --hold 2"
+          3
+        ]
+        [
+          "pat"
+          "release alpha"
+          3
+        ]
+        [
+          "--steering op"
+          "release beta"
+          0
+        ]
+        [
+          "--steering pat"
+          "release beta --session x"
+          0
+        ]
+        [
+          "--steering op"
+          "deploy beta"
+          3
+        ]
+        [
+          "--steering pat"
+          "release alpha"
+          3
+        ]
       ];
       run = case: ''
         set +e
@@ -421,6 +847,7 @@
             nativeBuildInputs = [
               self'.packages.fleet-deploy-request
               pkgs.git
+              pkgs.flock
               pkgs.jq
             ];
             FLEET_DEPLOY_CONFIG = config;
@@ -447,6 +874,7 @@
               ${deployConfig} >"$TMPDIR/deploy-config.json"
             export FLEET_DEPLOY_CONFIG=$TMPDIR/deploy-config.json
             ${lib.concatMapStrings deployRun deploys}
+            ${lib.concatMapStrings releaseRun releases}
 
             mkdir "$TMPDIR/asleep-state"
             jq --arg tmp "$TMPDIR" \

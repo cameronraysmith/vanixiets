@@ -4,7 +4,15 @@
 # commit, no Needs-Push and no rejection; each other case changes one input
 # of it and must be refused with that rule's reason, or, for the inputs a
 # rule must not refuse (an expired or released hold, a Needs-Push naming
-# another host, each known line kind), accepted.
+# another host, each known line kind), accepted. A hold is the base of the
+# backward rule only once an activation of its closure follows it.
+# Then the gate runs whole against stand-ins for comin and systemd, with the
+# real deploy-record-append: a hold whose append holds the record's lock when
+# the gate starts is read and refused, and a hold appended while the gate
+# accepts lands only after comin's acceptance and after comin shows the
+# generation taken, or the gate's wait for that times out with a log line.
+# A comin status that hangs is cut off: before the acceptance the gate does
+# not accept, and while it waits for the start the wait ends with the log line.
 { lib, ... }:
 {
   perSystem =
@@ -59,6 +67,16 @@
         by = "cameron";
         ts = "2026-11-30T10:30:00.000Z";
       };
+      steeringRelease = release // {
+        steering = true;
+      };
+      # A deploy's hold with the closure it resolved.
+      deployHold =
+        until: commit:
+        hold until commit
+        // {
+          closure = c2;
+        };
       baseRecord = [
         (activation c1 "2026-11-29T07:59:00Z")
         converged
@@ -117,6 +135,31 @@
             release
           ];
           accept = true;
+        };
+        hold-released-by-steering = {
+          record = baseRecord ++ [
+            (deployHold "2026-11-30T13:00:00.000Z" m1)
+            steeringRelease
+          ];
+          accept = true;
+        };
+        # A deploy that died holding its host without activating: once the
+        # hold expires, its commit m0 is no base, so the head's m2 is accepted.
+        hold-never-activated-expired = {
+          record = [
+            (activation c1 "2026-11-29T07:59:00Z")
+            (deployHold "2026-11-30T11:00:00.000Z" m0)
+          ];
+          accept = true;
+        };
+        # The same hold followed by an activation of its closure is the base.
+        hold-activated-is-base = {
+          record = [
+            (activation c1 "2026-11-29T07:59:00Z")
+            (deployHold "2026-11-30T11:00:00.000Z" m0)
+            (activation c2 "2026-11-30T10:01:00.000Z")
+          ];
+          code = "backward";
         };
         # The hold names m1 and the generation's newer, vetted m2 descends from
         # it: a merge releases nothing.
@@ -313,6 +356,89 @@
         };
       };
       pushLine = activation c2 "2026-11-30T09:30:00.000Z";
+
+      # The gate run whole: comin's state with generation u-1 pending at m2.
+      cominState = pkgs.writeText "fleet-converge-gate-comin-state.json" (
+        builtins.toJSON {
+          deploy_confirmer.submitted = "u-1";
+          store.generations = [
+            {
+              uuid = "u-1";
+              source.git = {
+                selected_commit_id = deploy;
+                selected_commit_msg = message "";
+              };
+            }
+          ];
+          builder.repository_path = "";
+          deployer.is_deploying = false;
+          fetcher.git_repository_status.remotes = [ { main.commit_msg = message ""; } ];
+        }
+      );
+      activeHold = builtins.toJSON (deployHold "2099-01-01T00:00:00.000Z" m1);
+      holdAppend = ''
+        (
+          deploy-record-append --file "$TMPDIR/live.jsonl" ${
+            lib.escapeShellArg (
+              builtins.toJSON (removeAttrs (deployHold "2099-01-01T00:00:00.000Z" m1) [ "ts" ])
+            )
+          }
+          echo hold >>"$TMPDIR/events"
+        ) </dev/null >/dev/null 2>&1 &
+      '';
+      # comin status: the second read is the one inside the acceptance; with
+      # $TMPDIR/race present it starts a hold's append there, and with
+      # $TMPDIR/append-on-accept the acceptance does. After the acceptance,
+      # comin shows the generation started once $TMPDIR/starts-after reads
+      # (default 0) have not; `never` never does and `hang` never answers.
+      # With $TMPDIR/hang-recheck the read inside the acceptance never answers.
+      cominStub = pkgs.writeShellScript "comin" ''
+        case "$1" in
+          status)
+            echo x >>"$TMPDIR/status-reads"
+            if [ -e "$TMPDIR/hang-recheck" ] && [ "$(wc -l <"$TMPDIR/status-reads")" = 2 ]; then
+              exec sleep 10
+            fi
+            if [ -e "$TMPDIR/race" ] && [ "$(wc -l <"$TMPDIR/status-reads")" = 2 ]; then
+              ${holdAppend}
+            fi
+            if grep -qx accept "$TMPDIR/events" 2>/dev/null; then
+              n=$(cat "$TMPDIR/starts-after" 2>/dev/null || echo 0)
+              if [ "$n" = hang ]; then
+                exec sleep 10
+              elif [ "$n" = never ]; then
+                cat ${cominState}
+              elif [ "$n" -gt 0 ]; then
+                echo $((n - 1)) >"$TMPDIR/starts-after"
+                cat ${cominState}
+              else
+                echo started >>"$TMPDIR/events"
+                jq '.deployer.deployment.generation.uuid = "u-1"' ${cominState}
+              fi
+            else
+              cat ${cominState}
+            fi
+            ;;
+          confirmation)
+            echo accept >>"$TMPDIR/events"
+            if [ -e "$TMPDIR/append-on-accept" ]; then
+              ${holdAppend}
+            fi
+            ;;
+        esac
+      '';
+      liveConfig = pkgs.writeText "fleet-converge-gate-live.json" (
+        builtins.toJSON (
+          base.config
+          // {
+            record = "RECORD";
+            log = null;
+            activationWait = 60;
+            confirmWindow = 30;
+            cominCommand = cominStub;
+          }
+        )
+      );
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
@@ -326,6 +452,8 @@
           {
             nativeBuildInputs = [
               self'.packages.fleet-converge-gate
+              self'.packages.deploy-record-append
+              pkgs.flock
               pkgs.jq
             ];
           }
@@ -358,6 +486,104 @@
             judge needs-push ${fixtureOf "needs-push" needsPush} true "" "" ""
             [ "$(jq -c 'select(.kind == "waiting")' "$record" | wc -l)" = 1 ] \
               || { echo "needs-push: the accepting run appended a line"; failed=1; }
+
+            # The gate run whole, with systemd's arming slowed to widen the
+            # window between the record's read and comin's acceptance.
+            mkdir "$TMPDIR/bin"
+            printf '#!/bin/sh\nexit 0\n' >"$TMPDIR/bin/systemctl"
+            printf '#!/bin/sh\nsleep 1\n' >"$TMPDIR/bin/systemd-run"
+            chmod +x "$TMPDIR/bin/systemctl" "$TMPDIR/bin/systemd-run"
+            export PATH=$TMPDIR/bin:$PATH
+            live() {
+              rm -f "$TMPDIR/events" "$TMPDIR/status-reads" "$TMPDIR/race" "$TMPDIR/append-on-accept" "$TMPDIR/starts-after" "$TMPDIR/hang-recheck"
+              echo ${lib.escapeShellArg (builtins.toJSON (activation c1 "2026-11-29T07:59:00Z"))} >"$TMPDIR/live.jsonl"
+              jq --arg record "$TMPDIR/live.jsonl" '.record = $record' ${liveConfig} >"$TMPDIR/live.json"
+            }
+
+            # A hold whose append holds the lock as the gate starts.
+            live
+            ( flock -x 9; sleep 1; echo ${lib.escapeShellArg activeHold} >>"$TMPDIR/live.jsonl" ) 9>>"$TMPDIR/live.jsonl.lock" &
+            sleep 0.3
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json timeout 60 fleet-converge-gate)
+            wait
+            if [ -e "$TMPDIR/events" ] || [[ $said != *"refused: hold"* ]]; then
+              echo "live, hold appended as the gate starts: $said; events: $(cat "$TMPDIR/events" 2>/dev/null)"
+              failed=1
+            fi
+
+            # A hold appended while the gate accepts.
+            live
+            touch "$TMPDIR/race"
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json timeout 60 fleet-converge-gate)
+            for _ in $(seq 100); do grep -q hold "$TMPDIR/events" 2>/dev/null && break; sleep 0.1; done
+            if [ "$(tr '\n' ' ' <"$TMPDIR/events")" != "accept started hold " ] || [[ $said != *accepted* ]]; then
+              echo "live, hold appended while the gate accepts: $said; events: $(tr '\n' ' ' <"$TMPDIR/events")"
+              failed=1
+            fi
+
+            # The gate keeps the lock until comin shows the accepted
+            # generation started, two polls after the acceptance, and then
+            # lets a waiting append through.
+            live
+            touch "$TMPDIR/append-on-accept"
+            echo 2 >"$TMPDIR/starts-after"
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json timeout 60 fleet-converge-gate)
+            for _ in $(seq 100); do grep -q hold "$TMPDIR/events" 2>/dev/null && break; sleep 0.1; done
+            if [ "$(tr '\n' ' ' <"$TMPDIR/events")" != "accept started hold " ] || [ "$(wc -l <"$TMPDIR/status-reads")" != 5 ] \
+              || [[ $said == *"did not start"* ]]; then
+              echo "live, deployment start seen: $said; events: $(tr '\n' ' ' <"$TMPDIR/events"); status reads: $(wc -l <"$TMPDIR/status-reads")"
+              failed=1
+            fi
+
+            # comin never shows it started: the gate logs that after
+            # deploymentStartWait and only then lets the append through.
+            live
+            touch "$TMPDIR/append-on-accept"
+            echo never >"$TMPDIR/starts-after"
+            jq --arg log "$TMPDIR/events" '.deploymentStartWait = 2 | .log = $log' "$TMPDIR/live.json" >"$TMPDIR/live-timeout.json"
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live-timeout.json timeout 60 fleet-converge-gate)
+            for _ in $(seq 100); do grep -qx hold "$TMPDIR/events" 2>/dev/null && break; sleep 0.1; done
+            if ! awk '
+                $0 == "accept" { a = NR }
+                /comin did not start generation u-1 within 2 s of its acceptance/ { l = NR }
+                $0 == "hold" { h = NR }
+                END { exit !(a && l && h && a < l && l < h) }
+              ' "$TMPDIR/events" || [[ $said != *"did not start generation u-1 within 2 s"* ]]; then
+              echo "live, deployment start never seen: $said; events: $(tr '\n' ';' <"$TMPDIR/events")"
+              failed=1
+            fi
+
+            # comin status hangs while the gate waits for the start: the read
+            # is cut off, the wait ends with its log line within seconds, and
+            # only then does the waiting append go through.
+            live
+            touch "$TMPDIR/append-on-accept"
+            echo hang >"$TMPDIR/starts-after"
+            jq --arg log "$TMPDIR/events" '.deploymentStartWait = 2 | .log = $log' "$TMPDIR/live.json" >"$TMPDIR/live-hang.json"
+            started=$(date +%s)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live-hang.json timeout 60 fleet-converge-gate)
+            took=$(($(date +%s) - started))
+            for _ in $(seq 100); do grep -qx hold "$TMPDIR/events" 2>/dev/null && break; sleep 0.1; done
+            if [ "$took" -ge 8 ] || ! awk '
+                $0 == "accept" { a = NR }
+                /comin did not start generation u-1 within 2 s of its acceptance/ { l = NR }
+                $0 == "hold" { h = NR }
+                END { exit !(a && l && h && a < l && l < h) }
+              ' "$TMPDIR/events"; then
+              echo "live, comin status hangs during the start wait: took $took s; $said; events: $(tr '\n' ';' <"$TMPDIR/events")"
+              failed=1
+            fi
+
+            # comin status hangs inside the acceptance: the gate does not accept.
+            live
+            touch "$TMPDIR/hang-recheck"
+            started=$(date +%s)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json timeout 60 fleet-converge-gate)
+            took=$(($(date +%s) - started))
+            if [ "$took" -ge 8 ] || [ -e "$TMPDIR/events" ] || [[ $said != *"comin status failed before the acceptance (TimeoutExpired); not accepting"* ]]; then
+              echo "live, comin status hangs inside the acceptance: took $took s; $said; events: $(cat "$TMPDIR/events" 2>/dev/null)"
+              failed=1
+            fi
 
             [ "$failed" = 0 ]
             touch $out

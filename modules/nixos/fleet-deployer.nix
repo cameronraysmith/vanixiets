@@ -140,7 +140,7 @@ in
           type = lib.types.listOf lib.types.str;
           default = d.requesterLines;
           defaultText = lib.literalExpression "flake.lib.fleetDeployer.requesterLines";
-          description = "The deployer account's authorized keys, one forced-command line per requester.";
+          description = "The deployer account's authorized keys, one forced-command line per requester session key and steering key.";
         };
         ntfySend = lib.mkOption {
           type = lib.types.package;

@@ -20,21 +20,26 @@ The configuration is FLEET_CONVERGE_GATE_CONFIG, default
 flake.lib.fleetConvergence.gateConfigOf.
 """
 
+import fcntl
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 from datetime import datetime, timezone
 
 DEFAULT_CONFIG = "/etc/fleet-converge/gate.json"
+# The longest a comin call made under the record's lock may take.
+COMIN_TIMEOUT = 5
+COMIN_FAILURES = (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError, AttributeError)
 
 # The keys each deploy record line kind carries: (required, optional).
 KINDS = {
     "activation": ({"host", "closure", "ts"}, {"kind", "previous_closure", "generation"}),
-    "hold": ({"host", "kind", "hold", "by", "commit", "until", "ts"}, {"session"}),
-    "release": ({"host", "kind", "release", "by", "ts"}, set()),
+    "hold": ({"host", "kind", "hold", "by", "commit", "until", "ts"}, {"session", "closure"}),
+    "release": ({"host", "kind", "release", "by", "ts"}, {"steering"}),
     "converged": ({"host", "kind", "converged", "commit", "closure", "ts"}, {"generation"}),
     "rejected": ({"host", "kind", "rejected", "commit", "reason", "ts"}, set()),
     "waiting": ({"host", "kind", "waiting", "commit", "ts"}, set()),
@@ -130,9 +135,21 @@ def active_hold(entries, now):
 
 
 def attributed_commit(entries):
-    """The newest commit a convergence or hold line attributes to the host."""
-    for kind, line, _ in reversed(entries):
-        if kind in ("converged", "hold"):
+    """The newest commit a convergence line, or a hold whose deploy activated,
+    attributes to the host.
+
+    A hold counts only when an activation line after it names the closure the
+    hold carries: a deploy that never activated, whether it released its hold
+    or died holding it, did not put its commit on the host.
+    """
+    for i in range(len(entries) - 1, -1, -1):
+        kind, line, _ = entries[i]
+        if kind == "converged":
+            return line["commit"]
+        if kind == "hold" and "closure" in line and any(
+            later_kind == "activation" and later["closure"] == line["closure"]
+            for later_kind, later, _ in entries[i + 1:]
+        ):
             return line["commit"]
     return None
 
@@ -230,8 +247,8 @@ def decide(config, facts, generation, entries_or_error, now):
     return result
 
 
-def run(*args, check=True):
-    return subprocess.run(args, check=check, capture_output=True, text=True)
+def run(*args, check=True, timeout=None):
+    return subprocess.run(args, check=check, capture_output=True, text=True, timeout=timeout)
 
 
 def read_metric(url, name):
@@ -306,8 +323,8 @@ def memory_facts():
     return facts
 
 
-def comin_state(config):
-    return json.loads(run(config.get("cominCommand", "comin"), "status", "--json").stdout)
+def comin_state(config, timeout=None):
+    return json.loads(run(config.get("cominCommand", "comin"), "status", "--json", timeout=timeout).stdout)
 
 
 def pending_generation(state):
@@ -398,22 +415,37 @@ def main():
         config = json.load(f)
     state = comin_state(config)
     generation = pending_generation(state)
-    try:
-        entries = read_record(read_lines(config["record"]))
-    except Unreadable as e:
-        entries = e
-    facts = host_facts(config, state, generation, entries, os.environ.get("COMIN_PHASE")) if generation else {}
-    result = decide(config, facts, generation, entries, datetime.now(timezone.utc))
+    # deploy-record-append takes the same lock, so no hold is appended between
+    # the read of the record and comin's acceptance.
+    with open(config["record"] + ".lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            entries = read_record(read_lines(config["record"]))
+        except Unreadable as e:
+            entries = e
+        facts = host_facts(config, state, generation, entries, os.environ.get("COMIN_PHASE")) if generation else {}
+        result = decide(config, facts, generation, entries, datetime.now(timezone.utc))
+        log(config, result["log"])
+        if result["accept"]:
+            accept(config, generation)
     for line in result["append"]:
         subprocess.run([config.get("appendCommand", "deploy-record-append"), json.dumps(line)], check=True)
-    log(config, result["log"])
-    if not result["accept"]:
-        return 0
+    return 0
+
+
+def accept(config, generation):
     # comin accepts whatever generation is submitted, so the gate accepts only
-    # if it is still the one judged.
-    if pending_generation(comin_state(config)) != generation:
-        log(config, [f"fleet-converge-gate: {config['host']}: the pending generation changed while it was judged"])
-        return 0
+    # if it is still the one judged; a comin that does not answer is not
+    # accepted for.
+    host = config["host"]
+    try:
+        current = pending_generation(comin_state(config, timeout=COMIN_TIMEOUT))
+    except COMIN_FAILURES as e:
+        log(config, [f"fleet-converge-gate: {host}: comin status failed before the acceptance ({type(e).__name__}); not accepting"])
+        return
+    if current != generation:
+        log(config, [f"fleet-converge-gate: {host}: the pending generation changed while it was judged"])
+        return
     watch_id = generation["uuid"].replace("-", "")[:12]
     watch = config.get("watchCommand", "fleet-deploy-watch")
     args = [watch_id, str(config["activationWait"]), str(config["confirmWindow"])]
@@ -422,8 +454,35 @@ def main():
     else:
         subprocess.run(["systemctl", "stop", "fleet-deploy-watch-*"], check=False)
         subprocess.run(["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", watch, *args], check=True)
-    subprocess.run([config.get("cominCommand", "comin"), "confirmation", "accept"], check=True)
-    return 0
+    try:
+        subprocess.run([config.get("cominCommand", "comin"), "confirmation", "accept"], check=True, timeout=COMIN_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        log(config, [f"fleet-converge-gate: {host}: comin confirmation accept did not answer within {COMIN_TIMEOUT} s"])
+        return
+    await_deployment_start(config, generation["uuid"])
+
+
+def await_deployment_start(config, uuid):
+    """Keep the record's lock until comin shows the accepted generation as its
+    deployment or the one it is about to deploy, so a deployer's comin wait
+    that follows sees it. The deployment itself is not waited for: its
+    activation appends through deploy-record-append, which needs the lock."""
+    wait = config.get("deploymentStartWait", 30)
+    deadline = time.monotonic() + wait
+    while True:
+        remaining = deadline - time.monotonic()
+        try:
+            deployer = comin_state(config, timeout=max(0.1, min(COMIN_TIMEOUT, remaining))).get("deployer") or {}
+        except COMIN_FAILURES:
+            deployer = {}
+        started = ((deployer.get("deployment") or {}).get("generation") or {}).get("uuid")
+        queued = (deployer.get("generation_to_deploy") or {}).get("uuid")
+        if uuid in (started, queued):
+            return
+        if time.monotonic() >= deadline:
+            log(config, [f"fleet-converge-gate: {config['host']}: comin did not start generation {uuid} within {wait} s of its acceptance"])
+            return
+        time.sleep(0.5)
 
 
 if __name__ == "__main__":

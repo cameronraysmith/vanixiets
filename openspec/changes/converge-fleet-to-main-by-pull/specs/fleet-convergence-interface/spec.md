@@ -156,11 +156,15 @@ The gate SHALL refuse while the host's deploy record has a hold line whose `unti
 
 ### Requirement: The gate refuses a backward commit
 
-The gate SHALL refuse unless the generation's `Main:` commit descends from or equals the newest commit attributed to the host by a convergence line or a hold line, or, when there is none, equals the current `deploy` head's `Main:`.
+The gate SHALL refuse unless the generation's `Main:` commit descends from or equals the newest commit attributed to the host by a convergence line, or by a hold line whose `closure` an activation line after it names, or, when there is none, equals the current `deploy` head's `Main:`.
 
 #### Scenario: a backward commit
 - **WHEN** the gate check judges a generation whose `Main:` commit is an ancestor of the host's newest attributed commit
 - **THEN** the gate refuses
+
+#### Scenario: a hold whose deploy never activated
+- **WHEN** the gate check judges a record whose newest hold names a commit, carries a closure no later activation line names, and has expired
+- **THEN** the hold's commit is not the base of the backward rule
 
 ### Requirement: The gate refuses a commit that needs a push until one happened
 
@@ -204,7 +208,7 @@ The deploy record SHALL admit exactly the activation, hold, release, convergence
 
 ### Requirement: Hold, release and waiting lines
 
-A hold line SHALL be `{"host","kind","hold","by","session","commit","until","ts"}`, a release line `{"host","kind","release","by","ts"}`, and a waiting line `{"host","kind","waiting","commit","ts"}` with `waiting` equal to `needs-push`.
+A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","until","ts"}`, where the deployer writes `closure` and `session` is present when the request named one, a release line `{"host","kind","release","by","steering","ts"}`, where `steering` is `true` and present only for a release by a steering key, and a waiting line `{"host","kind","waiting","commit","ts"}` with `waiting` equal to `needs-push`.
 
 #### Scenario: the gate reads each
 - **WHEN** the gate check reads one fixture line of each of these kinds
