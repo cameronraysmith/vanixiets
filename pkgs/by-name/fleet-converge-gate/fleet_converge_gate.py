@@ -178,14 +178,15 @@ def decide(config, facts, generation, entries_or_error, now):
 
     Returns {accept, refusals: [[code, text]], append: [line], log: [text]}.
     The first refusal is the reason reported; `append` holds at most the
-    needs-push waiting line, written the first time a commit waits.
+    needs-push waiting line, written the first time a commit waits. With
+    nothing pending the decision logs nothing, since the timer runs the gate
+    every 5 minutes.
     """
     host = config["host"]
     result = {"accept": False, "refusals": [], "append": [], "log": []}
     refuse = lambda code, text: result["refusals"].append([code, text])  # noqa: E731
 
     if generation is None:
-        result["log"].append(f"fleet-converge-gate: {host}: no generation is pending")
         return result
     main, needs = generation_of(generation.get("message"))
     deploy = generation["deploy"]
@@ -371,7 +372,7 @@ def log(config, lines):
     for text in lines:
         print(text)
     path = config.get("log")
-    if path:
+    if path and lines:
         try:
             with open(path, "a") as f:
                 for text in lines:

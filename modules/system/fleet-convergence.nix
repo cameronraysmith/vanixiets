@@ -1,0 +1,201 @@
+# Fleet convergence on the host: comin following its wave's branch of the
+# vetted pointer, behind fleet-converge-gate. Imported by every NixOS and
+# darwin base; acts only where vanixiets.fleetConvergence.enrolled holds, by
+# default on the machines in flake.lib.fleetConvergence.enrolled, with the
+# settings flake.lib.fleetConvergence.failures judges there. comin's builds
+# may only substitute: a path missing from the binary cache fails the build
+# instead of compiling on the host, while the host's other builds keep their
+# settings.
+{
+  config,
+  inputs,
+  lib,
+  ...
+}:
+let
+  inherit (config.flake.lib) fleetConvergence fleetNix;
+
+  # What the NixOS and darwin halves share.
+  common =
+    { config, pkgs, ... }:
+    let
+      cfg = config.vanixiets.fleetConvergence;
+      name = config.networking.hostName;
+      gate = lib.getExe pkgs.fleet-converge-gate;
+    in
+    {
+      options.vanixiets.fleetConvergence = {
+        enrolled = lib.mkOption {
+          type = lib.types.bool;
+          default = lib.elem name fleetConvergence.enrolled;
+          defaultText = lib.literalExpression "lib.elem config.networking.hostName flake.lib.fleetConvergence.enrolled";
+          internal = true;
+          description = "Whether the machine converges by pulling the deploy branch with comin.";
+        };
+        signer = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = fleetConvergence.signer;
+          defaultText = lib.literalExpression "flake.lib.fleetConvergence.signer";
+          internal = true;
+          description = "The deploy signing key's public half, the only key comin accepts a head signed by; null leaves comin without an allowed-signers file.";
+        };
+        health = lib.mkOption {
+          type = lib.types.nullOr lib.types.package;
+          default = null;
+          internal = true;
+          description = "fleet-converge-health, run by comin after each deployment; null runs nothing.";
+        };
+      };
+
+      config = lib.mkIf cfg.enrolled {
+        services.comin = {
+          enable = true;
+          package = pkgs.comin;
+          remotes = [
+            {
+              name = "origin";
+              url = fleetConvergence.remote;
+              branches = {
+                main.name = fleetConvergence.branchOf (fleetConvergence.waveOf fleetConvergence.waves name);
+                # comin prefers a signed testing head over the main branch,
+                # which would skip the wave's soak; an empty name turns
+                # testing off.
+                testing.name = "";
+              };
+            }
+          ];
+          sshAllowedSignersPath = lib.mkIf (cfg.signer != null) "/etc/${fleetConvergence.allowedSignersEtc}";
+          deployConfirmer.mode = "manual";
+          postBuildCommand = gate;
+          postDeploymentCommand = lib.mkIf (cfg.health != null) (lib.getExe cfg.health);
+          # comin's default socket lets the `users` group confirm or suspend
+          # around the gate; root alone may.
+          grpc = {
+            unix_socket_mode = fleetConvergence.grpcSocket.mode;
+            unix_socket_group = fleetConvergence.grpcSocket.group;
+          };
+          # comin's default listens on every interface.
+          exporter = {
+            listen_address = fleetConvergence.exporter.address;
+            inherit (fleetConvergence.exporter) port;
+          };
+        };
+
+        environment.etc = {
+          ${fleetConvergence.gateConfigEtc}.text = builtins.toJSON (fleetConvergence.gateConfigOf name);
+          ${fleetConvergence.allowedSignersEtc} = lib.mkIf (cfg.signer != null) {
+            text = fleetConvergence.allowedSignersLine cfg.signer + "\n";
+          };
+        };
+      };
+    };
+
+  noBuilds = ''
+    max-jobs = 0
+    builders =
+  '';
+
+  nixos =
+    { config, pkgs, ... }:
+    let
+      cfg = config.vanixiets.fleetConvergence;
+      # What the gate runs besides its own tools: comin, the rollback watcher
+      # and the deploy record's helper.
+      gateTools = [
+        config.services.comin.package
+        pkgs.fleet-deploy-watch
+        pkgs.deploy-record-append
+      ];
+    in
+    {
+      imports = [
+        (lib.modules.importApply "${inputs.comin}/nix/module.nix" { self = inputs.comin; })
+        common
+      ];
+
+      options.vanixiets.fleetConvergence.memoryMax = lib.mkOption {
+        type = lib.types.str;
+        default = "4G";
+        internal = true;
+        description = "MemoryMax of comin's unit, whose largest process is the `nix` evaluating the host; above the documented peak of one host evaluation until the peaks measured on pyrite and cinnabar set it.";
+      };
+
+      config = lib.mkIf cfg.enrolled {
+        services.nixEvalLock.enable = true;
+
+        # nix-eval-locked queues comin's evaluations behind nixbot's on the
+        # host evaluation lock and runs its builds at once.
+        systemd.services.comin = {
+          path = lib.mkMerge [
+            (lib.mkBefore [ pkgs.nix-eval-locked ])
+            gateTools
+          ];
+          # The system derivation forbids substitution, so without the
+          # override comin would have to build it.
+          environment.NIX_CONFIG = noBuilds + ''
+            always-allow-substitutes = true
+          '';
+          serviceConfig.MemoryMax = cfg.memoryMax;
+        };
+
+        systemd.services.fleet-converge-gate = {
+          description = "Judge comin's pending generation";
+          path = gateTools;
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = lib.getExe pkgs.fleet-converge-gate;
+          };
+        };
+        systemd.timers.fleet-converge-gate = {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnBootSec = "5min";
+            OnUnitActiveSec = "5min";
+          };
+        };
+      };
+    };
+
+  darwin =
+    { config, pkgs, ... }:
+    let
+      cfg = config.vanixiets.fleetConvergence;
+      # Stock Nix first; then what the gate runs: comin, the rollback watcher,
+      # the deploy record's helper, and from the system ioreg, pmset, sysctl
+      # and vm_stat.
+      path =
+        lib.makeBinPath [
+          (fleetNix pkgs)
+          pkgs.git
+          pkgs.openssh
+          config.services.comin.package
+          pkgs.fleet-deploy-watch
+          pkgs.deploy-record-append
+        ]
+        + ":/usr/bin:/bin:/usr/sbin:/sbin";
+    in
+    {
+      imports = [
+        (lib.modules.importApply "${inputs.comin}/nix/darwin-module.nix" { self = inputs.comin; })
+        common
+      ];
+
+      config = lib.mkIf cfg.enrolled {
+        launchd.daemons.comin.serviceConfig.EnvironmentVariables = {
+          PATH = lib.mkForce path;
+          NIX_CONFIG = noBuilds;
+        };
+
+        launchd.daemons.fleet-converge-gate.serviceConfig = {
+          ProgramArguments = [ (lib.getExe pkgs.fleet-converge-gate) ];
+          StartInterval = 300;
+          EnvironmentVariables.PATH = path;
+          StandardErrorPath = "/var/log/fleet-converge-gate.log";
+        };
+      };
+    };
+in
+{
+  flake.modules.nixos.fleet-convergence = nixos;
+  flake.modules.darwin.fleet-convergence = darwin;
+}

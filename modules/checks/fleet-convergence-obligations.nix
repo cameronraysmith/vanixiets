@@ -1,17 +1,68 @@
 # checks.x86_64-linux.fleet-convergence-obligations: the judges of
-# flake.lib.fleetConvergence (modules/lib/fleet-convergence.nix) over literal
+# flake.lib.fleetConvergence (modules/lib/fleet-convergence.nix) over
 # fixtures. The accepted fixtures yield no problem; each mutant yields
 # exactly one, naming its host.
 #
 # Per-host facts are read from each configuration by the machine checks
-# (modules/checks/machines.nix); no host is evaluated here.
-{ self, lib, ... }:
+# (modules/checks/machines.nix); no fleet host is evaluated here.
+{
+  self,
+  lib,
+  inputs,
+  withSystem,
+  ...
+}:
+let
+  key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureDeploySignerFixtureDeploySignerFi";
+  enrolledFixture = {
+    vanixiets.fleetConvergence = {
+      enrolled = true;
+      signer = key;
+    };
+  };
+  # The pushOnly facts need the host's clan vars, which the minimal
+  # configuration has none of; the other cases judge that list.
+  builtFacts =
+    name: hostConfig: self.lib.fleetConvergence.factsOf name hostConfig // { pushOnly = null; };
+  # Minimal converging hosts built from flake.modules.<class>.fleet-convergence,
+  # enrolled with the fixture signer; their facts are read as the machine
+  # checks read a host's.
+  built = {
+    pyrite =
+      builtFacts "pyrite"
+        (inputs.nixpkgs.lib.nixosSystem {
+          modules = [
+            self.modules.nixos.fleet-convergence
+            self.modules.nixos.nix-eval-lock
+            enrolledFixture
+            {
+              nixpkgs.pkgs = withSystem "x86_64-linux" ({ fleetPkgs, ... }: fleetPkgs);
+              boot.isContainer = true;
+              system.stateVersion = "25.11";
+              networking.hostName = "pyrite";
+            }
+          ];
+        }).config;
+    argentum =
+      builtFacts "argentum"
+        (inputs.nix-darwin.lib.darwinSystem {
+          modules = [
+            self.modules.darwin.fleet-convergence
+            enrolledFixture
+            {
+              nixpkgs.pkgs = withSystem "aarch64-darwin" ({ fleetPkgs, ... }: fleetPkgs);
+              system.stateVersion = 6;
+              networking.hostName = "argentum";
+            }
+          ];
+        }).config;
+  };
+in
 {
   perSystem =
     { pkgs, system, ... }:
     let
       d = self.lib.fleetConvergence;
-      key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureDeploySignerFixtureDeploySignerFi";
       other = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherOtherOtherOtherOtherOtherOtherOthe";
       gate = "/nix/store/00000000000000000000000000000000-fleet-converge-gate/bin/fleet-converge-gate";
       health = "/nix/store/11111111111111111111111111111111-fleet-converge-health/bin/fleet-converge-health";
@@ -45,10 +96,11 @@
               url = d.remote;
               credential = false;
               branch = d.branchOf wave;
+              testing = "";
             }
           ];
           confirmer = "manual";
-          inherit (d) exporter;
+          inherit (d) exporter grpcSocket;
           gpgKeys = [ ];
           allowedSignersPath = "/etc/${d.allowedSignersEtc}";
           allowedSigners = [ (d.allowedSignersLine key) ];
@@ -291,6 +343,17 @@
         wrong-branch = hostCase "rosegold" "rosegold" {
           comin = c: c // { remotes = map (r: r // { branch = "deploy"; }) c.remotes; };
         };
+        testing-branch = hostCase "pyrite" "pyrite" {
+          comin = c: c // { remotes = map (r: r // { testing = "testing-pyrite"; }) c.remotes; };
+        };
+        grpc-socket-users = hostCase "rosegold" "rosegold" {
+          comin = setComin {
+            grpcSocket = {
+              mode = "0770";
+              group = "users";
+            };
+          };
+        };
         confirmer-not-manual = hostCase "pyrite" "pyrite" {
           comin = setComin { confirmer = "without"; };
         };
@@ -324,7 +387,36 @@
               };
             };
         };
+
+        built-pyrite = builtCase "pyrite";
+        built-argentum = builtCase "argentum";
       };
+      # A built host judged as the machine checks judge an enrolled host,
+      # with the fixture signer in place of flake.lib.fleetConvergence.signer.
+      builtCase =
+        name:
+        let
+          packages = withSystem self.lib.machineSystems.${name} ({ config, ... }: config.packages);
+        in
+        {
+          names = name;
+          problems = 1;
+          judge =
+            _:
+            d.hostProblems {
+              inherit name;
+              signer = key;
+              facts = built.${name};
+              isEnrolled = true;
+              wave = d.waveOf d.waves name;
+              gate = lib.getExe packages.fleet-converge-gate;
+              health =
+                if packages ? fleet-converge-health then lib.getExe packages.fleet-converge-health else null;
+            };
+          # With no fleet-converge-health package, the module runs nothing
+          # after a deployment.
+          expected = [ "${name}'s comin post-deployment command is not fleet-converge-health" ];
+        };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
@@ -337,10 +429,15 @@
         name = "fleet-convergence-obligations";
         judge = _: [ ];
         cases = lib.mapAttrs (_: case: removeAttrs case [ "names" ]) cases;
-        assertions = lib.mapAttrsToList (case: c: {
-          assertion = c.names == null || lib.all (lib.hasInfix c.names) (c.judge null);
-          message = "${case}: a problem does not name ${toString c.names}: ${builtins.toJSON (c.judge null)}";
-        }) cases;
+        assertions =
+          lib.mapAttrsToList (case: c: {
+            assertion = c.names == null || lib.all (lib.hasInfix c.names) (c.judge null);
+            message = "${case}: a problem does not name ${toString c.names}: ${builtins.toJSON (c.judge null)}";
+          }) cases
+          ++ lib.mapAttrsToList (case: c: {
+            assertion = c.judge null == c.expected;
+            message = "${case}: the judge gave ${builtins.toJSON (c.judge null)}, not ${builtins.toJSON c.expected}";
+          }) (lib.filterAttrs (_: c: c ? expected) cases);
       };
     };
 }

@@ -53,6 +53,11 @@ let
     address = "127.0.0.1";
     port = 4243;
   };
+  # comin's gRPC socket: root's alone, with its group left unchanged.
+  grpcSocket = {
+    mode = "0700";
+    group = "";
+  };
   gateConfigEtc = "fleet-converge/gate.json";
   nixbotMetrics = "http://127.0.0.1:9180/metrics";
 
@@ -156,9 +161,10 @@ let
   #   class                 "nixos" or "darwin"
   #   configurationRevision system.configurationRevision
   #   comin                 null when comin is not enabled, else
-  #     remotes             [ { url; credential; branch; } ]
+  #     remotes             [ { url; credential; branch; testing; } ]
   #     confirmer           deployConfirmer.mode
   #     exporter            { address; port; }
+  #     grpcSocket          { mode; group; } of comin's gRPC socket
   #     gpgKeys             gpgPublicKeyPaths
   #     allowedSignersPath  sshAllowedSignersPath
   #     allowedSigners      the lines of the file under /etc/${allowedSignersEtc}, or null
@@ -199,6 +205,9 @@ let
             ++ lib.optional (
               wave != null && r.branch != branchOf wave
             ) "${name}'s comin follows ${r.branch}, not ${branchOf wave} (wave ${toString wave})"
+            ++
+              lib.optional (r.testing != "")
+                "${name}'s comin follows the testing branch ${r.testing}, whose signed head it would deploy ahead of its wave's branch"
         )
         ++ lib.optional (
           c.confirmer != "manual"
@@ -207,6 +216,9 @@ let
           lib.optional (c.exporter != exporter)
             "${name}'s comin exporter listens on ${c.exporter.address}:${toString c.exporter.port}, not ${exporter.address}:${toString exporter.port}"
         ++ lib.optional (c.gpgKeys != [ ]) "${name}'s comin accepts GPG keys"
+        ++
+          lib.optional (c.grpcSocket != grpcSocket)
+            "${name}'s comin gRPC socket has mode ${c.grpcSocket.mode} and group \"${c.grpcSocket.group}\", not mode ${grpcSocket.mode} and group \"${grpcSocket.group}\""
         ++ (
           if signer == null then
             [ "${name} is enrolled but flake.lib.fleetConvergence.signer is null" ]
@@ -310,7 +322,9 @@ let
       unit = hostConfig.systemd.services.comin;
       daemon = hostConfig.launchd.daemons.comin;
       environment = if nixos then unit.environment else daemon.serviceConfig.EnvironmentVariables or { };
-      stockBin = "${config.flake.lib.fleetNix hostConfig._module.args.pkgs}/bin";
+      # A configuration's `config` carries no _module; its nixpkgs.pkgs is
+      # the package set it was built with.
+      stockBin = "${config.flake.lib.fleetNix hostConfig.nixpkgs.pkgs}/bin";
       nixOf =
         if nixos then
           let
@@ -344,11 +358,16 @@ let
               inherit (r) url;
               credential = (r.auth.access_token_path or "") != "" || (r.auth.ssh_deploy_key_path or "") != "";
               branch = r.branches.main.name;
+              testing = r.branches.testing.name;
             }) cfg.remotes;
             confirmer = cfg.deployConfirmer.mode;
             exporter = {
               address = cfg.exporter.listen_address;
               inherit (cfg.exporter) port;
+            };
+            grpcSocket = {
+              mode = cfg.grpc.unix_socket_mode;
+              group = cfg.grpc.unix_socket_group;
             };
             gpgKeys = cfg.gpgPublicKeyPaths;
             allowedSignersPath = cfg.sshAllowedSignersPath;
@@ -426,6 +445,7 @@ in
       allowedSignersEtc
       allowedSignersLine
       exporter
+      grpcSocket
       gateConfigEtc
       plan
       waveOf

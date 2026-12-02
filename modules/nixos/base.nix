@@ -22,6 +22,7 @@
     "cli-host-inspection"
     "base-commit-signing-key"
     "fleet-deploy-target"
+    "fleet-convergence"
     "base-harmonia-gc"
     "base-mesh-dns"
     "mesh-hosts"

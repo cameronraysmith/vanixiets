@@ -97,6 +97,16 @@
     gitea-mq.url = "github:Mic92/gitea-mq";
     gitea-mq.inputs.nixpkgs.follows = "nixpkgs";
 
+    # The host agent of fleet convergence (modules/system/fleet-convergence.nix),
+    # pinned to a reviewed commit, since it evaluates and activates each
+    # converging host. Only its module and package expressions are used: the
+    # package is built with our nixpkgs (pkgs/by-name/comin), so its own
+    # nixpkgs stays unredirected and unused; the inputs nothing here uses
+    # follow ours or are dropped.
+    comin.url = "github:nlewo/comin/21ad96ad6a4d699a7f86c3d556aa25491194b33e";
+    comin.inputs.treefmt-nix.follows = "treefmt-nix";
+    comin.inputs.flake-compat.follows = "";
+
     hercules-ci-effects.url = "github:hercules-ci/hercules-ci-effects";
     hercules-ci-effects.inputs.flake-parts.follows = "flake-parts";
     hercules-ci-effects.inputs.nixpkgs.follows = "nixpkgs";

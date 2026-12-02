@@ -113,6 +113,10 @@
               class = "medium";
               measured = false;
             };
+            package-comin = {
+              class = "medium";
+              measured = false;
+            };
             package-comment-gate = {
               class = "medium";
               measured = false;
@@ -436,6 +440,10 @@
             package-claude-code.class = "small";
             # nixbot: 1 run, too few to class (design D4)
             package-claude-sandbox-setup = {
+              class = "medium";
+              measured = false;
+            };
+            package-comin = {
               class = "medium";
               measured = false;
             };

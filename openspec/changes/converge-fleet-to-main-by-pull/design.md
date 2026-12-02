@@ -112,7 +112,8 @@ Stakeholders:
 ### D4: comin on each converging host follows `deploy` and builds nothing
 - **Choice**: `modules/system/fleet-convergence.nix` (NixOS and darwin, imported by every base, acting only on converging hosts) enables `services.comin` from a new `comin` flake input:
   - one remote, `https://github.com/cameronraysmith/vanixiets.git` (public, no token), `branches.main.name = "deploy"`;
-  - a testing branch name nobody pushes;
+  - `branches.testing.name = ""`, which turns comin's testing branch off: comin deploys a signed testing head ahead of the main branch, and the ruleset of D3 protects only `deploy` and `deploy-wave-*`, so any other name would let anyone with push access skip a wave's soak;
+  - the gRPC socket root's alone (`grpc.unix_socket_mode = "0700"`, `grpc.unix_socket_group = ""`), since comin's default lets the `users` group confirm, suspend or submit a deployment around the gate;
   - `sshAllowedSignersPath` from D3;
   - `deployConfirmer.mode = "manual"` (D5);
   - `postBuildCommand` and `postDeploymentCommand` (D9, D12);

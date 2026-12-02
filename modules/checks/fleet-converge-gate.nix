@@ -585,6 +585,19 @@
               failed=1
             fi
 
+            # Nothing pending on an observe-only host: the gate's timer run
+            # prints and logs nothing.
+            live
+            printf '#!/bin/sh\necho "{}"\n' >"$TMPDIR/bin/comin-idle"
+            chmod +x "$TMPDIR/bin/comin-idle"
+            jq --arg comin "$TMPDIR/bin/comin-idle" --arg log "$TMPDIR/idle.log" \
+              '.cominCommand = $comin | .observeOnly = true | .log = $log' "$TMPDIR/live.json" >"$TMPDIR/idle.json"
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/idle.json timeout 60 fleet-converge-gate)
+            if [ -n "$said" ] || [ -e "$TMPDIR/idle.log" ] || [ "$(wc -l <"$TMPDIR/live.jsonl")" != 1 ]; then
+              echo "live, nothing pending: $said; log: $(cat "$TMPDIR/idle.log" 2>/dev/null)"
+              failed=1
+            fi
+
             [ "$failed" = 0 ]
             touch $out
           '';
