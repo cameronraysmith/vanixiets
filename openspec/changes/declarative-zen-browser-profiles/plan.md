@@ -234,9 +234,11 @@ The guard is first-party, so no vendored consumer's argument list applies. The s
 - [ ] **Step 3:** The person steering takes the stibnite backup by hand (7.3). The agent may print the exact `cp` lines but does not run them without the person's go-ahead.
 - [ ] **Step 4:** Deploy stibnite (`just host darwin stibnite`) with Zen closed, then record the observations of 7.4. If policies are inactive, do 7.5.
 - [ ] **Step 5:** The deletion review session (7.6): print the table with fresh `du -sh` and `stat` values. The person steering decides row by row and deletes by hand. Record the decisions here.
+  - 2026-12-01: the person steering approved removing all four rows (`wqult0xo.Default (twilight)`, `ukojmo6p.Default (release)-1`, `3n09jp0f.Cameron`, `3vrjsd9j.Default (zenbrowser-backup)`) together. They and the empty `xakc6jwb.default` were archived to `~/Library/Application Support/zen-unused-profiles-20261201.tar.zst` before removal.
 
 ### Task 8: Close-out and integration (tasks.md 8, 9)
 
 - [ ] **Step 1:** Resolve the `main` gate note per the task 4 record.
 - [ ] **Step 2:** Run tasks.md 9.1–9.3 and record the results.
 - [ ] **Step 3:** Leave the adoption backup for the person steering; record their confirmation when given.
+  - 2026-12-01: the person steering confirmed the adopted profile `3vrjsd9j.Default (release)` is complete and approved removing `adoption-backup-20261201`.
