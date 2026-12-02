@@ -71,7 +71,6 @@
 
     niks3.url = "github:Mic92/niks3";
     niks3.inputs.nixpkgs.follows = "nixpkgs";
-    niks3.inputs.treefmt-nix.follows = "treefmt-nix";
 
     nix-tarmac.url = "github:Mic92/nix-tarmac";
     nix-tarmac.inputs.nixpkgs.follows = "nixpkgs";
@@ -82,7 +81,6 @@
 
     tincr.url = "github:Mic92/tincr";
     tincr.inputs.nixpkgs.follows = "nixpkgs";
-    tincr.inputs.treefmt-nix.follows = "treefmt-nix";
     tincr.inputs.fenix.follows = "";
 
     harmonia.url = "github:nix-community/harmonia";
@@ -99,7 +97,6 @@
 
     gitea-mq.url = "github:Mic92/gitea-mq";
     gitea-mq.inputs.nixpkgs.follows = "nixpkgs";
-    gitea-mq.inputs.treefmt-nix.follows = "treefmt-nix";
 
     hercules-ci-effects.url = "github:hercules-ci/hercules-ci-effects";
     hercules-ci-effects.inputs.flake-parts.follows = "flake-parts";
@@ -130,7 +127,6 @@
     direnv-instant.url = "github:Mic92/direnv-instant";
     direnv-instant.inputs.nixpkgs.follows = "nixpkgs";
     direnv-instant.inputs.flake-parts.follows = "flake-parts";
-    direnv-instant.inputs.treefmt-nix.follows = "treefmt-nix";
 
     bun2nix.url = "github:nix-community/bun2nix";
     bun2nix.inputs.nixpkgs.follows = "nixpkgs";
