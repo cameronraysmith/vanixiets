@@ -33,26 +33,26 @@ Before cloning, `run` SHALL list Tart's VMs and SHALL refuse, naming each runnin
 - **WHEN** `nix eval .#packages.x86_64-linux --apply 'p: p ? darwin-vm-test || p ? tart-guest-agent || p ? test-account-reset-gate'` runs
 - **THEN** it prints `false`
 
-### Requirement: The base source is pinned and mirrored
+### Requirement: The base source is pinned
 
 `modules/vm-tests/darwin/base.nix` SHALL define `flake.lib.darwinVmTestBase` with:
 - the source digest;
-- the Cirrus reference and the fleet's mirror `ghcr.io/cameronraysmith/macos-tahoe-vanilla`, both at that digest;
+- the Cirrus reference `ghcr.io/cirruslabs/macos-tahoe-vanilla` at that digest;
 - the guest agent's source revision.
 
 #### Scenario: The source
 
 - **WHEN** `nix eval --json .#lib.darwinVmTestBase` runs
-- **THEN** it prints the digest `sha256:eeec54bfe1f076e27786c5d92b89187a05b1d109b5071eb2dcdf02d596e34640`, both references and the agent's revision
+- **THEN** it prints the digest `sha256:eeec54bfe1f076e27786c5d92b89187a05b1d109b5071eb2dcdf02d596e34640`, the Cirrus reference and the agent's revision
 
-#### Scenario: The mirror holds the digest
+#### Scenario: Cirrus serves the digest
 
-- **WHEN** the mirror's manifest is fetched by that digest
-- **THEN** the registry returns it, with the same layer digests as Cirrus's
+- **WHEN** `ghcr.io/cirruslabs/macos-tahoe-vanilla`'s manifest is fetched by that digest
+- **THEN** the registry returns it; when it does not, a newer digest is pinned and the base is baked again
 
 ### Requirement: The bake makes one suspended base
 
-`darwin-vm-test bake` SHALL create `vanixiets-darwin-base` from the mirror at the recorded digest and install the guest agent as a root `--run-rpc` daemon, the darwin hosts' Nix, the run cache's key and a seeded store, with Gatekeeper on, Remote Login off and nothing of nix-darwin; it SHALL then suspend the VM.
+`darwin-vm-test bake` SHALL create `vanixiets-darwin-base` from Cirrus's image at the recorded digest and install the guest agent as a root `--run-rpc` daemon, the darwin hosts' Nix, the run cache's key and a seeded store, with Gatekeeper on, Remote Login off and nothing of nix-darwin; it SHALL then suspend the VM.
 
 #### Scenario: A fresh bake
 

@@ -634,7 +634,7 @@ The app runs only on stibnite, as its deploy account, and refuses while another 
 
 ### The base
 
-The base, `vanixiets-darwin-base` in `~/.tart`, is made from Cirrus's `macos-tahoe-vanilla` image, macOS 26.6.2 past setup with System Integrity Protection on, pinned by digest and mirrored to `ghcr.io/cameronraysmith/macos-tahoe-vanilla` (`flake.lib.darwinVmTestBase`, `vm-tests/darwin/base.nix`).
+The base, `vanixiets-darwin-base` in `~/.tart`, is made from Cirrus's `macos-tahoe-vanilla` image, macOS 26.6.2 past setup with System Integrity Protection on, pulled from `ghcr.io/cirruslabs/macos-tahoe-vanilla` by its pinned digest (`flake.lib.darwinVmTestBase`, `vm-tests/darwin/base.nix`); if Cirrus removes that digest, a newer one is pinned and the base baked again.
 The bake (`just host darwin-vm-test-bake`) adds the Tart guest agent built from source (`pkgs/by-name/tart-guest-agent`) as a root daemon serving `tart exec` before any login, the fleet's Nix installed by hand from stibnite's store, a key the run cache signs with and a seeded store, turns Gatekeeper on and Remote Login off, installs no nix-darwin, and suspends the VM.
 It writes a manifest beside the base, in `~/.tart/vanixiets-darwin-base/`, holding the base's MAC address among the rest, and a run refuses the base when its digest, agent or Nix differs from the revision's, when `tart list` shows no base, or when the base's MAC differs from the manifest's.
 Each run resumes a clone rather than booting it and sets the guest's clock from stibnite's; it moves the test configuration's closure into the guest from a harmonia cache bound to the clone's gateway, or through `tart exec` when the guest cannot fetch the cache within 10 seconds, and a Local Network prompt on stibnite is never answered.

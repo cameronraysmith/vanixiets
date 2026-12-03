@@ -877,7 +877,7 @@ def guest_readings(machine: TartMachine) -> dict:
 
 
 def bake(config: dict, args: argparse.Namespace) -> int:
-    """Make the suspended base from the mirror at the recorded digest."""
+    """Make the suspended base from Cirrus's image at the recorded digest."""
     refuse_unless_host(config["host"])
     me = pwd.getpwuid(os.getuid()).pw_name
     if me != config["operator"]:
@@ -900,7 +900,7 @@ def bake(config: dict, args: argparse.Namespace) -> int:
             ["nix", "key", "convert-secret-to-public"], input=secret, capture_output=True, text=True, check=True
         ).stdout.strip()
         base.public_key.write_text(public + "\n")
-        subprocess.run([tart, "clone", config["base"]["mirror"], base.name], check=True)
+        subprocess.run([tart, "clone", config["base"]["source"], base.name], check=True)
         subprocess.run([tart, "set", base.name, "--disk-size", str(args.disk_size)], check=True)
         with tempfile.TemporaryDirectory(prefix="darwin-vm-test-bake-") as tmp:
             machine = TartMachine(base.name, tart, logger, pathlib.Path(tmp), exec_timeout=dt.timedelta(minutes=30))
@@ -925,7 +925,6 @@ def bake(config: dict, args: argparse.Namespace) -> int:
             manifest = {
                 **base.expected,
                 "source": config["base"]["source"],
-                "mirror": config["base"]["mirror"],
                 "agentRevision": config["base"]["agentRevision"],
                 "seed": toplevels,
                 "seedPaths": len(seeded),

@@ -1,8 +1,8 @@
 ## 1. Evidence and measurements before any code
 
 - [x] 1.1 Re-read the Tart lines A568–A574 and A580 cite at the 2.42.0 tag the app runs (the pin packages 2.37.0, read first), and the guest-agent lines A582 cites at the revision to be recorded — verify: each cited line is found at the tag or revision, or its assumption in `specs/world-assumptions/spec.md` is restated with the tag's lines before any later task
-- [ ] 1.2 Mirror the source image to `ghcr.io/cameronraysmith/macos-tahoe-vanilla` with the pin's `crane copy` of the pinned digest — verify: `crane digest ghcr.io/cameronraysmith/macos-tahoe-vanilla@sha256:eeec54bf…` prints the same digest and `crane manifest` lists the same layer digests as Cirrus's
-- [ ] 1.3 Announce, then on stibnite clone the mirror at the digest with the app's Tart 2.42.0, refusing first if `tart list` shows a running macOS guest — verify: notice sent first (expected 20–60 min for 24 GB, the base every later task needs); `/usr/bin/ssh admin@$(tart ip …)` answers; `csrutil status` enabled; `/opt/homebrew` absent; outputs saved outside the repository, dated; A573 recorded
+- [x] 1.2 ~~Copy the source image to the fleet's registry~~ — dropped: the bake pulls Cirrus's image by its pinned digest (design D3)
+- [ ] 1.3 Announce, then on stibnite clone Cirrus's image at the digest with the app's Tart 2.42.0, refusing first if `tart list` shows a running macOS guest — verify: notice sent first (expected 20–60 min for 24 GB, the base every later task needs); `/usr/bin/ssh admin@$(tart ip …)` answers; `csrutil status` enabled; `/opt/homebrew` absent; outputs saved outside the repository, dated; A573 recorded
 - [ ] 1.4 M6: in that clone delete `/etc/kcpassword` and `autoLoginUser`, install the agent built from source outside the repository as a root LaunchDaemon with `--run-rpc`, then record `tart exec <clone> /bin/sh -c 'id -un; echo $PATH; echo $HOME'` after a suspend and resume and after a cold boot — verify: both answer with no login and print the account, `PATH` and `HOME` recorded in A582 and D4; or the failure is recorded and D3 and D4 switch to Cirrus's LaunchAgent layout under admin's automatic login before task 3.1
 - [ ] 1.5 M1: time resume to the first answered `tart exec true`, and restart to the first answered `tart exec true`, five times each — verify: the ten times saved outside the repository and summarised in design.md
 - [ ] 1.6 M2: after a resume of a clone suspended more than an hour earlier, read `tart ip`, the guest's `ipconfig getifaddr en0` and `date -u` against stibnite's — verify: lease and clock recorded; A581 recorded
@@ -13,7 +13,7 @@
 ## 2. The guest agent, the base literals and the fixture host
 
 - [x] 2.1 Add `pkgs/by-name/tart-guest-agent/` (buildGoModule at the revision task 1.1 read, `meta.license = licenses.fsl11Asl20`, null off darwin) and its `testSizes.checks` entry on `aarch64-darwin` — verify: `nix build .#packages.aarch64-darwin.tart-guest-agent` succeeds and `result/bin/tart-guest-agent --help` lists `--run-rpc`; `nix eval .#packages.x86_64-linux --apply 'p: p ? tart-guest-agent'` prints `false`
-- [x] 2.2 Add `modules/vm-tests/darwin/base.nix` holding the digest, the Cirrus and mirror references and the agent revision as literals, exported as `flake.lib.darwinVmTestBase` — verify: `nix eval --json .#lib.darwinVmTestBase` prints all four
+- [x] 2.2 Add `modules/vm-tests/darwin/base.nix` holding the digest, the Cirrus reference and the agent revision as literals, exported as `flake.lib.darwinVmTestBase` — verify: `nix eval --json .#lib.darwinVmTestBase` prints all three
 - [x] 2.3 Make `modules/darwin/base-essentials.nix:59` read `hosts.${hostName}.stateVersion or 4`, 4 being every darwin record's value (`modules/lib/hosts.nix:386-457`) — verify: a `darwinSystem` evaluation with host name `dvt` evaluates; the toplevel drvPaths of stibnite, argentum, rosegold and blackphos equal their parent revision's
 
 ## 3. The app, the machine class and the driver check
@@ -29,7 +29,7 @@
 
 ## 5. The bake
 
-- [ ] 5.1 Implement `bake` (D3: mirror at the digest, the agent daemon, Gatekeeper on, Remote Login off, Nix, the cache key, the seed, suspend, the manifest) and run it — verify: notice sent first (expected 30–60 min); the manifest holds the digest, agent and Nix store paths, the key fingerprint, the base's MAC, `sw_vers` 26.6.2, `csrutil` enabled, `spctl` and `fdesetup` readings; a clone of the base meets the interface scenario `A fresh bake`; the clone deleted. The bake's own checks are recorded as evidence beside M1 and M6: `tart exec` answering after the agent's install, `nix-store --verify --check-contents` after the load, `verify_nix` (`nix --version`, `nix store ping` as root and as `admin`) after the install and again after the cold boot
+- [ ] 5.1 Implement `bake` (D3: Cirrus's image at the digest, the agent daemon, Gatekeeper on, Remote Login off, Nix, the cache key, the seed, suspend, the manifest) and run it — verify: notice sent first (expected 30–60 min); the manifest holds the digest, agent and Nix store paths, the key fingerprint, the base's MAC, `sw_vers` 26.6.2, `csrutil` enabled, `spctl` and `fdesetup` readings; a clone of the base meets the interface scenario `A fresh bake`; the clone deleted. The bake's own checks are recorded as evidence beside M1 and M6: `tart exec` answering after the agent's install, `nix-store --verify --check-contents` after the load, `verify_nix` (`nix --version`, `nix store ping` as root and as `admin`) after the install and again after the cold boot
 - [ ] 5.2 Change the Nix store path in a throwaway tree and start a run — verify: it refuses before cloning, naming both store paths
 - [ ] 5.3 Start a run while a throwaway macOS guest runs under Tart — verify: it refuses naming that guest and creates no clone
 
@@ -62,7 +62,7 @@
   - the toplevel drvPaths of argentum, rosegold and blackphos are unchanged;
   - the rule checks over `RuntimeTestCostDrift` pass;
   - `devloop-ingest` is not run, for the reason D11 records: the NixOS receivers and the ingress are unchanged, and `routing/logs` already routes every devloop table (`ingress.nix:181-185`).
-- [ ] 8.2 Add a section "On-demand darwin clone tests" to `modules/README.md` beside "On-demand VM tests": where they run, the base and its mirror, the recipes, the records and their owner, the classes and the sandbox exception, and the rule; add the rule to the repository-overview agent-context fragment — verify: the fragment's delivered file after stibnite's next activation holds the rule's sentence; the README's link checks pass
+- [ ] 8.2 Add a section "On-demand darwin clone tests" to `modules/README.md` beside "On-demand VM tests": where they run, the base and its source, the recipes, the records and their owner, the classes and the sandbox exception, and the rule; add the rule to the repository-overview agent-context fragment — verify: the fragment's delivered file after stibnite's next activation holds the rule's sentence; the README's link checks pass
 - [ ] 8.3 After the merge, deploy stibnite and the fleet-alert host; read every alert or notice posted since each deploy started and record each with its cause — verify: `devloop.runtime_test_result` holds the rows of tasks 6.3 and 7.2 with host `stibnite`; `RuntimeTestCostDrift` evaluates over them without error
 - [ ] 8.4 Read back stibnite after the runs of groups 6 and 7 — verify:
   - `/run/current-system` unchanged across the runs;

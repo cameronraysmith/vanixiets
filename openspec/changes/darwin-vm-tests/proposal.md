@@ -13,7 +13,7 @@ Disposable macOS clones on stibnite make that rule cheap to follow for the two c
   - It refuses while another macOS guest runs.
   - It uses Tart 2.42.0, the nixpkgs pin's package on the newer release, whose control socket no longer leaks a descriptor per `tart exec`.
 - New: a `bake` mode makes the base `vanixiets-darwin-base`.
-  - The source is Cirrus's `macos-tahoe-vanilla`, pinned by a digest recorded in the repository and mirrored to `ghcr.io/cameronraysmith`. It is macOS 26.6.2 past setup, with an admin account and System Integrity Protection on, and no Homebrew or guest agent.
+  - The source is Cirrus's `macos-tahoe-vanilla`, pulled from Cirrus's registry by a digest recorded in the repository. It is macOS 26.6.2 past setup, with an admin account and System Integrity Protection on, and no Homebrew or guest agent.
   - The bake adds the Tart guest agent, built by Nix and run as a root daemon. It turns Gatekeeper on and Remote Login off. It installs the fleet's Nix, a seeded store and a trusted cache key. No nix-darwin is installed.
   - It then suspends. Each run clones the base, which resumes on start, and deletes the clone afterwards.
   - Rejected: Cirrus's `macos-tahoe-base`, whose System Integrity Protection is off and which carries a CI toolchain. Deferred: a base built from Apple's IPSW.
@@ -69,7 +69,7 @@ Disposable macOS clones on stibnite make that rule cheap to follow for the two c
   - Every run is recorded with the fleet's runtime test results.
   - A pull request that breaks a clone test fails.
   - Every assertion is seen failing on a mutant.
-- `darwin-clone-tests-interface` (stratum: interface): the recipe, the app and its refusals, the packages, the pinned and mirrored source, the bake and its manifest, `TartMachine`, the clock, closure transfer and fallback, `darwinVmTests` and its class, the fixture host's state version, the two tests and their mutants, the two gated checks, the rows and the collector's record files, the records and their owner, and the gated reset app.
+- `darwin-clone-tests-interface` (stratum: interface): the recipe, the app and its refusals, the packages, the pinned source, the bake and its manifest, `TartMachine`, the clock, closure transfer and fallback, `darwinVmTests` and its class, the fixture host's state version, the two tests and their mutants, the two gated checks, the rows and the collector's record files, the records and their owner, and the gated reset app.
   - Trust boundary: what the app observes through `tart` and `tart exec` in a clone on stibnite, and what the checks see in the build sandbox.
   - It does not cover how a particular person's Mac differs from the clone: hardware, FileVault, the store volume's mount timing, the user's own state.
   - It does not cover Tart's or Virtualization.framework's correctness, or anything a desktop session would show.
@@ -92,5 +92,5 @@ Disposable macOS clones on stibnite make that rule cheap to follow for the two c
   - `justfiles/host.just`: `darwin-vm-test` and `darwin-vm-test-bake`.
 - Docs: `modules/README.md` (a section beside "On-demand VM tests") and the repository-overview agent-context fragment (the rule).
 - Hosts: stibnite, at its next deploy, for the collector receiver; the fleet-alert host, at its next deploy, for the summary's wording. No other host's toplevel changes. The base and clones live in `~/.tart`, the rows and records in `/Users/Shared/vanixiets/darwin-vm-test/`.
-- Registry: the base source's mirror under `ghcr.io/cameronraysmith/macos-tahoe-vanilla`.
+- Registry: none. The bake pulls `ghcr.io/cirruslabs/macos-tahoe-vanilla` by its pinned digest.
 - Depends on: `darwin-test-account` for the reset program and its records; `declare-test-size-classes` for `testSizes`, the class limits and `devloop.runtime_test_result`.

@@ -279,7 +279,7 @@ It confirmed two points:
    - The base boots only under Tart, because the agent signals its parent otherwise (`root.go:89-93`).
    - M6 removes automatic login and records `id -un`, `PATH` and `HOME` after resume and after a cold boot. The fallback is Cirrus's LaunchAgent layout.
 8. **No Local Network prompt on stibnite.** M3 never answers one: an answer writes a grant into stibnite's TCC. If harmonia raises one, the export pipe is the path.
-9. **The mirror.** The pinned digest is mirrored to `ghcr.io/cameronraysmith`, the registry ADR-008 already uses, and the mirror is recorded beside the digest.
+9. **The source registry.** The bake pulls the pinned digest from Cirrus's registry directly; if Cirrus removes it, a newer digest is pinned.
 10. **One guest at a time.** A run refuses up front while another macOS guest runs, rather than failing mid-run (`Commands/Run.swift:578-600`).
 11. **Rows in the table.** Every run writes a row in `devloop.runtime_test_result`'s schema, shipped by stibnite's collector, so `RuntimeTestCostDrift` sees clone tests.
 

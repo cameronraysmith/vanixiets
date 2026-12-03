@@ -48,7 +48,7 @@
 | Kind | Name | Defined in |
 |---|---|---|
 | Package | `packages.aarch64-darwin.tart-guest-agent` | Task 2.1 |
-| Lib | `flake.lib.darwinVmTestBase = { digest; cirrus; mirror; agentRev; }` | Task 2.2 |
+| Lib | `flake.lib.darwinVmTestBase = { digest; source; agentRevision; }` | Task 2.2 |
 | Package / app | `packages.aarch64-darwin.darwin-vm-test`, `apps.aarch64-darwin.darwin-vm-test` (`run <name>`, `bake`) | Task 3.1 |
 | Recipes | `just darwin-vm-test name`, `just darwin-vm-test-bake` | Task 3.1 |
 | Check | `checks.aarch64-darwin.darwin-vm-test-driver` | Task 3.2 |
@@ -65,9 +65,9 @@
 ## Task 1: Evidence and measurements (tasks.md 1.1–1.9)
 
 - [ ] **Step 1:** Read Tart's cited files at tag 2.37.0 and the agent at `6d4bd9c7`; restate any assumption whose lines moved.
-- [ ] **Step 2:** `crane copy` the pinned digest to `ghcr.io/cameronraysmith/macos-tahoe-vanilla`, then `crane digest` it.
+- [x] **Step 2:** ~~Copy the pinned digest to the fleet's registry~~ — dropped: Step 3 pulls Cirrus's image by its pinned digest (design D3).
 - [ ] **Step 3:** Send the pull notice. Check `tart list` for running guests, then run:
-  - `tart clone ghcr.io/cameronraysmith/macos-tahoe-vanilla@sha256:eeec54bfe1f076e27786c5d92b89187a05b1d109b5071eb2dcdf02d596e34640 dvt-probe`;
+  - `tart clone ghcr.io/cirruslabs/macos-tahoe-vanilla@sha256:eeec54bfe1f076e27786c5d92b89187a05b1d109b5071eb2dcdf02d596e34640 dvt-probe`;
   - `tart run --no-graphics dvt-probe &`;
   - `/usr/bin/ssh admin@$(tart ip dvt-probe) 'sw_vers; csrutil status; ls /opt/homebrew'`.
 - [ ] **Step 4:** Remove `/etc/kcpassword` and `autoLoginUser`.
