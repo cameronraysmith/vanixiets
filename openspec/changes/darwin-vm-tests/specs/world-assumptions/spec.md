@@ -99,6 +99,11 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
   - :128-153 set the sudoers rule, `/etc/kcpassword`, `autoLoginUser admin`, Safari's remote automation, and sleep and screen lock off;
   - nothing in the template changes System Integrity Protection or installs Homebrew or the agent.
 
+#### Scenario: A clone of the digest read
+
+- **WHEN** a clone of the pinned digest is booted under Tart 2.42.0 on stibnite and read through Apple's `/usr/bin/ssh` as `admin`
+- **THEN** it reports macOS 26.6.2 (25G83), `csrutil status` enabled, `spctl --status` assessments disabled and FileVault off; `/opt/homebrew` is absent; `sudo -n true` succeeds; `admin` is logged in at the console with no setup screen; `/etc/kcpassword` and `autoLoginUser admin` are present; `/Library/LaunchAgents` is empty and `/Library/LaunchDaemons` holds no agent
+
 #### Scenario: The image differs
 
 - **WHEN** a clone of the pinned digest reports `csrutil status` disabled, holds `/opt/homebrew`, needs a password for `sudo`, or stops at a setup screen
@@ -114,6 +119,11 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** Tart's source and documentation at `2c9bfc44`, at the 2.37.0 tag and at the 2.42.0 tag are read
 - **THEN** `Network/NetworkShared.swift:7` attaches `VZNATNetworkDeviceAttachment`, and `docs/faq.md:66-78` documents host access at the router's address on the default network only
 
+#### Scenario: A guest fetched from its gateway
+
+- **WHEN** measurement M3 is read
+- **THEN** a clone on the default network got `192.168.64.2` by DHCP, its default route is `192.168.64.1`, the address of stibnite's `bridge100`, and it fetched `nix-cache-info` and a closure from a harmonia listener bound there
+
 #### Scenario: The guest cannot reach the host
 
 - **WHEN** a guest on the default network cannot fetch from a host listener bound to its gateway address
@@ -127,7 +137,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: Evidence recorded so far
 
 - **WHEN** the evidence is read
-- **THEN** it is Tart's `docs/faq.md:80-89` and the prior art `nazarewk-iac/nix-configs` `docs/tasks/2026-09/darwin-vm-testing/definition.md`, row "A Nix-built `ssh` reaches the guest" (disproved for a lume guest on macOS 26.6.2, 2026-09-10); the host-listener half is to be measured on stibnite (measurement M3)
+- **THEN** it is Tart's `docs/faq.md:80-89` and the prior art `nazarewk-iac/nix-configs` `docs/tasks/2026-09/darwin-vm-testing/definition.md`, row "A Nix-built `ssh` reaches the guest" (disproved for a lume guest on macOS 26.6.2, 2026-09-10); for the host-listener half, measurement M3 on stibnite: the pin's harmonia, started from an ssh session and bound to the vmnet gateway, served a guest's `curl` and `nix copy`, and no Local Network prompt, refusal or tccd entry for it was logged
 
 #### Scenario: The host listener is held
 
@@ -211,13 +221,13 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A581 — A resumed guest's clock is stale until corrected
 
-It is believed of a macOS guest resumed from saved state, independent of what this fleet builds, that its clock continues from the moment it was saved until time synchronisation or a set corrects it.
+It is true of a macOS guest resumed from saved state under Tart on stibnite, independent of what this fleet builds, that its clock continues from the moment it was saved until time synchronisation or a set corrects it.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
 #### Scenario: Evidence recorded so far
 
 - **WHEN** the evidence is read
-- **THEN** none is recorded yet; measurement M2 reads `date -u` in a clone just resumed against the host's
+- **THEN** it is measurement M2: a clone suspended at 03:39:33 UTC and resumed 61 minutes later reads 03:39:33 at its first answered `tart exec`, 3,647 s behind stibnite, and is still that far behind 70 s later; its `en0` keeps `192.168.64.2` from its one-hour lease, which `tart ip` reports at once
 
 #### Scenario: The clock is right at resume
 
@@ -226,7 +236,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A582 — The Tart guest agent serves `exec` only in its RPC mode, which Cirrus runs from admin's desktop session
 
-It is true of openai/tart-guest-agent, independent of what this fleet builds, that only its `--run-rpc` or `--run-agent` mode serves `tart exec`, which Cirrus's images start from admin's desktop session, and believed that `--run-rpc` under a root LaunchDaemon serves it before any login.
+It is true of openai/tart-guest-agent, independent of what this fleet builds, that only its `--run-rpc` or `--run-agent` mode serves `tart exec`, which Cirrus's images start from admin's desktop session, and that `--run-rpc` under a root LaunchDaemon serves it before any login.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
 #### Scenario: The sources read
@@ -237,7 +247,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
   - :87-94 signal the agent's parent to stop on macOS unless Tart's version device is found, so an image with the agent boots only under Tart;
   - :190-217 listen on virtio socket port 8080, through `internal/vsock/listener.go:17-40`, an `AF_VSOCK` listener and nothing else, so `--run-rpc` alone needs no desktop session;
   - `data/tart-guest-agent.plist` (`/Library/LaunchAgents`, `--run-agent`) and `data/tart-guest-daemon.plist` (`/Library/LaunchDaemons`, `--run-daemon`) are installed by `templates/base.pkr.hcl:174-199`.
-  Whether the root daemon form answers before any login, and in which environment, is measurement M6, still to be observed.
+  Measurement M6 observed it: with `/etc/kcpassword` and `autoLoginUser` removed and the agent installed only as a root LaunchDaemon with `--run-rpc`, `tart exec` answers after a cold boot and after a suspend and resume while no account is logged in (`who` empty, `/dev/console` owned by root, no Finder), and its commands run as `root` with `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, `HOME` unset and the working directory `/`.
 
 #### Scenario: The root daemon does not serve exec
 

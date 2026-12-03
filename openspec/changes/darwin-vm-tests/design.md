@@ -30,7 +30,7 @@ At nixpkgs `4a8ccf8f49fc`:
 | nspawn skips the kernel | `nspawn-container/default.nix:89` | None |
 
 Our QEMU tests take 37–42 s per build with the driver built (`modules/vm-tests/greptimedb-oom-order.nix:34-36`, `tuwunel-server-name-guard.nix:27-29`).
-Nothing here is measured for a clone. The research estimate of 2–4 minutes is an inference, and D10 makes the measurements tasks before any class.
+The research estimate of 2–4 minutes per clone run is an inference; the clone's own times are measured in [Measurements](#measurements), and D10 sets each class from a run.
 
 ### Requirements and the world they rest on
 
@@ -142,7 +142,7 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
     - `is_up` uses `tart list`.
     - `requires_sync` returns false.
   - **The command environment.**
-    - `tart exec` has no user, environment or working-directory flags, so every command runs as root in the agent daemon's launchd environment (A582).
+    - `tart exec` has no user, environment or working-directory flags, so every command runs as root in the agent daemon's launchd environment (A582). M6 read that environment: account `root`, `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, `HOME` unset, working directory `/`, the same after a resume and after a cold boot with no login.
     - `_execute` therefore runs `tart exec <clone> /bin/bash -c '<prelude>; <cmd>'`, whose prelude exports `PATH=<nix profile>:/usr/bin:/bin:/usr/sbin:/sbin` and `HOME=/var/root`, changes to `/`, sets an `EXIT` trap that prints a newline and then `__dvt_exit=<status>` to stderr, and runs `set -euo pipefail`. The leading newline keeps a stderr line without its own newline from swallowing the marker. `_execute` takes the status from the marker's line, raises when it is missing, returns `(status, stdout)` and logs the rest of stderr. `tart exec`'s own status cannot tell a stream that ended without the guest's exit event, which reads as 0, from the guest's result (A570).
     - A step that must run as an account says so with `sudo -u <account> -H` in its command.
   - **New methods.**
@@ -367,6 +367,21 @@ Nothing here is measured for a clone. The research estimate of 2–4 minutes is 
 - [Risk] `BaseMachine` changes at a pin bump. → Mitigation: `darwin-vm-test-driver` (D12).
 - [Trade-off] Minutes per run, never seconds; a hand-run gate before live steps, never a per-edit loop. → Accepted: the alternative is the first run on a person's Mac.
 - [Trade-off] Results are not cached by Nix. → Accepted: D1; the record is keyed by store path.
+
+## Measurements
+
+Measured on stibnite on 2026-12-02 (local time; 2026-12-03 UTC) with Tart 2.42.0, the app's, in one clone of the pinned digest, all commands run from an ssh session into stibnite. The outputs are saved outside the repository, under `/Users/Shared/vanixiets/darwin-vm-test/measurements/20261202/`.
+
+- **The source image (task 1.3).** `tart clone` of the digest takes 4 min 27 s and leaves 28 GB in Tart's OCI cache and a 50 GB-disk clone. In the clone, Apple's `/usr/bin/ssh` answers as `admin` 15 s after `tart run`; `sw_vers` reads 26.6.2 (25G83), `csrutil status` enabled, `spctl --status` assessments disabled, FileVault off, `/opt/homebrew` absent, `sudo -n` passwordless, `admin` logged in at the console. A573 holds.
+- **M6, the agent as a root daemon (task 1.4).** With `/etc/kcpassword` and `autoLoginUser` removed, and the agent at revision `6d4bd9c7` installed only as the LaunchDaemon `org.vanixiets.tart-guest-rpc` running `--run-rpc`, `tart exec` answers 10.3 s after a cold boot and 3.0 s after a suspend and resume. Both times no account is logged in: `who` prints nothing, `/dev/console` belongs to root, no Finder runs, and it stays so 60 s later. `id -un` prints `root`, `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`, `HOME` is unset and the working directory is `/`, after the resume and after the cold boot alike. D3's daemon layout and D4's prelude stand; the LaunchAgent fallback is not needed.
+- **M1, resume and restart (task 1.5).** Five resumes, `tart run` of the suspended clone to the first answered `tart exec true`: 3.07, 3.04, 3.70, 3.04 and 3.75 s. Five restarts, `shutdown -r now` through `tart exec` to the first answered `tart exec true`: 12.74, 13.78, 13.11, 11.70 and 12.02 s, `tart exec` failing from 5.1–5.4 s after the command.
+- **M2, lease and clock (task 1.6).** The clone was suspended at 03:39:33 UTC and resumed at 04:40:14 UTC. During that hour, the bake's first attempt cloned the source image and started the clone for a few seconds before it refused (below), so a second VM may have taken a vmnet lease in the hour. At the first answered `tart exec`, the guest reads 03:39:33, 3,647 s behind stibnite, and stays 3,647 s behind for the next 70 s. `tart ip` answers `192.168.64.2` within 0.03 s, and the guest's `en0` keeps `192.168.64.2` from a lease of 3,600 s. D5's clock set from stibnite stands (A581); the lease needed no renewal.
+- **M3, the host cache (task 1.7).** The pin's harmonia, bound to `192.168.64.1:<free port>` on `bridge100` and signing with a measurement key, serves the guest's `curl` of `nix-cache-info` in 16 ms. `nix copy --from` moves a 1.30 GB closure (38 paths, `moreutils` with its dependencies, `nix-store --verify-path` clean afterwards) in 4.52 s, 288 MB/s. No Local Network prompt appeared and the unified log holds no Local Network refusal or tccd entry for harmonia; nothing was answered (A575). The listener was stopped and its port closed afterwards. D6's cache path stands.
+- **M4, the exec pipe (task 1.8).** The same 1.30 GB through `nix-store --export | tart exec -i <clone> nix-store --import` takes 7.55 s and 7.03 s, 172 and 185 MB/s, every path valid and verified afterwards: about 0.6 of M3's rate.
+- **The bake's first attempts (task 5.1).**
+  - At `2c05bf7a0` it refused 7 s in, after cloning and starting the base: the guest agent's store path referred to tzdata, mailcap and iana-etc, which Go's nixpkgs patches embed, and the bake copies the agent's binary alone. The agent's closure is now only itself (`allowedReferences = [ ]`).
+  - At `791801933` it stopped 24 s in, in D3 step 6: appending the store volume's line to `/etc/fstab` through `tart exec` fails with "Operation not permitted". The kernel logs `System Policy: deny(1) file-write-create /private/etc/fstab`, and `file-write-data` once the file exists; `/usr/sbin/vifs` run the same way is denied too. The same append through Apple's `ssh` as `admin` with `sudo` succeeds, and `/etc/synthetic.conf` and `/Library/LaunchDaemons` accept writes through `tart exec`. tccd names the cause: for the write through `tart exec` it handles `kTCCServiceSystemPolicyAllFiles` (Full Disk Access) from `/usr/local/libexec/tart-guest-agent` as "Denied (Service Policy)", the service allowing no prompt, and records the denial; for the write through `ssh` it handles the same service from `/usr/libexec/sshd-keygen-wrapper` as "Allowed (System Set)", the grant Remote Login's full disk access for remote users gives. A command the root agent daemon runs lacks Full Disk Access, which no script can grant with System Integrity Protection on.
+  - Each time the bake's cleanup stopped and deleted the base and removed its key, and `tart list` showed only the source image afterwards.
 
 ## Migration Plan
 
