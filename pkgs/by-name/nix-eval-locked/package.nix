@@ -21,6 +21,9 @@
   # agree.
   realNix ? nixVersions.nix_2_35,
   lockFile ? "/etc/nix/eval.lock",
+  # flake.lib.nixEvalLockOomScoreAdj, the lock-wrapped nix-eval-jobs's; the
+  # rehearsal asserts they agree.
+  oomScoreAdj ? 900,
 }:
 let
   lockScript = builtins.replaceStrings [ "nix-eval-jobs: " ] [ "nix: " ] (
@@ -39,6 +42,7 @@ writeShellApplication {
   text = ''
     lock_file=${lib.escapeShellArg lockFile}
     evaluator=${lib.escapeShellArg (lib.getExe' realNix "nix")}
+    oom_score_adj=${toString oomScoreAdj}
 
     evaluating=0
     previous=
@@ -56,7 +60,7 @@ writeShellApplication {
   + builtins.readFile ../../../modules/lib/lock-holder.sh
   + lockScript;
   passthru = {
-    inherit lockFile;
+    inherit lockFile oomScoreAdj;
     nix = realNix;
   };
   meta = {

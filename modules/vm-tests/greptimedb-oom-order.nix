@@ -1,6 +1,5 @@
 # Kernel OOM kill order between the CI evaluator, the telemetry store and the
-# collector (openspec/changes/stand-up-greptimedb-on-magnetite, design D3 and
-# D13, tasks 6.2; world assumption A32).
+# collector.
 #
 # What this establishes, in one QEMU VM with forced KVM (pyrite):
 #   1. the real nix-eval-jobs lock wrapper raises its evaluator to
@@ -31,9 +30,7 @@
       ...
     }:
     {
-      # Size class: the script measured 25.36 s, 42 s for the whole build with
-      # the driver already built, on pyrite on 2026-11-24
-      # (logs/tsc-3-measure-greptimedb-oom-order-20261124-133544.log).
+      # Size class: small; modules/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         greptimedb-oom-order.class = "small";
       };
@@ -45,6 +42,7 @@
             inherit (self.lib.otelCollectorSchema) databases;
             storeAdj = reference.systemd.services.greptimedb.serviceConfig.OOMScoreAdjust;
             collectorAdj = reference.systemd.services.opentelemetry-collector.serviceConfig.OOMScoreAdjust;
+            evaluatorAdj = self.lib.nixEvalLockOomScoreAdj;
             usersGenerator = reference.clan.core.vars.generators.greptimedb-users;
             vars = "/run/greptimedb-test-vars";
             credentialConsumers = [
@@ -154,7 +152,7 @@
                 systemd.tmpfiles.rules = [ "d /run/memory-hog 0755 root root -" ];
 
                 # The evaluator behind the same wrapper magnetite installs; the
-                # wrapper, not this unit, sets oom_score_adj 900.
+                # wrapper, not this unit, sets its oom_score_adj.
                 systemd.services.evaluator-standin = {
                   description = "nix-eval-jobs stand-in behind the host evaluation lock wrapper";
                   serviceConfig.ExecStart = "${evaluator}/bin/nix-eval-jobs evaluator";
@@ -171,7 +169,7 @@
               import datetime as dt
               import re
 
-              EVALUATOR_ADJ = 900
+              EVALUATOR_ADJ = ${toString evaluatorAdj}
               STORE_ADJ = ${toString storeAdj}
               COLLECTOR_ADJ = ${toString collectorAdj}
               EXPECTED = [

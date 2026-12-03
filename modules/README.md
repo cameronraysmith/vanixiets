@@ -481,6 +481,7 @@ nix build .#vmTests.x86_64-linux.zerotier-mss-clamp-runtime   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigent-worker-isolation    # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-reconcile     # Pyrite or Magnetite, uid-range; enormous, announce first
 nix build .#vmTests.x86_64-linux.fleet-ingress                # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnetite, uid-range; enormous, announce first
@@ -566,17 +567,18 @@ Its mutants `shared-reference-tree-group-writable` and `shared-reference-tree-br
 ### `greptimedb-pipeline`
 
 `greptimedb-pipeline`, a medium test on Pyrite or Magnetite (`uid-range`), runs the telemetry store and both collector roles in one systemd-nspawn container, with Magnetite's databases, TTLs and `greptimedb-users` credentials.
+It is medium because its store-restart leg waits on the fleet exporter's retry, which the test sets to one second; the leg first waits for the exporter's failed send while the store is down (20.16 s of script on Pyrite on 2026-12-03, against 23.14 s on 2026-12-02 at the production retry interval).
 What it establishes: the header of `modules/vm-tests/greptimedb-pipeline.nix`.
 It uses local `File` storage, so it establishes nothing about R2; a container shares the build host's kernel, so it establishes nothing about OOM behaviour.
 
-### `devloop-ingest` and `devloop-ingest-reconcile`
+### `devloop-ingest`, `devloop-ingest-flow` and `devloop-ingest-reconcile`
 
-Both run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`).
+All three run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`), each case inside a subtest of its name.
 It holds PostgreSQL with the nixbot input's migrations and fixture rows, the telemetry store with its schema job, the collector with the dev-loop logs path, a stub `gitea-mq.service` printing fixture batch lines, and `devloop-reconcile`.
-`devloop-ingest` runs every case but `reconcile`, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, and 257.16 s on 2026-12-02 with the queue lines and the alert transition file).
+`devloop-ingest` runs the collection-path and alert-rule cases, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, 257.16 s on 2026-12-02 with the queue lines and the alert transition file, and 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them).
 `devloop-ingest-reconcile` runs `firstStart`, its readiness precondition, then `reconcile`, an enormous run (1,549.93 s of script on Pyrite on 2026-12-02 with the C9 and C10 leg; 1,490.54 s of script, 1,506 s for the whole build, on 2026-11-24 before that leg; `reconcile` starts about 15 s into the script).
 `reconcile` runs clauses C1 to C8 within one UTC day, waiting for the next when fewer than 27 minutes remain, and then the C9 and C10 leg within one UTC day, waiting for the next when fewer than 7 minutes remain; on 2026-12-02 clauses C1 to C8 took about 1,505 s from the case's start and the C9 and C10 leg 24.86 s.
-`devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote, a medium run because its cases wait on the receivers' polls (26.39 s of script on Pyrite on 2026-12-02).
+`devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote, a medium run because its cases wait on the receivers' polls (26.39 s of script on Pyrite on 2026-12-02; 27.00 s on 2026-12-03 with its cases as subtests and the journal vacuumed by size, against 29.15 s on 2026-12-02 before).
 
 What they establish: the header of `modules/vm-tests/devloop-ingest.nix`, and also that:
 - no table has a `body` column;
@@ -600,6 +602,9 @@ Name each log in the pull request.
 ### `fleet-ingress`
 
 `fleet-ingress` runs in one systemd-nspawn container: the telemetry store, a collector of both roles with its `otlp/mesh` receiver on loopback, and Electrum's evaluated non-ingress collector exporting to it over mutual TLS with throwaway certificates.
+`fleet-ingress` is a medium run, each case inside a subtest of its name (154.70 s of script on Pyrite on 2026-12-03 with its waits polling each second and its fixed sleeps removed, against 204.71 s on 2026-12-02 before them).
+`fleet-ingress-outage`, the enormous run of its outage, queue, crash-loop, long-run and Langfuse-timer cases, measured 1,660.34 s of script and 1,676 s whole on Pyrite on 2026-11-24, and 1,588.96 s of script on 2026-12-03 with its cases as subtests (langfuse 176.91 s, backPressure 399.96 s, lossControls 275.68 s, crashLoop 395.92 s, longRun 286.73 s, absentClientCa 41.92 s).
+Its telemetry reads fail when a collector's endpoint does not answer, so a stopped collector never reads as an empty queue or as no failed send.
 It establishes that:
 - the receiver refuses a client without a certificate, with a rogue CA's certificate or at TLS 1.2;
 - metrics and deploy records cross the ingress into the store;
@@ -629,7 +634,7 @@ Its script ran 11.64 s on Pyrite on 2026-12-02, and 23.81 s in a QEMU VM on 2026
 
 ### `perses-greptimedb`
 
-`perses-greptimedb`, a small test, runs in one systemd-nspawn container, with native login in place of Kanidm (22.17 s of script on Pyrite on 2026-12-02, with the change-flow expectation case and its mutants).
+`perses-greptimedb`, a small test, runs in one systemd-nspawn container, with native login in place of Kanidm (22.17 s of script on Pyrite on 2026-12-02, with the change-flow expectation case and its mutants; 24.38 s the same day with the write refusals held to 405 after a 200 read of the same path, against 26.92 s for the run before).
 It holds the telemetry store with Magnetite's databases, devloop tables and store accounts, Perses from `flake.modules.nixos.perses`, and nginx with the module's vhost on plain HTTP.
 What it establishes: the header of `modules/vm-tests/perses-greptimedb.nix`; the refusal of a request without a session is a 401.
 It establishes nothing about Kanidm's refusal or admission, TLS and ACME, R2 storage, OOM behaviour, or what a chart renders.
@@ -645,6 +650,7 @@ Its script ran 42.48 s on Pyrite on 2026-12-02.
 ### `greptimedb-oom-order`
 
 `greptimedb-oom-order`, a small test on Pyrite (`kvm`), runs one QEMU VM in which three equally growing consumers exhaust memory: behind the real `nix-eval-jobs` lock wrapper, inside `greptimedb.service`'s cgroup, and a collector stand-in.
+Its script took 25.36 s on Pyrite on 2026-11-24, and 21.64 s on 2026-12-02 with the evaluator's `oom_score_adj` taken from `flake.lib.nixEvalLockOomScoreAdj`, against 21.58 s for the same day's run before.
 What it establishes: the header of `modules/vm-tests/greptimedb-oom-order.nix`.
 The collector's own unit is not the third consumer, because its `MemoryMax` of 512M makes a consumer inside its cgroup die to the cgroup's own OOM first.
 The VM has no swap, unlike Magnetite's zram.

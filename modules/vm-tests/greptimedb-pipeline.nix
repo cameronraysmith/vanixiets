@@ -1,12 +1,11 @@
-# Runtime pipeline test for the telemetry store and its collector
-# (openspec/changes/stand-up-greptimedb-on-magnetite, design D13, tasks 6.1).
+# Runtime pipeline test for the telemetry store and its collector.
 #
 # What this establishes, in one systemd-nspawn container on a builder that
 # advertises uid-range (pyrite or magnetite):
 #   1. greptimedb-bin answers /health and serves its embedded dashboard at
 #      /dashboard/ (R1.1's runtime side);
 #   2. greptimedb-schema creates magnetite's databases with their TTLs, and a
-#      re-run with a changed TTL changes the stored TTL (F1);
+#      re-run with a changed TTL changes the stored TTL;
 #   3. the users file written by magnetite's real greptimedb-users generator is
 #      enforced: no or wrong credentials are 401, a write-only read and a
 #      read-only write (perses and regulator) are 403, permitted calls are 200;
@@ -19,13 +18,12 @@
 #      once it starts again;
 #   7. the hourly envelope's table clause, run as the regulator against this
 #      store, fails on a table created with an undeclared ttl and on one
-#      created with sst_format='primary_key' (R6.3), and passes once both
-#      are dropped (review F8).
+#      created with sst_format='primary_key', and passes once both are
+#      dropped.
 #   8. greptimedb-schema creates agent.session_event with its bloom
 #      full-text index on prompt and response and uploads its pipeline,
 #      whose dry run keeps a listed event's listed keys, nulls a value of
-#      the wrong type and drops an unlisted event (agent-session-telemetry
-#      design D5).
+#      the wrong type and drops an unlisted event.
 #
 # What it does not establish: R2 storage (the S3 stanza is magnetite's host
 # configuration; the store here uses its default File storage), the ZFS
@@ -45,15 +43,11 @@
     }:
     {
       # Size class: medium, by what the test waits on rather than by its
-      # time (declare-test-size-classes, requirement "A size class
-      # constrains what a test may wait on...", scenario "A small test
-      # sleeps"). Its last leg, a point emitted while the store is stopped,
+      # time. Its last leg, a point emitted while the store is stopped,
       # waits for the collector's otlphttp exporter to retry the send after
-      # the store starts again (retry_on_failure: 5 s initial interval with
-      # backoff, at most 60 s), and that retry is what the leg proves, so
-      # the wait stays and the test may not be small. The script measured
-      # 13 to 16 s on 2026-11-22
-      # (logs/darwin-ast-vmtest-c0-greptimedb-pipeline-20261122-212504.log).
+      # the store starts again, and that retry is what the leg proves, so
+      # the test waits on time and may not be small. modules/README.md
+      # records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         greptimedb-pipeline = {
           class = "medium";
@@ -144,7 +138,7 @@
                 services.greptimedb = {
                   inherit databases;
                   # agent.session_event and its pipeline as magnetite declares
-                  # them (agent-session-telemetry design D5).
+                  # them.
                   tables.agent = reference.services.greptimedb.tables.agent;
                   pipelines.agent = reference.services.greptimedb.pipelines.agent;
                 };
@@ -220,6 +214,14 @@
                 services.opentelemetry-collector.settings = {
                   receivers.otlp.protocols.http.endpoint = "127.0.0.1:4322";
                   service.pipelines."metrics/host".receivers = [ "otlp" ];
+                  # Test-only: fleet's exporter retries every second, so the
+                  # store-restart leg waits for one short retry rather than
+                  # a production backoff step; the retry stays what the leg
+                  # proves.
+                  exporters."otlp_http/fleet".retry_on_failure = {
+                    initial_interval = "1s";
+                    max_interval = lib.mkForce "1s";
+                  };
                 };
 
                 # An owner-named unit inside the allow-list pattern; only its
@@ -350,7 +352,7 @@
                       sql("public", f"CREATE DATABASE IF NOT EXISTS ttl_reference_{db} WITH (ttl = '{want}')")
                       assert ttl(db) == ttl(f"ttl_reference_{db}"), (db, ttl(db), want)
 
-              # agent-session-telemetry design D5: the schema job's table and
+              # The schema job's table and
               # pipeline, read back as the regulator and run through the
               # store's own dry run (src/servers/src/http/event.rs:603-690 at
               # v1.2.1) with records shaped as the OTLP logs handler hands them
@@ -489,8 +491,7 @@
                   # The receiver scrapes once when the collector starts and
                   # then every 60 s; with the unit active before a restart,
                   # that first scrape stores it, so the case waits for the
-                  # event rather than for the next tick of the interval
-                  # (declare-test-size-classes design D14).
+                  # event rather than for the next tick of the interval.
                   store.wait_for_unit(f"omnigent-host-{OWNER}.service")
                   store.succeed("systemctl restart opentelemetry-collector.service")
                   store.wait_for_unit("opentelemetry-collector.service")
@@ -508,7 +509,15 @@
               with subtest("a point emitted while the store is stopped arrives after it starts"):
                   store.succeed("systemctl stop greptimedb.service")
                   store.fail("curl -sf http://127.0.0.1:4000/health")
+                  cursor = store.succeed("journalctl -n 0 --show-cursor -o cat | sed -n 's/^-- cursor: //p'").strip()
                   emit("restart")
+                  # The send fails while the store is down and fleet's exporter
+                  # schedules a retry, so the point that arrives below is a retry's.
+                  store.wait_until_succeeds(
+                      f"test \"$(journalctl -u opentelemetry-collector.service --after-cursor='{cursor}' -o cat"
+                      " | grep -F 'otlp_http/fleet' | grep -c 'Will retry')\" -gt 0",
+                      timeout=dt.timedelta(minutes=1),
+                  )
                   store.succeed("systemctl start greptimedb.service")
                   store.wait_until_succeeds(
                       "curl -sf http://127.0.0.1:4000/health", timeout=dt.timedelta(minutes=2)

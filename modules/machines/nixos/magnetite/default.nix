@@ -9,6 +9,7 @@ let
   inherit (config.flake.lib.hosts) magnetite;
   inherit (config.flake.lib) meshInterfaces;
   inherit (config.flake.lib) zfsBootInvariants;
+  inherit (config.flake.lib) nixEvalLockOomScoreAdj;
 in
 {
   flake.modules.nixos."machines/nixos/magnetite" =
@@ -357,19 +358,9 @@ in
             high = sizeBytes (store.MemoryHigh or "");
             max = sizeBytes (store.MemoryMax or "");
 
-            # The evaluator's oom_score_adj is set by the nix-eval-lock wrapper
-            # script, not by a unit, so it is read from that script.
-            evaluatorAdj =
-              let
-                matches = lib.concatMap (
-                  line:
-                  let
-                    m = builtins.match "[[:space:]]*echo ([0-9]+) >/proc/self/oom_score_adj" line;
-                  in
-                  if m == null then [ ] else m
-                ) (lib.splitString "\n" (builtins.readFile ../../../lib/nix-eval-lock.sh));
-              in
-              if builtins.length matches == 1 then lib.toInt (builtins.head matches) else null;
+            # The evaluator's oom_score_adj is set by the nix-eval-lock wrapper,
+            # not by a unit, so it is the lock library's value.
+            evaluatorAdj = nixEvalLockOomScoreAdj;
             # An absent unit or setting reads as 1000, so the order fails.
             unitAdj =
               name:
@@ -409,7 +400,6 @@ in
             {
               assertion =
                 config.services.nixEvalLock.enable
-                && evaluatorAdj != null
                 && evaluatorAdj > order.otel-agent-session
                 && order.otel-agent-session > order.perses
                 && order.perses > order.greptimedb

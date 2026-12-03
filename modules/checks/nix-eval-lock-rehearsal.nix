@@ -121,7 +121,7 @@
             echo "--- uncontended: execs the evaluator with the arguments"
             nix-eval-jobs --flake '.#checks' --workers 2 > run/a.out 2> run/a.err
             expect_line run/a.out "EVALUATOR: args=--flake .#checks --workers 2"
-            expect_line run/a.out "EVALUATOR: oom_score_adj=900"
+            expect_line run/a.out "EVALUATOR: oom_score_adj=${toString self.lib.nixEvalLockOomScoreAdj}"
             [ ! -s run/a.err ] || { cat run/a.err; fail "uncontended run wrote to stderr"; }
 
             echo "--- exit status propagates"
@@ -180,7 +180,7 @@
             wait "$holder" || fail "holder failed"
             wait "$waiter" || { cat run/w3.err; fail "sandboxed waiter failed after release"; }
             expect_line run/w3.out "EVALUATOR: args=inside"
-            expect_line run/w3.out "EVALUATOR: oom_score_adj=900"
+            expect_line run/w3.out "EVALUATOR: oom_score_adj=${toString self.lib.nixEvalLockOomScoreAdj}"
 
             echo "--- sandboxed holder: an outside waiter names it"
             HOLD_UNTIL=run/release4 ${bwrap} nix-eval-jobs sandboxed > /dev/null 2>&1 &
@@ -199,7 +199,7 @@
             echo "--- nix: a build is not an evaluation and takes no lock"
             nix ${cominArgs} build '/nix/store/x.drv^*' -L --no-link > run/n1.out 2> run/n1.err
             expect_line run/n1.out "EVALUATOR: args=--extra-experimental-features flakes nix-command --accept-flake-config build /nix/store/x.drv^* -L --no-link"
-            grep -q 'oom_score_adj=900' run/n1.out && fail "nix build ran as a locked evaluation"
+            grep -q 'oom_score_adj=${toString self.lib.nixEvalLockOomScoreAdj}' run/n1.out && fail "nix build ran as a locked evaluation"
             [ ! -s run/n1.err ] || { cat run/n1.err; fail "nix build wrote to stderr"; }
 
             echo "--- nix: an evaluation without the lock file refuses"
@@ -229,7 +229,7 @@
             wait "$show" || fail "nix derivation show failed after release"
             wait "$eval" || fail "nix eval failed after release"
             expect_line run/n2.out "EVALUATOR: args=--extra-experimental-features flakes nix-command --accept-flake-config derivation show .#toplevel -L --show-trace"
-            expect_line run/n2.out "EVALUATOR: oom_score_adj=900"
+            expect_line run/n2.out "EVALUATOR: oom_score_adj=${toString self.lib.nixEvalLockOomScoreAdj}"
             expect_line run/n3.out "EVALUATOR: args=--extra-experimental-features flakes nix-command --accept-flake-config eval .#machineId --json"
 
             mkdir -p "$out"
@@ -249,6 +249,9 @@
           assert lib.assertMsg (
             self'.packages.nix-eval-locked.nix.drvPath == (self.lib.fleetNix pkgs).drvPath
           ) "nix-eval-locked: its realNix is not flake.lib.fleetNix";
+          assert lib.assertMsg (
+            self'.packages.nix-eval-locked.oomScoreAdj == self.lib.nixEvalLockOomScoreAdj
+          ) "nix-eval-locked: its oomScoreAdj is not flake.lib.nixEvalLockOomScoreAdj";
           nix-eval-lock-rehearsal;
       };
     };

@@ -85,13 +85,11 @@ in
                   files."ca.key".deploy = false;
                   files."ca.crt".secret = false;
                   runtimeInputs = [ pkgs.openssl ];
-                  script = ''
-                    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$out"/ca.key
-                    openssl req -x509 -new -key "$out"/ca.key -sha256 -days 3650 -subj "/CN=otel-ca" \
-                      -addext "basicConstraints=critical,CA:TRUE" \
-                      -addext "keyUsage=critical,keyCertSign,cRLSign" \
-                      -addext "subjectKeyIdentifier=hash" -out "$out"/ca.crt
-                  '';
+                  script = flakeLib.otelPki.caScript {
+                    key = ''"$out"/ca.key'';
+                    crt = ''"$out"/ca.crt'';
+                    cn = "otel-ca";
+                  };
                 };
                 # The SANs and the usage enter validation, so moving a host into the
                 # ingress role regenerates its certificate (design D1).
@@ -103,18 +101,17 @@ in
                     extendedKeyUsage = usage;
                   };
                   runtimeInputs = [ pkgs.openssl ];
-                  script = ''
-                    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$out"/key.pem
-                    openssl req -new -key "$out"/key.pem -subj "/CN=${machine.name}" -out cert.csr
-                    {
-                      echo "basicConstraints=critical,CA:FALSE"
-                      echo "keyUsage=critical,digitalSignature"
-                      echo "extendedKeyUsage=${usage}"
-                      ${lib.optionalString isIngress ''echo "subjectAltName=${sans}"''}
-                    } > cert.ext
-                    openssl x509 -req -in cert.csr -CA "$in"/otel-ca/ca.crt -CAkey "$in"/otel-ca/ca.key \
-                      -set_serial "0x$(openssl rand -hex 16)" -sha256 -days 3650 -extfile cert.ext -out "$out"/cert.pem
-                  '';
+                  script = flakeLib.otelPki.certScript {
+                    key = ''"$out"/key.pem'';
+                    csr = "cert.csr";
+                    ext = "cert.ext";
+                    caCrt = ''"$in"/otel-ca/ca.crt'';
+                    caKey = ''"$in"/otel-ca/ca.key'';
+                    crt = ''"$out"/cert.pem'';
+                    cn = machine.name;
+                    inherit usage;
+                    san = sans;
+                  };
                 };
               };
             # Langfuse Cloud's project keys (agent-session-telemetry design

@@ -1,9 +1,8 @@
-# Helpers for vmTests.x86_64-linux.fleet-ingress and fleet-ingress-outage
-# (design D12). The test driver runs this file and then each case string
-# of the test's case list (`routingCases` or `outageCases` in
-# modules/vm-tests/fleet-ingress.nix), in order. Every case prints
-# `=== case <name>` first and `ok: <name>` last, and leaves every unit
-# running with no mutant drop-in.
+# Helpers for vmTests.x86_64-linux.fleet-ingress and fleet-ingress-outage.
+# The test driver runs this file and then each case of the test's case list
+# (`routingCases` or `outageCases` in modules/vm-tests/fleet-ingress.nix),
+# in order, each inside a subtest of its name. Every case prints
+# `ok: <name>` last and leaves every unit running with no mutant drop-in.
 import base64
 import datetime as dt
 import hashlib  # noqa: F401 -- agentSpans uses it; fleet-ingress-outage's cases do not
@@ -80,13 +79,19 @@ def nonce_hits(*nonces):
     return hits
 
 
-def metric(port, name_regex, labels=None):
+def _metrics_text(port):
+    """A collector's telemetry page, or None when the endpoint does not answer."""
+    code, text = store.execute(f"curl -sSf --max-time 10 http://127.0.0.1:{port}/metrics")
+    return text if code == 0 else None
+
+
+def metric_or_none(port, name_regex, labels=None):
     """The sum over the series of a collector's telemetry endpoint whose name
     matches name_regex and whose labels include every `labels` pair; 0 when
-    none exists or the endpoint does not answer."""
-    code, text = store.execute(f"curl -sS --max-time 10 http://127.0.0.1:{port}/metrics")
-    if code != 0:
-        return 0
+    no series matches, None when the endpoint does not answer."""
+    text = _metrics_text(port)
+    if text is None:
+        return None
     pattern = re.compile(r"^(" + name_regex + r")\{([^}]*)\} (\S+)$")
     total = 0.0
     for line in text.splitlines():
@@ -94,6 +99,27 @@ def metric(port, name_regex, labels=None):
         if match and all(f'{k}="{v}"' in match.group(2) for k, v in (labels or {}).items()):
             total += float(match.group(3))
     return int(total)
+
+
+def metric(port, name_regex, labels=None):
+    """metric_or_none for a collector that must be up: an endpoint that does
+    not answer fails the case rather than reading as 0."""
+    value = metric_or_none(port, name_regex, labels)
+    assert value is not None, f"the telemetry endpoint on 127.0.0.1:{port} does not answer"
+    return value
+
+
+def settled(read, what, timeout=30):
+    """read()'s value once two reads one second apart agree."""
+    deadline = time.monotonic() + timeout
+    last = read()
+    while True:
+        time.sleep(1)
+        now = read()
+        if now == last:
+            return now
+        assert time.monotonic() < deadline, f"{what} still changing after {timeout} s: {last} then {now}"
+        last = now
 
 
 def send_failed():
@@ -112,15 +138,19 @@ def mesh_accepted():
     return metric(INGRESS_PORT, "otelcol_receiver_accepted_metric_points", {"receiver": "otlp/mesh"})
 
 
-def stable_pair():
+def stable_pair(timeout=60):
     """The agent's sent and the ingress's accepted totals on otlp/mesh, read
     while the agent sends nothing in between."""
-    while True:
+    pair = []
+
+    def read(_last):
         before = agent_sent()
         accepted = mesh_accepted()
-        if agent_sent() == before:
-            return before, accepted
-        time.sleep(1)
+        pair[:] = [before, accepted]
+        return agent_sent() == before
+
+    retry(read, timeout=dt.timedelta(seconds=timeout))
+    return tuple(pair)
 
 
 def agent_queue():
@@ -174,11 +204,12 @@ def collector_with(unit, mutant, wait=True):
 
 
 def wait_drained(timeout=600):
-    """Wait until the agent's metrics queue is empty."""
+    """Wait until the agent's metrics queue is empty; an agent whose
+    telemetry does not answer is not drained."""
     store.wait_until_succeeds(
-        "test \"$(curl -sS http://127.0.0.1:%d/metrics | "
-        "grep -E '^otelcol_exporter_queue_size\\{[^}]*exporter=\"otlp_http/ingress\"' | "
-        "awk '{ s += $2 } END { print s + 0 }')\" = 0" % AGENT_PORT,
+        "size=$(set -o pipefail; curl -sSf --max-time 10 http://127.0.0.1:%d/metrics | "
+        "{ grep -E '^otelcol_exporter_queue_size\\{[^}]*exporter=\"otlp_http/ingress\"' || true; } | "
+        "awk '{ s += $2 } END { print s + 0 }') && test \"$size\" = 0" % AGENT_PORT,
         timeout=timeout,
     )
 
@@ -186,7 +217,7 @@ def wait_drained(timeout=600):
 def fresh_start():
     """The store, its schema job and both collectors running with no mutant
     drop-in, freshly started; each collector's first send succeeds and no
-    exporter has a send_failed (S1-R6)."""
+    exporter has a send_failed."""
     store.succeed(
         f"rm -f /run/systemd/system/{INGRESS}.service.d/zz-mutant.conf "
         f"/run/systemd/system/{AGENT}.service.d/zz-mutant.conf",
@@ -211,14 +242,13 @@ def fresh_start():
 
 
 def wait_for(predicate, what, timeout):
-    """Poll predicate every 5 s until it holds, failing after timeout s."""
-    deadline = time.monotonic() + timeout
-    while not predicate():
-        assert time.monotonic() < deadline, f"timed out after {timeout} s waiting for {what}"
-        time.sleep(5)
+    """Poll predicate with the driver's retry until it holds, failing after
+    timeout s."""
+    print(f"  waiting up to {timeout} s for {what}", flush=True)
+    retry(lambda _last: predicate(), timeout=dt.timedelta(seconds=timeout))
 
 
-# Langfuse Cloud's stand-in (agent-session-telemetry design D16).
+# Langfuse Cloud's stand-in.
 def sink_mode(mode):
     """Set the sink's answer: ok, 403, 429 or 413."""
     store.succeed(f"printf %s {mode} > {config()['sinkDir']}/mode")
