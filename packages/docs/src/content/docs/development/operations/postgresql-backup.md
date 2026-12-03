@@ -233,11 +233,15 @@ After the enable change deploys:
 
 ## Changing the module
 
-Rerun the restore test and its mutant on a builder with `uid-range` (magnetite) after every change to `modules/nixos/postgresql-backup.nix`:
+Rerun the restore test and its mutant after every change to `modules/nixos/postgresql-backup.nix`.
+Both are systemd-nspawn container tests, which need a builder with `uid-range`; on Pyrite, against a source already there (a checkout, or the store path `nix flake archive --to ssh-ng://pyrite.vanixiets.internal` prints), keep the build on Pyrite with `--builders ''`:
 
 ```bash
-nix-fast-build --remote magnetite.zt --skip-cached --no-download --flake .#vmTests.x86_64-linux.postgresql-backup-restore
-nix-fast-build --remote magnetite.zt --skip-cached --no-download --flake .#vmTests.x86_64-linux.postgresql-backup-restore.prepareStartsNoDumps
+ssh pyrite.vanixiets.internal nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.postgresql-backup-restore'
+ssh pyrite.vanixiets.internal nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps'
 ```
 
-`vmTests.x86_64-linux.postgresql-backup-restore` drops two databases and a role and restores them from the job's own snapshot. Its mutant, a job whose prepare step starts no dumps, must fail on the sentinel row.
+`vmTests.x86_64-linux.postgresql-backup-restore` drops two databases and a role and restores them from the job's own snapshot.
+`vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps` runs the same script on a job whose prepare step starts no dumps.
+It passes only when the first failure is the sentinel check in the subtest comparing the restored data with the recorded data: the sentinel row was written after the older dump, so the restored database lacks it.
+Its log prints the exception it accepted.
