@@ -95,6 +95,10 @@
           class = "medium";
           measured = false;
         };
+        vm-test-evaluates-postgresql-backup-restore-prepare-starts-no-dumps = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-shared-reference-tree = {
           class = "medium";
           measured = false;
