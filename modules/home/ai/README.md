@@ -14,6 +14,7 @@ Two boundaries here account for most wrong edits in this subtree, and neither is
 **Source versus delivered.** Skills are authored under `plugins/<group>/.apm/skills/<skill>/`.
 Claude Code, OpenCode, Droid, and Hermes receive read-only nix-store symlinks.
 Codex and Pi consume writable real-file copies under `~/.agents/skills`, which are materialized because Codex v0.135.0 skips symlinked skill-file leaves.
+Antigravity (the app and `agy`) reads the same copies through `~/.gemini/config/skills.json`, a discovery manifest naming `~/.agents/skills` by absolute path; the rest of `~/.gemini/config` belongs to Antigravity.
 Delivered content changes only after a build, so it can retain pre-change content indefinitely after the source is edited, and a nix store path reports a 1970 mtime whatever it contains.
 Verify an edit against the source tree and treat delivered content as generated output.
 

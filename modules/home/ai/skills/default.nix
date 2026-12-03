@@ -1,4 +1,5 @@
-# Unified AI agent skills for claude-code, codex, opencode, droid, and hermes-agent
+# Unified AI agent skills for claude-code, codex, opencode, droid, hermes-agent,
+# and Antigravity
 #
 # First-party skills (apm packages under ../plugins/<package>/.apm/skills, e.g. the
 # openspec-* skills shipped inside planning-and-development) plus their remote apm
@@ -24,6 +25,12 @@
 # where the normalize at line 65 fails for paths outside SKILLS_DIR, causing
 # slash-command invocation of external skills to fail with "Failed to load
 # skill" while discovery (via bare names) still works.
+#
+# Antigravity (the app and agy) reads no ~/.agents/skills, so its personal
+# discovery manifest ~/.gemini/config/skills.json names that real-file tree by
+# absolute path; Antigravity scans each entry one level deep, which matches the
+# flat leaf names. Only the manifest file is managed, because Antigravity writes
+# its own runtime files into ~/.gemini/config.
 { ... }:
 let
   content =
@@ -132,7 +139,8 @@ let
         # (not home.file) because codex skips symlinked SKILL.md leaves.
         #
         # Droid (.factory) and hermes (.hermes): direct home.file with
-        # recursive = true for stable symlinks.
+        # recursive = true for stable symlinks. Antigravity: one manifest
+        # naming ~/.agents/skills (see the header).
         home.file =
           lib.mapAttrs' (
             name: path:
@@ -147,7 +155,12 @@ let
               source = path;
               recursive = true;
             }
-          ) fileSkills;
+          ) fileSkills
+          // {
+            ".gemini/config/skills.json".text = builtins.toJSON {
+              entries = [ { path = "${config.home.homeDirectory}/.agents/skills"; } ];
+            };
+          };
 
         # Deliver ~/.agents/skills as real files (see agentsSkillsTree above).
         # Prune and repopulate for idempotency, taking full ownership of the
