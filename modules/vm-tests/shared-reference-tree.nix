@@ -1,7 +1,9 @@
-# Runtime behaviour of the shared ghq reference tree (openspec change
-# share-ghq-reference-tree, design D8), on a KVM-capable x86_64-linux builder.
-# One node definition, two tests, each booting its own VM, so that each test's
-# script stays well under its class limit.
+# Runtime behaviour of the shared ghq reference tree, on a KVM-capable
+# x86_64-linux builder. One node definition, two tests, each booting its own
+# VM, so that each test's script stays well under its class limit. QEMU, not
+# a container: the readers' Home Manager activation needs a Nix daemon, which
+# cannot take ownership of the store in a container, and migration needs
+# ACLs, setuid bits, chattr and a tmpfs mount.
 #
 # shared-reference-tree establishes, for a human reader and a worker reader:
 # delegated acquisition through the socket-activated writer and its lock per
@@ -20,9 +22,16 @@
 # failure), a non-administrator's is refused and set aside for reacquisition
 # through the writer.
 #
-# The `mutations` attributes of shared-reference-tree rerun its script after
-# breaking the permission model or the control; each must fail.
-{ self, inputs, ... }:
+# shared-reference-tree-group-writable and shared-reference-tree-broken-control
+# rerun the access script after breaking the permission model or the control;
+# each passes only when the script fails in the subtest that judges what it
+# breaks.
+{
+  self,
+  inputs,
+  config,
+  ...
+}:
 {
   perSystem =
     {
@@ -43,10 +52,10 @@
           name,
           cases,
           prelude ? "",
-          passthru ? { },
+          mutant ? null,
         }:
         pkgs.testers.runNixOSTest {
-          inherit name passthru;
+          inherit name;
           requiredFeatures = {
             kvm = true;
             nixos-test = true;
@@ -101,7 +110,7 @@
               nodePkgs.e2fsprogs
             ];
           };
-          testScript = ''
+          testScript = (if mutant == null then lib.id else config.flake.lib.vmTestMutantScript mutant) ''
             import shlex
 
             R = "/var/lib/ghq"
@@ -148,6 +157,7 @@
         ''
           import hashlib
 
+          # The cases share hello, which the second one acquires.
           with subtest("each reader resolves the shared root"):
               for user in readers:
                   assert machine.succeed(as_user(user, "ghq root")).strip() == R
@@ -175,7 +185,8 @@
               out = machine.succeed(
                   f"(flock -x {lock} -c 'touch /tmp/lock-held; for i in $(seq 100); do"
                   " journalctl -b -o cat | grep -q \"waiting held-by\" && break; sleep 0.1; done'"
-                  " >/dev/null 2>&1 &) && until [ -e /tmp/lock-held ]; do sleep 0.05; done && "
+                  " >/dev/null 2>&1 &) && for i in $(seq 100); do [ -e /tmp/lock-held ] && break; sleep 0.05; done"
+                  " && [ -e /tmp/lock-held ] && "
                   + as_user("cameron", f"ghq get -u {URL} 2>&1")
               )
               assert "ghq-writer: waiting up to 3600 s for localhost/fixture/hello," in out, out
@@ -708,37 +719,38 @@
       '';
     in
     {
-      # Size classes: before the split the one test's script measured 26 to
-      # 51.76 s, 50.04 s on pyrite on 2026-11-26
-      # (logs/ghq-writer-lock-vmtest-pyrite-20261126-171209.log), about 22 s of
-      # it boot. After it, on pyrite on 2026-11-26, shared-reference-tree
-      # measured 35.79, 37.36 and 36.58 s and shared-reference-tree-migration
-      # 33.14, 35.10 and 32.86 s, 18 to 21 s of each boot
-      # (logs/srt-split-<name>-pyrite-20261126-17*-run<n>.log).
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         shared-reference-tree.class = "small";
+        shared-reference-tree-group-writable.class = "small";
+        shared-reference-tree-broken-control.class = "small";
         shared-reference-tree-migration.class = "small";
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         shared-reference-tree = mkTest {
           name = "shared-reference-tree";
           cases = accessCases { };
-          passthru.mutations = {
-            group-writable = mkTest {
-              name = "shared-reference-tree-group-writable";
-              cases = accessCases { };
-              prelude = ''
-                machine.succeed(
-                    "mkdir -p /run/systemd/system/ghq-writer@.service.d"
-                    " && printf '[Service]\\nUMask=0007\\n' > /run/systemd/system/ghq-writer@.service.d/umask.conf"
-                    " && systemctl daemon-reload && chmod 2770 /var/lib/ghq"
-                )
-              '';
-            };
-            broken-control = mkTest {
-              name = "shared-reference-tree-broken-control";
-              cases = accessCases { control = "false"; };
-            };
+        };
+        shared-reference-tree-group-writable = mkTest {
+          name = "shared-reference-tree-group-writable";
+          cases = accessCases { };
+          prelude = ''
+            machine.succeed(
+                "mkdir -p /run/systemd/system/ghq-writer@.service.d"
+                " && printf '[Service]\\nUMask=0007\\n' > /run/systemd/system/ghq-writer@.service.d/umask.conf"
+                " && systemctl daemon-reload && chmod 2770 /var/lib/ghq"
+            )
+          '';
+          mutant = {
+            subtest = "readers cannot write the tree";
+            failure = "mkdir /var/lib/ghq/probe'` unexpectedly succeeded";
+          };
+        };
+        shared-reference-tree-broken-control = mkTest {
+          name = "shared-reference-tree-broken-control";
+          cases = accessCases { control = "false"; };
+          mutant = {
+            subtest = "the writer's own write succeeds (control)";
+            failure = "ghq -c 'false /var/lib/ghq/localhost/fixture/hello/.control";
           };
         };
         shared-reference-tree-migration = mkTest {

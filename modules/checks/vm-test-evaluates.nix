@@ -99,6 +99,14 @@
           class = "medium";
           measured = false;
         };
+        vm-test-evaluates-shared-reference-tree-broken-control = {
+          class = "medium";
+          measured = false;
+        };
+        vm-test-evaluates-shared-reference-tree-group-writable = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-shared-reference-tree-migration = {
           class = "medium";
           measured = false;
