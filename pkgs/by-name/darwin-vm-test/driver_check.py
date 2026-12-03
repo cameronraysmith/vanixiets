@@ -16,6 +16,7 @@ import io
 import json
 import os
 import pathlib
+import plistlib
 import pwd
 import re
 import subprocess
@@ -548,29 +549,105 @@ def case_arguments(stub, tmp):
             pass
 
 
-def case_store_volume(stub, tmp):
-    uuid = "184F20A0-1C52-4323-AD9E-DEF8108ACF56"
+STORE_UUID = "184F20A0-1C52-4323-AD9E-DEF8108ACF56"
+SOURCE_PARTITIONS = [
+    ("disk0s1", "Apple_APFS_ISC", 524288000),
+    ("disk0s2", "Apple_APFS", 44107001856),
+    ("disk0s3", "Apple_APFS_Recovery", 5368672256),
+]
+
+
+def store_scenario(stub: Stub, partitions=SOURCE_PARTITIONS, container_bytes: int = 49999998976) -> None:
+    """A guest whose disk0 holds PARTITIONS on 100 GB, where the new store container comes out CONTAINER_BYTES."""
+    layout = {
+        "AllDisksAndPartitions": [
+            {
+                "DeviceIdentifier": "disk0",
+                "Size": 100_000_000_000,
+                "Partitions": [{"DeviceIdentifier": d, "Content": c, "Size": s} for d, c, s in partitions],
+            }
+        ]
+    }
     stub.scenario(
         {
-            "diskutil info -plist / | plutil -extract ParentWholeDisk raw -": [0, "disk3\n", ""],
-            "diskutil info -plist /nix | plutil -extract VolumeUUID raw -": [0, uuid + "\n", ""],
+            "diskutil list -plist disk0": [0, plistlib.dumps(layout).decode(), ""],
+            "diskutil info -plist 'Nix Store' | plutil -extract ParentWholeDisk raw -": [0, "disk8\n", ""],
+            "diskutil info -plist disk8 | plutil -extract Size raw -": [0, f"{container_bytes}\n", ""],
+            "diskutil info -plist /nix | plutil -extract VolumeUUID raw -": [0, STORE_UUID + "\n", ""],
         },
         patterns=[[r"(?s).*", 0, "", ""]],
     )
+
+
+def case_store_volume(stub, tmp):
+    store_scenario(stub)
     m, _ = machine(stub, tmp)
     try:
         m.succeed("echo x >>/etc/fstab")
         raise Failed("the stub accepted an fstab write through tart exec")
     except RequestedAssertionFailed:
         pass
-    dvt.make_store_volume(m)
-    writes = [c for c in guest_commands(stub) if "/etc/fstab" in c]
+    size = dvt.make_store_volume(m)
+    expect(size == 49999998976, f"the store container's size was returned as {size}")
+    sent = guest_commands(stub)
+    expect("diskutil addPartition disk0s3 APFS 'Nix Store' 0 >/dev/null" in sent, "no container was added after disk0s3")
+    writes = [c for c in sent if "/etc/fstab" in c]
     expect(len(writes) == 2, f"expected the refused probe and one fstab write, got {writes}")
-    line = f"UUID={uuid} /nix apfs rw,noauto,nobrowse,suid,owners"
+    line = f"UUID={STORE_UUID} /nix apfs rw,noauto,nobrowse,suid,owners"
     expect(
         writes[1] == dvt.through_local_ssh(f"echo '{line}' >>/etc/fstab"),
         f"the fstab line was not written through the guest-local ssh: {writes[1]}",
     )
+
+
+def case_store_layout_refused(stub, tmp):
+    for label, partitions in (
+        ("a partition after the recovery container", [*SOURCE_PARTITIONS, ("disk0s4", "Apple_APFS", 1_000_000_000)]),
+        ("no recovery container", SOURCE_PARTITIONS[:2]),
+    ):
+        store_scenario(stub, partitions)
+        (stub.state / "calls.log").unlink(missing_ok=True)
+        m, _ = machine(stub, tmp)
+        try:
+            dvt.make_store_volume(m)
+            raise Failed(f"the store volume was made on a disk with {label}")
+        except dvt.Refusal as e:
+            expect("disk0 holds" in str(e), f"the refusal for {label} does not name the layout: {e}")
+        partitioned = [c for c in guest_commands(stub) if "addPartition" in c or "addVolume" in c]
+        expect(not partitioned, f"the disk with {label} was partitioned: {partitioned}")
+
+
+def case_store_container_small(stub, tmp):
+    store_scenario(stub, container_bytes=20_000_000_000)
+    m, _ = machine(stub, tmp)
+    try:
+        dvt.make_store_volume(m)
+        raise Failed("a store container 30 GB short of the free space was accepted")
+    except RequestedAssertionFailed as e:
+        expect("short" in str(e), f"the failure does not say the container is short: {e}")
+    expect(
+        not [c for c in guest_commands(stub) if "/etc/fstab" in c or "mount -mountPoint" in c],
+        "the short container was mounted or given an fstab line",
+    )
+
+
+def case_automatic_login(stub, tmp):
+    probe = "who; stat -f %Su /dev/console; pgrep -x Finder || true"
+    stub.scenario({probe: [0, "root\n", ""]}, patterns=[[r"(?s).*", 0, "", ""]])
+    m, _ = machine(stub, tmp)
+    dvt.remove_automatic_login(m)
+    removals = [c for c in guest_commands(stub) if "kcpassword" in c and "autoLoginUser" in c]
+    expect(
+        len(removals) == 1 and removals[0].startswith("/usr/bin/ssh "),
+        f"the automatic login was not removed through the guest-local ssh: {guest_commands(stub)}",
+    )
+    dvt.expect_no_login(m)
+    stub.scenario({probe: [0, "admin    console  Dec  3 05:02\nadmin\n412\n", ""]})
+    try:
+        dvt.expect_no_login(m)
+        raise Failed("a console login as admin passed the no-login check")
+    except RequestedAssertionFailed as e:
+        expect("logged in" in str(e), f"the failure does not say an account is logged in: {e}")
 
 
 def case_stale_base(stub, tmp, config):
@@ -628,6 +705,9 @@ def main() -> None:
         case_arguments,
         case_transfer_gateway,
         case_store_volume,
+        case_store_layout_refused,
+        case_store_container_small,
+        case_automatic_login,
     ]
     app_cases = [case_host, case_stale_base]
     failures = 0

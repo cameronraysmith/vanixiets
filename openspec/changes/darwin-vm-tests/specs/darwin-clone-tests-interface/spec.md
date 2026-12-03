@@ -52,22 +52,41 @@ Before cloning, `run` SHALL list Tart's VMs and SHALL refuse, naming each runnin
 
 ### Requirement: The bake makes one suspended base
 
-`darwin-vm-test bake` SHALL create `vanixiets-darwin-base` from Cirrus's image at the recorded digest and install the guest agent as a root `--run-rpc` daemon, the darwin hosts' Nix, the run cache's key and a seeded store, with Gatekeeper on, network time off, Remote Login on for keys only with a guest-local key for `admin`, and nothing of nix-darwin; it SHALL write `/etc/fstab` only through that guest-local ssh, and SHALL then suspend the VM.
+`darwin-vm-test bake` SHALL create `vanixiets-darwin-base` from Cirrus's image at the recorded digest and install the guest agent as a root `--run-rpc` daemon, the darwin hosts' Nix, the run cache's key and a seeded store, with Gatekeeper on, network time off, no automatic login, Remote Login on for keys only with a guest-local key for `admin`, and nothing of nix-darwin; it SHALL then suspend the VM.
 
 #### Scenario: A fresh bake
 
 - **WHEN** the bake completes
 - **THEN** `tart list` shows `vanixiets-darwin-base` suspended, and in a clone of it:
-  - `tart exec` answers before any login;
+  - `tart exec` answers with no account logged in: `who` is empty, `/dev/console` belongs to root, and no Finder runs;
   - `nix --version` prints the recorded Nix's version;
   - `csrutil status` reports enabled;
   - `/opt/homebrew` and `/run/current-system` do not exist;
   - `/usr/bin/ssh` with the guest-local key reaches `admin@localhost`, and `sudo -n` there runs as root;
-  - `systemsetup -getusingnetworktime` reports off, and sshd refuses passwords.
+  - `systemsetup -getusingnetworktime` reports off, and sshd refuses passwords;
+  - `/nix` is mounted from the `Nix Store` container after the recovery container, and the recovery container is still there.
+
+### Requirement: The bake's privileged writes go through the guest-local ssh
+
+The bake SHALL write `/etc/fstab` and remove the automatic login (`/etc/kcpassword` and `autoLoginUser`) only through `/usr/bin/ssh admin@localhost` with `sudo -n`, run from `tart exec`: a command the guest agent runs has no Full Disk Access, and macOS denies it such writes.
+
+#### Scenario: The automatic login survives
+
+- **WHEN** the bake's cold boot leaves an account holding the console
+- **THEN** the bake fails, naming what `who`, the console's owner and Finder read, and deletes the base
+
+### Requirement: The Nix store has a container of its own
+
+The bake SHALL put the Nix store on an APFS container of its own in the free space after the recovery container, since macOS refuses to delete the recovery container while System Integrity Protection is on and the image's free space lies after it. It SHALL refuse any disk layout but the source image's before adding a partition, and fail when the container comes out more than 1 GB short of the free space.
+
+#### Scenario: The disk holds another layout
+
+- **WHEN** `diskutil list -plist disk0` shows anything but the ISC container, the system's APFS container and the recovery container, in that order
+- **THEN** the bake refuses, naming the partitions it found, adds no partition and deletes the base
 
 ### Requirement: The bake records a manifest, and a run refuses a stale base
 
-The bake SHALL write `manifest.json` beside the base, holding the digest, the agent and Nix store paths, the seed's toplevels, the key's fingerprint, and the guest's `sw_vers`, `csrutil status`, `spctl --status` and `fdesetup status`; `run` SHALL refuse before cloning, naming both values, when the digest or either store path differs from the current revision's.
+The bake SHALL write `manifest.json` beside the base, holding the digest, the agent and Nix store paths, the seed's toplevels, the key's fingerprint, the Nix store container's size, the system container's free space, and the guest's `sw_vers`, `csrutil status`, `spctl --status` and `fdesetup status`; `run` SHALL refuse before cloning, naming both values, when the digest or either store path differs from the current revision's.
 
 #### Scenario: The Nix pin moved
 
@@ -275,13 +294,31 @@ Trust boundary: the clone's unified log and `admin`'s listings; not a desktop se
 - the class timer;
 - the closure transfer's choice of path and its cleanup;
 - the manifest refusals;
-- the `run` and `bake` arguments;
-- an `/etc/fstab` write sent through `tart exec` itself rather than the guest-local ssh, which the stub refuses as macOS does.
+- the `run` and `bake` arguments.
 
 #### Scenario: A run case loses its refusal
 
 - **WHEN** a throwaway `run` starts a clone while the stub reports another macOS guest running
 - **THEN** `checks.aarch64-darwin.darwin-vm-test-driver` fails on its guest-count case
+
+### Requirement: The driver check covers the bake's privileged steps
+
+`checks.aarch64-darwin.darwin-vm-test-driver` SHALL also cover the bake's privileged steps against the same stub `tart`, which refuses, as macOS does, an `/etc/fstab` write sent through `tart exec` itself: the fstab line written through the guest-local ssh, the Nix store's container, and the automatic login's removal.
+
+#### Scenario: The store's container comes out short
+
+- **WHEN** the stub reports the new container 30 GB short of the free space
+- **THEN** the check's case fails the store volume before any mount or fstab line
+
+#### Scenario: The disk holds another layout in the stub
+
+- **WHEN** the stub's `diskutil list -plist disk0` shows a partition after the recovery container, or no recovery container
+- **THEN** the check's case requires a refusal naming the layout, with no partition added
+
+#### Scenario: An account holds the console
+
+- **WHEN** the stub reports `admin` at the console after the automatic login's removal through the guest-local ssh
+- **THEN** the check's case requires the no-login check to fail
 
 ### Requirement: Every run leaves a row in `runtime_test_result`'s shape
 
