@@ -1,3 +1,11 @@
+# vmTests.<system>.zerotier-mss-clamp-runtime{,-nftables}: the clamp of
+# flake.modules.nixos.zerotier-mss-clamp on each firewall backend, from
+# install through reload, restart, stop and start, and on the wire. That a
+# failing iptables command fails the hooks is judged without a kernel by
+# checks.x86_64-linux.zerotier-mss-clamp-hooks.
+#
+# QEMU: the clamp needs the kernel's TCPMSS target or nft's maxseg statement,
+# which a sandboxed container cannot load.
 { self, ... }:
 {
   perSystem =
@@ -5,11 +13,12 @@
       pkgs,
       lib,
       system,
+      fleetPkgs,
       ...
     }:
     let
       # The tests' names depend on `system` alone, so reading the vmTests
-      # names instantiates no nixpkgs (declare-test-size-classes design D5).
+      # names instantiates no nixpkgs.
       linux = lib.elem system [
         "x86_64-linux"
         "aarch64-linux"
@@ -61,28 +70,29 @@
                     result = machine.succeed("cat /tmp/mss-server")
                     assert int(result.strip()) == expected, (address, offered, result)
       '';
-      node = {
-        imports = [ self.modules.nixos.zerotier-mss-clamp ];
-        networking.firewall.enable = true;
-        networking.firewall.trustedInterfaces = [ "zttest" ];
-        networking.firewall.checkReversePath = false;
-        boot.kernel.sysctl."net.ipv4.tcp_timestamps" = 0;
-        environment.systemPackages = [ pkgs.python3 ];
-      };
+      node =
+        { pkgs, ... }:
+        {
+          imports = [ self.modules.nixos.zerotier-mss-clamp ];
+          networking.firewall.enable = true;
+          networking.firewall.interfaces.zttest.allowedTCPPorts = [ 8080 ];
+          # Reverse-path filtering adds the firewall's own chain to the mangle
+          # table, which stop removes; off, the mangle table holds only the
+          # clamp and the rules the script plants.
+          networking.firewall.checkReversePath = false;
+          # Without TCP timestamps the MSS each end reports is the negotiated
+          # one, not reduced by the timestamp option's length.
+          boot.kernel.sysctl."net.ipv4.tcp_timestamps" = 0;
+          environment.systemPackages = [ pkgs.python3 ];
+        };
     in
     {
-      # Size classes: on x86_64-linux zerotier-mss-clamp-runtime's script
-      # measured 35.53 s on pyrite on 2026-11-23
-      # (logs/ws-pyrite-qemu-20261123T1709Z.log), and the nftables variant's
-      # whole build, driver included, 62 s on 2026-11-16
-      # (logs/clamp-vmtests-pyrite-20261116-110310.log). The fleet has no
-      # aarch64-linux builder, so no run can measure that system's tests,
-      # which are declared medium and unmeasured
-      # (declare-test-size-classes design D4).
+      # The fleet has no aarch64-linux builder, so that system's tests are
+      # declared medium and unmeasured.
       testSizes.vmTests =
         lib.optionalAttrs (system == "x86_64-linux") {
           zerotier-mss-clamp-runtime.class = "small";
-          zerotier-mss-clamp-runtime-nftables.class = "medium";
+          zerotier-mss-clamp-runtime-nftables.class = "small";
         }
         // lib.optionalAttrs (system == "aarch64-linux") {
           zerotier-mss-clamp-runtime = {
@@ -102,14 +112,13 @@
             nixos-test = true;
           };
           qemu.forceAccel = true;
+          node.pkgs = lib.mkForce fleetPkgs;
           nodes.machine = { config, ... }: {
             imports = [ node ];
             environment.etc."mss-start".text = config.networking.firewall.extraCommands;
             environment.etc."mss-stop".text = config.networking.firewall.extraStopCommands;
           };
           testScript = ''
-            import shlex
-
             start_all()
             machine.wait_for_unit("firewall.service")
             tools = ("iptables", "ip6tables")
@@ -191,28 +200,6 @@
                 check_rules(1)
                 preserved()
 
-            with subtest("material listing deletion and insertion errors propagate"):
-                # Each case resets through the module's own generated hook rather
-                # than a systemd restart: the hook cleans before it adds, so it
-                # converges from any partially-applied state, it re-asserts
-                # idempotency for free, and six consecutive restarts would breach
-                # systemd's StartLimitBurst on an accelerated VM.
-                for tool in tools:
-                    for hook, action, code in (("stop", "-S", 42), ("stop", "-D", 43), ("start", "-A", 44)):
-                        script = f"""{tool}() {{
-                          for arg in "$@"; do
-                            if [[ "$arg" == {action} ]]; then return {code}; fi
-                          done
-                          command {tool} "$@"
-                        }}
-                        source /etc/mss-{hook}
-                        """
-                        status, output = machine.execute("bash -c " + shlex.quote(script))
-                        assert status == code, (tool, hook, action, status, output)
-                        machine.succeed("bash /etc/mss-start")
-                        check_rules(1)
-                        preserved()
-
             ${packetOracle}
 
             # Near-match clamps are retained, but must not affect the packet oracle.
@@ -245,6 +232,7 @@
             nixos-test = true;
           };
           qemu.forceAccel = true;
+          node.pkgs = lib.mkForce fleetPkgs;
           nodes.machine = {
             imports = [ node ];
             networking.nftables.enable = true;
