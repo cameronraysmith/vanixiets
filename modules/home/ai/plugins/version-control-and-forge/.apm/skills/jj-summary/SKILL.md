@@ -147,9 +147,10 @@ jj rebase --revisions '<range-start>::<range-end>' --insert-after <chain-tip>
 jj bookmark set <chain-bookmark> -r <range-end>
 # See `jj-version-control` §"Extending a chain with a new commit (route-and-extend pattern)" → Multi-commit-range form
 # Add/remove chains dynamically:
-# name one -d per chain the join is to carry afterward
-jj rebase -r @ -d <chain-a> -d <chain-b> -d new-bm    # Add chain to the development join
-jj rebase -r @ -d <chain-a> -d <chain-b>              # Remove chain from the development join
+# derive the destination from the join's parents and the trunk, never an explicit -d list
+jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk() | <new-chain>)'                # Add chain to the development join
+jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk() ~ <leaving-chain>) | trunk())'            # Remove chain from the development join
+jj rebase -b @ -d 'trunk()'                                                                         # Catch every chain up after a fetch moves the trunk
 
 # Splice-below-join: insert a <base>-bound commit between <base> and chain roots
 # By-construction: author a new splice commit in position
@@ -308,9 +309,9 @@ jj absorb                         # Auto-route by blame
 # No description-recovery step is needed; [wip] is ephemeral.
 # See jj-version-control/SKILL.md §"Extending a chain with a new commit (route-and-extend pattern)".
 # Add/remove chains dynamically:
-# name one -d per chain the join is to carry afterward
-jj rebase -r @ -d <chain-a> -d <chain-b> -d new-bookmark   # Add chain
-jj rebase -r @ -d <chain-a> -d <chain-b>                   # Remove chain
+# derive the destination from the join's parents and the trunk, never an explicit -d list
+jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk() | <new-chain>)'       # Add chain
+jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk() ~ <leaving-chain>) | trunk())'   # Remove chain
 ```
 
 **Diamond workflow (epic-scoped, four phases):**

@@ -48,6 +48,13 @@ Recover by abandoning the empty duplicates with `jj abandon <commit-id>`, naming
 Then confirm that `@` and the join are each a single non-divergent change and that the `wip` bookmark is on `@`.
 Prevent it by running every jj command that mutates the repository or snapshots the working copy as `flock <lock> jj …` against one lock file for the checkout; with `/tmp/vanixiets-jj.lock` in place from shortly after that failure, no further fork occurred that day.
 
+## A replaced `JJ_CONFIG` strips author, signature and trailer
+
+`JJ_CONFIG` replaces the user's configuration files, so a jj command run with it pointing elsewhere, `/dev/null` included, has no `user.name` and `user.email`, no signing settings and no `templates.commit_trailers`, which adds the `Change-Id` trailer.
+Every commit that command creates or rewrites loses its author, its signature and its trailer, and a rebase in a shared checkout rewrites the join, `@` and other sessions' chains along with your own.
+Never run a mutating jj command in a shared checkout with `JJ_CONFIG` replaced; set a scratch configuration only for a scratch repository, on the one command or in a subshell, never with `export` in a shell that later runs jj in the checkout.
+Repair each rewritten commit with the normal configuration: `jj metaedit --update-author <change>` restores the author and the signature, and `jj describe <change>` adds the missing trailer.
+
 ## Auto-rebase changes commit ids, not content
 
 Auto-rebase moves the commit ids on your own chain when a neighbour splices below it.
@@ -84,10 +91,12 @@ Another session's derived rebase keeps every existing parent and so correctly le
 The symptom is a chain missing from `jj log -r 'parents(<join>)'`, together with edits that vanish from the working copy after being squashed into it.
 Recovery is the add form in `SKILL.md` §"Adding and removing chains", which brings the content back into `@`; prevent it by adding every new chain to the join immediately after creating it, before any edit.
 
-### A landing conflicts your sibling chains
+### Chains left on an older trunk
 
-A publish that lands one of your chains moves the trunk under your other chains, and one of them can then conflict in the join with the landed content, leaving the shared working copy conflicted for the other session as well.
-Rebase your remaining chains onto the new trunk and rebuild the join as part of the landing, before announcing it (`diamond-workflow.md` §"Landing while another session shares the join").
+A landing moves the trunk under every chain in the join, and a chain created from an older trunk stays on it until something rebases it.
+The join then integrates stale bases: a pre-publish check builds a tree other than the one the merge queue lands, landed work lingers in the join, and a chain that conflicts with the landed content leaves the shared working copy conflicted for the other session as well.
+The symptom is a non-empty `jj log -r 'roots(trunk()..@) ~ trunk()+'`, a chain root whose parent is not the trunk.
+Prevent it with the catch-up rebase `jj rebase -b @ -d 'trunk()'` after every fetch that moves the trunk, as part of the landing and before announcing it (`SKILL.md` §"Diamond integration on remote advance").
 
 ### A tool rewrites the join's description
 

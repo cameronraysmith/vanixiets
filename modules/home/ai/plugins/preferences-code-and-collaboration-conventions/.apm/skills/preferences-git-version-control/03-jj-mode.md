@@ -36,26 +36,23 @@ Use `jj squash --into` when changes belong to a specific chain element that blam
 
 Modify the set of chains in the development join.
 These recipes re-parent the join commit, never the wip working copy.
-In the two-commit `[merge]`+`[wip]` structure, rebase the frozen `[merge]` (`@-`), then re-attach the empty `[wip]` onto it — the two `jj rebase` calls form a required tool-pair:
+In the two-commit `[merge]`+`[wip]` structure, rebase the frozen `[merge]` (`@-`) with `-s`, which carries the `[wip]` and anything stacked above it in the same operation:
 
 ```bash
-# Add a chain: grow the join's parent set in place, then re-attach the wip
-jj rebase -r <merge-change-id> -d <existing-chain-a> -d <existing-chain-b> -d new-bookmark
-jj rebase -s <wip-change-id> -d <merge-change-id>
+# Add a chain
+jj rebase -s <merge-change-id> -d 'heads((parents(<merge-change-id>) ~ ::trunk()) | trunk() | <new-chain>)'
 
 # Remove a chain
-jj rebase -r <merge-change-id> -d <remaining-chain-a> -d <remaining-chain-b>
-jj rebase -s <wip-change-id> -d <merge-change-id>
+jj rebase -s <merge-change-id> -d 'heads((parents(<merge-change-id>) ~ ::trunk() ~ <leaving-chain>) | trunk())'
 ```
 
-Name every destination explicitly, one `-d` per chain the join is to carry afterward, so removal is expressed by omitting a chain from the list rather than subtracting it in a revset.
+Derive the destination from the join's current parents and the trunk, never from an explicit `-d` list: a list drops every chain you did not name, including chains another session added.
 The `all:` revset modifier that earlier revisions of this file placed on these destinations was removed in jj 0.38.0 and now fails to parse.
-The second half takes `-s`, not `-r`, so that any commits stacked above `[wip]` return to the rebuilt `[merge]` with it; `-r <wip>` moves `[wip]` alone and orphans them.
 
 Do NOT make the empty `[wip]` the subject of a positional rebase — `jj rebase -r @ --insert-before <target>` / `--insert-after <target>` (and the `jj rebase --revisions @ --insert-before/--insert-after <target>` aliases) relocate `@` below or into the join, dropping the shared editing surface concurrent actors are writing and dragging the pushed `wip` deploy bookmark (the catastrophic concurrency failure).
-In the simpler single-commit join — where `@` IS the join with no separate `[wip]` — the sanctioned destination form `jj rebase -r @ -d <chain-a> -d <chain-b> …`, naming one `-d` per chain the join is to carry afterward, re-parents in place and keeps `@` an empty direct child of the join; the two-commit `[merge]`+`[wip]` pair above is canonical for diamond work.
-This destination form is the ONLY `jj rebase` that may name `@`; it is distinct from the prohibited positional `--insert-before/--insert-after` forms.
-See `jj-version-control` invariant (iii) and §"Adding and removing chains" for the full canon.
+In the simpler single-commit join — where `@` IS the join with no separate `[wip]` — the sanctioned destination form `jj rebase -r @ -d 'heads((parents(@) ~ ::trunk()) | trunk() | <new-chain>)'` (or `~ <leaving-chain>` to remove one) re-parents `@` in place, so it stays the join with its changes; the two-commit `[merge]`+`[wip]` pair above is canonical for diamond work.
+This destination form and the catch-up `jj rebase -b @ -d 'trunk()'`, run after every fetch that moves the trunk, are the only `jj rebase` forms that may name `@`; both are distinct from the prohibited positional `--insert-before/--insert-after` forms.
+See `jj-version-control` invariant (iii), §"Adding and removing chains" and §"Diamond integration on remote advance" for the full canon.
 
 ## Auto-rebase behavior
 
@@ -157,8 +154,8 @@ jj development joins operate in a single working tree, so the repository root's 
 | Applied branches | Chains in development join `@` |
 | `gitbutler/workspace` commit | Development join `@` commit |
 | `but commit --changes` | `jj squash --into <target> -u -- <path>` or `jj absorb` |
-| `but unapply` | Remove chain: `jj rebase -r <merge> -d <remaining-chain-a> -d <remaining-chain-b>` then `jj rebase -s <wip> -d <merge>` (single-commit join: `jj rebase -r @ -d <remaining-chain-a> -d <remaining-chain-b>`) |
-| `but apply` | Add chain: `jj rebase -r <merge> -d <existing-chain-a> -d <existing-chain-b> -d new-bookmark` then `jj rebase -s <wip> -d <merge>` (single-commit join: `jj rebase -r @ -d <existing-chain-a> -d <existing-chain-b> -d new-bookmark`) |
+| `but unapply` | Remove chain: `jj rebase -s <merge> -d 'heads((parents(<merge>) ~ ::trunk() ~ <leaving-chain>) \| trunk())'` (single-commit join: `-r @` with `parents(@)`) |
+| `but apply` | Add chain: `jj rebase -s <merge> -d 'heads((parents(<merge>) ~ ::trunk()) \| trunk() \| <new-chain>)'` (single-commit join: `-r @` with `parents(@)`) |
 | Branch stacks | Bookmark chains (linear descendant sequences) |
 | `but move` (cross-stack) | `jj squash --from <src> --into <dst>` |
 
