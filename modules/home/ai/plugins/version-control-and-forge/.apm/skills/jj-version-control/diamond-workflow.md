@@ -139,8 +139,8 @@ Independent chains within the same linearization step can be ordered discretiona
 6. Before any file edit in wip, run the pre-edit cross-chain file-collision reconnaissance documented at `SKILL.md` §"Pre-edit cross-chain file-collision reconnaissance" to identify which chain (if any) already owns touchpoints on the file under edit, constraining chain selection so the route does not produce a structural conflict at `[merge]` during Phase 4 serialize.
    Develop in wip, routing changes to chains via the edit-route cycle.
    Throughout the develop phase `@` stays the single empty `[wip]` directly atop `[merge]` (invariant (iii)/(vi)); this shared `[wip]` is the stable coordination point that lets multiple concurrent editors write the same integrated surface safely.
-   Route every change DOWN from `@` using only `@`-preserving verbs — `jj squash --from @ … --keep-emptied`, `jj absorb`, or `jj split` keeping the wip — and never `jj describe @` into content nor make `@` the subject of `jj rebase` / `--revisions @`, which drift `@` off `[wip]`, remove the surface other actors are concurrently writing, and (in this repo) drag the pushed `wip` deploy bookmark that machines rebuild from.
-   The one sanctioned `jj rebase` touching `@` is the destination add/remove-chain form, whose destination is derived from the join's current parents and the trunk (`jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk() | <new-chain>)'`) and which keeps `@` an empty child of the rebuilt join; the positional `--insert-before` / `--insert-after` (and the `-A` / `-B` aliases) forms are the prohibited ones.
+   Route every change DOWN from `@` using only `@`-preserving verbs — `jj squash --from @ … --keep-emptied`, `jj absorb`, or `jj split` keeping the wip — and never `jj describe @` into content nor make `@` the subject of `jj rebase -r` / `--revisions @` as a routing move, which drifts `@` off `[wip]`, removes the surface other actors are concurrently writing, and (in this repo) drags the pushed `wip` deploy bookmark that machines rebuild from.
+   Two sanctioned `jj rebase` forms touch `@`, and both keep it a child of the join with its changes: the destination add/remove-chain form, whose destination is derived from the join's current parents and the trunk (`jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk() | <new-chain>)'`), and the catch-up `jj rebase -b @ -d 'trunk()'` after every fetch that moves the trunk (`SKILL.md` §"Diamond integration on remote advance"); the positional `--insert-before` / `--insert-after` (and the `-A` / `-B` aliases) forms are the prohibited ones.
    See the sibling `SKILL.md` invariant (iii-b) for the canonical statement.
    Each route from `[wip]` to a chain is either an append-route (default: land a new atomic commit on the chain) or an amend-route (fixups against the existing tip).
    The append-route is the default for landing new work:
@@ -280,7 +280,7 @@ They do not replace the registered-stack handoff in `git-stacked-pr-integration`
 Two related operations arise during the develop phase when work surfaces that does not belong to any chain.
 
 Invariant for every operation in this section: `@` is and stays the empty `[wip]` directly above the join.
-Never `jj describe @` into a content commit and never make `@` the subject of `jj rebase` / `--revisions @` (nor the positional `--insert-before` / `--insert-after` / `-A` / `-B` forms); the by-relocation arm below relocates a SEPARATE, already-sealed non-wip commit, and `<X>` is never `@`/`[wip]`.
+Never `jj describe @` into a content commit and never make `@` the subject of `jj rebase -r` / `--revisions @` (nor the positional `--insert-before` / `--insert-after` / `-A` / `-B` forms); the by-relocation arm below relocates a SEPARATE, already-sealed non-wip commit, and `<X>` is never `@`/`[wip]`.
 Drifting `@` below the join removes the shared `[wip]` that concurrent editors write to — the stable coordination point that makes N concurrent editors safe by construction — and, in this repo, drags the pushed `wip` deploy bookmark below the join, from which machines rebuild.
 Route content that is still live in `@` DOWN with `jj squash --from @ … --keep-emptied`, which leaves `@` empty atop the join; only relocate already-sealed separate commits.
 See the sibling `SKILL.md` invariant (iii-b) for the canonical statement.
@@ -332,20 +332,24 @@ No neutral registry for ownership and reservations is sound yet: read the parent
 
 ### Landing while another session shares the join
 
-A landing that moves the trunk leaves your other chains on the old trunk, and such a chain can conflict in the join with the content that just landed.
+A landing moves the trunk under every chain in the join, yours and the other session's, and a chain left on the old trunk can conflict in the join with the content that just landed.
 Finish the landing before announcing it:
 
 ```bash
-jj git fetch
-# Rebase each of your remaining chains onto the new trunk.
-jj rebase -s 'roots(trunk()..<own-chain-b>) | roots(trunk()..<own-chain-c>)' -d 'trunk()'
-# Rebuild the join; parents now on the trunk drop out, and the trunk stays a parent
-# while no remaining chain contains it.
-jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk())'
+flock <lock> jj git fetch
+# Catch every chain up: each root of trunk()..@ moves onto the new trunk.
+flock <lock> jj rebase -b @ -d 'trunk()'
+jj --ignore-working-copy log -r 'conflicts()'   # non-empty: jj undo at once
+jj --ignore-working-copy log -r 'parents(<join>) & empty()'
+# Abandon your own chains listed there, then drop parents the trunk now contains.
+flock <lock> jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk())'
 ```
 
-When the forge rewrote the landed commits, their local copies are not ancestors of the trunk, so remove that chain with the remove form in `SKILL.md` §"Adding and removing chains".
-Then confirm the other session's chains are still parents of the join and announce the landing as done.
+The catch-up rewrites files in `@` wherever the trunk moved, so announce it and wait until every session with unrouted edits in `@` has acknowledged that it is between edits.
+If `conflicts()` is not empty afterwards, run `flock <lock> jj undo` at once and tell the owner of the conflicted chain, who resolves it on that chain; never resolve another session's chain as part of a catch-up.
+A chain whose commits the forge rewrote on landing is empty after the catch-up; abandon only your own and report another session's.
+Tell running agents that commit ids changed, then confirm the other session's chains are still parents of the join and announce the landing as done.
+`SKILL.md` §"Diamond integration on remote advance" has the full procedure, including the form for a chain deliberately kept on an older base.
 
 ### Sessions in a separate jj workspace
 
@@ -386,8 +390,8 @@ Session <own-pid> on this join. I own chains <change-id> (<subject>) and <change
 I will edit <paths>. Reply with your chains and any paths you have reserved.
 
 # Before and after a landing, to agent://<pid>?progress
-Landing <change-id> now: publish, then fetch and restack the join. Hold join rebuilds until I say done.
-Landed <change-id>. My remaining chains are on the new trunk and the join is rebuilt; your chains <change-ids> are still parents.
+Landing <change-id> now: publish, fetch, then `jj rebase -b @ -d 'trunk()'`, which moves your chains onto the new trunk too. Hold routing and join rebuilds until I say done.
+Landed <change-id>. Every chain is on the new trunk and the join is rebuilt; your chains <change-ids> are still parents, with new commit ids and unchanged change ids.
 
 # Reserve and release paths, to agent://<pid>
 Reserving <paths> while a subagent edits them for <change-id>; please stay out of them until I release.

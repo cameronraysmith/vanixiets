@@ -160,7 +160,8 @@ Operations that drift `@` away from wip, and are therefore forbidden while a dev
 - `jj rebase -r @ --insert-before <target>` / `--insert-after <target>` and `jj rebase --revisions @ --insert-before/--insert-after <target>` relocate the wip below or into the join interior.
 
 Never describe `@` into content and never positionally rebase `@`.
-The one sanctioned `jj rebase` touching `@` is the destination add/remove-chain form `jj rebase -r @ -d <existing-chain-a> -d <existing-chain-b> -d new-bookmark` (add a chain) or `jj rebase -r @ -d <remaining-chain-a> -d <remaining-chain-b>` (remove a chain); naming every chain the join is to carry with its own `-d` gives `@` a multi-parent destination, so it stays an empty direct child of the rebuilt join and is not drifted.
+One sanctioned `jj rebase` touching `@` is the destination add/remove-chain form, `jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk() | <new-chain>)'` (add a chain) or `jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk() ~ <leaving-chain>) | trunk())'` (remove a chain); deriving the destination from the join's current parents keeps chains you did not name, which an explicit `-d` list drops, and `-s` carries `@` along as a child of the rebuilt join.
+The other is the catch-up `jj rebase -b @ -d 'trunk()'`, run after every fetch that moves the trunk: it moves every chain root onto the trunk and keeps the join's parents and `@` a child of the join with its changes (`jj-version-control` §"Diamond integration on remote advance").
 
 All content leaves `@` by routing downward with `@` left in place and empty, via these editor-safe verbs:
 - `jj absorb` (auto-distribute by blame; prefer the scoped `jj absorb <path>` form under concurrency) — safe from wip without `--keep-emptied`.
