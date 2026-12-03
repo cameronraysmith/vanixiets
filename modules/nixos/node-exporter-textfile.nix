@@ -21,8 +21,10 @@
 # boot does not activate, so a writer that a boot switch drops keeps its
 # file until the reboot, which empties /run; until then the running
 # generation still holds that writer.
-# vmTests.x86_64-linux.omnigraph-local-root plants a file no writer
-# declares, switches, and requires it gone and the declared ones kept.
+# checks.x86_64-linux.node-exporter-textfile runs magnetite's activation
+# script over a planted file no writer declares, and requires it gone, the
+# declared ones and a `.tmp` file kept, and node_exporter no longer
+# exporting its series.
 # The assertion keeps the directory flag to at most one in node_exporter's
 # rendered ExecStart, whoever adds it; checks.x86_64-linux.node-exporter-textfile
 # shows a second flag failing it. Imported by every NixOS base, and by
