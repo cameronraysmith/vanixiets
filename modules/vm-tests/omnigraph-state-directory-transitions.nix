@@ -26,7 +26,8 @@
 # What this establishes, each step serving the same entity count and
 # stored-query answer:
 #   1. the earlier generation leaves /var/lib/omnigraph a symlink to
-#      /var/lib/private/omnigraph owned 65534:65534, as on magnetite today;
+#      /var/lib/private/omnigraph owned 65534:65534, as on a host whose
+#      units still run as a DynamicUser;
 #   2. its first start under the static user moves the directory back to a
 #      plain /var/lib/omnigraph, and the server serves from the bucket
 #      (what deploying the module to magnetite on R2 does);
@@ -61,10 +62,11 @@
       ...
     }:
     {
-      # Medium: its script took 64.90, 63.80 and 69.27 s in three runs on
-      # pyrite on 2026-11-26, over the small limit of 60 s.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
-        omnigraph-state-directory-transitions.class = "medium";
+        omnigraph-state-directory-transitions = {
+          class = "medium";
+          reason = "one VM with ZFS and RustFS, switched between three generations, each step serving again";
+        };
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         omnigraph-state-directory-transitions =
@@ -171,16 +173,15 @@
                     Type = "oneshot";
                     RemainAfterExit = true;
                   };
-                  # 409 once the bucket exists, on a later boot.
+                  # 409 once the bucket exists, on a later boot; curl retries
+                  # while RustFS refuses connections or answers 503.
                   script = ''
-                    for _ in $(seq 60); do
-                      status=$(curl -s -o /dev/null -w '%{http_code}' --aws-sigv4 aws:amz:us-east-1:s3 \
-                        --user ${s3User}:${s3Secret} -X PUT http://127.0.0.1:9000/sciexp || true)
-                      case $status in
-                        200 | 409) exit 0 ;;
-                      esac
-                      sleep 1
-                    done
+                    status=$(curl -s -o /dev/null -w '%{http_code}' --retry 60 --retry-delay 1 --retry-connrefused \
+                      --aws-sigv4 aws:amz:us-east-1:s3 --user ${s3User}:${s3Secret} -X PUT http://127.0.0.1:9000/sciexp || true)
+                    case $status in
+                      200 | 409) exit 0 ;;
+                    esac
+                    echo "creating the bucket answered $status" >&2
                     exit 1
                   '';
                 };
@@ -309,11 +310,16 @@
                   machine.succeed("systemctl reset-failed")
                   return machine.execute("systemctl start omnigraph-server.service 2>&1")
 
+              def cursor():
+                  """The journal's position now, so a case reads only what follows it."""
+                  out = machine.succeed("journalctl -n 0 --show-cursor --no-pager")
+                  return out.split("-- cursor: ", 1)[1].strip()
+
               start_all()
               before = serving()
               print(f"answers: {json.dumps(before, sort_keys=True)}")
 
-              with subtest("the earlier generation keeps the state directory private, as on magnetite"):
+              with subtest("the earlier generation keeps the state directory private"):
                   stop_units()
                   machine.succeed(f"rm -r {STATE}")
                   code, out = switch("earlier")
@@ -373,12 +379,21 @@
                   layout()
 
               with subtest("rolling back past the static user needs the dataset unmounted"):
-                  switch("earlier")
+                  after = cursor()
+                  code, out = switch("earlier")
+                  print(out)
+                  # The switch starts the units, which fail at the state
+                  # directory step; nothing else fails.
+                  assert code != 0, out
+                  listed = machine.succeed("systemctl list-units --failed --no-legend --plain").splitlines()
+                  failed = {line.split()[0] for line in listed if line.strip()}
+                  assert failed and failed <= set(UNITS), failed
                   code, out = start_server()
                   print(out)
                   assert code != 0, out
-                  journal = machine.succeed("journalctl -o cat --no-pager -u omnigraph-server.service -u omnigraph-cluster-bootstrap.service")
-                  refused = [line for line in journal.splitlines() if "STATE_DIRECTORY" in line or "execution directory" in line]
+                  units = " ".join(f"-u {unit}" for unit in UNITS)
+                  journal = machine.succeed(f"journalctl -o cat --no-pager --after-cursor='{after}' {units}")
+                  refused = [line for line in journal.splitlines() if "STATE_DIRECTORY" in line and "Device or resource busy" in line]
                   assert refused, journal
                   print("\n".join(refused[-3:]))
                   stop_units()
