@@ -615,6 +615,13 @@ What it establishes: the header of `modules/vm-tests/greptimedb-oom-order.nix`.
 The collector's own unit is not the third consumer, because its `MemoryMax` of 512M makes a consumer inside its cgroup die to the cgroup's own OOM first.
 The VM has no swap, unlike Magnetite's zram.
 
+### `tincr-mesh`
+
+`tincr-mesh`, a medium test on Pyrite (`kvm`), runs the clan `tincr` service on seven QEMU VMs, two of its members behind separate NAT gateways.
+What it establishes: the header of `modules/vm-tests/tincr-mesh.nix`.
+Its script ran 47.85 s and 55.96 s on Pyrite on 2026-12-02, most of it the boot, and 267.74 and 269.94 s on 2026-11-18, before it asked tincd to retry once the gateways route.
+`checks.x86_64-linux.tincr-invitation-hooks` runs the invitation hooks cinnabar installs and compares the address each grants with `flake.lib.mesh.addressOf`.
+
 ## On-demand darwin clone tests
 
 No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, blackphos) before it has passed in a clone, and a task whose verification is such a step cites the passing record.
