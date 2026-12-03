@@ -5,7 +5,7 @@
 }:
 let
   flakeModules = config.flake.modules.nixos;
-  inherit (config.flake.lib) workerAccountsOn;
+  inherit (config.flake.lib) workerAccountsOn zfsBootInvariantUnit;
   inherit (config.flake.lib.hosts) magnetite;
   inherit (config.flake.lib) meshInterfaces;
   inherit (config.flake.lib) zfsBootInvariants;
@@ -170,16 +170,9 @@ in
           map (
             invariant:
             lib.nameValuePair invariant.unit (
-              lib.mkIf (invariant.when == null || enabled.${invariant.when}) {
-                description = "Assert ${invariant.property}=${invariant.value} on ${invariant.dataset}";
-                wantedBy = [ "multi-user.target" ];
-                after = [ "zfs-import.target" ];
-                serviceConfig = {
-                  Type = "oneshot";
-                  RemainAfterExit = true;
-                  ExecStart = "${pkgs.zfs}/bin/zfs set ${invariant.property}=${invariant.value} ${invariant.dataset}";
-                };
-              }
+              lib.mkIf (invariant.when == null || enabled.${invariant.when}) (
+                zfsBootInvariantUnit pkgs.zfs invariant
+              )
             )
           ) zfsBootInvariants.magnetite
         );

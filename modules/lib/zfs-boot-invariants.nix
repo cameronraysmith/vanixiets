@@ -16,7 +16,22 @@
 # (machines/nixos/<host>/default.nix), the store's envelope variables are
 # read from the greptimedb entries (nixos/greptimedb-server.nix), and the
 # unit names are the host's notified units (lib/observability-hosts.nix).
+#
+# flake.lib.zfsBootInvariantUnit <zfs> <entry> is the oneshot unit of one
+# entry, which the host's composition and the runtime tests that stand up a
+# dataset of the table both declare.
 {
+  flake.lib.zfsBootInvariantUnit = zfs: invariant: {
+    description = "Assert ${invariant.property}=${invariant.value} on ${invariant.dataset}";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "zfs-import.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${zfs}/bin/zfs set ${invariant.property}=${invariant.value} ${invariant.dataset}";
+    };
+  };
+
   flake.lib.zfsBootInvariants.magnetite = [
     # Disko's `com.sun:auto-snapshot = "false"` on the reproducible-content
     # datasets (root/nix, root/docker, root/podman).
