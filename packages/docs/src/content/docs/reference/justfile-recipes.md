@@ -187,6 +187,17 @@ Query the fleet telemetry store and Langfuse: promql, sql, langfuse
 | `just obs promql` | `*args` | PromQL against magnetite's telemetry store: just obs promql [--table] '&lt;query&gt;' [--start T --end T --step D] |
 | `just obs sql` | `db *args` | SQL against a database of magnetite's telemetry store: just obs sql &lt;db&gt; [--table] '&lt;sql&gt;' |
 
+## planning
+
+Validate, serve and render the LikeC4 planning diagrams in docs/notes/planning: validate, serve, pdf, gen
+
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just planning gen` |  | Write d2 and mermaid copies of both planning projects under docs/notes/planning/build/ |
+| `just planning pdf` |  | Render the plan project views to docs/notes/planning/build/big-picture.pdf, one titled page per view |
+| `just planning serve` |  | Serve both LikeC4 planning projects on port 5173 of this machine without opening a browser |
+| `just planning validate` |  | Validate both LikeC4 planning projects under docs/notes/planning/diagrams |
+
 ## secrets
 
 Read, edit and rotate the sops secrets: show, check, edit, get, run, validate, ghsecrets, update-all-keys, provision-bridge-key

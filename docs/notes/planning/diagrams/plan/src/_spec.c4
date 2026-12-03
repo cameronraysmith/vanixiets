@@ -1,0 +1,35 @@
+specification {
+  element person { style { shape person; color slate } }
+  element repository
+  element source
+  element system
+  element module { style { shape component } }
+  element store { style { shape cylinder } }
+  element tables { style { shape storage } }
+  element cache { style { shape queue } }
+  element worker
+  element outside { style { color slate } }
+  element service
+  element track
+  element decision { style { shape document } }
+  element step
+  element probe
+  element checkpoint { style { shape browser; color indigo } }
+
+  relationship uses { line solid }
+  relationship copies { line dashed }
+  relationship files { line dashed }
+  relationship undecided { line dotted; color amber }
+  relationship then { line solid }
+
+  tag exists
+  tag changing
+  tag planned
+  tag undecided
+  tag retiring
+  tag decided
+
+  deploymentNode zone
+  deploymentNode host
+  deploymentNode provider
+}

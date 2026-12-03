@@ -1,0 +1,117 @@
+model {
+  vanixiets = repository 'cameronraysmith/vanixiets' {
+    description 'Personal fleet configuration (Nix)'
+    hostModules = source 'Host and service modules' {
+      #exists
+      description 'CI, binary cache, identity, telemetry, mesh network, graph server'
+    }
+    skills = source 'Agent skills and context' {
+      #exists
+      description 'How coding agents are told to work'
+    }
+  }
+
+  ironstarRepo = repository 'sciexp/ironstar' {
+    description 'Open-source Rust framework. The architecture is developed here first.'
+    framework = source 'Framework crates' {
+      #changing
+      description 'Domain logic as decide and evolve functions, event log, web server, server-pushed HTML'
+    }
+    workflowCrates = source 'Durable workflow crates' {
+      #planned
+      description 'Multi-step work that survives restarts, joined to the event log. Also the bookkeeping Dagster did.'
+    }
+    queryCrates = source 'Query and table crates' {
+      #planned
+      description 'DataFusion over Lance tables. Replaces DuckDB.'
+    }
+    cacheCrates = source 'Cache crates' {
+      #planned
+      description 'Added only after the uncached system works'
+    }
+    examples = source 'Example apps' {
+      #changing
+      description 'Today: todo, session, workspace, analytics on DuckDB. Planned: an address book at very large scale.'
+    }
+    formalSpec = source 'Formal specification' {
+      #changing
+      description 'Idris2 today. Lean 4 planned.'
+    }
+  }
+
+  simulatorRepo = repository 'Julia simulator repository' {
+    description 'Julia stochastic simulators'
+    simulators = source 'Gene-network simulators' {
+      #exists
+      description 'Exact and approximate simulation on Catalyst.jl'
+    }
+  }
+
+  research = repository 'Research repositories' {
+    description 'Prose, mathematics and reference numbers'
+    monograph = source 'First model: one gene, with an exact answer to test against' {
+      #exists
+    }
+    manyGene = source 'Many-gene manuscript' {
+      #exists
+      description 'Modelling notes for gene networks'
+    }
+    references = source 'Reference collections' {
+      #exists
+      description 'Papers and books as markdown'
+    }
+  }
+
+  company2Repo = repository 'Company2 monorepo' {
+    description 'The company monorepo'
+    spine = source 'Build setup' {
+      #exists
+      description 'Nix flake, dev shell, secrets, data remote'
+    }
+    infra = source 'Server configuration' {
+      #planned
+      description 'Hosts and services for Company2 own servers'
+    }
+    leanSpec = source 'Lean 4 specification' {
+      #planned
+      description 'Domain types and rules, stated once'
+    }
+    rustCrates = source 'Rust crates' {
+      #planned
+      description 'Table schemas, ingest, model and dataset definitions, bridge to Python'
+    }
+    internalApp = source 'Internal web application' {
+      #planned
+      description 'An application directory of the monorepo'
+    }
+    pythonPkg = source 'Python package' {
+      #planned
+      description 'Training and inference on JAX and BayesFlow. No domain logic.'
+    }
+    juliaCode = source 'Julia simulation code' {
+      #undecided
+      description 'Here, or kept in the Julia simulator repository'
+    }
+    presentation = source 'Presentation contract' {
+      #planned
+      description 'Design tokens and rules for figures'
+    }
+    diagrams = source 'These diagrams' {
+      #planned
+      description 'LikeC4 sources, checked on every change'
+    }
+  }
+
+  vanixiets.hostModules -[copies]-> company2Repo.infra 'pattern copied and adapted'
+  vanixiets.skills -[copies]-> company2Repo.spine 'same agent skills apply'
+  ironstarRepo.framework -[undecided]-> company2Repo.internalApp 'as crates, or as patterns rebuilt: undecided'
+  ironstarRepo.workflowCrates -[undecided]-> company2Repo.rustCrates 'as crates, or as patterns rebuilt: undecided'
+  ironstarRepo.queryCrates -[undecided]-> company2Repo.rustCrates 'as crates, or as patterns rebuilt: undecided'
+  simulatorRepo.simulators -[undecided]-> company2Repo.juliaCode 'dependency, or moved in: undecided'
+  research.monograph -[uses]-> company2Repo.leanSpec 'first model to specify'
+  research.monograph -[uses]-> company2Repo.pythonPkg 'exact answer the trained model must match'
+  company2Repo.leanSpec -[uses]-> company2Repo.rustCrates 'types mirrored in Rust and checked for agreement'
+  company2Repo.rustCrates -[uses]-> company2Repo.pythonPkg 'compiled Python module'
+  company2Repo.rustCrates -[uses]-> company2Repo.internalApp 'linked in'
+  company2Repo.presentation -[uses]-> company2Repo.internalApp 'how results must look'
+}

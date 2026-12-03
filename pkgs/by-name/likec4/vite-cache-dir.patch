@@ -1,0 +1,106 @@
+Keep Vite's dependency cache out of the likec4 package directory.
+
+Vite's default cacheDir is node_modules/.vite beside the nearest package.json
+of the app root (__app__), which is inside the likec4 package and read-only in
+a Nix store path or a root-owned global install. This sets cacheDir in the
+three Vite configurations the CLI builds (upstream files
+packages/likec4/src/vite/{utils,config-app,config-react,config-webcomponent}.ts)
+to $LIKEC4_CACHE_DIR, else $XDG_CACHE_HOME/likec4, else ~/.cache/likec4, with a
+subdirectory per likec4 version.
+
+--- a/packages/likec4/src/vite/config-app.ts
++++ b/packages/likec4/src/vite/config-app.ts
+@@ -16,7 +16,7 @@
+ import type { ViteLogger } from '../logger'
+ import { LikeC4VitePlugin } from '../vite-plugin'
+ import { reactDedupe, viteAliases } from './aliases'
+-import { relativeToCwd, viteAppRoot, viteLogger } from './utils'
++import { relativeToCwd, viteAppRoot, viteCacheDir, viteLogger } from './utils'
+ 
+ export type LikeC4ViteConfig = {
+   customLogger?: ViteLogger
+@@ -70,6 +70,7 @@
+     webcomponentPrefix,
+     title,
+     root,
++    cacheDir: viteCacheDir(),
+     languageServices,
+     clearScreen: false,
+     base,
+--- a/packages/likec4/src/vite/config-react.ts
++++ b/packages/likec4/src/vite/config-react.ts
+@@ -4,7 +4,7 @@
+ import { createLikeC4Logger } from '../logger'
+ import { LikeC4VitePlugin } from '../vite-plugin'
+ import { reactDedupe, viteAliases } from './aliases'
+-import { relativeToCwd, viteAppRoot } from './utils'
++import { relativeToCwd, viteAppRoot, viteCacheDir } from './utils'
+ 
+ type LikeC4ViteReactConfig = {
+   languageServices: LikeC4
+@@ -30,6 +30,7 @@
+   return {
+     customLogger,
+     root,
++    cacheDir: viteCacheDir(),
+     configFile: false,
+     clearScreen: false,
+     publicDir: false,
+--- a/packages/likec4/src/vite/config-webcomponent.ts
++++ b/packages/likec4/src/vite/config-webcomponent.ts
+@@ -4,7 +4,7 @@
+ import { createLikeC4Logger } from '../logger'
+ import { LikeC4VitePlugin } from '../vite-plugin'
+ import { reactDedupe, viteAliases } from './aliases'
+-import { viteAppRoot } from './utils'
++import { viteAppRoot, viteCacheDir } from './utils'
+ 
+ export type LikeC4ViteWebcomponentConfig = {
+   webcomponentPrefix: string | undefined
+@@ -32,6 +32,7 @@
+ 
+   return {
+     root,
++    cacheDir: viteCacheDir(),
+     clearScreen: false,
+     base,
+     configFile: false,
+--- a/packages/likec4/src/vite/utils.ts
++++ b/packages/likec4/src/vite/utils.ts
+@@ -1,9 +1,9 @@
+ import { rootLogger } from '@likec4/log'
+-import { existsSync, statSync } from 'node:fs'
++import { existsSync, readFileSync, statSync } from 'node:fs'
+ import { cp, mkdtemp, readdir, writeFile } from 'node:fs/promises'
+-import { tmpdir } from 'node:os'
++import { homedir, tmpdir } from 'node:os'
+ import { dirname, join, relative, resolve } from 'node:path'
+-import { cwd } from 'node:process'
++import { cwd, env } from 'node:process'
+ import { fileURLToPath } from 'node:url'
+ import { packageUpSync } from 'package-up'
+ import { find } from 'remeda'
+@@ -41,6 +41,23 @@
+   return root
+ }
+ 
++/**
++ * Resolves the directory for Vite's dependency cache (Vite's `cacheDir`).
++ *
++ * Vite defaults to `node_modules/.vite` beside the nearest package.json of the
++ * app root, which is inside the likec4 package itself and is read-only when
++ * likec4 is installed globally or from a read-only store. The cache lives in
++ * `$LIKEC4_CACHE_DIR`, else `$XDG_CACHE_HOME/likec4`, else `~/.cache/likec4`,
++ * in a subdirectory per likec4 version. It is only a cache: it may be empty
++ * or deleted at any time.
++ */
++export function viteCacheDir() {
++  const pkgRoot = findPkgRoot()
++  const { version } = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8')) as { version: string }
++  const base = env['LIKEC4_CACHE_DIR'] || join(env['XDG_CACHE_HOME'] || join(homedir(), '.cache'), 'likec4')
++  return join(base, version)
++}
++
+ /** Creates a temporary directory with a placeholder likec4-views.js for Vite publicDir. */
+ export async function mkTempPublicDir() {
+   const publicDir = await mkdtemp(join(tmpdir(), '.likec4-public-'))

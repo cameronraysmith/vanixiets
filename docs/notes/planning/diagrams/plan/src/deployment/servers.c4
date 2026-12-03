@@ -1,0 +1,116 @@
+model {
+  ops = system 'Operations services' {
+    ci = service 'CI' {
+      description 'Builds and tests every pull request'
+    }
+    binCache = service 'Binary cache'
+    depBot = service 'Dependency update bot'
+    alerts = service 'Alert delivery' {
+      description 'Also checks that alerting itself is alive'
+    }
+    sso = service 'Single sign-on'
+    telemetry = service 'Telemetry' {
+      description 'Metrics, logs, traces, dashboards, alert rules'
+    }
+    mesh = service 'Mesh network controller'
+    graph = service 'Graph server' {
+      description 'Would hold the decision graph'
+    }
+    agents = service 'Coding-agent hosts'
+  }
+  internalApp = system 'internal web application' {
+    description 'One Rust binary built on the ironstar architecture, with its database file beside it'
+  }
+  github = outside 'GitHub' {
+    description 'Repositories and pull requests'
+  }
+  objectStorage = outside 'Object storage' {
+    description 'Versioned tables, cache objects, backups'
+  }
+  publicData = outside 'Public datasets' {
+    description 'Single-cell data in other people object storage'
+  }
+
+  github -[files]-> ops.ci 'pull-request events'
+  ops.binCache -[files]-> objectStorage 'built packages'
+  internalApp -[uses]-> objectStorage 'reads tables; commits new versions'
+  internalApp -[files]-> pythonWorker 'job: which table version in, which out'
+  internalApp -[files]-> juliaWorker 'job: what to simulate'
+  pythonWorker -[files]-> objectStorage 'reads and commits'
+  juliaWorker -[files]-> internalApp 'simulation output as files'
+  publicData -[files]-> internalApp 'dataset files'
+  internalApp -[uses]-> ops.sso 'sign-in'
+  internalApp -[files]-> ops.telemetry 'telemetry'
+}
+
+deployment {
+  interim = zone 'Personal fleet (exists)' {
+    magnetite = host 'magnetite' {
+      ciNow = instanceOf ops.ci {
+        #exists
+      }
+      graphNow = instanceOf ops.graph {
+        #exists
+      }
+    }
+  }
+  company2 = zone 'Company2 servers (planned; host names to be chosen)' {
+    ciHost = host 'CI host' {
+      description 'Rebuilt from configuration. Nothing to restore.'
+      ciLater = instanceOf ops.ci {
+        #planned
+      }
+      cachePkg = instanceOf ops.binCache {
+        #planned
+      }
+      bot = instanceOf ops.depBot {
+        #planned
+      }
+      alerting = instanceOf ops.alerts {
+        #planned
+      }
+    }
+    coreHost = host 'core services host' {
+      description 'Holds data to back up'
+      signOn = instanceOf ops.sso {
+        #planned
+      }
+      telem = instanceOf ops.telemetry {
+        #planned
+      }
+      meshCtl = instanceOf ops.mesh {
+        #planned
+      }
+    }
+    appHost = host 'application host' {
+      description 'Holds data to back up'
+      app = instanceOf internalApp {
+        #planned
+      }
+      graphLater = instanceOf ops.graph {
+        #undecided
+      }
+    }
+    agentHost = host 'agent host' {
+      description 'Rebuilt from configuration'
+      agentHosts = instanceOf ops.agents {
+        #planned
+      }
+    }
+  }
+  providers = zone 'Outside providers' {
+    githubCom = provider 'GitHub' {
+      instanceOf github
+    }
+    cloudflare = provider 'Cloudflare R2' {
+      instanceOf objectStorage
+    }
+    rented = provider 'Rented compute (Modal)' {
+      instanceOf pythonWorker
+      instanceOf juliaWorker
+    }
+    others = provider 'Other organisations' {
+      instanceOf publicData
+    }
+  }
+}

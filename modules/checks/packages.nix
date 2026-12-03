@@ -206,6 +206,8 @@
               class = "medium";
               measured = false;
             };
+            # nixbot: 0 runs; classed from one uncached build, whose time is in the commit message
+            package-likec4.class = "medium";
             # nixbot: median 11 s, slowest 39 s, all 11 runs 2026-08-29..2026-11-11
             package-linear-cli.class = "small";
             # nixbot: median 26 s, slowest 125 s, all 9 runs 2026-09-04..2026-11-11
@@ -280,6 +282,11 @@
             package-pi-openai-server-compaction.class = "small";
             # nixbot: median 11 s, slowest 28 s, all 9 runs 2026-09-04..2026-11-11
             package-pi-vim.class = "small";
+            # nixbot: 0 runs, too few to class
+            package-planning-diagrams = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 33 s, slowest 92 s, all 5 runs 2026-10-02..2026-11-11
             package-playwright-cli.class = "small";
             # nixbot: 0 runs, too few to class
@@ -553,6 +560,8 @@
               class = "medium";
               measured = false;
             };
+            # nixbot: 0 runs; classed from one uncached build, whose time is in the commit message
+            package-likec4.class = "medium";
             # nixbot: median 20 s, slowest 352 s, all 3 runs 2026-10-04..2026-11-11
             package-linear-cli.class = "small";
             # nixbot: median 185 s, slowest 653 s, all 5 runs 2026-10-04..2026-11-11
@@ -620,6 +629,11 @@
             package-pi-openai-server-compaction.class = "medium";
             # nixbot: median 38 s, slowest 351 s, all 3 runs 2026-10-07..2026-11-11
             package-pi-vim.class = "small";
+            # nixbot: 0 runs, too few to class
+            package-planning-diagrams = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 204 s, slowest 827 s, all 3 runs 2026-10-21..2026-11-11
             package-playwright-cli.class = "medium";
             # nixbot: 0 runs, too few to class

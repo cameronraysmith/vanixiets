@@ -1,0 +1,177 @@
+model {
+  user = person 'Person at a browser' {
+    description 'Searches, edits, approves, watches builds'
+  }
+  remoteParquet = outside 'Remote Parquet files' {
+    description 'Hugging Face, S3'
+  }
+
+  today = system 'ironstar today' {
+    description 'One Rust binary. No durable workflows and no outbox. Two C or C++ libraries linked in.'
+    web = module 'Web server' {
+      #exists
+      technology 'axum · datastar 0.3 · hypertext · Lit'
+      description 'Renders HTML on the server and pushes updates to the browser'
+    }
+    domain = module 'Domain logic' {
+      #exists
+      technology 'fmodel-rust'
+      description 'Pure decide and evolve functions for todo, session, workspace, analytics'
+    }
+    bus = module 'Event bus' {
+      #undecided
+      technology 'Zenoh, embedded'
+      description 'Pure Rust. Keep it, or use an in-process channel: undecided.'
+    }
+    resultCache = cache 'Analytics cache' {
+      #exists
+      technology 'moka · rkyv'
+    }
+    sqlite = store 'SQLite' {
+      #retiring
+      technology 'sqlx on libsqlite3 (C)'
+      events = store 'Event log' {
+        #retiring
+      }
+      sessions = store 'Sessions' {
+        #retiring
+      }
+    }
+    duck = module 'Analytics engine' {
+      #retiring
+      technology 'DuckDB · DuckLake (C++)'
+    }
+  }
+
+  user -[uses]-> today.web 'requests; receives HTML over one long-lived stream'
+  today.web -[uses]-> today.domain 'commands'
+  today.domain -[uses]-> today.sqlite.events 'appends events'
+  today.web -[uses]-> today.sqlite.sessions 'reads and writes'
+  today.web -[uses]-> today.bus 'publishes committed events'
+  today.bus -[uses]-> today.web 'replays, then streams live updates'
+  today.bus -[uses]-> today.resultCache 'invalidates'
+  today.web -[uses]-> today.resultCache 'reads'
+  today.resultCache -[uses]-> today.duck 'on a miss'
+  today.duck -[files]-> remoteParquet 'reads over HTTP'
+
+  feeds = outside 'Incoming data' {
+    description 'Batch files and change feeds from other systems'
+  }
+  pythonWorker = worker 'Python worker' {
+    #planned
+    technology 'JAX · BayesFlow'
+    description 'Trains and runs models. Used by Company2, not by ironstar itself.'
+  }
+  juliaWorker = worker 'Julia worker' {
+    #planned
+    technology 'Catalyst.jl'
+    description 'Simulates. Used by Company2, not by ironstar itself.'
+  }
+
+  next = system 'ironstar as planned' {
+    description 'One Rust binary with no C or C++ libraries.'
+    web = module 'Web server' {
+      #changing
+      technology 'axum · datastar · hypertext'
+      description 'Renders HTML on the server and pushes updates to the browser'
+    }
+    domain = module 'Domain logic' {
+      #changing
+      technology 'fmodel-rust'
+      description 'Pure decide and evolve functions. Holds the facts that must be kept forever.'
+    }
+    workflows = module 'Durable workflows' {
+      #planned
+      technology 'duroxide'
+      description 'Multi-step work that survives restarts: ingest, table builds, backfills, waiting for a person or an outside job'
+    }
+    ledger = module 'Build ledger' {
+      #planned
+      description 'What Dagster kept track of: which table versions exist, what each was built from, what is stale. Itself a decide and evolve function.'
+    }
+    notifier = module 'Notifier' {
+      #undecided
+      technology 'in-process channel, or Zenoh'
+      description 'Tells the rest of the binary that something was committed'
+    }
+    query = module 'Query engine' {
+      #planned
+      technology 'DataFusion · lance-datafusion'
+      description 'Answers read queries and runs table builds'
+    }
+    db = store 'Embedded database' {
+      #planned
+      technology 'Turso'
+      description 'One file, written by several tasks at once'
+      events = store 'Event log' {
+        #planned
+        description 'Permanent. One row per fact.'
+      }
+      workState = store 'Workflow state' {
+        #planned
+        description 'Disposable. Queues, timers, progress.'
+      }
+    }
+
+    results = cache 'Result cache' {
+      #planned
+      technology 'moka'
+      description 'Query results and rendered HTML, keyed by table version'
+    }
+    current = cache 'Current-version handle' {
+      #planned
+      technology 'arc-swap'
+      description 'Which table version to read; swapped after each build'
+    }
+    functions = cache 'Function cache' {
+      #planned
+      technology 'quick_cache'
+      description 'Results of pure normalising functions'
+    }
+    decoded = cache 'Decoded-page cache' {
+      #planned
+      technology 'lance Session'
+      description 'Index pages and table metadata, already decoded'
+    }
+    bytes = cache 'Byte-range cache' {
+      #planned
+      technology 'foyer (memory + disk)'
+      description 'Pieces of immutable files. Only needed when tables are in object storage.'
+    }
+  }
+
+  lake = tables 'Versioned tables' {
+    #planned
+    technology 'Lance namespace'
+    description 'On local disk or in object storage. Every build makes a new version; old ones stay readable.'
+  }
+
+  user -[uses]-> next.web 'requests; receives HTML over one long-lived stream'
+  feeds -[files]-> next.workflows 'starts ingest'
+  next.web -[uses]-> next.domain 'commands'
+  next.web -[uses]-> next.query 'read queries'
+  next.domain -[uses]-> next.db.events 'appends events'
+  next.domain -[undecided]-> next.db.workState 'queues follow-up work: in the same transaction, or through an outbox row and a relay'
+  next.db.events -[uses]-> next.notifier 'each commit'
+  next.notifier -[uses]-> next.web 'triggers page updates'
+  next.notifier -[uses]-> next.workflows 'wakes waiting workflows'
+  next.workflows -[uses]-> next.db.workState 'claims work, records progress'
+  next.workflows -[uses]-> next.domain 'issues commands'
+  next.workflows -[uses]-> next.ledger 'records each build'
+  next.ledger -[uses]-> next.db.events 'appends events'
+  next.workflows -[uses]-> next.query 'runs table builds'
+  next.query -[uses]-> next.db.events 'reads what changed since the last build'
+  next.query -[uses]-> lake 'reads tables; commits new versions'
+  next.workflows -[files]-> pythonWorker 'job: which table version in, which out'
+  pythonWorker -[files]-> lake 'reads and commits'
+  juliaWorker -[files]-> next.workflows 'simulation output as files'
+
+  next.web -[uses]-> next.results 'checks first'
+  next.web -[uses]-> next.current 'which version is current'
+  next.workflows -[uses]-> next.current 'swaps after a build'
+  next.query -[uses]-> next.current 'which version is current'
+  next.query -[uses]-> next.functions 'looks up'
+  next.query -[uses]-> next.decoded 'reads through'
+  next.decoded -[uses]-> next.bytes 'on a miss'
+  next.bytes -[files]-> lake 'fetches byte ranges'
+}

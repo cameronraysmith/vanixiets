@@ -1,0 +1,82 @@
+Take Playwright from the playwright-web-flake fork's version.
+
+Upstream pins playwright 1.64.1 in the pnpm catalog (pnpm-workspace.yaml), and
+the lockfile (pnpm-lock.yaml) resolves it. This moves both to the version of
+the playwright-web-flake driver, so likec4 looks for the browser builds the
+flake provides. package.nix asserts that the version here equals the flake's.
+
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -61,7 +61,7 @@
+   oxlint: 1.88.0
+   oxlint-tsgolint: 7.0.2004
+   pako: ^2.2.0
+-  playwright: 1.64.1
++  playwright: 1.65.1
+   rehype-prism-plus: 2.0.2
+   skills-ref: 0.1.5
+   tsx: 4.23.15
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -331,8 +331,8 @@
+       specifier: ^2.2.0
+       version: 2.2.0
+     playwright:
+-      specifier: 1.64.1
+-      version: 1.64.1
++      specifier: 1.65.1
++      version: 1.65.1
+     rehype-prism-plus:
+       specifier: 2.0.2
+       version: 2.0.2
+@@ -2093,7 +2093,7 @@
+         version: 4.0.7
+       playwright:
+         specifier: 'catalog:'
+-        version: 1.64.1
++        version: 1.65.1
+       react:
+         specifier: 19.3.1
+         version: 19.3.1
+@@ -3192,7 +3192,7 @@
+         version: 2.0.3
+       playwright:
+         specifier: 'catalog:'
+-        version: 1.64.1
++        version: 1.65.1
+       pretty-ms:
+         specifier: ^9.3.1
+         version: 9.3.1
+@@ -9490,13 +9490,13 @@
+   pkg-types@2.3.0:
+     resolution: {integrity: sha512-SIqCzDRg0s9npO5XQ3tNZioRY1uK06lA41ynBC1YmFTmnY6FjUjVt6s4LoADmwoig1qqD0oK8h1p/8mlMx8Oig==}
+ 
+-  playwright-core@1.64.1:
+-    resolution: {integrity: sha512-BC4s8y6SEVA6Q1rSxZTto8hI1KUI3xXlHGZgvGqP4IqPdI/a6FX9H29IDNz7vKo9l21b6LfYosScPL6M3xxyDQ==}
++  playwright-core@1.65.1:
++    resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
+     engines: {node: '>=20'}
+     hasBin: true
+ 
+-  playwright@1.64.1:
+-    resolution: {integrity: sha512-HCrVhHr5QQuwYoswEUGTb7gGp522yflbv/ST8nF4sFWGuLjQCt17Q/EubpGGSNKYn1tsTCPZxqHhHCfVURu7UA==}
++  playwright@1.65.1:
++    resolution: {integrity: sha512-vJ1FuoOrNwOKHUIVEvSt3jT1L+wjjDpwhwIstKtfvTh8XIG4FG4bIFuvNdMxi81LGfAhUgUZleVFaOLY4RIUUw==}
+     engines: {node: '>=20'}
+     hasBin: true
+ 
+@@ -17570,11 +17570,11 @@
+       exsolve: 1.0.8
+       pathe: 2.0.3
+ 
+-  playwright-core@1.64.1: {}
++  playwright-core@1.65.1: {}
+ 
+-  playwright@1.64.1:
++  playwright@1.65.1:
+     dependencies:
+-      playwright-core: 1.64.1
++      playwright-core: 1.65.1
+ 
+   pluralize@8.0.0: {}
+ 

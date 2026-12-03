@@ -1,0 +1,75 @@
+Build without TypeScript declaration files.
+
+The packages the likec4 command is built from emit .d.ts/.d.mts files through
+tsdown's dts option (upstream files devops/tsdown.ts, the default, and
+packages/{likec4,react,log}/tsdown.config.*, styled-system/preset/
+tsdown.config.ts). They serve TypeScript users of the likec4 library; the
+command never reads them, and generating them is a large part of the build.
+
+--- a/devops/tsdown.ts
++++ b/devops/tsdown.ts
+@@ -8,7 +8,7 @@
+       '!**/*.d.ts',
+       '!**/*.spec.{ts,tsx}',
+     ],
+-    dts: true,
++    dts: false,
+     outputOptions: outputOptions(),
+     platform: 'neutral',
+     minify: {
+--- a/packages/likec4/tsdown.config.mts
++++ b/packages/likec4/tsdown.config.mts
+@@ -31,9 +31,7 @@
+       'src/index.ts',
+     ],
+     platform: 'node',
+-    dts: {
+-      build: true,
+-    },
++    dts: false,
+     // @likec4/core is built separately (see below), share a single copy of it
+     deps: {
+       onlyBundle: false,
+@@ -126,7 +124,7 @@
+     target: false,
+     // graphology needs `events`
+     nodeProtocol: 'strip',
+-    dts: true,
++    dts: false,
+     deps: {
+       onlyBundle: false,
+       neverBundle: [/^likec4\/core/],
+--- a/packages/react/tsdown.config.mjs
++++ b/packages/react/tsdown.config.mjs
+@@ -58,9 +58,7 @@
+     keepNames: true,
+     entryFileNames: '[name].mjs',
+   },
+-  dts: {
+-    build: true,
+-  },
++  dts: false,
+   deps: {
+     onlyBundle: false,
+     neverBundle: [
+--- a/packages/log/tsdown.config.mts
++++ b/packages/log/tsdown.config.mts
+@@ -1,6 +1,6 @@
+ import { defineConfig } from '@likec4/devops/tsdown'
+ 
+ export default defineConfig({
+-  dts: true,
++  dts: false,
+   target: false,
+ })
+--- a/styled-system/preset/tsdown.config.ts
++++ b/styled-system/preset/tsdown.config.ts
+@@ -8,7 +8,7 @@
+     'src/**/index.ts',
+   ],
+   // unbundle: true,
+-  dts: true,
++  dts: false,
+   platform: 'neutral',
+   minify: false,
+   format: ['esm'],

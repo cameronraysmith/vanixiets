@@ -36,6 +36,7 @@ from realize_pin.capabilities import (
     Method,
     Nix,
     NpmDeps,
+    PnpmDeps,
     SkillHasher,
     Sri,
     Src,
@@ -160,7 +161,7 @@ def nix_update_selection(attr: FodAttr) -> tuple[str, ...]:
     match attr:
         case Src():
             return ("--src-only",)
-        case CargoDeps() | GoModules() | NpmDeps():
+        case CargoDeps() | GoModules() | NpmDeps() | PnpmDeps():
             return ("--no-src",)
         case Custom(name=name):
             return ("--no-src", "--custom-dep", name)

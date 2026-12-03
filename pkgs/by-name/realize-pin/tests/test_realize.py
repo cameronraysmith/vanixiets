@@ -14,7 +14,7 @@ from expression import Result
 
 from fakes import FIXTURES, Clock, FakeEvalHasher, FakeGit, FakeHasher, FakeHttp, FakeNix, FakeSkillHasher, RecordingFiles
 from realize_pin.adapters import TreeFiles
-from realize_pin.capabilities import Capabilities, CargoDeps, Custom, Files, FodAttr, NpmDeps, Src
+from realize_pin.capabilities import Capabilities, CargoDeps, Custom, Files, FodAttr, NpmDeps, PnpmDeps, Src
 from realize_pin.cli import main
 from realize_pin.model import Json
 from realize_pin.policy import pin_path
@@ -511,6 +511,16 @@ def test_source_and_deps_hash_from_the_hasher(tmp_path: Path) -> None:
     assert result.is_ok(), result.error.render() if result.is_error() else ""
     _assert_deps_realized(tmp_path, "npm")
     assert s.hasher.calls == [("deps-demo", Src()), ("deps-demo", NpmDeps())]
+
+
+def test_pnpm_deps_hash_from_the_hasher(tmp_path: Path) -> None:
+    s = _deps_scenario(
+        tmp_path, "pnpm", lambda ready: FakeHasher({("deps-demo", Src()): DEPS_SRC, ("deps-demo", PnpmDeps()): DEPS_GOT}, ready)
+    )
+    result = s.run()
+    assert result.is_ok(), result.error.render() if result.is_error() else ""
+    _assert_deps_realized(tmp_path, "pnpm")
+    assert s.hasher.calls == [("deps-demo", Src()), ("deps-demo", PnpmDeps())]
 
 
 def test_cargo_deps_hash_is_the_vendor_staging_hash(tmp_path: Path) -> None:

@@ -1,0 +1,55 @@
+# drv-delta of add-likec4-planning-diagrams: the attributes whose drvPath this
+# change alters, each in the format of `nix run .#drv-diff -- --help`. Traced
+# by `nix derivation show -r` on the drvPaths of
+# logs/drv-diff-61f727a881b9-b898fcd18fd5-20261203T053615Z/report.
+
+checks.aarch64-darwin.apps-build changed  # its programs gain planning-diagrams (modules/apps/planning-diagrams.nix) and the changed realize-pin, and its deploy-docs program embeds the docs payload
+checks.aarch64-darwin.devshell-default changed  # the default devshell carries likec4 (modules/devshells/default.nix)
+checks.aarch64-darwin.package-likec4 added  # new: pkgs/by-name/likec4
+checks.aarch64-darwin.package-planning-diagrams added  # new: pkgs/by-name/planning-diagrams
+checks.aarch64-darwin.package-realize-pin changed  # realize-pin gains the pnpm dependency hash (pkgs/by-name/realize-pin)
+checks.aarch64-darwin.package-vanixiets-docs changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.package-vanixiets-docs-payload changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-action-negative-control changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-negative-control changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-report changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-runner-controls changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-topology-negative-control changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.package-vanixiets-docs-test-e2e-webkit-negative-control changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.package-vanixiets-docs-test-linkcheck changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.package-vanixiets-docs-test-typecheck changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.package-vanixiets-docs-test-unit changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.aarch64-darwin.pin-realized changed  # reads every pkgs/by-name/*/pin.json, which gains likec4's
+checks.aarch64-darwin.updater-repository-paths changed  # reads every pkgs/by-name/*/pin.json, which gains likec4's
+checks.x86_64-linux.agent-skills-index changed  # consumes the docs payload, built from packages/docs, whose recipe reference page gains the planning section
+checks.x86_64-linux.apps-build changed  # its programs gain planning-diagrams (modules/apps/planning-diagrams.nix) and the changed realize-pin, and its deploy-docs program embeds the docs payload
+checks.x86_64-linux.deploy-docs-rehearsal changed  # consumes the docs payload, built from packages/docs, whose recipe reference page gains the planning section
+checks.x86_64-linux.deploy-stock-nix changed  # reads the justfile, which gains the planning module, and the devshell, which carries likec4
+checks.x86_64-linux.devshell-default changed  # the default devshell carries likec4 (modules/devshells/default.nix)
+checks.x86_64-linux.fleet-alert changed  # the CheckOutgrewItsClass size-rule clause renders every size-classed check, which gains package-likec4 and package-planning-diagrams on both systems
+checks.x86_64-linux.justfile-entry-points changed  # reads the justfile and justfiles/, which gain the planning module, and the recipe reference page
+checks.x86_64-linux.justfile-reference-fresh changed  # reads the justfile and justfiles/, which gain the planning module, and the recipe reference page
+checks.x86_64-linux.justfile-references changed  # reads the justfile and justfiles/, which gain the planning module, and the recipe reference page
+checks.x86_64-linux.package-likec4 added  # new: pkgs/by-name/likec4
+checks.x86_64-linux.package-planning-diagrams added  # new: pkgs/by-name/planning-diagrams
+checks.x86_64-linux.package-realize-pin changed  # realize-pin gains the pnpm dependency hash (pkgs/by-name/realize-pin)
+checks.x86_64-linux.package-vanixiets-docs changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.package-vanixiets-docs-payload changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.package-vanixiets-docs-test-e2e changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-action-negative-control changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-negative-control changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-report changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-runner-controls changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-topology-negative-control changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.package-vanixiets-docs-test-e2e-webkit-negative-control changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.package-vanixiets-docs-test-linkcheck changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.package-vanixiets-docs-test-typecheck changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.package-vanixiets-docs-test-unit changed  # built from packages/docs, whose reference/justfile-recipes.md gains the planning section
+checks.x86_64-linux.pin-contract changed  # evaluates every pin.json against lib/pins.nix, which gains the pnpm tag, and the new likec4 pin
+checks.x86_64-linux.pin-realized changed  # reads every pkgs/by-name/*/pin.json, which gains likec4's
+checks.x86_64-linux.realize-pin-tests changed  # realize-pin gains the pnpm dependency hash (pkgs/by-name/realize-pin)
+checks.x86_64-linux.renovate-allowed-commands changed  # reads every pkgs/by-name/*/pin.json, which gains likec4's
+checks.x86_64-linux.updater-repository-paths changed  # reads every pkgs/by-name/*/pin.json, which gains likec4's
+checks.x86_64-linux.vm-test-evaluates-fleet-convergence changed  # its text is the drvPath of vmTests.x86_64-linux.fleet-convergence
+vmTests.x86_64-linux.fleet-convergence changed  # the test's driver writes a flake.nix whose vanixiets input is the whole flake source, so any commit changes it; not in the base allow-list

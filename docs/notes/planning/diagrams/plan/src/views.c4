@@ -1,0 +1,52 @@
+views {
+  style element.tag = #exists { color green; notation 'Exists' }
+  style element.tag = #changing { color sky; notation 'Exists, to be changed' }
+  style element.tag = #planned { color gray; notation 'Planned' }
+  style element.tag = #undecided { color amber; notation 'Undecided' }
+  style element.tag = #retiring { color red; notation 'To be removed' }
+  style element.tag = #decided { color green; notation 'Decided' }
+
+  view repositories {
+    title 'Repositories'
+    include vanixiets, vanixiets.*, ironstarRepo, ironstarRepo.*, simulatorRepo, simulatorRepo.*, research, research.*, company2Repo, company2Repo.*
+    autoLayout TopBottom 120 60
+  }
+
+  view ironstarToday {
+    title 'ironstar today'
+    include user, remoteParquet, today, today.*, today.sqlite.*
+    autoLayout TopBottom 110 70
+  }
+
+  view ironstarPlanned {
+    title 'ironstar planned'
+    include user, feeds, lake, pythonWorker, juliaWorker, next, next.*, next.db.*
+    exclude * where kind is cache
+    autoLayout TopBottom 110 70
+  }
+
+  view ironstarCached {
+    title 'ironstar with caches'
+    include user, feeds, lake, next, next.*, next.db.*
+    autoLayout TopBottom 110 70
+  }
+
+  deployment view servers {
+    title 'Servers and services'
+    include interim, interim.magnetite, interim.magnetite.*
+    include company2, company2.*, company2.ciHost.*, company2.coreHost.*, company2.appHost.*, company2.agentHost.*
+    include providers, providers.*, providers.githubCom.*, providers.cloudflare.*, providers.rented.*, providers.others.*
+    style interim.magnetite.* { color green; notation 'Exists' }
+    style company2.ciHost.*, company2.coreHost.*, company2.agentHost.*, company2.appHost.app, providers.rented.* { color gray; notation 'Planned' }
+    style company2.appHost.graphLater { color amber; notation 'Undecided' }
+    style providers.githubCom.*, providers.cloudflare.*, providers.others.* { color slate; notation 'Not ours' }
+    autoLayout TopBottom 120 60
+  }
+
+  view sequence {
+    title 'Sequence'
+    include work.*, work.settled.*, work.toDecide.*, work.ironstarTrack.*, work.company2Track.*, work.serversTrack.*, work.later.*
+    exclude work
+    autoLayout LeftRight 100 40
+  }
+}
