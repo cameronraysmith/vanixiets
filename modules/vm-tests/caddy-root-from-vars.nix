@@ -1,12 +1,11 @@
-# vmTests.x86_64-linux.caddy-root-from-vars (CAM-87 design D11): a caddy whose
-# storage is empty serves ntfy under both its names, ntfy.zt (until ZeroTier's
-# retirement) and ntfy.<fleet domain>, under the root flake.modules.nixos.
-# caddy-local-root configures, and writes no root of its own; the control
-# node "minting", the same caddy without the module, mints a root, so the
-# same client refuses it. The values related are the root made here and the
-# chain each caddy serves. Non-gating: systemd-nspawn containers, because
-# magnetite, where every x86_64-linux build of this change runs, offers
-# uid-range and no kvm.
+# vmTests.x86_64-linux.caddy-root-from-vars: a caddy whose storage is empty
+# serves ntfy under both its names, ntfy.zt (until ZeroTier's retirement) and
+# ntfy.<fleet domain>, under the root flake.modules.nixos.caddy-local-root
+# configures, and writes no root of its own; the control node "minting", the
+# same caddy without the module, mints a root where the restored node's
+# storage is probed for one, so the same client refuses it. The values
+# related are the root made here and the chain each caddy serves.
+# Containers: nothing here needs a kernel, boot or a VLAN topology.
 { config, lib, ... }:
 let
   module = config.flake.modules.nixos.caddy-local-root;
@@ -18,7 +17,12 @@ let
 in
 {
   perSystem =
-    { pkgs, system, ... }:
+    {
+      pkgs,
+      system,
+      fleetPkgs,
+      ...
+    }:
     let
       # The root is the same on every build, so its fingerprint is written
       # here rather than read from the build at evaluation: the key's scalar
@@ -53,11 +57,11 @@ in
       };
     in
     {
-      # Size class: the script measured 8.05 s, 20 s for the whole build with
-      # the driver already built, on pyrite on 2026-11-24
-      # (logs/tsc-3-measure-caddy-root-from-vars-20261124-133524.log).
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
-        caddy-root-from-vars.class = "small";
+        caddy-root-from-vars = {
+          class = "small";
+          reason = "three containers start caddy and the script makes a few requests";
+        };
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         caddy-root-from-vars = pkgs.testers.runNixOSTest {
@@ -66,6 +70,7 @@ in
             nixos-test = true;
             uid-range = true;
           };
+          node.pkgs = lib.mkForce fleetPkgs;
           containers = {
             restored = {
               imports = [
@@ -84,12 +89,14 @@ in
               };
             };
             minting = site;
-            client = {
-              environment.systemPackages = [
-                pkgs.curl
-                pkgs.openssl
-              ];
-            };
+            client =
+              { pkgs, ... }:
+              {
+                environment.systemPackages = [
+                  pkgs.curl
+                  pkgs.openssl
+                ];
+              };
           };
           testScript = ''
             start_all()
@@ -97,6 +104,8 @@ in
                 node.wait_for_unit("caddy.service")
                 node.wait_for_open_port(443)
             ca = "${pki}/root.crt"
+            # Where caddy keeps the root it mints, under its home /var/lib/caddy.
+            minted = "/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
             names = ${builtins.toJSON names}
             # The driver runs a command under errexit, so curl's exit code is
             # read from execute rather than echoed after it.
@@ -110,11 +119,13 @@ in
                     got = get("restored", name)
                     assert got.startswith("200"), got
                     client.succeed(f"openssl s_client -connect restored:443 -servername {name} -CAfile {ca} -verify_return_error < /dev/null")
-                restored.fail("test -e /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt")
+                restored.fail(f"test -e {minted}")
             with subtest("minting: without the module the same client is refused"):
                 for name in names:
                     got = get("minting", name)
                     assert got.endswith("rc=60"), got
+                # The probe finds a minted root where restored has none.
+                minting.succeed(f"test -e {minted}")
           '';
         };
       };
