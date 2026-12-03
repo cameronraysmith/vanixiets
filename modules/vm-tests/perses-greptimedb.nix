@@ -713,14 +713,14 @@
               with subtest("8: SQL reads through greptimedb-sql, and the store refuses an INSERT"):
                   count = 'SELECT count(*) FROM "devloop"."ci_build"'
                   status, body = sql(count)
-                  assert status == 200 and json.loads(body)["output"][0]["records"]["rows"][0][0] == 20, (status, body)
-                  ok("a qualified devloop count returns the 20 rows written")
+                  assert status == 200 and json.loads(body)["output"][0]["records"]["rows"][0][0] == 21, (status, body)
+                  ok("a qualified devloop count returns the 21 rows written")
                   insert = 'INSERT INTO "devloop"."ci_build" ("build_id", "finished_at") VALUES (99, now())'
                   refused, body = sql(insert)
                   assert refused == 403 and NOT_AUTHORIZED in body, (refused, body)
                   print(f"INSERT through greptimedb-sql: {refused} {body.strip()}")
                   status, body = sql(count)
-                  assert json.loads(body)["output"][0]["records"]["rows"][0][0] == 20, body
+                  assert json.loads(body)["output"][0]["records"]["rows"][0][0] == 21, body
                   ok(f"the store refuses the INSERT with {refused} and the count is unchanged")
 
               with subtest("9: routes outside the anchored patterns are refused by Perses"):
@@ -792,12 +792,24 @@
                       for panel_name, panel in DASHBOARDS["change-flow"]["spec"]["panels"].items()
                       for index, query in enumerate(panel["spec"]["queries"])
                   }
+                  broken = attribute_bound_broken(queries)
+                  assert broken == [], f"queries reading ci_attribute beyond {ATTRIBUTE_READER} within $__from and $__to: {broken}"
+                  ok(f"only {ATTRIBUTE_READER} reads ci_attribute, and only between $__from and $__to")
+                  unbounded = dict(queries, **{ATTRIBUTE_READER: queries[ATTRIBUTE_READER].replace(ATTRIBUTE_BOUND, '"finished_at" >= to_timestamp_millis($__from)')})
+                  assert attribute_bound_broken(unbounded) == [ATTRIBUTE_READER], "mutant unboundedAttributeScan accepted"
+                  reader = dict(queries, **{"queue-wait/4": queries["queue-wait/4"].replace('"devloop"."mq_event"', '"devloop"."ci_attribute"')})
+                  assert attribute_bound_broken(reader) == ["queue-wait/4"], "mutant laneReadsAttributes accepted"
+                  print("mutants unboundedAttributeScan and laneReadsAttributes rejected by the ci_attribute bound")
                   # The classification not yet run: two builds without a
                   # repository, and the ironstar one among them not counted
-                  # as ironstar's.
+                  # as ironstar's; build 102 without its number and 108
+                  # without its commit, so both fall in the main lane.
                   skipped = change_flow_rows("build-repositories/0", queries["build-repositories/0"])
                   assert not rows_equal(skipped, expected["build-repositories/0"]), skipped
                   print(f"mutant skipClassification rejected: build-repositories/0 returns {skipped}")
+                  skipped = change_flow_rows("ci-failure-ratio/0", queries["ci-failure-ratio/0"])
+                  assert not rows_equal(skipped, expected["ci-failure-ratio/0"]), skipped
+                  print(f"mutant skipLaneClassification rejected: ci-failure-ratio/0 returns {skipped}")
                   print(machine.succeed(f"devloop-classify-builds --password-file {VARS}/admin-password"))
                   differing = {}
                   for key, text in queries.items():

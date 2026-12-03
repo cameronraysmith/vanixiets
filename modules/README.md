@@ -374,11 +374,16 @@ It requires:
 - `abandoned` to be true only for the row carrying `flake.lib.devloopCollection.abandonMarker`, the error nixbot wrote until 2026-11-25, so the marker now matters only for rows stored before then;
 - no result cell to contain a fixture error string;
 - `outputs_out` to be empty for a null `outputs`;
+- the build query to carry each build's `commit_sha` and `merged_pr_number`, the number nixbot keeps when a push to `main` or a merge-queue batch takes over a pull request's build and clears its `pr_number`;
 - the five-minute overlap and tied rows to be read.
 
 It rejects the mutants `renameCached`, `selectError`, `grantWithoutError`, `errorUnderAlias`, `reconcileGrantWithoutFinishedAt` and `currentFinishIgnoresDuplicates`.
 `checks.x86_64-linux.fleet-alert` also replays `PullRequestQueueWaitBurn` against `devloop` through the fixture server's `/v1/sql` and requires each rule's query to reach its own database.
 The receivers, the store's pipelines and `devloop-reconcile` against the real store are verified by `devloop-ingest` and at deployment, not by these checks.
+
+The change-flow view classifies a build's lane from `ci_build` alone: `pr_number` or `merged_pr_number` on any of the build's rows, or `commit_sha` equal to an `enqueued PR` head in `mq_event`, joined when the panel runs, so a queue entry stored after the build still counts.
+No panel query reads `ci_attribute` except `failing-checks`, within the panel's range; `perses-greptimedb` asserts that bound over the view file.
+`devloop-classify-builds` runs once after each deploy that changes the `ci_build` export query, with the view closed: from a build's attribute rows it writes the repository and the commit onto `ci_build` rows stored without them, and the pull-request number into `merged_pr_number` on rows with neither number, leaving `pr_number` nixbot's.
 
 ### Collector envelope
 

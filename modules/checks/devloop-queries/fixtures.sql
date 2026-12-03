@@ -10,25 +10,25 @@ INSERT INTO projects (id, forge, forge_repo_id, owner, name, default_branch, url
 OVERRIDING SYSTEM VALUE
 VALUES (1, 'gitea', '1', 'sciexp', 'vanixiets', 'main', 'https://gitea.example/sciexp/vanixiets');
 
-INSERT INTO builds (id, project_id, number, commit_sha, branch, pr_number, status, created_at, started_at, finished_at, eval_duration_ms)
+INSERT INTO builds (id, project_id, number, commit_sha, branch, pr_number, merged_pr_number, status, created_at, started_at, finished_at, eval_duration_ms)
 OVERRIDING SYSTEM VALUE
-SELECT v.id, 1, v.number, v.commit_sha, v.branch, v.pr_number, v.status,
+SELECT v.id, 1, v.number, v.commit_sha, v.branch, v.pr_number, v.merged_pr_number, v.status,
        c.t0 - v.created_ago, c.t0 - v.started_ago, c.t0 - v.finished_ago, v.eval_duration_ms
 FROM fixture_clock c,
      (VALUES
        -- finished exactly at the old cursor: a row tied with the cursor
-       (101, 1, '1111111111111111111111111111111111111111', 'pr-42', 42::bigint, 'succeeded',
+       (101, 1, '1111111111111111111111111111111111111111', 'pr-42', 42::bigint, NULL::bigint, 'succeeded',
         interval '30 minutes', interval '29 minutes', interval '10 minutes', 1234::bigint),
        -- finished 4 minutes ago, never started, no pull request
-       (102, 2, '2222222222222222222222222222222222222222', 'gitea-mq/batch/7', NULL, 'failed',
+       (102, 2, '2222222222222222222222222222222222222222', 'gitea-mq/batch/7', NULL, NULL, 'failed',
         interval '20 minutes', NULL, interval '4 minutes', NULL),
-       -- finished 7 minutes ago
-       (103, 3, '3333333333333333333333333333333333333333', 'main', NULL, 'succeeded',
+       -- finished 7 minutes ago; a push to main took over a pull request's build
+       (103, 3, '3333333333333333333333333333333333333333', 'main', NULL, 43, 'succeeded',
         interval '15 minutes', interval '14 minutes', interval '7 minutes', 10),
        -- not finished
-       (104, 4, '4444444444444444444444444444444444444444', 'main', NULL, 'building',
+       (104, 4, '4444444444444444444444444444444444444444', 'main', NULL, NULL, 'building',
         interval '2 minutes', interval '1 minute', NULL, NULL)
-     ) AS v (id, number, commit_sha, branch, pr_number, status, created_ago, started_ago, finished_ago, eval_duration_ms);
+     ) AS v (id, number, commit_sha, branch, pr_number, merged_pr_number, status, created_ago, started_ago, finished_ago, eval_duration_ms);
 
 INSERT INTO build_attributes (build_id, attr, system, drv_path, outputs, status, cached, error, started_at, finished_at, eval_wall_ms, eval_alloc_bytes)
 SELECT v.build_id, v.attr, 'x86_64-linux', v.drv_path, v.outputs::jsonb, v.status, v.cached, v.error,

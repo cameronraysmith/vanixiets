@@ -89,6 +89,27 @@ Once, after the receiver's re-read has written `project` onto the builds nixbot 
 - **WHEN** the classification has run on magnetite
 - **THEN** `SELECT count(*) FROM "devloop"."ci_build" WHERE "project" IS NULL` returns 0, and the operator records the count of `unknown` rows
 
+### Requirement: The build table records what classifies each build's lane
+
+`devloop.ci_build` SHALL carry `commit_sha` and `merged_pr_number`, selected by the build export query as `b.commit_sha` and `b.merged_pr_number` under the collector's column grants. Once after each deploy that changes the build export query, when the receiver's re-read has written the columns onto the builds nixbot still keeps, `devloop-classify-builds` SHALL fill, from each `build_id`'s `devloop.ci_attribute` rows, `commit_sha` where it is null and `merged_pr_number` where `pr_number` and `merged_pr_number` are both null, keeping `pr_number` and every other column. No change-flow panel query SHALL read `devloop.ci_attribute` except `failing-checks/0`, and that one only between the range's start and end; the documented queue-wait question SHALL use the panels' lane rule.
+
+**Discharged by**: `checks.x86_64-linux.devloop-queries` over the nixbot input's migrations, `vmTests.x86_64-linux.devloop-ingest-flow`'s `ciBuildProject` case, `vmTests.x86_64-linux.devloop-ingest`'s `documentedQueries` case, and `vmTests.x86_64-linux.perses-greptimedb`'s ci_attribute bound, skipped lane classification and lane mutants, resting on world assumptions `A43 — nixbot's migrations create the build and attribute columns the dev-loop copy reads, and finish times are transaction start times` and `A46 — GreptimeDB 1.2.1 keeps one row per key and time in a pre-created non-append table`.
+
+#### Scenario: A push took over a pull request's build
+
+- **WHEN** nixbot reuses a pull request's build for a push to `main`, clearing `pr_number` and keeping the number in `merged_pr_number`
+- **THEN** the build's `ci_build` row carries that number in `merged_pr_number`, and the change-flow view puts the build in the pull-request lane
+
+#### Scenario: A queued head stored after the build
+
+- **WHEN** an `enqueued PR` row whose `head` is a build's `commit_sha` is stored after the build's row
+- **THEN** the next panel query puts the build in the pull-request lane, because the head join runs with the query
+
+#### Scenario: The lane classification is skipped
+
+- **WHEN** the test reads the view before `devloop-classify-builds` has filled the fixture's two builds stored without the columns
+- **THEN** the `ci-failure-ratio` panel's rows differ from the expected rows, and the case reports the mutant rejected
+
 ### Requirement: Alert transitions are shipped from the evaluator's transition file
 
 On a host that runs `fleet-alert.service`, `modules/nixos/fleet-alert.nix` SHALL set `vanixiets.otelCollector.devloopRecordFiles.alert-transition` to `/var/log/fleet-alert/transitions.jsonl` with table `alert_event`. `devloop.alert_event` SHALL have the columns `rule`, `instance`, `host`, `severity`, `state`, `fired_at` and time index `ts`, with primary key `(rule, instance)`.

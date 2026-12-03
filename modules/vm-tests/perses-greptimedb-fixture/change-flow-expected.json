@@ -139,7 +139,7 @@
   "ci-failure-ratio/0": [
     [{"day": 0}, 0.0, "main"],
     [{"day": 0}, 0.333333, "merge queue"],
-    [{"day": 0}, 0.166667, "pull request"],
+    [{"day": 0}, 0.142857, "pull request"],
     [{"day": 2}, 1.0, "main"],
     [{"day": 2}, 0.0, "merge queue"],
     [{"day": 2}, 0.25, "pull request"]
@@ -150,7 +150,7 @@
     ["checks.c", "dependency_failed", 1, {"at": 56.5}, {"to": "ms"}]
   ],
   "reruns/0": [
-    [{"day": 0}, 1],
+    [{"day": 0}, 2],
     [{"day": 2}, 1]
   ],
   "requeues/0": [

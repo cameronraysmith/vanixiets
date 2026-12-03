@@ -83,6 +83,11 @@ let
         project = "p.owner || '/' || p.name";
       };
     };
+    # nixbot reuses a build for an identical tree; a push (to main or a
+    # batch branch) that takes over a pull request's build clears
+    # pr_number, keeps the number in merged_pr_number and replaces branch
+    # (Mic92/nixbot@f15752b7:nixbot/nixbot/queries/builds.sql:13-22). With
+    # commit_sha it classifies the build's lane without ci_attribute.
     ci_build = {
       from = "builds b JOIN projects p ON p.id = b.project_id";
       selects = {
@@ -95,6 +100,8 @@ let
         pr_number = "b.pr_number";
         branch = "b.branch";
         project = "p.owner || '/' || p.name";
+        commit_sha = "b.commit_sha";
+        merged_pr_number = "b.merged_pr_number";
       };
     };
   };
@@ -134,6 +141,7 @@ let
         "commit_sha"
         "branch"
         "pr_number"
+        "merged_pr_number"
         "status"
         "created_at"
         "started_at"
@@ -240,22 +248,21 @@ let
     # nixbot/nixbot/db_gen/maintenance.py:96-123), so a rerun is a second row
     # of the build, the one with the later finished_at, whose wait is inflated.
     # A pull-request build is one the change-flow view puts in its
-    # pull-request lane: not on a merge-queue batch branch, and numbered on
-    # itself or an attribute row, or building a queued head.
+    # pull-request lane: not on a merge-queue batch branch, with pr_number
+    # or merged_pr_number on any of its rows, or building a queued head.
     queueWait = ''
       SELECT percentile_cont(CAST(CAST(c."started_at" AS BIGINT) - CAST(c."created_at" AS BIGINT) AS DOUBLE) / 1000000.0, 0.5) AS "p50_s",
              percentile_cont(CAST(CAST(c."started_at" AS BIGINT) - CAST(c."created_at" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS "p90_s",
              percentile_cont(CAST(CAST(c."started_at" AS BIGINT) - CAST(c."created_at" AS BIGINT) AS DOUBLE) / 1000000.0, 0.99) AS "p99_s",
              count(*) AS "builds"
-      FROM "ci_build" AS c
-      JOIN (SELECT "build_id", min("finished_at") AS "first_finished" FROM "ci_build" GROUP BY "build_id") AS f
-        ON c."build_id" = f."build_id" AND c."finished_at" = f."first_finished"
-      LEFT JOIN (SELECT DISTINCT a."build_id"
-         FROM "ci_attribute" AS a
-         LEFT JOIN "mq_event" AS e ON e."msg" = 'enqueued PR' AND e."head" = a."commit_sha"
-         WHERE a."pr_number" IS NOT NULL OR e."pr" IS NOT NULL) AS n ON n."build_id" = c."build_id"
-      WHERE coalesce(c."branch", ''') NOT LIKE 'gitea-mq/batch/%'
-        AND (c."pr_number" IS NOT NULL OR n."build_id" IS NOT NULL)
+      FROM (SELECT b."created_at", b."started_at", b."finished_at", b."branch",
+                   row_number() OVER (PARTITION BY b."build_id" ORDER BY b."finished_at") AS "attempt",
+                   max(CASE WHEN b."pr_number" IS NOT NULL OR b."merged_pr_number" IS NOT NULL OR e."head" IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY b."build_id") AS "numbered"
+            FROM "ci_build" AS b
+            LEFT JOIN (SELECT DISTINCT "head" FROM "mq_event" WHERE "msg" = 'enqueued PR') AS e ON e."head" = b."commit_sha") AS c
+      WHERE c."attempt" = 1
+        AND coalesce(c."branch", ''') NOT LIKE 'gitea-mq/batch/%'
+        AND c."numbered" = 1
         AND c."started_at" IS NOT NULL
         AND c."created_at" IS NOT NULL
         AND c."finished_at" >= now() - INTERVAL '7 days'

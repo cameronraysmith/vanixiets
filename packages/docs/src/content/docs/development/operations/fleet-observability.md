@@ -1004,7 +1004,7 @@ The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` pri
 | Table | One row per | Columns | Key | Time index |
 |---|---|---|---|---|
 | `ci_attribute` | finished attribute of a nixbot build | `build_id`, `attr`, `system`, `status`, `cached`, `abandoned`, `drv_path`, `outputs_out`, `started_at`, `finished_at`, `eval_wall_ms`, `eval_alloc_bytes`, `commit_sha`, `branch`, `pr_number`, `project` | `build_id`, `attr` | `finished_at` |
-| `ci_build` | finished nixbot build | `build_id`, `created_at`, `started_at`, `finished_at`, `eval_duration_ms`, `status`, `pr_number`, `branch`, `project` | `build_id` | `finished_at` |
+| `ci_build` | finished nixbot build | `build_id`, `created_at`, `started_at`, `finished_at`, `eval_duration_ms`, `status`, `pr_number`, `branch`, `project`, `commit_sha`, `merged_pr_number` | `build_id` | `finished_at` |
 | `batch_event` | gitea-mq batch transition | `batch`, `msg`, `build`, `sha`, `failed_check`, `members`, `landed`, `ejected`, `builds`, `flaky`, `ts` | `batch`, `msg` | `ts` |
 | `mq_event` | gitea-mq queue entry, batching or exit | `pr`, `msg`, `position`, `head`, `batch`, `reason`, `ts` | `pr`, `msg` | `ts` |
 | `alert_event` | alert instance's transition, from fleet-alert's transition file | `rule`, `instance`, `host`, `severity`, `state`, `fired_at`, `ts` | `rule`, `instance` | `ts` |
@@ -1019,6 +1019,9 @@ The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` pri
 - `pr_number` is set for pull-request builds only; `main` builds and `gitea-mq/batch/<n>` builds have none.
 - `ci_build.created_at` is when nixbot queued the build and `started_at` when it started; a build cancelled before it started has no `started_at`.
 - `ci_build.project` is the build's repository as `owner/name`; builds stored before the column existed carry the repository their attribute rows name, written once by `devloop-classify-builds`, or `unknown` when they have none.
+- `ci_build.commit_sha` is the build's commit, and `merged_pr_number` the pull request whose build a push to `main` or a merge-queue batch took over: nixbot reuses a build for an identical tree, clears `pr_number` and keeps the number there.
+  `devloop-classify-builds` writes, once after any deploy that changes the build export query, the commit a row's attribute rows name where `commit_sha` is null, and their pull-request number into `merged_pr_number` where the row has neither number; `pr_number` stays nixbot's own.
+  The change-flow view's lanes read these columns and `mq_event`, never `ci_attribute`.
 - `batch_event.msg` is one of `batch formed` (with `members`), `batch built` (with `build` and `sha`), `batch landed` (with `sha`), `batch bisecting` (with `build` and `failed_check`) and `batch done` (with `landed`, `ejected`, `builds` and `flaky`); `ts` is the journal's time of the line.
 - A bisected batch repeats `batch built`, `batch landed` and `batch bisecting`, and each repetition is its own row, because its time differs.
 - `mq_event.msg` is one of `enqueued PR` (with `position` and `head`, the pull request's head commit at enqueue), `pr batched` (with `batch`) and `pr dequeued` (with `reason`, and `batch` when the entry was in one); `reason` is `merged` for a landing and otherwise the exit gitea-mq names, such as `check_failed`, `conflict`, `pushed` or `blocked`.
@@ -1049,7 +1052,7 @@ ORDER BY f."batch"
 ```
 
 Queue wait is the 50th, 90th and 99th percentile of `started_at - created_at` over the first attempt of each pull-request build that started.
-A pull-request build is one the change-flow view puts in its pull-request lane: not on a `gitea-mq/batch/` branch, and carrying a pull-request number on the build or an attribute row, or building a head the merge queue recorded at enqueue.
+A pull-request build is one the change-flow view puts in its pull-request lane: not on a `gitea-mq/batch/` branch, with `pr_number` or `merged_pr_number` on any of its `ci_build` rows, or building a head the merge queue recorded at enqueue.
 A restarted build keeps its `build_id` and `created_at` and gets new start and finish times, so the store holds a second `ci_build` row for it whose wait counts from the original creation; only the row with the smallest `finished_at` per `build_id`, the first attempt, is counted.
 ADR-005 D5-R4's objective is a 90th percentile of at most one hour.
 
@@ -1058,15 +1061,14 @@ SELECT percentile_cont(CAST(CAST(c."started_at" AS BIGINT) - CAST(c."created_at"
        percentile_cont(CAST(CAST(c."started_at" AS BIGINT) - CAST(c."created_at" AS BIGINT) AS DOUBLE) / 1000000.0, 0.9) AS "p90_s",
        percentile_cont(CAST(CAST(c."started_at" AS BIGINT) - CAST(c."created_at" AS BIGINT) AS DOUBLE) / 1000000.0, 0.99) AS "p99_s",
        count(*) AS "builds"
-FROM "ci_build" AS c
-JOIN (SELECT "build_id", min("finished_at") AS "first_finished" FROM "ci_build" GROUP BY "build_id") AS f
-  ON c."build_id" = f."build_id" AND c."finished_at" = f."first_finished"
-LEFT JOIN (SELECT DISTINCT a."build_id"
-   FROM "ci_attribute" AS a
-   LEFT JOIN "mq_event" AS e ON e."msg" = 'enqueued PR' AND e."head" = a."commit_sha"
-   WHERE a."pr_number" IS NOT NULL OR e."pr" IS NOT NULL) AS n ON n."build_id" = c."build_id"
-WHERE coalesce(c."branch", '') NOT LIKE 'gitea-mq/batch/%'
-  AND (c."pr_number" IS NOT NULL OR n."build_id" IS NOT NULL)
+FROM (SELECT b."created_at", b."started_at", b."finished_at", b."branch",
+             row_number() OVER (PARTITION BY b."build_id" ORDER BY b."finished_at") AS "attempt",
+             max(CASE WHEN b."pr_number" IS NOT NULL OR b."merged_pr_number" IS NOT NULL OR e."head" IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY b."build_id") AS "numbered"
+      FROM "ci_build" AS b
+      LEFT JOIN (SELECT DISTINCT "head" FROM "mq_event" WHERE "msg" = 'enqueued PR') AS e ON e."head" = b."commit_sha") AS c
+WHERE c."attempt" = 1
+  AND coalesce(c."branch", '') NOT LIKE 'gitea-mq/batch/%'
+  AND c."numbered" = 1
   AND c."started_at" IS NOT NULL
   AND c."created_at" IS NOT NULL
   AND c."finished_at" >= now() - INTERVAL '7 days'
