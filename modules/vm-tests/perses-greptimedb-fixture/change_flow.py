@@ -28,6 +28,14 @@ def change_flow_fixture(base):
     one; delta activates alpha's closure without a hold of its own and
     then records a convergence on it without a commit. zeta to mu, and
     beta's rollback, carry the change-failure cases.
+
+    Builds 102 and 108 are stored as before ci_build carried commit_sha
+    and merged_pr_number: devloop-classify-builds fills 102's
+    merged_pr_number and 108's commit from their attribute rows. Build 103
+    carries 5003 only as merged_pr_number, as nixbot leaves a build a push
+    took over, and its rerun row carries no number, as after another pull
+    request's event cleared both; 109's commit is no queued head, so its
+    pr_number alone puts it in the pull-request lane.
     """
 
     def t(h):
@@ -47,27 +55,28 @@ def change_flow_fixture(base):
         return ("t", h)
 
     builds = [
-        # build_id, created, started, finished, status, pr_number, branch, project
-        (90, at(0.5), at(0.6), at(1.0), "succeeded", 5001, "main", I),
-        (101, at(1.0), at(1.25), at(2.0), "failed", 5001, "main", V),
-        (101, at(1.0), at(2.5), at(3.0), "succeeded", 5001, "main", V),
-        (102, at(1.5), at(1.75), at(2.5), "succeeded", None, "main", V),
-        (103, at(3.0), at(3.5), at(4.0), "succeeded", 5003, "main", V),
-        (105, at(3.0), at(3.25), at(3.9), "succeeded", 5004, "main", V),
-        (106, at(3.0), at(3.1), at(3.8), "succeeded", 5005, "main", V),
-        (111, at(4.0), at(4.1), at(4.8), "succeeded", None, "gitea-mq/batch/701", V),
-        (112, at(6.0), at(6.1), at(6.5), "failed", None, "gitea-mq/batch/702", V),
-        (113, at(6.0), at(6.1), at(6.6), "cancelled", None, "gitea-mq/batch/702", V),
-        (120, at(8.0), at(8.1), at(8.5), "succeeded", None, "main", V),
-        (95, at(9.0), at(9.1), at(9.5), "succeeded", None, "main", None),
-        (96, at(9.0), at(9.1), at(9.6), "failed", None, "main", None),
-        (107, at(48.0), at(48.5), at(49.0), "succeeded", 5006, "main", V),
-        (107, at(48.0), at(49.5), at(50.0), "succeeded", 5006, "main", V),
-        (108, at(48.2), at(48.3), at(49.0), "succeeded", None, "main", V),
-        (109, at(48.0), at(48.1), at(48.6), "failed", 5007, "main", V),
-        (114, at(52.0), at(52.1), at(53.0), "succeeded", None, "gitea-mq/batch/703", V),
-        (121, at(56.0), at(56.1), at(56.5), "failed", None, "main", V),
-        (115, at(9.2), at(9.3), at(9.6), "succeeded", None, "gitea-mq/batch/704", V),
+        # build_id, created, started, finished, status, pr_number, branch, project, commit_sha, merged_pr_number
+        (90, at(0.5), at(0.6), at(1.0), "succeeded", 5001, "main", I, "i5001", None),
+        (101, at(1.0), at(1.25), at(2.0), "failed", 5001, "main", V, "h5001", None),
+        (101, at(1.0), at(2.5), at(3.0), "succeeded", 5001, "main", V, "h5001", None),
+        (102, at(1.5), at(1.75), at(2.5), "succeeded", None, "main", V, None, None),
+        (103, at(3.0), at(3.5), at(4.0), "succeeded", None, "main", V, "h5003x", 5003),
+        (103, at(3.0), at(4.5), at(5.0), "succeeded", None, "main", V, "h5003x", None),
+        (105, at(3.0), at(3.25), at(3.9), "succeeded", 5004, "main", V, "h5004", None),
+        (106, at(3.0), at(3.1), at(3.8), "succeeded", 5005, "main", V, "h5005", None),
+        (111, at(4.0), at(4.1), at(4.8), "succeeded", None, "gitea-mq/batch/701", V, "b701", None),
+        (112, at(6.0), at(6.1), at(6.5), "failed", None, "gitea-mq/batch/702", V, "b702", None),
+        (113, at(6.0), at(6.1), at(6.6), "cancelled", None, "gitea-mq/batch/702", V, "b702", None),
+        (120, at(8.0), at(8.1), at(8.5), "succeeded", None, "main", V, "d120", None),
+        (95, at(9.0), at(9.1), at(9.5), "succeeded", None, "main", None, None, None),
+        (96, at(9.0), at(9.1), at(9.6), "failed", None, "main", None, None, None),
+        (107, at(48.0), at(48.5), at(49.0), "succeeded", 5006, "main", V, "h5006", None),
+        (107, at(48.0), at(49.5), at(50.0), "succeeded", 5006, "main", V, "h5006", None),
+        (108, at(48.2), at(48.3), at(49.0), "succeeded", None, "main", V, None, None),
+        (109, at(48.0), at(48.1), at(48.6), "failed", 5007, "main", V, "h5007x", None),
+        (114, at(52.0), at(52.1), at(53.0), "succeeded", None, "gitea-mq/batch/703", V, "b703", None),
+        (121, at(56.0), at(56.1), at(56.5), "failed", None, "main", V, "n121", None),
+        (115, at(9.2), at(9.3), at(9.6), "succeeded", None, "gitea-mq/batch/704", V, "h5005b", None),
     ]
     attributes = [
         # build_id, attr, status, finished_at, commit_sha, pr_number, project
@@ -86,7 +95,7 @@ def change_flow_fixture(base):
         (95, "checks.a", "succeeded", at(9.5), "i95", None, I),
         (107, "checks.a", "succeeded", at(49.0), "h5006", 5006, V),
         (108, "checks.a", "succeeded", at(49.0), "h5008", None, V),
-        (109, "checks.c", "failed", at(48.6), "h5007", 5007, V),
+        (109, "checks.c", "failed", at(48.6), "h5007x", 5007, V),
         (114, "checks.a", "succeeded", at(53.0), "b703", None, V),
         (121, "checks.c", "dependency_failed", at(56.5), "n121", None, V),
         (115, "checks.a", "succeeded", at(9.6), "h5005b", None, V),
@@ -199,7 +208,7 @@ def change_flow_fixture(base):
         (107, "iets", "0.2.0", 22548578304, 18100000000, 61200, 0, at(48.9)),
     ]
     return [
-        'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "pr_number", "branch", "project") VALUES ' + values(builds),
+        'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "pr_number", "branch", "project", "commit_sha", "merged_pr_number") VALUES ' + values(builds),
         'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "finished_at", "commit_sha", "pr_number", "project") VALUES ' + values(attributes),
         'INSERT INTO "mq_event" ("pr", "msg", "position", "head", "batch", "reason", "ts") VALUES ' + values(queue),
         'INSERT INTO "batch_event" ("batch", "msg", "build", "sha", "members", "landed", "ejected", "builds", "flaky", "ts") VALUES ' + values(batches),
@@ -239,27 +248,36 @@ def rows_equal(got, want):
     return len(got) == len(want) and all(len(g) == len(w) and all(same(a, b) for a, b in zip(g, w)) for g, w in zip(got, want))
 
 
+# The bound on ci_attribute: the lanes read ci_build's commit_sha and
+# merged_pr_number, so the only query reading ci_attribute is
+# failing-checks/0, which lists attributes, and it reads them only between
+# the range's start and end.
+ATTRIBUTE_READER = "failing-checks/0"
+ATTRIBUTE_BOUND = '"finished_at" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)'
+
+
+def attribute_bound_broken(queries):
+    """The queries, by <panel>/<index>, that break the bound: any but
+    failing-checks/0 reading ci_attribute, or failing-checks/0 without both
+    $__from and $__to on its scan."""
+    return sorted(key for key, text in queries.items() if '"ci_attribute"' in text and (key != ATTRIBUTE_READER or ATTRIBUTE_BOUND not in text))
+
+
 # One mutant per join or predicate: the query it changes, the text it
 # replaces and the replacement. Each must change that query's rows.
 CHANGE_FLOW_MUTANTS = {
     "oldestLanding": ("lead-build-to-land/1", 'ORDER BY l."ts" DESC', 'ORDER BY l."ts" ASC'),
-    "firstBuildAnyProject": ("lead-build-to-land/0", 'WHERE c."project" = \'cameronraysmith/vanixiets\'\n   GROUP BY k."pr"', 'GROUP BY k."pr"'),
-    "queueWaitAnyProject": ("queue-wait/4", 'WHERE c."project" = \'cameronraysmith/vanixiets\'\n  AND coalesce(c."branch"', 'WHERE coalesce(c."branch"'),
-    "queueWaitOldPredicate": (
-        "queue-wait/4",
-        'AND coalesce(c."branch", \'\') NOT LIKE \'gitea-mq/batch/%\'\n  AND (c."pr_number" IS NOT NULL OR n."build_id" IS NOT NULL)',
-        'AND c."pr_number" IS NOT NULL',
-    ),
-    "queueWaitBatchBuild": ("queue-wait/4", '\n  AND coalesce(c."branch", \'\') NOT LIKE \'gitea-mq/batch/%\'', ""),
-    "firstBuildNoHead": (
-        "recent-changes/0",
-        '\n         UNION SELECT a."build_id", e."pr" FROM "devloop"."ci_attribute" AS a JOIN "devloop"."mq_event" AS e ON e."msg" = \'enqueued PR\' AND e."head" = a."commit_sha"',
-        "",
-    ),
-    "laneNoBuildNumber": ("ci-failure-ratio/0", 'WHEN c."pr_number" IS NOT NULL OR n."build_id" IS NOT NULL', 'WHEN n."build_id" IS NOT NULL'),
-    "laneNoAttributeNumber": ("ci-failure-ratio/0", 'WHERE a."pr_number" IS NOT NULL OR e."pr" IS NOT NULL', 'WHERE e."pr" IS NOT NULL'),
-    "laneNoQueuedHead": ("ci-failure-ratio/0", 'WHERE a."pr_number" IS NOT NULL OR e."pr" IS NOT NULL', 'WHERE a."pr_number" IS NOT NULL'),
+    "firstBuildAnyProject": ("lead-build-to-land/0", '\n         WHERE b."project" = \'cameronraysmith/vanixiets\') AS k', ') AS k'),
+    "queueWaitAnyProject": ("queue-wait/4", '\n  AND c."project" = \'cameronraysmith/vanixiets\'', ''),
+    "queueWaitOldPredicate": ("queue-wait/4", 'b."pr_number" IS NOT NULL OR b."merged_pr_number" IS NOT NULL OR e."head" IS NOT NULL', 'b."pr_number" IS NOT NULL'),
+    "queueWaitBatchBuild": ("queue-wait/4", '\n  AND coalesce(c."branch", \'\') NOT LIKE \'gitea-mq/batch/%\'', ''),
+    "firstBuildNoHead": ("recent-changes/0", 'b."merged_pr_number", e."pr"))', 'b."merged_pr_number"))'),
+    "firstBuildNoMergedNumber": ("recent-changes/0", 'b."pr_number", b."merged_pr_number", e."pr"', 'b."pr_number", e."pr"'),
+    "laneNoBuildNumber": ("ci-failure-ratio/0", 'b."pr_number" IS NOT NULL OR b."merged_pr_number"', 'b."merged_pr_number"'),
+    "laneNoMergedNumber": ("ci-failure-ratio/0", ' OR b."merged_pr_number" IS NOT NULL', ''),
+    "laneNoQueuedHead": ("ci-failure-ratio/0", ' OR e."head" IS NOT NULL', ''),
     "laneNoBatchBranch": ("ci-failure-ratio/0", "LIKE 'gitea-mq/batch/%'", "LIKE 'gitea-mq/none/%'"),
+    "laneRowOnly": ("ci-failure-ratio/0", 'OVER (PARTITION BY b."build_id") AS "numbered"', 'OVER (PARTITION BY b."build_id", b."finished_at") AS "numbered"'),
     "attributionAnyHost": ("recent-changes/0", 'h."host" = a."host" AND h."kind" = \'hold\'', 'h."kind" = \'hold\''),
     "attributionAfterRelease": ("recent-changes/0", 'x."ts" <= a."ts"', 'x."ts" < h."ts"'),
     "attributionAfterExpiry": ("recent-changes/0", ' AND a."ts" < h."until"', ""),
@@ -270,11 +288,7 @@ CHANGE_FLOW_MUTANTS = {
     "noPriorFiring": ("change-failure-rate/0", 'AND CAST(b."deployed_at" AS BIGINT) - CAST(o."ts" AS BIGINT) <= 86400000000', "AND false"),
     "alertingPathCounted": ("change-failure-rate/0", "NOT IN ('RuleSignalMissing', 'AlertEvaluatorSilent', 'StoreQueryFailing')", "NOT IN ('none')"),
     "infoCounted": ("change-failure-rate/0", "IN ('warning', 'critical')", "IN ('warning', 'critical', 'info')"),
-    "laneBatchAfterPr": (
-        "ci-failure-ratio/0",
-        "WHEN c.\"branch\" LIKE 'gitea-mq/batch/%' THEN 'merge queue'\n            WHEN c.\"pr_number\" IS NOT NULL OR n.\"build_id\" IS NOT NULL THEN 'pull request'",
-        "WHEN c.\"pr_number\" IS NOT NULL OR n.\"build_id\" IS NOT NULL THEN 'pull request'\n            WHEN c.\"branch\" LIKE 'gitea-mq/batch/%' THEN 'merge queue'",
-    ),
+    "laneBatchAfterPr": ("ci-failure-ratio/0", 'WHEN c."branch" LIKE \'gitea-mq/batch/%\' THEN \'merge queue\'\n            WHEN c."numbered" = 1 THEN \'pull request\'', 'WHEN c."numbered" = 1 THEN \'pull request\'\n            WHEN c."branch" LIKE \'gitea-mq/batch/%\' THEN \'merge queue\''),
     "convergedAfterNextActivation": (
         "deploys/1",
         '\n     AND NOT EXISTS (SELECT 1 FROM "devloop"."deploy_record" AS y WHERE y."host" = b."host" AND y."kind" = \'activation\' AND y."ts" > b."ts" AND y."ts" <= v."ts")',

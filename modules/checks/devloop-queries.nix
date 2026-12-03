@@ -26,7 +26,10 @@
 #   - outputs_out: the query's value over a row whose outputs is null and
 #     one whose outputs.out is a path, and the fixture's outputs;
 #   - overlap: the rows returned for the fixture cursors, and the fixture
-#     rows' ages relative to the cursors.
+#     rows' ages relative to the cursors;
+#   - lane columns: the build query's commit_sha and merged_pr_number over
+#     a build a merge push took over and one still on its pull request,
+#     and the fixture's values.
 # Mutants, each of which must fail the run (D14): renameCached (a later
 # migration renaming build_attributes.cached), selectError (a.error added to
 # the attribute query's SELECT list), grantWithoutError (the collector's
@@ -260,6 +263,16 @@
               value ci_attribute old attr checks.x86_64-linux.recent attr >/dev/null &&
               value ci_build old build_id 101 build_id >/dev/null &&
               value ci_build old build_id 102 build_id >/dev/null
+          '';
+        }
+        {
+          label = "the build query carries each build's commit and the pull request a merge push took its build over from, empty when there is none";
+          script = ''
+            [ "$(value ci_build old build_id 103 commit_sha)" = 3333333333333333333333333333333333333333 ] &&
+              [ "$(value ci_build old build_id 103 merged_pr_number)" = 43 ] &&
+              [ "$(value ci_build old build_id 103 pr_number)" = "" ] &&
+              [ "$(value ci_build old build_id 101 merged_pr_number)" = "" ] &&
+              [ "$(value ci_build old build_id 101 pr_number)" = 42 ]
           '';
         }
         {

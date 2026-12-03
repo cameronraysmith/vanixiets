@@ -555,15 +555,19 @@
             # Build 605 restarted: nixbot keeps created_at and resets the
             # start, so the rerun row waits 5000 s and must not count.
             builds.append(f"(605, '{at(0)}', '{at(5000)}', '{at(5060)}', 'succeeded', 7, 'pr/7')")
-            # Without a number on the build: 614 numbered on an attribute
-            # row and 616 building a queued head count; 615, a merge-queue
-            # batch build numbered on an attribute row, does not.
-            builds.append(f"(614, '{at(0)}', '{at(660)}', '{at(720)}', 'succeeded', NULL, 'main')")
-            builds.append(f"(615, '{at(0)}', '{at(9000)}', '{at(9060)}', 'succeeded', NULL, 'gitea-mq/batch/9001')")
-            builds.append(f"(616, '{at(0)}', '{at(720)}', '{at(780)}', 'succeeded', NULL, 'main')")
             admin_sql(
                 'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "pr_number", "branch") VALUES '
                 + ", ".join(builds)
+            )
+            # Without pr_number on the build: 614, whose number a push to
+            # main moved to merged_pr_number, and 616, building a queued
+            # head, count; 615, a merge-queue batch build with a merged
+            # number, does not.
+            admin_sql(
+                'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "pr_number", "branch", "commit_sha", "merged_pr_number") VALUES '
+                f"(614, '{at(0)}', '{at(660)}', '{at(720)}', 'succeeded', NULL, 'main', 'h614', 7), "
+                f"(615, '{at(0)}', '{at(9000)}', '{at(9060)}', 'succeeded', NULL, 'gitea-mq/batch/9001', 'h615', 7), "
+                f"(616, '{at(0)}', '{at(720)}', '{at(780)}', 'succeeded', NULL, 'main', 'h616', NULL)"
             )
             attributes = [
                 (501, "a", "succeeded", False, False, "A"),
@@ -1714,25 +1718,27 @@
             print("ok: alertEvents: a fired and a resolved transition reach alert_event field for field")
           '';
 
-          # Every stored build carries its nixbot project as owner/name.
+          # Every stored build carries its nixbot project as owner/name, its
+          # commit and the pull request a merge push took it over from.
           ciBuildProject = ''
             print("=== case ciBuildProject")
             want = [
-                [int(build), project]
-                for build, project in (
+                [int(build), project, commit, int(merged) if merged else None]
+                for build, project, commit, merged in (
                     line.split("|")
                     for line in psql(
-                        "SELECT b.id, p.owner || '/' || p.name FROM builds b JOIN projects p ON p.id = b.project_id "
+                        "SELECT b.id, p.owner || '/' || p.name, b.commit_sha, coalesce(b.merged_pr_number::text, ''') "
+                        "FROM builds b JOIN projects p ON p.id = b.project_id "
                         "WHERE b.finished_at IS NOT NULL ORDER BY b.id"
                     ).split()
                 )
             ]
             assert want, want
             retry(
-                lambda _last: gsql('SELECT DISTINCT "build_id", "project" FROM "ci_build" ORDER BY "build_id"') == want,
+                lambda _last: gsql('SELECT DISTINCT "build_id", "project", "commit_sha", "merged_pr_number" FROM "ci_build" ORDER BY "build_id"') == want,
                 timeout=dt.timedelta(minutes=3),
             )
-            print(f"ok: ciBuildProject: ci_build carries each build's project: {want}")
+            print(f"ok: ciBuildProject: ci_build carries each build's project, commit and merged pull request: {want}")
           '';
 
           # The change-flow view's lead-time, attribution and change-failure
@@ -1912,11 +1918,7 @@
                 print(f"ok: flowQueries: {key} returns {got}")
             MUTANTS = {
                 "oldestLanding": ("recent-changes/0", 'ORDER BY l."ts" DESC', 'ORDER BY l."ts" ASC'),
-                "firstBuildNoHead": (
-                    "recent-changes/0",
-                    '\n         UNION SELECT a."build_id", e."pr" FROM "devloop"."ci_attribute" AS a JOIN "devloop"."mq_event" AS e ON e."msg" = \'enqueued PR\' AND e."head" = a."commit_sha"',
-                    "",
-                ),
+                "firstBuildNoHead": ("recent-changes/0", 'b."merged_pr_number", e."pr"))', 'b."merged_pr_number"))'),
                 "attributionAnyHost": ("recent-changes/0", "h.\"host\" = a.\"host\" AND h.\"kind\" = 'hold'", "h.\"kind\" = 'hold'"),
                 "attributionAfterRelease": ("recent-changes/0", 'x."ts" <= a."ts"', 'x."ts" < h."ts"'),
                 "attributionAfterExpiry": ("recent-changes/0", ' AND a."ts" < h."until"', ""),

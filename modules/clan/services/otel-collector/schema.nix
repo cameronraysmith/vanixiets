@@ -439,6 +439,13 @@
             # The repository, owner/name; null on a row stored before the
             # column existed that no classification has named yet.
             (column "project" "string")
+            # The build's commit, and the pull request whose merge push took
+            # the build over (nixbot clears pr_number then); the change-flow
+            # view's lanes read them instead of ci_attribute. Null on a row
+            # stored before the columns existed that no classification has
+            # filled.
+            (column "commit_sha" "string")
+            (column "merged_pr_number" "int64")
           ];
           primaryKey = [ "build_id" ];
           timeIndex = "finished_at";
