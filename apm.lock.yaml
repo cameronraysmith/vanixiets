@@ -1,5 +1,5 @@
 lockfile_version: '4'
-generated_at: '2026-12-02T05:41:23.738222+00:00'
+generated_at: '2026-12-03T22:17:57.478310+00:00'
 apm_version: 0.39.2
 manifest_targets:
 - agent-skills
@@ -7,7 +7,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: agent-orchestration-and-meta-tooling
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/agent-orchestration-and-meta-tooling
@@ -75,7 +75,7 @@ dependencies:
   - .agents/skills/sandbox-claude-cloud/SKILL.md
   deployed_file_hashes:
     .agents/skills/herdr/SKILL.md: sha256:e8d43576ee2c6f909639b7628ee993da345d363fa05d0a3db7c34f514d6f8d8f
-    .agents/skills/meta-agent-teams/SKILL.md: sha256:b14f379b7f476ee4a66b9d3cfed5d40906ffb8e146796404d7ba7acf0bac6d75
+    .agents/skills/meta-agent-teams/SKILL.md: sha256:177b6752524f6d0153e5cabada238e7dd3c83d23dafe489578286dc9483432d5
     .agents/skills/meta-create-workspace-agents-md/SKILL.md: sha256:3e2939d9f3bdb904b27842b54a9a8f60bc3672909f8d9618b791c6c76209903a
     .agents/skills/meta-generate-context-test/SKILL.md: sha256:4a3762253753f9a2610f686e358c6fd3cbc8c994e72211caa7d92f5cf236179e
     .agents/skills/meta-generate-handoff-prompt/SKILL.md: sha256:be5f66a6ea6dfd40ac6f52a337bb0ccb97a039b32b0e9ce9d0fd2970bca72177
@@ -110,15 +110,15 @@ dependencies:
     .agents/skills/meta-skill-creator/scripts/init_skill.py: sha256:cf12790f1d4958799281920d599f56aea38fb5c26e2812a61dd740bf3d4b6b99
     .agents/skills/meta-skill-creator/scripts/package_skill.py: sha256:b31fbcb3e362d5c5308e99255ff8e83cde3a513e0636953964a648494ca10931
     .agents/skills/meta-skill-creator/scripts/quick_validate.py: sha256:67cf5703402013936c8fb75ad6a1afecd8841d45cc5e606b634eb05825fde365
-    .agents/skills/operator-decision-queue/SKILL.md: sha256:6baf4b418c22deed0afe3ed2daaf999b925c608d04cd2d247eb8ff870b0ab2b5
+    .agents/skills/operator-decision-queue/SKILL.md: sha256:ba17ef5677e2bd633a2586ce62331a7273f0207cf5131223d10d8cf319b353ad
     .agents/skills/pr-digest/SKILL.md: sha256:0ea321bf8c2daaeea21a0f428557c21cc04c8af9295c91ba3127ff6b191c3cf6
     .agents/skills/pr-digest/references/inner-prompt.md: sha256:5c8fca8f9ae84311ac30d2c6bbcdfbb8998b2ae59276839213e307d2b3c4211a
     .agents/skills/sandbox-claude-cloud/SKILL.md: sha256:a674fd5c4e4f9bf3097b58d96019f9a31addd99e1d2d208147afc3e94f3b0c22
-  content_hash: sha256:706ce96c78d729f9ca930d6ee95675c64d29ccd89fb0291537da2560251cf4f6
+  content_hash: sha256:9a91e4c8e89706ab9a2ee415e628784e4c62fc6204251c9bc4437938971e63f9
 - repo_url: cameronraysmith/vanixiets
   name: beads-issue-tracking-and-session-workflow
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/beads-issue-tracking-and-session-workflow
@@ -145,7 +145,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: document-authoring-and-visualization
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/document-authoring-and-visualization
@@ -176,7 +176,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: event-modeling-workflow
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/event-modeling-workflow
@@ -200,7 +200,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: formal-specification-and-refinement
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/formal-specification-and-refinement
@@ -256,7 +256,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: nix-build-operations
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/nix-build-operations
@@ -289,7 +289,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: planning-and-development
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/planning-and-development
@@ -390,7 +390,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-code-and-collaboration-conventions
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-code-and-collaboration-conventions
@@ -431,18 +431,18 @@ dependencies:
     .agents/skills/preferences-git-history-cleanup/SKILL.md: sha256:caab66c123be4153c6bb05c5b9beae994fdd50f928a0de237c7a9037cce65c3a
     .agents/skills/preferences-git-version-control/01-git-native-mode.md: sha256:62fe9dfcd1ac4892912f8c6a8d7ef7a7910fc7dc0670af0cc68b345a6c7a7dae
     .agents/skills/preferences-git-version-control/02-gitbutler-mode.md: sha256:b43c5b333c0b091f25f7817b5b9509038b0dd8d145dda9e9cf31bbd55fce4831
-    .agents/skills/preferences-git-version-control/03-jj-mode.md: sha256:64b63288ae57044870126da272f943b0a56b85616f023bac3ab4e4dba5a9b44b
+    .agents/skills/preferences-git-version-control/03-jj-mode.md: sha256:e7ff24bc024e61c5d7647ea1ee0ea303c027034d48c42f95136bc19ae8716214
     .agents/skills/preferences-git-version-control/04-history-investigation.md: sha256:24eac9248e0412799f41b6c88f07a0921d29ac0c0afc4fb12dcb93d675039c8b
-    .agents/skills/preferences-git-version-control/05-commit-workflow.md: sha256:a726767fc9be62183d0e331438ed2175dd6bcf4ac058959aa0a001e7dc0ac4e9
+    .agents/skills/preferences-git-version-control/05-commit-workflow.md: sha256:f7cb69b9dc6a79ae393149115a5d89356a506d0aa3cccbe2611c6708a0af2f72
     .agents/skills/preferences-git-version-control/06-github-pr-issue-safety.md: sha256:5be1defcbd72ea84e02f863ebdf16fc1eb836a96a94cbcf09df2d443d2073820
     .agents/skills/preferences-git-version-control/SKILL.md: sha256:76413864850757eae66cfd11d69c8362629de07b1c9ea49876faa25f4f9d75a9
     .agents/skills/preferences-prose-clarity/SKILL.md: sha256:32300eec2a5f206c885cc9806de2fa872aab92f2a4af5f0e4cc741094425d855
     .agents/skills/preferences-style-and-conventions/SKILL.md: sha256:7d22788776dfa1dce99fe5cbe708fd02d698a905c8a55fd244b8ab929ee192e7
-  content_hash: sha256:1505d8c4dfed5bcfeb5b90739dd8520aa5203d7e6c010136cab4d9b1a91ca457
+  content_hash: sha256:c22d65a5a1b3315b98037043d416e5dea68743a3ad2115934ddc5afb50d94204
 - repo_url: cameronraysmith/vanixiets
   name: preferences-data-and-scientific-computing
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-data-and-scientific-computing
@@ -497,7 +497,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-domain-driven-architecture
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-domain-driven-architecture
@@ -542,7 +542,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-event-driven-systems
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-event-driven-systems
@@ -569,7 +569,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-functional-programming-theory
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-functional-programming-theory
@@ -633,7 +633,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-nix-and-secrets
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-nix-and-secrets
@@ -661,12 +661,12 @@ dependencies:
   - .agents/skills/preferences-secrets
   - .agents/skills/preferences-secrets/SKILL.md
   deployed_file_hashes:
-    .agents/skills/preferences-nix-checks-architecture/SKILL.md: sha256:b94db3995ed81477e688f805af294701c5a83e8902e38d1541b8977003783b5b
+    .agents/skills/preferences-nix-checks-architecture/SKILL.md: sha256:e232240840b9235b01a2dc860c6cabd51e330e6dbc526c886ab52c24fabc935a
     .agents/skills/preferences-nix-checks-architecture/references/check-vacuity.md: sha256:ea9fb2ce863e160f7ba6bb9a109c470f81904e23f4489cfbca0d5c5a7f84ae98
     .agents/skills/preferences-nix-checks-architecture/references/derivation-patterns.md: sha256:ddea7e26e26442e741ad38e26a43942e1967f32e9e7cbf2ce0ab63aad95ebd39
     .agents/skills/preferences-nix-checks-architecture/references/evaluation-cost.md: sha256:1af5dc4fcc9883872cbaef853a53b543d38aae1e7d1c142544d8ef27665097c4
     .agents/skills/preferences-nix-checks-architecture/references/nix-unit-invariants.md: sha256:1ede702a5c183071e4ab0bfc35c2642fe910f582da1cc82702b760382888126d
-    .agents/skills/preferences-nix-checks-architecture/references/nixos-vm-tests.md: sha256:3ae52d94fc112f5075e3e81db020a6e1b0da10817b6c5504e9887173de9a27f6
+    .agents/skills/preferences-nix-checks-architecture/references/nixos-vm-tests.md: sha256:2a7f8ddb4f219e9f4fc3fbdbd74bf60a3acd79db284a3c5447a3bbe2bc2dd5f7
     .agents/skills/preferences-nix-checks-architecture/references/process-compose-checks.md: sha256:80aac4508b84b06f5dd44c04de896b118ee16be95848313416ec49f02b3b3338
     .agents/skills/preferences-nix-checks-architecture/references/test-sizes.md: sha256:24bb9be861cd48b35b8fe26152aeb8f814fb76a231497cacf1e220532bb47af6
     .agents/skills/preferences-nix-ci-cd-integration/SKILL.md: sha256:882af0e2086a1e801b4279fc3270fb564c75525cbcf8feaedebe1243c56c1c05
@@ -677,11 +677,11 @@ dependencies:
     .agents/skills/preferences-nix-development/SKILL.md: sha256:1bbffbb773013eb9027f612a799c9e71de8cdb552446637b682f140817158c02
     .agents/skills/preferences-nix-development/references/dendritic-module-composition.md: sha256:29373464d2ee8e444df266c56ecdda6259834cae976e51d28c1effdc83af61ee
     .agents/skills/preferences-secrets/SKILL.md: sha256:f3174e07e93ebc71b799ff775d308c7bb30acad03bdf8e77a9260bd28870caa4
-  content_hash: sha256:7671f794b328a64851f70db5dd482d0a5fd197b7213821e0bb7d69118cadba5e
+  content_hash: sha256:b26c788b6ba57c08999c0d3111c9a9b9e905fba483d86440f3880becd75102f1
 - repo_url: cameronraysmith/vanixiets
   name: preferences-operations-and-reliability
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-operations-and-reliability
@@ -713,11 +713,11 @@ dependencies:
     .agents/skills/preferences-observability-engineering/SKILL.md: sha256:a5d0b681356f4a8af8195196c79b25af0817a821caeb7bed0204d2c6a4903ae6
     .agents/skills/preferences-production-readiness/SKILL.md: sha256:3862cefa1dbed768807edb3dbcb5a33505a6b7ddcca8d7c0042d7a7f43493715
     .agents/skills/preferences-validation-assurance/SKILL.md: sha256:b500238595e12e3b15fdff2f8a2e8f92ab30b451b2b16ab6c06ca57dcfc5b356
-  content_hash: sha256:3a0561845ecbf72c65bc897b266f068b7870de1c60e9f7658fc32e95f068655a
+  content_hash: sha256:c1e77720a3ca08467431045c3f272a5c22dbfad5ed1920ed931baa4a6231257f
 - repo_url: cameronraysmith/vanixiets
   name: preferences-programming-languages
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-programming-languages
@@ -771,7 +771,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-web-platform-and-deployment
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-web-platform-and-deployment
@@ -825,7 +825,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: testing-and-quality
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/testing-and-quality
@@ -892,7 +892,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: version-control-and-forge
   host: github.com
-  resolved_commit: 1ef8292486da40815d4b7dc6f3faf72b1cb27603
+  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/version-control-and-forge
@@ -939,14 +939,14 @@ dependencies:
     .agents/skills/git-stacked-pr-integration/SKILL.md: sha256:8284835e20582e1d43715de51f70a02adb065fae3e3ebdb049f3fa038ed4d6b8
     .agents/skills/github-browse/SKILL.md: sha256:3e6c53c3e637d8d477d3ef28e78acac4f93c6447bea74897200bb75281fbfdb0
     .agents/skills/jj-git-interactive-rebase-to-jj/SKILL.md: sha256:eabdbc270c63cf3f0718f89a3114603baec9887df9c456ef6e525230a1c666db
-    .agents/skills/jj-history-cleanup/SKILL.md: sha256:6c680eefa63adcf84d6fd02375903384c9c52bd688dad26d0aeaf4d1f53a1ac6
-    .agents/skills/jj-summary/SKILL.md: sha256:ad6db629d366a1fced1f60a7c8f2b44aa565b2a28b8dbc023a4be1cd4774af93
-    .agents/skills/jj-version-control/SKILL.md: sha256:93afe46a3ea5e4b42fb95f863f1d10404893d77159f6289ea03480c0456f8b13
-    .agents/skills/jj-version-control/diamond-workflow.md: sha256:dc40b29345171185c110f83cb1579c96b19b9782f48064c30dbd75f9b00d5a07
-    .agents/skills/jj-version-control/hazards.md: sha256:bf0f550379329dd0d392f39112350e4b987f697fe37f3dd938b2b85e79afa1b9
-    .agents/skills/jj-version-control/tiered-ceremony.md: sha256:131bf1184d7cb5011542c235046b5c3589e1b7b1f85212b85e80c954b3f554f0
-    .agents/skills/jj-workflow/SKILL.md: sha256:9d8aae85295d42ddbd0844ff547758de08127842a223841eb5a97583b5da2a00
-  content_hash: sha256:fc09b3444b85cfc5d2f999f16913c142bfb8f501cb55db9a76d4866f4c342631
+    .agents/skills/jj-history-cleanup/SKILL.md: sha256:02cb6ffbc188f220c17b599b96183f5b32fa78feff2f6757977dca9ab1feb55e
+    .agents/skills/jj-summary/SKILL.md: sha256:c1fce44bf4752a8a47e392db1f90b7dac60c2626173a85a9812aa8391bdbb27c
+    .agents/skills/jj-version-control/SKILL.md: sha256:dc51ab3caad2d64697ef58e6b3793c57ede80bbe1885fedc6263fb327da6a6c7
+    .agents/skills/jj-version-control/diamond-workflow.md: sha256:4bfc07bdb3aa15bb4dd38970220e494a4ee2ef33c780da3538ad9baac31b7b72
+    .agents/skills/jj-version-control/hazards.md: sha256:2020f15a566425213e5ec264770c1a75b9d0ec0e0a7e7c2eed7d20a7a29a5b2f
+    .agents/skills/jj-version-control/tiered-ceremony.md: sha256:140bd8567daf3f9035d26b6af5395cf134a38fab1795faea842c96ee95379ede
+    .agents/skills/jj-workflow/SKILL.md: sha256:b3dab412ea00fa7ca52cc4339137f368712f2eb27dbb5579ee6cec7d6c50cbb7
+  content_hash: sha256:09ddae8838022918950faa9884fdb7b18c65e000ed72d8b48b6074828e94be7c
 - repo_url: dfinity/icskills
   name: agent-web-identity
   host: github.com
@@ -2461,15 +2461,14 @@ dependencies:
 - repo_url: max-sixty/worktrunk
   name: f20e325dfdaa77b4
   host: github.com
-  resolved_commit: e42f0f6fef2fdbd98fc92e5cd6c3cbea55b65b38
-  resolved_ref: e42f0f6fef2fdbd98fc92e5cd6c3cbea55b65b38
-  version: e42f0f6
+  resolved_commit: da19a7ac8fc58b33e49ae840e5bb24f4de0661cc
+  resolved_ref: da19a7ac8fc58b33e49ae840e5bb24f4de0661cc
+  version: da19a7a
   depth: 2
   resolved_by: cameronraysmith/vanixiets
   package_type: marketplace_plugin
   deployed_files:
   - .agents/skills/worktrunk
-  - .agents/skills/worktrunk/LICENSE
   - .agents/skills/worktrunk/SKILL.md
   - .agents/skills/worktrunk/reference/claude-code.md
   - .agents/skills/worktrunk/reference/code-signing.md
@@ -2488,75 +2487,32 @@ dependencies:
   - .agents/skills/worktrunk/reference/troubleshooting.md
   - .agents/skills/worktrunk/reference/worktrunk.md
   - .agents/skills/wt-switch-create
-  - .agents/skills/wt-switch-create/LICENSE
   - .agents/skills/wt-switch-create/SKILL.md
   - .agents/skills/wt-switch-create/rationale.md
   deployed_file_hashes:
-    .agents/skills/worktrunk/LICENSE: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-    .agents/skills/worktrunk/SKILL.md: sha256:62f15124703137fac06dc37179c2325374fae6d99f6b7dad7ffd5031feaf0119
-    .agents/skills/worktrunk/reference/claude-code.md: sha256:208e092ab04c3c7bfbd8670728c543c40143d382d65a0e9e80e4c04459ec1c9f
-    .agents/skills/worktrunk/reference/code-signing.md: sha256:8f27f89e960ecc914cef4d30ad00121047365d245f50a5d58f0c2b9918497858
-    .agents/skills/worktrunk/reference/config.md: sha256:3113f55f743d842001b153b9af52a33fa8d19b9c0d28e650453e394c01e8fba7
-    .agents/skills/worktrunk/reference/extending.md: sha256:1a8340abe4dacfce4cad1fc85961dfc748d1a0cd40122a92ec9d34be8d2e1b72
-    .agents/skills/worktrunk/reference/faq.md: sha256:f529f854b5e1507a0f9c86902ad00e9a61478faaa0d33b1d600b44bdee8a076b
-    .agents/skills/worktrunk/reference/hook.md: sha256:79c8b0a87bd7bc980c7f9f42e15d8fe89e3bec8bf79bf180917b72af69b1f3ee
-    .agents/skills/worktrunk/reference/list.md: sha256:2b6de2c25e2cb803599ad508c4f39fe19d833e47d6cddba5384eb325c00f1224
-    .agents/skills/worktrunk/reference/llm-commits.md: sha256:c057d202dff0c6af44677de7576e82ea17ae4184a5d99d6f56245e2bbe9c4887
-    .agents/skills/worktrunk/reference/merge.md: sha256:727c83b3673538090d9a47cab97e75f34d42057ad7e1da15a8af2776b78323df
-    .agents/skills/worktrunk/reference/remove.md: sha256:8798380463115df608fb98f0e39b87bba9f816046d4d6d5750a6b5e31cb0e2fe
-    .agents/skills/worktrunk/reference/shell-integration.md: sha256:f08593a7e84560c24e358e686ddba0440dba84bf34868526b5eb68bbe27f0fc1
-    .agents/skills/worktrunk/reference/step.md: sha256:f156a0f9bc6ccd6d279cd6f841ac4185102e360eedbceec559b641447bf699ab
-    .agents/skills/worktrunk/reference/switch.md: sha256:a63ae3266b2610ce179e3b88c1065c27920d33c29cdecc45666d44d727ce2342
-    .agents/skills/worktrunk/reference/tips-patterns.md: sha256:33a53cfe82f419503b295f91312a30e06dc2770d55590180f2cc14fd4d9c7748
-    .agents/skills/worktrunk/reference/troubleshooting.md: sha256:669a3ea0aeed18d0b982f5be1181e9e74ecb8000ca47b4c0a55552e1f7099b5f
-    .agents/skills/worktrunk/reference/worktrunk.md: sha256:8066d6857659dd1c4f021df2549e2f7f9e726515ba5ab058aa4ce3b1ca4b0f17
-    .agents/skills/wt-switch-create/LICENSE: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-    .agents/skills/wt-switch-create/SKILL.md: sha256:00851f982baed640ebd719a85a4a15487b4a1ad400c116edd4215c395f3bd00f
-    .agents/skills/wt-switch-create/rationale.md: sha256:bad253d212c01f8c98c1be953ebb2bbc5fbf5a800511238f8846e583e8ab1972
-  content_hash: sha256:94964009ced6fde959eba34222231096be88700d4a3dda7d51f17d70b8d83ffa
+    .agents/skills/worktrunk/SKILL.md: sha256:0176c949c0b9fd4ef0b1279bfa3b6bb9eecde07e0b520fb3b4c128f0ce965506
+    .agents/skills/worktrunk/reference/claude-code.md: sha256:b3d0e4f6fe1a9e3b9f5f6d2b813138aa29b369fb842f44e8a8d21705b19389f7
+    .agents/skills/worktrunk/reference/code-signing.md: sha256:63868a4afa42e97f10df6d5797f0db46035d918b335ccb5f778360aad68b1cff
+    .agents/skills/worktrunk/reference/config.md: sha256:6944e0a153b94313f30196193cff2535ee0e90d2fc21e1f6332df26f75a96f25
+    .agents/skills/worktrunk/reference/extending.md: sha256:b17e130b8631ac182ae3ee6e2c09b3487c223f6be7f41250529cf128dbbb1902
+    .agents/skills/worktrunk/reference/faq.md: sha256:6c8d8f547421fac5e94410f61dafaf35b91a852c248543c71e6cba8239745e66
+    .agents/skills/worktrunk/reference/hook.md: sha256:7416c3a421b225b627e67b033deaeda29a7ee07aadff25b1451b9c092a23534b
+    .agents/skills/worktrunk/reference/list.md: sha256:499d93c3ace1e90b75958d2a35161bd0ef90bebedd9768a4c14a21abd102e083
+    .agents/skills/worktrunk/reference/llm-commits.md: sha256:5fea26be11f3ef5dd577929976f470e2be8fee183e3777507cd6570465969f29
+    .agents/skills/worktrunk/reference/merge.md: sha256:004be5f736f74eeda051f9ee5a878ca083bc1c3ce284a539ed218f490e75b58f
+    .agents/skills/worktrunk/reference/remove.md: sha256:d592a68dd7e1fdee4775d9bc14777cb05ce9676bd36ec8063e74013f8e184b10
+    .agents/skills/worktrunk/reference/shell-integration.md: sha256:8490f0ec7d9274215fd38c279f53d297b4ec8f9d5008709ffed20f2f6d8b32e3
+    .agents/skills/worktrunk/reference/step.md: sha256:34e125b15de1e6acc0a6660a2c6f90e77cd2f10c6d4e3b7f07f2a5412fff4de7
+    .agents/skills/worktrunk/reference/switch.md: sha256:498248f59642f3317442d84d6f06c655087343c3f8e78b7548b8e10ac1a7c92c
+    .agents/skills/worktrunk/reference/tips-patterns.md: sha256:e60add4bc257d8cb690a10b3076714cb5693d2fa0e83ce8fa4e36e50312626c1
+    .agents/skills/worktrunk/reference/troubleshooting.md: sha256:687458d815b8e2ad91085c42e8a509d69beb0472cf09e745567c7649c5162980
+    .agents/skills/worktrunk/reference/worktrunk.md: sha256:9b281b87314685feb5c599416ce8b0175cacea64743095607a20f046d941e3c3
+    .agents/skills/wt-switch-create/SKILL.md: sha256:5f360f44cd20bd7b3f6610c74c0c9b7c0c045b1012887d0a1f73651336b11bdf
+    .agents/skills/wt-switch-create/rationale.md: sha256:b8123cf82ebe20614eb5a848b85862a8674af0126efc685d88262c32df776802
+  content_hash: sha256:42e14f39cbb2058c67a86855a7c2e933cb23b93812ac700581a0fbc2dbb678f0
   skill_subset:
   - worktrunk
   - wt-switch-create
-  carried_licenses:
-  - path: .agents/skills/release/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: .agents/skills/running-tend/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: .agents/skills/writing-user-outputs/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: .apm/skills/worktrunk/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: .apm/skills/wt-switch-create/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: .claude/skills/release/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: .claude/skills/running-tend/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: .claude/skills/writing-user-outputs/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: docs/public/.well-known/agent-skills/worktrunk/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: plugins/worktrunk/skills/worktrunk/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: plugins/worktrunk/skills/wt-switch-create/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: skills/worktrunk/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-  - path: skills/wt-switch-create/LICENSE
-    source: LICENSE
-    hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
 - repo_url: mergifyio/mergify-cli
   materialization_repo_url: Mergifyio/mergify-cli
   name: mergify
@@ -2673,6 +2629,81 @@ dependencies:
   - path: skills/playwright-cli/LICENSE
     source: LICENSE
     hash: sha256:c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b
+- repo_url: namespacelabs/agent-skills
+  name: adopting-namespace-runners
+  host: github.com
+  resolved_commit: 7c84def47425f6c45820a3fb09dbb682273db845
+  resolved_ref: 7c84def47425f6c45820a3fb09dbb682273db845
+  version: unknown
+  virtual_path: skills/adopting-namespace-runners
+  is_virtual: true
+  depth: 2
+  resolved_by: cameronraysmith/vanixiets
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/adopting-namespace-runners
+  - .agents/skills/adopting-namespace-runners/LICENSE
+  - .agents/skills/adopting-namespace-runners/SKILL.md
+  - .agents/skills/adopting-namespace-runners/references/caching.md
+  - .agents/skills/adopting-namespace-runners/references/runner-labels.md
+  deployed_file_hashes:
+    .agents/skills/adopting-namespace-runners/LICENSE: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+    .agents/skills/adopting-namespace-runners/SKILL.md: sha256:902e602d521086dae8a8b387ea7b37d8248f291b679bea28d4cb6035f6cd3f34
+    .agents/skills/adopting-namespace-runners/references/caching.md: sha256:294ce9e378a86527f9dd98700f7d0e0a9d9cd243225da9220d8d31dd948820d2
+    .agents/skills/adopting-namespace-runners/references/runner-labels.md: sha256:18284a1b836c7004e8b35eb36ca6d91e55bea3c6ba42b710b91d3ccabad47c70
+  content_hash: sha256:4a3dbc285d38133eb375abd94c3df2b3e36ba9d82d847eb4c1318a8ef14d738d
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+- repo_url: namespacelabs/agent-skills
+  name: debugging-github-actions-jobs
+  host: github.com
+  resolved_commit: 7c84def47425f6c45820a3fb09dbb682273db845
+  resolved_ref: 7c84def47425f6c45820a3fb09dbb682273db845
+  version: unknown
+  virtual_path: skills/debugging-github-actions-jobs
+  is_virtual: true
+  depth: 2
+  resolved_by: cameronraysmith/vanixiets
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/debugging-github-actions-jobs
+  - .agents/skills/debugging-github-actions-jobs/LICENSE
+  - .agents/skills/debugging-github-actions-jobs/SKILL.md
+  deployed_file_hashes:
+    .agents/skills/debugging-github-actions-jobs/LICENSE: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+    .agents/skills/debugging-github-actions-jobs/SKILL.md: sha256:04a95ce108fae30ac84073a0ce79ab08872daddcedafe1ac6e1308180c3b8ed4
+  content_hash: sha256:aa097e2327bbc54344fca41d7e9e0d494f775f211a798b278f19922ea4b3c805
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+- repo_url: namespacelabs/agent-skills
+  name: optimizing-namespace-ci
+  host: github.com
+  resolved_commit: 7c84def47425f6c45820a3fb09dbb682273db845
+  resolved_ref: 7c84def47425f6c45820a3fb09dbb682273db845
+  version: unknown
+  virtual_path: skills/optimizing-namespace-ci
+  is_virtual: true
+  depth: 2
+  resolved_by: cameronraysmith/vanixiets
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/optimizing-namespace-ci
+  - .agents/skills/optimizing-namespace-ci/LICENSE
+  - .agents/skills/optimizing-namespace-ci/SKILL.md
+  - .agents/skills/optimizing-namespace-ci/references/evidence.md
+  deployed_file_hashes:
+    .agents/skills/optimizing-namespace-ci/LICENSE: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+    .agents/skills/optimizing-namespace-ci/SKILL.md: sha256:f721c9cb32412bd777216c80337f159af7f3f1a6cdb63e8cbb35c10b5a619010
+    .agents/skills/optimizing-namespace-ci/references/evidence.md: sha256:85a2620e947e4f9f1a18f2e971ba588e2e38ee9e1dd37f425df4160268e2237a
+  content_hash: sha256:980d32bd154c126c182a50cd99eacfcfc581cbcebbe2fa22a9f232d40cded112
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
 - repo_url: obra/superpowers
   name: brainstorming
   host: github.com
@@ -4198,6 +4229,51 @@ dependencies:
 deployments:
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/adopting-namespace-runners
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/adopting-namespace-runners
+  active_owner: namespacelabs/agent-skills/skills/adopting-namespace-runners
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/adopting-namespace-runners/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/adopting-namespace-runners
+  active_owner: namespacelabs/agent-skills/skills/adopting-namespace-runners
+  content_hash: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/adopting-namespace-runners/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/adopting-namespace-runners
+  active_owner: namespacelabs/agent-skills/skills/adopting-namespace-runners
+  content_hash: sha256:902e602d521086dae8a8b387ea7b37d8248f291b679bea28d4cb6035f6cd3f34
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/adopting-namespace-runners/references/caching.md
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/adopting-namespace-runners
+  active_owner: namespacelabs/agent-skills/skills/adopting-namespace-runners
+  content_hash: sha256:294ce9e378a86527f9dd98700f7d0e0a9d9cd243225da9220d8d31dd948820d2
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/adopting-namespace-runners/references/runner-labels.md
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/adopting-namespace-runners
+  active_owner: namespacelabs/agent-skills/skills/adopting-namespace-runners
+  content_hash: sha256:18284a1b836c7004e8b35eb36ca6d91e55bea3c6ba42b710b91d3ccabad47c70
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/agent-web-identity
   runtime: null
   scope: project
@@ -5195,6 +5271,33 @@ deployments:
   - dfinity/icskills/skills/cycles-management
   active_owner: dfinity/icskills/skills/cycles-management
   content_hash: sha256:1cb88a046a155f53487f031ce8102ae88cd46e3ed9a511c84b584276d98e1dcd
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/debugging-github-actions-jobs
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/debugging-github-actions-jobs
+  active_owner: namespacelabs/agent-skills/skills/debugging-github-actions-jobs
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/debugging-github-actions-jobs/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/debugging-github-actions-jobs
+  active_owner: namespacelabs/agent-skills/skills/debugging-github-actions-jobs
+  content_hash: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/debugging-github-actions-jobs/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/debugging-github-actions-jobs
+  active_owner: namespacelabs/agent-skills/skills/debugging-github-actions-jobs
+  content_hash: sha256:04a95ce108fae30ac84073a0ce79ab08872daddcedafe1ac6e1308180c3b8ed4
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/dependency-source-acquisition
@@ -6571,7 +6674,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
-  content_hash: sha256:6c680eefa63adcf84d6fd02375903384c9c52bd688dad26d0aeaf4d1f53a1ac6
+  content_hash: sha256:02cb6ffbc188f220c17b599b96183f5b32fa78feff2f6757977dca9ab1feb55e
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/jj-summary
@@ -6589,7 +6692,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
-  content_hash: sha256:ad6db629d366a1fced1f60a7c8f2b44aa565b2a28b8dbc023a4be1cd4774af93
+  content_hash: sha256:c1fce44bf4752a8a47e392db1f90b7dac60c2626173a85a9812aa8391bdbb27c
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/jj-version-control
@@ -6607,7 +6710,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
-  content_hash: sha256:93afe46a3ea5e4b42fb95f863f1d10404893d77159f6289ea03480c0456f8b13
+  content_hash: sha256:dc51ab3caad2d64697ef58e6b3793c57ede80bbe1885fedc6263fb327da6a6c7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/jj-version-control/diamond-workflow.md
@@ -6616,7 +6719,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
-  content_hash: sha256:dc40b29345171185c110f83cb1579c96b19b9782f48064c30dbd75f9b00d5a07
+  content_hash: sha256:4bfc07bdb3aa15bb4dd38970220e494a4ee2ef33c780da3538ad9baac31b7b72
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/jj-version-control/hazards.md
@@ -6625,7 +6728,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
-  content_hash: sha256:bf0f550379329dd0d392f39112350e4b987f697fe37f3dd938b2b85e79afa1b9
+  content_hash: sha256:2020f15a566425213e5ec264770c1a75b9d0ec0e0a7e7c2eed7d20a7a29a5b2f
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/jj-version-control/tiered-ceremony.md
@@ -6634,7 +6737,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
-  content_hash: sha256:131bf1184d7cb5011542c235046b5c3589e1b7b1f85212b85e80c954b3f554f0
+  content_hash: sha256:140bd8567daf3f9035d26b6af5395cf134a38fab1795faea842c96ee95379ede
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/jj-workflow
@@ -6652,7 +6755,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge
-  content_hash: sha256:9d8aae85295d42ddbd0844ff547758de08127842a223841eb5a97583b5da2a00
+  content_hash: sha256:b3dab412ea00fa7ca52cc4339137f368712f2eb27dbb5579ee6cec7d6c50cbb7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/linear-cli
@@ -6823,7 +6926,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
-  content_hash: sha256:b14f379b7f476ee4a66b9d3cfed5d40906ffb8e146796404d7ba7acf0bac6d75
+  content_hash: sha256:177b6752524f6d0153e5cabada238e7dd3c83d23dafe489578286dc9483432d5
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/meta-create-workspace-agents-md
@@ -7822,7 +7925,43 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
-  content_hash: sha256:6baf4b418c22deed0afe3ed2daaf999b925c608d04cd2d247eb8ff870b0ab2b5
+  content_hash: sha256:ba17ef5677e2bd633a2586ce62331a7273f0207cf5131223d10d8cf319b353ad
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/optimizing-namespace-ci
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/optimizing-namespace-ci
+  active_owner: namespacelabs/agent-skills/skills/optimizing-namespace-ci
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/optimizing-namespace-ci/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/optimizing-namespace-ci
+  active_owner: namespacelabs/agent-skills/skills/optimizing-namespace-ci
+  content_hash: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/optimizing-namespace-ci/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/optimizing-namespace-ci
+  active_owner: namespacelabs/agent-skills/skills/optimizing-namespace-ci
+  content_hash: sha256:f721c9cb32412bd777216c80337f159af7f3f1a6cdb63e8cbb35c10b5a619010
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/optimizing-namespace-ci/references/evidence.md
+  runtime: null
+  scope: project
+  owners:
+  - namespacelabs/agent-skills/skills/optimizing-namespace-ci
+  active_owner: namespacelabs/agent-skills/skills/optimizing-namespace-ci
+  content_hash: sha256:85a2620e947e4f9f1a18f2e971ba588e2e38ee9e1dd37f425df4160268e2237a
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/organization-sign-in
@@ -8533,7 +8672,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-code-and-collaboration-conventions
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-code-and-collaboration-conventions
-  content_hash: sha256:64b63288ae57044870126da272f943b0a56b85616f023bac3ab4e4dba5a9b44b
+  content_hash: sha256:e7ff24bc024e61c5d7647ea1ee0ea303c027034d48c42f95136bc19ae8716214
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/preferences-git-version-control/04-history-investigation.md
@@ -8551,7 +8690,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-code-and-collaboration-conventions
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-code-and-collaboration-conventions
-  content_hash: sha256:a726767fc9be62183d0e331438ed2175dd6bcf4ac058959aa0a001e7dc0ac4e9
+  content_hash: sha256:f7cb69b9dc6a79ae393149115a5d89356a506d0aa3cccbe2611c6708a0af2f72
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/preferences-git-version-control/06-github-pr-issue-safety.md
@@ -8767,7 +8906,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-nix-and-secrets
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-nix-and-secrets
-  content_hash: sha256:b94db3995ed81477e688f805af294701c5a83e8902e38d1541b8977003783b5b
+  content_hash: sha256:e232240840b9235b01a2dc860c6cabd51e330e6dbc526c886ab52c24fabc935a
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/preferences-nix-checks-architecture/references/check-vacuity.md
@@ -8812,7 +8951,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-nix-and-secrets
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-nix-and-secrets
-  content_hash: sha256:3ae52d94fc112f5075e3e81db020a6e1b0da10817b6c5504e9887173de9a27f6
+  content_hash: sha256:2a7f8ddb4f219e9f4fc3fbdbd74bf60a3acd79db284a3c5447a3bbe2bc2dd5f7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/preferences-nix-checks-architecture/references/process-compose-checks.md
@@ -15700,22 +15839,13 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
-  value: .agents/skills/worktrunk/LICENSE
-  runtime: null
-  scope: project
-  owners:
-  - max-sixty/worktrunk
-  active_owner: max-sixty/worktrunk
-  content_hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-- kind: project-relative
-  target: agent-skills
   value: .agents/skills/worktrunk/SKILL.md
   runtime: null
   scope: project
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:62f15124703137fac06dc37179c2325374fae6d99f6b7dad7ffd5031feaf0119
+  content_hash: sha256:0176c949c0b9fd4ef0b1279bfa3b6bb9eecde07e0b520fb3b4c128f0ce965506
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/claude-code.md
@@ -15724,7 +15854,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:208e092ab04c3c7bfbd8670728c543c40143d382d65a0e9e80e4c04459ec1c9f
+  content_hash: sha256:b3d0e4f6fe1a9e3b9f5f6d2b813138aa29b369fb842f44e8a8d21705b19389f7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/code-signing.md
@@ -15733,7 +15863,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:8f27f89e960ecc914cef4d30ad00121047365d245f50a5d58f0c2b9918497858
+  content_hash: sha256:63868a4afa42e97f10df6d5797f0db46035d918b335ccb5f778360aad68b1cff
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/config.md
@@ -15742,7 +15872,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:3113f55f743d842001b153b9af52a33fa8d19b9c0d28e650453e394c01e8fba7
+  content_hash: sha256:6944e0a153b94313f30196193cff2535ee0e90d2fc21e1f6332df26f75a96f25
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/extending.md
@@ -15751,7 +15881,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:1a8340abe4dacfce4cad1fc85961dfc748d1a0cd40122a92ec9d34be8d2e1b72
+  content_hash: sha256:b17e130b8631ac182ae3ee6e2c09b3487c223f6be7f41250529cf128dbbb1902
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/faq.md
@@ -15760,7 +15890,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:f529f854b5e1507a0f9c86902ad00e9a61478faaa0d33b1d600b44bdee8a076b
+  content_hash: sha256:6c8d8f547421fac5e94410f61dafaf35b91a852c248543c71e6cba8239745e66
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/hook.md
@@ -15769,7 +15899,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:79c8b0a87bd7bc980c7f9f42e15d8fe89e3bec8bf79bf180917b72af69b1f3ee
+  content_hash: sha256:7416c3a421b225b627e67b033deaeda29a7ee07aadff25b1451b9c092a23534b
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/list.md
@@ -15778,7 +15908,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:2b6de2c25e2cb803599ad508c4f39fe19d833e47d6cddba5384eb325c00f1224
+  content_hash: sha256:499d93c3ace1e90b75958d2a35161bd0ef90bebedd9768a4c14a21abd102e083
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/llm-commits.md
@@ -15787,7 +15917,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:c057d202dff0c6af44677de7576e82ea17ae4184a5d99d6f56245e2bbe9c4887
+  content_hash: sha256:5fea26be11f3ef5dd577929976f470e2be8fee183e3777507cd6570465969f29
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/merge.md
@@ -15796,7 +15926,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:727c83b3673538090d9a47cab97e75f34d42057ad7e1da15a8af2776b78323df
+  content_hash: sha256:004be5f736f74eeda051f9ee5a878ca083bc1c3ce284a539ed218f490e75b58f
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/remove.md
@@ -15805,7 +15935,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:8798380463115df608fb98f0e39b87bba9f816046d4d6d5750a6b5e31cb0e2fe
+  content_hash: sha256:d592a68dd7e1fdee4775d9bc14777cb05ce9676bd36ec8063e74013f8e184b10
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/shell-integration.md
@@ -15814,7 +15944,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:f08593a7e84560c24e358e686ddba0440dba84bf34868526b5eb68bbe27f0fc1
+  content_hash: sha256:8490f0ec7d9274215fd38c279f53d297b4ec8f9d5008709ffed20f2f6d8b32e3
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/step.md
@@ -15823,7 +15953,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:f156a0f9bc6ccd6d279cd6f841ac4185102e360eedbceec559b641447bf699ab
+  content_hash: sha256:34e125b15de1e6acc0a6660a2c6f90e77cd2f10c6d4e3b7f07f2a5412fff4de7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/switch.md
@@ -15832,7 +15962,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:a63ae3266b2610ce179e3b88c1065c27920d33c29cdecc45666d44d727ce2342
+  content_hash: sha256:498248f59642f3317442d84d6f06c655087343c3f8e78b7548b8e10ac1a7c92c
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/tips-patterns.md
@@ -15841,7 +15971,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:33a53cfe82f419503b295f91312a30e06dc2770d55590180f2cc14fd4d9c7748
+  content_hash: sha256:e60add4bc257d8cb690a10b3076714cb5693d2fa0e83ce8fa4e36e50312626c1
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/troubleshooting.md
@@ -15850,7 +15980,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:669a3ea0aeed18d0b982f5be1181e9e74ecb8000ca47b4c0a55552e1f7099b5f
+  content_hash: sha256:687458d815b8e2ad91085c42e8a509d69beb0472cf09e745567c7649c5162980
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/worktrunk/reference/worktrunk.md
@@ -15859,7 +15989,7 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:8066d6857659dd1c4f021df2549e2f7f9e726515ba5ab058aa4ce3b1ca4b0f17
+  content_hash: sha256:9b281b87314685feb5c599416ce8b0175cacea64743095607a20f046d941e3c3
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/writing-for-agents
@@ -16141,22 +16271,13 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
-  value: .agents/skills/wt-switch-create/LICENSE
-  runtime: null
-  scope: project
-  owners:
-  - max-sixty/worktrunk
-  active_owner: max-sixty/worktrunk
-  content_hash: sha256:eda019abe602c101e9d9c2d7723aa4c4cb2b1ae0e0e0915c37976d5c1d3bb632
-- kind: project-relative
-  target: agent-skills
   value: .agents/skills/wt-switch-create/SKILL.md
   runtime: null
   scope: project
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:00851f982baed640ebd719a85a4a15487b4a1ad400c116edd4215c395f3bd00f
+  content_hash: sha256:5f360f44cd20bd7b3f6610c74c0c9b7c0c045b1012887d0a1f73651336b11bdf
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/wt-switch-create/rationale.md
@@ -16165,4 +16286,4 @@ deployments:
   owners:
   - max-sixty/worktrunk
   active_owner: max-sixty/worktrunk
-  content_hash: sha256:bad253d212c01f8c98c1be953ebb2bbc5fbf5a800511238f8846e583e8ab1972
+  content_hash: sha256:b8123cf82ebe20614eb5a848b85862a8674af0126efc685d88262c32df776802
