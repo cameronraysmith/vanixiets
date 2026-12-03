@@ -333,6 +333,7 @@ Only builds started through the command take the lock; nixbot's builds, builds d
 ## Gated checks that need no runtime host
 
 `checks.x86_64-linux.zerotier-mss-clamp` compares zerotier controller and peer role membership with `TCPMSS --set-mss 1300` in each nixosConfiguration's firewall commands.
+`checks.x86_64-linux.zerotier-mss-clamp-hooks` runs the clamp's iptables hooks against a stub and requires each to exit with the status of a failing listing, deletion or insertion.
 
 ### Fleet alerting and ntfy
 
@@ -521,6 +522,7 @@ That rule is withdrawn from the deployed rules since 2026-11-25, when its query 
 Without that hardware, requesting it is a build failure, not a passed or silently skipped test.
 It stays outside PR gating so operators can run it when a suitable host is available, without PR CI depending on a laptop.
 Registering Pyrite as a remote builder does not put it back into PR gating; automatic opportunistic scheduling remains deferred.
+It and `zerotier-mss-clamp-runtime-nftables` are small tests: 34.20 s and 29.24 s of script on Pyrite on 2026-12-02.
 
 ### `fleet-deployer`
 
