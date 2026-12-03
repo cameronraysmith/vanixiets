@@ -21,7 +21,7 @@ It does not restate the categorical mapping rationale (*01-dagster-categorical-m
 ## The verification backbone: CCV closure operator
 
 The discipline is enforceable only because each rule is paired with an automated regulator, and the regulators compose into a single deterministic command.
-This is the compositional continuous verification (CCV) stance, summarized here and developed fully in *compositional-continuous-verification.md*.
+This is the compositional continuous verification (CCV) stance, summarized here and developed fully in `preferences-compositional-continuous-verification`.
 
 The load-bearing primitive is the *operating-envelope-plus-regulator pair*.
 An operating envelope is the declared set of conditions under which an artifact is committed to behaving correctly, made first-class as a structured artifact rather than assertions buried in test code, and it declares the coverage bins the regulators must saturate.
@@ -100,7 +100,7 @@ Hypothesis provides property-based law testing through `@given`, `strategies as 
 
 The IO manager is the one component *01-dagster-categorical-mapping.md* rates *almost* a store algebra and the one you must write yourself, so it is where the categorical reading earns its keep.
 This worked example is Lance-flavored but generalizes to any content-addressed store: substitute the Lance dataset write and scan for any pure put and get against an address.
-In a spec-anchored repository the `FeatureFrame` Pydantic model and the pinned schema this manager round-trips are *schema-factored* bindings on the schema side of the *lowering-path bifurcation* (defined in full by *data-modeling.md*, with *nucleus-platform.md* as the worked instance): prefer binding the IO manager to the generated schema oracle the LinkML projection emits over the hand-authored model shown here, which is illustrative.
+In a spec-anchored repository the `FeatureFrame` Pydantic model and the pinned schema this manager round-trips are *schema-factored* bindings on the schema side of the *lowering-path bifurcation* (defined in full by `preferences-data-modeling`, with `nucleus-platform` as the worked instance): prefer binding the IO manager to the generated schema oracle the LinkML projection emits over the hand-authored model shown here, which is illustrative.
 
 ### The law, stated precisely
 
@@ -272,7 +272,7 @@ Backfills, out-of-order partition fills, and incremental merges are correct only
 The fold-reconstruction laws are `fold(evolve, s0, []) == s0`, `fold(evolve, s0, [e]) == evolve(s0, e)`, and `fold(evolve, s0, es1 ++ es2) == fold(evolve, fold(evolve, s0, es1), es2)`.
 The third is the fold-over-concatenation law, which holds exactly when the underlying combine is associative, and it is what licenses checkpointing and incremental reconstruction: a partition processed now and a partition processed later compose to the same materialization as processing them together.
 When the partition-merge operation is additionally a commutative monoid, out-of-order fills produce the same result as in-order fills, which is the algebraic justification for a backfill that lands partitions in arbitrary order.
-This is the same fold/replay law family that *event-sourcing.md* uses for state reconstruction; the partition-merge here is the orchestrator instance of the event-fold there.
+This is the same fold/replay law family that `preferences-event-sourcing` uses for state reconstruction; the partition-merge here is the orchestrator instance of the event-fold there.
 
 A Hypothesis sketch asserts the monoid laws over the merge directly; `merge`, `EMPTY`, and `PartitionMerge` stand for the project's actual partition-merge operation, its identity element, and its carrier type, so this block is a template rather than copy-pasteable code.
 
@@ -298,7 +298,7 @@ def test_merge_commutative(a, b) -> None:
 ```
 
 A passing associativity and identity pair is rule 6's regulator; an integrity mutation that breaks `merge`'s associativity must be killed by this test.
-See *algebraic-laws.md* for the full law catalogue and the parametricity argument that some of these laws are guaranteed by the signature and need no test.
+See `preferences-algebraic-laws` for the full law catalogue and the parametricity argument that some of these laws are guaranteed by the signature and need no test.
 
 The same rule-6 monoid obligation governs the asset-factory response named in *01-dagster-categorical-mapping.md* entry 1.
 When a project ships a factory framework that builds definitions and combines them across factories, that combine is a monoid: the identity is the empty response, and the combine concatenates the contributed asset, check, and job definitions.
@@ -306,12 +306,12 @@ A factory framework therefore owes the same Hypothesis associativity and identit
 
 ## Cross-references
 
-- *domain-modeling.md* — smart constructors as the initial algebra, parse-don't-validate, making illegal states unrepresentable, and the Decider as the pure algebraic core.
-- *railway-oriented-programming.md* — `Result`/`Ok`/`Error` composition by `bind`/`map_error`, the failure track, and domain-vs-infrastructure-vs-panic error classification.
-- *algebraic-laws.md* — the law catalogue (semigroup, monoid, functor, applicative, monad, fold) and property-based verification with Hypothesis.
-- *python-development.md* — the basedpyright/beartype/Expression toolchain, decorator-stacking order, and telemetry-at-boundaries discipline.
-- *compositional-continuous-verification.md* — the operating-envelope-plus-regulator pair, the existence/traceability/adequacy/integrity hierarchy, the no-leak principle, and the `.#checks` enumerate-and-audit habit.
-- *event-sourcing.md* — the fold/replay reconstruction laws that license incremental and partitioned re-materialization.
-- *data-modeling.md* — the schema-factored side of the lowering-path bifurcation: the generated bindings and LinkML-to-oracle path a spec-anchored IO manager should bind to rather than a hand-authored model, with *nucleus-platform.md* as the worked instance.
+- `preferences-domain-modeling` — smart constructors as the initial algebra, parse-don't-validate, making illegal states unrepresentable, and the Decider as the pure algebraic core.
+- `preferences-railway-oriented-programming` — `Result`/`Ok`/`Error` composition by `bind`/`map_error`, the failure track, and domain-vs-infrastructure-vs-panic error classification.
+- `preferences-algebraic-laws` — the law catalogue (semigroup, monoid, functor, applicative, monad, fold) and property-based verification with Hypothesis.
+- `preferences-python-development` — the basedpyright/beartype/Expression toolchain, decorator-stacking order, and telemetry-at-boundaries discipline.
+- `preferences-compositional-continuous-verification` — the operating-envelope-plus-regulator pair, the existence/traceability/adequacy/integrity hierarchy, the no-leak principle, and the `.#checks` enumerate-and-audit habit.
+- `preferences-event-sourcing` — the fold/replay reconstruction laws that license incremental and partitioned re-materialization.
+- `preferences-data-modeling` — the schema-factored side of the lowering-path bifurcation: the generated bindings and LinkML-to-oracle path a spec-anchored IO manager should bind to rather than a hand-authored model, with `nucleus-platform` as the worked instance.
 - *01-dagster-categorical-mapping.md* — the categorical mapping whose *almost* gaps this file closes.
 - *02-asset-vs-task-spectrum.md* — the orchestrator spectrum this discipline applies within.

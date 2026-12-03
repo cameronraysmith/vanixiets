@@ -316,7 +316,7 @@ async handleSignup(request):
 The domain function `validateEmail` knows nothing about HTTP or HTML.
 The application layer translates validation errors into HTML error messages.
 
-See `domain-modeling.md` for smart constructor patterns and `railway-oriented-programming.md` for Result-based error handling.
+See `preferences-domain-modeling` for smart constructor patterns and `preferences-railway-oriented-programming` for Result-based error handling.
 
 ## Architectural decision criteria
 

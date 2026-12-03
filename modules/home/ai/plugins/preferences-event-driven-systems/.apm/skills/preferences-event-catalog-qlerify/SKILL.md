@@ -13,13 +13,13 @@ Use this document as automatically loaded context when working with Qlerify expo
 
 ## Relationship to other documents
 
-Cross-reference `json-querying.md` for duckdb and jaq query patterns used during structure discovery and extraction.
+Cross-reference `preferences-json-querying` for duckdb and jaq query patterns used during structure discovery and extraction.
 The transformation phase uses both tools: duckdb for analytical queries (aggregations, counts, relationship analysis) and jaq for structural extraction and JSON reshaping.
 
-Cross-reference `event-catalog-tooling.md` for EventCatalog concepts, algebraic foundations (Decider pattern, free monoid events, module algebra services), and anti-patterns to avoid when generating catalog entries.
+Cross-reference `preferences-event-catalog-tooling` for EventCatalog concepts, algebraic foundations (Decider pattern, free monoid events, module algebra services), and anti-patterns to avoid when generating catalog entries.
 The output of this transformation workflow populates an EventCatalog that documents the algebraic structure discovered through Event Modeling.
 
-Cross-reference `schema-versioning.md` for JSON Schema evolution strategies when extending generated schemas beyond initial transformation.
+Cross-reference `preferences-schema-versioning` for JSON Schema evolution strategies when extending generated schemas beyond initial transformation.
 
 ## Qlerify JSON structure
 
@@ -337,7 +337,7 @@ Naming conventions for generated IDs:
 
 ## Schema translation rules
 
-Translate Qlerify schema fields to JSON Schema draft-07 according to these condensed rules from `schema-translation-quick-reference.md`:
+Translate Qlerify schema fields to JSON Schema draft-07 according to these condensed rules:
 
 ### Type mapping
 
@@ -1080,7 +1080,7 @@ Services are module boundaries with explicit effects.
 Service MDX should list effects at the boundary (event store writes, external calls) and emphasize that internal logic is pure.
 Following Debasish Ghosh's module algebra pattern, services expose signatures (abstract interfaces), algebras (implementations), and interpreters (effect handlers).
 
-Avoid anti-patterns from `event-catalog-tooling.md`:
+Avoid anti-patterns from `preferences-event-catalog-tooling`:
 - Do not organize by "entities" (organize by services and aggregates)
 - Do not frame commands as "requests" and events as "responses"
 - Do not imply class hierarchies in event documentation
@@ -1152,7 +1152,7 @@ jaq '.schemas | map({name, field_count: (.fields | length)}) |
 
 This workflow can be extended to handle additional Qlerify features as they become available.
 
-Bounded context support: When Qlerify exports include populated `boundedContexts` arrays, extend Phase 2 to generate multiple domains with context mapping documentation per `bounded-context-design.md`.
+Bounded context support: When Qlerify exports include populated `boundedContexts` arrays, extend Phase 2 to generate multiple domains with context mapping documentation per `preferences-bounded-context-design`.
 
 Channel extraction: EventCatalog supports channels (message buses, topics, queues) as first-class entities.
 Currently we generate placeholder channels (command-bus-channel, event-bus-channel).
@@ -1160,6 +1160,6 @@ Future versions could extract channel metadata from Qlerify if exports include i
 
 AsyncAPI integration: Generate AsyncAPI specifications alongside EventCatalog MDX for machine-readable event contracts that support runtime validation.
 
-Schema registry integration: Export generated JSON Schemas to Confluent Schema Registry, AWS Glue Schema Registry, or EventCatalog's schema versioning features per `schema-versioning.md`.
+Schema registry integration: Export generated JSON Schemas to Confluent Schema Registry, AWS Glue Schema Registry, or EventCatalog's schema versioning features per `preferences-schema-versioning`.
 
-Decider code generation: Use entity schemas and command/event mappings to generate Decider skeleton code in target languages (Rust, TypeScript, Haskell) following patterns from `domain-modeling.md` and language-specific preferences.
+Decider code generation: Use entity schemas and command/event mappings to generate Decider skeleton code in target languages (Rust, TypeScript, Haskell) following patterns from `preferences-domain-modeling` and language-specific preferences.

@@ -20,23 +20,23 @@ Event Modeling and EventStorming serve different purposes and can be used indepe
 EventStorming excels at rapid collaborative discovery when domain structure is unclear or contested, producing informal artifacts like sticky notes suitable for team alignment.
 Event Modeling produces implementation-ready specifications with field-level schemas through its own brainstorming phase (Step 1) plus six subsequent refinement steps.
 
-*collaborative-modeling.md* describes EventStorming as a pure discovery technique.
+`preferences-collaborative-modeling` describes EventStorming as a pure discovery technique.
 Teams may use EventStorming for exploration without proceeding to Event Modeling, or start Event Modeling directly without prior EventStorming.
 If both techniques have been used, EventStorming artifacts can optionally enrich Event Modeling's brainstorming phase as supplementary input.
 
-*event-catalog-qlerify.md* provides the transformation workflow from Qlerify Event Modeling JSON exports to EventCatalog MDX artifacts with JSON Schema.
+`preferences-event-catalog-qlerify` provides the transformation workflow from Qlerify Event Modeling JSON exports to EventCatalog MDX artifacts with JSON Schema.
 Event Modeling sessions produce the source artifacts that this transformation consumes, generating discoverable documentation from implementation specifications.
 
-*event-catalog-tooling.md* documents EventCatalog concepts and algebraic foundations including the Decider pattern, free monoid events, and module algebra services that Event Modeling artifacts map to during transformation.
+`preferences-event-catalog-tooling` documents EventCatalog concepts and algebraic foundations including the Decider pattern, free monoid events, and module algebra services that Event Modeling artifacts map to during transformation.
 
-*discovery-process.md* positions Event Modeling within the DDD workflow.
+`preferences-discovery-process` positions Event Modeling within the DDD workflow.
 Event Modeling appears after initial EventStorming (step 2) when teams have identified domain events and aggregates but need detailed specifications before implementation.
 The methodology spans steps 2 through 7 of the discovery process, bridging collaborative exploration and formal specification.
 
-*domain-modeling.md* implements the Decider pattern that Event Modeling aggregates map to during code generation.
+`preferences-domain-modeling` implements the Decider pattern that Event Modeling aggregates map to during code generation.
 Commands discovered through Event Modeling become inputs to the `decide` function, events become outputs, and aggregate roots become Decider modules with private state.
 
-*railway-oriented-programming.md* composes validation rules discovered through Given-When-Then scenarios into type-safe error handling pipelines, translating behavioral specifications into Result types and validation chains.
+`preferences-railway-oriented-programming` composes validation rules discovered through Given-When-Then scenarios into type-safe error handling pipelines, translating behavioral specifications into Result types and validation chains.
 
 ## When to use Event Modeling versus EventStorming
 
@@ -370,7 +370,7 @@ data HotelEvent
 Each constructor represents one event on the timeline with associated data capturing field-level details specified during Event Modeling.
 The chronological sequence of events maps to temporal ordering in event streams, which form a free monoid under concatenation (append-only, associative, identity element is empty stream).
 
-Events map directly to the `Event` type parameter in the Decider pattern from domain-modeling.md.
+Events map directly to the `Event` type parameter in the Decider pattern from `preferences-domain-modeling`.
 
 ### Commands as validated functions
 
@@ -834,19 +834,19 @@ Coach next steps including validating with domain experts especially GWT scenari
 
 ## See also
 
-*collaborative-modeling.md* provides facilitation techniques for EventStorming and Domain Storytelling that precede Event Modeling in the discovery workflow, surfacing domain events and bounded contexts before systematic specification.
+`preferences-collaborative-modeling` provides facilitation techniques for EventStorming and Domain Storytelling that precede Event Modeling in the discovery workflow, surfacing domain events and bounded contexts before systematic specification.
 
-*event-catalog-qlerify.md* documents the transformation workflow from Qlerify JSON exports to EventCatalog MDX artifacts with JSON Schema, consuming the specifications produced by Event Modeling sessions.
+`preferences-event-catalog-qlerify` documents the transformation workflow from Qlerify JSON exports to EventCatalog MDX artifacts with JSON Schema, consuming the specifications produced by Event Modeling sessions.
 
-*event-catalog-tooling.md* describes EventCatalog concepts and algebraic documentation patterns including Decider pattern implementation and free monoid event streams that Event Modeling artifacts map to.
+`preferences-event-catalog-tooling` describes EventCatalog concepts and algebraic documentation patterns including Decider pattern implementation and free monoid event streams that Event Modeling artifacts map to.
 
-*discovery-process.md* positions Event Modeling within the DDD 8-step workflow, showing how Event Modeling appears in steps 2-7 after initial EventStorming establishes domain landscape.
+`preferences-discovery-process` positions Event Modeling within the DDD 8-step workflow, showing how Event Modeling appears in steps 2-7 after initial EventStorming establishes domain landscape.
 
-*domain-modeling.md* implements the Decider pattern and smart constructors that realize Event Modeling specifications as executable code with type-safe aggregates.
+`preferences-domain-modeling` implements the Decider pattern and smart constructors that realize Event Modeling specifications as executable code with type-safe aggregates.
 
-*railway-oriented-programming.md* composes validation rules from GWT scenarios into Result types and error handling pipelines, translating behavioral specifications into type-safe implementations.
+`preferences-railway-oriented-programming` composes validation rules from GWT scenarios into Result types and error handling pipelines, translating behavioral specifications into type-safe implementations.
 
-*schema-versioning.md* provides evolution strategies when extending JSON Schemas generated from Event Modeling beyond initial field-level specifications.
+`preferences-schema-versioning` provides evolution strategies when extending JSON Schemas generated from Event Modeling beyond initial field-level specifications.
 
 Adam Dymitruk's Event Modeling methodology: https://eventmodeling.org/posts/what-is-event-modeling/
 

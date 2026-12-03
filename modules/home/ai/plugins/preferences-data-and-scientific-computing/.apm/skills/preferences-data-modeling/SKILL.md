@@ -20,16 +20,16 @@ What this document covers:
 - Pipeline orchestration patterns
 
 What this document does not cover:
-- Application domain modeling (see domain-modeling.md)
+- Application domain modeling (see `preferences-domain-modeling`)
 - Business logic workflows
 - State machines for entity lifecycles
 - Smart constructors for domain types
 
-The key distinction is that this document is about modeling data at rest (tables, schemas, metrics) and data in motion (Arrow record batches, IPC, cross-language interchange) while domain-modeling.md is about modeling domain logic (entities, workflows, state transitions).
+The key distinction is that this document is about modeling data at rest (tables, schemas, metrics) and data in motion (Arrow record batches, IPC, cross-language interchange) while `preferences-domain-modeling` is about modeling domain logic (entities, workflows, state transitions).
 
 For application domain modeling using functional programming patterns, see:
-- domain-modeling.md for core patterns (smart constructors, state machines, workflows, aggregates)
-- architectural-patterns.md for application structure (onion architecture, dependency injection)
+- `preferences-domain-modeling` for core patterns (smart constructors, state machines, workflows, aggregates)
+- `preferences-architectural-patterns` for application structure (onion architecture, dependency injection)
 
 ## Foundational principles
 
@@ -139,7 +139,7 @@ Make data pipeline state explicit and queryable.
 - Track data lineage and transformation history
 - Version control pipeline definitions and state schemas
 
-For modeling pipeline execution states (Pending, Running, Completed, Failed), consider using state machine patterns from domain-modeling.md's state machines for entity lifecycles section.
+For modeling pipeline execution states (Pending, Running, Completed, Failed), consider using state machine patterns from `preferences-domain-modeling` §"Pattern 3: State machines for entity lifecycles".
 This applies to job status tracking, data quality checks, and orchestration workflows.
 
 ## Semantic layer patterns

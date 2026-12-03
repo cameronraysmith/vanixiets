@@ -32,7 +32,7 @@ For detailed patterns on Result types, error composition, and ADT modeling in Py
 ## Functional domain modeling in Python
 
 This section demonstrates how to implement functional domain modeling patterns in Python.
-For pattern descriptions, see domain-modeling.md.
+For pattern descriptions, see `preferences-domain-modeling`.
 For theoretical foundations, see preferences-theoretical-foundations.
 
 ### Pattern 1: Smart constructors with Pydantic
@@ -155,7 +155,7 @@ match EmailAddress.create("user@example.com"):
         print(f"Invalid: {msg}")
 ```
 
-**See also**: domain-modeling.md#pattern-2-smart-constructors-for-invariants
+**See also**: `preferences-domain-modeling` §"Pattern 2: Smart constructors for invariants"
 
 ### Pattern 2: State machines with discriminated unions
 
@@ -357,7 +357,7 @@ def validate_model(
         return Error(ValidationError(f"Validation failed: {e}"))
 ```
 
-**See also**: domain-modeling.md#pattern-3-state-machines-for-entity-lifecycles
+**See also**: `preferences-domain-modeling` §"Pattern 3: State machines for entity lifecycles"
 
 ### Pattern 3: Workflows with dependencies
 
@@ -507,8 +507,8 @@ async def process_observations_async(
 ```
 
 **See also**:
-- domain-modeling.md#pattern-4-workflows-as-type-safe-pipelines
-- architectural-patterns.md#workflow-pipeline-architecture
+- `preferences-domain-modeling` §"Pattern 4: Workflows as type-safe pipelines"
+- `preferences-architectural-patterns` §"Workflow pipeline architecture"
 
 ### Pattern 4: Aggregates with consistency
 
@@ -684,7 +684,7 @@ match dataset_result:
         print(f"Failed to create dataset: {msg}")
 ```
 
-**See also**: domain-modeling.md#pattern-5-aggregates-as-consistency-boundaries
+**See also**: `preferences-domain-modeling` §"Pattern 5: Aggregates as consistency boundaries"
 
 ### Pattern 5: Error classification
 
@@ -844,7 +844,7 @@ def process_and_save(
             return Error(e)
 ```
 
-**See also**: domain-modeling.md#pattern-7-domain-errors-vs-infrastructure-errors
+**See also**: `preferences-domain-modeling` §"Pattern 7: Domain errors vs infrastructure errors"
 
 ### Complete example: Temporal data processing
 
@@ -1052,9 +1052,9 @@ if __name__ == "__main__":
 6. **Composable**: Workflows built from smaller functions with bind/map
 
 **See also**:
-- domain-modeling.md for pattern details
-- architectural-patterns.md for application structure
-- railway-oriented-programming.md for Result composition
+- `preferences-domain-modeling` for pattern details
+- `preferences-architectural-patterns` for application structure
+- `preferences-railway-oriented-programming` for Result composition
 
 ## Development practices
 

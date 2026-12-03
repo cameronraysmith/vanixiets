@@ -916,7 +916,7 @@ function approve(submitted: Submitted, approver: string): Approved {
 // - Rejected documents have required reason
 ```
 
-**See also**: domain-modeling.md#pattern-3-state-machines-for-entity-lifecycles for workflows and domain-modeling patterns
+**See also**: `preferences-domain-modeling` §"Pattern 3: State machines for entity lifecycles" for workflows and domain-modeling patterns
 
 ## Type organization and dependencies
 
@@ -1039,8 +1039,8 @@ This ensures:
 - Easy to test in isolation
 
 **See also**:
-- domain-modeling.md#pattern-1-types-as-domain-vocabulary for domain type patterns
-- domain-modeling.md#pattern-5-aggregates-as-consistency-boundaries for aggregate design
+- `preferences-domain-modeling` §"Pattern 1: Types as domain vocabulary" for domain type patterns
+- `preferences-domain-modeling` §"Pattern 5: Aggregates as consistency boundaries" for aggregate design
 
 ## Testing ADTs
 
@@ -1135,7 +1135,7 @@ The `decide` function validates commands against current state and produces even
 The `evolve` function applies events to state, producing new state.
 Together they form an algebra where commands flow through validation to produce facts, and facts accumulate into state.
 
-See `event-sourcing.md#the-decider-pattern` for operational patterns and preferences-theoretical-foundations references/decide-evolve-lens.md#the-algebra-lives-in-evolve-not-decide for the categorical foundation, where the algebra structure is located in `evolve` and `decide` is the readout leg.
+See `preferences-event-sourcing` §"The Decider pattern" for operational patterns and preferences-theoretical-foundations references/decide-evolve-lens.md#the-algebra-lives-in-evolve-not-decide for the categorical foundation, where the algebra structure is located in `evolve` and `decide` is the readout leg.
 
 ## Integration with schema versioning
 

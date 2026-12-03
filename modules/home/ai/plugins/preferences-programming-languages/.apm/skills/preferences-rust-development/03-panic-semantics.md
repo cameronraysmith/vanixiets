@@ -269,8 +269,8 @@ pub fn process_data(input: ValidatedInput) -> Summary {
 ```
 
 **See also**:
-- ./01-functional-domain-modeling.md Pattern 6 for error classification framework
-- domain-modeling.md Pattern 6 for error classification framework
-- railway-oriented-programming.md for Result composition patterns
-- architectural-patterns.md for effect isolation at boundaries
+- ./01-functional-domain-modeling.md Pattern 5 for error classification framework
+- `preferences-domain-modeling` §"Pattern 7: Domain errors vs infrastructure errors" for error classification framework
+- `preferences-railway-oriented-programming` for Result composition patterns
+- `preferences-architectural-patterns` for effect isolation at boundaries
 - Microsoft Rust Guidelines M-PANIC-IS-STOP and M-PANIC-ON-BUG

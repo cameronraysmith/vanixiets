@@ -8,7 +8,7 @@ description: Strategic domain analysis for Core/Supporting/Generic subdomain cla
 ## Purpose
 
 This document provides detailed analysis techniques for classifying domains and determining appropriate investment levels based on their strategic importance to the business.
-It elaborates on step 4 of the discovery process documented in `discovery-process.md`, establishing the foundational strategic context that shapes all subsequent architectural and implementation decisions.
+It elaborates on step 4 of the discovery process documented in `preferences-discovery-process`, establishing the foundational strategic context that shapes all subsequent architectural and implementation decisions.
 
 Strategic domain analysis answers three critical questions: which capabilities truly differentiate our business from competitors, which capabilities are necessary but undifferentiating, and which capabilities are commodity solutions we should integrate rather than build.
 The classification directly determines investment priorities, team allocation, technology choices, and the level of type-theoretic rigor applied during implementation.
@@ -18,18 +18,18 @@ This document provides frameworks for making classification decisions systematic
 
 ## Relationship to other documents
 
-This document extends the strategic classification introduced in step 4 of `discovery-process.md`, providing the analytical frameworks needed to make classification decisions and connect them to implementation strategies.
+This document extends the strategic classification introduced in step 4 of `preferences-discovery-process`, providing the analytical frameworks needed to make classification decisions and connect them to implementation strategies.
 
-Once domains are classified, `domain-modeling.md` describes how to apply appropriate rigor levels during the modeling phase, translating strategic importance into type sophistication.
+Once domains are classified, `preferences-domain-modeling` describes how to apply appropriate rigor levels during the modeling phase, translating strategic importance into type sophistication.
 Core domains receive the full dependent types and formal verification treatment, while generic domains use simple algebraic data types and library integrations.
 
-For architectural decisions about context boundaries and integration patterns, `bounded-context-design.md` applies strategic classifications to prioritize which contexts warrant custom development versus integration with external systems.
+For architectural decisions about context boundaries and integration patterns, `preferences-bounded-context-design` applies strategic classifications to prioritize which contexts warrant custom development versus integration with external systems.
 Core domain contexts receive more autonomy and isolation, while generic domain contexts are designed primarily as adapters to third-party services.
 
 The investment prioritization frameworks in this document inform all technical decisions downstream: from choosing programming languages and type systems to determining testing strategies and team composition.
 Strategic classification is not a one-time exercise but an ongoing reassessment as markets evolve and competitive landscapes shift.
 
-Collaborative modeling sessions documented in *collaborative-modeling.md* surface the domain structures and sub-domains through EventStorming and Domain Storytelling that strategic analysis then classifies as core, supporting, or generic.
+Collaborative modeling sessions documented in `preferences-collaborative-modeling` surface the domain structures and sub-domains through EventStorming and Domain Storytelling that strategic analysis then classifies as core, supporting, or generic.
 The domain events, aggregates, and linguistic patterns discovered during collaborative sessions provide the raw material for strategic classification decisions.
 
 ## Domain classification
@@ -224,7 +224,7 @@ Newtype wrappers that prevent mixing incompatible primitive types catch common e
 Discriminated unions or algebraic data types that make illegal states unrepresentable eliminate defensive checks.
 Parameterized types that track relationships between entities enable compiler-checked consistency.
 
-The implementation patterns documented in `domain-modeling.md` for smart constructors, algebraic data types, and railway-oriented error handling provide appropriate rigor for supporting sub-domains without requiring dependent types.
+The implementation patterns documented in `preferences-domain-modeling` for smart constructors, algebraic data types, and railway-oriented error handling provide appropriate rigor for supporting sub-domains without requiring dependent types.
 
 Generic sub-domains warrant minimal type sophistication, focusing on safe integration with external systems rather than elaborate domain modeling.
 Simple product types that combine fields into records provide sufficient structure.
@@ -347,7 +347,7 @@ An order status type represented as an ADT with variants Draft, Submitted, Appro
 Parameterized types that track relationships between entities enable compiler-verified consistency.
 An OrderLine type parameterized by the Order type it belongs to prevents mixing order lines from different orders, with the type system ensuring aggregation operations only combine lines from the same order.
 
-The implementation patterns from `domain-modeling.md` provide detailed guidance on these techniques, with supporting sub-domains applying them systematically to maintain correctness without requiring dependent types.
+The implementation patterns from `preferences-domain-modeling` provide detailed guidance on these techniques, with supporting sub-domains applying them systematically to maintain correctness without requiring dependent types.
 
 ### Generic domain type patterns
 
@@ -452,8 +452,8 @@ Organizations should audit whether core domains actually receive more resources,
 
 ## See also
 
-- `discovery-process.md` - overall methodology with domain classification as step 4
-- `domain-modeling.md` - type sophistication patterns referenced by classification
-- `bounded-context-design.md` - context boundary decisions informed by classification
-- `architectural-patterns.md` - integration patterns varying by domain importance
-- `railway-oriented-programming.md` - error handling rigor aligned with domain classification
+- `preferences-discovery-process` - overall methodology with domain classification as step 4
+- `preferences-domain-modeling` - type sophistication patterns referenced by classification
+- `preferences-bounded-context-design` - context boundary decisions informed by classification
+- `preferences-architectural-patterns` - integration patterns varying by domain importance
+- `preferences-railway-oriented-programming` - error handling rigor aligned with domain classification

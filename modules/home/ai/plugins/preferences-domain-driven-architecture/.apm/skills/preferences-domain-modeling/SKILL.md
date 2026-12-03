@@ -22,23 +22,23 @@ Model problem domains using types that:
 
 ## Relationship to other documents
 
-- **Implementation techniques**: See algebraic-data-types.md for sum/product types and railway-oriented-programming.md for error handling
-- **Application structure**: See architectural-patterns.md for how to organize domain logic in a larger system
+- **Implementation techniques**: See `preferences-algebraic-data-types` for sum/product types and `preferences-railway-oriented-programming` for error handling
+- **Application structure**: See `preferences-architectural-patterns` for how to organize domain logic in a larger system
 - **Theoretical foundations**: See preferences-theoretical-foundations (and its references/) for the categorical and type-theoretic underpinnings, including why a capability interface discharged by handlers, not a transformer stack, is the primitive
 - **Persistent data schemas**: The patterns here model the in-memory domain algebra — the domain-direct leg of the *lowering-path bifurcation* — whereas persistent columnar, table, and record schemas are a distinct, schema-factored concern owned by preferences-data-modeling, where the handle is defined in full (Lean → LinkML → bindings per nucleus-platform in a spec-anchored repo)
-- **Language-specific examples**: See python-development.md, typescript-nodejs-development.md, rust-development/00-index.md for concrete implementations
+- **Language-specific examples**: See `preferences-python-development`, `preferences-typescript-nodejs-development`, `preferences-rust-development` for concrete implementations
 
 ## Pre-implementation discovery
 
 The patterns in this document assume that domain discovery has occurred before implementation begins.
 Attempting to apply these patterns without prior discovery often results in domains modeled around technical convenience rather than business structure, missing essential domain concepts that domain experts would surface, and premature commitment to boundaries that require expensive refactoring.
 
-The discovery process described in *discovery-process.md* precedes the implementation patterns here.
+The discovery process described in `preferences-discovery-process` precedes the implementation patterns here.
 Discovery produces informal artifacts like event storm boards, domain stories, and context maps that this document's patterns formalize into type systems.
 
 ### Discovery outputs as implementation inputs
 
-EventStorming sessions produce orange sticky notes representing domain events that become sum type variants in this document's Pattern 3 (state machines) and in event-sourcing.md.
+EventStorming sessions produce orange sticky notes representing domain events that become sum type variants in this document's Pattern 3 (state machines) and in `preferences-event-sourcing`.
 Blue command sticky notes become function signatures in Pattern 4 (workflows as pipelines).
 Yellow aggregate sticky notes become the consistency boundaries in Pattern 5 (aggregates).
 
@@ -82,11 +82,11 @@ The workflow directly traces to EventStorming artifacts, maintaining traceabilit
 
 ### See also
 
-*discovery-process.md* for the complete discovery workflow including EventStorming facilitation, context mapping, and strategic domain analysis.
+`preferences-discovery-process` for the complete discovery workflow including EventStorming facilitation, context mapping, and strategic domain analysis.
 
-*collaborative-modeling.md* for detailed guidance on EventStorming, Domain Storytelling, and Example Mapping techniques that produce the events, commands, aggregates, and policies this document's patterns implement as algebraic types, smart constructors, and workflows.
+`preferences-collaborative-modeling` for detailed guidance on EventStorming, Domain Storytelling, and Example Mapping techniques that produce the events, commands, aggregates, and policies this document's patterns implement as algebraic types, smart constructors, and workflows.
 
-*strategic-domain-analysis.md* for Core/Supporting/Generic classification that determines the type sophistication applied to each domain.
+`preferences-strategic-domain-analysis` for Core/Supporting/Generic classification that determines the type sophistication applied to each domain.
 
 ## Universal patterns
 
@@ -142,7 +142,7 @@ create :: PrimitiveType -> Result DomainType Error
 - Rust: Newtype pattern with private fields
 - SQL: DOMAIN types (PostgreSQL) or CHECK constraints
 
-**See also**: algebraic-data-types.md#newtype-pattern
+**See also**: `preferences-algebraic-data-types` §"Newtype pattern"
 
 ### Pattern 2: Smart constructors for invariants
 
@@ -269,9 +269,9 @@ These laws form the algebra of the module.
 When all functions preserve the laws, users can reason algebraically about code: if input satisfies laws, output will too.
 This is why "making illegal states unrepresentable" works—the type system enforces the algebraic structure.
 
-**See also**: `algebraic-laws.md` for formal treatment of algebraic laws and their categorical interpretation.
+**See also**: `preferences-algebraic-laws` for formal treatment of algebraic laws and their categorical interpretation.
 
-**See also**: algebraic-data-types.md#newtype-pattern for constrained value types
+**See also**: `preferences-algebraic-data-types` §"Newtype pattern" for constrained value types
 
 ### Pattern 3: State machines for entity lifecycles
 
@@ -373,7 +373,7 @@ handleEntity (State3 data) = processState3 data
 3. Forces thinking about edge cases (what if transition fails? what if already in target state?)
 4. Self-documenting: reading type definition shows complete lifecycle
 
-**See also**: algebraic-data-types.md#sum-types-discriminated-unions
+**See also**: `preferences-algebraic-data-types` §"Sum types (discriminated unions)"
 
 ### Pattern 4: Workflows as type-safe pipelines
 
@@ -494,8 +494,8 @@ workflow input =
 4. **Refactoring safety**: Changing effects forces update of all callers
 
 **See also**:
-- railway-oriented-programming.md for Result composition
-- architectural-patterns.md#workflow-pipeline-architecture
+- `preferences-railway-oriented-programming` for Result composition
+- `preferences-architectural-patterns` §"Workflow pipeline architecture"
 
 ### Pattern 5: Aggregates as consistency boundaries
 
@@ -640,7 +640,7 @@ This algebraic view connects aggregate design to event sourcing patterns and col
 The Decider pattern formalizes the aggregate's decision-making and state evolution functions as a pure algebraic structure.
 A Decider separates command validation from state evolution, making both functions independently testable and composable.
 This separation is not merely a design preference but is mathematically forced by the algebra-coalgebra duality in functional reactive systems.
-See `functional-reactive-programming.md#the-decider-as-forced-structure` for the categorical derivation.
+See `preferences-functional-reactive-programming` §"The Decider as forced structure" for the categorical derivation.
 
 ```rust
 pub struct Decider<'a, C, S, E> {
@@ -847,8 +847,8 @@ See preferences-theoretical-foundations references/decide-evolve-lens.md#aggrega
 
 **See also**:
 - preferences-theoretical-foundations references/decide-evolve-lens.md#aggregates-and-optics-foundations-only for aggregates and optics
-- `event-sourcing.md` for full treatment of state reconstruction, event algebra, and the fold/applyEvent pattern
-- `collaborative-modeling.md` for EventStorming facilitation and how yellow stickies map to aggregate implementation structure
+- `preferences-event-sourcing` for full treatment of state reconstruction, event algebra, and the fold/applyEvent pattern
+- `preferences-collaborative-modeling` for EventStorming facilitation and how yellow stickies map to aggregate implementation structure
 
 ### Pattern 6: Repositories as generic modules
 
@@ -986,7 +986,7 @@ fn test_load_and_process() {
 }
 ```
 
-**See also**: `railway-oriented-programming.md` for Reader pattern details and effect composition; see preferences-theoretical-foundations references/effects-handlers.md for the categorical reading of the Reader as one capability interpreter rather than the interface itself.
+**See also**: `preferences-railway-oriented-programming` for Reader pattern details and effect composition; see preferences-theoretical-foundations references/effects-handlers.md for the categorical reading of the Reader as one capability interpreter rather than the interface itself.
 
 ### Pattern 7: Domain errors vs infrastructure errors
 
@@ -1149,7 +1149,7 @@ combined input =
   |> Result.bind (\a -> step2 a |> Result.mapError Processing)
 ```
 
-**See also**: railway-oriented-programming.md#working-with-domain-errors
+**See also**: `preferences-railway-oriented-programming` §"Composing different error types"
 
 ## Module algebra for domain services
 
@@ -1377,7 +1377,7 @@ This compositional structure scales to complex domain models.
 Payment services compose with account services; portfolio management composes with both; risk analysis composes with all three.
 Each layer remains testable in isolation by substituting appropriate algebras.
 
-**See also**: see preferences-theoretical-foundations references/effects-handlers.md for the categorical interpretation of module algebras as signatures, algebras, and interpreters of a capability interface, and `architectural-patterns.md` for organizing module algebras in application architecture.
+**See also**: see preferences-theoretical-foundations references/effects-handlers.md for the categorical interpretation of module algebras as signatures, algebras, and interpreters of a capability interface, and `preferences-architectural-patterns` for organizing module algebras in application architecture.
 
 ## Anti-patterns to avoid
 
@@ -1534,17 +1534,17 @@ def test_calibration_fails_low_quality():
 
 For concrete code examples in each language:
 
-- **Python**: See python-development.md#functional-domain-modeling
+- **Python**: See `preferences-python-development` §"Functional domain modeling in Python"
   - Pydantic for smart constructors and validation
   - Discriminated unions with Literal types
   - Expression library for Result types
 
-- **TypeScript**: See typescript-nodejs-development.md#functional-domain-modeling
+- **TypeScript**: See `preferences-typescript-nodejs-development` §"Functional domain modeling in TypeScript"
   - Branded types for newtypes
   - Discriminated unions with string literal types
   - Effect-TS for effect composition
 
-- **Rust**: See rust-development/01-functional-domain-modeling.md
+- **Rust**: See the `preferences-rust-development` skill's `01-functional-domain-modeling.md`
   - Newtype pattern with tuple structs
   - Enums for sum types
   - Native Result and Option types
@@ -1552,7 +1552,7 @@ For concrete code examples in each language:
 ## Further reading
 
 - **Theoretical foundations**: See preferences-theoretical-foundations (and its references/) for the category-theoretic underpinnings and the conjectural internal language the design converges on
-- **Error handling composition**: See railway-oriented-programming.md
-- **Type system techniques**: See algebraic-data-types.md
-- **Application architecture**: See architectural-patterns.md
+- **Error handling composition**: See `preferences-railway-oriented-programming`
+- **Type system techniques**: See `preferences-algebraic-data-types`
+- **Application architecture**: See `preferences-architectural-patterns`
 - **Original source**: "Domain Modeling Made Functional" by Scott Wlaschin

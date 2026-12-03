@@ -250,6 +250,6 @@ This layered approach ensures:
 - Infrastructure operations observable at boundaries
 
 **See also**:
-- architectural-patterns.md#effect-composition-and-signatures for effect isolation
+- `preferences-architectural-patterns` §"Effect composition and signatures" for effect isolation
 - Message Templates Specification: https://messagetemplates.org/
 - OpenTelemetry Semantic Conventions: https://opentelemetry.io/docs/specs/semconv/

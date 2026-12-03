@@ -9,15 +9,15 @@ This document provides a unified reference for event sourcing as the natural per
 Scott Wlaschin identifies event sourcing as "the most compatible" approach with functional domain modeling, while declaring detailed coverage outside his book's scope.
 Kevin Hoffman's "Real World Event Sourcing" provides the complementary operational detail.
 This document synthesizes both perspectives into a cohesive framework grounded in algebraic foundations.
-For the categorical derivation showing why event sourcing is the natural persistence model for interactive systems, see `functional-reactive-programming.md`.
+For the categorical derivation showing why event sourcing is the natural persistence model for interactive systems, see `preferences-functional-reactive-programming`.
 
 Event sourcing stores all state changes as an immutable append-only log of domain events.
 Current state is derived by replaying (folding over) events from the beginning.
 This approach preserves the complete history of state transitions, enabling time-travel queries, audit trails, and analytical projections.
 
 For theoretical foundations underlying this document, see preferences-theoretical-foundations (its thin SKILL.md and the references/ set, especially references/decide-evolve-lens.md and references/internal-language.md).
-For aggregate design and workflow patterns, see `domain-modeling.md`.
-For distributed system coordination, see `distributed-systems.md`.
+For aggregate design and workflow patterns, see `preferences-domain-modeling`.
+For distributed system coordination, see `preferences-distributed-systems`.
 
 
 ## The fundamental duality
@@ -32,7 +32,7 @@ In algebraic terms, aggregates and events form a duality:
 - Commands are functions that validate against current state and emit new events
 
 This duality is not an arbitrary design choice but follows from the categorical structure of interactive systems.
-See `functional-reactive-programming.md#the-core-insight-privileging-change-over-state` for how this structure emerges from treating time as user-controlled.
+See `preferences-functional-reactive-programming` §"The core insight: privileging change over state" for how this structure emerges from treating time as user-controlled.
 
 ```haskell
 -- The fundamental types
@@ -350,9 +350,9 @@ See preferences-theoretical-foundations references/decide-evolve-lens.md for the
 The solid identification lives in `evolve`: with an initial state it makes `State` an F-algebra for `F X = 1 + Event × X`, so state reconstruction is the catamorphism (fold), while `decide` is the readout leg.
 The pair is best read as Moore-machine shaped (`evolve` the update, `decide` the output) rather than as a symmetric coalgebra-and-algebra split.
 
-See `domain-modeling.md` Pattern 5 for aggregate design principles that complement the Decider pattern.
+See `preferences-domain-modeling` Pattern 5 for aggregate design principles that complement the Decider pattern.
 
-See `algebraic-laws.md` for the monoid laws and fold laws that underpin monoidal event composition.
+See `preferences-algebraic-laws` for the monoid laws and fold laws that underpin monoidal event composition.
 
 
 ## Contrasting with CRUD persistence
@@ -377,7 +377,7 @@ In event-sourced systems, the append-only log makes the history of domain action
 ## Event discovery
 
 The domain events that form the foundation of event-sourced systems emerge through collaborative discovery rather than top-down design.
-EventStorming sessions, described in detail in *collaborative-modeling.md*, produce the raw material from which the event type algebra is constructed.
+EventStorming sessions, described in detail in `preferences-collaborative-modeling`, produce the raw material from which the event type algebra is constructed.
 The translation from orange sticky notes on a workshop wall to discriminated union variants in code represents a formalization process that preserves domain understanding while adding type-level precision.
 
 ### From sticky notes to algebraic data types
@@ -437,11 +437,11 @@ EventStorming makes these relationships visible through physical proximity on th
 
 ### See also
 
-*collaborative-modeling.md* for detailed EventStorming facilitation patterns, artifact vocabulary, and session types (Big Picture, Process Modelling, Design Level).
+`preferences-collaborative-modeling` for detailed EventStorming facilitation patterns, artifact vocabulary, and session types (Big Picture, Process Modelling, Design Level).
 
-*discovery-process.md* for how event discovery fits into the broader domain discovery workflow.
+`preferences-discovery-process` for how event discovery fits into the broader domain discovery workflow.
 
-*domain-modeling.md* for Pattern 3 (state machines) and Pattern 5 (aggregates) that implement the structures discovered through EventStorming.
+`preferences-domain-modeling` for Pattern 3 (state machines) and Pattern 5 (aggregates) that implement the structures discovered through EventStorming.
 
 
 ## Hoffman's ten laws with theoretical grounding
@@ -677,7 +677,7 @@ handleEvent _ (PaymentDeclined { orderId }) =
 ```
 
 Process managers solve the coordination problem that sagas address in distributed systems.
-See `distributed-systems.md` for saga patterns and compensation logic.
+See `preferences-distributed-systems` for saga patterns and compensation logic.
 
 
 ## Event schema evolution
@@ -973,7 +973,7 @@ This separation enables:
 - Effect tracking through type-level constraints (interpreters can target different monad stacks)
 
 The pattern unifies command handling with the general principle of effect isolation.
-See `domain-modeling.md` section on module algebras for the broader interpreter pattern across domain services.
+See `preferences-domain-modeling` section on module algebras for the broader interpreter pattern across domain services.
 See preferences-theoretical-foundations references/internal-language.md for the free constructions and the initial/final duality, and references/decide-evolve-lens.md for the F-algebra and catamorphism reading.
 
 ### Connection to aggregate command handlers
@@ -1244,7 +1244,7 @@ Event sourcing intersects with several architectural patterns covered in related
 
 Event sourcing is the natural persistence mechanism for DDD aggregates.
 Events capture the domain language; aggregates enforce business invariants.
-See `domain-modeling.md` for aggregate design patterns.
+See `preferences-domain-modeling` for aggregate design patterns.
 
 ### Hexagonal architecture
 
@@ -1253,21 +1253,21 @@ Event sourcing fits cleanly into hexagonal/onion architecture:
 - *Application layer*: command handlers, process managers
 - *Infrastructure layer*: event stores, projectors, gateways
 
-See `architectural-patterns.md` for hexagonal architecture details.
+See `preferences-architectural-patterns` for hexagonal architecture details.
 
 ### Reactive systems
 
 Event-sourced systems are inherently *event-driven* and *message-passing*.
 They naturally support backpressure (consumers control consumption rate) and resilience (events can be replayed after failures).
-See `distributed-systems.md` for reactive system patterns.
+See `preferences-distributed-systems` for reactive system patterns.
 
 
 ## See also
 
-- `domain-modeling.md` - Aggregate design, state machines, workflow patterns (Wlaschin's FDM)
+- `preferences-domain-modeling` - Aggregate design, state machines, workflow patterns (Wlaschin's FDM)
 - preferences-theoretical-foundations - algebraic duality, catamorphisms, free monoids, and the capability-interface primitive (see its references/decide-evolve-lens.md and references/internal-language.md)
-- `distributed-systems.md` - CQRS, saga patterns, authority models
-- `railway-oriented-programming.md` - Result types, error handling in command validation
-- `architectural-patterns.md` - Hexagonal architecture, effect isolation
-- `schema-versioning.md` - General schema evolution strategies (apply to event schemas)
-- `rust-development/12-distributed-systems.md` - Rust-specific ES implementation patterns
+- `preferences-distributed-systems` - CQRS, saga patterns, authority models
+- `preferences-railway-oriented-programming` - Result types, error handling in command validation
+- `preferences-architectural-patterns` - Hexagonal architecture, effect isolation
+- `preferences-schema-versioning` - General schema evolution strategies (apply to event schemas)
+- the `preferences-rust-development` skill's `12-distributed-systems.md` - Rust-specific ES implementation patterns

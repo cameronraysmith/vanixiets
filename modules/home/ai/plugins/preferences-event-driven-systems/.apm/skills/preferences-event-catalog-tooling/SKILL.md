@@ -21,18 +21,18 @@ When populated according to the guidelines here, catalogs reinforce the Decider 
 
 This document extends the collaborative modeling and event sourcing workflows with concrete tooling guidance.
 
-*collaborative-modeling.md* describes EventStorming, Domain Storytelling, and Example Mapping techniques that discover domain events before implementation.
+`preferences-collaborative-modeling` describes EventStorming, Domain Storytelling, and Example Mapping techniques that discover domain events before implementation.
 Event catalogs capture the outputs of these sessions as formal documentation.
 
-*event-sourcing.md* describes the persistence model where events form the system of record.
+`preferences-event-sourcing` describes the persistence model where events form the system of record.
 Event catalogs document the event schema and its algebraic properties (monoid structure, Decider pattern).
 
-*discovery-process.md* provides the eight-step DDD workflow where event catalog population occurs during step 7 (specification phase) after discovery and strategic analysis.
+`preferences-discovery-process` provides the eight-step DDD workflow where event catalog population occurs during step 7 (specification phase) after discovery and strategic analysis.
 
-*domain-modeling.md* describes how discovered events map to algebraic types.
+`preferences-domain-modeling` describes how discovered events map to algebraic types.
 Event catalogs provide external documentation of these types for cross-team discovery.
 
-*bounded-context-design.md* describes context boundaries and integration patterns.
+`preferences-bounded-context-design` describes context boundaries and integration patterns.
 Event catalogs visualize which events cross context boundaries and their ownership.
 
 ## Algebraic foundations for event documentation
@@ -114,7 +114,7 @@ evolve state _ = state  -- idempotent for replays
 ## Schema
 
 The event carries the validated order details as an immutable record.
-Schema evolution follows append-only field addition per `schema-versioning.md`.
+Schema evolution follows append-only field addition per `preferences-schema-versioning`.
 ```
 
 ### Command documentation structure
@@ -331,4 +331,4 @@ Event Modeling produces artifacts that translate directly to catalog entries wit
 *Schema Registry* integration for runtime schema validation and evolution in production systems.
 
 For now, this single document covers EventCatalog usage within the algebraic functional domain modeling approach.
-The subdirectory pattern from `rust-development/` and `hypermedia-development/` provides the template for expansion when warranted.
+The multi-file layout of `preferences-rust-development` and `preferences-hypermedia-development` provides the template for expansion when warranted.

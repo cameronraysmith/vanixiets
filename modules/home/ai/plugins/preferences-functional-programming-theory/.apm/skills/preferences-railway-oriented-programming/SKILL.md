@@ -1229,8 +1229,8 @@ def process_order_workflow(
 - Panics: panic!, assert
 
 **See also**:
-- domain-modeling.md#pattern-7-domain-errors-vs-infrastructure-errors for detailed examples
-- Language-specific docs (python-development.md, typescript-nodejs-development.md, rust-development/02-error-handling.md) for error type hierarchies
+- `preferences-domain-modeling` §"Pattern 7: Domain errors vs infrastructure errors" for detailed examples
+- Language-specific docs (`preferences-python-development`, `preferences-typescript-nodejs-development`, the `preferences-rust-development` skill's `02-error-handling.md`) for error type hierarchies
 
 ## Integration with data pipelines
 

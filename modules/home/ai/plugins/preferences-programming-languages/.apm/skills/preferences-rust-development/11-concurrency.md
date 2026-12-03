@@ -3,13 +3,13 @@
 This section establishes a capability-secure mental model for concurrent Rust programming.
 The goal is not merely to avoid data races, but to reason about concurrency in terms of what capabilities you *deny* to the rest of the system, aligning Rust's ownership model with the theoretical foundations of capability-secure concurrency.
 
-For pattern descriptions, see domain-modeling.md.
+For pattern descriptions, see `preferences-domain-modeling`.
 For theoretical foundations, see preferences-theoretical-foundations.
 
 ## Scope: Local concurrency
 
 This document covers concurrency within a single process boundary.
-For distributed systems (multiple processes, services, or machines), see ./12-distributed-systems.md and the universal distributed-systems.md.
+For distributed systems (multiple processes, services, or machines), see ./12-distributed-systems.md and the universal `preferences-distributed-systems` skill.
 
 The actor patterns here assume co-located actors with reliable message delivery.
 Distributed actors introduce network partitions, at-least-once delivery, and consistency model choices not addressed here.
@@ -659,8 +659,8 @@ Is the shared state actually configuration that could be immutable?
 - ./04-api-design.md - Dependency injection hierarchy, command/event patterns
 - ./05-testing.md - Sans-io pattern for testable I/O
 - ./07-performance.md - Async yield points and throughput optimization
-- domain-modeling.md - Universal domain modeling patterns
-- architectural-patterns.md - Effect isolation at boundaries
+- `preferences-domain-modeling` - Universal domain modeling patterns
+- `preferences-architectural-patterns` - Effect isolation at boundaries
 
 ## References
 
