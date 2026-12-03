@@ -68,20 +68,21 @@
     }:
     let
       # The test's name depends on `system` alone, so reading the vmTests
-      # names instantiates no nixpkgs (declare-test-size-classes design D5).
+      # names instantiates no nixpkgs.
       linux = lib.elem system [
         "x86_64-linux"
         "aarch64-linux"
       ];
     in
     {
-      # Size class: on x86_64-linux the script measured 27 to 39 s on pyrite
-      # (logs/vmtest-worker-isolation-20261116-131043.log). The fleet has no
-      # aarch64-linux builder, so no run can measure that system's test, which
-      # is declared medium and unmeasured (declare-test-size-classes design D4).
+      # The fleet has no aarch64-linux builder, so no run measures that
+      # system's test, which is declared medium and unmeasured.
       testSizes.vmTests =
         lib.optionalAttrs (system == "x86_64-linux") {
-          omnigent-worker-isolation.class = "small";
+          omnigent-worker-isolation = {
+            class = "small";
+            reason = "one VM: two workers, rootless podman with one offline image and an Incus daemon";
+          };
         }
         // lib.optionalAttrs (system == "aarch64-linux") {
           omnigent-worker-isolation = {
@@ -298,6 +299,10 @@
                       assert env["USER"] == user, env
                       assert env["HOME"] == f"/home/{user}", env
                       assert machine.succeed(f"stat -c %U /home/{user}/omnigent-test.env").strip() == user
+                      # UMask 0077: the stub's file is created 0600.
+                      assert machine.succeed(f"stat -c %a /home/{user}/omnigent-test.env").strip() == "600"
+                      pid = machine.succeed(f"systemctl show -p MainPID --value {unit}").strip()
+                      assert machine.succeed(f"grep '^NoNewPrivs:' /proc/{pid}/status").split() == ["NoNewPrivs:", "1"]
 
               rootless = "${containerUser}"
               control = next(u for u in owners.values() if u != rootless)
@@ -356,7 +361,7 @@
 
               with subtest("the lingering user manager holds podman socket-activated and cold"):
                   machine.wait_for_unit(f"user@{rootless_uid}.service")
-                  machine.wait_for_file(f"{runtime_dir}/podman/podman.sock")
+                  machine.wait_for_file(f"{runtime_dir}/podman/podman.sock", timeout=60)
                   assert user_unit_state("podman.socket") == "active"
                   assert user_unit_state("podman.service") == "inactive"
                   machine.fail(f"pgrep -u {rootless} podman")
@@ -396,7 +401,9 @@
                   assert as_worker(rootless, f"incus project get {project} restricted").strip() == "true"
                   listed = as_worker(rootless, "incus project list -f csv -c n").splitlines()
                   assert len(listed) == 1 and listed[0].split()[0] == project, listed
-                  # The admin socket stays with root and incus-admin.
+                  # The admin socket stays with root and incus-admin; root
+                  # reaches it, so the worker's refusal is not a missing socket.
+                  machine.succeed("curl -sf --unix-socket /var/lib/incus/unix.socket http://d/1.0")
                   as_worker(
                       rootless,
                       "curl -sf --unix-socket /var/lib/incus/unix.socket http://d/1.0",
@@ -409,6 +416,8 @@
                   as_worker(rootless, "podman rmi omnigent-probe:test")
                   assert as_worker(rootless, "podman ps -aq").strip() == ""
 
+              # This case and the next depend on each other and on the
+              # stub's one start so far: the next restores what this mutates.
               with subtest("a home that stops being private at runtime prevents ExecStart"):
                   user = owners["cameron"]
                   unit = "omnigent-host-cameron.service"
