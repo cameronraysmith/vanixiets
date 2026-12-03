@@ -481,6 +481,7 @@ nix build .#vmTests.x86_64-linux.zerotier-mss-clamp-runtime   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigent-worker-isolation    # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-reconcile     # Pyrite or Magnetite, uid-range; enormous, announce first
 nix build .#vmTests.x86_64-linux.fleet-ingress                # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnetite, uid-range; enormous, announce first
@@ -570,14 +571,14 @@ It is medium because its store-restart leg waits on the fleet exporter's retry, 
 What it establishes: the header of `modules/vm-tests/greptimedb-pipeline.nix`.
 It uses local `File` storage, so it establishes nothing about R2; a container shares the build host's kernel, so it establishes nothing about OOM behaviour.
 
-### `devloop-ingest` and `devloop-ingest-reconcile`
+### `devloop-ingest`, `devloop-ingest-flow` and `devloop-ingest-reconcile`
 
-Both run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`).
+All three run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`), each case inside a subtest of its name.
 It holds PostgreSQL with the nixbot input's migrations and fixture rows, the telemetry store with its schema job, the collector with the dev-loop logs path, a stub `gitea-mq.service` printing fixture batch lines, and `devloop-reconcile`.
-`devloop-ingest` runs every case but `reconcile`, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, and 257.16 s on 2026-12-02 with the queue lines and the alert transition file).
+`devloop-ingest` runs the collection-path and alert-rule cases, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, 257.16 s on 2026-12-02 with the queue lines and the alert transition file, and 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them).
 `devloop-ingest-reconcile` runs `firstStart`, its readiness precondition, then `reconcile`, an enormous run (1,549.93 s of script on Pyrite on 2026-12-02 with the C9 and C10 leg; 1,490.54 s of script, 1,506 s for the whole build, on 2026-11-24 before that leg; `reconcile` starts about 15 s into the script).
 `reconcile` runs clauses C1 to C8 within one UTC day, waiting for the next when fewer than 27 minutes remain, and then the C9 and C10 leg within one UTC day, waiting for the next when fewer than 7 minutes remain; on 2026-12-02 clauses C1 to C8 took about 1,505 s from the case's start and the C9 and C10 leg 24.86 s.
-`devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote, a medium run because its cases wait on the receivers' polls (26.39 s of script on Pyrite on 2026-12-02).
+`devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote, a medium run because its cases wait on the receivers' polls (26.39 s of script on Pyrite on 2026-12-02; 27.00 s on 2026-12-03 with its cases as subtests and the journal vacuumed by size, against 29.15 s on 2026-12-02 before).
 
 What they establish: the header of `modules/vm-tests/devloop-ingest.nix`, and also that:
 - no table has a `body` column;

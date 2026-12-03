@@ -1,15 +1,15 @@
-# On-demand runtime tests of S2's collection path
-# (openspec/changes/stand-up-devloop-collection, design D16; tasks.md 3.9,
-# 4.6, 5.6), built as two tests from the one container below
-# (declare-test-size-classes design D8):
+# On-demand runtime tests of the dev-loop collection path, built as three
+# tests from the one container below:
 #   - devloop-ingest, the medium test of the collection path, the documented
 #     queries and the five SQL alert rules: firstStart, noAutoCreate,
 #     overlap, tableShape, switch, documentedQueries, burnRule,
 #     ietsHealthRule, sizeRule, runtimeRules;
+#   - devloop-ingest-flow, the medium test of the change-flow collection
+#     path: firstStart, mqEvents, alertEvents, ciBuildProject, flowQueries;
 #   - devloop-ingest-reconcile, the enormous test of devloop-reconcile and its
-#     mutant legs, whose waits on the receiver's 60 s polls are what it
-#     proves: firstStart, the container's readiness gate, then reconcile.
-#     Run weekly or on demand after a run notice.
+#     mutant legs, whose waits on the receiver's polls are what it proves:
+#     firstStart, the container's readiness gate, then reconcile. Run weekly
+#     or on demand after a run notice.
 #
 # One systemd-nspawn container on a builder advertising uid-range
 # (magnetite) runs PostgreSQL with the nixbot input's migrations, applied by
@@ -58,9 +58,8 @@
       ...
     }:
     {
-      # Size classes (declare-test-size-classes stage 2): devloop-ingest's
-      # script measured 229.54 s, 246 s for the whole build, on pyrite on
-      # 2026-11-24 (logs/tsc-2-devloop-ingest-20261124-123348.log).
+      # Size classes: devloop-ingest and devloop-ingest-flow are medium,
+      # their cases waiting on the receivers' polls.
       # devloop-ingest-reconcile is enormous, limit 3,600 s. Its reconcile
       # case runs in two parts, the build, batch, deploy and evaluation legs
       # and then the queue and alert leg, each inside one UTC day: a part
@@ -277,7 +276,6 @@
           };
 
           firstStart = ''
-            print("=== case firstStart")
             start_all()
             store.wait_for_unit("multi-user.target")
             for table in config()["tables"]:
@@ -313,7 +311,6 @@
           '';
 
           noAutoCreate = ''
-            print("=== case noAutoCreate")
             reset_devloop()
             admin_sql('DROP TABLE "ci_build"')
             collector_restart()
@@ -335,8 +332,6 @@
           '';
 
           overlap = ''
-            print("=== case overlap")
-            utc_today()
             reset_devloop()
             collector_restart()
             wait_rows("ci_attribute", int(psql("SELECT count(*) FROM build_attributes").strip()))
@@ -378,7 +373,6 @@
           '';
 
           tableShape = ''
-            print("=== case tableShape")
             pattern = re.compile(r'msg="(batch (formed|built|landed|bisecting|done))"')
             want = {}
             for line in store.succeed("cat /etc/devloop-ingest/gitea-mq-lines.txt").splitlines():
@@ -392,6 +386,9 @@
             wait_rows("batch_event", sum(want.values()))
             got = {row[0]: row[1] for row in gsql('SELECT "msg", count(*) FROM "batch_event" GROUP BY "msg"')}
             assert got == want, (got, want)
+            reconcile_line = 'msg="batch reconcile build failed"'
+            assert reconcile_line in store.succeed("cat /etc/devloop-ingest/gitea-mq-lines.txt"), reconcile_line
+            assert int(store.succeed(f"journalctl -u gitea-mq.service -o cat | grep -cF '{reconcile_line}'").strip()) >= 1
             assert gsql("SELECT count(*) FROM \"batch_event\" WHERE \"msg\" = 'batch reconcile build failed'") == [[0]]
             assert gsql("SELECT \"members\" FROM \"batch_event\" WHERE \"batch\" = 3 AND \"msg\" = 'batch formed'") == [[1]]
             assert gsql("SELECT \"flaky\", \"ejected\" FROM \"batch_event\" WHERE \"batch\" = 2 AND \"msg\" = 'batch done'") == [[True, 2]]
@@ -459,7 +456,6 @@
           '';
 
           switch = ''
-            print("=== case switch")
 
             def record_lines():
                 text = store.succeed(f"cat {DEPLOY_RECORD} 2>/dev/null || true")
@@ -530,7 +526,6 @@
           '';
 
           documentedQueries = ''
-            print("=== case documentedQueries")
             reset_devloop()
             t0 = dt.datetime.fromtimestamp(int(store.succeed("date -u +%s").strip()) - 7200, dt.timezone.utc)
 
@@ -642,7 +637,6 @@
             import re  # noqa: F811 -- helpers.py imports it, and firstStart before this case does not use it
             import time
 
-            print("=== case reconcile")
             CURRENT_SYSTEM = "${currentSystemLink}"
             DAY_CONF = "/run/systemd/system/devloop-reconcile.service.d/zz-day.conf"
             STUB_LINES = "/run/devloop-ingest/gitea-mq-lines"
@@ -759,8 +753,7 @@
                 # as tmpfiles' `z .../system.journal` line does at boot.
                 store.succeed(
                     "journalctl --rotate",
-                    "sleep 2",
-                    "journalctl --vacuum-time=1s",
+                    "journalctl --vacuum-size=1",
                     "chgrp systemd-journal /var/log/journal/*/system.journal",
                 )
                 reset_devloop()
@@ -1066,7 +1059,6 @@
               (throw "devloop-ingest: no PullRequestQueueWaitBurn rule")
               (self.lib.fleetAlertRules { inherit lib; }).rules;
           burnRule = ''
-            print("=== case burnRule", flush=True)
             import datetime
 
             BURN_EXPR = json.loads(${builtins.toJSON (builtins.toJSON burnAlertRule.expr)})
@@ -1204,7 +1196,6 @@
               (throw "devloop-ingest: no IetsEvaluationUnhealthy rule")
               (self.lib.fleetAlertRules { inherit lib; }).rules;
           ietsHealthRule = ''
-            print("=== case ietsHealthRule", flush=True)
             import datetime  # noqa: F811 -- burnRule's import precedes it, unused at module level
 
             IETS_EXPR = json.loads(${builtins.toJSON (builtins.toJSON ietsAlertRule.expr)})
@@ -1381,7 +1372,6 @@
                 checkSizes = sizeFixtureChecks;
               }).rules;
           sizeRule = ''
-            print("=== case sizeRule", flush=True)
             import datetime  # noqa: F811 -- burnRule's import precedes it, unused at module level
 
             SIZE_EXPR = json.loads(${builtins.toJSON (builtins.toJSON sizeAlertRule.expr)})
@@ -1503,7 +1493,6 @@
             alert:
             lib.findFirst (r: r.alert == alert) (throw "devloop-ingest: no ${alert} rule") runtimeAlertRules;
           runtimeRules = ''
-            print("=== case runtimeRules", flush=True)
             import datetime  # noqa: F811 -- burnRule's import precedes it, unused at module level
 
             DRIFT_EXPR = json.loads(${builtins.toJSON (builtins.toJSON (runtimeRule "RuntimeTestCostDrift").expr)})
@@ -1647,7 +1636,6 @@
           # against the journal: the patch test's golden lines are stored and
           # the poller's `enqueued PR from api` is not.
           mqEvents = ''
-            print("=== case mqEvents")
             QUEUE = re.compile(r'msg="(enqueued PR|pr batched|pr dequeued)"')
 
 
@@ -1672,6 +1660,10 @@
                 if isinstance(entry.get("MESSAGE"), str) and QUEUE.search(entry["MESSAGE"])
             ]
             assert [message for message, _ in printed] == fixture, printed
+            # The poller's line, which mq_event must not hold, is in the journal the receiver reads.
+            assert any(
+                'msg="enqueued PR from api"' in entry["MESSAGE"] for entry in entries if isinstance(entry.get("MESSAGE"), str)
+            ), "the stub printed no `enqueued PR from api` line"
             wait_rows("mq_event", len(fixture))
             want = sorted(
                 [number(m, "pr"), QUEUE.findall(m)[0], number(m, "position"), kv(m, "head"), number(m, "batch"), kv(m, "reason"), ts]
@@ -1692,7 +1684,6 @@
           # Two lines appended to the transition file reach alert_event field
           # for field.
           alertEvents = ''
-            print("=== case alertEvents")
             now = int(store.succeed("date -u +%s").strip())
 
 
@@ -1721,7 +1712,6 @@
           # Every stored build carries its nixbot project as owner/name, its
           # commit and the pull request a merge push took it over from.
           ciBuildProject = ''
-            print("=== case ciBuildProject")
             want = [
                 [int(build), project, commit, int(merged) if merged else None]
                 for build, project, commit, merged in (
@@ -1766,7 +1756,6 @@
           # and alert transitions around their deploys; each compared with
           # rows named from the sources, and one mutant per join or predicate.
           flowQueries = ''
-            print("=== case flowQueries")
             FLOW_QUERIES = json.loads(${builtins.toJSON (builtins.toJSON flowViewQueries)})
             FLOW_LINES = "/etc/devloop-ingest/gitea-mq-flow-lines.txt"
             QUEUED = re.compile(r'msg="(enqueued PR|pr batched|pr dequeued|batch formed|batch built|batch bisecting|batch landed|batch done)"')
@@ -1776,9 +1765,12 @@
             reset_devloop()
             store.succeed(
                 "journalctl --rotate",
-                "sleep 2",
-                "journalctl --vacuum-time=1s",
+                "journalctl --vacuum-size=1",
                 "chgrp systemd-journal /var/log/journal/*/system.journal",
+            )
+            # The vacuum leaves no line of the stub's earlier start.
+            assert store.succeed("journalctl -q -u gitea-mq.service -o cat").strip() == ""
+            store.succeed(
                 f"ln -sfn {FLOW_LINES} /run/devloop-ingest/gitea-mq-lines",
             )
             whole = "date_trunc('second', now())"
@@ -1937,29 +1929,59 @@
             print("ok: flowQueries")
           '';
 
+          cases = {
+            inherit
+              firstStart
+              noAutoCreate
+              overlap
+              tableShape
+              switch
+              documentedQueries
+              reconcile
+              burnRule
+              ietsHealthRule
+              sizeRule
+              runtimeRules
+              mqEvents
+              alertEvents
+              ciBuildProject
+              flowQueries
+              ;
+          };
+          # The named cases, each inside a subtest of its name.
+          subtests =
+            names:
+            lib.concatMapStringsSep "\n" (
+              name:
+              "with subtest(${builtins.toJSON name}):\n"
+              + lib.concatMapStringsSep "\n" (line: if line == "" then line else "    " + line) (
+                lib.splitString "\n" cases.${name}
+              )
+            ) names;
+
           # The change-flow collection path: the queue and alert receivers,
           # the build's project, and the view's queries over what they wrote.
           flowCases = [
-            firstStart
-            mqEvents
-            alertEvents
-            ciBuildProject
-            flowQueries
+            "firstStart"
+            "mqEvents"
+            "alertEvents"
+            "ciBuildProject"
+            "flowQueries"
           ];
 
           # The collection path, the documented queries and the five SQL
-          # alert rules: a medium run (declare-test-size-classes design D8).
+          # alert rules: a medium run.
           ingestCases = [
-            firstStart
-            noAutoCreate
-            overlap
-            tableShape
-            switch
-            documentedQueries
-            burnRule
-            ietsHealthRule
-            sizeRule
-            runtimeRules
+            "firstStart"
+            "noAutoCreate"
+            "overlap"
+            "tableShape"
+            "switch"
+            "documentedQueries"
+            "burnRule"
+            "ietsHealthRule"
+            "sizeRule"
+            "runtimeRules"
           ];
           # devloop-reconcile and its mutant legs, which wait out the
           # receiver's 60 s polls: an enormous run, weekly or on demand
@@ -1967,14 +1989,14 @@
           # store, its schema job and the collector up, each exporter's
           # first send done), not a second subject of the test.
           reconcileCases = [
-            firstStart
-            reconcile
+            "firstStart"
+            "reconcile"
           ];
 
-          # One container definition and one helper file; the two tests
+          # One container definition and one helper file; the tests
           # differ only in their name and their cases.
           devloopIngest =
-            name: cases:
+            name: caseNames:
             assert lib.assertMsg (reference.services.greptimedb.databases == databases)
               "devloop-ingest: magnetite does not declare flake.lib.otelCollectorSchema.databases: magnetite ${builtins.toJSON reference.services.greptimedb.databases}, flake data ${builtins.toJSON databases}";
             pkgs.testers.runNixOSTest {
@@ -2309,7 +2331,7 @@
                     '';
                   }) unitMutants;
                 };
-              testScript = builtins.readFile ./devloop-ingest/helpers.py + lib.concatStringsSep "\n" cases;
+              testScript = builtins.readFile ./devloop-ingest/helpers.py + subtests caseNames;
             };
         in
         lib.optionalAttrs (system == "x86_64-linux") {
