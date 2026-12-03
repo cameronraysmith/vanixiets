@@ -195,7 +195,7 @@ Validate, serve and render the LikeC4 planning diagrams in docs/notes/planning: 
 |--------|------------|-------------|
 | `just planning gen` |  | Write d2 and mermaid copies of both planning projects under docs/notes/planning/build/ |
 | `just planning pdf` |  | Render the plan project views to docs/notes/planning/build/big-picture.pdf, one titled page per view |
-| `just planning serve` |  | Serve both LikeC4 planning projects at http://localhost:5173 without opening a browser |
+| `just planning serve` |  | Serve both LikeC4 planning projects on port 5173 of this machine without opening a browser |
 | `just planning validate` |  | Validate both LikeC4 planning projects under docs/notes/planning/diagrams |
 
 ## secrets

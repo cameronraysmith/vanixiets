@@ -13,7 +13,7 @@ list:
 validate:
     {{ nix_cmd }} run .#planning-diagrams -- validate
 
-[doc('Serve both LikeC4 planning projects at http://localhost:5173 without opening a browser')]
+[doc('Serve both LikeC4 planning projects on port 5173 of this machine without opening a browser')]
 serve:
     {{ nix_cmd }} run .#planning-diagrams -- serve
 
