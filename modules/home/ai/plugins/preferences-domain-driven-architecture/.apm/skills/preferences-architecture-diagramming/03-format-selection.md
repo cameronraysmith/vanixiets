@@ -22,7 +22,6 @@ The existing D2 conventions in `preferences-event-modeling` (color palette, swim
 This skill generalizes D2 from event modeling to all architecture diagram categories.
 General D2 conventions (shapes, layers, line styles, color accessibility) are self-contained in this skill.
 Event-modeling-specific conventions (the six-color sticky note palette, actor swimlane pattern) remain in `preferences-event-modeling` as domain-specific extensions.
-When nix-1o8.2 extracts D2 conventions from event modeling, the general conventions belong here and the domain-specific conventions remain there.
 
 ## Alternative formats
 

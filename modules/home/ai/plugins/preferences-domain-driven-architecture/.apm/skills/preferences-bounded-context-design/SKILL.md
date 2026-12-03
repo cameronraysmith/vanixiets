@@ -407,7 +407,7 @@ A good context map answers questions like "Which contexts depend on this one?", 
 
 Visualization techniques vary based on audience and purpose.
 A whiteboard sketch suffices for collaborative design sessions.
-A diagram tool like Mermaid, PlantUML, or Excalidraw provides versioned artifacts that can be checked into source control.
+A diagram tool provides versioned artifacts that can be checked into source control; `preferences-architecture-diagramming` owns the choice of tool.
 For complex systems, specialized tools like Context Mapper provide structured notation and validation rules.
 
 The key is to keep the map current—an outdated context map misleads rather than informs.

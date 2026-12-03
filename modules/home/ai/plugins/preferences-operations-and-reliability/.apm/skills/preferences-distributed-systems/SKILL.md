@@ -578,7 +578,7 @@ No dual-write because there's only one write.
 
 Store event in outbox table in same transaction as state update.
 Separate process polls outbox and publishes events.
-Exactly-once event publishing via transactional writes.
+At-least-once event publishing with idempotent consumers.
 
 **Guarantees**:
 - State and event writes are atomic (single transaction)
