@@ -634,7 +634,7 @@ Its script ran 11.64 s on Pyrite on 2026-12-02, and 23.81 s in a QEMU VM on 2026
 
 ### `perses-greptimedb`
 
-`perses-greptimedb`, a small test, runs in one systemd-nspawn container, with native login in place of Kanidm (22.17 s of script on Pyrite on 2026-12-02, with the change-flow expectation case and its mutants).
+`perses-greptimedb`, a small test, runs in one systemd-nspawn container, with native login in place of Kanidm (22.17 s of script on Pyrite on 2026-12-02, with the change-flow expectation case and its mutants; 24.38 s the same day with the write refusals held to 405 after a 200 read of the same path, against 26.92 s for the run before).
 It holds the telemetry store with Magnetite's databases, devloop tables and store accounts, Perses from `flake.modules.nixos.perses`, and nginx with the module's vhost on plain HTTP.
 What it establishes: the header of `modules/vm-tests/perses-greptimedb.nix`; the refusal of a request without a session is a 401.
 It establishes nothing about Kanidm's refusal or admission, TLS and ACME, R2 storage, OOM behaviour, or what a chart renders.

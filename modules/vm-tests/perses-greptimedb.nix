@@ -1,4 +1,4 @@
-# Runtime test of the dashboard service's read path (CAM-73 design D12).
+# Runtime test of the dashboard service's read path.
 #
 # One systemd-nspawn container on a builder that advertises uid-range
 # (magnetite) runs GreptimeDB with magnetite's databases, devloop tables and
@@ -45,10 +45,7 @@
       ...
     }:
     {
-      # Size class: the script measured 19.85 s on 2026-11-18
-      # (logs/cam111-perses-greptimedb-20261118-160547.log), and 19.09 s, 32 s
-      # for the whole build with the driver already built, on pyrite at
-      # 2026-11-25T01:40Z (logs/ptf-perses-greptimedb-base-20261125T0140Z.log).
+      # Size class: small; modules/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         perses-greptimedb.class = "small";
       };
@@ -270,7 +267,6 @@
               import datetime as dt
               import json
               import shlex
-              import time
 
               VARS = "${vars}"
               DOMAIN = "${domain}"
@@ -348,15 +344,19 @@
 
               def assert_provisioned(when):
                   """Poll the fleet list until it is PROVISIONED; fail with the list last seen."""
-                  deadline = time.monotonic() + PROVISIONING_WAIT_S
-                  while True:
-                      seen = dashboards()
-                      if seen == PROVISIONED:
-                          return seen
-                      assert time.monotonic() < deadline, (
+                  seen = []
+
+                  def provisioned(_last):
+                      seen[:] = dashboards()
+                      return seen == PROVISIONED
+
+                  try:
+                      retry(provisioned, timeout=dt.timedelta(seconds=PROVISIONING_WAIT_S))
+                  except Exception as error:
+                      raise AssertionError(
                           f"{when}: fleet lists {seen} after {PROVISIONING_WAIT_S} s, expected {PROVISIONED}"
-                      )
-                      time.sleep(1)
+                      ) from error
+                  return list(seen)
 
 
               def promql(path, query, base=NGINX, extra=()):
@@ -482,7 +482,7 @@
                       metric("up", series(lambda i: 1, {"job": "node"}) + series(lambda i: 1, {"job": "smartctl"})),
                       metric("smartctl_device_critical_warning_total", series(lambda i: 0, {"device": "nvme0"})),
                       metric("smartctl_device_percentage_used_total", series(lambda i: 3, {"device": "nvme0"})),
-                      # The evaluation host's memory budget (CAM-111 design D11).
+                      # The evaluation host's memory budget.
                       metric(
                           "vanixiets_unit_memory_current_bytes",
                           series(lambda i: 3e8, {"unit": "nixbot.service"})
@@ -677,6 +677,11 @@
                   ok(f"after the restart fleet lists {assert_provisioned('after the restart')}")
 
               with subtest("5: dashboard writes are refused"):
+                  # The path the writes name exists: a read of it answers 200,
+                  # so a refusal below is the method's, not a missing route's.
+                  status, text = curl("/api/v1/projects/fleet/dashboards/fleet-hosts")
+                  assert status == 200 and json.loads(text)["metadata"]["name"] == "fleet-hosts", (status, text)
+                  ok("GET /api/v1/projects/fleet/dashboards/fleet-hosts answers 200")
                   body = shlex.quote(json.dumps(DASHBOARDS["fleet-hosts"]))
                   for method, path in [
                       ("POST", "/api/v1/projects/fleet/dashboards"),
@@ -684,7 +689,8 @@
                       ("DELETE", "/api/v1/projects/fleet/dashboards/fleet-hosts"),
                   ]:
                       status, text = curl(path, "-X", method, "-H", "Content-Type: application/json", raw=f"--data {body}" if method != "DELETE" else "")
-                      assert status in (404, 405), (method, status, text)
+                      # Perses under security.readonly answers 405 to every write.
+                      assert status == 405, (method, status, text)
                       ok(f"{method} {path} answers {status}")
                   assert dashboards() == PROVISIONED, dashboards()
                   ok("the provisioned set is unchanged")
