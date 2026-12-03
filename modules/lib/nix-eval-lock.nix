@@ -11,6 +11,9 @@
 # and links its own package against it).
 { lib, ... }:
 let
+  # The oom_score_adj the wrapper gives the evaluator, above every unit's
+  # OOMScoreAdjust on the hosts that run it, so the kernel kills it first.
+  nixEvalLockOomScoreAdj = 900;
   mkNixEvalLockWrapper =
     pkgs:
     {
@@ -28,6 +31,7 @@ let
       text = ''
         lock_file=${lib.escapeShellArg lockFile}
         evaluator=${lib.escapeShellArg evaluator}
+        oom_score_adj=${toString nixEvalLockOomScoreAdj}
       ''
       + builtins.readFile ./lock-holder.sh
       + builtins.readFile ./nix-eval-lock.sh;
@@ -36,7 +40,7 @@ let
 in
 {
   flake.lib = {
-    inherit mkNixEvalLockWrapper;
+    inherit mkNixEvalLockWrapper nixEvalLockOomScoreAdj;
 
     wrapNixEvalJobsWithLock =
       pkgs: lockFile: package:

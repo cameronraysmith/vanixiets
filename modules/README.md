@@ -650,6 +650,7 @@ Its script ran 42.48 s on Pyrite on 2026-12-02.
 ### `greptimedb-oom-order`
 
 `greptimedb-oom-order`, a small test on Pyrite (`kvm`), runs one QEMU VM in which three equally growing consumers exhaust memory: behind the real `nix-eval-jobs` lock wrapper, inside `greptimedb.service`'s cgroup, and a collector stand-in.
+Its script took 25.36 s on Pyrite on 2026-11-24, and 21.64 s on 2026-12-02 with the evaluator's `oom_score_adj` taken from `flake.lib.nixEvalLockOomScoreAdj`, against 21.58 s for the same day's run before.
 What it establishes: the header of `modules/vm-tests/greptimedb-oom-order.nix`.
 The collector's own unit is not the third consumer, because its `MemoryMax` of 512M makes a consumer inside its cgroup die to the cgroup's own OOM first.
 The VM has no swap, unlike Magnetite's zram.

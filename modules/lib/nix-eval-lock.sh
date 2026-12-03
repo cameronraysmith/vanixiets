@@ -1,11 +1,12 @@
 # shellcheck shell=bash
 # Body of the host-evaluation-lock wrapper around nix-eval-jobs. The Nix side
-# (modules/lib/nix-eval-lock.nix) prepends `lock_file` and `evaluator` and
-# lock-holder.sh's describe_holder.
+# (modules/lib/nix-eval-lock.nix) prepends `lock_file`, `evaluator`,
+# `oom_score_adj` and lock-holder.sh's describe_holder.
 #
 # One evaluation runs per host at a time. The wrapper takes an exclusive
 # flock(2) on lock_file, waits (reporting the holder every 30 s) while another
-# evaluation holds it, raises its own oom_score_adj to 900, and execs the real
+# evaluation holds it, raises its own oom_score_adj to `oom_score_adj`, and
+# execs the real
 # evaluator with the lock descriptor still open, so the lock lives exactly as
 # long as the evaluator and any worker it forks, and the kernel drops it when
 # they exit, however they exit.
@@ -63,7 +64,7 @@ done
 # stock evaluator is the safety valve. Raising the value needs no privilege.
 # Hosts without the interface (darwin) skip it.
 if [ -e /proc/self/oom_score_adj ]; then
-  echo 900 >/proc/self/oom_score_adj
+  echo "$oom_score_adj" >/proc/self/oom_score_adj
 fi
 
 exec flock --no-fork "$owner_file" "$evaluator" "$@"
