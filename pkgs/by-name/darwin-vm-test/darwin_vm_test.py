@@ -854,16 +854,25 @@ def free_after_recovery(layout: dict) -> int:
     return free
 
 
-def make_store_volume(machine: TartMachine) -> int:
+def make_store_volume(machine: TartMachine, floor: int) -> int:
     """The APFS volume "Nix Store" at /nix, on a container of its own; return the container's size in bytes.
 
+    The partition map repaired and verified, the layout read and checked,
     synthetic.conf, a container in the free space after the recovery
     container, the volume remounted at /nix with ownership on, its fstab
-    line and a mount daemon for boot. The fstab line goes through
-    `through_local_ssh`: macOS denies the guest agent's commands that write
-    /etc/fstab.
+    line and a mount daemon for boot. `tart set --disk-size` enlarges the
+    disk but not its partition map, which `diskutil` cannot add a partition
+    to until it is repaired, so the layout is read only after the repair.
+    The container must reach FLOOR bytes, what the bake added to the disk
+    less the margin, whatever the layout reports as free. The fstab line
+    goes through `through_local_ssh`: macOS denies the guest agent's commands
+    that write /etc/fstab.
     """
     with machine.nested("making the Nix Store volume"):
+        machine.succeed(
+            "printf 'y\\n' | diskutil repairDisk disk0 >/dev/null",
+            "diskutil verifyDisk disk0 >/dev/null",
+        )
         free = free_after_recovery(plistlib.loads(machine.succeed("diskutil list -plist disk0").encode()))
         machine.succeed("grep -qx nix /etc/synthetic.conf 2>/dev/null || echo nix >>/etc/synthetic.conf")
         # apfs.util -t exits non-zero even when it creates the synthetic
@@ -874,10 +883,10 @@ def make_store_volume(machine: TartMachine) -> int:
         machine.succeed("diskutil addPartition disk0s3 APFS 'Nix Store' 0 >/dev/null")
         container = machine.succeed("diskutil info -plist 'Nix Store' | plutil -extract ParentWholeDisk raw -").strip()
         size = int(machine.succeed(f"diskutil info -plist {container} | plutil -extract Size raw -"))
-        if size < free - STORE_CONTAINER_MARGIN:
+        if size < free - STORE_CONTAINER_MARGIN or size < floor:
             raise RequestedAssertionFailed(
-                f"the Nix Store container {container} holds {size} bytes of the {free} free; "
-                f"more than {STORE_CONTAINER_MARGIN} short"
+                f"the Nix Store container {container} holds {size} bytes: the layout gave {free} free, "
+                f"of which it may be at most {STORE_CONTAINER_MARGIN} short, and the bake added at least {floor}"
             )
         machine.succeed(
             "diskutil unmount 'Nix Store'",
@@ -895,16 +904,19 @@ def make_store_volume(machine: TartMachine) -> int:
     return size
 
 
-def install_nix(machine: TartMachine, nix: str, version: str, features: list[str], public_key: str) -> int:
+def install_nix(
+    machine: TartMachine, nix: str, version: str, features: list[str], public_key: str, store_floor: int
+) -> int:
     """Install NIX from this host's store as the multi-user Nix of the guest, without an installer.
 
-    An APFS volume "Nix Store" at /nix (synthetic.conf, its own container,
-    fstab, a mount daemon for boot), the build group and users at the ids
-    nix-darwin expects, Nix's closure unpacked through `tart exec -i` and
-    registered with `nix-store --load-db`, nix.conf, the default profile and
-    the nix-daemon. Return the store container's size in bytes.
+    An APFS volume "Nix Store" at /nix (synthetic.conf, its own container of
+    at least STORE_FLOOR bytes, fstab, a mount daemon for boot), the build
+    group and users at the ids nix-darwin expects, Nix's closure unpacked
+    through `tart exec -i` and registered with `nix-store --load-db`,
+    nix.conf, the default profile and the nix-daemon. Return the store
+    container's size in bytes.
     """
-    store_bytes = make_store_volume(machine)
+    store_bytes = make_store_volume(machine, store_floor)
     with machine.nested("adding the build group and users"):
         machine.succeed(f"dseditgroup -o create -r 'Nix build group for nix-daemon' -i {BUILD_GID} nixbld")
         for i in range(1, BUILD_USERS + 1):
@@ -1009,6 +1021,11 @@ def bake(config: dict, args: argparse.Namespace) -> int:
         ).stdout.strip()
         base.public_key.write_text(public + "\n")
         subprocess.run([tart, "clone", config["base"]["source"], base.name], check=True)
+        source_gb = json.loads(
+            subprocess.run([tart, "get", base.name, "--format", "json"], capture_output=True, text=True, check=True).stdout
+        )["Disk"]
+        # Tart's disk sizes are in units of 10^9 bytes.
+        store_floor = (args.disk_size - source_gb) * 1_000_000_000 - STORE_CONTAINER_MARGIN
         subprocess.run([tart, "set", base.name, "--disk-size", str(args.disk_size)], check=True)
         with tempfile.TemporaryDirectory(prefix="darwin-vm-test-bake-") as tmp:
             machine = TartMachine(base.name, tart, logger, pathlib.Path(tmp), exec_timeout=dt.timedelta(minutes=30))
@@ -1017,7 +1034,7 @@ def bake(config: dict, args: argparse.Namespace) -> int:
             harden(machine)
             remove_automatic_login(machine)
             store_bytes = install_nix(
-                machine, config["nix"], config["nixVersion"], config["nixExperimentalFeatures"], public
+                machine, config["nix"], config["nixVersion"], config["nixExperimentalFeatures"], public, store_floor
             )
             if seeded:
                 with machine.nested(f"seeding {len(seeded)} paths common to {len(toplevels)} toplevels"):
