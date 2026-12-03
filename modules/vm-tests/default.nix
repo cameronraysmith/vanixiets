@@ -3,12 +3,18 @@
 #
 # Every test is extended with the NixOS test framework's globalTimeout set to
 # the limit of the size class its module declares in testSizes.vmTests
-# (modules/checks/test-sizes.nix; openspec/changes/declare-test-size-classes
-# design D3). The driver starts that timer just before the test script and,
-# when it fires, releases every VM and container and fails the build; the
-# driver and node builds are outside it. A test with no testSizes entry fails
-# evaluation, naming it. The mapping keeps the key set static: only a test's
-# value reads its entry.
+# (modules/checks/test-sizes.nix). The driver starts that timer just before
+# the test script and, when it fires, releases every VM and container and
+# fails the build; the driver and node builds are outside it. A test with no
+# testSizes entry fails evaluation, naming it. The mapping keeps the key set
+# static: only a test's value reads its entry.
+#
+# A test that turns off the script's lint or type check, or turns on the
+# debug hook or the SSH backdoor, fails evaluation, naming the option: those
+# are for a run at a desk, and a committed test keeps its script checked and
+# its build free of a hook that waits for a debugger.
+# flake.lib.vmTestForbiddenOptions lists the options a test sets of those;
+# checks.x86_64-linux.vm-test-forbidden-options shows each one named.
 {
   lib,
   flake-parts-lib,
@@ -18,6 +24,28 @@
 let
   inherit (config.flake.lib) testSizeLimits;
   type = lib.types.lazyAttrsOf lib.types.package;
+  forbiddenOptions =
+    test:
+    map (option: option.name) (
+      lib.filter (option: option.set) [
+        {
+          name = "skipLint";
+          set = test.config.skipLint;
+        }
+        {
+          name = "skipTypeCheck";
+          set = test.config.skipTypeCheck;
+        }
+        {
+          name = "enableDebugHook";
+          set = test.config.enableDebugHook;
+        }
+        {
+          name = "sshBackdoor.enable";
+          set = test.config.sshBackdoor.enable;
+        }
+      ]
+    );
 in
 {
   options = {
@@ -45,8 +73,11 @@ in
               entry =
                 config.testSizes.vmTests.${name}
                   or (throw "vmTests.${system}.${name} has no testSizes.vmTests entry; declare its size class beside its definition");
+              forbidden = forbiddenOptions test;
             in
-            test.extend { modules = [ { globalTimeout = testSizeLimits.${entry.class}; } ]; }
+            lib.throwIf (forbidden != [ ])
+              "vmTests.${system}.${name} sets ${lib.concatStringsSep ", " forbidden}; a committed test keeps its script linted and type-checked and carries no debug hook or SSH backdoor"
+              (test.extend { modules = [ { globalTimeout = testSizeLimits.${entry.class}; } ]; })
           );
         };
       }
@@ -54,4 +85,5 @@ in
   };
 
   config.transposition.vmTests = { };
+  config.flake.lib.vmTestForbiddenOptions = forbiddenOptions;
 }
