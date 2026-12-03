@@ -479,6 +479,11 @@ The commands below are as run in a checkout on the host that builds them:
 ```sh
 nix build .#vmTests.x86_64-linux.zerotier-mss-clamp-runtime   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigent-worker-isolation    # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.omnigraph-local-root         # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.omnigraph-state-directory-transitions  # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.omnigraph-seed               # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.postgresql-backup-restore    # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnetite, uid-range
@@ -509,6 +514,8 @@ Each test declares its size class in `testSizes.vmTests` beside its definition (
 | medium | 300 s |
 | large | 900 s |
 | enormous | 3,600 s, the driver's default |
+
+It also fails the evaluation of a test that turns off its script's lint or type check, or turns on the debug hook or the SSH backdoor (`flake.lib.vmTestForbiddenOptions`; `checks/vm-test-forbidden-options.nix` shows each option named).
 
 What the timer covers, how a class is chosen and the weekly run are in the agent-context fragment `10-repository-overview` and the `preferences-nix-checks-architecture` skill's `references/test-sizes.md`.
 The three `vmTests.aarch64-linux` tests are declared medium with `measured = false`, because the fleet has no aarch64-linux builder.
@@ -545,7 +552,26 @@ What it establishes: the header of `modules/vm-tests/fleet-deployer.nix`, and al
 - every stub refuses to run without a usable `HOME`, `XDG_RUNTIME_DIR` and `TMPDIR`, as clan and nix need;
 - an activation that writes its deploy record and exits 0 without switching ends as unhealthy, because the running system is not the deployed closure.
 
+Its stand-ins and waits are shortened (`lockWait` 15, `settle` 1, a deploy step that ends with its switch unit) and `confirmWindow` stays 20, and it ran 141.82 s of script on Pyrite on 2026-12-02.
+
 It establishes nothing about clan, the forge, niks3, ntfy or darwin.
+
+### `omnigraph-seed`
+
+`omnigraph-seed`, a small test on Pyrite or Magnetite (`uid-range`), runs the omnigraph seed units in one systemd-nspawn container (29.35 s of script on Pyrite on 2026-12-02).
+What it establishes: the header of `modules/vm-tests/omnigraph-seed.nix`.
+
+### `omnigraph-local-root` and `omnigraph-state-directory-transitions`
+
+Both are medium tests on Pyrite (`kvm`), each one QEMU VM with a ZFS dataset: `omnigraph-local-root` (85.23 s of script on Pyrite on 2026-12-02) serves, recovers, backs up and restores a local omnigraph root on the dataset, and `omnigraph-state-directory-transitions` (63.99 s) moves the units' state directory between generations and stores.
+What each establishes: the header of its module.
+`checks.x86_64-linux.node-exporter-textfile` holds the textfile directory's activation cleanup, which needs no VM.
+
+### `postgresql-backup-restore`
+
+`postgresql-backup-restore`, a small test on Pyrite or Magnetite (`uid-range`), backs up and restores PostgreSQL through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container (21.57 s of script on Pyrite on 2026-12-03).
+`postgresql-backup-restore-prepare-starts-no-dumps` runs the same script on the job with no prepare step and passes only when "sentinel missing" is the first failure, in the subtest "the restored data equals the recorded data" (20.71 s on Pyrite on 2026-12-03).
+What it establishes: the header of `modules/vm-tests/postgresql-backup-restore.nix`.
 
 ### `omnigent-worker-isolation`
 
@@ -556,6 +582,7 @@ It is not a sandbox and establishes nothing about confining hostile code inside 
 It stubs `ExecStart`, declares no credentials and has no Darwin node type, so it is no evidence about the Omnigent client, the Clan-vars-to-sops delivery path, Stibnite or any Darwin host.
 It runs only when a KVM-capable builder is reachable, so it is on-demand evidence and must not be described as coverage.
 `checks.x86_64-linux.omnigent-worker-linux` remains the fleet-wide regulator for the precondition script's own behaviour.
+It ran 42.67 s of script on Pyrite on 2026-12-02, with the effective UMask and NoNewPrivs checks and the Incus admin socket's root control.
 
 ### `shared-reference-tree`
 
