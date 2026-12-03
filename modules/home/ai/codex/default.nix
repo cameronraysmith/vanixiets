@@ -71,6 +71,10 @@ in
             # Experimental features
             # https://github.com/openai/codex/blob/main/codex-rs/core/src/features.rs
             features = {
+              # One shared background server runs every session, so moshi-hook
+              # cannot tell which terminal a session is in; moshi asks to turn
+              # it off whenever this key is missing.
+              daemon_auto_start = false;
               apps = false;
               apply_patch_freeform = true;
               collaboration_modes = true;
