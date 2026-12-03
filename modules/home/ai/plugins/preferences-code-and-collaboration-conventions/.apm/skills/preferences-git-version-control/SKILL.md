@@ -1,6 +1,6 @@
 ---
 name: preferences-git-version-control
-description: Git version control conventions including atomic commits, branch workflow, and commit formatting. Load when making commits or managing branches.
+description: Git commit and branch conventions, covering when to commit, commit message format, branch isolation per authoring mode, fast-forward merges, history search with pickaxe, and PR and issue creation safety. Use when deciding when to commit, writing a commit message, or choosing how to branch and merge.
 ---
 
 # Git version control

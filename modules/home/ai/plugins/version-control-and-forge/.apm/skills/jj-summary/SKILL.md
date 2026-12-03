@@ -1,6 +1,6 @@
 ---
 name: jj-summary
-description: Jujutsu workflow summary with essential paradigm shifts and decision guide. Reference for quick jj orientation.
+description: Orientation to Jujutsu (jj) for a reader new to it or returning to it, covering how it differs from git, its core concepts, a compact command list, a decision tree for choosing a workflow tier, and which section of the other jj skills to read next. Use when learning or refreshing jj concepts.
 ---
 
 # Jujutsu workflow summary
@@ -379,7 +379,7 @@ jj log -r 'mine() & ~bookmarks()'
    → Tier 1: anonymous chain on `@`.
    No bookmark beyond trunk, no PR; advance and push via `jj bookmark move main --to @-` then `jj git push --bookmark main`.
 
-2. Need PR/CI validation via buildbot flake checks (multi-platform fleet matrix, large change benefiting from unified PR review, or fleet-wide gate before trunk)?
+2. Need PR/CI validation via CI flake checks (multi-platform fleet matrix, large change benefiting from unified PR review, or fleet-wide gate before trunk)?
    → Tier 2: single named bookmark created retroactively on the chain.
    `jj bookmark create <name> -r <change-id>` then `jj git push --bookmark <name>`; follow `nix-flake-pr-cycle`.
 

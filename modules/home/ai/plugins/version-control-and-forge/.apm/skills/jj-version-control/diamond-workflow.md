@@ -398,7 +398,7 @@ Reserving <paths> while a subagent edits them for <change-id>; please stay out o
 Released <paths>; the edit is routed into <change-id>.
 ```
 
-Evidence for this subsection: the source reading above, plus one afternoon of two interactive sessions on one join that used listing, reading, notes and messages as described.
+Evidence for this subsection: the source reading above, plus one occasion on which two interactive sessions shared one join and used listing, reading, notes and messages as described.
 
 ## Open questions
 

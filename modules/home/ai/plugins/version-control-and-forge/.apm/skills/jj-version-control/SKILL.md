@@ -1,6 +1,6 @@
 ---
 name: jj-version-control
-description: Jujutsu version control conventions and workflow patterns, including development joins shared by concurrent sessions.
+description: Conventions for committing and organizing changes with jj, covering snapshotting and the working-copy commit, atomic changes, bookmarks, descriptions, operation-log recovery and the session pattern, and development joins, a multi-parent join with an empty wip commit on top shared by concurrent sessions and agents. Use when committing, routing or organizing changes in a jj repository, or when a repository has or needs a development join.
 ---
 
 # Jujutsu version control
@@ -586,12 +586,12 @@ Output interpretation:
 |---|---|---|
 | Zero rows | No chain has touched the file | Route to the semantically appropriate chain; choice unconstrained by collision |
 | Rows from exactly one chain | One chain owns prior touchpoints | Route the new change to that chain via append-route, amend-route, or absorb-route (see §"Routing to a chain") |
-| Rows from two or more chains | Cross-chain file collision exists | STOP. Apply one of the three resolution patterns documented in the `reference_jj-diamond-cross-chain-file-collision` memory before proceeding. |
+| Rows from two or more chains | Cross-chain file collision exists | Stop and resolve the collision before proceeding, by route-and-extend into the owning chain, new-chain creation, or defer to Phase 4 serialize (§"Splice-below-join"). |
 
 The reconnaissance has constant cost (one `jj log` invocation) regardless of diamond size, and prevents structural conflicts at `[merge]` that would otherwise surface during Phase 4 serialize and require post-hoc resolution.
 
 The same query applies at chain creation: before issuing the chain-creation-mid-diamond recipe (`diamond-workflow.md:161-190`) to introduce a new chain into an active diamond, run the reconnaissance against the new chain's planned file scope.
-If a collision exists, either route the planned work into the existing chain that already owns those touchpoints (no new chain needed) or apply the collision-resolution patterns from `reference_jj-diamond-cross-chain-file-collision` before proceeding with chain creation.
+If a collision exists, either route the planned work into the existing chain that already owns those touchpoints (no new chain needed) or resolve the collision by route-and-extend, new-chain creation, or defer to Phase 4 serialize before proceeding with chain creation.
 
 The same file-collision check appears as a precondition of the splice-below-join by-relocation arm — see §"Splice-below-join" → Precondition: relocation file-disjointness — where the check is applied to a *relocation set* rather than a *forthcoming edit*.
 Both consumers operate on the same underlying question ("which chains touch which files?") and the same revset machinery; the splice-below-join consumer adds the alternative-on-collision options (route-and-extend, new-chain creation, defer to Phase 4 serialize) when the check fails.
@@ -887,7 +887,7 @@ Two or more top-level sessions, each steered by a person and each possibly runni
 Each session owns its own chains, and the join carries all of them.
 Nothing in jj enforces ownership, so the join keeps every session's chains only while every session follows the rules below.
 They are harness-neutral: any channel that reaches the other session works, including the operator relaying a note, and where no channel exists, rules 1 and 7 still apply through `jj log`.
-Evidence: one afternoon in November 2026 with two interactive sessions on one join; treat the rules as what prevented or repaired the failures met then, not as a tested protocol.
+Evidence: one occasion on which two interactive sessions shared one join; treat the rules as what prevented or repaired the failures met there, not as a tested protocol.
 
 1. Discover before you change the graph: read the join's parents and what each touches (`diamond-workflow.md` §"Concurrent sessions on one join" has the commands), and ask the operator which other sessions are active.
    The join's parent set is the registry of chains; no session writes it except through rule 3.
@@ -938,7 +938,7 @@ jj --ignore-working-copy log -r 'parents(<join>)'   # confirm <new-chain> is lis
 Until it is a parent, the chain is outside `@`, another session's derived rebase correctly leaves it out, and a path-scoped squash into it removes those paths from the working copy (`hazards.md` §"A chain created but not yet joined").
 
 These forms assume `trunk()` names the commit your chains land on; check with `jj log -r 'trunk()'`.
-In vanixiets the repository config sets `revset-aliases."trunk()" = "main@origin"`, while the fleet's user-level alias picks the newest of `main`, `master` and `develop` on the `rad`, `origin` and `upstream` remotes and falls back to `root()`.
+jj's default `trunk()` picks the newest of its candidate bookmarks, which can be a branch your chains do not land on, and falls back to `root()` when none of them exists; a repository alias overrides a user-level one.
 Where `trunk()` is `root()`, the forms keep landed chains as parents instead of dropping them, and where it names a branch the chains do not land on, they make that branch a parent of the join; in either case set the alias for the repository first, for example `jj config set --repo 'revset-aliases."trunk()"' main@origin`.
 
 On the two-commit `[merge]`+`[wip]` model `<join>` is `[merge]`, and `-s` carries `[wip]` and anything stacked above it in the same operation, so no second rebase is needed.
@@ -1516,7 +1516,7 @@ The behavior this section describes was established against jj 0.43.0, except co
 
 Since jj 0.46.0 a colocated `jj workspace add` and a git worktree are both valid isolation in a flake repository, because both are git worktrees.
 Run from a colocated workspace with `git.colocate = true`, `jj workspace add` colocates by default: it runs `git worktree add --orphan`, so the new directory holds a `.git` file beside `.jj`, and `jj workspace forget` removes the git worktree along with the workspace.
-Flake evaluation there resolves as `git+file://…?rev=<sha>`; in vanixiets a colocated workspace and a `wt` worktree at the same commit evaluated to the same source store path.
+Flake evaluation there resolves as `git+file://…?rev=<sha>`, so a colocated workspace and a `wt` worktree at the same commit evaluate to the same source store path.
 A non-colocated workspace — created by jj before 0.46.0, with `--no-colocate`, or from a non-colocated repository — still has no `.git`, and flake evaluation in it degrades to a `path:` source with no revision that carries `.jj` and gitignored directories into the store (jj-vcs/jj#4436, open).
 `jj git colocation status` inside a workspace reports which kind it is, and `jj git colocation enable` converts a non-colocated one.
 
