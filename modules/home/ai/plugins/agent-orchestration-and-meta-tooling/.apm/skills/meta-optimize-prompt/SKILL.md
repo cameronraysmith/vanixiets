@@ -27,7 +27,7 @@ When given a prompt draft, systematically apply these techniques:
 - **Role assignment**: Give Claude a clear, expert role (e.g., "You are a senior data analyst").
   Setting a role in the system prompt focuses behavior and tone.
 - **Context setting**: Provide all necessary background information upfront.
-  For agentic prompts, list paths to relevant local repositories (e.g., `~/projects/workspace/repo-name/`) so the agent can explore them on demand rather than forcing all content into context.
+  For agentic prompts, list paths to relevant local repositories (e.g., `<workspace-root>/<repo>/`) so the agent can explore them on demand rather than forcing all content into context.
   This just-in-time pattern keeps the attention budget lean while making knowledge discoverable.
 - **Motivational framing**: Explain *why* each instruction matters rather than just stating the rule.
   Claude generalizes from explanations.
@@ -105,7 +105,7 @@ When optimizing prompts for agentic systems or multi-turn workflows, apply these
 
 - **Context as finite resource**: Every token depletes the attention budget.
   Find the smallest possible set of high-signal tokens that maximizes desired outcomes.
-- **Reference paths over loaded content**: For agentic coding prompts, list relevant repository paths (e.g., `~/projects/nix-workspace/repo-name/`) as discoverable references rather than importing entire files.
+- **Reference paths over loaded content**: For agentic coding prompts, list relevant repository paths (e.g., `<workspace-root>/<repo>/`) as discoverable references rather than importing entire files.
   This gives the agent a lightweight index it can explore on demand, keeping context lean while making knowledge accessible.
 - **Tool definitions**: Ensure tools are self-contained, error-robust, and unambiguous in purpose.
   Avoid bloated toolsets with overlapping functionality.

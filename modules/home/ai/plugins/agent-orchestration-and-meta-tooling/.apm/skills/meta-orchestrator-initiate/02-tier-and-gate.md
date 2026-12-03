@@ -20,7 +20,7 @@ Stakeholder gates align with tier transitions, not phase transitions.
 - *Phase 1*: planning (decomposition, mission frame, strategic alignment)
 - *Phase 2*: implementation (commits land on tier-1 chain)
 - *Phase 3*: review (audit, verification, gap closure)
-- *Phase 4*: integration (PR cycle, buildbot, ready transition, merge)
+- *Phase 4*: integration (PR cycle, CI, ready transition, merge)
 
 *Orthogonality:* Phase 2 produces tier-1 commits; Phase 4 PR-cycle entry crosses tier-1 to tier-2; merge crosses tier-2 to tier-3. Phase determines what work is happening; tier determines who must authorize the next action.
 

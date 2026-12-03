@@ -107,33 +107,34 @@ Rule of thumb: if losing the referenced file between checkpoint and resumption w
 ```markdown
 ---
 variant: handoff
-mission-slug: ironstar-analytics-rollout
+mission-slug: <repo>-analytics-rollout
 created: 2026-05-13T16:30:00-07:00
 master-observation-log: /Users/example/.claude/jobs/abc123/observations/master-orchestrator.md
 ---
 
 ## Mission frame
 
-Roll out the analytics dashboard scaffold to ironstar with two parallel streams: data-pipeline integration in stream-α (lakescope queries via async-duckdb) and presentation-layer in stream-β (echarts + vega-lite via datastar-rust hypermedia). Success criteria: end-to-end render of one chart from omicslakehouse SCOO data; both streams' PRs merged to main.
+Roll out the analytics dashboard scaffold to `<repo>` with two parallel streams: data-pipeline integration in stream-α (a query layer over the project's analytical store) and presentation-layer in stream-β (echarts + vega-lite rendering).
+Success criteria: end-to-end render of one chart from real project data; both streams' PRs merged to main.
 
-User directive verbatim: "Get the analytics scaffold rendering one real chart from SCOO data; two parallel streams, integrate independently as ready."
+User directive verbatim: "Get the analytics scaffold rendering one real chart from project data; two parallel streams, integrate independently as ready."
 
 ## Pair enumeration
 
-### ironstar-analytics-α
+### <repo>-analytics-α
 
-- team_name: ironstar-analytics-rollout
-- AC: ironstar-α-ac, WO: ironstar-α-wo
-- Stream: data-pipeline, repo /Users/example/projects/ironstar, jj chain stream-alpha
+- team_name: <repo>-analytics-rollout
+- AC: <repo>-α-ac, WO: <repo>-α-wo
+- Stream: data-pipeline, repo <workspace-root>/<repo>, jj chain stream-alpha
 - Status: retired
-- AC checkpoint: /Users/example/.claude/jobs/abc123/observations/ironstar-α-ac-checkpoint.md
-- WO checkpoint: /Users/example/.claude/jobs/abc123/observations/ironstar-α-wo-checkpoint.md
-- Deliverables: 12 commits; async-duckdb integration shipping query API to stream-β via dependency map
-- Surprise: 0.4 — async-duckdb caching pattern needed redesign mid-stream; recovered via discovery-mode checkpoint
+- AC checkpoint: /Users/example/.claude/jobs/abc123/observations/<repo>-α-ac-checkpoint.md
+- WO checkpoint: /Users/example/.claude/jobs/abc123/observations/<repo>-α-wo-checkpoint.md
+- Deliverables: 12 commits; query-layer integration shipping query API to stream-β via dependency map
+- Surprise: 0.4 — query caching pattern needed redesign mid-stream; recovered via discovery-mode checkpoint
 - Design decisions: cache layer is per-query-hash rather than per-table; query-builder DSL adopted
 - Goal-2 insights: stream-novelty assessment was correct (high-novelty); first-cycle calibration caught a return-contract gap
 
-### ironstar-analytics-β
+### <repo>-analytics-β
 
 - (analogous structure)
 - Status: active
@@ -149,7 +150,7 @@ Parameterization candidates: spawn-prompt template's WO bootstrap section may wa
 
 ## Open threads and in-flight work
 
-- Active pair: ironstar-analytics-β; current surface-up pending master response on echarts vs vega-lite renderer priority
+- Active pair: <repo>-analytics-β; current surface-up pending master response on echarts vs vega-lite renderer priority
 - Dependency map: row "stream-α query API contract finalization" in-flight; expected delivery by 2026-05-14
 - Outstanding gate evaluations: stream-α tier-2 elevation pending after dependency map row delivers
 - User-side open items: renderer priority adjudication (echarts vs vega-lite as primary)
@@ -157,8 +158,8 @@ Parameterization candidates: spawn-prompt template's WO bootstrap section may wa
 ## Calibration data
 
 - Mitigations fired: master-supersession-marking (1×); accept-and-absorb (2×); AC inbox-recheck (every cycle, AC reports)
-- Longevity budget: ironstar-α-ac used ~18% per cycle (within 15-20% target); ironstar-β-ac used ~22% (slightly over)
-- Stream-novelty: ironstar-α correctly assessed high-novelty; ironstar-β initially low-novelty, AC pushed back, switched to high-novelty path
+- Longevity budget: <repo>-α-ac used ~18% per cycle (within 15-20% target); <repo>-β-ac used ~22% (slightly over)
+- Stream-novelty: <repo>-α correctly assessed high-novelty; <repo>-β initially low-novelty, AC pushed back, switched to high-novelty path
 - Six-point gate: zero fires (no tier-2 elevations completed yet)
 - AC five-condition: condition 1 (WO needs master input) fired 3×; condition 5 (master-bound emergence) fired 1×; others zero
 ```

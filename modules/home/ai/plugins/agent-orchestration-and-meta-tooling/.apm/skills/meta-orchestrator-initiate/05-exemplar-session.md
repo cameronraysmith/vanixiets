@@ -113,7 +113,7 @@ When a stream reaches integration-readiness:
 3. AC compiles evidence against the six-point evidence rubric (D2 match / no orphans / reader path coherent / risk flags closed / AC concurrence / tier-1 chain intact for elevation)
 4. AC surfaces tier-2 elevation proposal to master under condition 3 of the five-condition protocol
 5. Master surfaces to user with: validation evidence, proposed PR title, bookmark name, body protocol variant (title-plus-comment default or title-only opt-out)
-6. On user authorization: WO bookmarks the chain, pushes, creates draft PR, monitors buildbot, transitions to ready, executes Mergify FF auto-merge per repo conventions
+6. On user authorization: WO bookmarks the chain, pushes, creates draft PR, monitors the Nix CI, transitions to ready, executes Mergify FF auto-merge per repo conventions
 
 Streams may complete independently. Non-conflicting completions merge as ready (FF + jj auto-rebase handles late streams cleanly).
 
