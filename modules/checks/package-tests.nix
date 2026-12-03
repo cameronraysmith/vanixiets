@@ -53,6 +53,10 @@
       # pkgs/by-name/renovate is packaged for x86_64-linux only.
       // lib.optionalAttrs (system == "x86_64-linux") {
         renovate = [ "version" ];
+      }
+      # pkgs/by-name/tart-guest-agent is packaged for aarch64-darwin only.
+      // lib.optionalAttrs (system == "aarch64-darwin") {
+        tart-guest-agent = [ "closure" ];
       };
 
       blacklist = [
@@ -216,6 +220,11 @@
             };
             # nixbot: median 148 s, slowest 255 s, 4 runs in 30 days
             package-stack-land-test-integration.class = "medium";
+            # no nixbot runs yet, too few to class
+            package-tart-guest-agent-test-closure = {
+              class = "small";
+              measured = false;
+            };
             # nixbot: median 8.2 s, slowest 205 s, 125 runs in 30 days
             package-vanixiets-docs-test-e2e.class = "small";
             # nixbot: median 106 s, slowest 364 s, 126 runs in 30 days
