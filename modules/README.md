@@ -595,7 +595,8 @@ It therefore establishes nothing about the real address, the `zt+` firewall open
 `caddy-root-from-vars` runs three systemd-nspawn containers and a client.
 `restored` is a caddy importing `flake.modules.nixos.caddy-local-root` with a root and key made in the test and empty storage; `minting` is the same caddy without the module.
 Given the test root, the client's curl gets 200 from `restored`, whose served intermediate verifies against that root and whose storage never holds `root.crt`.
-It gets exit 60 from `minting`, which mints a root of its own.
+It gets exit 60 from `minting`, which mints a root of its own where the probe of `restored`'s storage looks.
+It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 
 It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.zt`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
