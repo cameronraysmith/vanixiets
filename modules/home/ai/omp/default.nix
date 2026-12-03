@@ -321,6 +321,7 @@ let
 
               direnvLoadTimeoutMs = lib.mkDefault 180000;
             };
+            todo.remindersMax = lib.mkDefault 1;
             # Roles are assigned by what consumes them (src/config/model-roles.ts
             # names the nine built-ins; the greps below locate each consumer),
             # which is how this stays comparable to the atomic and claude-code
