@@ -47,6 +47,10 @@
           class = "medium";
           measured = false;
         };
+        vm-test-evaluates-fleet-convergence = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-fleet-deployer = {
           class = "medium";
           measured = false;
