@@ -181,3 +181,37 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 - **WHEN** a nixbot bump renames `nixbot_queue_depth` or changes what it counts
 - **THEN** this assumption is void; magnetite's gate refuses on a missing series rather than read it as idle, and its rule must be re-read before magnetite converges again
+
+### Requirement: A588 — comin's darwin activation lacks Full Disk Access
+
+It is true of comin at the locked revision on macOS 26 with System Integrity Protection on, independent of what this fleet builds, that it runs as a root LaunchDaemon without Full Disk Access, and believed that an activation it runs (A402) is denied any write under `/etc/pam.d`.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: nlewo/comin `21ad96a` and nix-darwin `c2c8034c`, read 2026-12-03; `darwin-vm-tests` measurement M7.
+
+#### Scenario: Read at the source and in a clone
+
+- **WHEN** comin's `nix/darwin-module.nix:32-57`, nix-darwin's `modules/system/etc.nix:94-130` and `modules/security/pam.nix:74-104`, and M7 are read
+- **THEN**:
+  - comin runs as `launchd.daemons.comin`, with no user, so as root;
+  - in a Tart clone of macOS 26.6.2, a first nix-darwin activation run as root by a LaunchDaemon (the Tart guest agent) stops at `ln: failed to create symbolic link '/etc/pam.d/sudo_local': Operation not permitted`, tccd denying that daemon `kTCCServiceSystemPolicyAllFiles`, while the same activation through sshd with `sudo` completes;
+  - activation relinks `/etc/static` and leaves an entry alone when `/etc/<path>` already links to `/etc/static/<path>`, so once `sudo_local` is nix-darwin's link a change to its content needs no write under `/etc/pam.d`, and a later activation by the daemon completes;
+  - the writes that remain are a new entry under `/etc/pam.d`, a removed one (disabling `sudo_local`), a `sudo_local` that is not nix-darwin's link (for instance replaced by a macOS update), and the pam script's `sed -i` on `/etc/pam.d/sudo` in its deprecated-option and disable paths;
+  - other protected paths are not yet observed: M7 exercised neither `/etc/shells`, `chsh` nor account creation by `dscl`.
+
+#### Scenario: comin activates a change under /etc/pam.d
+
+- **WHEN** comin activates, on an enrolled Mac, a configuration that creates, replaces or removes an entry under `/etc/pam.d`, or edits `/etc/pam.d/sudo`
+- **THEN**:
+  - the activation stops at that write after its earlier steps have applied, and the host stays half-activated until the watcher, never confirmed by a passing health check, ends its window and returns the host with one rejected line (`fleet-convergence-interface`: `The watcher is armed before every convergence and confirmed only by a passing health check`, `The watcher takes one local verdict, from root, for the id it watches`);
+  - the operator activates that change through `sudo`: a PPPC Full Disk Access payload installs only through MDM, which the fleet does not run, and a grant made in System Settings would name comin's store path, which changes with each update.
+
+#### Scenario: A Mac is enrolled
+
+- **WHEN** an existing Mac, set up by an operator's activation and so holding nix-darwin's `/etc/pam.d/sudo_local` link, is enrolled with comin
+- **THEN** this assumption does not block it; the operator activates it once through `sudo` at enrolment, and its exposure is a later change under `/etc/pam.d`
+
+#### Scenario: comin's activation is not denied
+
+- **WHEN** a Mac enrolled with comin activates through comin a configuration that creates, replaces or removes an entry under `/etc/pam.d`, and the activation exits 0
+- **THEN** this assumption is void, and the operator activation it calls for at enrolment and for `/etc/pam.d` changes is dropped
