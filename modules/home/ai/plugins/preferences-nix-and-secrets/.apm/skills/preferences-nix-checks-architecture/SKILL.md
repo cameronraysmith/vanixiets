@@ -320,6 +320,8 @@ clan-core extends the framework with shared test runners, container-based altern
 
 See `references/nixos-vm-tests.md` for the complete framework architecture, driver API, debugging workflow, and clan-core extensions.
 
+Before writing or reviewing a VM or container test, follow the practice checklist in `references/nixos-vm-tests.md` §Practice checklist: container first, conditions instead of sleeps, systems built on the host rather than evaluated in the guest, signed caches with validity judged by the guest's Nix database, and a reference test to copy for each common scenario.
+
 
 ## Choosing among integration regulators
 
@@ -335,8 +337,8 @@ Nspawn container tests (clan-core's `clan.test.useContainers = true`, which is t
 The artifacts under test are real systemd units evaluated through the NixOS module system; the test runs them under systemd-nspawn against the host kernel.
 The regulator is Linux-only and requires container sandbox access, but it is markedly cheaper than full QEMU and covers most properties that depend on systemd ordering, NixOS module behavior, or secrets activation under clan-vars or sops-nix.
 
-Full QEMU NixOS tests (`pkgs.testers.runNixOSTest`, or clan's `useContainers = false`) are the regulator kind for the NixOS-module-plus-kernel-plus-multi-machine envelope.
-This is the only regulator that exercises kernel features, network namespace isolation beyond what nspawn provides, multi-machine coordination via VLANs, and the boot sequence.
+Full QEMU NixOS tests (`pkgs.testers.runNixOSTest`, or clan's `useContainers = false`) are the regulator kind for the NixOS-module-plus-kernel envelope.
+This is the only regulator that exercises kernel features or kernel modules, TUN/TAP devices, the boot sequence, disks or other QEMU devices, systemd namespacing options, specialisation switching, setuid binaries, and VMs mixed with containers; containers share test VLANs too, so a multi-machine topology alone does not need it.
 It requires `kvm` and `nixos-test` sandbox features and pays for that capability in build time.
 
 Pure derivation checks are the narrower fourth kind: they sample pure-function correctness, CLI output, transformations, and any property that can be asserted in a single-process sandbox.
@@ -345,7 +347,7 @@ They are not integration regulators in the same sense — they do not run a comp
 The decision rules are escalation rules.
 Start at process-compose if the artifact under test is genuinely host-process-shaped or if its deployment shape is not yet decided; the eval-gate variant of process-compose (`checks.X = self'.packages.X`) is a legitimate but limited regulator that asserts configuration well-formedness without exercising runtime behavior.
 Promote to nspawn when the artifact will be deployed as a systemd service on NixOS, when secrets activation under clan-vars or sops-nix is part of the envelope, or when systemd ordering between services is part of what is being asserted.
-Promote to full QEMU when the envelope crosses machine boundaries via VLANs, depends on kernel features, depends on boot-sequence behavior, or requires the network-topology faithfulness that only QEMU and `vde_switch` provide.
+Promote to full QEMU only when the test needs kernel features or kernel modules, TUN/TAP devices (tincr, zerotier), the boot sequence, disks or other QEMU devices, systemd namespacing options (`ProtectSystem=`, `MountAPIVFS=`), specialisation switching, setuid binaries, or VMs mixed with containers; otherwise a test of a NixOS system, multi-machine ones included, is a container test.
 
 The choice is not exclusive across a project.
 A single artifact can appear in process-compose (for the developer loop on every change), in an nspawn container test (for the merge-gate check at PR time), and in a full QEMU test (for the multi-machine integration check that runs less often).

@@ -222,6 +222,96 @@ These catch type errors and infinite recursion in module definitions at minimal 
 The module iterates over test definitions and produces `checks.<system>.<test-name>` attributes that `nix flake check` evaluates.
 
 
+## Practice checklist
+
+Follow this list when writing or reviewing a NixOS VM or container test; each rule names the sources that govern it.
+Paths are prefixed with their repository: `nixpkgs:` at `4a8ccf8f49fc`, `clan-core:` at `78d5de23b`, `nix:` (the Nix source) at `a842a882a`, and `vanixiets:` for the vanixiets repository.
+Line numbers refer to those revisions and drift as the repositories move.
+
+### Right tool
+
+1. Use a VM or container test only for a property that needs a running init system, real networking between services, kernel features, boot, specialisation switching, setuid, or several machines; anything else belongs in a unit test, a nix-unit invariant, or a build or evaluation check.
+    Sources: `clan-core:docs/src/guides/contributing/testing.md:20-31`; SKILL.md §NixOS VM tests.
+2. Use a systemd-nspawn container test unless the test needs kernel features or kernel modules, TUN/TAP devices (tincr, zerotier), the boot sequence, disks or other QEMU devices, systemd namespacing options (`ProtectSystem=`, `MountAPIVFS=`), specialisation switching, setuid binaries, or VMs mixed with containers.
+    Containers take `virtualisation.vlans` too, each VLAN a bridge with a veth per container, so a multi-machine topology alone does not need QEMU.
+    Sources: `nixpkgs:nixos/doc/manual/development/writing-nixos-tests.section.md:135-158,168-176`; `nixpkgs:nixos/modules/virtualisation/nspawn-container/run-nspawn/src/run_nspawn/__init__.py:59-150`; `clan-core:lib/clanTest/flake-module.nix:332-340`; `clan-core:docs/src/guides/contributing/testing.md:156-180`; SKILL.md §Choosing among integration regulators.
+3. Cover detailed behaviour (parsing, decision logic) in unit tests of the package; the VM test covers integration only.
+    Sources: `clan-core:docs/src/guides/contributing/testing.md:25-31`.
+
+### Structure
+
+4. Build out-of-tree tests with `pkgs.testers.runNixOSTest`, set `node.pkgs` to the fleet package set (which makes `nixpkgs.*` read-only), declare `nodes` or `containers`, and group cases with `with subtest(...)`.
+    Sources: `nixpkgs:nixos/doc/manual/development/writing-nixos-tests.section.md:99-134`; `nixpkgs:nixos/lib/testing/nodes.nix:252-273`.
+5. Keep lint and type checks on: commit no `skipTypeCheck` and no `skipLint`.
+    Sources: `nixpkgs:nixos/lib/testing/driver.nix:208-222`; `nixpkgs:nixos/doc/manual/development/writing-nixos-tests.section.md:344-397`.
+6. Commit no debug hooks: `enableDebugHook`, `sshBackdoor`.
+    Sources: `nixpkgs:nixos/doc/manual/development/writing-nixos-tests.section.md:465-551`; `nixpkgs:nixos/lib/testing/nodes.nix:142-145`.
+7. Declare the test's `testSizes.vmTests` entry and its `vm-test-evaluates-<name>` entry; the class sets the driver's `globalTimeout`.
+    Run a QEMU test only on Pyrite, the one builder advertising `kvm`, and a container test on Pyrite with `--builders ''`, without which Pyrite's daemon dispatches it to Magnetite.
+    Sources: `vanixiets:modules/README.md:451-516`; `vanixiets:modules/vm-tests/default.nix` (the header comment and the `vmTests` option's `apply`); `vanixiets:modules/checks/vm-test-evaluates.nix:1-33`; `vanixiets:modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-repository-overview.instructions.md:50-52`; `nixpkgs:nixos/lib/testing/driver.nix:164-174`.
+
+### Determinism and timing
+
+8. Wait on conditions, never fixed sleeps: `wait_for_unit`, `wait_for_open_port`, `wait_until_succeeds` with explicit timeouts, and `polling_condition` to fail early.
+    A medium or larger test may wait on a service's interval within its class limit; behaviour whose point is the passage of time goes only in the tests kept for it.
+    Sources: `nixpkgs:nixos/doc/manual/development/writing-nixos-tests.section.md:218-319`; SKILL.md §Test sizes; `vanixiets:modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-repository-overview.instructions.md:74-75`; [test-sizes.md](test-sizes.md) §When a check outgrows its class.
+9. Shorten the intervals of the services under test (settle times, poll periods, timer windows) instead of waiting out production values; reach time-driven expiry by stepping the clock or by configuration, not by real waits.
+    Sources: [test-sizes.md](test-sizes.md) §When a check outgrows its class.
+10. Keep cases independent where possible; document order-dependent cases and know how a failing case cascades.
+    Sources: [test-sizes.md](test-sizes.md) §When a check outgrows its class.
+11. Fit the test to its class; a test that outgrows it loses waits or is split, never moved to a looser class.
+    Sources: [test-sizes.md](test-sizes.md) §When a check outgrows its class; `vanixiets:modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-repository-overview.instructions.md:58-80`.
+
+### Store, closures, caches
+
+12. Build the systems a guest switches to on the host, as specialisations or another node's `system.build.toplevel`, and activate them with `switch-to-configuration`.
+    Evaluate in the guest only when evaluation in the guest is what is under test.
+    Sources: `nixpkgs:nixos/tests/switch-test.nix:866-869,909-916`; `nixpkgs:nixos/tests/nix/upgrade.nix:93-95`.
+13. When the guest evaluates a flake, register every flake input's source at its locked narHash in `additionalPaths`, take outputs only from a test cache, and set `max-jobs = 0` and `builders = ""` so a cache miss fails instead of building.
+    `max-jobs = 0` refuses every local build, `preferLocalBuild` included.
+    A derivation with `allowSubstitutes = false` (the NixOS toplevel, every `writeText*` and `runCommandLocal` output) is never substituted when Nix realises it as a derivation, so under `max-jobs = 0` it fails loudly; set `always-allow-substitutes = true`, or realise output paths, which skips the check.
+    Sources: `clan-core:checks/update/flake-module.nix:37` and `clan-core:checks/flash/flake-module.nix:161` (registering the inputs only; both tests build in the guest); `nix:src/libstore/build/derivation-building-goal.cc:268-273,405-442`; `nix:src/libstore/build/derivation-goal.cc:94`; `nix:src/libstore/derivation/options.cc:351-354`; `nixpkgs:nixos/modules/system/activation/top-level.nix:61-62`; `nixpkgs:pkgs/build-support/trivial-builders/default.nix:95-96,128-129`.
+14. Ship no `.drv` closures (`builtins.unsafeDiscardOutputDependency x.drvPath`) into the guest; ship a realised build closure (`system.includeBuildDependencies`, `x.drvPath` with its context, `.inputDerivation`) only when the guest builds, never in a substitution test.
+    See [The `.drvPath` footgun](#the-drvpath-footgun).
+    Sources: `nixpkgs:nixos/modules/system/activation/top-level.nix:97-98,323-340`; `nixpkgs:nixos/tests/nix-required-mounts/default.nix:14`; `clan-core:checks/update/flake-module.nix:25-54`.
+15. Build caches with `pkgs.mkBinaryCache`, not its internal script, and sign them, since `mkBinaryCache` does not: run `nix store sign --store file://… --key-file` on a copy of its output, or serve it with harmonia and `signKeyPaths`.
+    Keep `require-sigs` on, trust only the cache's key, make the test cache the only substituter, and pass no `--no-check-sigs`.
+    Sources: `nixpkgs:pkgs/build-support/binary-cache/default.nix:1-52`; `nixpkgs:nixos/tests/harmonia.nix:10-46`; `nix:src/libstore/include/nix/store/globals.hh:270-286`.
+16. Judge presence and absence by the guest's Nix database (`nix-store --check-validity`, `nix path-info`), never by `test -e`: the host-store mount (virtiofs on Linux, 9p elsewhere) shows the guest every path in the test derivation's closure, and the guest's database treats unregistered ones as invalid.
+    Keep paths that must be absent out of the testScript's string context (`builtins.unsafeDiscardStringContext`), since `useNixStoreImage` copies every path the script references.
+    Sources: `nixpkgs:nixos/modules/virtualisation/qemu-vm.nix:27,648-664,1440`; `nixpkgs:nixos/lib/testing/testScript.nix:46-90`.
+17. Use `useNixStoreImage` only when the host-store mount cannot serve the test; the image is rebuilt, uncached, on every run.
+    Sources: `nixpkgs:nixos/modules/virtualisation/qemu-vm.nix:911-939`.
+18. Harden a guest that runs Nix for offline use: `connect-timeout`, `hashed-mirrors = null`, `flake-registry = ""`, and pinned `substituters`.
+    Sources: `nixpkgs:nixos/tests/nix/upgrade.nix:25-27`; `nixpkgs:nixos/tests/nixos-rebuild-store-path.nix:18-21`; `clan-core:checks/flash/flake-module.nix:189-195`.
+
+### Network and security
+
+19. Give the guests no route out: no default gateway or nameserver beyond the test VLANs; reach services under test by node name.
+    Sources: `nixpkgs:nixos/modules/testing/test-instrumentation.nix:254-256`; `clan-core:docs/src/guides/contributing/testing.md:18`.
+20. Use test fixtures for secrets (generated keys, `clan-test-vars-fixture`), never real secrets, and nothing in the test derivation that gitleaks would flag.
+    Sources: `vanixiets:modules/vm-tests/clan-test-vars-fixture.nix:1-15`; `vanixiets:modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-repository-overview.instructions.md:37-40`.
+21. Exercise the production module with only test-specific overrides, each named and justified; no stand-ins for the code under test.
+    Sources: `clan-core:lib/clanTest/flake-module.nix:342-348`.
+
+### Meaning
+
+22. Make each case able to fail: a mutant, a named check whose mutant covers it, or an argument that the assertion's negation is reachable.
+    Assert outcomes (state, logs, records), not only that a command ran.
+    Sources: [check-vacuity.md](check-vacuity.md).
+23. Write the test's comments as present-tense constraints only: no history, ids, or measurements.
+    Sources: `vanixiets:modules/home/ai/plugins/agent-context-core/.apm/instructions/080-code-comments.instructions.md:8-11`.
+
+### Reference tests by scenario
+
+Copy the closest of these before writing a new test.
+
+- Switching systems: `nixpkgs:nixos/tests/switch-test.nix` (host-built toplevels and specialisations), `nixpkgs:nixos/tests/nix/upgrade.nix` (switching to a specialisation offline).
+- Substituting from a cache: `nixpkgs:nixos/tests/harmonia.nix` (signed cache over HTTP, pinned substituter and key); `nixpkgs:nixos/tests/binary-cache.nix` for `mkBinaryCache` and the substitution log only, since it turns signature checks off and tests absence with `[ ! -d ]`.
+- Evaluating a flake in the guest: `clan-core:checks/flash/flake-module.nix` (flake inputs registered and passed with `--override-input`, offline settings), `clan-core:checks/update/flake-module.nix` (flake inputs in a `closureInfo`).
+- Offline builds in the guest: `nixpkgs:nixos/tests/nixos-rebuild-store-path.nix`, `nixos-rebuild-specialisations.nix` and `nixos-rebuild-target-host.nix` (`includeBuildDependencies`, the last with two nodes), `nixpkgs:nixos/tests/installer.nix:726-794` (`extraDependencies`), `clan-core:checks/update/flake-module.nix:25-54` (`x.drvPath` with context).
+
+
 ## Hermetic test debugging
 
 Debugging failures in hermetic (sandboxed) VM tests requires specific techniques because the test environment has no network access.
@@ -242,9 +332,19 @@ Each path in this list must be added to `rootPaths` or produced by a build step 
 
 ### The `.drvPath` footgun
 
-Including a derivation's `.drvPath` in the test closure pulls in the full build-time closure of that derivation: all source code, compilers, and build tools.
-This makes VM startup slow and wastes bandwidth fetching build tools that the test does not need.
-Use `.drvPath` sparingly and only when the test genuinely needs to build something inside the sandbox.
+What a `.drvPath` brings into the guest depends on its string context, and each form fits only one kind of test.
+
+A closure over a bare `.drv`, `builtins.unsafeDiscardOutputDependency x.drvPath`, is host-dependent.
+`closureInfo` builds through `exportReferencesGraph`, which adds the outputs of every `.drv` in the graph (Nix `src/libstore/store-api.cc:870-889`).
+When any of those outputs is missing on the builder, the closure fails to build (`src/libstore/misc.cc:52`); when they are all present, it silently includes them.
+No nixpkgs test ships such a closure.
+
+A closure over `x.drvPath` with its context intact is the realised build closure: every input's outputs, fetched sources included, down to the bootstrap tools, and `x`'s own outputs (Nix `src/libexpr/primops.cc:1784-1801`).
+`system.includeBuildDependencies` (`nixos/modules/system/activation/top-level.nix:97-98`) and clan-core's `checks/update/flake-module.nix:25-54` ship it, and it is right only when the guest builds.
+In a substitution test it is wrong: with every input present, a cache miss builds the output in the guest and the test passes without substituting anything.
+
+A substitution test therefore registers the running system's closure and, so the guest can evaluate, only the flake inputs' sources at their locked narHash; sets `max-jobs = 0` so a miss fails (rule 13 of the [practice checklist](#practice-checklist) covers what that setting does and does not stop); and judges validity by the guest's Nix database.
+The host-store mount shows the guest every path in the test derivation's closure, and the guest's database treats unregistered ones as invalid, so `test -e` proves nothing (rule 16).
 
 ### Interactive VM debugging
 
@@ -287,6 +387,14 @@ The test framework implementation lives in several key locations within the nixp
 
 `nixos/doc/manual/development/writing-nixos-tests.section.md` is the official documentation for writing NixOS tests, maintained alongside the framework source.
 
+`nixos/lib/testing/testScript.nix` adds every store path the test script references to a node's `additionalPaths` when the node uses a store image.
+
+`nixos/modules/system/activation/top-level.nix` defines `system.includeBuildDependencies`, the realised build closure of a system.
+
+`pkgs/build-support/binary-cache/default.nix` defines `mkBinaryCache`, the public builder for a flat-file binary cache.
+
+`nixos/tests/` holds the reference tests listed under [Reference tests by scenario](#reference-tests-by-scenario).
+
 ### clan-core
 
 `lib/flake-parts/clan-nixos-test.nix` provides the shared test runner and clan-specific module integration.
@@ -295,11 +403,22 @@ The test framework implementation lives in several key locations within the nixp
 
 `checks/flake-module.nix` demonstrates the pattern for wiring VM tests into flake checks output.
 
+`lib/clanTest/flake-module.nix` defines `clan.test.useContainers` and the defaults every clan test receives.
+
+`checks/update/flake-module.nix` and `checks/flash/flake-module.nix` evaluate a flake and build offline inside a VM.
+
+`docs/src/guides/contributing/testing.md` states when to write a VM or container test and how to debug one.
+
+### Nix
+
+`src/libstore/build/derivation-building-goal.cc` decides whether a guest may build a derivation locally (`max-jobs`), and `src/libstore/build/derivation-goal.cc` with `src/libstore/derivation/options.cc` whether it may substitute one (`allowSubstitutes`, `always-allow-substitutes`); the `max-jobs` doc string in `worker-settings.hh` exempts `preferLocalBuild`, and the code does not.
+
 
 ## Choosing among integration regulator kinds
 
-VM tests are the right tool when validation requires a running operating system.
-The following properties require VM tests: systemd service activation ordering, firewall and network configuration, multi-machine communication, secrets decryption during system activation, disk layout and mount point configuration, and boot sequence behavior.
+VM and container tests are the right tool when validation requires a running operating system.
+The following properties require one of them: systemd service activation ordering, firewall and network configuration, multi-machine communication, secrets decryption during system activation, disk layout and mount point configuration, and boot sequence behavior.
+A QEMU VM is required only for kernel features or kernel modules, TUN/TAP devices, the boot sequence, disks or other QEMU devices, systemd namespacing options, specialisation switching, setuid binaries, and VMs mixed with containers; everything else, multi-machine VLAN topology included, runs in a systemd-nspawn container test, which is the default.
 
 Pure derivation checks are sufficient and preferred for: library function correctness, CLI tool output, data transformation logic, type checking, formatting, linting, and any validation that can run in a single-process sandbox.
 
@@ -326,13 +445,13 @@ Compared to process-compose, the nspawn regulator covers a strictly larger envel
 The cost is Linux-only execution and a heavier per-test build.
 
 Full QEMU NixOS tests sit at the top of the ladder.
-They are the only regulator that exercises kernel features, network namespace isolation beyond what nspawn provides, multi-machine coordination via VLANs, and the boot sequence.
+They are the only regulator that exercises kernel features or kernel modules, TUN/TAP devices, the boot sequence, disks or other QEMU devices, systemd namespacing options, specialisation switching, setuid binaries, and VMs mixed with containers.
 The cost is the largest of the three rungs: tens of seconds to minutes per node, `kvm` and `nixos-test` sandbox features required, and linear scaling with the number of nodes.
 
 The escalation rules are concrete.
 Start at process-compose if the artifact is host-process-shaped.
 Promote to nspawn when the artifact will be deployed as a systemd service on NixOS, when secrets activation under clan-vars or sops-nix is part of the envelope, or when systemd ordering is part of what is being asserted.
-Promote to full QEMU when the envelope crosses machine boundaries via VLANs, depends on kernel features, depends on boot-sequence behavior, or requires network-topology faithfulness that only QEMU and `vde_switch` provide.
+Promote to full QEMU only when the test needs kernel features or kernel modules, TUN/TAP devices (tincr, zerotier), the boot sequence, disks or other QEMU devices, systemd namespacing options (`ProtectSystem=`, `MountAPIVFS=`), specialisation switching, setuid binaries, or VMs mixed with containers; multi-machine topology alone stays in a container test.
 
 The choice is not exclusive across a project.
 A single artifact can appear in process-compose (for the developer loop), in an nspawn test (for the merge-gate check), and in a full QEMU test (for the multi-machine integration check that runs less often).
