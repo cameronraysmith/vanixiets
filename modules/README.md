@@ -630,6 +630,13 @@ What it establishes: the header of `modules/vm-tests/perses-greptimedb.nix`; the
 It establishes nothing about Kanidm's refusal or admission, TLS and ACME, R2 storage, OOM behaviour, or what a chart renders.
 Run it on Magnetite before merging any change to `modules/nixos/perses.nix`, its resources or `perses-bin`, and name its log in the pull request.
 
+### `tincr-mesh-partition`
+
+`tincr-mesh-partition`, a small test on Pyrite (`kvm`), runs four QEMU VMs on one VLAN and crashes both mesh resolvers.
+What it establishes: the header of `modules/vm-tests/tincr-mesh-partition.nix`.
+Its script ran 42.48 s on Pyrite on 2026-12-02.
+`tincr-mesh-partition-no-mesh-hosts`, a medium test, runs the same script on peers without `mesh-hosts` and passes only when the last subtest finds no address, which it did after 58.07 s of script on 2026-12-02, its name lookups waiting out the crashed resolvers.
+
 ### `greptimedb-oom-order`
 
 `greptimedb-oom-order`, a small test on Pyrite (`kvm`), runs one QEMU VM in which three equally growing consumers exhaust memory: behind the real `nix-eval-jobs` lock wrapper, inside `greptimedb.service`'s cgroup, and a collector stand-in.
