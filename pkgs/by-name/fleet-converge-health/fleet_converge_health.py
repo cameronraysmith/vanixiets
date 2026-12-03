@@ -17,6 +17,9 @@ import urllib.request
 
 DEFAULT_CONFIG = "/etc/fleet-converge/health.json"
 TRAILER = re.compile(r"^Main:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
+# The longest `comin status` may take; one that does not answer reads as no
+# out path, which rejects the generation.
+COMIN_TIMEOUT = 10
 
 
 def run(*argv):
@@ -29,9 +32,17 @@ def main_commit(message):
     return found[0] if len(found) == 1 else None
 
 
+class Unanswered(Exception):
+    pass
+
+
 def deployed_closure(config, uuid):
-    """The out path comin built for the generation, or None."""
-    status = run("comin", "status", "--json")
+    """The out path comin built for the generation, or None; Unanswered when
+    comin's status does not answer within COMIN_TIMEOUT."""
+    try:
+        status = subprocess.run(["comin", "status", "--json"], capture_output=True, text=True, timeout=COMIN_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise Unanswered(f"comin status did not answer within {COMIN_TIMEOUT} s")
     try:
         state = json.loads(status.stdout)
     except ValueError:
@@ -43,17 +54,25 @@ def deployed_closure(config, uuid):
 
 
 def generation_number(config, closure):
-    """N of the system-N-link the system profile names, when it is the closure."""
+    """N of the <profile>-N-link that comin's profile names, when that
+    generation's system is the deployed closure and the running system; a
+    profile that still names a generation the watcher rolled back from, or a
+    system activated around comin, gives none."""
     profile = config["profile"]
-    link = os.path.basename(os.readlink(profile)) if os.path.islink(profile) else ""
-    m = re.fullmatch(re.escape(os.path.basename(profile)) + r"-([0-9]+)-link", link)
-    if m and os.path.realpath(profile) == os.path.realpath(closure):
+    link = os.readlink(profile) if os.path.islink(profile) else ""
+    m = re.fullmatch(re.escape(os.path.basename(profile)) + r"-([0-9]+)-link", os.path.basename(link))
+    if not m:
+        return None
+    system = os.path.realpath(os.path.join(os.path.dirname(profile), link))
+    if system == os.path.realpath(closure) == os.path.realpath(config["currentSystem"]):
         return m.group(1)
     return None
 
 
 def newest_closure(path):
-    """The closure of the newest deploy record line carrying one."""
+    """The closure of the newest activation line. A hold line carries the
+    closure a deploy is about to activate, and one appended while comin
+    deploys (the deployer then waits for comin) names another system."""
     found = None
     try:
         with open(path) as f:
@@ -62,7 +81,8 @@ def newest_closure(path):
                     line = json.loads(text)
                 except ValueError:
                     continue
-                if isinstance(line, dict) and isinstance(line.get("closure"), str):
+                closure = line.get("closure") if isinstance(line, dict) else None
+                if isinstance(closure, str) and line.get("kind", "activation") == "activation":
                     found = line["closure"]
     except OSError:
         pass
@@ -103,17 +123,19 @@ def failed_at_arm(config, watch_id):
     return snapshot if isinstance(snapshot, dict) and snapshot.get("id") == watch_id else {}
 
 
-def problems(config, closure, silent, before):
+def problems(config, closure, silent, before, unanswered=None):
     found = []
     # The running system first: an activation can write its deploy record and
     # exit 0 without relinking /run/current-system.
     running = os.path.realpath(config["currentSystem"]) if os.path.exists(config["currentSystem"]) else None
-    if closure is None:
+    if unanswered is not None:
+        found.append(unanswered)
+    elif closure is None:
         found.append("comin reports no out path for the deployed generation")
     elif running != closure:
         found.append(f"the running system is {running or '(unreadable)'}, not the deployed {closure}")
     if closure is not None and newest_closure(config["record"]) != closure:
-        found.append("the newest deploy record line with a closure names another closure")
+        found.append("the newest activation line in the deploy record names another closure")
     if config["class"] == "nixos":
         failed = run("systemctl", "--failed", "--no-legend", "--plain")
         units = [line.split()[0] for line in failed.stdout.splitlines() if line.strip()]
@@ -155,8 +177,11 @@ def main():
     # The id fleet-converge-gate armed the watcher with.
     watch_id = uuid.replace("-", "")[:12]
     silent = settle(config)
-    closure = deployed_closure(config, uuid)
-    found = problems(config, closure, silent, failed_at_arm(config, watch_id))
+    try:
+        closure, unanswered = deployed_closure(config, uuid), None
+    except Unanswered as e:
+        closure, unanswered = None, str(e)
+    found = problems(config, closure, silent, failed_at_arm(config, watch_id), unanswered)
     if found:
         reason = "; ".join(found)
         print(f"fleet-converge-health: {host}: generation {uuid} fails: {reason}")

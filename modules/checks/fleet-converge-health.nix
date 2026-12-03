@@ -69,7 +69,7 @@
               export FLEET_DEPLOY_WATCH_ROOT=$r FLEET_DEPLOY_WATCH_UID=0
               if [ "$class" = darwin ]; then export FLEET_DEPLOY_WATCH_OS=Darwin; else export FLEET_DEPLOY_WATCH_OS=Linux; fi
               mkdir -p "$r/run/fleet-deploy" "$r/var/run/fleet-deploy" "$r/var/log" "$r/etc/fleet-deploy-watch" \
-                "$r/sys/old/bin" "$r/sys/new" "$r/nix/var/nix/profiles" "$r/forge/info" "$r/cache"
+                "$r/sys/old/bin" "$r/sys/new" "$r/nix/var/nix/profiles/system-profiles" "$r/forge/info" "$r/cache"
               for s in "$r/sys/old/activate" "$r/sys/old/bin/switch-to-configuration"; do
                 printf '#!${pkgs.runtimeShell}\necho rolled-back >>"%s/rollbacks"\nln -sfn "%s/sys/old" "%s/run/current-system"\n' "$r" "$r" "$r" >"$s"
                 chmod +x "$s"
@@ -77,8 +77,8 @@
               echo system >"$r/etc/fleet-deploy-watch/domain"
               echo org.vanixiets.fleet-deploy-watch >"$r/etc/fleet-deploy-watch/label"
               ln -s "$r/sys/old" "$r/run/current-system"
-              ln -s "$r/sys/new" "$r/nix/var/nix/profiles/system-7-link"
-              ln -s system-7-link "$r/nix/var/nix/profiles/system"
+              ln -s "$r/sys/new" "$r/nix/var/nix/profiles/system-profiles/comin-7-link"
+              ln -s comin-7-link "$r/nix/var/nix/profiles/system-profiles/comin"
               echo "$r/sys/new" >"$r/out-path"
               touch "$r/forge/info/refs" "$r/cache/nix-cache-info"
               printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t0\torg.nixos.activate-system\n' >"$r/launchctl-list"
@@ -86,7 +86,7 @@
                 >"$r/var/log/deploy-record.jsonl"
               jq -n --arg r "$r" --arg class "$class" '{
                 host: "pyrite", class: $class, record: ($r + "/var/log/deploy-record.jsonl"),
-                currentSystem: ($r + "/run/current-system"), profile: ($r + "/nix/var/nix/profiles/system"),
+                currentSystem: ($r + "/run/current-system"), profile: ($r + "/nix/var/nix/profiles/system-profiles/comin"),
                 settle: 0, probeTimeout: 2, probeInterval: 1, failedAtArm: ($r + "/failed-at-arm.json"),
                 probes: {forge: ("file://" + $r + "/forge/info/refs"), cache: ("file://" + $r + "/cache/nix-cache-info")},
                 collector: (if $class == "nixos" then "opentelemetry-collector" else "org.nixos.otelcol" end)
@@ -144,6 +144,18 @@
             judge
             passes
 
+            # comin's profile still names a generation whose system is not
+            # the deployed one (the watcher returned the host from it before):
+            # healthy, but the convergence line carries no generation.
+            setup "profile names another generation" nixos
+            mkdir -p "$r/sys/other"
+            ln -s "$r/sys/other" "$r/nix/var/nix/profiles/system-profiles/comin-8-link"
+            ln -sfn comin-8-link "$r/nix/var/nix/profiles/system-profiles/comin"
+            judge
+            [ "$status" = 0 ] || fail "$case" "failed: $(cat "$r/health.log")"
+            jq -e 'select(.kind == "converged") | has("generation") | not' "$r/var/log/deploy-record.jsonl" >/dev/null \
+              || fail "$case" "the convergence line names a generation: $(cat "$r/var/log/deploy-record.jsonl")"
+
             setup "failed unit" nixos
             printf 'broken.service loaded failed failed Broken\n' >"$r/failed"
             judge
@@ -182,7 +194,15 @@
             jq -n -c --arg c "$r/sys/other" '{host: "pyrite", kind: "activation", closure: $c, ts: "2026-12-01T00:01:00.000Z"}' \
               >>"$r/var/log/deploy-record.jsonl"
             judge
-            fails "the newest deploy record line with a closure names another closure"
+            fails "the newest activation line in the deploy record names another closure"
+
+            # A deploy's hold appended while comin deploys names the closure
+            # the deployer will activate next; it is not an activation.
+            setup "hold for another closure after the activation" nixos
+            jq -n -c --arg c "$r/sys/other" '{host: "pyrite", kind: "hold", hold: "h1", by: "op", commit: "eeee", closure: $c, until: "2026-12-02T00:01:00.000Z", ts: "2026-12-01T00:01:00.000Z"}' \
+              >>"$r/var/log/deploy-record.jsonl"
+            judge
+            passes
 
             # A unit already failed when the gate armed the watcher is not
             # the generation's; a unit failing since is.

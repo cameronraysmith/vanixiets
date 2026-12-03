@@ -1,0 +1,636 @@
+# vmTests.x86_64-linux.fleet-convergence: comin, fleet-converge-gate,
+# fleet-converge-health and the rollback watcher on a converging NixOS
+# `target`, which evaluates each signed `deploy` head of the `deployer`'s
+# forge from this flake's source, offline, and may only substitute from the
+# deployer's signed cache; the deployer's requests hold and release it.
+# Only the remote, poller period, signer, windows, settle and probes are the
+# test's; the gate's timer is off, so every judgement comes from comin's
+# post-build command or from a case starting the gate's unit.
+{ self, ... }:
+{
+  perSystem =
+    {
+      pkgs,
+      lib,
+      system,
+      fleetPkgs,
+      ...
+    }:
+    let
+      nodePkgs = fleetPkgs;
+      inherit (self.lib) fleetConvergence;
+      keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
+      stub =
+        name: text:
+        lib.getExe (
+          pkgs.writeShellApplication {
+            inherit name;
+            runtimeInputs = [
+              pkgs.coreutils
+              pkgs.openssh
+              pkgs.jq
+            ];
+            inherit text;
+          }
+        );
+      recordingNtfySend = pkgs.writeShellApplication {
+        name = "ntfy-send";
+        text = ''
+          printf '%s\t%s\t%s\n' "$1" "''${2:-}" "''${*:3}" >>/var/lib/fleet-deploy-notify/posts
+        '';
+      };
+      # $1 must be `git+file://<worktree>?rev=<commit>`; sets $tree.
+      worktreeOf = ''
+        case "$1" in
+          git+file://*\?rev=*) ;;
+          *) echo "not a git flake reference pinned to a commit: $1" >&2; exit 93 ;;
+        esac
+        tree=''${1#git+file://}
+        tree=''${tree%%\?*}
+      '';
+      # This flake's source, which the fixture flake takes as its one input,
+      # locked at its narHash, so the target evaluates exactly what the host
+      # evaluated.
+      source = builtins.unsafeDiscardStringContext self.outPath;
+      # The fixture flake every commit carries: the target's toplevel is the
+      # test target's specialisation system.json names, with the attribute
+      # `fleetConvergenceFixture` set to its mark, evaluated from this
+      # flake's source as the host evaluates it; comin.machineId is unset.
+      fixtureFlake = pkgs.writeText "flake.nix" ''
+        {
+          inputs.vanixiets.url = "path:${source}";
+          outputs = { vanixiets, ... }:
+            let
+              s = builtins.fromJSON (builtins.readFile ./system.json);
+              target = vanixiets.vmTests.x86_64-linux.fleet-convergence.nodes.target;
+            in {
+              nixosConfigurations.target.config = {
+                system.build.toplevel = target.specialisation.''${s.spec}.configuration.system.build.toplevel.overrideAttrs {
+                  fleetConvergenceFixture = s.mark;
+                };
+                services.comin.machineId = null;
+              };
+            };
+        }
+      '';
+      # This flake's own lock under the node `vanixiets`, the fixture's one
+      # input: its root renamed, and each `follows` path, which a lock reads
+      # from its root, prefixed with that node.
+      fixtureLock =
+        let
+          own = lib.importJSON ../../flake.lock;
+          under = inputs: lib.mapAttrs (_: to: if lib.isList to then [ "vanixiets" ] ++ to else to) inputs;
+          nodes = lib.mapAttrs (
+            _: node: node // lib.optionalAttrs (node ? inputs) { inputs = under node.inputs; }
+          ) (removeAttrs own.nodes [ own.root ]);
+        in
+        pkgs.writeText "flake.lock" (
+          builtins.toJSON {
+            nodes = nodes // {
+              root.inputs.vanixiets = "vanixiets";
+              vanixiets = {
+                inputs = under own.nodes.${own.root}.inputs;
+                locked = {
+                  type = "path";
+                  path = source;
+                  inherit (self) narHash;
+                };
+                original = {
+                  type = "path";
+                  path = source;
+                };
+              };
+            };
+            root = "root";
+            version = 7;
+          }
+        );
+      # Every locked input's source, registered in the target's store so
+      # its evaluation finds each at its narHash and fetches nothing.
+      inputSources = [
+        self.outPath
+      ]
+      ++ map (e: e.key) (
+        builtins.genericClosure {
+          startSet = map (i: {
+            key = i.outPath;
+            inherit i;
+          }) (lib.attrValues self.inputs);
+          operator =
+            e:
+            map (i: {
+              key = i.outPath;
+              inherit i;
+            }) (lib.attrValues (e.i.inputs or { }));
+        }
+      );
+    in
+    lib.optionalAttrs (system == "x86_64-linux") {
+      # Large: nine in-guest flake evaluations of a NixOS system, which is
+      # what comin does on a host; split in two, each half would sit at
+      # medium's limit and repeat the boot and the first evaluation.
+      testSizes.vmTests.fleet-convergence = {
+        class = "large";
+        reason = "nine in-guest flake evaluations of a NixOS system, as comin evaluates on a host";
+      };
+      vmTests.fleet-convergence = pkgs.testers.runNixOSTest (
+        { nodes, ... }:
+        let
+          specOf = name: nodes.target.specialisation.${name}.configuration.system.build.toplevel;
+          spec = name: "${specOf name}";
+          # A system comin converges to: specialisation `base`'s system with
+          # the attribute `fleetConvergenceFixture` set to `mark`, so its
+          # output is new while its references are the specialisation's. The
+          # fixture flake evaluates the same expression on the target.
+          variant = base: mark: (specOf base).overrideAttrs { fleetConvergenceFixture = mark; };
+          marks = {
+            v1 = "next";
+            v2 = "next";
+            v3 = "next";
+            broken = "broken";
+            restart = "cominChanged";
+          };
+          variants = lib.mapAttrs (mark: base: variant base mark) marks;
+          # What the test script names; the outputs without their context,
+          # so nothing the script references puts them in the target's view.
+          systems = lib.mapAttrs (mark: v: {
+            spec = marks.${mark};
+            inherit mark;
+            drv = builtins.unsafeDiscardStringContext v.drvPath;
+            out = builtins.unsafeDiscardStringContext v.outPath;
+          }) variants;
+          # The deployer's harmonia signs with this key (nixos/tests/harmonia.nix's
+          # test pair); the target trusts its public half alone.
+          cacheKey = pkgs.writeText "cache-key" "cache.example.com-1:9FhO0w+7HjZrhvmzT1VlAZw4OSAlFGTgC24Seg3tmPl4gZBdwZClzTTHr9cVzJpwsRSYLTu7hEAQe3ljy92CWg==";
+          cachePublicKey = "cache.example.com-1:eIGQXcGQpc00x6/XFcyacLEUmC07u4RAEHt5Y8vdglo=";
+          cacheUrl = "http://deployer:5000";
+          probe = "${cacheUrl}/nix-cache-info";
+          signer = keys.snakeOilEd25519PublicKey;
+          # No route out: qemu's user-mode NIC (eth0) would get a default
+          # route by DHCP and router advertisements.
+          offline = {
+            networking.defaultGateway = lib.mkForce null;
+            networking.nameservers = lib.mkForce [ ];
+            networking.useDHCP = lib.mkForce false;
+            networking.dhcpcd.enable = lib.mkForce false;
+            boot.kernel.sysctl."net.ipv6.conf.eth0.accept_ra" = 0;
+          };
+        in
+        {
+          name = "fleet-convergence";
+          requiredFeatures = {
+            kvm = true;
+            nixos-test = true;
+          };
+          qemu.forceAccel = true;
+          node.pkgs = lib.mkForce nodePkgs;
+
+          nodes.deployer = {
+            imports = [
+              self.modules.nixos.fleet-deployer
+              offline
+            ];
+            services.openssh.enable = true;
+            services.fleet-deployer = {
+              ntfySend = recordingNtfySend;
+              notifyTokenFile = "/dev/null";
+              keys = null;
+              requesterLines = [
+                ''restrict,command="/run/current-system/sw/bin/fleet-deploy-request op" ${keys.snakeOilPublicKey}''
+              ];
+              requestConfig = {
+                targets.target = {
+                  class = "nixos";
+                  deployUser = "root";
+                  targetHost = "root@target";
+                };
+                machines = [ "target" ];
+                requesters.op = [ "target" ];
+                cacheStore = "file:///var/lib/test-cache";
+                forge = "/srv/forge.git";
+                stateDir = "/var/lib/fleet-deployer";
+                runDir = "/run/fleet-deployer";
+                lockWait = 20;
+                slots = 2;
+                probeTimeout = 5;
+                settle = 2;
+                confirmWindow = 20;
+                activationWait = 120;
+                rollbackGrace = 60;
+                cominWait = 120;
+                # The deployer's stand-ins for clan read the closure a test
+                # commit names; the switch runs in its own unit, waited for.
+                resolveCommand = stub "resolve" ''
+                  ${worktreeOf}
+                  jq -n --arg c "$(cat "$tree/closure")" '{closure: $c, targetHost: "root@target"}'
+                '';
+                varsCheckCommand = stub "vars-check" "true";
+                cacheCheckCommand = stub "cache-check" ''test -e "/var/lib/test-cache/$(basename "$1")"'';
+                deployCommand = stub "deploy" ''
+                  ssh "$3" systemd-run --wait --collect "$4/bin/switch-to-configuration" switch
+                '';
+              };
+            };
+            programs.ssh.extraConfig = "StrictHostKeyChecking no";
+            programs.git = {
+              enable = true;
+              config.safe.directory = "*";
+            };
+            services.gitDaemon = {
+              enable = true;
+              basePath = "/srv";
+              exportAll = true;
+            };
+            # The test's binary cache: the deployer's own store, signed, where
+            # the variants are registered.
+            services.harmonia.cache = {
+              enable = true;
+              signKeyPaths = [ cacheKey ];
+            };
+            virtualisation.additionalPaths = lib.attrValues variants;
+            networking.firewall.allowedTCPPorts = [
+              5000
+              9418
+            ];
+            environment.systemPackages = [
+              pkgs.git
+              pkgs.jq
+            ];
+          };
+
+          nodes.target =
+            { config, pkgs, ... }:
+            {
+              imports = [
+                self.modules.nixos.deploy-record
+                self.modules.nixos.nix-eval-lock
+                self.modules.nixos.fleet-convergence
+                offline
+              ];
+              vanixiets.fleetConvergence = {
+                enrolled = true;
+                inherit signer;
+              };
+              services.comin.remotes = lib.mkForce [
+                {
+                  name = "origin";
+                  url = "git://deployer/forge.git";
+                  branches = {
+                    main.name = "deploy";
+                    testing.name = "";
+                  };
+                  poller.period = 1;
+                }
+              ];
+              environment.etc.${fleetConvergence.gateConfigEtc}.text = lib.mkForce (
+                builtins.toJSON (
+                  fleetConvergence.gateConfigOf "target"
+                  // {
+                    activationWait = 120;
+                    confirmWindow = 60;
+                  }
+                )
+              );
+              environment.etc.${fleetConvergence.healthConfigEtc}.text = lib.mkForce (
+                builtins.toJSON (
+                  fleetConvergence.healthConfigOf "target" "nixos"
+                  // {
+                    settle = 8;
+                    probeInterval = 1;
+                    probes = {
+                      forge = probe;
+                      cache = probe;
+                    };
+                  }
+                )
+              );
+              # Every judgement in the test comes from comin's post-build
+              # command or from a case starting the gate's unit.
+              systemd.timers.fleet-converge-gate.wantedBy = lib.mkForce [ ];
+              # Stands in for the collector the health check requires.
+              systemd.services.opentelemetry-collector = {
+                wantedBy = [ "multi-user.target" ];
+                serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+              };
+              services.openssh.enable = true;
+              environment.systemPackages = [
+                pkgs.fleet-deploy-watch
+                pkgs.jq
+                pkgs.curl
+              ];
+              # Offline, and built from nothing: the test cache is the only
+              # substituter and its key the only one trusted.
+              nix.settings = {
+                substituters = lib.mkForce [ cacheUrl ];
+                trusted-public-keys = lib.mkForce [ cachePublicKey ];
+                max-jobs = 0;
+                # Stands in for what a real host would otherwise build
+                # locally: the derivations with allowSubstitutes = false (the
+                # toplevel, every writeText* and runCommandLocal output) are
+                # substituted only with it.
+                always-allow-substitutes = true;
+                builders = lib.mkForce [ ];
+                connect-timeout = 1;
+                hashed-mirrors = null;
+                flake-registry = "";
+                experimental-features = [
+                  "nix-command"
+                  "flakes"
+                ];
+              };
+              virtualisation = {
+                memorySize = 4096;
+                # The running system's closure, which the variants reference,
+                # and every locked input's source, which the target's
+                # evaluation reads; no build closure, so a missing output
+                # cannot be built here instead of substituted.
+                additionalPaths = [ config.system.build.toplevel ] ++ inputSources;
+              };
+              specialisation = {
+                next.configuration.environment.etc."deployed".text = "next";
+                held.configuration.environment.etc."deployed".text = "held";
+                broken.configuration.systemd.services.broken = {
+                  wantedBy = [ "multi-user.target" ];
+                  serviceConfig.Type = "oneshot";
+                  script = "exit 1";
+                };
+                cominChanged.configuration.systemd.services.comin.environment.FLEET_CONVERGENCE_TEST = "changed";
+              };
+            };
+
+          testScript = ''
+            import json, shlex
+
+            systems = json.loads(r"""${builtins.toJSON systems}""")
+            HELD = "${spec "held"}"
+            HELD_SYSTEM = {"spec": "held", "mark": None, "out": HELD}
+
+            start_all()
+            deployer.wait_for_unit("multi-user.target")
+            deployer.wait_for_unit("fleet-deployer-keys.service")
+            deployer.wait_for_unit("git-daemon.service")
+            deployer.wait_for_unit("harmonia.socket")
+            target.wait_for_unit("sshd.service")
+            target.wait_for_unit("comin.service")
+            # No route out: forge and cache are the deployer's.
+            target.fail("ip route get 1.1.1.1")
+            target.wait_until_succeeds("curl -sf ${probe}", timeout=60)
+            # The variants are not valid in the target's store; pyrite's files
+            # may show through the host-store mount, which Nix replaces.
+            for s in systems.values():
+                target.fail(f"nix-store --check-validity {s['out']}")
+
+            pub = deployer.succeed("cat /var/lib/fleet-deployer/keys/id_ed25519.pub").strip()
+            target.succeed("mkdir -p /root/.ssh && chmod 700 /root/.ssh")
+            target.succeed(f"echo {shlex.quote('restrict ' + pub)} >> /root/.ssh/authorized_keys")
+            deployer.succeed("install -m 600 ${keys.snakeOilPrivateKey} /root/requester")
+            deployer.succeed("install -m 600 ${keys.snakeOilEd25519PrivateKey} /root/deploy-key")
+            deployer.succeed(f"mkdir -p /var/lib/test-cache && touch /var/lib/test-cache/$(basename {HELD})")
+            deployer.succeed(
+                "git init -q --bare -b main /srv/forge.git"
+                " && git init -q -b main /srv/work && cd /srv/work && git config user.email t@t && git config user.name t"
+                " && git remote add origin /srv/forge.git"
+                " && cp ${fixtureFlake} flake.nix && cp ${fixtureLock} flake.lock && chmod u+w flake.nix flake.lock"
+            )
+
+            def main_commit(name, system):
+                """A commit of main naming `system`: system.json for the
+                fixture flake, closure for the deployer's stand-ins."""
+                spec = {"spec": system["spec"], "mark": system["mark"]}
+                deployer.succeed(
+                    f"cd /srv/work && printf %s {shlex.quote(json.dumps(spec))} > system.json"
+                    f" && printf %s {system['out']} > closure"
+                    f" && git add -A && git commit -q -m {name} && git push -q origin HEAD:main"
+                )
+                return deployer.succeed("git -C /srv/work rev-parse HEAD").strip()
+
+            deploy_head = None
+
+            def advance(main, trailers=""):
+                """A signed deploy commit with main's tree, after the current head."""
+                global deploy_head
+                message = f"deploy: main {main}\n\nMain: {main}\n{trailers}"
+                parents = (f"-p {deploy_head} " if deploy_head else "") + f"-p {main}"
+                deploy_head = deployer.succeed(
+                    f"cd /srv/work && printf %s {shlex.quote(message)} > /tmp/message"
+                    f" && git -c gpg.format=ssh -c user.signingkey=/root/deploy-key commit-tree -S {main}^{{tree}} {parents} -F /tmp/message"
+                ).strip()
+                deployer.succeed(f"git -C /srv/work push -q origin {deploy_head}:refs/heads/deploy")
+                return deploy_head
+
+            def request(command, expect):
+                status, out = deployer.execute(
+                    f"ssh -i /root/requester -o StrictHostKeyChecking=no fleet-deployer@localhost {shlex.quote(command)}"
+                )
+                print(out)
+                assert status == expect, (command, status, expect)
+                return out
+
+            def record():
+                return [json.loads(l) for l in target.succeed("cat /var/log/deploy-record.jsonl").splitlines() if l.strip()]
+
+            def kind(k):
+                return [l for l in record() if l.get("kind") == k]
+
+            def current():
+                return target.succeed("readlink -f /run/current-system").strip()
+
+            def await_current(path, timeout=150):
+                target.wait_until_succeeds(f"test \"$(readlink -f /run/current-system)\" = {path}", timeout=timeout)
+
+            def await_converged(main, timeout=150):
+                target.wait_until_succeeds(
+                    f"jq -e -s 'any(.[]; .kind == \"converged\" and .commit == \"{main}\")' /var/log/deploy-record.jsonl",
+                    timeout=timeout,
+                )
+                return [l for l in kind("converged") if l["commit"] == main][-1]
+
+            def refusals(main, code):
+                return int(target.succeed(f"grep -c 'main {main[:12]}) refused: {code}' /var/log/fleet-converge-gate.log || true").strip())
+
+            def await_refused(main, code, timeout=120):
+                target.wait_until_succeeds(f"grep -q 'main {main[:12]}) refused: {code}' /var/log/fleet-converge-gate.log", timeout=timeout)
+
+            def comin_status():
+                return json.loads(target.succeed("comin status --json"))
+
+            def pending_uuid():
+                return (comin_status().get("deploy_confirmer") or {}).get("submitted") or ""
+
+            def judge():
+                """One run of the gate's unit, as its timer would start it."""
+                target.succeed("systemctl start fleet-converge-gate.service")
+
+            def step_clocks(seconds):
+                for machine in (deployer, target):
+                    machine.succeed(f"date -s @$(( $(date +%s) + {seconds} ))")
+
+            with subtest("a convergence substitutes the whole system and builds nothing"):
+                v1 = systems["v1"]
+                m1 = main_commit("v1", v1)
+                d1 = advance(m1)
+                await_current(v1["out"])
+                line = await_converged(m1)
+                assert line["converged"] == d1 and line["closure"] == v1["out"], line
+                # The convergence line names the generation comin set.
+                link = target.succeed("readlink ${self.lib.fleetConvergence.cominProfile}").strip()
+                assert line.get("generation") == link.split("-")[-2], (line, link)
+                generations = [g for g in comin_status()["store"]["generations"] if g.get("out_path") == v1["out"]]
+                # The target evaluated the drvPath the host did.
+                assert generations and all(g.get("drv_path") == v1["drv"] for g in generations), (generations, v1["drv"])
+                # The host's store shows through the mount, so comin takes the
+                # variant as already built (it stats the path) and the deploy's
+                # profile switch substitutes it; comin's own build call is
+                # left to the first enrolled host. This fails, and says so,
+                # if comin's check ever becomes the path's validity.
+                assert all(g.get("build_reason") == "already built" for g in generations), generations
+                # Substituted from the test cache, not built: it carries the
+                # cache's signature, it is not `ultimate`, its drv has no
+                # build log, and comin's journal names the cache.
+                info = json.loads(target.succeed(f"nix path-info --json {v1['out']}"))
+                info = info[v1["out"]] if isinstance(info, dict) else info[0]
+                assert not info.get("ultimate") and any(s.startswith("cache.example.com-1:") for s in info.get("signatures", [])), info
+                target.fail(f"nix-store --read-log {v1['drv']}")
+                target.succeed(f"journalctl -u comin --no-pager | grep -F \"copying path '{v1['out']}' from '${cacheUrl}'\"")
+                # The gate's own unit, started by comin's post-build command,
+                # accepted it; the timer is off.
+                target.succeed(f"journalctl -u fleet-converge-gate --no-pager | grep -q 'main {m1[:12]}) accepted'")
+                assert kind("rejected") == [], kind("rejected")
+
+            with subtest("a deployer hold blocks the next convergence"):
+                mh = main_commit("held", HELD_SYSTEM)
+                request("deploy target --session a", 0)
+                assert current() == HELD
+                hold = kind("hold")[-1]
+                assert hold["session"] == "a" and hold["commit"] == mh, hold
+                v2 = systems["v2"]
+                m2 = main_commit("v2", v2)
+                d2 = advance(m2)
+                await_refused(m2, "hold")
+                assert current() == HELD
+                assert pending_uuid() != "", comin_status()
+
+            with subtest("a commit descending from the held one leaves the host held"):
+                before = refusals(m2, "hold")
+                judge()
+                assert refusals(m2, "hold") == before + 1
+                assert kind("release") == [], kind("release")
+                assert current() == HELD
+
+            with subtest("only the holding session releases the hold"):
+                out = request("release target --session b", 3)
+                assert "only that session" in out, out
+                assert kind("release") == []
+                request("release target --session a", 0)
+                assert [l["release"] for l in kind("release")] == [hold["hold"]], kind("release")
+                judge()
+                await_current(v2["out"])
+                assert await_converged(m2)["converged"] == d2
+
+            with subtest("an expired hold no longer blocks"):
+                main_commit("held-again", HELD_SYSTEM)
+                request("deploy target --hold 1 --session a", 0)
+                hold = kind("hold")[-1]
+                v3 = systems["v3"]
+                m3 = main_commit("v3", v3)
+                advance(m3)
+                await_refused(m3, "hold")
+                assert current() == HELD
+                # The hold is whole hours; both clocks step past its until.
+                step_clocks(7200)
+                judge()
+                await_current(v3["out"])
+                await_converged(m3)
+                assert not any(l.get("release") == hold["hold"] for l in kind("release"))
+
+            with subtest("a head behind the host's newest commit is refused"):
+                mb = main_commit("held-ahead", HELD_SYSTEM)
+                request("deploy target --session a", 0)
+                request("release target --session a", 0)
+                # m2 is an ancestor of mb, which the host now runs.
+                advance(m2)
+                await_refused(m2, "backward")
+                assert current() == HELD
+
+            with subtest("a head that needs a push waits with one waiting line"):
+                mp = main_commit("needs-push", v1)
+                advance(mp, "Needs-Push: target\n")
+                await_refused(mp, "needs-push")
+                judge()
+                assert refusals(mp, "needs-push") == 2
+                waiting = [l for l in kind("waiting") if l["commit"] == mp]
+                assert len(waiting) == 1 and waiting[0]["waiting"] == "needs-push", kind("waiting")
+                assert current() == HELD
+
+            with subtest("a request during a convergence waits for comin to go idle"):
+                mc = main_commit("v2-again", v2)
+                advance(mc)
+                target.wait_until_succeeds("comin status --json | jq -e '.deployer.is_deploying == true'", timeout=120)
+                main_commit("held-mid", HELD_SYSTEM)
+                deployer.succeed(
+                    "(ssh -i /root/requester -o StrictHostKeyChecking=no fleet-deployer@localhost 'deploy target --session a'"
+                    " > /tmp/mid.out 2>&1; echo $? > /tmp/mid.status) >/dev/null 2>&1 &"
+                )
+                deployer.wait_until_succeeds("test -e /tmp/mid.status", timeout=180)
+                out = deployer.succeed("cat /tmp/mid.out")
+                print(out)
+                assert deployer.succeed("cat /tmp/mid.status").strip() == "0", out
+                assert "comin on target has a deployment" in out and "in progress; waiting" in out, out
+                lines = record()
+                held_at = max(i for i, l in enumerate(lines) if l.get("kind") == "hold")
+                converged_at = max(i for i, l in enumerate(lines) if l.get("kind") == "converged" and l["commit"] == mc)
+                activated_at = max(i for i, l in enumerate(lines) if l.get("closure") == HELD and l.get("kind", "activation") == "activation")
+                # The hold lands first, comin finishes, then the deployer activates.
+                assert held_at < converged_at < activated_at, lines[held_at:]
+                assert current() == HELD
+                # The gate accepts nothing while that hold is active.
+                mn = main_commit("v1-during-hold", v1)
+                advance(mn)
+                await_refused(mn, "hold")
+                assert current() == HELD
+                request("release target --session a", 0)
+
+            with subtest("a failing unit is rolled back with a rejected line"):
+                broken = systems["broken"]
+                mf = main_commit("broken", broken)
+                df = advance(mf)
+                target.wait_until_succeeds(
+                    f"jq -e -s 'any(.[]; .closure == \"{broken['out']}\" and (.kind // \"activation\") == \"activation\")' /var/log/deploy-record.jsonl",
+                    timeout=150,
+                )
+                await_current(HELD, timeout=120)
+                rejected = [l for l in kind("rejected") if l["commit"] == mf]
+                assert len(rejected) == 1 and rejected[0]["rejected"] == df, kind("rejected")
+                assert "failed unit broken.service" in rejected[0]["reason"], rejected
+                assert not any(l["commit"] == mf for l in kind("converged"))
+
+            with subtest("a generation that changes comin's own unit"):
+                restart = systems["restart"]
+                pid = target.succeed("systemctl show -p MainPID --value comin.service").strip()
+                mr = main_commit("restart", restart)
+                advance(mr)
+                line = await_converged(mr)
+                target.wait_until_succeeds(f"test \"$(systemctl show -p MainPID --value comin.service)\" != {pid}", timeout=60)
+                target.wait_until_succeeds("systemctl is-active comin.service")
+                assert current() == restart["out"]
+                target.succeed("systemctl show -p Environment comin.service | grep -q FLEET_CONVERGENCE_TEST=changed")
+                # When comin exited for its restart, against the post-deployment
+                # command's convergence line.
+                exited = target.succeed(
+                    "journalctl -u comin.service -o json --no-pager"
+                    " | jq -r 'select(.MESSAGE | tostring | test(\"exiting comin to let the service manager restart it\")) | .__REALTIME_TIMESTAMP' | tail -n 1"
+                ).strip()
+                converged_us = int(target.succeed(f"date -u -d {shlex.quote(line['ts'])} +%s%6N").strip())
+                print(f"comin exited for its restart at {exited} us; the convergence line is stamped {converged_us} us")
+                assert exited and int(exited) > converged_us, (exited, converged_us)
+                print("comin's restart comes after its post-deployment command")
+                # The watcher's window ended on the health check's confirmation.
+                target.wait_until_succeeds("! systemctl list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep -q .", timeout=60)
+                target.succeed("journalctl --no-pager -t fleet-deploy-watch | tail -n 5 | grep -q ': confirmed$'")
+                assert not any(l["commit"] == mr for l in kind("rejected"))
+                assert current() == restart["out"]
+          '';
+        }
+      );
+    };
+}

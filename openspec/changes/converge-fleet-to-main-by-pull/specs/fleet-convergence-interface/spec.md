@@ -146,6 +146,34 @@ Every converging host's `system.configurationRevision` SHALL be null, on NixOS a
 - **WHEN** `checks.x86_64-linux.fleet-converge-gate` judges a fixture with no hold, a forward commit, no `Needs-Push`, no rejection and a server host
 - **THEN** the gate accepts
 
+### Requirement: Run from comin's build, the gate hands off and returns at once
+
+Run as comin's post-build command (`COMIN_PHASE=build`), `fleet-converge-gate` SHALL read no comin state: after a build whose `COMIN_STATUS` is not `failed` it SHALL hand the generation's id to its own systemd unit or launchd job, start that without waiting for it, and exit 0; after a failed build it SHALL exit 0 and start nothing.
+
+#### Scenario: the post-build run
+- **WHEN** `checks.x86_64-linux.fleet-converge-gate` runs the gate with `COMIN_PHASE=build` against a comin whose status never answers, after a built generation and after a failed build
+- **THEN** each exits 0 within seconds; the first has written the generation's id and run `systemctl start --no-block fleet-converge-gate.service`, the second neither
+
+#### Scenario: the first convergence in the VM test
+- **WHEN** the on-demand VM test's comin builds its first generation
+- **THEN** the gate's own unit accepts it and the host converges, without the gate's timer running
+
+### Requirement: The gate judges a handed generation only once comin submits it
+
+The run a post-build hand-off starts SHALL read `comin status --json` until `deploy_confirmer.submitted` names the handed generation, or comin shows it as the generation it deployed last, for at most `submitWait` seconds, and only then judge whatever is pending, as the timer's run would; a wait that runs out SHALL be logged.
+
+#### Scenario: the bounded wait
+- **WHEN** the gate check runs the started gate against a comin that shows the generation submitted on the third read, and again against one that never submits it and has nothing else pending
+- **THEN** the first accepts the generation within seconds, and the second logs that comin did not submit it within `submitWait` and accepts nothing
+
+### Requirement: Every read of comin's status has a timeout
+
+Every `comin status` call made by the gate, by `fleet-converge-health` and by the deployer's comin wait SHALL have a timeout, so a comin holding its lock cannot hang the caller.
+
+#### Scenario: comin's status hangs
+- **WHEN** the gate check's comin stand-in never answers a status read inside the acceptance or during the start wait
+- **THEN** the gate does not accept, or ends the wait with its log line, within seconds
+
 ### Requirement: The gate refuses during an active hold
 
 The gate SHALL refuse while the host's deploy record has a hold line whose `until` lies ahead and no later release line names it.
@@ -325,7 +353,7 @@ The watcher SHALL take a local confirmation or rejection only from root and only
 ### Requirement: The health check reads the running closure, failed units, the forge, the cache and the collector
 
 `fleet-converge-health` SHALL pass only when:
-- `readlink -f /run/current-system` equals the generation comin deployed, and the newest deploy record line carrying a `closure` names it;
+- `readlink -f /run/current-system` equals the generation comin deployed, and the newest activation line of the deploy record names it;
 - no unit (NixOS) or stopped `org.nixos.*` launchd job with a non-zero last exit (darwin) is failed unless the gate recorded it, a job with that exit, at the arm;
 - the forge and `https://cache.scientistexperience.net` each answer at least once within the settle period;
 - the host's collector unit runs.
