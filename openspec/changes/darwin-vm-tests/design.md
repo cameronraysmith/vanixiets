@@ -427,6 +427,37 @@ Measured on stibnite on 2026-12-02 (local time; 2026-12-03 UTC) with Tart 2.42.0
   - Through `tart exec`, `printf 'y\n' | diskutil repairDisk disk0` repairs it; `verifyDisk` then passes, and `addPartition` makes the 49,999,998,976-byte container.
   - The earlier probe passed only because it ran in a clone of the base baked with `--resize-disk`, which had run that repair before its own resize failed.
   - Before and after the repair, in another such clone, `diskutil list -plist disk0` reports the same: disk 100,000,000,000 bytes, partitions of 524,288,000, 44,107,001,856 and 5,368,672,256 bytes, so 50,000,037,888 bytes free after the recovery container. The layout read therefore does not show the map's problem, and the bake checks the container against a floor from the sizes it set as well. `tart get` reports the image's disk as 50 before `tart set` and 100 after.
+- **The bake at `4ed912856a` (task 5.1).** Run from an export of that revision as `just host darwin-vm-test-bake`, over ssh into stibnite, with `tart list` showing only the source image beforehand, it completes in 84 s and leaves `vanixiets-darwin-base` suspended, with a 100 GB disk and 26 GB on stibnite's disk.
+  - Its own checks pass, in this order:
+    - `tart exec` answers 5.8 s after the agent's install;
+    - the guest-local ssh answers, with sshd taking keys only;
+    - Gatekeeper is on, network time is off, and the automatic login is removed;
+    - the partition map is repaired and verified (1.3 s together) before `diskutil list -plist disk0` is read and the layout accepted;
+    - `diskutil addPartition` makes the store container in 1.0 s;
+    - `nix-store --verify --check-contents` is clean after the load;
+    - `verify_nix` passes after the install and after the cold boot, when `tart exec` answers in 11.6 s with no one logged in.
+  - The manifest holds:
+    - the digest `sha256:eeec54bf…d596e34640` and the Cirrus reference;
+    - the agent `s5340lac…-tart-guest-agent-0.15.0-unstable-2026-09-23` at revision `6d4bd9c7`;
+    - the Nix `p959r3d9…-nix-2.35.6`;
+    - the cache key `vanixiets-darwin-base-1`, fingerprint `af5e1b7e…5eac4ec1`;
+    - the MAC `72:76:f4:5e:d8:14`;
+    - `nixContainerBytes` 49,999,998,976: 38,912 bytes short of the 50,000,037,888 free, and above the floor of 49,000,000,000 (100 GB requested, 50 GB from the image, 1 GB margin);
+    - `systemContainerFreeBytes` 19,319,799,808;
+    - `sw_vers` 26.6.2 (25G83), `csrutil` enabled, `spctl --status` assessments enabled, `fdesetup` FileVault off;
+    - an empty seed, since no clone test is declared at that revision.
+  - In a clone of it:
+    - `tart exec` answers 5.1 s after the resume with no one logged in: `who` empty, `/dev/console` owned by root, no Finder;
+    - `/etc/kcpassword` and `autoLoginUser` are absent;
+    - `nix --version` prints 2.35.6, `csrutil` reads enabled, `spctl --status` assessments enabled;
+    - `/opt/homebrew` and `/run/current-system` are absent;
+    - the guest-local ssh reaches `admin`, and `sudo -n` there runs as root;
+    - network time reads Off, `sshd -T` reads `passwordauthentication no` and `kbdinteractiveauthentication no`, and a login without a key is refused;
+    - `disk0` holds `disk0s1` ISC, `disk0s2` APFS 44.1 GB, `disk0s3` the recovery container 5.4 GB, and `disk0s4` the 50.0 GB store container, mounted at `/nix` from its fstab line;
+    - `date -u` sets the clock through `tart exec`, the clock reading 23 s behind stibnite before the set;
+    - after a restart, `tart exec` answers 13.5 s after the command with no one logged in, still so 30 s later, with `/nix` mounted and `nix --version` answering;
+    - no System Policy denial is logged.
+  - The clone was deleted afterwards.
 
 ## Migration Plan
 
