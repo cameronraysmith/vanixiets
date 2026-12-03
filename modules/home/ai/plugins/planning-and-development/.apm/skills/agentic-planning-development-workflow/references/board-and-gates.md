@@ -3,7 +3,7 @@
 The board is forge-agnostic in concept but re-cast onto Linear's canonical states so every board state maps one-to-one onto a Linear state with none skipped.
 The board is a per-change spine projected onto the change's own `linear_team` board, so state names resolve against `linear_team` and the one-to-one mapping holds within that team's state set (state names are team-scoped).
 This one-to-one mapping is what makes the whole binding automatable.
-The unit of work is the forge-agnostic board unit and the terminal artifact is the archived OpenSpec change; a pull request into the monorepo, including docs and handbook, is one realization of that terminal artifact, consistent with the repo's fast-forward-merge-by-default, PR-when-warranted policy.
+The unit of work is the forge-agnostic board unit and the terminal artifact is the archived OpenSpec change; a pull request into the monorepo, including documentation, is one realization of that terminal artifact, consistent with the repo's fast-forward-merge-by-default, PR-when-warranted policy.
 
 This file owns the state machine, its gates, the In-Review sub-gates, the shared re-queue, the bounded-retries policy, and a concrete router walkthrough.
 The per-mode ledger rules live in references/execution-modes.md; the abstract sub-gates and delegation contract live in references/delegation.md.
@@ -83,8 +83,7 @@ The documenter sub-gate runs second.
 documenter is documentation authoring plus review linking out from the verify and retrospective stage.
 On a passing verdict the router proceeds to the archive step, which is the sole anchor that fires Done; on a failing verdict it routes into the shared re-queue.
 
-documenter's review surface is repo-dependent.
-For the sciexp monorepo it is apps/handbook/src/content/docs/; for vanixiets-internal work it is docs/notes/ plus the affected skill and module docs.
+documenter's review surface is the repository's documentation root plus any affected skill and module docs.
 
 The joint approval of both sub-gates is the precondition for the archive gate, consistent with the invariant that a unit is never Done before archive.
 
@@ -120,7 +119,7 @@ The In-Review gate fires In Progress to In Review.
 
 Inside In Review the roborev sub-gate runs first.
 The human reviews the code diff and supplies an approved verdict; the router advances to documenter.
-The documenter sub-gate runs second over docs/notes/ and the affected skill docs; the human supplies a passing verdict.
+The documenter sub-gate runs second over the repository's documentation root and any affected skill docs; the human supplies a passing verdict.
 
 The change is archived (openspec archive succeeds).
 The archive gate fires In Review to Done; the review-round counter resets.

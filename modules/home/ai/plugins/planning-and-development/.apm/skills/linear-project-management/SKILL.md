@@ -15,7 +15,7 @@ An Initiative is cross-project strategy; a Project is a directional document plu
 
 The hub partitions into four sub-areas, each a separate concern a human consults independently.
 Linear holds the business "what" and the team-visible status surface, and carries the hardest constraint in this whole hub: the workspace safety gate.
-GitHub holds the pull-request, buildbot, and Mergify surface where a change's terminal artifact lands as one realization of the archived OpenSpec change.
+GitHub holds the pull-request, Nix CI, and Mergify surface where a change's terminal artifact lands as one realization of the archived OpenSpec change.
 beads is an optional local fine-grained drill-down sublayer below the OpenSpec requirements document, load-bearing only in Manual mode.
 The method sub-area synthesizes the Linear Method and CCPM principles into the conventions that govern all of the above.
 
@@ -44,7 +44,7 @@ Read the workspace safety gate before proposing any Linear mutation.
 
 | File | Description |
 |------|-------------|
-| [references/github-overview.md](references/github-overview.md) | The PR, buildbot, and Mergify surface; the monorepo PR (including docs/handbook) as one realization of the archived-OpenSpec-change terminal artifact |
+| [references/github-overview.md](references/github-overview.md) | The PR, Nix CI, and Mergify surface; the monorepo PR (including documentation) as one realization of the archived-OpenSpec-change terminal artifact |
 
 ### beads
 
