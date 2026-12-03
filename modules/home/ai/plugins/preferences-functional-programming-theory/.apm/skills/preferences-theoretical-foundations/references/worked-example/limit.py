@@ -63,8 +63,8 @@ UNIT = Grade()                                          # semiring 0 / monoid un
 #     them.  Python generators are one-shot delimited continuations, so a
 #     handler-over-a-generator is literally the algebraic-effects runner
 #     (the effectful/Bluefin model) — the free side of  F -| U.
-#     COEFFECT face: yielding `Draw` is the computation DEMANDING a
-#     randomness capability of its context.  Same modality, opposite face.
+#     Yielding `Draw` also DEMANDS a randomness capability of its context:
+#     a coeffect, graded by its own algebra, tied to the effect by a distributive law.
 # ===========================================================================
 class Draw:  ...                       # request: a uniform in [0,1)
 Effect = Draw
@@ -104,14 +104,14 @@ class Replay:                          # interpreter 2: a pure mock; replays a t
 # replaying a recorded tape reproduces the identical event stream.
 
 # ===========================================================================
-# 2.  DECIDER  —  the local algebra/coalgebra pair (a lens in Para(C)).
-#     state ⊗ command --decide--> [event]     (F-algebra leg)
-#     state ⊗ event   --evolve--> state       (the fold / structure map)
-#     `params` is the Para parameter; ABC in §7 is *learning in Para(C)*,
-#     i.e. inference over the parameter that indexes this morphism.
+# 2.  DECIDER  —  decide (readout leg) and evolve (update leg).
+#     state ⊗ command --decide--> [event]     (readout leg)
+#     state ⊗ event   --evolve--> state       (F-algebra: the fold / structure map)
+#     State is rebuilt only by folding evolve over the event log.
+#     `params` are the model's rates; ABC in §7 infers lambda from data.
 # ===========================================================================
 @dataclass(frozen=True)
-class Params: lam: float; mu: float                       # the Para parameter
+class Params: lam: float; mu: float                       # the model parameters
 
 @dataclass(frozen=True)
 class State:                                              # the write model
@@ -149,7 +149,7 @@ def evolve(s: State, e: Event) -> State:                  # the fold over events
 # 3.  THE COALGEBRA  —  unfold state into an effectful stream of commands.
 #     This is the effectful/coeffectful part: it DEMANDS randomness (Draw)
 #     and PRODUCES the next command.  Rates are read from current state, so
-#     state flows through the lens; the generator is just the wiring.
+#     state feeds the proposal; the generator is just the wiring.
 # ===========================================================================
 def propose(s: State, p: Params) -> Eff:
     birth = p.lam
@@ -163,9 +163,9 @@ def propose(s: State, p: Params) -> Eff:
 
 # ===========================================================================
 # 4.  THE DRIVER  —  compose coalgebra ∘ decide ∘ evolve into one trajectory,
-#     emitting an EVENT-SOURCED LOG.  The log is the cofree comonad of
-#     observations: the single committed stream from which BOTH the write
-#     model (by fold, §2) and every read model (§5) are projections.
+#     emitting an EVENT-SOURCED LOG, the single committed stream from which
+#     BOTH the write model (by fold, §2) and every read model (§5) are
+#     projections.  Gloss: annotated with state, the log reads as a cofree comonad.
 # ===========================================================================
 def trajectory(p: Params, horizon: float, h: Handler) -> tuple[list[Event], State]:
     s, log = State(), []
@@ -173,7 +173,7 @@ def trajectory(p: Params, horizon: float, h: Handler) -> tuple[list[Event], Stat
         cmd = run(propose(s, p), h)                      # one effectful step
         if isinstance(h, (Stochastic, Replay)):
             h.grade = h.grade + Grade(steps=1)
-        for e in decide(s, cmd, horizon):                # algebra: cmd -> events
+        for e in decide(s, cmd, horizon):                # readout: cmd -> events
             log.append(e)                                # append-only event store
             s = evolve(s, e)                             # fold: events -> state
     return log, s
@@ -232,7 +232,7 @@ def _check_laws() -> None:
 _check_laws()
 
 # ===========================================================================
-# 7.  THE OBJECTIVE  —  ABC posterior over the Para parameter lambda.
+# 7.  THE OBJECTIVE  —  ABC posterior over the rate parameter lambda.
 #     The whole stack above is the simulator; here we do the science:
 #     observe one summary, then infer the rate that produced it.
 # ===========================================================================
@@ -247,7 +247,7 @@ def abc_posterior(observed: float, *, horizon: float, prior: tuple[float, float]
     accepted: list[float] = []
     budget = UNIT                                        # accumulate the effect grade
     while len(accepted) < n_samples:
-        lam = rng.uniform(lo, hi)                        # draw from the prior over Para
+        lam = rng.uniform(lo, hi)                        # draw from the prior over lambda
         stat, g = summarize(Params(lam, mu=1.0), horizon, rng)
         budget = budget + g
         if abs(stat - observed) < eps:                  # the ABC acceptance kernel
