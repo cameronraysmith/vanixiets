@@ -566,6 +566,7 @@ Its mutants `shared-reference-tree-group-writable` and `shared-reference-tree-br
 ### `greptimedb-pipeline`
 
 `greptimedb-pipeline`, a medium test on Pyrite or Magnetite (`uid-range`), runs the telemetry store and both collector roles in one systemd-nspawn container, with Magnetite's databases, TTLs and `greptimedb-users` credentials.
+It is medium because its store-restart leg waits on the fleet exporter's retry, which the test sets to one second; the leg first waits for the exporter's failed send while the store is down (20.16 s of script on Pyrite on 2026-12-03, against 23.14 s on 2026-12-02 at the production retry interval).
 What it establishes: the header of `modules/vm-tests/greptimedb-pipeline.nix`.
 It uses local `File` storage, so it establishes nothing about R2; a container shares the build host's kernel, so it establishes nothing about OOM behaviour.
 
