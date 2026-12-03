@@ -256,13 +256,7 @@ Trust boundary: the clone's unified log and `admin`'s listings; not a desktop se
 - the exit status, a lost one included, and output;
 - `succeed` raising, and the refused helpers raising;
 - `wait_for_launchd`;
-- `restart()`;
-- the guest-count refusal;
-- the class timer;
-- the closure transfer's choice of path and its cleanup;
-- the manifest refusals;
-- the `run` and `bake` arguments;
-- an `/etc/fstab` write sent through `tart exec` itself rather than the guest-local ssh, which the stub refuses as macOS does.
+- `restart()`.
 
 #### Scenario: The driver surface changes
 
@@ -273,6 +267,21 @@ Trust boundary: the clone's unified log and `admin`'s listings; not a desktop se
 
 - **WHEN** a throwaway script holds a syntax error
 - **THEN** the check fails naming the test
+
+### Requirement: The driver check covers the run's refusals, timer, closure transfer and arguments
+
+`checks.aarch64-darwin.darwin-vm-test-driver` SHALL also cover, against the same stub `tart`:
+- the guest-count refusal;
+- the class timer;
+- the closure transfer's choice of path and its cleanup;
+- the manifest refusals;
+- the `run` and `bake` arguments;
+- an `/etc/fstab` write sent through `tart exec` itself rather than the guest-local ssh, which the stub refuses as macOS does.
+
+#### Scenario: A run case loses its refusal
+
+- **WHEN** a throwaway `run` starts a clone while the stub reports another macOS guest running
+- **THEN** `checks.aarch64-darwin.darwin-vm-test-driver` fails on its guest-count case
 
 ### Requirement: Every run leaves a row in `runtime_test_result`'s shape
 
