@@ -387,6 +387,35 @@ Measured on stibnite on 2026-12-02 (local time; 2026-12-03 UTC) with Tart 2.42.0
   - At `2c05bf7a0` it refused 7 s in, after cloning and starting the base: the guest agent's store path referred to tzdata, mailcap and iana-etc, which Go's nixpkgs patches embed, and the bake copies the agent's binary alone. The agent's closure is now only itself (`allowedReferences = [ ]`).
   - At `791801933` it stopped 24 s in, in D3 step 6: appending the store volume's line to `/etc/fstab` through `tart exec` fails with "Operation not permitted". The kernel logs `System Policy: deny(1) file-write-create /private/etc/fstab`, and `file-write-data` once the file exists; `/usr/sbin/vifs` run the same way is denied too. The same append through Apple's `ssh` as `admin` with `sudo` succeeds, and `/etc/synthetic.conf` and `/Library/LaunchDaemons` accept writes through `tart exec`. tccd names the cause: for the write through `tart exec` it handles `kTCCServiceSystemPolicyAllFiles` (Full Disk Access) from `/usr/local/libexec/tart-guest-agent` as "Denied (Service Policy)", the service allowing no prompt, and records the denial; for the write through `ssh` it handles the same service from `/usr/libexec/sshd-keygen-wrapper` as "Allowed (System Set)", the grant Remote Login's full disk access for remote users gives. A command the root agent daemon runs lacks Full Disk Access, which no script can grant with System Integrity Protection on.
   - Each time the bake's cleanup stopped and deleted the base and removed its key, and `tart list` showed only the source image afterwards.
+- **The bake at `9093d371be` (task 5.1).** Run from an export of that revision as `just host darwin-vm-test-bake`, over ssh into stibnite, it completes in 80 s and leaves `vanixiets-darwin-base` suspended, with a 100 GB disk and 26 GB on stibnite's disk.
+  - Its own checks pass:
+    - `tart exec` answers 5.8 s after the agent's install;
+    - the guest-local ssh answers, with `sshd -T` reading `passwordauthentication no` and `kbdinteractiveauthentication no`;
+    - network time reads Off;
+    - the `/etc/fstab` line is written through the guest-local ssh;
+    - `nix-store --verify --check-contents` is clean after the load;
+    - `verify_nix` passes after the install, and again after the cold boot, when `tart exec` answers in 16.6 s.
+  - The manifest holds:
+    - the digest `sha256:eeec54bf…d596e34640` and the Cirrus reference;
+    - the agent `s5340lac…-tart-guest-agent-0.15.0-unstable-2026-09-23` at revision `6d4bd9c7`;
+    - the Nix `p959r3d9…-nix-2.35.6`;
+    - the cache key `vanixiets-darwin-base-1`, fingerprint `818653b9…aa005ec5`;
+    - the MAC `72:76:f4:5e:d8:14`;
+    - `sw_vers` 26.6.2 (25G83), `csrutil` enabled, `spctl --status` assessments enabled, `fdesetup` FileVault off;
+    - an empty seed, since no clone test is declared at that revision.
+  - In a clone of it:
+    - `tart exec` answers 9.1 s after the resume;
+    - `nix --version` prints 2.35.6;
+    - `csrutil` reads enabled and `spctl --status` assessments enabled;
+    - `/opt/homebrew` and `/run/current-system` are absent;
+    - the guest-local ssh reaches `admin` and `sudo -n` runs as root;
+    - sshd refuses a login without a key;
+    - `/nix` is mounted from the fstab line's volume;
+    - `date -u` sets the clock through `tart exec`, the clock reading 27 s behind stibnite before the set;
+    - no System Policy denial is logged.
+  - Two points fall short of D3 and the interface, so task 5.1 stays open:
+    - **Automatic login.** The base keeps the source image's automatic login as `admin`: `/etc/kcpassword` and `autoLoginUser` are present, and after a restart `admin` holds the console when `tart exec` first answers, 19.4 s after the command. So a clone cannot show `tart exec` answering before any login, which the interface scenario `A fresh bake` asks for. M6 showed it only with both removed.
+    - **Disk growth.** The disk does not grow: `tart-guest-agent --resize-disk` logs a warning and exits 0 ("failed to resize partition disk0s2 … -69519: … a gap is required in your partition map"), and the APFS container stays 44.1 GB on the 100 GB disk, with 18 GB free.
 
 ## Migration Plan
 
