@@ -15,3 +15,14 @@ dependencies:
     - git: GreptimeTeam/dashboard
       ref: cdbf50395574c0d52fd4286e53b039c0633a5abf
       skills: [greptimedb-perses-dashboard]
+    # namespacelabs/agent-skills is an agent plugin repo whose .mcp.json points
+    # at Namespace's read-write MCP endpoint. apm installs a plugin of that type
+    # only for the copilot target, so a `skills:` selection deploys nothing
+    # here; each skill is declared as its own skill directory instead, which
+    # installs that directory and no MCP server. The skills listed here plus
+    # those withheld in pkgs/by-name/apm-skills-compose/deps.nix are every skill
+    # under skills/ at this commit; devboxes is withheld because it needs the
+    # devbox CLI, which no package in this repository provides.
+    - namespacelabs/agent-skills/skills/adopting-namespace-runners#7c84def47425f6c45820a3fb09dbb682273db845
+    - namespacelabs/agent-skills/skills/debugging-github-actions-jobs#7c84def47425f6c45820a3fb09dbb682273db845
+    - namespacelabs/agent-skills/skills/optimizing-namespace-ci#7c84def47425f6c45820a3fb09dbb682273db845

@@ -46,6 +46,7 @@ let
       "autosync-ic-skills"
       "autoupgrade-icp-cli"
     ];
+    "namespacelabs/agent-skills".withheld = [ "devboxes" ];
   };
   listRule =
     repo:

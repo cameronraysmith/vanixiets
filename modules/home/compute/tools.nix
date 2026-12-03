@@ -33,6 +33,7 @@
         kubernetes-helm
         kustomize
         lima
+        namespace-cli
         ngrok
         skopeo-nix2container
         step-cli

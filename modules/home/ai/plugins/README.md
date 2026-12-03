@@ -42,10 +42,10 @@ Five packages declare remote apm dependencies: `planning-and-development`, `vers
 Each dependency's commit is written only in the declaring package's `apm.yml`, as a full 40-character SHA; no Nix fetcher repeats it.
 Nix downloads all of them with apm itself in one fixed-output derivation, `apm-deps-<digest>` (`pkgs/by-name/apm-skills-compose/deps.nix`), under the single `apmDepsHash` in `pkgs/by-name/apm-skills-compose/package.nix`, and the compose installs offline from that download.
 The `<digest>` covers every remote entry and apm's version (`pkgs/by-name/apm-skills-compose/guard.nix`, tested by the `eval-apm-guard` check), so a changed ref or apm version renames the download and its build fails with a hash mismatch that prints the new hash, instead of reusing the previous download.
-The guard also fails evaluation on a ref that is not a full SHA, on an entry shape it cannot parse, and on superpowers, agency or icskills entries that are not one skill directory each or do not share one ref.
-The download fails when the superpowers or icskills skills declared in the group `apm.yml` files, plus those `deps.nix` withholds by name, differ from upstream `skills/` at the pinned commit, so an upstream skill added or removed by a bump has to be declared or withheld explicitly.
+The guard also fails evaluation on a ref that is not a full SHA, on an entry shape it cannot parse, and on superpowers, agency, icskills or namespacelabs/agent-skills entries that are not one skill directory each or do not share one ref.
+The download fails when the superpowers, icskills or namespacelabs/agent-skills skills declared in the group `apm.yml` files, plus those `deps.nix` withholds by name, differ from upstream `skills/` at the pinned commit, so an upstream skill added or removed by a bump has to be declared or withheld explicitly.
 
-To bump a dependency, edit its `ref:` (for superpowers, agency and icskills, every line of the repository together), build `.#apm-skills-compose`, and copy the hash from the mismatch into `apmDepsHash`.
+To bump a dependency, edit its `ref:` (for superpowers, agency, icskills and namespacelabs/agent-skills, every line of the repository together), build `.#apm-skills-compose`, and copy the hash from the mismatch into `apmDepsHash`.
 After the change reaches `main`, `just agents relock` refreshes the root `apm.lock.yaml`.
 
 Six tools ship their agent skill in the same upstream release as their CLI, and the skill's ref must equal the commit the CLI package records:
@@ -92,7 +92,7 @@ In the Claude desktop app, Customize > Plugins > Add marketplace takes the same 
 Each of the 18 skill groups is one plugin whose entry carries `skills: ["./.apm/skills"]`, `strict: false` and no version, so installs follow the repository's commits.
 
 The plugins carry only first-party skills.
-The 93 remote skills reach users only through apm or this repository's home-manager configuration, and the four `agent-context-*` groups are not offered to Claude.
+The 96 remote skills reach users only through apm or this repository's home-manager configuration, and the four `agent-context-*` groups are not offered to Claude.
 On a machine where home-manager already delivers the skills to `~/.claude/skills`, installing a plugin loads its skills a second time, namespaced as `<group>:<skill>`.
 
 Two behaviours the Claude file relies on are observed, not documented: that Claude installs a manifest-free entry whose skills sit in the hidden `./.apm/skills` (world assumptions A217 for Claude Code, A218 for the desktop app), and that a plugin without any version follows the marketplace's commits (A219).

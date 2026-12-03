@@ -1,5 +1,6 @@
 {
   "names": [
+    "adopting-namespace-runners",
     "agent-web-identity",
     "agentic-planning-development-workflow",
     "ask-matt",
@@ -25,6 +26,7 @@
     "codebase-design",
     "custom-domains",
     "cycles-management",
+    "debugging-github-actions-jobs",
     "dependency-source-acquisition",
     "deploy-to-cloud-engine",
     "diagnosing-bugs",
@@ -108,6 +110,7 @@
     "openspec-update-change",
     "openspec-verify-change",
     "operator-decision-queue",
+    "optimizing-namespace-ci",
     "organization-sign-in",
     "playwright-cli",
     "pr-digest",
@@ -222,6 +225,7 @@
     "wt-switch-create"
   ],
   "remote": {
+    "adopting-namespace-runners": "sha256-sV8L7LMdYMQjkrwoQX7hicHvrcoPDAnSmxhs7exQw/0=",
     "agent-web-identity": "sha256-LDRaABtLpl9yyuohw3ae7o3/xveND986itv1V9FvjQE=",
     "ask-matt": "sha256-pLxkSO08TVc8qyMB/aL5EAvLO7zFxIr/VWFSj4rPIR0=",
     "brainstorming": "sha256-qd/WM1I8ieZ6JDvX2xeICUDOvbmAY5zQw8KdJUp3HsQ=",
@@ -239,6 +243,7 @@
     "codebase-design": "sha256-cTAQ6pSSCPVv8OXpgecajpbozAhQcFFvjQhRw1EOAx4=",
     "custom-domains": "sha256-q7SL97PwADGlWjHrk1SbTTpAZu2oOT4hV8giSfvG8bA=",
     "cycles-management": "sha256-lVq+BZChmsBNb/WldwwcFYcFRNrXB6M5UP2T4K8jMqg=",
+    "debugging-github-actions-jobs": "sha256-Mjlk+ZOQuYpUnQ0HNBcVaeTJ4Z7m5KvDAvDKxP58t9c=",
     "deploy-to-cloud-engine": "sha256-FD2ib+Od4N/2LYG63wTCvKaSjYXT3SQRKFcwbmHKtyc=",
     "diagnosing-bugs": "sha256-yZrZyaxFxdwJh2bqSlUuCHmEV8g3xmxNHTT2j3vD/jI=",
     "diagnosing-superpowers": "sha256-K7YR6Xtfb7nx4HM44BcKIU5FGmVnfDWwBL5HWSSd2n0=",
@@ -270,6 +275,7 @@
     "migrating-to-moc-2": "sha256-RdcwL40S2emodzh+NetXAcw7orlAeLneqjGEJOfGMfU=",
     "mops-cli": "sha256-cXRTJLqsWHUarUzOdZ+AGlCgB4u2tapfNUYm3BhUJaM=",
     "multi-canister": "sha256-M/Y00pddnmg8M/T+Dnse/7JaKPewRWiJUpTXHEygCw0=",
+    "optimizing-namespace-ci": "sha256-RK5aJ+XMOhmstf7Y8lygV90zMqykYdsxM8Djo1mJX8I=",
     "organization-sign-in": "sha256-mYezL0wLkirDvS31gUK0qC6fz4pKqf9rJjyN+Z4ojXE=",
     "playwright-cli": "sha256-pSufiMiAh8qnngpX/9NuDKUAeWFOEskaLf9jpNMHEJo=",
     "prototype": "sha256-qozr7yORuOV6tPzjy/axsC4CgT47LUQ66mhIfJi/HoM=",

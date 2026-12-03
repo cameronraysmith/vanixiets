@@ -120,6 +120,7 @@ let
   perSkill = {
     "obra/superpowers" = "skills/[a-z0-9-]+";
     "dfinity/icskills" = "skills/[a-z0-9-]+";
+    "namespacelabs/agent-skills" = "skills/[a-z0-9-]+";
     "srid/agency" = "\\.apm/skills/[a-z0-9-]+";
   };
   sameRef = lib.all (
