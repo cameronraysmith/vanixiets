@@ -83,9 +83,13 @@ An `[x]` counts as those words only when the item text itself states the consequ
 A session receiving a code it does not own relays the reply to the owning session over `agent://peers`, omp's messaging between sessions: find the owner among the sessions `agent://peers` lists and write the reply to its `agent://<pid>`.
 The owning session acts on a relayed reply as on a mark in its file.
 
-The human and the agents can discuss an item in lines beneath it.
-A line starting with a session name and a colon (`NORTH:`) is that session's agent's; every unprefixed line is the human's.
-An agent prefixes every line it writes under an item, and reads each unprefixed line as the human's words.
+The human and the agents can discuss an item in a thread beneath it.
+Each entry of the thread is a nested list item, indented two spaces under its item and starting `- `: `- NORTH: X streams the input.` for an agent, `- Does X build on darwin?` for the human.
+An entry starting with a session name and a colon (`NORTH:`) is that session's agent's; every other entry is the human's.
+An agent prefixes every entry it writes, and reads each unprefixed entry as the human's words.
+A long entry may continue on the following lines indented four spaces, which keeps them within that entry.
+A line indented under an item without the `- ` renders as part of the item's own paragraph, so every entry runs together with the item in a markdown viewer; an agent carrying such a human line into the next snapshot adds the `- ` and keeps the words.
+Put paths, placeholders and anything holding `<` or `>` in backticks: a viewer drops `<name>` outside code as an HTML tag.
 
 ## The file
 
@@ -136,8 +140,8 @@ The coordinating session, the one the human names, regenerates it whole each tim
 ```bash
 {
   printf '# Inbox: everything waiting on you\n\n'
-  printf 'Generated %s from every queue under logs/todo/; read-only.\n' "$(date '+%Y-%m-%d %H:%M %Z')"
-  printf 'Reply by code in any session, or mark the item in its own queue (logs/todo/<session>.md), save, and say "marked".\n'
+  printf 'Generated %s from every queue under `logs/todo/`; read-only.\n' "$(date '+%Y-%m-%d %H:%M %Z')"
+  printf 'Reply by code in any session, or mark the item in its own queue (`logs/todo/<session>.md`), save, and say "marked".\n'
   for queue in logs/todo/*.md; do
     [ -L "$queue" ] || continue
     session=$(basename "$queue" .md | tr '[:lower:]' '[:upper:]')
@@ -154,13 +158,13 @@ The result has this shape:
 ```markdown
 # Inbox: everything waiting on you
 
-Generated 2026-12-01 14:05 EST from every queue under logs/todo/; read-only.
-Reply by code in any session, or mark the item in its own queue (logs/todo/<session>.md), save, and say "marked".
+Generated 2026-12-01 14:05 EST from every queue under `logs/todo/`; read-only.
+Reply by code in any session, or mark the item in its own queue (`logs/todo/<session>.md`), save, and say "marked".
 
 ## NORTH: Decisions for you
 - [?] D12 Parser library for the import change: X or Y. Recommended: X. Since 12-01, owner BuildB
-  NORTH: X streams the input; Y loads it whole.
-  Does X build on darwin?
+  - NORTH: X streams the input; Y loads it whole.
+  - Does X build on darwin?
 
 ## NORTH: Actions for you
 - [ ] A11 Plug the YubiKey into beta and touch it to re-enroll: at beta, about 2 minutes. Since 12-01, owner you
@@ -176,9 +180,10 @@ Reply by code in any session, or mark the item in its own queue (logs/todo/<sess
 
 Session north, 2026-12-01 14:05.
 Items carry their PR number once one exists, the date they entered the list, and their owner.
-Every item keeps its code for life: D a decision for you, A an action for you, W work an agent owns; numbers come from logs/todo/next-id, shared by every session's queue.
-Reply by code in any session, or mark here (logs/todo/north.md), save, and say "marked"; logs/todo.md is a read-only inbox of what every session is waiting on you for.
-In a thread under an item, a line starting with a session name and a colon (NORTH:) is that agent's; every other line is yours.
+Every item keeps its code for life: D a decision for you, A an action for you, W work an agent owns; numbers come from `logs/todo/next-id`, shared by every session's queue.
+Reply by code in any session, or mark here (`logs/todo/north.md`), save, and say "marked"; `logs/todo.md` is a read-only inbox of what every session is waiting on you for.
+In a thread under an item, an entry starting with a session name and a colon (`NORTH:`) is that agent's; every other entry is yours.
+Write each entry as a nested list item, two spaces and `- ` under the item.
 
 Marks: [x] agree with the recommendation, [-] decline (write your alternative after the item), [?] discuss first, [ ] undecided.
 
@@ -189,8 +194,8 @@ Marks: [x] agree with the recommendation, [-] decline (write your alternative af
 # Decisions for you (ordered by cost of delay)
 
 - [?] D12 Parser library for the import change: X or Y. Recommended: X. Since 12-01, owner BuildB
-  NORTH: X streams the input; Y loads it whole.
-  Does X build on darwin?
+  - NORTH: X streams the input; Y loads it whole.
+  - Does X build on darwin?
 - [ ] D9 Old browser profiles: archive (2 GB), then delete the 40 GB originals irreversibly. Recommended: yes. Since 11-30, owner north
 
 # Actions for you
