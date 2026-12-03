@@ -171,6 +171,29 @@
               }
             '';
 
+            # nil's autoArchive = false: no prompt and no network fetch for
+            # missing flake inputs; nil loads only inputs already in the store.
+            nil = ''
+              return {
+                {
+                  "neovim/nvim-lspconfig",
+                  opts = {
+                    servers = {
+                      nil_ls = {
+                        settings = {
+                          ["nil"] = {
+                            nix = {
+                              flake = { autoArchive = false },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              }
+            '';
+
             snacks = ''
               return {
                 "folke/snacks.nvim",
