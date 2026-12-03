@@ -13,6 +13,10 @@
 # generation taken, or the gate's wait for that times out with a log line.
 # A comin status that hangs is cut off: before the acceptance the gate does
 # not accept, and while it waits for the start the wait ends with the log line.
+# Run as comin's post-build command (COMIN_PHASE=build), the gate reads no
+# comin status, hands the generation to its own unit and returns at once;
+# that run reads comin until the generation is submitted and judges it, or
+# gives up after submitWait without accepting.
 # The arm step run as on darwin, against a stand-in launchctl, records only
 # the stopped org.nixos.* jobs whose last exit was not 0.
 { lib, ... }:
@@ -394,10 +398,18 @@
       # comin shows the generation started once $TMPDIR/starts-after reads
       # (default 0) have not; `never` never does and `hang` never answers.
       # With $TMPDIR/hang-recheck the read inside the acceptance never answers.
+      # While $TMPDIR/submit-after counts down from n, or holds `never`, comin
+      # shows the generation built but not yet submitted for deployment.
       cominStub = pkgs.writeShellScript "comin" ''
         case "$1" in
           status)
             echo x >>"$TMPDIR/status-reads"
+            s=$(cat "$TMPDIR/submit-after" 2>/dev/null || echo 0)
+            if [ "$s" = never ] || [ "$s" -gt 0 ]; then
+              [ "$s" = never ] || echo $((s - 1)) >"$TMPDIR/submit-after"
+              jq '.deploy_confirmer.submitted = ""' ${cominState}
+              exit 0
+            fi
             if [ -e "$TMPDIR/hang-recheck" ] && [ "$(wc -l <"$TMPDIR/status-reads")" = 2 ]; then
               exec sleep 10
             fi
@@ -494,14 +506,15 @@
             # The gate run whole, with systemd's arming slowed to widen the
             # window between the record's read and comin's acceptance.
             mkdir "$TMPDIR/bin"
-            printf '#!/bin/sh\n[ "$1" = --failed ] && echo "old.service loaded failed failed Old"\nexit 0\n' >"$TMPDIR/bin/systemctl"
+            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemctl-calls"\n[ "$1" = --failed ] && echo "old.service loaded failed failed Old"\nexit 0\n' >"$TMPDIR/bin/systemctl"
             printf '#!/bin/sh\nsleep 1\n' >"$TMPDIR/bin/systemd-run"
             chmod +x "$TMPDIR/bin/systemctl" "$TMPDIR/bin/systemd-run"
             export PATH=$TMPDIR/bin:$PATH
             live() {
-              rm -f "$TMPDIR/events" "$TMPDIR/status-reads" "$TMPDIR/race" "$TMPDIR/append-on-accept" "$TMPDIR/starts-after" "$TMPDIR/hang-recheck" "$TMPDIR/arm/failed.json"
+              rm -f "$TMPDIR/events" "$TMPDIR/status-reads" "$TMPDIR/race" "$TMPDIR/append-on-accept" "$TMPDIR/starts-after" "$TMPDIR/hang-recheck" "$TMPDIR/submit-after" "$TMPDIR/after-build.json" "$TMPDIR/arm/failed.json"
               echo ${lib.escapeShellArg (builtins.toJSON (activation c1 "2026-11-29T07:59:00Z"))} >"$TMPDIR/live.jsonl"
-              jq --arg record "$TMPDIR/live.jsonl" --arg failed "$TMPDIR/arm/failed.json" '.record = $record | .failedAtArm = $failed' ${liveConfig} >"$TMPDIR/live.json"
+              jq --arg record "$TMPDIR/live.jsonl" --arg failed "$TMPDIR/arm/failed.json" --arg after "$TMPDIR/after-build.json" \
+                '.record = $record | .failedAtArm = $failed | .afterBuild = $after' ${liveConfig} >"$TMPDIR/live.json"
             }
 
             # A hold whose append holds the lock as the gate starts.
@@ -589,6 +602,65 @@
             took=$(($(date +%s) - started))
             if [ "$took" -ge 8 ] || [ -e "$TMPDIR/events" ] || [[ $said != *"comin status failed before the acceptance (TimeoutExpired); not accepting"* ]]; then
               echo "live, comin status hangs inside the acceptance: took $took s; $said; events: $(cat "$TMPDIR/events" 2>/dev/null)"
+              failed=1
+            fi
+
+            # comin's post-build command, which comin runs holding the lock
+            # its status takes: the gate reads no comin status (here one would
+            # hang), hands the generation to its own unit, starts that without
+            # waiting, and exits 0 at once.
+            live
+            printf '#!/bin/sh\nexec sleep 10\n' >"$TMPDIR/bin/comin-hang"
+            chmod +x "$TMPDIR/bin/comin-hang"
+            jq --arg comin "$TMPDIR/bin/comin-hang" '.cominCommand = $comin' "$TMPDIR/live.json" >"$TMPDIR/build.json"
+            rm -f "$TMPDIR/systemctl-calls"
+            started=$(date +%s)
+            said=$(COMIN_PHASE=build COMIN_STATUS=built COMIN_GENERATION=u-1 FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/build.json timeout 60 fleet-converge-gate) \
+              || { echo "build hand-off: the gate failed: $said"; failed=1; }
+            took=$(($(date +%s) - started))
+            if [ "$took" -ge 4 ] || [ "$(cat "$TMPDIR/systemctl-calls" 2>/dev/null)" != "start --no-block fleet-converge-gate.service" ] \
+              || [ -e "$TMPDIR/status-reads" ] || ! jq -e '. == {"uuid": "u-1"}' "$TMPDIR/after-build.json" >/dev/null; then
+              echo "build hand-off: took $took s; $said; systemctl: $(cat "$TMPDIR/systemctl-calls" 2>/dev/null); note: $(cat "$TMPDIR/after-build.json" 2>/dev/null)"
+              failed=1
+            fi
+
+            # The started run reads comin until it shows the handed generation
+            # submitted, two reads later, then judges and accepts it within
+            # seconds, not at the end of submitWait; the note is consumed.
+            echo 2 >"$TMPDIR/submit-after"
+            started=$(date +%s)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json timeout 60 fleet-converge-gate)
+            took=$(($(date +%s) - started))
+            if [ "$took" -ge 10 ] || [ "$(tr '\n' ' ' <"$TMPDIR/events")" != "accept started " ] || [ "$(wc -l <"$TMPDIR/status-reads")" -lt 4 ] \
+              || [[ $said != *accepted* ]] || [ -e "$TMPDIR/after-build.json" ]; then
+              echo "after the build, submitted on the third read: took $took s; $said; events: $(tr '\n' ' ' <"$TMPDIR/events" 2>/dev/null); status reads: $(wc -l <"$TMPDIR/status-reads")"
+              failed=1
+            fi
+
+            # A failed build submits nothing: the post-build run hands nothing
+            # and starts nothing.
+            live
+            rm -f "$TMPDIR/systemctl-calls"
+            said=$(COMIN_PHASE=build COMIN_STATUS=failed COMIN_GENERATION=u-1 FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/build.json timeout 60 fleet-converge-gate) \
+              || { echo "failed build: the gate failed: $said"; failed=1; }
+            if [ -e "$TMPDIR/systemctl-calls" ] || [ -e "$TMPDIR/after-build.json" ] || [ -e "$TMPDIR/status-reads" ]; then
+              echo "failed build: systemctl: $(cat "$TMPDIR/systemctl-calls" 2>/dev/null); note: $(cat "$TMPDIR/after-build.json" 2>/dev/null)"
+              failed=1
+            fi
+
+            # comin never submits it and nothing else is pending: the started
+            # run gives up after submitWait with a log line and accepts
+            # nothing.
+            live
+            echo '{"uuid": "u-1"}' >"$TMPDIR/after-build.json"
+            echo never >"$TMPDIR/submit-after"
+            jq '.submitWait = 2' "$TMPDIR/live.json" >"$TMPDIR/never.json"
+            started=$(date +%s)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/never.json timeout 60 fleet-converge-gate)
+            took=$(($(date +%s) - started))
+            if [ "$took" -ge 8 ] || [ -e "$TMPDIR/events" ] || [ "$(wc -l <"$TMPDIR/live.jsonl")" != 1 ] \
+              || [[ $said != *"comin did not submit generation u-1 within 2 s of its build"* ]]; then
+              echo "after the build, never submitted: took $took s; $said; events: $(cat "$TMPDIR/events" 2>/dev/null)"
               failed=1
             fi
 

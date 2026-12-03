@@ -58,6 +58,9 @@ let
     mode = "0700";
     group = "";
   };
+  # The profile comin sets for each switch, on NixOS and darwin alike (comin
+  # internal/profile/profile.go), not the system profile.
+  cominProfile = "/nix/var/nix/profiles/system-profiles/comin";
   gateConfigEtc = "fleet-converge/gate.json";
   healthConfigEtc = "fleet-converge/health.json";
   nixbotMetrics = "http://127.0.0.1:9180/metrics";
@@ -417,6 +420,9 @@ let
   # darwin org.nixos.* jobs, written by the gate and read by
   # fleet-converge-health.
   failedAtArm = "/run/fleet-converge/failed-at-arm.json";
+  # The generation comin's post-build command hands to the gate's own unit or
+  # job, which waits up to submitWait seconds for comin to submit it.
+  afterBuild = "/run/fleet-converge/after-build.json";
 
   # What fleet-converge-gate reads on a host, installed under
   # /etc/${gateConfigEtc} by the host's convergence module.
@@ -430,7 +436,8 @@ let
     log = "/var/log/fleet-converge-gate.log";
     activationWait = 7200;
     confirmWindow = 300;
-    inherit failedAtArm;
+    inherit failedAtArm afterBuild;
+    submitWait = 30;
   };
 
   # What fleet-converge-health reads on a host of `class` ("nixos" or
@@ -443,7 +450,7 @@ let
     inherit class;
     record = "/var/log/deploy-record.jsonl";
     currentSystem = "/run/current-system";
-    profile = "/nix/var/nix/profiles/system";
+    profile = cominProfile;
     settle = 60;
     probeTimeout = 10;
     probeInterval = 5;
@@ -474,6 +481,7 @@ in
       allowedSignersLine
       exporter
       grpcSocket
+      cominProfile
       gateConfigEtc
       healthConfigEtc
       plan

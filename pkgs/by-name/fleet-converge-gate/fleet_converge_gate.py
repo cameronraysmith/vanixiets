@@ -7,6 +7,19 @@ leaves it pending. The decision is the pure function `decide` over the deploy
 record's lines, the generation's commits and trailers, and the host's facts;
 everything else gathers those inputs or acts on the result.
 
+comin runs its post-build command while it holds its builder's lock, which
+`comin status` also takes, and submits the built generation for deployment
+only after the command returns. So run with COMIN_PHASE=build
+the gate judges nothing: after a build that did not fail it writes the
+generation's id (and on darwin the memory pressure and swap-outs after the
+evaluation) to the hand-off file `afterBuild`, starts its own systemd unit
+or launchd job without waiting for it, and exits 0. That run reads and
+removes the hand-off file and reads `comin status` until the generation is
+submitted, or shown as the one already deployed, for at most `submitWait`
+seconds, then judges whatever is pending, as the timer's run would. Every
+`comin status` call has a timeout, so a comin that holds its lock cannot
+hang the gate.
+
 Modes:
   fleet-converge-gate              judge the pending generation on this host
   fleet-converge-gate --judge F    decide over the fixture F (JSON: config,
@@ -17,7 +30,9 @@ Modes:
 
 The configuration is FLEET_CONVERGE_GATE_CONFIG, default
 /etc/fleet-converge/gate.json, rendered from
-flake.lib.fleetConvergence.gateConfigOf.
+flake.lib.fleetConvergence.gateConfigOf. Its keys cominCommand,
+watchCommand and appendCommand replace comin, the watcher and the record's
+helper, for checks.x86_64-linux.fleet-converge-gate only.
 """
 
 import fcntl
@@ -31,6 +46,14 @@ import urllib.request
 from datetime import datetime, timezone
 
 DEFAULT_CONFIG = "/etc/fleet-converge/gate.json"
+# The gate's own unit (NixOS) and launchd job (darwin), as
+# modules/system/fleet-convergence.nix declares them.
+START_COMMAND = {
+    "nixos": ["systemctl", "start", "--no-block", "fleet-converge-gate.service"],
+    "darwin": ["launchctl", "kickstart", "system/org.nixos.fleet-converge-gate"],
+}
+# How often the run after a build reads whether comin submitted the generation.
+SUBMIT_POLL = 0.5
 # The longest a comin call made under the record's lock may take.
 COMIN_TIMEOUT = 5
 COMIN_FAILURES = (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError, AttributeError)
@@ -324,7 +347,7 @@ def memory_facts():
     return facts
 
 
-def comin_state(config, timeout=None):
+def comin_state(config, timeout=COMIN_TIMEOUT):
     return json.loads(run(config.get("cominCommand", "comin"), "status", "--json", timeout=timeout).stdout)
 
 
@@ -339,7 +362,7 @@ def pending_generation(state):
     return {"uuid": uuid, "deploy": "", "message": ""}
 
 
-def host_facts(config, state, generation, entries, phase):
+def host_facts(config, state, generation, entries, measured):
     darwin = sys.platform == "darwin"
     repo = (state.get("builder") or {}).get("repository_path") or ""
     facts = {"deploying": bool((state.get("deployer") or {}).get("is_deploying"))}
@@ -363,8 +386,8 @@ def host_facts(config, state, generation, entries, phase):
         facts["onAC"] = on_ac(darwin)
     if config.get("nixbotMetrics"):
         facts["queueDepth"] = read_metric(config["nixbotMetrics"], "nixbot_queue_depth")
-    if darwin and phase == "build":
-        facts.update(memory_facts())
+    # On darwin, what the run in comin's post-build command measured.
+    facts.update(measured)
     return facts
 
 
@@ -414,7 +437,21 @@ def main():
         return 2
     with open(os.environ.get("FLEET_CONVERGE_GATE_CONFIG", DEFAULT_CONFIG)) as f:
         config = json.load(f)
-    state = comin_state(config)
+    if os.environ.get("COMIN_PHASE") == "build":
+        return hand_off(config)
+    # A start merged into this run's job leaves its note for the next turn.
+    while True:
+        status = judge_once(config, take_hand_off(config))
+        if status != 0 or not os.path.exists(config["afterBuild"]):
+            return status
+
+
+def judge_once(config, handed):
+    try:
+        state = await_submission(config, handed["uuid"]) if handed else comin_state(config)
+    except COMIN_FAILURES as e:
+        log(config, [f"fleet-converge-gate: {config['host']}: comin status failed ({type(e).__name__}); nothing judged"])
+        return 1
     generation = pending_generation(state)
     # deploy-record-append takes the same lock, so no hold is appended between
     # the read of the record and comin's acceptance.
@@ -424,7 +461,8 @@ def main():
             entries = read_record(read_lines(config["record"]))
         except Unreadable as e:
             entries = e
-        facts = host_facts(config, state, generation, entries, os.environ.get("COMIN_PHASE")) if generation else {}
+        measured = (handed or {}).get("memory") or {}
+        facts = host_facts(config, state, generation, entries, measured) if generation else {}
         result = decide(config, facts, generation, entries, datetime.now(timezone.utc))
         log(config, result["log"])
         if result["accept"]:
@@ -432,6 +470,84 @@ def main():
     for line in result["append"]:
         subprocess.run([config.get("appendCommand", "deploy-record-append"), json.dumps(line)], check=True)
     return 0
+
+
+def hand_off(config, darwin=sys.platform == "darwin"):
+    """comin's post-build command: hand the generation to the gate's own unit
+    or job and return at once, so comin releases its builder's lock and
+    submits the generation, which the started run then judges. A failed
+    build submits nothing, so nothing is handed."""
+    if os.environ.get("COMIN_STATUS") == "failed":
+        return 0
+    note = {"uuid": os.environ.get("COMIN_GENERATION", "")}
+    if darwin:
+        note["memory"] = memory_facts()
+    path = config["afterBuild"]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w") as f:
+        json.dump(note, f)
+    os.replace(path + ".tmp", path)
+    start = START_COMMAND["darwin" if darwin else "nixos"]
+    try:
+        subprocess.run(start, check=True, timeout=COMIN_TIMEOUT)
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        log(config, [f"fleet-converge-gate: {config['host']}: could not start the gate after the build of {note['uuid']} ({type(e).__name__}); the timer judges it"])
+        return 1
+    return 0
+
+
+def take_hand_off(config):
+    """The note comin's post-build command left, removed as it is read; None
+    when the run was not started by one."""
+    path = config["afterBuild"]
+    try:
+        with open(path) as f:
+            note = json.load(f)
+    except (OSError, ValueError):
+        return None
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return note if isinstance(note, dict) else None
+
+
+def await_submission(config, uuid):
+    """comin's state once it shows the built generation `uuid` (any, when
+    empty) submitted for deployment, or deployed already, which comin does
+    not submit again; otherwise, after submitWait seconds, the last state
+    read. A read that times out counts as neither; a wait that never read a
+    state raises the last failure."""
+    wait = config.get("submitWait", 30)
+    deadline = time.monotonic() + wait
+    state, failure = None, None
+    while True:
+        remaining = deadline - time.monotonic()
+        try:
+            state = comin_state(config, timeout=max(0.1, min(COMIN_TIMEOUT, remaining)))
+            submitted = (state.get("deploy_confirmer") or {}).get("submitted") or ""
+            if submitted and submitted == (uuid or submitted):
+                return state
+            if uuid and deployed_already(state, uuid):
+                return state
+        except COMIN_FAILURES as e:
+            failure = e
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(SUBMIT_POLL)
+    log(config, [f"fleet-converge-gate: {config['host']}: comin did not submit generation {uuid or '(unnamed)'} within {wait} s of its build; judging what is pending"])
+    if state is None:
+        raise failure
+    return state
+
+
+def deployed_already(state, uuid):
+    """Whether comin's last deployment is of the out path generation `uuid`
+    built, so comin will not submit it."""
+    out = next((g.get("out_path") for g in (state.get("store") or {}).get("generations") or [] if g.get("uuid") == uuid), None)
+    deployment = ((state.get("deployer") or {}).get("deployment") or {}).get("generation") or {}
+    return bool(out) and deployment.get("out_path") == out
 
 
 def accept(config, generation):
