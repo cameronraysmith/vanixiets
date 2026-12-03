@@ -1,4 +1,6 @@
-# The omnigraph seed units end to end, in one QEMU VM with forced KVM (pyrite).
+# The omnigraph seed units end to end, in one systemd-nspawn container on a
+# builder advertising uid-range: nothing here needs a kernel of its own or
+# boot.
 #
 # The node runs services.omnigraph with magnetite's cluster configuration
 # (all its graphs, its policies, the cookbooks' schemas and queries, the
@@ -26,8 +28,10 @@
 #   5. the seed actor's token reads nothing.
 #
 # What it does not establish: anything about R2 (the S3 marker requests are
-# covered by checks.omnigraph-bootstrap-rehearsal), nor activation's handling
-# of changed units, which follows from switch-to-configuration's source.
+# covered by checks.omnigraph-bootstrap-rehearsal), activation's handling
+# of changed units, which follows from switch-to-configuration's source, or
+# the units' sandbox (ProtectSystem=strict and their other namespacing),
+# which the container runs but this test does not probe.
 { self, ... }:
 {
   perSystem =
@@ -39,10 +43,11 @@
       ...
     }:
     {
-      # Size class: the script measured 39.83 s, 54 s for the whole build with
-      # the driver already built, on pyrite on 2026-11-25.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
-        omnigraph-seed.class = "small";
+        omnigraph-seed = {
+          class = "small";
+          reason = "one container: the server and two of the smallest cookbook seeds";
+        };
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         omnigraph-seed =
@@ -72,16 +77,13 @@
           pkgs.testers.runNixOSTest {
             name = "omnigraph-seed";
             requiredFeatures = {
-              kvm = true;
               nixos-test = true;
+              uid-range = true;
             };
-            qemu.forceAccel = true;
             node.pkgs = lib.mkForce nodePkgs;
-            nodes.machine = {
+            containers.machine = {
               imports = [ self.modules.nixos.omnigraph ];
               system.stateVersion = lib.trivial.release;
-              virtualisation.memorySize = 2048;
-              virtualisation.cores = 2;
               environment.systemPackages = [
                 nodePkgs.curl
                 nodePkgs.jq
@@ -139,8 +141,15 @@
               def manifest_version(graph):
                   return admin_json("GET", graph, "/snapshot")["graph_manifest_version"]
 
-              def seed_journal(graph):
-                  return machine.succeed(f"journalctl -u omnigraph-seed-{graph}.service -o cat --no-pager")
+              def cursor():
+                  """The journal's position now, so a case reads only what follows it."""
+                  out = machine.succeed("journalctl -n 0 --show-cursor --no-pager")
+                  return out.split("-- cursor: ", 1)[1].strip()
+
+              def seed_journal(graph, after):
+                  return machine.succeed(
+                      f"journalctl -u omnigraph-seed-{graph}.service -o cat --no-pager --after-cursor='{after}'"
+                  )
 
               def unit_time(graph, prop):
                   return int(machine.succeed(f"systemctl show -P {prop} omnigraph-seed-{graph}.service").strip())
@@ -158,7 +167,8 @@
                       assert f"marked the seed of graph {graph} pending" in bootstrap, bootstrap
                       machine.succeed(f"test ! -e {pending(graph)}")
                       entities = machine.succeed(f"grep -c . {expected['file']}").strip()
-                      assert f"loaded {entities} entities into graph {graph}" in seed_journal(graph), seed_journal(graph)
+                      journal = machine.succeed(f"journalctl -u omnigraph-seed-{graph}.service -o cat --no-pager")
+                      assert f"loaded {entities} entities into graph {graph}" in journal, journal
                       rows = admin_json("POST", graph, f"/queries/{expected['question']}", {"params": {}})["rows"]
                       assert len(rows) == expected["rows"], rows
                       seeded[graph] = manifest_version(graph)
@@ -167,32 +177,33 @@
                   assert 0 < first_done <= second_started, (first_done, second_started)
 
               with subtest("with nothing pending the units send nothing"):
+                  after = cursor()
                   machine.succeed(f"systemctl restart omnigraph-seed-{FIRST}.service")
                   machine.succeed("systemctl restart omnigraph-server.service")
-                  machine.wait_until_succeeds(
-                      f"[ \"$(journalctl -u omnigraph-seed-{FIRST}.service -o cat --no-pager | grep -c 'nothing to do')\" = 2 ]",
-                      timeout=300,
-                  )
-                  machine.wait_until_succeeds(
-                      f"[ \"$(journalctl -u omnigraph-seed-{SECOND}.service -o cat --no-pager | grep -c 'nothing to do')\" = 1 ]",
-                      timeout=300,
-                  )
+                  for graph, runs in ((FIRST, 2), (SECOND, 1)):
+                      machine.wait_until_succeeds(
+                          f"[ \"$(journalctl -u omnigraph-seed-{graph}.service -o cat --no-pager --after-cursor='{after}' | grep -c 'nothing to do')\" = {runs} ]",
+                          timeout=300,
+                      )
                   for graph in SEEDED:
                       assert manifest_version(graph) == seeded[graph]
 
               with subtest("a key conflict counts as an earlier, committed seed"):
+                  after = cursor()
                   machine.succeed(f"echo '{{}}' > {pending(FIRST)}")
                   machine.succeed(f"systemctl restart omnigraph-seed-{FIRST}.service")
-                  assert "already holds the seed" in seed_journal(FIRST), seed_journal(FIRST)
+                  journal = seed_journal(FIRST, after)
+                  assert "already holds the seed" in journal, journal
                   machine.succeed(f"test ! -e {pending(FIRST)}")
                   assert manifest_version(FIRST) == seeded[FIRST]
 
               with subtest("a @card refusal keeps the marker and names the command that clears it"):
+                  after = cursor()
                   machine.succeed(f"echo '{{}}' > {pending(SECOND)}")
                   machine.fail(f"systemctl restart omnigraph-seed-{SECOND}.service")
                   machine.succeed(f"test -e {pending(SECOND)}")
                   assert manifest_version(SECOND) == seeded[SECOND]
-                  journal = seed_journal(SECOND)
+                  journal = seed_journal(SECOND, after)
                   assert "@card violation" in journal, journal
                   assert pending(SECOND) in journal, journal
                   marker = "clear the marker as root with:"
@@ -204,11 +215,18 @@
                   assert manifest_version(SECOND) == seeded[SECOND]
 
               with subtest("the seed actor reads nothing"):
+                  # The server refuses the seed actor's query as for a graph
+                  # it does not have (404) and its snapshot read as forbidden
+                  # (403); the admin token's same requests answer 200, so
+                  # each status is the policy's.
                   for graph, expected in SEEDED.items():
-                      status = api("${seederToken}", "POST", graph, f"/queries/{expected['question']}", {"params": {}}).partition("\n")[0]
-                      assert status in ("403", "404"), status
-                      status = api("${seederToken}", "GET", graph, "/snapshot").partition("\n")[0]
-                      assert status in ("403", "404"), status
+                      for method, path, body, refused in (
+                          ("POST", f"/queries/{expected['question']}", {"params": {}}, "404"),
+                          ("GET", "/snapshot", None, "403"),
+                      ):
+                          status = api("${seederToken}", method, graph, path, body).partition("\n")[0]
+                          assert status == refused, (method, path, status)
+                          admin_json(method, graph, path, body)
             '';
           };
       };
