@@ -1,5 +1,5 @@
 # vmTests.x86_64-linux.fleet-deployer: the fleet deployer's request path end
-# to end in two QEMU VMs (openspec change delegate-fleet-deploys).
+# to end in two QEMU VMs.
 #
 # `deployer` imports flake.modules.nixos.fleet-deployer with its fleet
 # defaults replaced: a local bare repository stands in for the forge, a
@@ -20,7 +20,7 @@
 # rolled back by the target itself and read back on its previous closure
 # (8), one notice per request, high
 # priority for 3, 7 and 8, the key check failing on a widened key file, and a
-# deploy of the deployer itself, reached over loopback (F82), whose switch
+# deploy of the deployer itself, reached over loopback, whose switch
 # restarts sshd and replaces the request command while the request runs.
 #
 # It establishes nothing about clan, the forge, niks3, ntfy or darwin, which
@@ -78,9 +78,10 @@
       '';
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # Size class: the script measured 201 to 240 s over nine runs on pyrite,
-      # 2026-11-18 to 2026-11-21 (logs/fleet-deployer-vmtest-*.log).
-      testSizes.vmTests.fleet-deployer.class = "medium";
+      testSizes.vmTests.fleet-deployer = {
+        class = "medium";
+        reason = "two VM boots, nine deploys each activating a specialisation, and a rollback that waits out the target's confirmation window";
+      };
       vmTests.fleet-deployer = pkgs.testers.runNixOSTest (
         { nodes, ... }:
         let
@@ -106,7 +107,7 @@
               ];
               config = {
                 services.openssh.enable = true;
-                # Deploying the deployer itself (F82): a generation whose request
+                # Deploying the deployer itself: a generation whose request
                 # command (its config) and sshd differ, switched to while the
                 # request that deploys it runs.
                 specialisation.switched.configuration = {
@@ -151,10 +152,19 @@
                     forge = "/srv/forge.git";
                     stateDir = "/var/lib/fleet-deployer";
                     runDir = "/run/fleet-deployer";
-                    lockWait = 20;
+                    # Short waits for the cases that wait them out. lockWait
+                    # outlasts a whole deploy holding the host lock, so the
+                    # serialisation case's queued request is not busy. The
+                    # watcher rolls back no sooner than confirmWindow after
+                    # the relink; a deploy that cuts SSH has its probe fail
+                    # at most 10 s after the cut (last poll 4 s, settle 1 s,
+                    # probeTimeout 5 s), and the cut follows the relink by
+                    # the firewall reload, so confirmWindow exceeds that
+                    # interval plus 10 s and the probe fails while SSH is cut.
+                    lockWait = 15;
                     slots = 2;
                     probeTimeout = 5;
-                    settle = 3;
+                    settle = 1;
                     confirmWindow = 20;
                     activationWait = 120;
                     rollbackGrace = 60;
@@ -179,14 +189,28 @@
                       echo "start $(date +%s.%N) $4" >>"$log"
                       if [ -e "$tree/no-switch" ]; then
                         # An activation that writes its deploy record and exits 0
-                        # without relinking /run/current-system (F72's half switch).
+                        # without relinking /run/current-system: a half switch.
                         # shellcheck disable=SC2029
                         ssh "$3" half-activate "$4"
                       else
                         unit="test-switch-$RANDOM"
+                        # The switch runs in a unit of its own, since it may
+                        # cut this connection; the step ends when the unit
+                        # has ended or the target stops answering. The
+                        # deployer polls its own switch locally, since the
+                        # switch restarts its sshd.
                         ssh "$3" systemd-run --collect "--unit=$unit" "$4/bin/switch-to-configuration" switch
+                        if [ "$2" = deployer ]; then
+                          while /run/current-system/sw/bin/systemctl is-active --quiet "$unit"; do sleep 0.2; done
+                        else
+                          while timeout 4 ssh -o ConnectTimeout=2 "$3" systemctl is-active --quiet "$unit"; do
+                            sleep 0.2
+                          done
+                        fi
                       fi
-                      sleep 4
+                      # A commit carrying `hold` keeps its deploy, and so the
+                      # host lock, long enough for a second request to queue.
+                      if [ -e "$tree/hold" ]; then sleep 3; fi
                       echo "end $(date +%s.%N) $4" >>"$log"
                     '';
                   };
@@ -202,7 +226,6 @@
                   pkgs.nix
                   nodePkgs.fleet-deploy-watch
                 ];
-                virtualisation.additionalPaths = [ nodes.target.system.build.toplevel ];
                 nix.settings.experimental-features = [ "nix-command" ];
               };
             };
@@ -231,7 +254,7 @@
                 };
                 # In nixos-fw, which every firewall reload flushes, so the
                 # rollback to `broken` restores SSH and the deployer can read
-                # the target back on its previous closure (F84).
+                # the target back on its previous closure.
                 isolated.configuration.networking.firewall.extraCommands = ''
                   iptables -I nixos-fw -s ${nodes.deployer.networking.primaryIPAddress} -p tcp --dport 22 -j DROP
                   ip6tables -I nixos-fw -s ${nodes.deployer.networking.primaryIPv6Address} -p tcp --dport 22 -j DROP
@@ -259,7 +282,7 @@
 
             # The forge: main carries `next`; a branch carries `broken` unmerged.
             def commit(name, files, branch="main"):
-                script = f"cd /srv/work && git checkout -q -B {branch} && rm -f closure host vars-broken no-switch"
+                script = f"cd /srv/work && git checkout -q -B {branch} && rm -f closure host vars-broken no-switch hold"
                 for path, text in files.items():
                     script += f" && printf %s {shlex.quote(text)} > {path}"
                 script += f" && git add -A && git commit -q -m {name} && git push -q -f origin {branch}"
@@ -302,7 +325,7 @@
                 assert records()[-1]["outcome"] == "deployed" and records()[-1]["commit"] == c1
 
             with subtest("a deploy of the running closure ends its watcher once confirmed"):
-                # F90: the link never changes, so only the confirmation ends the
+                # The link never changes, so only the confirmation ends the
                 # watcher; it must not wait out activationWait.
                 commit("again", {"closure": "${spec "next"}", "again": "1"})
                 request("deploy target", 0)
@@ -349,20 +372,27 @@
 
             with subtest("a held host lock ends the request as busy"):
                 commit("next-again", {"closure": "${spec "next"}"})
-                deployer.succeed("su -s /bin/sh fleet-deployer -c 'flock /run/fleet-deployer/lock/target sleep 40' >/dev/null 2>&1 &")
-                time.sleep(2)
+                lock = "/run/fleet-deployer/lock/target"
+                deployer.succeed(f"systemd-run --unit=lock-holder -p User=fleet-deployer /run/current-system/sw/bin/flock {lock} /run/current-system/sw/bin/sleep infinity")
+                deployer.wait_until_succeeds(f"test -e {lock} && ! flock -n {lock} true", timeout=10)
                 request("deploy target", 4)
-                deployer.wait_until_succeeds("flock -n /run/fleet-deployer/lock/target true", timeout=60)
+                deployer.succeed("systemctl stop lock-holder.service")
+                deployer.wait_until_succeeds(f"flock -n {lock} true", timeout=10)
 
             with subtest("two concurrent requests are serialised"):
+                commit("hold", {"closure": "${spec "next"}", "hold": "x"})
                 deployer.succeed("rm -f /var/lib/fleet-deployer/deploy.log")
+                # The second request starts a second after the first, so it
+                # arrives while the first holds the host lock.
                 deployer.succeed(
-                    "for i in 1 2; do (ssh -i /root/requester -o StrictHostKeyChecking=no fleet-deployer@localhost 'deploy target' > /tmp/req$i 2>&1; echo $? > /tmp/req$i.status) & sleep 1; done; wait"
+                    "for i in 1 2; do (date +%s.%N > /tmp/req$i.began; ssh -i /root/requester -o StrictHostKeyChecking=no fleet-deployer@localhost 'deploy target' > /tmp/req$i 2>&1; echo $? > /tmp/req$i.status) & sleep 1; done; wait"
                 )
                 deployer.wait_until_succeeds("test -e /tmp/req1.status && test -e /tmp/req2.status", timeout=120)
                 assert deployer.succeed("cat /tmp/req1.status /tmp/req2.status").split() == ["0", "0"]
                 steps = [entry.split() for entry in deployer.succeed("cat /var/lib/fleet-deployer/deploy.log").splitlines()]
                 assert [step[0] for step in steps] == ["start", "end", "start", "end"], steps
+                second_began = float(deployer.succeed("cat /tmp/req2.began").strip())
+                assert second_began < float(steps[1][1]), ("the second request began after the first deploy ended", second_began, steps)
                 assert float(steps[2][1]) >= float(steps[1][1]), steps
 
             with subtest("a stopped sshd ends the request as unreachable within 15 s"):
@@ -389,7 +419,13 @@
                 commit("broken", {"closure": "${spec "broken"}"})
                 out = request("deploy target", 7)
                 assert "failed unit broken.service" in out
-                time.sleep(30)
+                # The deployer confirms before it judges health, so the
+                # watcher ends confirmed; unconfirmed, it would end only after
+                # returning the target to its previous closure.
+                target.wait_until_succeeds(
+                    "! systemctl list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep -q .",
+                    timeout=30,
+                )
                 assert current() == "${spec "broken"}", "an unhealthy deploy was rolled back"
 
             with subtest("a deploy that cuts SSH is rolled back by the target"):
@@ -418,7 +454,7 @@
                 deployer.succeed("systemctl start fleet-deployer-keycheck.service")
 
             with subtest("a request that switches the deployer's own system survives the switch"):
-                # The deployer reaches its own host by name over loopback (F82).
+                # The deployer reaches its own host by name over loopback.
                 own = 'from="127.0.0.1,::1,%s",restrict %s' % (deployer_ip, pub)
                 deployer.succeed(f"mkdir -p /root/.ssh && chmod 700 /root/.ssh && echo {shlex.quote(own)} >> /root/.ssh/authorized_keys")
                 sshd_before = deployer.succeed("systemctl show -p MainPID --value sshd.service").strip()
