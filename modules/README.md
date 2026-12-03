@@ -515,6 +515,12 @@ That rule is withdrawn from the deployed rules since 2026-11-25, when its query 
 `flake.lib.runtimeTestSizes` gives every x86_64-linux runtime test's class and limit; Pyrite's weekly `enormous-tests.service` (`nixos/enormous-tests.nix`) records it with each result in `devloop.runtime_test_result`.
 `checks/enormous-tests.nix` runs the service's script against a stub `nix` and `nix-eval-jobs`.
 
+### Mutants
+
+A mutant is a vmTest with its own size class and vm-test-evaluates entry, whose script is `flake.lib.vmTestMutantScript { subtest; failure; } script` (`vm-tests/mutant.nix`).
+It passes only when an exception whose message contains `failure` first leaves the named subtest; a pass, any other failure, or a timeout fails it.
+Code only the mutant runs is not linted, so it belongs in shell commands the script passes to `succeed`.
+
 ### `zerotier-mss-clamp-runtime`
 
 `zerotier-mss-clamp-runtime` requires the `kvm` and `nixos-test` builder features and forces KVM acceleration rather than falling back to TCG.
