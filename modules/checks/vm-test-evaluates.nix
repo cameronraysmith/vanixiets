@@ -119,6 +119,10 @@
           class = "medium";
           measured = false;
         };
+        vm-test-evaluates-tincr-mesh-partition-no-mesh-hosts = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-tuwunel-server-name-guard = {
           class = "medium";
           measured = false;
