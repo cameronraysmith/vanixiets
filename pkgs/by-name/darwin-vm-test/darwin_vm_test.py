@@ -809,22 +809,81 @@ def harden(machine: TartMachine) -> None:
     machine.succeed(through_local_ssh("systemsetup -getusingnetworktime | grep -q ': Off$'"))
 
 
-def make_store_volume(machine: TartMachine) -> None:
-    """The APFS volume "Nix Store" at /nix: synthetic.conf, the volume, its fstab line and a mount daemon for boot.
+def remove_automatic_login(machine: TartMachine) -> None:
+    """Remove the source image's automatic login as admin; `expect_no_login` after the cold boot judges the result."""
+    machine.succeed(
+        through_local_ssh(
+            "rm -f /etc/kcpassword; "
+            "defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true"
+        )
+    )
 
-    The fstab line goes through `through_local_ssh`: macOS denies the guest
-    agent's commands that write /etc/fstab.
+
+def expect_no_login(machine: TartMachine) -> None:
+    """No account holds the console or any session, and no Finder runs."""
+    status, out = machine.execute("who; stat -f %Su /dev/console; pgrep -x Finder || true")
+    if status != 0 or out.split() != ["root"]:
+        raise RequestedAssertionFailed(
+            f"an account is logged in after the cold boot: `who`, the console's owner and Finder read {out!r}"
+        )
+
+
+# The partitions the source image's disk holds, in order; the free space
+# after them is where the Nix store's container goes.
+SOURCE_LAYOUT = [("disk0s1", "Apple_APFS_ISC"), ("disk0s2", "Apple_APFS"), ("disk0s3", "Apple_APFS_Recovery")]
+# How far the store's container may fall short of the free space it is given,
+# which the partition map's alignment takes.
+STORE_CONTAINER_MARGIN = 1_000_000_000
+
+
+def free_after_recovery(layout: dict) -> int:
+    """The bytes free after the recovery container in LAYOUT, `diskutil list -plist disk0`; refuse any other layout.
+
+    macOS refuses to delete the recovery container while System Integrity
+    Protection is on, and the source image's free space lies after it, so the
+    system container cannot grow; the store gets a container of its own there.
+    """
+    disk = layout["AllDisksAndPartitions"][0]
+    partitions = disk.get("Partitions", [])
+    found = [(p["DeviceIdentifier"], p["Content"]) for p in partitions]
+    if found != SOURCE_LAYOUT:
+        raise Refusal(f"disk0 holds {found}, not the source image's {SOURCE_LAYOUT}; nothing was partitioned")
+    free = disk["Size"] - sum(p["Size"] for p in partitions)
+    if free < STORE_CONTAINER_MARGIN:
+        raise Refusal(f"disk0 has {free} bytes free after the recovery container; bake with a larger --disk-size")
+    return free
+
+
+def make_store_volume(machine: TartMachine) -> int:
+    """The APFS volume "Nix Store" at /nix, on a container of its own; return the container's size in bytes.
+
+    synthetic.conf, a container in the free space after the recovery
+    container, the volume remounted at /nix with ownership on, its fstab
+    line and a mount daemon for boot. The fstab line goes through
+    `through_local_ssh`: macOS denies the guest agent's commands that write
+    /etc/fstab.
     """
     with machine.nested("making the Nix Store volume"):
-        container = machine.succeed("diskutil info -plist / | plutil -extract ParentWholeDisk raw -").strip()
+        free = free_after_recovery(plistlib.loads(machine.succeed("diskutil list -plist disk0").encode()))
         machine.succeed("grep -qx nix /etc/synthetic.conf 2>/dev/null || echo nix >>/etc/synthetic.conf")
         # apfs.util -t exits non-zero even when it creates the synthetic
         # entries; the test of /nix that follows is the check.
         machine.succeed(
             "/System/Library/Filesystems/apfs.fs/Contents/Resources/apfs.util -t >/dev/null 2>&1 || true; test -d /nix"
         )
-        machine.succeed(f"diskutil apfs addVolume {container} APFS 'Nix Store' -mountpoint /nix")
-        machine.succeed("diskutil enableOwnership /nix")
+        machine.succeed("diskutil addPartition disk0s3 APFS 'Nix Store' 0 >/dev/null")
+        container = machine.succeed("diskutil info -plist 'Nix Store' | plutil -extract ParentWholeDisk raw -").strip()
+        size = int(machine.succeed(f"diskutil info -plist {container} | plutil -extract Size raw -"))
+        if size < free - STORE_CONTAINER_MARGIN:
+            raise RequestedAssertionFailed(
+                f"the Nix Store container {container} holds {size} bytes of the {free} free; "
+                f"more than {STORE_CONTAINER_MARGIN} short"
+            )
+        machine.succeed(
+            "diskutil unmount 'Nix Store'",
+            "diskutil mount -mountPoint /nix 'Nix Store'",
+            "diskutil enableOwnership /nix",
+        )
         uuid = machine.succeed("diskutil info -plist /nix | plutil -extract VolumeUUID raw -").strip()
         machine.succeed(through_local_ssh(f"echo 'UUID={uuid} /nix apfs rw,noauto,nobrowse,suid,owners' >>/etc/fstab"))
         machine.pipe(
@@ -833,17 +892,19 @@ def make_store_volume(machine: TartMachine) -> None:
                 "org.nixos.darwin-store", ["/usr/sbin/diskutil", "mount", "-mountPoint", "/nix", "Nix Store"]
             ),
         )
+    return size
 
 
-def install_nix(machine: TartMachine, nix: str, version: str, features: list[str], public_key: str) -> None:
+def install_nix(machine: TartMachine, nix: str, version: str, features: list[str], public_key: str) -> int:
     """Install NIX from this host's store as the multi-user Nix of the guest, without an installer.
 
-    An APFS volume "Nix Store" at /nix (synthetic.conf, fstab, a mount daemon
-    for boot), the build group and users at the ids nix-darwin expects, Nix's
-    closure unpacked through `tart exec -i` and registered with
-    `nix-store --load-db`, nix.conf, the default profile and the nix-daemon.
+    An APFS volume "Nix Store" at /nix (synthetic.conf, its own container,
+    fstab, a mount daemon for boot), the build group and users at the ids
+    nix-darwin expects, Nix's closure unpacked through `tart exec -i` and
+    registered with `nix-store --load-db`, nix.conf, the default profile and
+    the nix-daemon. Return the store container's size in bytes.
     """
-    make_store_volume(machine)
+    store_bytes = make_store_volume(machine)
     with machine.nested("adding the build group and users"):
         machine.succeed(f"dseditgroup -o create -r 'Nix build group for nix-daemon' -i {BUILD_GID} nixbld")
         for i in range(1, BUILD_USERS + 1):
@@ -888,6 +949,7 @@ def install_nix(machine: TartMachine, nix: str, version: str, features: list[str
         )
         machine.succeed(f"launchctl bootstrap system {daemon}")
     verify_nix(machine, version)
+    return store_bytes
 
 
 def verify_nix(machine: TartMachine, version: str) -> None:
@@ -952,9 +1014,11 @@ def bake(config: dict, args: argparse.Namespace) -> int:
             machine = TartMachine(base.name, tart, logger, pathlib.Path(tmp), exec_timeout=dt.timedelta(minutes=30))
             machine._run()
             install_agent(machine, config["agent"], pathlib.Path(tmp))
-            machine.succeed(f"{AGENT_BIN} --resize-disk")
             harden(machine)
-            install_nix(machine, config["nix"], config["nixVersion"], config["nixExperimentalFeatures"], public)
+            remove_automatic_login(machine)
+            store_bytes = install_nix(
+                machine, config["nix"], config["nixVersion"], config["nixExperimentalFeatures"], public
+            )
             if seeded:
                 with machine.nested(f"seeding {len(seeded)} paths common to {len(toplevels)} toplevels"):
                     send_paths(machine, missing_paths(machine, seeded))
@@ -966,8 +1030,10 @@ def bake(config: dict, args: argparse.Namespace) -> int:
                 machine.process.wait(timeout=600)
             machine._run("--suspendable")
             machine.start()
+            expect_no_login(machine)
             verify_nix(machine, config["nixVersion"])
             readings = guest_readings(machine)
+            system_free = int(machine.succeed("diskutil info -plist / | plutil -extract APFSContainerFree raw -"))
             manifest = {
                 **base.expected,
                 "source": config["base"]["source"],
@@ -977,6 +1043,8 @@ def bake(config: dict, args: argparse.Namespace) -> int:
                 "publicKey": public,
                 "keyFingerprint": hashlib.sha256(public.encode()).hexdigest(),
                 "mac": base.mac(),
+                "nixContainerBytes": store_bytes,
+                "systemContainerFreeBytes": system_free,
                 "guest": readings,
                 "bakedAt": finished_at(),
             }
