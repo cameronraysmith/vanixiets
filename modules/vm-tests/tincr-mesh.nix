@@ -36,8 +36,7 @@ let
     # does. With it off, a probe from the other NAT that arrives first is
     # accepted by the gateway itself, its conntrack entry takes the gateway's
     # port 655, and the leaf's mapping moves to another port, so the punch
-    # aims at a port that is never mapped (seen: 655 remapped to 680, 946,
-    # 1007).
+    # aims at a port that is never mapped.
     networking = {
       useDHCP = false;
       nat = {
@@ -69,13 +68,15 @@ in
       pkgs,
       lib,
       system,
+      fleetPkgs,
       ...
     }:
     {
-      # Size class: the script measured 267.74 and 269.94 s on 2026-11-18
-      # (logs/f34-vmtest-seq-dualstack-20261118-032609.log).
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
-        tincr-mesh.class = "medium";
+        tincr-mesh = {
+          class = "medium";
+          reason = "seven VMs boot before the first case, leaving too little of the small limit for the cases";
+        };
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         tincr-mesh = nixosLib.runTest {
@@ -84,6 +85,7 @@ in
             config.flake.lib.clanTestVarsFixture
           ];
           hostPkgs = pkgs;
+          node.pkgs = fleetPkgs;
           defaults._module.args.clan-core = inputs.clan-core;
           name = "tincr-mesh";
           requiredFeatures = {
@@ -140,7 +142,7 @@ in
               services.tincr.networks.${net}.hosts.electrum = "Subnet = ${forgedSubnet}/128";
             };
             mallory =
-              { nodes, ... }:
+              { config, nodes, ... }:
               {
                 imports = [ inputs.tincr.nixosModules.tincr ];
                 virtualisation.vlans = [ 1 ];
@@ -160,6 +162,8 @@ in
                   text = snakeoil.gamma.ed25519Private;
                   mode = "0400";
                 };
+                # The script asks mallory's tincd to retry, as on the members.
+                environment.systemPackages = [ config.services.tincr.package ];
               };
             pixel11 =
               { nodes, ... }:
@@ -170,8 +174,9 @@ in
           };
 
           testScript = ''
+            import datetime
             import ipaddress
-            import time
+            from contextlib import contextmanager
 
             unit = "tincr-${net}.service"
             address = {
@@ -181,6 +186,12 @@ in
                 "pixel11": ipaddress.ip_address("${hosts.pixel11.address}"),
             }
             forged = ipaddress.ip_address("${forgedSubnet}")
+
+            @contextmanager
+            def case(name):
+                print(f"=== case {name}", flush=True)
+                with subtest(name):
+                    yield
 
             def subnets(node):
                 """(address, owner) for every host subnet the node routes."""
@@ -192,68 +203,76 @@ in
                         rows.append((network.network_address, owner.strip()))
                 return rows
 
-            start_all()
-            for node in (natpyrite, natelectrum):
-                node.wait_for_unit("multi-user.target")
-            for node in (cinnabar, pyrite, electrum, mallory):
-                node.wait_for_unit(unit)
-            pyrite.wait_until_succeeds("ping -4 -c1 -W2 cinnabar", timeout=120)
-            pyrite.fail("ping -4 -c1 -W1 electrum")
+            with case("the nodes start and the NATs isolate the members"):
+                start_all()
+                for node in (natpyrite, natelectrum):
+                    node.wait_for_unit("multi-user.target")
+                for node in (cinnabar, pyrite, electrum, mallory):
+                    node.wait_for_unit(unit)
+                pyrite.wait_until_succeeds("ping -4 -c1 -W2 cinnabar", timeout=60)
+                electrum.wait_until_succeeds("ping -4 -c1 -W2 cinnabar", timeout=60)
+                pyrite.fail("ping -4 -c1 -W1 electrum")
+                # tincd backs off between attempts to reach cinnabar while the
+                # gateways and cinnabar come up; now that both route, it tries
+                # again at once.
+                for node in (pyrite, electrum, mallory):
+                    node.succeed("tinc -n ${net} retry")
 
-            with subtest("members reach each other over the mesh with generated keys"):
-                pyrite.wait_until_succeeds(f"ping -c1 -W2 {address['cinnabar']}", timeout=300)
-                pyrite.wait_until_succeeds(f"ping -c1 -W2 {address['electrum']}", timeout=300)
-                electrum.wait_until_succeeds(f"ping -c1 -W2 {address['pyrite']}", timeout=300)
+            with case("members reach each other over the mesh with generated keys"):
+                pyrite.wait_until_succeeds(f"ping -c1 -W2 {address['cinnabar']}", timeout=60)
+                pyrite.wait_until_succeeds(f"ping -c1 -W2 {address['electrum']}", timeout=60)
+                electrum.wait_until_succeeds(f"ping -c1 -W2 {address['pyrite']}", timeout=60)
 
-            with subtest("the NATed members reach each other directly by UDP"):
-                deadline = time.monotonic() + 300
-                while True:
-                    info = {
-                        "pyrite": pyrite.succeed("tinc -n ${net} info electrum"),
-                        "electrum": electrum.succeed("tinc -n ${net} info pyrite"),
-                    }
-                    if all("directly with UDP" in out for out in info.values()):
-                        break
-                    if time.monotonic() > deadline:
-                        for gw in (natpyrite, natelectrum):
-                            gw.execute("cat /proc/net/nf_conntrack >&2")
-                        for node in (cinnabar, pyrite, electrum):
-                            node.execute("tinc -n ${net} dump nodes >&2; ss -uanp >&2")
-                        raise AssertionError(f"no direct UDP path: {info}")
+            with case("the NATed members reach each other directly by UDP"):
+                info: dict[str, str] = {}
+
+                def direct(_: bool) -> bool:
                     pyrite.succeed(f"ping -c1 -W2 {address['electrum']}")
-                    time.sleep(5)
+                    info["pyrite"] = pyrite.succeed("tinc -n ${net} info electrum")
+                    info["electrum"] = electrum.succeed("tinc -n ${net} info pyrite")
+                    return all("directly with UDP" in out for out in info.values())
 
-            with subtest("the zone answers a member and a service name"):
+                try:
+                    retry(direct, timeout=datetime.timedelta(seconds=60))
+                except Exception:
+                    for gw in (natpyrite, natelectrum):
+                        gw.execute("cat /proc/net/nf_conntrack >&2")
+                    for node in (cinnabar, pyrite, electrum):
+                        node.execute("tinc -n ${net} dump nodes >&2; ss -uanp >&2")
+                    print(f"no direct UDP path: {info}", flush=True)
+                    raise
+
+            with case("the zone answers a member and a service name"):
                 def aaaa(name):
                     out = pyrite.succeed(f"dig +short +tries=3 +time=5 AAAA {name} @{address['cinnabar']}").strip()
                     return ipaddress.ip_address(out)
                 assert aaaa("electrum.${config.flake.lib.fleet.domain}") == address["electrum"]
                 assert aaaa("ntfy.${config.flake.lib.fleet.domain}") == address["cinnabar"]
 
-            with subtest("an undeclared key is refused at authentication"):
-                cinnabar.wait_until_succeeds(f"journalctl -u {unit} | grep -q 'unknown identity'", timeout=300)
+            with case("an undeclared key is refused at authentication"):
+                cinnabar.wait_until_succeeds(f"journalctl -u {unit} | grep -q 'unknown identity'", timeout=60)
                 for node in (cinnabar, pyrite, electrum):
                     owners = {owner for subnet, owner in subnets(node) if subnet == address["pyrite"]}
                     assert owners == {"pyrite"}, (node.name, owners)
                     assert "mallory" not in node.succeed("tinc -n ${net} dump nodes")
 
-            with subtest("StrictSubnets: a declared node's undeclared subnet is ignored"):
+            with case("StrictSubnets: a declared node's undeclared subnet is ignored"):
                 assert (forged, "electrum") in subnets(electrum), subnets(electrum)
                 for node in (cinnabar, pyrite):
                     claimed = [owner for subnet, owner in subnets(node) if subnet == forged]
                     assert claimed == [], (node.name, claimed)
 
-            with subtest("the invitation hook hands a device its derived address"):
+            with case("the invitation hook hands a device its derived address"):
                 cinnabar.succeed("runuser -u tincr -- tinc -n ${net} invite pixel11")
                 section = "/^Name = pixel11$/,/^Name = /{s/^Subnet = //p}"
                 granted = cinnabar.succeed(f"cat /var/lib/tincr/${net}/invitations/* | sed -n '{section}'").split()
                 assert [ipaddress.ip_network(s).network_address for s in granted] == [address["pixel11"]], granted
 
-            with subtest("a device joins by invitation and cinnabar routes its address under StrictSubnets"):
+            with case("a device joins by invitation and cinnabar routes its address under StrictSubnets"):
                 url = cinnabar.succeed("runuser -u tincr -- tinc -n ${net} invite pixel11").strip()
                 pixel11.succeed(f"tinc -c /var/lib/pixel11 join {url} < /dev/null")
                 pixel11.succeed("systemd-run --unit=tincd-pixel11 tincd -c /var/lib/pixel11 -D")
-                cinnabar.wait_until_succeeds("grep -q '^Subnet' /var/lib/tincr/${net}/hosts/pixel11", timeout=60)
+                cinnabar.wait_until_succeeds("grep -q '^Subnet' /var/lib/tincr/${net}/hosts/pixel11", timeout=30)
                 # A redeploy restarts tincd (restartTriggers), which is when
                 # StrictSubnets reads host files.
                 cinnabar.systemctl(f"restart {unit}")
@@ -263,7 +282,7 @@ in
                     reachable = cinnabar.succeed("tinc -n ${net} dump reachable nodes")
                     return "pixel11 " in reachable and (address["pixel11"], "pixel11") in subnets(cinnabar)
 
-                retry(routed, timeout_seconds=120)
+                retry(routed, timeout=datetime.timedelta(seconds=60))
           '';
         };
       };
