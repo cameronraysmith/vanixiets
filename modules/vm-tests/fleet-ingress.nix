@@ -1,7 +1,5 @@
-# Runtime tests of the fleet's certificate-authenticated ingest
-# (openspec/changes/stand-up-linux-fleet-collection, design D7, D11, D12;
-# tasks.md 3.4), built as two tests from the one container below
-# (declare-test-size-classes design D7):
+# Runtime tests of the fleet's certificate-authenticated ingest, built as
+# two tests from the one container below:
 #   - fleet-ingress, the medium test of what the ingress filters, routes,
 #     stamps, refuses and keeps out of storage: processName, refusal,
 #     delivery, agentSession, agentSpans, schemaOrder, handoffCap, budget;
@@ -25,13 +23,12 @@
 #     evaluated configuration and unit (ceiling, GOMEMLIMIT, hardening),
 #     with otlp/local the one listener here on the harnesses'
 #     127.0.0.1:4318, its exporters pointed at otlp/mesh under the test CA
-#     and its telemetry on 127.0.0.1:8890 (agent-session-telemetry design
-#     D12, D14);
+#     and its telemetry on 127.0.0.1:8890;
 #   - langfuse-sink.service, fleet-ingress/langfuse_sink.py, standing in for
 #     Langfuse Cloud on 127.0.0.1:4330: pyrite's Langfuse exporter points
 #     there with a test key pair and a 20 s retry limit, so the agentSpans
 #     and langfuse cases see what Langfuse would receive and the branch's
-#     failures (agent-session-telemetry design D16);
+#     failures;
 #   - the store's agent.session_event table and pipeline as magnetite
 #     declares them, and a file exporter on the ingress's logs/ingress that
 #     records every log record crossing the mesh, for the canary;
@@ -40,9 +37,8 @@
 #   - the failure notifier over all four units, posting through an ntfy-send
 #     that records `<topic>|<title>` in /run/ntfy-posts.
 # The container's loopback stands in for magnetite's ZeroTier address; the
-# real address and refusal are observed at acceptance (design D12). It lives
-# in the non-gating vmTests lane: on-demand evidence, not pull-request
-# coverage.
+# real address and refusal are observed at acceptance. It lives in the
+# non-gating vmTests lane: on-demand evidence, not pull-request coverage.
 { self, ... }:
 {
   perSystem =
@@ -54,18 +50,11 @@
       ...
     }:
     {
-      # Size classes (declare-test-size-classes stages 1 and 3): fleet-ingress
-      # is medium. Its script measured 252.56, 280.74 and 216.61 s on pyrite on
-      # 2026-11-24 (logs/tsc-1-fleet-ingress-pyrite-*.log), then reached the
-      # 300 s timeout in its last case (logs/tsc-3-run-fleet-ingress-*.log):
-      # processName took 10 or 66 s by its phase against the collectors' 60 s
-      # process scrape. With that wait removed (design D14) it measured
-      # 189.37 s (logs/tsc-3-trim-fleet-ingress-20261124-135419.log). A timeout
-      # failure here is the regulator saying the test has outgrown medium; the
-      # response is to remove the wait or work in the test, not to loosen the
-      # timeout.
-      # fleet-ingress-outage measured 1,660.34 s of script, 1,676 s whole
-      # (logs/tsc-1-fleet-ingress-outage-20261124-114719.log).
+      # Size classes: fleet-ingress is medium, its cases waiting on the
+      # collectors' first sends and the store's writes. A timeout failure
+      # here is the regulator saying the test has outgrown medium; the
+      # response is to remove the wait or work in the test, not to loosen
+      # the timeout. modules/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         fleet-ingress.class = "medium";
         fleet-ingress-outage = {
@@ -160,18 +149,18 @@
             };
 
           # pyrite's agent-session collector as the agent role renders it on
-          # a host whose agentTelemetry is true (agent-session-telemetry
-          # design D12, D14): its evaluated configuration whole, with only
+          # a host whose agentTelemetry is true: its evaluated configuration
+          # whole, with only
           # its exporters pointed at this container's otlp/mesh under the
           # test CA, and a tap beside each pipeline's exporter; its queue
           # and telemetry stay where the module puts them.
           pyriteConfig = self.nixosConfigurations.pyrite.config;
           pyriteSession = pyriteConfig.vanixiets.otelCollector.agentSessionSettings;
           pyriteSessionUnit = pyriteConfig.systemd.services.otel-agent-session.serviceConfig;
-          # agent.agent_span as main created it before design D15 (72f782b8,
-          # the table magnetite holds): the span keys D15 and the oneshot
-          # kind (darwin-agent-session-telemetry design D8) add removed and
-          # the two content indexes of then, its CREATE pinned by hash.
+          # agent.agent_span as an earlier schema created it, the table
+          # magnetite holds: without the span keys and the oneshot kind
+          # added since, and with the two content indexes of then, its
+          # CREATE pinned by hash.
           oldSpanTable =
             let
               table = self.lib.agentSessionStore.spanTableFor {
@@ -203,10 +192,10 @@
             assert lib.assertMsg (
               builtins.hashString "sha256" table
               == "babb610506252a20f240d2d3d8c8b424b22481eab5bfdc9e96242fe3e9497b1e"
-            ) "fleet-ingress: the pre-D15 agent_span is not main's (72f782b8) CREATE";
+            ) "fleet-ingress: the earliest agent_span is not the CREATE pinned here";
             table;
-          # agent.agent_span as the D15 deploy left it on magnetite
-          # (2c7ee83f): every span key but the oneshot kind, the four
+          # agent.agent_span as a later deploy left it on magnetite: every
+          # span key but the oneshot kind, the four
           # content indexes of then; the schema job adds the oneshot
           # column and the indexes on full_command and
           # gen_ai.tool.call.arguments.
@@ -228,18 +217,18 @@
             assert lib.assertMsg (
               builtins.hashString "sha256" table
               == "7d647ff8027f36b2f0766332712b68e821f84e89bd5f5f12f73702a63de1333d"
-            ) "fleet-ingress: the D15 agent_span is not 2c7ee83f's CREATE";
+            ) "fleet-ingress: the later agent_span is not the CREATE pinned here";
             table;
           # The span resource keys of both generations above: neither had
-          # the harness host's (darwin-agent-session-telemetry design D15).
+          # the harness host's.
           resourceKeys = [
             "service.name"
             "service.version"
             "user.name"
           ];
-          # agent.session_event as 55c644f6 created it on magnetite, before
-          # the harness host's column (darwin-agent-session-telemetry design
-          # D15), its CREATE pinned by hash.
+          # agent.session_event as an earlier schema created it on
+          # magnetite, before the harness host's column, its CREATE pinned
+          # by hash.
           oldEventTable =
             let
               table = self.lib.otelCollectorSchema.agentSession.tables.session_event;
@@ -256,10 +245,10 @@
             assert lib.assertMsg (
               builtins.hashString "sha256" ddl
               == "7ba25aefca51d569324455e05cdb05f4e286f1d3f2f58d031d00dad8e74c8d3f"
-            ) "fleet-ingress: the pre-marker session_event is not 55c644f6's CREATE";
+            ) "fleet-ingress: the pre-marker session_event is not the CREATE pinned here";
             ddl;
           agentSessionState = "/var/lib/otel-agent-session";
-          # Langfuse Cloud's stand-in (agent-session-telemetry design D16):
+          # Langfuse Cloud's stand-in:
           # fleet-ingress/langfuse_sink.py on loopback, answering as the
           # case sets its mode, and recording what it received.
           sinkPort = 4330;
@@ -345,7 +334,7 @@
           # Each mutant is a unit and the module or settings that change it;
           # helpers.py installs its ExecStart as a runtime drop-in.
           ingressMutants = {
-            # The store exporter's queue at two requests (design D12).
+            # The store exporter's queue at two requests.
             storeQueueTwo =
               { lib, ... }:
               {
@@ -363,7 +352,7 @@
                   spike_limit_mib = lib.mkForce 1;
                 };
               };
-            # design D11: the receiver's client CA file is missing.
+            # The receiver's client CA file is missing.
             absentClientCa =
               { lib, ... }:
               {
@@ -380,20 +369,29 @@
             };
           };
 
-          # Each case prints `=== case <name>` first and `ok: <name>` last.
+          # Each case prints `ok: <name>` last; the test runs it inside a
+          # subtest of its name.
           refusal = ''
-            print("=== case refusal", flush=True)
             fresh_start()
             PKI = config()["pki"]
             # The agent stays stopped, so the ingress receivers accept nothing else.
             store.succeed(f"systemctl stop {AGENT}.service")
-            time.sleep(5)
+            # metric() fails on an endpoint that does not answer rather than
+            # reading it as 0.
+            assert metric_or_none(AGENT_PORT, "otelcol_exporter_sent_metric_points") is None
+            try:
+                metric(AGENT_PORT, "otelcol_exporter_sent_metric_points")
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError("metric() read the stopped agent's endpoint as a value")
+            print("  metric() fails on the stopped agent's endpoint", flush=True)
             # Both receivers, otlp/mesh (ZeroTier) and otlp/mesh-tincr, by
             # their loopback ports here.
             receivers = [("otlp/mesh", 4319), ("otlp/mesh-tincr", 4320)]
             def receivers_accepted():
                 return {name: metric(INGRESS_PORT, "otelcol_receiver_accepted_metric_points", {"receiver": name}) for name, _ in receivers}
-            accepted_before = receivers_accepted()
+            accepted_before = settled(receivers_accepted, "the receivers' accepted counts")
             cursor = store.succeed(
                 f"journalctl -u {INGRESS} -n 0 --show-cursor -o cat | sed -n 's/^-- cursor: //p'"
             ).strip()
@@ -425,11 +423,9 @@
           '';
 
           delivery = ''
-            print("=== case delivery", flush=True)
             fresh_start()
             for i in range(3):
                 store.succeed(f"{config()['deployRecord']} /nix/store/{i:032d}-fleet-ingress-{i}")
-                time.sleep(1.1)
 
 
             def electrum_stored():
@@ -451,7 +447,6 @@
           '';
 
           backPressure = ''
-            print("=== case backPressure", flush=True)
             fresh_start()
 
 
@@ -462,7 +457,7 @@
             def runs():
                 # Back-pressure is not loss: the agent passes, and the
                 # ingress counts neither otlp/mesh refusals nor its store
-                # exporters' enqueue failures as loss (design D7).
+                # exporters' enqueue failures as loss.
                 code, lines = envelope("agent-envelope")
                 assert code == 0, lines
                 code, lines = envelope("otel-envelope")
@@ -511,7 +506,6 @@
           '';
 
           lossControls = ''
-            print("=== case lossControls", flush=True)
             fresh_start()
 
 
@@ -583,7 +577,6 @@
           '';
 
           crashLoop = ''
-            print("=== case crashLoop", flush=True)
             fresh_start()
             sent0, mesh0 = stable_pair()
             sent = -sent0
@@ -619,7 +612,6 @@
           '';
 
           longRun = ''
-            print("=== case longRun", flush=True)
             fresh_start()
             # A receiver's refused series appears at its first scrape, so
             # every receiver runs once (60 s interval) before the runs.
@@ -647,7 +639,7 @@
             print("ok: longRun", flush=True)
           '';
 
-          # F64: a process whose comm fills the kernel's 15 bytes and whose
+          # A process whose comm fills the kernel's 15 bytes and whose
           # argv[0] carries its command line, as Chromium's retitled
           # processes do, is stored under its executable's name alone.
           # The process starts before fresh_start restarts both collectors, so
@@ -655,7 +647,6 @@
           # scraper's 1 s initial delay) already sees it, and the case does
           # not wait out the 60 s scrape interval for a later one.
           processName = ''
-            print("=== case processName", flush=True)
             EXE = "abcdefghijklmnop-x"
             TITLE = f"/tmp/{EXE} --field-trial-handle=3,i,7729614572803203038"
             store.succeed(
@@ -686,7 +677,6 @@
           '';
 
           absentClientCa = ''
-            print("=== case absentClientCa", flush=True)
             fresh_start()
             FAILED_POST = f"fleet-alerts|FAILED {INGRESS}.service on store"
             RESOLVED_POST = f"fleet-alerts|RESOLVED {INGRESS}.service on store"
@@ -723,13 +713,12 @@
             print("ok: absentClientCa", flush=True)
           '';
 
-          # design D8: the ingress host's envelope judges the store's budget
+          # The ingress host's envelope judges the store's budget
           # hourly; a runtime drop-in forces the hourly clauses on each run.
           # Each fixture is written through otlp/mesh with the agent's
           # certificate, so the ingress stores it as `collector`, and is
           # removed before the next.
           budget = ''
-            print("=== case budget", flush=True)
             fresh_start()
             PKI = config()["pki"]
             DROP_INS = "/run/systemd/system/otel-envelope.service.d"
@@ -752,16 +741,18 @@
                 cursor = store.succeed("journalctl -n 0 --show-cursor -o cat | sed -n 's/^-- cursor: //p'").strip()
                 store.execute("systemctl start otel-envelope.service")
                 code = int(store.succeed("systemctl show -p ExecMainStatus --value otel-envelope.service"))
-                for _ in range(20):
-                    lines = [
+                lines = []
+
+                def read(last_try):
+                    lines[:] = [
                         l for l in store.succeed(
                             f"journalctl -u otel-envelope.service --after-cursor={shlex.quote(cursor)} -o cat"
                         ).splitlines()
                         if l.startswith("otel-envelope:")
                     ]
-                    if any(l.startswith("otel-envelope: B6 ttl:") for l in lines):
-                        break
-                    time.sleep(1)
+                    return last_try or any(l.startswith("otel-envelope: B6 ttl:") for l in lines)
+
+                retry(read, timeout=dt.timedelta(seconds=20))
                 clauses = {}
                 for line in lines:
                     print(f"  otel-envelope: {line}", flush=True)
@@ -886,7 +877,7 @@
             print("ok: budget", flush=True)
           '';
 
-          # agent-session-telemetry design D12: Claude-shaped OTLP logs and
+          # Claude-shaped OTLP logs and
           # metrics posted to pyrite's otlp/local, through its agent-session
           # pipelines, otlp_http/ingress-agent and otlp/mesh into `agent`,
           # read back as `regulator`. One nonce marks the admitted prompt and
@@ -900,11 +891,10 @@
           # to the same records as protobuf, and the exporters send protobuf
           # onward.
           agentSession = ''
-            print("=== case agentSession", flush=True)
             fresh_start()
-            # session_event as 55c644f6 created it on magnetite, before the
-            # harness host's column (darwin-agent-session-telemetry design
-            # D15), with a row: the schema job adds the column, which the
+            # session_event as an earlier schema created it on magnetite,
+            # before the harness host's column, with a row: the schema job
+            # adds the column, which the
             # pipeline's write of it needs (1.2.1 refuses unknown columns
             # under auto_create_table=false), and the table ends as a
             # fresh one is, its row kept.
@@ -1155,7 +1145,6 @@
           # message is stored, cut and masked; account identifiers on every
           # span are not.
           agentSpans = ''
-            print("=== case agentSpans", flush=True)
             fresh_start()
 
 
@@ -1473,7 +1462,7 @@
 
 
             # bash's `details` as omp 19.1.0 sends it (key shapes read on
-            # magnetite, logs/d15-magnetite-extra-20261122T2015Z.log), its
+            # magnetite), its
             # shell trace holding the token in base64 only.
             shell_trace = {"v": 1, "seq": 1, "status": "ok", "rootVpid": 1073742212, "t_ns": 956341,
                            "script": f"echo {canary['trace script']}", "units": [{"syntax": SYNTAX}],
@@ -1826,7 +1815,6 @@
           # within it. Claude's blocked_on_user span reaches the store, not
           # Langfuse.
           langfuse = ''
-            print("=== case langfuse", flush=True)
             fresh_start()
             store.succeed("systemctl start langfuse-sink.service")
             sink_mode("ok")
@@ -1979,15 +1967,14 @@
             print("ok: langfuse", flush=True)
           '';
 
-          # The agent unit and the store's schema job in a switch (design
-          # D15): switch-to-configuration starts each unit in a transaction
-          # of its own, on magnetite (2026-11-22) the agent unit's 20 ms
-          # before the job's, so After= alone ordered nothing. With the
-          # unit wanting the job, the unit's start pulls the job's start in
-          # and waits for it to end, the agent unit's queued first as on
-          # magnetite; and a failed job leaves the unit starting anyway.
+          # The agent unit and the store's schema job in a switch:
+          # switch-to-configuration starts each unit in a transaction of its
+          # own, on magnetite the agent unit's before the job's, so After=
+          # alone ordered nothing. With the unit wanting the job, the unit's
+          # start pulls the job's start in and waits for it to end, the
+          # agent unit's queued first as on magnetite; and a failed job
+          # leaves the unit starting anyway.
           schemaOrder = ''
-            print("=== case schemaOrder", flush=True)
             fresh_start()
 
 
@@ -2027,7 +2014,6 @@
           # splits it to a quarter of that queue, so the store gets every
           # span and the ingress refuses none.
           handoffCap = ''
-            print("=== case handoffCap", flush=True)
             fresh_start()
             store.succeed(f"systemctl restart {SESSION}.service")
             wait_telemetry(SESSION_PORT)
@@ -2070,36 +2056,64 @@
             print("ok: handoffCap", flush=True)
           '';
 
+          cases = {
+            inherit
+              refusal
+              delivery
+              backPressure
+              lossControls
+              crashLoop
+              longRun
+              processName
+              absentClientCa
+              budget
+              agentSession
+              agentSpans
+              langfuse
+              schemaOrder
+              handoffCap
+              ;
+          };
+          # The named cases, each inside a subtest of its name.
+          subtests =
+            names:
+            lib.concatMapStringsSep "\n" (
+              name:
+              "with subtest(${builtins.toJSON name}):\n"
+              + lib.concatMapStringsSep "\n" (line: if line == "" then line else "    " + line) (
+                lib.splitString "\n" cases.${name}
+              )
+            ) names;
           # The cases that assert filtering, routing, refusal and the
           # absence of forbidden values: a medium run, for every change to
-          # the collectors (declare-test-size-classes design D7).
+          # the collectors.
           routingCases = [
-            processName
-            refusal
-            delivery
-            agentSession
-            agentSpans
-            schemaOrder
-            handoffCap
-            budget
+            "processName"
+            "refusal"
+            "delivery"
+            "agentSession"
+            "agentSpans"
+            "schemaOrder"
+            "handoffCap"
+            "budget"
           ];
           # The cases whose behaviour needs real time to occur (an outage
           # window, a filling queue, a crash loop, repeated runs, the
           # Langfuse exporter's retry and flush timers): an enormous run,
           # weekly or on demand after a run notice.
           outageCases = [
-            langfuse
-            backPressure
-            lossControls
-            crashLoop
-            longRun
-            absentClientCa
+            "langfuse"
+            "backPressure"
+            "lossControls"
+            "crashLoop"
+            "longRun"
+            "absentClientCa"
           ];
 
           # One container definition and one helper file; the two tests
           # differ only in their name and their cases.
           fleetIngress =
-            name: cases:
+            name: caseNames:
             assert lib.assertMsg (reference.services.greptimedb.databases == databases)
               "fleet-ingress: magnetite does not declare flake.lib.otelCollectorSchema.databases: magnetite ${builtins.toJSON reference.services.greptimedb.databases}, flake data ${builtins.toJSON databases}";
             pkgs.testers.runNixOSTest {
@@ -2269,9 +2283,12 @@
                     description = "pyrite's agent-session collector, exporting over mTLS to otlp/mesh";
                     wantedBy = [ "multi-user.target" ];
                     # magnetite's ordering: after the host's collector and the
-                    # store's schema job, which it also wants (design D15).
+                    # store's schema job, which it also wants.
                     inherit (reference.systemd.services.otel-agent-session) after wants;
                     startLimitIntervalSec = 0;
+                    # Without pyrite's notifier hooks: this container's
+                    # notifier does not watch otel-agent-session, and the
+                    # hooks would post as pyrite.
                     serviceConfig =
                       builtins.removeAttrs pyriteSessionUnit [
                         "ExecStartPost"
@@ -2378,7 +2395,7 @@
                     }
                   ) unitMutants;
                 };
-              testScript = builtins.readFile ./fleet-ingress/helpers.py + lib.concatStringsSep "\n" cases;
+              testScript = builtins.readFile ./fleet-ingress/helpers.py + subtests caseNames;
             };
         in
         lib.optionalAttrs (system == "x86_64-linux") {

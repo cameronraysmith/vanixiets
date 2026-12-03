@@ -601,6 +601,9 @@ Name each log in the pull request.
 ### `fleet-ingress`
 
 `fleet-ingress` runs in one systemd-nspawn container: the telemetry store, a collector of both roles with its `otlp/mesh` receiver on loopback, and Electrum's evaluated non-ingress collector exporting to it over mutual TLS with throwaway certificates.
+`fleet-ingress` is a medium run, each case inside a subtest of its name (154.70 s of script on Pyrite on 2026-12-03 with its waits polling each second and its fixed sleeps removed, against 204.71 s on 2026-12-02 before them).
+`fleet-ingress-outage`, the enormous run of its outage, queue, crash-loop, long-run and Langfuse-timer cases, measured 1,660.34 s of script and 1,676 s whole on Pyrite on 2026-11-24, and 1,588.96 s of script on 2026-12-03 with its cases as subtests (langfuse 176.91 s, backPressure 399.96 s, lossControls 275.68 s, crashLoop 395.92 s, longRun 286.73 s, absentClientCa 41.92 s).
+Its telemetry reads fail when a collector's endpoint does not answer, so a stopped collector never reads as an empty queue or as no failed send.
 It establishes that:
 - the receiver refuses a client without a certificate, with a rogue CA's certificate or at TLS 1.2;
 - metrics and deploy records cross the ingress into the store;
