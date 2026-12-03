@@ -20,7 +20,7 @@ Text sent to a forge or tracker is never hard-wrapped: pull-request and issue ti
 Each paragraph is one line and each list item is one line, because GitHub renders every newline in those bodies as a line break, so wrapped text shows ragged on the web and in notification e-mails.
 One sentence per line applies to markdown files in a repository, not to these bodies.
 Code blocks, tables and preformatted output keep their line breaks.
-Commit messages keep git's convention, a subject of at most 72 characters and a body wrapped at 72 columns, because git and terminals display them; the vanixiets publish script reflows commit bodies into pull-request bodies, but where a pull request is opened by a tool that copies commit bodies verbatim, such as `mergify stack push`, write that commit's body one paragraph per line.
+Commit messages keep git's convention, a subject of at most 72 characters and a body wrapped at 72 columns, because git and terminals display them; a publish script may reflow commit bodies into pull-request bodies, but where a pull request is opened by a tool that copies commit bodies verbatim, such as `mergify stack push`, write that commit's body one paragraph per line.
 
 Nothing that lands on GitHub cites an issue, pull request or discussion of another GitHub repository by number or link: neither `owner/repo#123` nor `owner/repo!123`, nor `https://github.com/<owner>/<repo>/issues/<n>` (or `/pull/`, `/discussions/`) under any host prefix, `www.github.com` and `redirect.github.com` included.
 This covers pull-request and issue titles and bodies and review and issue comments; commit messages are covered by the stricter bullet in `preferences-git-version-control` §Commit formatting, which bans every issue and pull-request reference.
@@ -61,12 +61,12 @@ History and evidence belong in the commit message, where `git blame` leads, and 
 
 | Written | Instead |
 | --- | --- |
-| `# The hand-off to the ingress (design D14).` above `handoffWithoutClientCa` (`modules/checks/otel-collector-config.nix`, `72f782b86`) | Nothing: the attribute name and `clause.handoff` say it, and the design's reasoning stays in its design file. |
-| `# nixbot: median 130 s, slowest 563 s, 576 runs in 30 days` above `darwin-stibnite.class = "medium";` (`modules/checks/machines.nix`, `165f5945a`) | The class alone; the durations and their window go in the commit message. |
-| `# Size classes (declare-test-size-classes design D1, D2): the median of nixbot's uncached runs of at least 1 s, read 2026-11-24 (logs/tsc-4-durations-runs-20261124-141600.log).` (`modules/checks/shared-vars-obligations.nix`, `165f5945a`) | How a class is chosen, once, in the `testSizes` option's description in `modules/checks/test-sizes.nix`; the date and the log in the commit message. |
-| `# Whether the host runs the ingress.` above the argument `ingress ? false,` (`modules/lib/agent-session-collector.nix`, `705b436c7`) | Rename the argument `runsIngress ? false` and write no comment. |
-| A twelve-line header opening `# Behavioural check of nixbot-upload-local-outputs.patch (F81): in every build …` that retells the cases and the mutants (`modules/checks/nixbot-upload-local.nix`, `2609076c7`) | One line saying what the check fails on; the cases are in `test_upload_local.py`, the mutants in `mutants`, the rest in the commit message. |
-| `# … a standalone check judging every peer cost 454 MB of evaluation for its drvPath and was replaced by it.` (`modules/system/mesh-hosts.nix`, `10aacbc77`) | `# Judge in the machine checks, which already evaluate each configuration; a standalone check over every peer costs far more evaluation.` The figure and the replaced check go in the commit message. |
+| `# The hand-off to the gateway (design D4).` above `handoffWithoutClientCert` | Nothing: the attribute name and `clause.handoff` say it, and the design's reasoning stays in its design file. |
+| `# CI: median 130 s, slowest 563 s, 576 runs in 30 days` above `worker-arm64.class = "medium";` | The class alone; the durations and their window go in the commit message. |
+| `# Size classes (size-class design D1, D2): the median of the CI's uncached runs of at least 1 s, read 2024-03-11 (logs/durations-20240311.log).` | How a class is chosen, once, in the `sizeClasses` option's description; the date and the log in the commit message. |
+| `# Whether the host runs the gateway.` above the argument `gateway ? false,` | Rename the argument `runsGateway ? false` and write no comment. |
+| A twelve-line header opening `# Behavioural check of retry-upload.patch (F12): in every build …` that retells the cases and the mutants | One line saying what the check fails on; the cases are in `test_retry_upload.py`, the mutants in `mutants`, the rest in the commit message. |
+| `# … a standalone check judging every peer cost 454 MB of evaluation for its drvPath and was replaced by it.` | `# Judge in the machine checks, which already evaluate each configuration; a standalone check over every peer costs far more evaluation.` The figure and the replaced check go in the commit message. |
 
 | What you will tell yourself | The answer |
 | --- | --- |
@@ -158,7 +158,7 @@ See `preferences-validation-assurance` for the severity criterion and confidence
 
 ### CI workflow log verification
 
-When validating changes for merge, retrieve and analyze complete workflow logs across both CI backends (GitHub Actions and buildbot-nix) via the recipes in the `ci-log-verification` skill: wait with `gh run watch`, download full log archives, and use `PAGER=cat gh pr checks <N>` to route each check to its backend before analysis.
+When validating changes for merge, retrieve and analyze complete workflow logs across both CI backends (GitHub Actions and the repository's Nix CI) via the recipes in the `ci-log-verification` skill: wait with `gh run watch`, download full log archives, and use `PAGER=cat gh pr checks <N>` to route each check to its backend before analysis.
 
 ### CLI tools and repository lookup
 - Use performant CLI tools matched to task intent:

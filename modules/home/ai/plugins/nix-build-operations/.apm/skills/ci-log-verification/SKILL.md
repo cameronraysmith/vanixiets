@@ -1,6 +1,6 @@
 ---
 name: ci-log-verification
-description: Verify CI results by downloading and analyzing complete workflow logs across both CI backends (GitHub Actions and buildbot-nix), rather than piecing together fragments via repeated API calls. Use when validating a branch or PR for merge, when a check fails and log evidence is needed, or when triaging which backend a failing check lives on from gh pr checks output.
+description: Verify CI results by downloading and analyzing complete workflow logs across both CI backends (GitHub Actions and the repository's Nix CI), rather than piecing together fragments via repeated API calls. Use when validating a branch or PR for merge, when a check fails and log evidence is needed, or when triaging which backend a failing check lives on from gh pr checks output.
 ---
 
 # CI log verification
@@ -34,15 +34,16 @@ tree --du -ah "logs/gha-${run_id}"
 ## Unified PR check log retrieval
 
 Given only a pull request number, the unified entry point for discovering which checks ran and where their logs live is `PAGER=cat gh pr checks <N>`.
-This command emits one row per check with a direct link, spanning both CI backends used by repositories in this workspace.
+This command emits one row per check with a direct link, spanning the CI backends a repository uses.
 GitHub Actions rows link to `https://github.com/<owner>/<repo>/actions/runs/<run_id>/job/<job_id>`.
-Buildbot-nix rows link to `https://buildbot.scientistexperience.net/#/builders/<builder_id>/builds/<build_number>` and correspond to the `buildbot/nix-eval` and `buildbot/nix-build` status checks described in `preferences-nix-ci-cd-integration`.
+Nix CI rows link to a build page on `<ci-host>` and correspond to the Nix CI's evaluation and build status checks, such as `<ci>/nix-eval` and `<ci>/nix-build`; `preferences-nix-ci-cd-integration` explains why evaluation and build report as separate checks.
+`<ci>` is the prefix before `/` in the Nix CI's check names as `gh pr checks` shows them; substitute it in the filter below.
 
 Use the JSON output to separate the two categories and drive automation:
 
 ```bash
 gh pr checks <N> --json name,link \
-  | jq -r '.[] | select(.name | test("^buildbot/")) | .link'
+  | jq -r '.[] | select(.name | test("^<ci>/")) | .link'
 gh pr checks <N> --json name,link \
   | jq -r '.[] | select(.link | test("/actions/runs/")) | .link'
 ```
@@ -57,14 +58,13 @@ run_id=<run_id>
 gh api "repos/<owner>/<repo>/actions/runs/${run_id}/logs" > "logs/gha-${run_id}.zip"
 unzip -d "logs/gha-${run_id}" "logs/gha-${run_id}.zip"
 
-# Buildbot-nix — extract <builder_id> and <build_number> from the fragment
-# /#/builders/<builder_id>/builds/<build_number>
-builder_id=<builder_id>
-build_number=<build_number>
-buildbot-logs "${builder_id}" "${build_number}" > "logs/buildbot-${builder_id}-${build_number}.log"
+# Nix CI — take the arguments that name the build from the <ci-host> link,
+# and a build identifier to label the log file
+build_id=<build_id>
+<ci-log-fetch> <build-args> > "logs/nix-ci-${build_id}.log"
 ```
 
-The `buildbot-logs` shell application is defined in the vanixiets repository; see `preferences-nix-ci-cd-integration` for its interface, ssh transport, and authentication model.
+`<ci-log-fetch> <build-args>` stands for the command the repository supplies to fetch a Nix CI build log, with the arguments that name the build; take the command and its arguments from the repository's documentation.
 
 ## Analyze
 
@@ -72,7 +72,7 @@ After download, survey each artifact before dispatching subagents for targeted a
 
 ```bash
 tree --du -ah "logs/gha-${run_id}"
-rg "error:" "logs/buildbot-${builder_id}-${build_number}.log"
+rg "error:" "logs/nix-ci-${build_id}.log"
 ```
 
 Dispatch subagent Tasks to analyze specific log files for the problem at hand rather than manually reading large logs inline.
