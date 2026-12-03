@@ -5,8 +5,9 @@ Each case drives TartMachine, the refusals, the class timer, the row writer,
 the closure transfer or the base's manifest against a stub tart written here,
 which answers from a scenario and refuses any guest command not sent in the
 form TartMachine promises: root's PATH and HOME, the directory /, and
-`set -euo pipefail`. The transfer cases add a stub nix-store and a stub
-harmonia. A failing case names itself.
+`set -euo pipefail`; like macOS, it also refuses a write to /etc/fstab that
+does not go through the guest-local ssh. The transfer cases add a stub
+nix-store and a stub harmonia. A failing case names itself.
 """
 
 import contextlib
@@ -83,6 +84,11 @@ elif cmd == "exec":
         with open(state / "clock.log", "a") as clock:
             clock.write(command + "\n")
         sys.exit(0)
+    # As macOS does for the guest agent, which has no Full Disk Access; an
+    # sshd session through the guest's own loopback has it.
+    if "/etc/fstab" in command and not command.startswith("/usr/bin/ssh "):
+        sys.stderr.write("/bin/bash: /etc/fstab: Operation not permitted\n")
+        sys.exit(1)
     if fed:
         with open(state / "stdin.log", "a") as log:
             log.write(json.dumps([command, len(sys.stdin.buffer.read())]) + "\n")
@@ -542,6 +548,31 @@ def case_arguments(stub, tmp):
             pass
 
 
+def case_store_volume(stub, tmp):
+    uuid = "184F20A0-1C52-4323-AD9E-DEF8108ACF56"
+    stub.scenario(
+        {
+            "diskutil info -plist / | plutil -extract ParentWholeDisk raw -": [0, "disk3\n", ""],
+            "diskutil info -plist /nix | plutil -extract VolumeUUID raw -": [0, uuid + "\n", ""],
+        },
+        patterns=[[r"(?s).*", 0, "", ""]],
+    )
+    m, _ = machine(stub, tmp)
+    try:
+        m.succeed("echo x >>/etc/fstab")
+        raise Failed("the stub accepted an fstab write through tart exec")
+    except RequestedAssertionFailed:
+        pass
+    dvt.make_store_volume(m)
+    writes = [c for c in guest_commands(stub) if "/etc/fstab" in c]
+    expect(len(writes) == 2, f"expected the refused probe and one fstab write, got {writes}")
+    line = f"UUID={uuid} /nix apfs rw,noauto,nobrowse,suid,owners"
+    expect(
+        writes[1] == dvt.through_local_ssh(f"echo '{line}' >>/etc/fstab"),
+        f"the fstab line was not written through the guest-local ssh: {writes[1]}",
+    )
+
+
 def case_stale_base(stub, tmp, config):
     scutil = stub.bin / "scutil"
     scutil.write_text("#!/bin/sh\necho stibnite\n")
@@ -596,6 +627,7 @@ def main() -> None:
         case_manifest,
         case_arguments,
         case_transfer_gateway,
+        case_store_volume,
     ]
     app_cases = [case_host, case_stale_base]
     failures = 0

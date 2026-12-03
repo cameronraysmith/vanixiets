@@ -52,7 +52,7 @@ Before cloning, `run` SHALL list Tart's VMs and SHALL refuse, naming each runnin
 
 ### Requirement: The bake makes one suspended base
 
-`darwin-vm-test bake` SHALL create `vanixiets-darwin-base` from Cirrus's image at the recorded digest and install the guest agent as a root `--run-rpc` daemon, the darwin hosts' Nix, the run cache's key and a seeded store, with Gatekeeper on, Remote Login off and nothing of nix-darwin; it SHALL then suspend the VM.
+`darwin-vm-test bake` SHALL create `vanixiets-darwin-base` from Cirrus's image at the recorded digest and install the guest agent as a root `--run-rpc` daemon, the darwin hosts' Nix, the run cache's key and a seeded store, with Gatekeeper on, network time off, Remote Login on for keys only with a guest-local key for `admin`, and nothing of nix-darwin; it SHALL write `/etc/fstab` only through that guest-local ssh, and SHALL then suspend the VM.
 
 #### Scenario: A fresh bake
 
@@ -61,7 +61,9 @@ Before cloning, `run` SHALL list Tart's VMs and SHALL refuse, naming each runnin
   - `tart exec` answers before any login;
   - `nix --version` prints the recorded Nix's version;
   - `csrutil status` reports enabled;
-  - `/opt/homebrew` and `/run/current-system` do not exist.
+  - `/opt/homebrew` and `/run/current-system` do not exist;
+  - `/usr/bin/ssh` with the guest-local key reaches `admin@localhost`, and `sudo -n` there runs as root;
+  - `systemsetup -getusingnetworktime` reports off, and sshd refuses passwords.
 
 ### Requirement: The bake records a manifest, and a run refuses a stale base
 
@@ -259,7 +261,8 @@ Trust boundary: the clone's unified log and `admin`'s listings; not a desktop se
 - the class timer;
 - the closure transfer's choice of path and its cleanup;
 - the manifest refusals;
-- the `run` and `bake` arguments.
+- the `run` and `bake` arguments;
+- an `/etc/fstab` write sent through `tart exec` itself rather than the guest-local ssh, which the stub refuses as macOS does.
 
 #### Scenario: The driver surface changes
 

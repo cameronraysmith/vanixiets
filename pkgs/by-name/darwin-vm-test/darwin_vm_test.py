@@ -698,6 +698,26 @@ AGENT_BIN = "/usr/local/libexec/tart-guest-agent"
 NIX_PROFILE = "/nix/var/nix/profiles/default"
 BUILD_GID = 350
 BUILD_USERS = 32
+LOCAL_SSH_KEY = "/var/db/vanixiets/local-ssh-key"
+# sshd takes the first value it reads for an option, and reads sshd_config.d
+# in name order, so the drop-in sorts before macOS's own 100-macos.conf.
+SSHD_DROP_IN = "/etc/ssh/sshd_config.d/050-vanixiets.conf"
+
+
+def through_local_ssh(command: str) -> str:
+    """COMMAND as root through `sudo -n` in an sshd session as admin on the guest's own loopback.
+
+    A command the guest agent runs has no Full Disk Access, so macOS denies it
+    some writes, /etc/fstab among them, and no script can grant that access
+    with System Integrity Protection on; an sshd session holds it while Remote
+    Login is on. Loopback is outside Local Network privacy, so stibnite never
+    opens an ssh connection after the first contact.
+    """
+    return (
+        f"/usr/bin/ssh -i {LOCAL_SSH_KEY} -o BatchMode=yes -o StrictHostKeyChecking=no "
+        "-o UserKnownHostsFile=/dev/null -o LogLevel=ERROR admin@localhost "
+        + shlex.quote(f"sudo -n /bin/sh -c {shlex.quote(command)}")
+    )
 
 
 def launch_daemon(label: str, program: list[str], **extra) -> bytes:
@@ -747,7 +767,11 @@ class FirstContact:
 
 
 def install_agent(machine: TartMachine, agent: str, tmp: pathlib.Path) -> None:
-    """Install the guest agent as the root `--run-rpc` daemon through ssh, then wait for `tart exec`."""
+    """Install the guest agent as the root `--run-rpc` daemon and the guest-local ssh key, then wait for `tart exec`.
+
+    The first contact ends by limiting sshd to keys: Remote Login stays on for
+    the guest's own loopback (`through_local_ssh`), with no password accepted.
+    """
     if requisites(agent) != [agent]:
         raise Refusal(f"the guest agent {agent} refers to other store paths; the bake copies its binary alone")
     ip = subprocess.run(
@@ -760,25 +784,36 @@ def install_agent(machine: TartMachine, agent: str, tmp: pathlib.Path) -> None:
         plist = f"/Library/LaunchDaemons/{AGENT_LABEL}.plist"
         contact.install(launch_daemon(AGENT_LABEL, [AGENT_BIN, "--run-rpc"], KeepAlive=True), plist, "0644")
         contact.run(f"sudo -n launchctl bootstrap system {plist}")
+        key = shlex.quote(LOCAL_SSH_KEY)
+        contact.run(
+            f"sudo -n install -d -m 0700 {shlex.quote(str(pathlib.PurePath(LOCAL_SSH_KEY).parent))} && "
+            f"sudo -n ssh-keygen -q -t ed25519 -N '' -C vanixiets-local -f {key} && "
+            f"install -d -m 0700 ~/.ssh && sudo -n cat {key}.pub >>~/.ssh/authorized_keys && "
+            "chmod 0600 ~/.ssh/authorized_keys"
+        )
+        contact.install(b"PasswordAuthentication no\nKbdInteractiveAuthentication no\n", SSHD_DROP_IN, "0644")
     with machine.nested(f"waiting for tart exec in {machine.vm}"):
         retry(lambda _last: machine._exec_answers(), dt.timedelta(minutes=5))
+    with machine.nested("checking the guest-local ssh and that sshd takes keys only"):
+        machine.succeed(
+            through_local_ssh(
+                "sshd -T | grep -qx 'passwordauthentication no' && sshd -T | grep -qx 'kbdinteractiveauthentication no'"
+            )
+        )
 
 
 def harden(machine: TartMachine) -> None:
-    """Gatekeeper on and Remote Login off, as on the fleet's Macs; ssh is not used again."""
+    """Gatekeeper on, as on the fleet's Macs, and network time off, so the clock follows stibnite's alone."""
     machine.succeed("spctl --global-enable")
-    machine.succeed("launchctl disable system/com.openssh.sshd")
-    machine.succeed("launchctl bootout system/com.openssh.sshd")
-    machine.succeed("launchctl print-disabled system | grep -Eq '\"com.openssh.sshd\" => (true|disabled)'")
+    machine.succeed(through_local_ssh("systemsetup -setusingnetworktime off >/dev/null"))
+    machine.succeed(through_local_ssh("systemsetup -getusingnetworktime | grep -q ': Off$'"))
 
 
-def install_nix(machine: TartMachine, nix: str, version: str, features: list[str], public_key: str) -> None:
-    """Install NIX from this host's store as the multi-user Nix of the guest, without an installer.
+def make_store_volume(machine: TartMachine) -> None:
+    """The APFS volume "Nix Store" at /nix: synthetic.conf, the volume, its fstab line and a mount daemon for boot.
 
-    An APFS volume "Nix Store" at /nix (synthetic.conf, fstab, a mount daemon
-    for boot), the build group and users at the ids nix-darwin expects, Nix's
-    closure unpacked through `tart exec -i` and registered with
-    `nix-store --load-db`, nix.conf, the default profile and the nix-daemon.
+    The fstab line goes through `through_local_ssh`: macOS denies the guest
+    agent's commands that write /etc/fstab.
     """
     with machine.nested("making the Nix Store volume"):
         container = machine.succeed("diskutil info -plist / | plutil -extract ParentWholeDisk raw -").strip()
@@ -791,13 +826,24 @@ def install_nix(machine: TartMachine, nix: str, version: str, features: list[str
         machine.succeed(f"diskutil apfs addVolume {container} APFS 'Nix Store' -mountpoint /nix")
         machine.succeed("diskutil enableOwnership /nix")
         uuid = machine.succeed("diskutil info -plist /nix | plutil -extract VolumeUUID raw -").strip()
-        machine.succeed(f"echo 'UUID={uuid} /nix apfs rw,noauto,nobrowse,suid,owners' >>/etc/fstab")
+        machine.succeed(through_local_ssh(f"echo 'UUID={uuid} /nix apfs rw,noauto,nobrowse,suid,owners' >>/etc/fstab"))
         machine.pipe(
             "cat >/Library/LaunchDaemons/org.nixos.darwin-store.plist",
             launch_daemon(
                 "org.nixos.darwin-store", ["/usr/sbin/diskutil", "mount", "-mountPoint", "/nix", "Nix Store"]
             ),
         )
+
+
+def install_nix(machine: TartMachine, nix: str, version: str, features: list[str], public_key: str) -> None:
+    """Install NIX from this host's store as the multi-user Nix of the guest, without an installer.
+
+    An APFS volume "Nix Store" at /nix (synthetic.conf, fstab, a mount daemon
+    for boot), the build group and users at the ids nix-darwin expects, Nix's
+    closure unpacked through `tart exec -i` and registered with
+    `nix-store --load-db`, nix.conf, the default profile and the nix-daemon.
+    """
+    make_store_volume(machine)
     with machine.nested("adding the build group and users"):
         machine.succeed(f"dseditgroup -o create -r 'Nix build group for nix-daemon' -i {BUILD_GID} nixbld")
         for i in range(1, BUILD_USERS + 1):

@@ -104,9 +104,13 @@ The research estimate of 2–4 minutes per clone run is an inference; the clone'
   4. Installs the Tart guest agent, built with Nix from openai/tart-guest-agent at a revision the repository records (`pkgs/by-name/tart-guest-agent/`), as the root LaunchDaemon `org.vanixiets.tart-guest-rpc` running `--run-rpc`.
      - In that mode the agent opens only its virtio-socket listener (A582).
      - On macOS it signals its parent to stop unless it runs under Tart (`internal/command/root.go:87-94`), so the base boots only under Tart.
-  5. Runs `spctl --global-enable` and turns Remote Login off.
+     - Over the same first contact, it generates a root-only key `/var/db/vanixiets/local-ssh-key`, adds its public half to admin's `authorized_keys`, and limits sshd to keys with `PasswordAuthentication no` and `KbdInteractiveAuthentication no` in `/etc/ssh/sshd_config.d/050-vanixiets.conf`.
+  5. Runs `spctl --global-enable`, and turns network time off with `systemsetup -setusingnetworktime off`, so the guest's clock follows only the time each run sets from stibnite's (D5). Remote Login stays on, with keys only.
+     - **The guest-local ssh.** A command the agent runs has no Full Disk Access, so macOS denies it some writes, `/etc/fstab` among them (Measurements), and no script can grant that access with System Integrity Protection on. An sshd session holds it while Remote Login is on. So a step that needs it runs as `/usr/bin/ssh -i <that key> admin@localhost 'sudo -n …'` from `tart exec`: the guest's own loopback, which Local Network privacy does not cover, so stibnite opens no ssh connection after the first contact.
+     - Remote Login stays on until task 5.4 (M7) decides each test's activation context. The clone's only network is Tart's NAT. If every test's context turns out to be the agent's, a later change may turn Remote Login off again.
+     - The bake leaves sshd's listening address alone. macOS's sshd is socket-activated by launchd, which owns port 22 on every address and ignores sshd's `ListenAddress` in inetd mode, so the setting would restrict nothing while `sshd -T` reported it as set. The only other party on Tart's NAT is the host, which already holds root through `tart exec`, and the only accepted key lives inside the guest.
   6. Installs the fleet's Nix (`modules/system/nix-package.nix`), with `trusted-users` holding root and `admin` and the experimental features the fleet sets. No installer runs: nixpkgs packages no Nix installer tarball, and only a hand install puts the store path that module names into the guest, with no network and no upstream script. Through `tart exec`, as root, the bake:
-     - adds an APFS volume `Nix Store` with `diskutil apfs addVolume` and enables ownership on it, an entry `nix` in `/etc/synthetic.conf`, an `/etc/fstab` line for its UUID, and the LaunchDaemon `org.nixos.darwin-store` that mounts it at boot;
+     - adds an APFS volume `Nix Store` with `diskutil apfs addVolume` and enables ownership on it, an entry `nix` in `/etc/synthetic.conf`, an `/etc/fstab` line for its UUID, written through the guest-local ssh, and the LaunchDaemon `org.nixos.darwin-store` that mounts it at boot;
      - creates the group `nixbld` at gid 350 and the users `_nixbld1`–`_nixbld32` from uid 351, the ids nix-darwin checks (`ids.uids.nixbld`, `ids.gids.nixbld`);
      - unpacks that Nix's closure from stibnite's store through `tart exec -i`, registers it with `nix-store --load-db`, fed by `nix-store --dump-db` on stibnite, and checks it with `nix-store --verify --check-contents`;
      - writes `/etc/nix/nix.conf`, points `/nix/var/nix/profiles/default` at that Nix, and starts the `org.nixos.nix-daemon` LaunchDaemon. Each run moves that `nix.conf` to `/etc/nix/nix.conf.before-nix-darwin` once its closure is in, because nix-darwin's activation refuses an `/etc` file it does not recognise;
@@ -342,7 +346,8 @@ The research estimate of 2–4 minutes per clone run is an inference; the clone'
     - the class timer firing;
     - the closure transfer taking `cache` or, when the stub cache does not answer within the probe, `exec-pipe`, sending nothing to a guest that holds the closure, and leaving no harmonia running;
     - a missing or stale manifest refused, naming both values, before any `tart` call;
-    - the `run` and `bake` arguments.
+    - the `run` and `bake` arguments;
+    - the store volume's `/etc/fstab` line written through the guest-local ssh, the stub refusing, as macOS does, a write to `/etc/fstab` sent through `tart exec` itself.
 - **Rationale**: a configuration or mutant that stops evaluating, a script with a syntax error, and a pin bump that breaks the driver all fail a pull request without any VM.
 
 ### D13: what stays out, and why
