@@ -515,6 +515,12 @@ That rule is withdrawn from the deployed rules since 2026-11-25, when its query 
 `flake.lib.runtimeTestSizes` gives every x86_64-linux runtime test's class and limit; Pyrite's weekly `enormous-tests.service` (`nixos/enormous-tests.nix`) records it with each result in `devloop.runtime_test_result`.
 `checks/enormous-tests.nix` runs the service's script against a stub `nix` and `nix-eval-jobs`.
 
+### Mutants
+
+A mutant is a vmTest with its own size class and vm-test-evaluates entry, whose script is `flake.lib.vmTestMutantScript { subtest; failure; } script` (`vm-tests/mutant.nix`).
+It passes only when an exception whose message contains `failure` first leaves the named subtest; a pass, any other failure, or a timeout fails it.
+Code only the mutant runs is not linted, so it belongs in shell commands the script passes to `succeed`.
+
 ### `zerotier-mss-clamp-runtime`
 
 `zerotier-mss-clamp-runtime` requires the `kvm` and `nixos-test` builder features and forces KVM acceleration rather than falling back to TCG.
@@ -542,6 +548,13 @@ It is not a sandbox and establishes nothing about confining hostile code inside 
 It stubs `ExecStart`, declares no credentials and has no Darwin node type, so it is no evidence about the Omnigent client, the Clan-vars-to-sops delivery path, Stibnite or any Darwin host.
 It runs only when a KVM-capable builder is reachable, so it is on-demand evidence and must not be described as coverage.
 `checks.x86_64-linux.omnigent-worker-linux` remains the fleet-wide regulator for the precondition script's own behaviour.
+
+### `shared-reference-tree`
+
+`shared-reference-tree` and `shared-reference-tree-migration`, small tests on Pyrite (`kvm`), each boot one QEMU VM with the shared ghq reference tree.
+What they establish: the header of `modules/vm-tests/shared-reference-tree.nix`.
+`shared-reference-tree` ran 40.10 s of script on Pyrite on 2026-12-02.
+Its mutants `shared-reference-tree-group-writable` and `shared-reference-tree-broken-control` each pass only when the access script fails in the subtest that judges what they break, with the message that subtest's assertion gives, which they did after 33.01 s and 32.24 s of script on 2026-12-02.
 
 ### `greptimedb-pipeline`
 
