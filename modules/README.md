@@ -616,6 +616,12 @@ It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.zt`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
 
+### `tuwunel-server-name-guard`
+
+`tuwunel-server-name-guard`, a small test on Pyrite or Magnetite (`uid-range`), runs tuwunel with cinnabar's server name and state directory in one systemd-nspawn container, behind the guard unit `flake.modules.nixos.tuwunel-server-name-guard` that cinnabar imports.
+What it establishes: the header of `modules/vm-tests/tuwunel-server-name-guard.nix`.
+Its script ran 11.64 s on Pyrite on 2026-12-02, and 23.81 s in a QEMU VM on 2026-11-24.
+
 ### `perses-greptimedb`
 
 `perses-greptimedb`, a small test, runs in one systemd-nspawn container, with native login in place of Kanidm (22.17 s of script on Pyrite on 2026-12-02, with the change-flow expectation case and its mutants).

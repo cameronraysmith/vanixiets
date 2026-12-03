@@ -8,13 +8,15 @@
 # created, so a first start is marked before tuwunel writes to it. The guard
 # then writes the configured name into the marker, so it acts once.
 # checks.x86_64-linux.matrix-server-name-reset exercises the script and
-# vmTests.x86_64-linux.tuwunel-server-name-guard the units.
+# vmTests.x86_64-linux.tuwunel-server-name-guard the unit
+# flake.modules.nixos.tuwunel-server-name-guard runs it in.
 #
 # Cinnabar's Matrix homeserver is tuwunel, which keeps its database in RocksDB
 # under its own state directory; this host runs no PostgreSQL.
 { config, ... }:
 let
   inherit (config.flake.lib) fleet matrixServerName tuwunelServerNameGuard;
+  guardModule = config.flake.modules.nixos.tuwunel-server-name-guard;
 in
 {
   # The homeserver's server name, the suffix of every Matrix ID it issues;
@@ -55,7 +57,9 @@ in
       '';
     };
 
-  flake.modules.nixos.matrix-server =
+  # The guard's unit, run ahead of tuwunel.service on tuwunel's configured
+  # server name and state directory; matrix-server imports it.
+  flake.modules.nixos.tuwunel-server-name-guard =
     {
       config,
       pkgs,
@@ -63,26 +67,9 @@ in
       ...
     }:
     let
-      matrixPort = 8008;
+      tuwunel = config.services.matrix-tuwunel;
     in
     {
-      services.matrix-tuwunel = {
-        enable = true;
-        settings.global = {
-          server_name = matrixServerName;
-          address = [
-            "::1"
-            "127.0.0.1"
-          ];
-          port = [ matrixPort ];
-          allow_registration = true;
-          registration_token_file = "/run/credentials/tuwunel.service/registration-token";
-          grant_admin_to_first_user = true;
-          allow_federation = false;
-          trusted_servers = [ ];
-        };
-      };
-
       # The guard runs as root in its own unit: tuwunel's sandbox (DynamicUser,
       # StateDirectory) mounts /var/lib/private read-only for every command of
       # tuwunel.service, "+" ExecStartPre included, so the retired directory
@@ -97,8 +84,39 @@ in
         serviceConfig = {
           Type = "oneshot";
           ExecStart = "${
-            lib.getExe (tuwunelServerNameGuard pkgs { serverName = matrixServerName; })
-          } /var/lib/private/${config.services.matrix-tuwunel.stateDirectory}";
+            lib.getExe (tuwunelServerNameGuard pkgs { serverName = tuwunel.settings.global.server_name; })
+          } /var/lib/private/${tuwunel.stateDirectory}";
+        };
+      };
+    };
+
+  flake.modules.nixos.matrix-server =
+    {
+      config,
+      pkgs,
+      lib,
+      ...
+    }:
+    let
+      matrixPort = 8008;
+    in
+    {
+      imports = [ guardModule ];
+
+      services.matrix-tuwunel = {
+        enable = true;
+        settings.global = {
+          server_name = matrixServerName;
+          address = [
+            "::1"
+            "127.0.0.1"
+          ];
+          port = [ matrixPort ];
+          allow_registration = true;
+          registration_token_file = "/run/credentials/tuwunel.service/registration-token";
+          grant_admin_to_first_user = true;
+          allow_federation = false;
+          trusted_servers = [ ];
         };
       };
 
