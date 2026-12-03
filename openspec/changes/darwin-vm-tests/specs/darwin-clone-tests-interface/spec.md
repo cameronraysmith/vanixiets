@@ -77,7 +77,7 @@ The bake SHALL write `/etc/fstab` and remove the automatic login (`/etc/kcpasswo
 
 ### Requirement: The Nix store has a container of its own
 
-The bake SHALL put the Nix store on an APFS container of its own in the free space after the recovery container, since macOS refuses to delete the recovery container while System Integrity Protection is on and the image's free space lies after it. It SHALL refuse any disk layout but the source image's before adding a partition, and fail when the container comes out more than 1 GB short of the free space.
+The bake SHALL put the Nix store on an APFS container of its own in the free space after the recovery container, which macOS keeps while System Integrity Protection is on. After repairing the partition map, it SHALL refuse any layout but the source image's before adding a partition, and SHALL fail when the container comes out more than 1 GB short of the free space or of what it added to the disk.
 
 #### Scenario: The disk holds another layout
 

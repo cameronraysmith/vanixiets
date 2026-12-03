@@ -93,7 +93,11 @@ elif cmd == "exec":
     if fed:
         with open(state / "stdin.log", "a") as log:
             log.write(json.dumps([command, len(sys.stdin.buffer.read())]) + "\n")
-    known = scenario["commands"].get(command)
+    if command in scenario.get("triggers", []):
+        (state / "triggered").write_text("")
+    known = scenario.get("after", {}).get(command) if (state / "triggered").exists() else None
+    if known is None:
+        known = scenario["commands"].get(command)
     if known is None:
         known = next((p[1:] for p in scenario.get("patterns", []) if re.fullmatch(p[0], command)), None)
     status, out, err = known or [127, "", "stub tart: unknown command " + command]
@@ -557,24 +561,38 @@ SOURCE_PARTITIONS = [
 ]
 
 
-def store_scenario(stub: Stub, partitions=SOURCE_PARTITIONS, container_bytes: int = 49999998976) -> None:
-    """A guest whose disk0 holds PARTITIONS on 100 GB, where the new store container comes out CONTAINER_BYTES."""
-    layout = {
-        "AllDisksAndPartitions": [
-            {
-                "DeviceIdentifier": "disk0",
-                "Size": 100_000_000_000,
-                "Partitions": [{"DeviceIdentifier": d, "Content": c, "Size": s} for d, c, s in partitions],
-            }
-        ]
-    }
+REPAIR = "printf 'y\\n' | diskutil repairDisk disk0 >/dev/null"
+# What the bake added to the 50 GB source disk to make it 100 GB, less the margin.
+STORE_FLOOR = 49_000_000_000
+
+
+def store_scenario(
+    stub: Stub, partitions=SOURCE_PARTITIONS, container_bytes: int = 49999998976, free: int = 50000037888
+) -> None:
+    """A guest whose disk0 holds PARTITIONS with FREE bytes after them, where the store container comes out CONTAINER_BYTES.
+
+    Until the partition map's repair, `diskutil list` reports no free space
+    at all, so a layout read before the repair refuses.
+    """
+
+    def layout(free_bytes: int) -> str:
+        disk = {
+            "DeviceIdentifier": "disk0",
+            "Size": sum(s for _, _, s in partitions) + free_bytes,
+            "Partitions": [{"DeviceIdentifier": d, "Content": c, "Size": s} for d, c, s in partitions],
+        }
+        return plistlib.dumps({"AllDisksAndPartitions": [disk]}).decode()
+
+    (stub.state / "triggered").unlink(missing_ok=True)
     stub.scenario(
         {
-            "diskutil list -plist disk0": [0, plistlib.dumps(layout).decode(), ""],
+            "diskutil list -plist disk0": [0, layout(0), ""],
             "diskutil info -plist 'Nix Store' | plutil -extract ParentWholeDisk raw -": [0, "disk8\n", ""],
             "diskutil info -plist disk8 | plutil -extract Size raw -": [0, f"{container_bytes}\n", ""],
             "diskutil info -plist /nix | plutil -extract VolumeUUID raw -": [0, STORE_UUID + "\n", ""],
         },
+        triggers=[REPAIR],
+        after={"diskutil list -plist disk0": [0, layout(free), ""]},
         patterns=[[r"(?s).*", 0, "", ""]],
     )
 
@@ -587,10 +605,16 @@ def case_store_volume(stub, tmp):
         raise Failed("the stub accepted an fstab write through tart exec")
     except RequestedAssertionFailed:
         pass
-    size = dvt.make_store_volume(m)
+    size = dvt.make_store_volume(m, STORE_FLOOR)
     expect(size == 49999998976, f"the store container's size was returned as {size}")
     sent = guest_commands(stub)
-    expect("diskutil addPartition disk0s3 APFS 'Nix Store' 0 >/dev/null" in sent, "no container was added after disk0s3")
+    add = "diskutil addPartition disk0s3 APFS 'Nix Store' 0 >/dev/null"
+    expect(add in sent, "no container was added after disk0s3")
+    repair = REPAIR
+    expect(
+        repair in sent and sent.index(repair) < sent.index(add),
+        "the partition map was not repaired before the container was added",
+    )
     writes = [c for c in sent if "/etc/fstab" in c]
     expect(len(writes) == 2, f"expected the refused probe and one fstab write, got {writes}")
     line = f"UUID={STORE_UUID} /nix apfs rw,noauto,nobrowse,suid,owners"
@@ -609,7 +633,7 @@ def case_store_layout_refused(stub, tmp):
         (stub.state / "calls.log").unlink(missing_ok=True)
         m, _ = machine(stub, tmp)
         try:
-            dvt.make_store_volume(m)
+            dvt.make_store_volume(m, STORE_FLOOR)
             raise Failed(f"the store volume was made on a disk with {label}")
         except dvt.Refusal as e:
             expect("disk0 holds" in str(e), f"the refusal for {label} does not name the layout: {e}")
@@ -621,13 +645,27 @@ def case_store_container_small(stub, tmp):
     store_scenario(stub, container_bytes=20_000_000_000)
     m, _ = machine(stub, tmp)
     try:
-        dvt.make_store_volume(m)
+        dvt.make_store_volume(m, STORE_FLOOR)
         raise Failed("a store container 30 GB short of the free space was accepted")
     except RequestedAssertionFailed as e:
-        expect("short" in str(e), f"the failure does not say the container is short: {e}")
+        expect("holds 20000000000 bytes" in str(e), f"the failure does not name the container's size: {e}")
     expect(
         not [c for c in guest_commands(stub) if "/etc/fstab" in c or "mount -mountPoint" in c],
         "the short container was mounted or given an fstab line",
+    )
+
+
+def case_store_container_below_floor(stub, tmp):
+    store_scenario(stub, container_bytes=20_000_000_000, free=20_000_000_000)
+    m, _ = machine(stub, tmp)
+    try:
+        dvt.make_store_volume(m, STORE_FLOOR)
+        raise Failed("a store container below what the bake added was accepted because the layout showed as little free")
+    except RequestedAssertionFailed as e:
+        expect(f"at least {STORE_FLOOR}" in str(e), f"the failure does not name the floor: {e}")
+    expect(
+        not [c for c in guest_commands(stub) if "/etc/fstab" in c or "mount -mountPoint" in c],
+        "the container below the floor was mounted or given an fstab line",
     )
 
 
@@ -707,6 +745,7 @@ def main() -> None:
         case_store_volume,
         case_store_layout_refused,
         case_store_container_small,
+        case_store_container_below_floor,
         case_automatic_login,
     ]
     app_cases = [case_host, case_stale_base]
