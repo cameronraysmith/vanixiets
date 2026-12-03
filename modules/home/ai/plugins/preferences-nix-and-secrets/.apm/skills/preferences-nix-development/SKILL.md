@@ -24,7 +24,7 @@ description: >
 ## Flake module structure (import-tree, dendritic pattern)
 
 Structure flakes with the dendritic pattern: a thin `flake.nix` whose `outputs` delegate to `flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules)`, so every `.nix` file under the import-tree root is auto-discovered as a flake-parts module and merged into one module-system fixpoint.
-This is the composition model used across vanixiets, ironstar, and python-nix-template.
+This is the composition model used across repositories in this style.
 
 Treat the import-tree root as a modules-only zone.
 import-tree imports every `*.nix` under the root (excluding any path containing `/_`) and feeds each, content-blind and unconditional, to the module system, so a file that is not a valid flake-parts module crashes evaluation.
@@ -64,7 +64,7 @@ IFD-free patterns, in order of preference:
 - Move the step into a build: do the conversion or comparison inside a derivation's builder rather than feeding its output back into Nix.
 - Write platform-independent checks for one system instead of every system when their evaluation cannot be made IFD-free elsewhere.
 
-Enforcement: CI evaluates with `allow-import-from-derivation = false` (nixbot's `NIX_CONFIG`), and `just check-ifd` runs `nix-eval-jobs` over `checks.<system>` for every system with IFD disabled and lists each attribute that errors.
+Enforcement: CI evaluates with `allow-import-from-derivation = false` (in the CI service's `NIX_CONFIG`), and a recipe such as `just check-ifd` runs `nix-eval-jobs` over `checks.<system>` for every system with IFD disabled and lists each attribute that errors.
 Verify a single attribute with `nix eval --raw --option allow-import-from-derivation false '.#<attr>.drvPath'`.
 Some evaluators refuse IFD whatever the setting: iets, for one, fails the attribute with `import from derivation is not supported: … is not built`.
 Under such an evaluator the fix is the same, remove the IFD; switching to the stock evaluator to get past the error only hides it.
@@ -131,18 +131,18 @@ JavaScript packages use bun2nix with `fetchBunDeps` for reproducible dependency 
 
 Prefer `pkgs-by-name-for-flake-parts` auto-discovery from `pkgs/by-name/` over manual overlay definitions.
 Each subdirectory under `pkgs/by-name/` contains a `package.nix` that returns a derivation, mirroring the nixpkgs `pkgs/by-name` convention.
-`pkgs-by-name-for-flake-parts` calls it with `callPackage` (in vanixiets, `pkgsDirectory` in `modules/nixpkgs/per-system.nix`), so nixpkgs attributes, sibling by-name packages and `inputs` arrive as named arguments; `pkgs/by-name/vanixiets-docs/package.nix` takes `inputs`, `bun` and its sibling `vanixiets-docs-deps` that way.
+`pkgs-by-name-for-flake-parts` calls it with `callPackage` (through its `pkgsDirectory` option), so nixpkgs attributes, sibling by-name packages and `inputs` arrive as named arguments; a `pkgs/by-name/docs/package.nix` can take `inputs`, `bun` and its sibling `docs-deps` that way.
 Use explicit overlays when modifying existing nixpkgs packages or when cross-package composition requires it.
 
 When an upstream package breaks on one platform, fix it locally with an overlay scoped to exactly that platform and leave every other platform's derivation untouched.
-`modules/nixpkgs/overlays/clipboard-jh.nix` is the instance: nixpkgs builds `clipboard-jh` with `gcc15Stdenv` on every platform, but its Darwin sources are Objective-C++ that need clang's `-fobjc-arc`, so the overlay replaces `gcc15Stdenv` with the default (clang) stdenv on Darwin only and returns `prev.clipboard-jh` unchanged elsewhere.
+An overlay for `clipboard-jh` is an example: nixpkgs builds `clipboard-jh` with `gcc15Stdenv` on every platform, but its Darwin sources are Objective-C++ that need clang's `-fobjc-arc`, so the overlay replaces `gcc15Stdenv` with the default (clang) stdenv on Darwin only and returns `prev.clipboard-jh` unchanged elsewhere.
 Scoping the override keeps the Linux store path identical to upstream's, so the Linux build still substitutes from the public cache and the overlay's blast radius is the one platform that was broken.
-Per this repository's dependency policy, an upstream patch is not proposed until the local fix has been used through many real iterations; the overlay is where the fix earns that evidence.
+Under a policy of proposing an upstream patch only after the local fix has been used through many real iterations, the overlay is where the fix earns that evidence.
 
 ### Pinned external boundaries and their revalidation
 
 Some derivations deliberately `assert` the exact upstream state they were verified against and fail loudly when it moves.
-`pkgs/kernel-modules/snd-hda-macbookpro.nix` and `pkgs/kernel-modules/hci-uart-macbook.nix` are the instances.
+Patched out-of-tree kernel modules for MacBook Pro audio and Bluetooth UART hardware are examples.
 They pin the kernel version, the sha256 of the specific upstream source file they patch, hashes of the prepared kernel build tree, and the resulting module `srcversion`.
 An out-of-tree module patched against one kernel can compile cleanly against another and still misbehave, because the code around the patch or the configuration it was built with has changed; nothing in an ordinary build would notice.
 The guard converts that invisible silent-miscompilation risk into a visible, answerable question at bump time, which is why it is worth the maintenance of updating several pinned values on every kernel bump.
@@ -170,20 +170,20 @@ These mechanisms replace ad-hoc `export` statements and `makeWrapper` calls for 
 
 Instantiate the root nixpkgs once per system and have every NixOS, nix-darwin and home-manager configuration consume that instance through `nixpkgs.pkgs` (or the `pkgs` argument of `homeManagerConfiguration`), rather than letting each configuration import nixpkgs again.
 Each `import inputs.nixpkgs { ... }` evaluates the whole package-set fixpoint anew, which costs roughly 40 MiB of evaluator allocation and 0.1-0.2 s, and the cost is not shared between instances even when their arguments are identical.
-This repository had about 29 instantiations, one per machine, home configuration and probe, where 4 (one per system) suffice.
-`modules/nixpkgs/base-defaults.nix` holds the shared instance: perSystem `fleetPkgs` instantiates nixpkgs once with the fleet configuration, the NixOS and nix-darwin `base` modules set `nixpkgs.pkgs` to it, `modules/home/mk-home.nix` passes it to standalone home-manager configurations, and home-manager users inside a machine inherit it through `useGlobalPkgs`.
+One repository had about 29 instantiations, one per machine, home configuration and probe, where 4 (one per system) suffice.
+In a layout such as `modules/nixpkgs/base-defaults.nix`, one module holds the shared instance: a perSystem attribute instantiates nixpkgs once with the shared configuration, the NixOS and nix-darwin `base` modules set `nixpkgs.pkgs` to it, a home-builder module such as `modules/home/mk-home.nix` passes it to standalone home-manager configurations, and home-manager users inside a machine inherit it through `useGlobalPkgs`.
 
 A machine that genuinely needs a different package set keeps its own instance, and the divergence is then explicit rather than silent.
-NixOS applies `cfg.pkgs.appendOverlays cfg.overlays`, so a host that sets `nixpkgs.overlays` next to the shared `nixpkgs.pkgs` gets a derived instance of its own; `modules/nixos/nvidia.nix` does this to enable CUDA for specific ML packages on the CUDA host.
+NixOS applies `cfg.pkgs.appendOverlays cfg.overlays`, so a host that sets `nixpkgs.overlays` next to the shared `nixpkgs.pkgs` gets a derived instance of its own; for example, a GPU host's module does this to enable CUDA for specific ML packages.
 Setting `nixpkgs.config` next to `nixpkgs.pkgs` fails a nixpkgs-module assertion, so per-machine configuration belongs in the shared instance, in an overlay, or in a separately instantiated `pkgs` whose reason is written beside it.
 Every additional instance should be traceable to such a stated need; an instance that exists only because a configuration called `import inputs.nixpkgs` by default is pure evaluation cost.
 
 ## Never unify upstream inputs' nixpkgs
 
-This is a hard constraint and the counter-rule to "Nixpkgs instantiation": instance sharing applies to this repository's own configurations only, never to upstream flake inputs.
+This is a hard constraint and the counter-rule to "Nixpkgs instantiation": instance sharing applies to a repository's own configurations only, never to upstream flake inputs.
 Setting `inputs.<x>.inputs.nixpkgs.follows = "nixpkgs"` on an upstream flake rebuilds that flake's derivations against our nixpkgs, which changes every one of their store paths and invalidates the upstream project's binary cache.
 The evaluation saved by dropping one nixpkgs copy is paid back many times over in local compilation of packages that would otherwise have been substituted.
-An input without a `follows` is therefore a deliberate choice, not an oversight: this repository intentionally carries 12 nixpkgs nodes among the 111 nodes of `flake.lock`.
+An input without a `follows` is therefore a deliberate choice, not an oversight.
 `flake.lock` and input wiring are out of scope for evaluation-cost work; reduce evaluation cost by sharing instances among our own configurations and by the measures in `preferences-nix-checks-architecture`, not by rewiring inputs.
 Adding or removing a `follows` on an existing input requires its own argument about that input's cache, made separately from any evaluation optimization.
 
@@ -212,7 +212,7 @@ In an upstream-style option module, one imported everywhere and switched on thro
 NixOS modules manage system services through `systemd.services` and declare system-level state under `environment`, `networking`, `security`, and similar top-level option namespaces.
 nix-darwin modules use `launchd.daemons` and `launchd.agents` for service management, with system configuration under `system`, `security`, and `homebrew` namespaces.
 home-manager modules target user-level configuration through `home.file`, `home.packages`, `xdg`, and `programs.*` option namespaces.
-On the vanixiets Macs every home-manager `launchd.agents.<name>` sets `domain`, `"user"` unless the agent needs the graphical session, because a `gui` agent fails the deploy with `Bootstrap failed: 125` when the deploying account has no screen session on that Mac (`modules/home/core/launchd-domains.nix`).
+On a Mac, set `domain` to `"user"` on every home-manager `launchd.agents.<name>` unless the agent needs the graphical session, because a `gui` agent fails the deploy with `Bootstrap failed: 125` when the deploying account has no screen session on that Mac.
 
 All three share the module system primitives (`mkOption`, `mkIf`, `mkMerge`, `mkDefault`, `mkForce`) and compose identically.
 The difference is the set of available option namespaces, not the module authoring mechanics.

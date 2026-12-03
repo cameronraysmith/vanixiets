@@ -2,7 +2,7 @@
 
 This reference is the procedure behind "Evaluation cost as a design constraint" in the parent skill.
 It is written so that an agent with no prior context can measure what an attribute costs to evaluate, find where the cost comes from, decide whether a candidate change is an improvement, and prove that a refactor did not change any output.
-The figures quoted are measurements from this repository, not targets.
+The figures quoted are measurements from one repository, not targets.
 
 ## Recording a measurement
 
@@ -13,9 +13,9 @@ Find the evaluator from the binary the command resolves to (`command -v`, then `
 A comparison with a historical figure uses the evaluator that produced that figure; a change of evaluator starts a new baseline.
 
 Choose where to measure before measuring.
-magnetite runs CI, the binary cache, telemetry and OmniGraph, so no evaluation-cost measurement is made there; make it on a host whose evaluator bound leaves headroom for it, inside a scope whose memory is limited, so that a measurement that grows past its estimate is stopped rather than taking the host's services with it.
-On a NixOS host, run a many-attribute evaluation, nix-eval-jobs or iets over a check set or a host set, only as the `nix-eval-jobs` or `nix-eval-jobs-stock` that the host's PATH resolves to: those names take the host evaluation lock and queue behind nixbot, while an evaluator called by its store path, or one built from a flake, takes no lock and runs beside nixbot's evaluation.
-A many-attribute evaluation needs 14 to 18 GiB on magnetite, whose 30 GiB do not hold two, and on 2026-11-27 such a pair reset it.
+Make no evaluation-cost measurement on a host that runs CI or other shared services such as a binary cache or telemetry; make it on a host whose evaluator bound leaves headroom for it, inside a scope whose memory is limited, so that a measurement that grows past its estimate is stopped rather than taking the host's services with it.
+Where a host wraps its evaluator names to take a host evaluation lock, run a many-attribute evaluation, nix-eval-jobs or iets over a check set or a host set, only through the names the host's PATH resolves to: those names take the lock and queue behind CI's evaluation, while an evaluator called by its store path, or one built from a flake, takes no lock and runs beside it.
+In one repository a ~300-attribute evaluation needed 14 to 18 GiB, so two at once reset its 30 GiB host.
 
 ## Cost of one attribute
 
@@ -34,7 +34,7 @@ The `.#.` prefix makes the attribute path absolute.
 Without the leading dot, `nix eval '.#checks...'` first probes default prefixes such as `packages.<system>.` and `legacyPackages.<system>.`, and those probes can force unrelated outputs and contaminate the measurement.
 
 A cold single-attribute figure includes the flake load and everything strict on the path to the attribute.
-In this repository a trivial structural check measured about 934 MiB and 3 s before the key-set fix in `modules/checks/zerotierone-controller.nix`, and 89 MiB and 0.27 s after it, with no change to the check itself.
+For example, in one repository a trivial structural check measured about 934 MiB and 3 s before a key-set fix in an unrelated check module, and 89 MiB and 0.27 s after it, with no change to the check itself.
 That gap is the signature of cost that does not belong to the attribute being measured.
 
 ## Cost of the key set alone
@@ -90,7 +90,7 @@ Report every run, not the best one.
 A result is credible when the two candidate runs agree with each other, the two baseline runs agree with each other, and the arms separate.
 
 The discipline exists because allocation and wall time do not move together.
-An earlier candidate in this repository reduced total allocation by 7% and reproducibly took 7 to 9% longer, and only the interleaved benchmark caught it; a single pair, or a decision based on allocation alone, would have merged a regression.
+In one repository an earlier candidate reduced total allocation by 7% and reproducibly took 7 to 9% longer, and only the interleaved benchmark caught it; a single pair, or a decision based on allocation alone, would have merged a regression.
 
 ## drvPath-identity oracle
 

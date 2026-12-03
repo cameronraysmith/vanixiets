@@ -83,10 +83,10 @@ Use sops-nix for declarative secrets management in NixOS, nix-darwin, and home-m
 ```yaml
 keys:
   # Admin recovery key (stored securely offline)
-  - &admin age1vy7wsnf8eg5229evq3ywup285jzk9cntsx5hhddjtwsjh0kf4c6s9fmalv
+  - &admin age1...
 
   # User key (stored in ~/.config/sops/age/keys.txt)
-  - &crs58 age1whsxa8rlfm8c9hgjc2yafq5dvuvkz58pfd85nyuzdcjndufgfucs7ll3ke
+  - &user age1...
 
   # Host key (derived from SSH host key via ssh-to-age)
   # cat /etc/ssh/ssh_host_ed25519_key.pub | ssh-to-age
@@ -94,18 +94,18 @@ keys:
 
 creation_rules:
   # User-specific secrets (only user + admin can decrypt)
-  - path_regex: users/crs58/.*\.yaml$
+  - path_regex: users/<user>/.*\.yaml$
     key_groups:
       - age:
         - *admin
-        - *crs58
+        - *user
 
   # Host-specific secrets (admin + user + host can decrypt)
   - path_regex: hosts/hostname/.*\.yaml$
     key_groups:
       - age:
         - *admin
-        - *crs58
+        - *user
         - *hostname
 
   # Shared service secrets (all authorized keys)
@@ -113,7 +113,7 @@ creation_rules:
     key_groups:
       - age:
         - *admin
-        - *crs58
+        - *user
         - *hostname
 ```
 
@@ -175,7 +175,7 @@ creation_rules:
 }
 ```
 
-On the vanixiets Macs, home-manager secrets live on a RAM disk under the account's `DARWIN_USER_TEMP_DIR` (`secrets.d`, linked from `~/.config/sops-nix/secrets`), which a restart erases; a per-user LaunchDaemon `org.nixos.sops-nix-<user>` recreates them at boot and each activation restarts the user's LaunchAgent, so a dangling link there means neither has run since the restart.
+With sops-nix's home-manager defaults on a Mac, home-manager secrets live on a RAM disk under the account's `DARWIN_USER_TEMP_DIR` (`secrets.d`, linked from `~/.config/sops-nix/secrets`), which a restart erases; where a system LaunchDaemon recreates them at boot and each activation restarts the user's LaunchAgent, a dangling link there means neither has run since the restart.
 
 ### Age vs GPG key selection
 

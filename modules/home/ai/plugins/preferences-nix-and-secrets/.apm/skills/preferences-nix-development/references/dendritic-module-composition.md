@@ -1,6 +1,6 @@
 # Dendritic module composition: import-tree and flake-parts module validity
 
-Reference for the import-tree + flake-parts deferred-module-composition pattern used across the nix repos (vanixiets, ironstar, python-nix-template, Hodosome.jl).
+Reference for the import-tree + flake-parts deferred-module-composition pattern used across repositories in this style.
 Read this when structuring a flake's `modules/` tree, deciding where a `.nix` file belongs, or diagnosing why a file fails to load.
 
 ## Contents
@@ -127,7 +127,7 @@ Dropping a NixOS module into the flake root fails the option-must-exist gate, be
 | `pkgs/by-name/<name>/package.nix` | package derivations | `pkgs-by-name-for-flake-parts` via `pkgsDirectory` |
 | `_`-prefixed paths, `*.nix.txt` | parked / helper code | discovered-but-excluded; manual `import` |
 
-Concrete house example: Hodosome.jl places its pure `lock-freshness.nix` in `nix/lib/` (not `nix/modules/`) precisely so import-tree does not load it as a module; `nix/modules/julia.nix` imports it explicitly.
+Concrete example: a repository places its pure `lock-freshness.nix` in `nix/lib/` (not `nix/modules/`) precisely so import-tree does not load it as a module; `nix/modules/julia.nix` imports it explicitly.
 
 For how checks fan in across these modules into the CCV closure, see preferences-nix-checks-architecture.
 For CI execution of those checks, see preferences-nix-ci-cd-integration.

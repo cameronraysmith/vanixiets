@@ -30,9 +30,9 @@ It asserts that the process-compose configuration evaluates, that every referenc
 It does not assert that the composition actually starts, that services bind ports, that probes succeed, or that any service can talk to any other.
 The runtime envelope is entirely unsampled.
 
-ironstar uses this pattern at `modules/rust.nix` line 251, where `checks.dev-platform = self'.packages.dev-platform` exercises evaluation and build of the dev-platform process-compose composition without executing it.
-The composition itself is defined in `modules/process-compose.nix` and `modules/services/signoz.nix`.
-The pattern is appropriate here because the dev-platform composition is intended for the developer loop rather than as the production deployment shape: ironstar's actual deployed surface is NixOS-shaped (or, more broadly, container-shaped), so runtime sampling of the process-compose composition would tell us about the dev loop's well-formedness rather than about the deployed system.
+A typical instance is a `checks.dev-platform = self'.packages.dev-platform` entry that exercises evaluation and build of a dev-platform process-compose composition without executing it.
+The composition itself is defined in its own modules, such as `modules/process-compose.nix` and `modules/services/signoz.nix`.
+The pattern is appropriate when the dev-platform composition is intended for the developer loop rather than as the production deployment shape: when the deployed surface is NixOS-shaped (or, more broadly, container-shaped), runtime sampling of the process-compose composition tells us about the dev loop's well-formedness rather than about the deployed system.
 
 The eval-gate pattern catches a real class of failures: a developer edits a service definition, a referenced package no longer builds, and the check fires.
 It does not catch the class of failures that the executed-test pattern is designed for.
@@ -82,7 +82,7 @@ It cannot exercise secrets activation through sops-nix or clan-vars, because act
 It cannot exercise the boot sequence at all, because there is no boot.
 It cannot exercise multi-machine coordination beyond simulating multiple machines as multiple processes on one host, which collapses the network topology to loopback.
 
-The concrete consequence for ironstar's SigNoz/ClickHouse subsystem illustrates the boundary.
+The concrete consequence for a SigNoz/ClickHouse subsystem illustrates the boundary.
 The dev-platform composition starts ClickHouse, the SigNoz collector, and the SigNoz query service together and lets a developer point load at the collector and observe traces and metrics arrive.
 This is a faithful sample of the application-layer flow.
 It is not a sample of how the same subsystem behaves under NixOS deployment: systemd unit ordering between ClickHouse Keeper and the collector, resource limits applied via systemd slices, secrets activation for the collector's downstream credentials, and ClickHouse Keeper raft topology across multiple machines are all outside the process-compose envelope.

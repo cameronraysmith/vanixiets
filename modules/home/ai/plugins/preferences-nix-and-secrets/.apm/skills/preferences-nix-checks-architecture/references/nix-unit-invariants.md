@@ -1,11 +1,11 @@
 # Nix-unit structural invariants
 
 nix-unit validates structural properties of flake outputs that successful builds alone cannot verify.
-This reference provides the test case template derived from the ironstar project and guidance on when invariants add value.
+This reference provides a template of structural test cases and guidance on when invariants add value.
 
-## The 6 test cases from ironstar
+## Six standard test cases
 
-The ironstar project established 6 standard structural test cases that form a reusable template for any nix flake repository.
+These 6 structural test cases form a reusable template for any nix flake repository.
 
 ### TC-001: Flake outputs exist
 
@@ -123,24 +123,24 @@ Examples include verifying that every NixOS machine configuration has a correspo
 The key properties of a well-designed relational invariant are explicit enumeration (no wildcards that silently pass when outputs are missing), documented exclusions (each exclusion has a comment), and actionable failure messages (the test output names the specific uncovered items).
 
 
-## Vanixiets infrastructure invariants
+## Infrastructure invariants
 
-The vanixiets repository enforces structural invariants specific to declarative infrastructure management.
+A repository that manages declarative infrastructure can enforce structural invariants specific to that management.
 These validate properties of the clan configuration, home-manager modules, secrets architecture, and machine fleet that are not exercised by building packages alone.
-The value-only checks are defined on x86_64-linux alone, because their result does not depend on the build system.
+Define value-only checks on one system, because their result does not depend on the build system.
 
-*Eval-time fleet asserts* in `modules/checks/machines.nix` require `flake.lib.machineSystems`, the clan inventory, `clan.machines`, `nixosConfigurations`, `darwinConfigurations` and the `modules/machines/<class>/` directories to name the same machines.
+*Eval-time machine asserts* require every source that names machines (a machine-to-system map, the clan inventory, `clan.machines`, `nixosConfigurations`, `darwinConfigurations`, and the per-class machine directories) to name the same machines.
 They are `assert` expressions on the module that defines the per-machine checks, so drift fails check evaluation rather than producing a failing derivation.
 
-*structure-fleet* pins every inventory machine and its class to a literal, which catches a machine dropped from every source at once, a case the relational asserts cannot see.
+*A machine-set pin* fixes every inventory machine and its class to a literal, which catches a machine dropped from every source at once, a case the relational asserts cannot see.
 
-*structure-home-configurations* pins the flat-tuple `"<user>@<system>"` names of `homeConfigurations`.
+*A home-configuration pin* fixes the flat-tuple `"<user>@<system>"` names of `homeConfigurations`.
 
-*home-module-exports* verifies that every primary user's `contentPrivate` slot resolves to a non-empty config, with phantom empty and authored entries in the same comparison so a predicate that always answers true also fails.
+*A module-export check* verifies that every user's exported home module resolves to a non-empty config, with phantom empty and authored entries in the same comparison so a predicate that always answers true also fails.
 
-*secrets-encryption-integrity* requires every file under `secrets/` and every clan vars `secret` file to be sops-encrypted: a mapping with top-level `sops` metadata, an `ENC[...]` MAC, and no plaintext value outside declared unencrypted keys.
+*An encryption-integrity check* requires every file under `secrets/` and every clan vars `secret` file to be sops-encrypted: a mapping with top-level `sops` metadata, an `ENC[...]` MAC, and no plaintext value outside declared unencrypted keys.
 
-*zerotier-mss-clamp* is a relational invariant between clan role membership and NixOS firewall rules: a nixosConfiguration carries `TCPMSS --set-mss 1300` exactly when it is a zerotier controller or peer.
+*A firewall-membership invariant* relates clan role membership to NixOS firewall rules: a nixosConfiguration carries an MSS clamp such as `TCPMSS --set-mss 1300` exactly when it holds the overlay-network role that needs it.
 
 
 ## When to add invariants vs rely on build/eval checks

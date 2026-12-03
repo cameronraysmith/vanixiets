@@ -220,7 +220,7 @@ Each package maintains its own dependency resolution while sharing a common Pyth
 `mkEditablePyprojectOverlay` produces an editable overlay for the devshell where source changes are reflected without rebuilding.
 `pyproject-build-systems.overlays.default` provides build system packages (setuptools, hatchling, maturin, etc.) that pyproject-nix needs.
 
-Reference repos: `pyproject-nix/pyproject.nix`, `pyproject-nix/uv2nix`, `sciexp/python-nix-template`.
+Reference repos: `pyproject-nix/pyproject.nix`, `pyproject-nix/uv2nix`.
 
 
 ## Rust/Python interop (crane-maturin)
