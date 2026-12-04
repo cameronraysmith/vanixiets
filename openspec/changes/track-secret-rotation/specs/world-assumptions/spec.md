@@ -95,7 +95,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A592 — A reader key's recorded custody is where its private half lives
 
-It is true of this fleet, though no machine observes it, that the private half of each reader key exists only in the places its key custody records: a file on a disk, the password manager, hardware that does not release it, or an offline medium.
+It is true of this fleet, though no machine observes it, that the private half of each reader key exists only in the places its key custody records: a file on a disk, the password manager, hardware that never releases its classical half and releases any post-quantum seed only with its PIN, under a PIN policy other than never, or an offline medium.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
 **Evidence**: none from the machine; the records are the operator's statement and the read-only research of 2026-12-04 (`logs/hardware-rooted-secrets-20261204.md` §1). On that day the operator identity was ssh-to-age of crs58's SSH login key, whose private half was in the password manager and passphrase-encrypted in `~/.ssh/id_ed25519` on stibnite; the identity itself was in `~/.config/sops/age/keys.txt` on stibnite, with two plaintext backups of that file, and was decrypted through the bridge into `/run/secrets` on the six NixOS hosts that bridge cameron. Each other SSH-derived reader key (the people's keys, `&ci`) came from an SSH key pair in a password-manager item, and `&blackphos` from that host's SSH host key. Each NixOS host's machine key was a file installed by clan at `/var/lib/sops-nix/key.txt`, and each darwin host's machine key the same file written by `clan vars upload`. `&admin` was kept offline and in no password-manager item.
@@ -107,7 +107,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 #### Scenario: A private half is found outside its recorded custody
 
-- **WHEN** a copy of a reader key's private half is found in a place its key custody does not record, such as a backup, another host or a second password-manager item
+- **WHEN** a copy of a reader key's private half is found in a place its key custody does not record, such as a backup, another host or a second password-manager item; or, for a key with custody in hardware, a YubiKey identity generated with PIN policy never, or its post-quantum seed found on a disk, for example in a swap or core file, since each decrypt unseals the seed into host memory
 - **THEN** this assumption is void for that reader key, and the `secret-rotation` requirement `The operator can see what one stolen key opens` loses its discharge for it until the record or the copy is corrected
 
 ## MODIFIED Requirements
@@ -539,7 +539,7 @@ A term found to denote two distinct phenomena within this repository's vocabular
 | SSH-derived reader key | — | a classical reader key computed from a person's or a host's SSH key rather than generated for itself | shared |
 | post-quantum reader key | — | a reader key whose key agreement combines ML-KEM-768 with a classical method, so that recovering a value needs both broken | shared |
 | hardware-held reader key | — | a post-quantum reader key whose classical half is held in hardware that does not release it | shared |
-| key custody | — | the places where a reader key's private half lives: a file on a disk, the password manager, hardware that does not release it, or an offline medium | world-only |
+| key custody | — | the places where a reader key's private half lives: a file on a disk, the password manager, hardware that never releases its classical half and releases any post-quantum seed only with its PIN, under a PIN policy other than never, or an offline medium | world-only |
 | quantum computer | — | a computer able to recover an elliptic-curve private key from its public half | world-only |
 | re-encryption | — | making a secret file readable by a different set of reader keys, and renewing the key that protects its contents, without replacing any secret in it | shared |
 | classical-exposed | — | of a value, written to a secret file at a commit when a classical reader key or an SSH-derived reader key was one of its readers, and not replaced since | shared |
