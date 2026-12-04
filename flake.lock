@@ -703,11 +703,11 @@
         "nixpkgs": "nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1796110157,
-        "narHash": "sha256-+VRxtr9rbglHvzoJMO9H43zINU3ZOlkopKFoJE9SK/Y=",
+        "lastModified": 1796375019,
+        "narHash": "sha256-/msInYps/L19vPUJxUtOaEbm187UsnpFjHObhKR7dlE=",
         "owner": "numtide",
         "repo": "iets",
-        "rev": "3d28fa2d11a57183e9ad4e5adf21a1d58da31160",
+        "rev": "4335dfeed65155c7b0ac92efa32c87b18b50fac6",
         "type": "github"
       },
       "original": {
