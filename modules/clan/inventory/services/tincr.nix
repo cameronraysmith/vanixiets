@@ -47,7 +47,7 @@ in
       tincrHostFile {
         inherit (host) address endpoints;
         publicKey = peerKey name;
-        pq = mesh.crypto == "pq";
+        pq = host.meshCrypto == "pq";
       }
     ) peers
     // lib.mapAttrs (
@@ -63,7 +63,16 @@ in
       name = "tincr";
       input = "self";
     };
-    roles.peer.settings.devices = devices;
-    roles.peer.machines = lib.mapAttrs (_: host: { settings.endpoints = host.endpoints; }) peers;
+    # Reading each device's meshCrypto applies the registry's phone assertion
+    # in every peer's evaluation.
+    roles.peer.settings.devices = lib.mapAttrs (
+      name: device: builtins.seq hosts.${name}.meshCrypto device
+    ) devices;
+    roles.peer.machines = lib.mapAttrs (_: host: {
+      settings = {
+        inherit (host) endpoints;
+        crypto = host.meshCrypto;
+      };
+    }) peers;
   };
 }

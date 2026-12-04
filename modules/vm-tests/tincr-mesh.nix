@@ -6,7 +6,9 @@
 # tincr's nix/nixos-test-nat.nix, knowing only cinnabar's endpoint. mallory, on
 # vlan 1, runs tincr with a key no host file declares and claims pyrite's
 # address; electrum's own host file additionally claims magnetite's address, a
-# subnet no peer's copy of electrum's host file grants.
+# subnet no peer's copy of electrum's host file grants. cinnabar and pyrite
+# are `pq` peers and electrum a `default` one, so the mesh carries both key
+# exchanges, as a fleet does whose servers take `pq` before its Macs.
 #
 # Every machine's tincr-vanixiets var comes from the committed
 # tincr-mesh/clan-vars (flake.lib.clanTestVarsFixture), written by the
@@ -121,8 +123,11 @@ in
                   input = "self";
                 };
                 roles.peer.machines = {
-                  cinnabar.settings.endpoints = [ "cinnabar" ];
-                  pyrite = { };
+                  cinnabar.settings = {
+                    endpoints = [ "cinnabar" ];
+                    crypto = "pq";
+                  };
+                  pyrite.settings.crypto = "pq";
                   electrum = { };
                 };
               };
@@ -130,10 +135,13 @@ in
           };
 
           nodes = {
-            cinnabar = {
-              imports = [ config.flake.modules.nixos."mesh-dns/cinnabar" ];
-              virtualisation.vlans = [ 1 ];
-            };
+            cinnabar =
+              { pkgs, ... }:
+              {
+                imports = [ config.flake.modules.nixos."mesh-dns/cinnabar" ];
+                virtualisation.vlans = [ 1 ];
+                environment.systemPackages = [ pkgs.tcpdump ];
+              };
             natpyrite = gateway 2;
             natelectrum = gateway 3;
             pyrite = behind "natpyrite" 2;
@@ -176,6 +184,7 @@ in
           testScript = ''
             import datetime
             import ipaddress
+            import re
             from contextlib import contextmanager
 
             unit = "tincr-${net}.service"
@@ -283,6 +292,42 @@ in
                     return "pixel11 " in reachable and (address["pixel11"], "pixel11") in subnets(cinnabar)
 
                 retry(routed, timeout=datetime.timedelta(seconds=60))
+
+            with case("a link between pq peers takes the hybrid exchange, a link to a default peer the classical one"):
+                # The dialling node's first handshake record carries its
+                # ML-KEM-768 encapsulation key, 1184 bytes, only in the hybrid
+                # exchange; classical records stay well below that. The
+                # capture covers one connection from the dial to cinnabar's
+                # edge to the node, which cinnabar adds once the handshake
+                # completes.
+                def largest_record(node, gateway) -> int:
+                    source = gateway.succeed("ip -4 -o addr show dev eth1").split()[3].split("/")[0]
+                    edge = f"tinc -n ${net} dump edges | grep -q '^cinnabar to {node.name} '"
+                    capture = f"kex-{node.name}"
+                    node.systemctl(f"stop {unit}")
+                    cinnabar.wait_until_fails(edge, timeout=30)
+                    cinnabar.succeed(
+                        f"systemd-run --unit={capture} --property=StandardOutput=file:/tmp/{capture}"
+                        f" --property=StandardError=file:/tmp/{capture}.err"
+                        f" /run/current-system/sw/bin/tcpdump --immediate-mode -nn -l -i eth1 'tcp port 655 and src host {source}'"
+                    )
+                    cinnabar.wait_until_succeeds(f"grep -q 'listening on' /tmp/{capture}.err", timeout=30)
+                    node.systemctl(f"start {unit}")
+                    cinnabar.wait_until_succeeds(edge, timeout=60)
+                    # The edge follows the whole handshake, so its identity and
+                    # key-exchange records are already captured; this waits
+                    # only for tcpdump to print them.
+                    cinnabar.wait_until_succeeds(f"test $(grep -c 'length [1-9]' /tmp/{capture}) -ge 2", timeout=10)
+                    cinnabar.systemctl(f"stop {capture}")
+                    sizes = re.findall(r" IP .*length (\d+)$", cinnabar.succeed(f"cat /tmp/{capture}"), re.M)
+                    return max(int(size) for size in sizes)
+
+                hybrid = largest_record(pyrite, natpyrite)
+                classical = largest_record(electrum, natelectrum)
+                print(f"largest handshake record: pyrite (pq) {hybrid} bytes, electrum (default) {classical} bytes", flush=True)
+                assert hybrid > 1184, f"pyrite to cinnabar, both pq: largest record {hybrid} bytes"
+                assert classical < 1184, f"electrum to cinnabar, electrum default: largest record {classical} bytes"
+                assert hybrid - classical > 1000, f"pq {hybrid} bytes against classical {classical} bytes"
           '';
         };
       };

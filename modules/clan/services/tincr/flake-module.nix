@@ -17,8 +17,9 @@ let
   };
 
   # One member's host file. SPTPSCipher and SPTPSKex take effect on a link
-  # only when both ends' host files carry them (tincr docs/COMPAT.md), so they
-  # are written for clan peers only and a device's links keep the defaults.
+  # only when both ends' host files carry them (tincr docs/COMPAT.md), and
+  # every node renders a member's file from that member's own setting, so
+  # both ends of a link agree; a device's file never carries them.
   hostFile =
     {
       address,
@@ -127,12 +128,14 @@ in
               description = "Ed25519 public key of every device of the instance, keyed by device name.";
             };
             crypto = lib.mkOption {
-              type = lib.types.enum [
-                "default"
-                "pq"
-              ];
+              type = lib.types.attrsOf (
+                lib.types.enum [
+                  "default"
+                  "pq"
+                ]
+              );
               internal = true;
-              description = "The instance's `crypto` setting.";
+              description = "The `crypto` setting of every peer of the instance, keyed by machine name; a device has none and its host file keeps the defaults.";
             };
             network = lib.mkOption {
               type = lib.types.attrs;
@@ -147,7 +150,7 @@ in
               addresses = lib.mapAttrs (name: _: mesh.addressOf instanceName name) (peers // cfg.devices);
               publicKeys = lib.mapAttrs (name: _: peerKey name) peers // cfg.devices;
               devices = lib.mapAttrs (_: device: device.publicKey) settings.devices;
-              inherit (settings) crypto;
+              crypto = lib.mapAttrs (_: peer: peer.settings.crypto) peers;
               network = {
                 nodeName = machine.name;
                 listenPort = mesh.port;
@@ -159,7 +162,7 @@ in
                     address = cfg.addresses.${name};
                     publicKey = cfg.publicKeys.${name};
                     endpoints = peers.${name}.settings.endpoints or [ ];
-                    pq = cfg.crypto == "pq" && peers ? ${name};
+                    pq = (cfg.crypto.${name} or "default") == "pq";
                   }
                 ) cfg.addresses;
                 connectTo = lib.attrNames (
@@ -268,7 +271,7 @@ in
                 "pq"
               ];
               default = mesh.crypto;
-              description = "`default` writes no cipher or key-exchange lines; `pq` adds SPTPSCipher = aes-256-gcm and SPTPSKex = x25519-mlkem768 to every clan peer's host file and never to a device's, so links between clan peers use them and links to devices keep the defaults.";
+              description = "`default` writes no cipher or key-exchange lines into this machine's host file; `pq` adds SPTPSCipher = aes-256-gcm and SPTPSKex = x25519-mlkem768 to it on every peer. tincr uses them on a link only when both ends' host files carry them, so a link from a `pq` machine to a `default` machine or to a device keeps the defaults.";
             };
           };
 

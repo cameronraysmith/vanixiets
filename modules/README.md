@@ -119,7 +119,7 @@ What the commands below report is what the fleet description composes at a commi
 ## Host registry
 
 Each fleet member is one typed record, `flake.fleet.hosts.<name>` (`lib/hosts.nix`); `flake.lib.hosts` is its read-only alias.
-A record declares `system` (null for a phone), endpoints, deploy user, services, ZeroTier address, memory, `nixClassic`, `checked`, `stateVersion`, and inventory `tags` and `description`.
+A record declares `system` (null for a phone), endpoints, deploy user, services, ZeroTier address, memory, `nixClassic`, `checked`, `stateVersion`, the tincr key exchange `meshCrypto` (default `flake.lib.mesh.crypto`, and `"default"` on a phone, where `"pq"` fails evaluation; `clan/services/tincr/README.md`), and inventory `tags` and `description`.
 Derived from it: `class`, `fqdn`, `address`, `targetHost`, `memoryGiB`, `enrolled` (its clan machine key is committed), `cloud` (from `flake.lib.cloudMachines`) and `primaryUser`.
 
 Generated from the registry:

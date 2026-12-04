@@ -61,6 +61,19 @@ let
           type = types.listOf types.str;
           description = "Public names the host is dialled at.";
         };
+        meshCrypto = lib.mkOption {
+          type = types.enum [
+            "default"
+            "pq"
+          ];
+          default = if config.class == "android" then "default" else mesh.crypto;
+          apply =
+            v:
+            assert lib.assertMsg (v == "default" || config.class != "android")
+              "${where}.meshCrypto: a phone's host file never carries the key-exchange lines, so a phone keeps \"default\"";
+            v;
+          description = "The host's tincr `crypto` setting (clan/services/tincr): `pq` writes the post-quantum key exchange into its host file on every peer. Defaults to `flake.lib.mesh.crypto`, and to `default` on a phone, which cannot be set to `pq`.";
+        };
         deployUser = lib.mkOption {
           type = types.nullOr types.str;
           description = "The account clan deploys the host as; null for a member that is never deployed.";
