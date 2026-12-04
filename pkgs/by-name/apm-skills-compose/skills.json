@@ -143,6 +143,7 @@
     "preferences-hypermedia-development",
     "preferences-hypermedia-documents",
     "preferences-json-querying",
+    "preferences-namespace-cli",
     "preferences-nix-checks-architecture",
     "preferences-nix-ci-cd-integration",
     "preferences-nix-development",
