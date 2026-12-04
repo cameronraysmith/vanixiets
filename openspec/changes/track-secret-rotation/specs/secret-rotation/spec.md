@@ -65,7 +65,7 @@ Secrets the fleet generates itself SHALL be grouped by the hosts that must be de
 
 ### Requirement: A value a removed reader still holds is due
 
-A secret whose current value was in a secret file at any commit while a removed reader was one of that file's readers SHALL be due, together with the removed reader's name, unless the operator has recorded that the removed reader's key no longer exists.
+A secret whose current value was in a secret file at any commit while a removed reader was one of that file's readers SHALL be due, together with the removed reader's name, unless the operator has recorded that the removed reader's key no longer exists, or the removed reader was a classical reader key removed by a re-encryption the operator declared for the post-quantum move after which the file had no classical reader key.
 
 #### Scenario: A personal key was retired without rotating the operator's credentials
 
@@ -77,6 +77,16 @@ A secret whose current value was in a secret file at any commit while a removed 
 - **WHEN** the operator records that a removed reader's key was destroyed
 - **THEN** no secret is listed as due on account of that reader alone
 
+#### Scenario: Classical reader keys removed by the declared re-encryption
+
+- **WHEN** the operator declares a re-encryption for the post-quantum move that removed every classical reader key of a secret file and renewed its protection
+- **THEN** no secret in that file is due on account of those removed reader keys, and each is due only by the post-quantum move's target date if not replaced
+
+#### Scenario: One classical reader key removed while another stays
+
+- **WHEN** a change removes an SSH-derived reader key from a secret file and renews its protection while the recovery key, also classical, still reads it
+- **THEN** the secrets in that file are due, naming the removed reader key
+
 ### Requirement: Copies of one secret are rotated together
 
 Where the same secret is held in more than one place, the records SHALL name each copy, and a rotation batch that rotates one SHALL list every copy.
@@ -85,3 +95,90 @@ Where the same secret is held in more than one place, the records SHALL name eac
 
 - **WHEN** a secret with a copy in an operator credential file and a copy held by the build service is due
 - **THEN** its rotation batch lists both copies, and the steps replace both before the old value is revoked
+
+### Requirement: Every reader key has a recorded kind and key custody
+
+Every reader key of every secret file SHALL have a record of its kind, that is whether it is a classical reader key, an SSH-derived reader key, a post-quantum reader key or a hardware-held reader key, of its key custody, and of who holds it.
+A reader key without such a record, or a record whose kind contradicts the reader key's public key, SHALL be detected when the change that introduces it is pushed.
+
+#### Scenario: A reader key is added without a record
+
+- **WHEN** a change adds a reader key to the repository's reader rules and records no kind or key custody for it
+- **THEN** the change is reported as failing when pushed, naming that reader key
+
+#### Scenario: A classical reader key is recorded as post-quantum
+
+- **WHEN** a change records a classical reader key's kind as post-quantum
+- **THEN** the change is reported as failing when pushed, naming that reader key
+
+### Requirement: The operator can see what one stolen key opens
+
+For each reader key whose key custody includes a file on a disk or the password manager, the operator SHALL be able to obtain every secret one copy of that key opens, including every secret opened through another reader key whose private half that key can recover, and the listing SHALL state that key custody is as recorded.
+
+#### Scenario: The operator identity opens the machine keys
+
+- **WHEN** the operator identity's key custody includes a file on a disk, and it can recover the machine keys, which can recover the secrets meant for each host
+- **THEN** the listing for the operator identity includes the secrets meant for every host whose machine key it can recover
+
+### Requirement: A value a classical reader key could read stays exposed until it is replaced
+
+A value of a secret that was in a secret file at any commit while a classical reader key or an SSH-derived reader key was one of that file's readers SHALL count as classical-exposed until it is replaced, whatever readers the file has afterwards and whether or not that reader key's private half has been destroyed.
+A re-encryption SHALL NOT count as a replacement.
+
+#### Scenario: A secret file is re-encrypted to post-quantum reader keys only
+
+- **WHEN** a secret file whose readers were classical reader keys is re-encrypted so that its only readers are post-quantum reader keys, with no secret in it replaced
+- **THEN** every value in it is still classical-exposed, and none has a new last rotation
+
+#### Scenario: The removed classical reader key was destroyed
+
+- **WHEN** a classical reader key that the operator recorded as destroyed was a reader of a secret file while a value in it was written
+- **THEN** that value is classical-exposed, though it is not due on account of that removed reader
+
+#### Scenario: A value is replaced after the re-encryption
+
+- **WHEN** a value is replaced in a secret file whose only readers have been post-quantum reader keys since before the replacement
+- **THEN** the new value is not classical-exposed
+
+### Requirement: A secret file with any classical reader key is classical
+
+A secret file SHALL count as protected by post-quantum reader keys only when none of its readers is a classical reader key or an SSH-derived reader key; a secret file with readers of both kinds SHALL be listed with its classical reader keys.
+
+#### Scenario: One classical reader key left in a secret file
+
+- **WHEN** a secret file has nine post-quantum reader keys and one classical reader key
+- **THEN** every value in it is listed as still readable by a classical reader key, naming that reader key
+
+### Requirement: The post-quantum move is a dated batch whose progress the operator can see
+
+The operator SHALL be able to obtain, for the post-quantum move, how many values are still readable by a classical reader key, re-encrypted but not replaced, replaced, accepted as disclosed, and not secret, each value listed by its risk class and rotation place.
+Values held only outside the repository SHALL be listed apart.
+
+#### Scenario: Progress before any reader key is replaced
+
+- **WHEN** the operator asks for the post-quantum move's progress while every reader key is classical
+- **THEN** every live value that is not accepted is listed as still readable by a classical reader key, and no value is listed as replaced
+
+### Requirement: The post-quantum move's target date makes its unfinished values due
+
+The post-quantum move SHALL carry a target date, unset until the operator sets it; once that date has passed, every value still readable by a classical reader key or re-encrypted but not replaced SHALL be due.
+
+#### Scenario: The target date passes
+
+- **WHEN** the post-quantum move's target date has passed and a value is re-encrypted but not replaced
+- **THEN** that value is due, naming the post-quantum move as the reason, and appears in the rotation batch of its rotation place
+
+#### Scenario: No target date
+
+- **WHEN** the post-quantum move has no target date
+- **THEN** its progress is listed, and no value is due on its account
+
+### Requirement: The post-quantum move replaces values in the order of their risk class
+
+Within the post-quantum move, values SHALL be listed for replacement in the order of their risk class: those an outsider can use directly at an issuer, then those that let their holder be believed as the fleet or a person or read other secrets, then those usable only inside the fleet, then those guarding data obtained separately.
+Values the operator accepted as disclosed, and values that are not secret, SHALL be listed apart and never be due on the move's account.
+
+#### Scenario: An operator credential and a login password both await replacement
+
+- **WHEN** an operator credential for the forge and a login password are both re-encrypted but not replaced
+- **THEN** the operator credential is listed before the login password

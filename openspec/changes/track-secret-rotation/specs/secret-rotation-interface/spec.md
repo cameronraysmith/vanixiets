@@ -3,25 +3,39 @@
 ### Requirement: This capability states its own trust boundary
 
 The machine SHALL guarantee only what it can observe from the repository's tree, its git history, the sops metadata of its encrypted files, the evaluated flake and the clock of the machine running the report.
-It SHALL NOT claim that a value whose ciphertext changed was replaced at its issuer, that an issuer revoked an old value, that a copy outside the repository was replaced, or that the report is run.
+It SHALL NOT claim any of the six non-guarantees below.
+
+**Non-guarantees**: that a value whose ciphertext changed was replaced at its issuer; that an issuer revoked an old value; that a copy outside the repository was replaced; that the report is run; that a reader key's private half lives only where its recorded `custody` says; and that a post-quantum reader resists a quantum computer.
 
 #### Scenario: The boundary is read
 
 - **WHEN** the trust boundary of `secret-rotation-interface` is read
-- **THEN** it lists the observed inputs above and the four non-guarantees, and claims no end-to-end property
+- **THEN** it lists the observed inputs above and the six non-guarantees, and claims no end-to-end property
 
 ### Requirement: The registry declares places, classes, destroyed readers and one entry per secret
 
 `flake.secretRotation` SHALL declare:
 - `places.<place>` with a description, a URL and an account;
-- `classes.<class>` with `intervalDays` (null for event-only classes), `triggers` and `sources`;
-- `secrets.<id>` with `store`, `select`, `origin`, `place`, `procedure`, `class`, `overlap`, `mirrors` and `retired`;
-- `destroyedReaders`, a list of the age public keys of former readers whose private halves the operator has recorded as destroyed.
+- `classes.<class>` with `intervalDays` (null for event-only classes), `triggers`, `sources` and `risk`;
+- `secrets.<id>` with `store`, `select`, `origin`, `place`, `procedure`, `class`, `overlap`, `mirrors`, `retired`, `risk` and `unlocks`;
+- `destroyedReaders`, the age public keys of former readers whose private halves the operator recorded as destroyed.
 
 #### Scenario: The registry is evaluated
 
 - **WHEN** `flake.secretRotation` is evaluated
-- **THEN** it has the four attributes above, every `secrets` entry has the nine fields, and `destroyedReaders` is `[ "age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy" ]`
+- **THEN** it has the attributes above, every `secrets` entry has the eleven fields, and `destroyedReaders` is `[ "age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy" ]`
+
+### Requirement: The registry declares reader keys and dated batches
+
+`flake.secretRotation` SHALL declare `readerKeys.<name>` with `recipient`, `type`, `custody`, `holder` and `roles`, and `datedBatches.<name>` with `date` (null until set), `description`, `sources`, `retiresReaderTypes`, `reencryptions` and `enforced`.
+An entry's `risk` SHALL default to null, meaning its class's `risk`, and its `unlocks` to the empty list.
+
+**Sources**: each `sources` element, of a class or a dated batch, is a reference's title and URL.
+
+#### Scenario: The dated batches are evaluated
+
+- **WHEN** `flake.secretRotation.datedBatches` is evaluated before the batch's re-encryption lands
+- **THEN** it has exactly `post-quantum-readers`, with `retiresReaderTypes = [ "x25519" "x25519-from-ssh" ]`, `date = null`, `reencryptions = [ ]` and `enforced = false`
 
 ### Requirement: Registry names are closed and ids follow the store
 
@@ -37,6 +51,15 @@ Ids SHALL be `vars:<generator>`, `sops:<name>`, `legacy:<file>#<key>` or `outsid
 
 - **WHEN** `secrets."legacy:secrets/shared.yaml#FLAKE_UPDATER_PRIVATE_KEY".mirrors` names an id that is not declared
 - **THEN** evaluating the flake fails, naming both ids
+
+### Requirement: Reader-key and risk names are closed
+
+A reader key's `type` SHALL be one of `x25519`, `x25519-from-ssh`, `mlkem768-x25519` and `mlkem768-p256-tag`; its `custody` a non-empty list drawn from `file`, `password-manager`, `hardware` and `offline`; its `roles` a non-empty list drawn from `root`, `home`, `machine`, `deployer`, `ci` and `recovery`; `risk` one of `outside`, `trust`, `inside`, `data`, `accepted` and `none`; and each `unlocks` element SHALL name a `readerKeys` entry.
+
+#### Scenario: A misspelt custody
+
+- **WHEN** a reader key sets `custody = [ "yubikey" ]`
+- **THEN** evaluating the flake fails, naming the reader key and the allowed values
 
 ### Requirement: Hosts and readers are derived from the tree
 
@@ -77,14 +100,52 @@ Its judge SHALL be one `flake.lib.mkJudgeCheck` check with a fixture host carryi
 - **WHEN** `vars/per-machine/gcp-vm/tor_tor` exists and its entry sets `retired = true`
 - **THEN** the check reports no problem for it
 
+### Requirement: The structural check ties every reader key in the tree to an entry
+
+`checks.x86_64-linux.secret-rotation-registry` SHALL report one problem for each of the following:
+- every recipient in `.sops.yaml`, `sops/users/*/key.json` or `sops/machines/*/key.json` without exactly one `readerKeys` entry;
+- every `readerKeys` entry whose `recipient` the tree does not name;
+- every `readerKeys` entry whose `type` disagrees with its recipient's prefix;
+- while a dated batch has `enforced = true`, every recipient so named whose type that batch retires.
+
+**Prefix rule**: `mlkem768-x25519` requires `age1pq1`, `mlkem768-p256-tag` requires `age1tagpq1`, and a classical type allows neither.
+
+#### Scenario: A post-quantum recipient typed as classical
+
+- **WHEN** `readerKeys.cinnabar` has an `age1pq1…` recipient and `type = "x25519"`
+- **THEN** the check fails, naming `cinnabar`
+
+#### Scenario: The post-quantum batch is enforced with a classical anchor left
+
+- **WHEN** `datedBatches.post-quantum-readers.enforced` is true and `.sops.yaml` still names the classical `&admin` key
+- **THEN** the check fails, naming `admin`
+
+### Requirement: The structural check keeps key material post-quantum and the recovery key complete
+
+`checks.x86_64-linux.secret-rotation-registry` SHALL report one problem for each of the following:
+- every file of an entry whose `unlocks` names a post-quantum reader key, when that file has a recipient of a classical type;
+- every encrypted file under `secrets/`, `sops/secrets/` or `vars/` that a post-quantum reader key with the `recovery` role does not read.
+
+#### Scenario: A new machine key stored with a classical reader
+
+- **WHEN** `sops/secrets/cinnabar-age.key/secret` holds a post-quantum machine key and lists the classical `fleet-deployers` member among its recipients
+- **THEN** the check fails, naming `sops:cinnabar-age.key`
+
+#### Scenario: The recovery key misses clan's tree
+
+- **WHEN** a post-quantum reader key with the `recovery` role reads every legacy file but no file under `vars/`
+- **THEN** the check fails, naming each `vars/` file it does not read
+
 ### Requirement: The structural check evaluates without builds and carries mutants
 
-The check SHALL read legacy keys by matching `^<key>: ENC[` in `builtins.readFile`, SHALL import no derivation during evaluation, SHALL carry a `testSizes.checks` entry, and SHALL carry two mutants, a phantom generator directory without an entry and an entry naming a missing file, each of which must yield exactly one problem.
+The check SHALL read legacy keys by matching `^<key>: ENC[` in `builtins.readFile` and key files and sops metadata with `builtins.fromJSON`, SHALL import no derivation during evaluation, SHALL carry a `testSizes.checks` entry, and SHALL carry seven mutants, each yielding exactly one problem.
+
+**Mutants**: a phantom generator directory without an entry; an entry naming a missing file; a recipient without a `readerKeys` entry; a classical recipient typed `mlkem768-x25519`; a classical anchor left while `enforced = true`; a post-quantum machine key's file with a classical recipient; and a post-quantum recovery key missing from one vars file.
 
 #### Scenario: The mutants are judged
 
 - **WHEN** the check is built
-- **THEN** each mutant yields exactly one problem and the real tree yields none
+- **THEN** each of the seven mutants yields exactly one problem and the real tree yields none
 
 ### Requirement: The report dates a key pair by its public half
 
@@ -119,6 +180,34 @@ Otherwise the report SHALL take the sops `lastmodified` of the earliest revision
 - **WHEN** the report derives `legacy:secrets/home-manager/users/crs58/secrets.yaml#github-token` after `59a18bd3c` deleted another key in that file
 - **THEN** its last change is unchanged by that commit
 
+### Requirement: Only a declared re-encryption is not a rotation
+
+For a file of any size, the report SHALL also skip a revision listed in a dated batch's `reencryptions` that changed every value's ciphertext in the file and after which the file has no recipient of a type that batch retires, continuing the walk as if the ciphertext had not changed; it SHALL skip no other revision on that account.
+
+#### Scenario: A single-value var re-encrypted to post-quantum readers
+
+- **WHEN** a commit listed in `datedBatches.post-quantum-readers.reencryptions` removes every classical recipient from `vars/shared/ntfy-alerter/token/secret` and renews its data key
+- **THEN** the token's last change is the date it had before that commit
+
+#### Scenario: A classical reader left behind
+
+- **WHEN** a listed commit removes the last `x25519-from-ssh` recipient from a single-value file and renews its data key while the `x25519` `&admin` still reads it
+- **THEN** the commit is a rotation for that value, and its removed recipients make it due
+
+#### Scenario: An unlisted re-encryption
+
+- **WHEN** a commit that is not listed removes every classical recipient from a single-value file and renews its data key
+- **THEN** the commit is a rotation for that value
+
+### Requirement: The report warns of a re-encryption split in two
+
+The report SHALL warn, naming both commits and the file, when a commit that changed every value's ciphertext and no recipient of a file follows a commit that only removed recipients of a retired type from it.
+
+#### Scenario: updatekeys and rotate committed apart
+
+- **WHEN** one commit runs `sops updatekeys` removing the classical recipients of a file and the next runs `sops rotate` on it
+- **THEN** the report warns that the pair would give a false `replaced`, naming both commits
+
 ### Requirement: The report reads only public data and names its evidence
 
 The report SHALL decrypt nothing, SHALL name the commit each date comes from, SHALL take a GitHub Actions secret's date from `updatedAt` in `gh secret list`, and without git history SHALL fall back to the file's current `lastmodified` and say so.
@@ -130,7 +219,7 @@ The report SHALL decrypt nothing, SHALL name the commit each date comes from, SH
 
 ### Requirement: The report lists removed readers of live values
 
-For each value, the report SHALL compute the recipients of every revision since its current ciphertext appeared, minus the current recipients, and list the value as due unless every one of them is in `destroyedReaders`, naming each from today's `.sops.yaml`, `sops/users` or `sops/machines`, else from the `.sops.yaml` anchor that named it in history, else by its public key.
+For each value, the report SHALL compute the recipients of every revision since its current ciphertext appeared, minus the current recipients, and list the value as due unless every one of them is in `destroyedReaders` or is a recipient of a retired type removed by a revision that `Only a declared re-encryption is not a rotation` skips, naming each from today's `.sops.yaml`, `sops/users` or `sops/machines`, else from the `.sops.yaml` anchor that named it in history, else by its public key.
 
 #### Scenario: A value held by a removed reader that is not destroyed
 
@@ -141,6 +230,55 @@ For each value, the report SHALL compute the recipients of every revision since 
 
 - **WHEN** the report runs at trunk `0d7a12c3f3c0`, where the retired `&dev` key `age1js028x…` is the only removed reader of `legacy:secrets/home-manager/users/crs58/secrets.yaml#github-token`
 - **THEN** that value is not due on account of removed readers, and no value is listed with `&dev` among its reasons
+
+### Requirement: The report types every reader
+
+The report SHALL take each recipient's type from its `readerKeys` entry, or for a recipient with none from its prefix: `age1pq1` as `mlkem768-x25519`, `age1tagpq1` as `mlkem768-p256-tag`, any other as `x25519`.
+
+#### Scenario: A removed reader with no entry
+
+- **WHEN** the report meets the retired `&orb-nixos` recipient in history, which has no `readerKeys` entry
+- **THEN** it types that recipient `x25519`
+
+### Requirement: The report reports a dated batch's progress
+
+With `--batch <name>` the report SHALL classify every live value as `still-classical`, `re-encrypted`, `replaced`, `accepted`, `not-secret` or `no-ciphertext`, and SHALL print the count of each, the values of the first three grouped by effective `risk` (`outside`, `trust`, `inside`, `data`) and then by `place`, and every file with a current recipient of a retired type, naming those recipients.
+`destroyedReaders` SHALL NOT change this classification.
+
+**Classes**: a value is `still-classical` when a current recipient of its file has a type the batch retires; `re-encrypted` when none does but a revision from the value's last change onward had one; `replaced` when no such revision exists; `accepted` when its effective `risk` is `accepted`; `not-secret` when it is `none`; and `no-ciphertext` when it is an `outside` entry with no `mirrors` entry in the repository, while an `outside` entry with one takes that mirror's class.
+
+#### Scenario: Before any post-quantum reader exists
+
+- **WHEN** the report runs with `--batch post-quantum-readers` at trunk `0d7a12c3f3c0`
+- **THEN** every live value with repository ciphertext whose effective `risk` is neither `accepted` nor `none` is `still-classical`, and the counts of `re-encrypted` and `replaced` are 0
+
+#### Scenario: A value held only by the destroyed development key
+
+- **WHEN** the report runs with `--batch post-quantum-readers` and `&dev` was a recipient of `legacy:secrets/home-manager/users/crs58/secrets.yaml#github-token` when its current value was written
+- **THEN** that value is not `replaced`, though `&dev` is in `destroyedReaders`
+
+#### Scenario: A mixed file
+
+- **WHEN** a file has one `age1pq1…` recipient and one classical recipient
+- **THEN** every value in it is `still-classical`, and the file is listed with the classical recipient
+
+### Requirement: A dated batch's date makes its unfinished values due
+
+When a dated batch's `date` is set and not after the report's date, every value that is `still-classical` or `re-encrypted` SHALL be due, naming the batch, and SHALL join the batch of its `place`; while `date` is null, no value SHALL be due on the batch's account.
+
+#### Scenario: The date has passed
+
+- **WHEN** `datedBatches.post-quantum-readers.date` is before the `--as-of` date and a value is `re-encrypted`
+- **THEN** the value is listed as due with `post-quantum-readers` as its reason, in the batch of its place
+
+### Requirement: The report lists what one stolen key opens
+
+With `--custody` the report SHALL list, for each `readerKeys` entry whose `custody` includes `file` or `password-manager`, every entry whose secret files list that key as a current recipient, and, transitively, every entry readable by a key named in the `unlocks` of an entry already listed; it SHALL state that custody is as declared.
+
+#### Scenario: The operator key and the machine keys
+
+- **WHEN** the report runs with `--custody`, `readerKeys.admin-user.custody` includes `file`, and `sops:magnetite-age.key` lists `admin-user` as a reader and unlocks `readerKeys.magnetite`
+- **THEN** the listing for `admin-user` includes every entry whose files list `magnetite` as a reader
 
 ### Requirement: The report groups due entries into batches by place
 
@@ -167,7 +305,9 @@ Within a batch the report SHALL put `overlap = true` entries before `overlap = f
 
 ### Requirement: No scheduled effect reads the registry
 
-No systemd timer, launchd agent, nixbot effect or CI step SHALL run the report or read `flake.secretRotation`, until a change names the fact such a run establishes that the report run by the operator does not.
+No systemd timer, launchd agent, nixbot effect or CI step SHALL run the report, and none other than a flake check SHALL read `flake.secretRotation`, until a change names the fact such a run establishes that the report run by the operator does not.
+
+**Flake checks**: the registry check and the fleet obligation read the registry on every pull request the build service evaluates, including the `enforced` rule, but read neither the clock nor history, so they establish nothing about due-ness and are not scheduled effects.
 
 #### Scenario: The effect outputs are listed
 

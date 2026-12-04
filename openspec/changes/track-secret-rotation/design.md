@@ -39,11 +39,14 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
 - The date a value last changed is derived from public evidence, never typed in.
 - One command, run from the checkout, lists what is due and overdue as of today, grouped into batches by the place the operator has to go, each with its steps.
 - Values that a removed reader can still decrypt through history are reported.
+- Every reader key is recorded with its type (classical X25519, SSH-derived X25519, post-quantum hybrid, hardware-tagged hybrid) and its custody (where its private half lives), so the report lists every value still readable by a classical key and every value one stolen key file opens.
+- The post-quantum move is the registry's first dated batch (D13, D17, D18): its progress is reported as values re-encrypted, values replaced and values still classical.
 
 **Non-Goals:**
-- Rotating anything. The report produces the batches; the rotations are the operator's.
+- Rotating values on the interval schedule. The report produces the rotation batches; the replacements are the operator's. The post-quantum batch's new identities, re-encryption and reader retirement are tasks of this change (D18), which therefore stops being report-only and changes every host if the person accepts it (open question 3); its value replacements go through the report's rotation batches like any other.
 - Calling issuer APIs to read token metadata or to rotate automatically.
-- Moving recipients to post-quantum age keys (D13).
+- Answering the questions under "Open questions for the person"; the batch's steps are written to hold whatever the answers are, and the new identities are generated only after the custody question is answered.
+- Moving transit or signatures to post-quantum algorithms ("Transit and signatures").
 - Deleting the retired vars and secrets, which a separate cleanup change does (D10).
 - A scheduled reminder (D6).
 
@@ -53,7 +56,7 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
 
 - **Choice**: Add a flake-parts option `flake.secretRotation` in `modules/lib/secret-rotation.nix`:
   - `places.<place> = { description; url; account; }`.
-  - `classes.<class> = { intervalDays = nullOr positive int; triggers = listOf (enum [ "exposure" "reader-removed" "offboarding" "issuer-expiry" "ca-expiry" "host-reinstall" ]); sources = listOf str; }`.
+  - `classes.<class> = { intervalDays = nullOr positive int; triggers = listOf (enum [ "exposure" "reader-removed" "offboarding" "issuer-expiry" "ca-expiry" "host-reinstall" ]); sources = listOf str; }`, where each `sources` element is a reference's title and URL, never an id that resolves only in this design.
   - `secrets.<id> = { store; select; origin; place; procedure; class; overlap; mirrors; retired; }`, where:
     - `store` is one of `vars`, `clan-secret`, `legacy`, `outside`.
     - `select` is the generator name, the clan secret name, a legacy `file#key`, or a description for `outside`.
@@ -63,6 +66,11 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
     - `overlap` is a bool: the issuer can hold the new and the old value live at once.
     - `mirrors` lists the ids of copies that must change with it.
   - `destroyedReaders = listOf str`: the age public keys of former readers whose private halves the operator has recorded as destroyed (D8).
+  - `readerKeys.<name> = { recipient; type; custody; holder; role; }`, one per reader key named today (D16).
+  - `datedBatches.<name> = { date; description; sources; retiresReaderTypes; reencryptions; enforced; }` (D17).
+  - `classes.<class>.risk` and an optional per-entry override `secrets.<id>.risk`, an enum of D19's risk classes, and `secrets.<id>.unlocks`, the `readerKeys` names whose private halves the secret holds (D16).
+
+  The registry is a typed flake option, as `flake.users` and `flake.fleet.hosts` are, so it is read as `nix eval .#secretRotation`; plain derived values stay under `flake.lib`.
 
   Each file under `modules/` is already a flake-parts module, so the file that declares a generator (for example `modules/nixos/niks3.nix`) also sets `flake.secretRotation.secrets."vars:niks3-s3"`.
   The clan-core service generators get their entries in the inventory files that instance them (`modules/clan/inventory/services/*.nix`), which are first-party. Nothing is added to clan-core, so the vendored-versus-first-party boundary is not crossed.
@@ -89,9 +97,13 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
   2. **Rung 2, a check `checks.x86_64-linux.secret-rotation-registry`.** It is a pure evaluation over the source tree:
      - every `vars/**/<generator>` directory, every `sops/secrets/<name>`, and every top-level key of a flat legacy file (read by matching `^<key>: ENC[` lines of `builtins.readFile`) has an entry or is marked `retired`;
      - the nested and binary legacy files (`secrets/clusters/local/*`, `secrets/bridge/*`) have file-level entries;
-     - every entry's `select` names something in the tree.
+     - every entry's `select` names something in the tree;
+     - every recipient named by a `.sops.yaml` anchor, a `sops/users/*/key.json` or a `sops/machines/*/key.json` has exactly one `readerKeys` entry, every `readerKeys` entry names a recipient in the tree, and each entry's `type` agrees with its recipient's prefix (D16);
+     - every file holding a post-quantum reader key's private half (the files of an entry whose `unlocks` names a reader of a post-quantum type) has only post-quantum recipients, so new key material never starts out classical (D18 step 4);
+     - every reader key with the `recovery` role and a post-quantum type is a recipient of every encrypted file under `secrets/`, `sops/secrets/` and `vars/`, so the offline key can recover clan's tree as well as the legacy one (today's classical `&admin` reads no file under `sops/` or `vars/`, D13);
+     - while a dated batch has `enforced = true`, no recipient so named has a type that batch retires (D18 step 7).
 
-     Its mutants are a phantom directory without an entry, which must yield one problem, and an entry naming a missing file, which must yield one problem. It carries a `testSizes.checks` entry.
+     Its mutants are a phantom directory without an entry, an entry naming a missing file, a recipient without a `readerKeys` entry, a classical recipient typed `mlkem768-x25519`, a classical anchor left while `enforced = true`, a post-quantum machine key's file with a classical recipient, and a post-quantum recovery key missing from one vars file; each must yield exactly one problem. It carries a `testSizes.checks` entry. It reads the registry but not the clock or history, so it is a flake check, not a scheduled effect (D6).
 - **Rationale**: these are the cheapest rungs that observe the failure: an entry missing for a generator, or an entry outliving its secret. Neither needs a clock or git history. The regex read keeps import-from-derivation out of evaluation (`preferences-nix-development`).
 - **Alternatives considered**:
   - A required option with no default on the seam entry: rejected for the reasons in D1.
@@ -107,6 +119,10 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
   - For GitHub Actions secrets: `updated_at` from `gh secret list --json name,updatedAt`.
   - The OpenTofu deploy keys and the ZeroTier metrics token have no signal and are listed as "unknown".
   - **Removed readers**: for each value, the union of the recipients over every revision since its current ciphertext appeared, minus today's recipients.
+  - **Declared re-encryption for a dated batch**: a revision listed in a dated batch's `reencryptions` (D17) is a re-encryption for every value of a file it changed, never a rotation, whether the file holds one value or several, provided that after it the file has no reader of any type the batch retires and that it changed every value's ciphertext (renewed the data key). The walk for the earliest revision carrying a value continues past it as if the ciphertext had not changed. A revision that is not listed, or that leaves any retired-type reader in the file, keeps the ordinary rules: removing the last SSH-derived reader from a single-value file and renewing its data key while the classical `&admin` still reads it is a rotation, and the removed readers make the value due under D8.
+    The exemption is declared rather than inferred from the recipients, because an inferred trigger also fires on partial removals. A merge queue rebases commits, so a revision is listed by its hash on main, in a commit after it lands.
+    Without this rule, every clan var's `sops rotate` in D18 step 5 would read as a replacement and the batch would report done with every value still the one written under classical readers.
+  - **Two-commit warning**: when a commit that changed every value's ciphertext and no recipient follows a commit that only removed retired-type readers from the same file, the report warns that the pair looks like a re-encryption split in two, because by the rules above it reads as a replacement and would give a false `replaced`.
 - **Evidence** (brainstorm.md Q1, sops 3.13.3 on throwaway keys; repository history):
   - `updatekeys` leaves `lastmodified`, `mac` and every value ciphertext unchanged.
   - `rotate` changes all three.
@@ -159,7 +175,7 @@ Three consequences follow:
 
 CIS Controls v8.1 give no key or secret rotation interval in any safeguard (3.10, 3.11, 5.x, 6.x) [R5], and PCI DSS 3.7.4 leaves the cryptoperiod to the entity [R6].
 
-References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.3) carries the ids it rests on:
+References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.3) carries the title and URL of each reference it rests on, not the ids below:
 - [R1] NIST SP 800-57 Part 1 Rev. 5 (May 2020), §5.3, §5.3.1, §5.3.3.1, §5.3.6, Table 1. https://doi.org/10.6028/NIST.SP.800-57pt1r5
 - [R2] NIST SP 800-63B-4 (July 2025), §3.1.1.2 item 6. https://doi.org/10.6028/NIST.SP.800-63B-4
 - [R4] OWASP Secrets Management Cheat Sheet, §2.4, §2.7.2, §2.7.4. https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
@@ -186,13 +202,14 @@ References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.
 
 ### D6: One report app, run from the checkout; no scheduled effect
 
-- **Choice**: `nix run .#secret-rotation-report [--as-of DATE] [--place P] [--json]`.
+- **Choice**: `nix run .#secret-rotation-report [--as-of DATE] [--place P] [--batch NAME] [--custody] [--json]`.
   - The app's derivation embeds the registry as JSON, which is evaluated, so the result is pure.
   - At run time it reads git history and sops metadata in the working tree (D4) and `gh secret list` when `gh` is authenticated, then prints the batches (D7).
   - It exits 0 when it prints. A malformed registry fails earlier, at evaluation.
 - **Effect rule**:
   - Fact the report establishes: which secrets are due as of a date. That depends on the clock and on git history, and the flake source a build sees carries neither (`self` has no `.git`). So no evaluation, build or existing check can establish it.
   - Fact a scheduled reminder would add: that the operator learns of a due batch without running the report. That is a runtime fact, but it is only needed if the report is forgotten, and no evidence of that exists yet. So no timer, effect or CI step is added. If a due batch is later found overdue past its interval at a review, a weekly launchd agent on the operator's workstation, which has the checkout, would run the report and post the batch names through the existing `ntfy-alerter` path; that change must name this fact.
+  - Flake checks are not scheduled effects. The registry check (D3) and the fleet obligation read `flake.secretRotation` on every pull request nixbot evaluates, including the `enforced` rule of D18 step 7, but they read neither the clock nor history and establish nothing about due-ness, so the rule above does not cover them.
 - **Alternatives considered**:
   - A `checks` derivation that fails when something is overdue: rejected because a check cannot read the clock, and making one would make every build depend on the date.
   - A nixbot `onSchedule` effect: rejected because effect sandboxes get the source without history, and a reminder is not yet justified.
@@ -226,13 +243,14 @@ References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.
 
 ### D8: A value a removed reader holds is due, except through the destroyed development key
 
-- **Choice**: A live value whose removed readers include any key other than those in `destroyedReaders` is due now. `destroyedReaders` holds one key: the retired development key `age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy` (`&dev`, "sops-dev-ssh in Bitwarden"), which the operator recorded as destroyed on 2026-11-29.
+- **Choice**: A live value whose removed readers include any key other than those in `destroyedReaders` is due now. The one other exception is a retired-type reader removed in a revision a dated batch lists in `reencryptions` and that left no retired-type reader in the file (D4, D17); a reader removed in any other revision, or of a type the batch does not retire, keeps the rule. `destroyedReaders` holds one key: the retired development key `age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy` (`&dev`, "sops-dev-ssh in Bitwarden"), which the operator recorded as destroyed on 2026-11-29.
   The report names other removed readers from today's `.sops.yaml`, `sops/users` and `sops/machines`, or else from the `.sops.yaml` anchor that named the key in history (`git log -S`), or else prints the key.
 - **Effect on 2026-11-28's inventory**: of the 49 live values held by a removed reader, 39 were held only by `&dev` and are no longer due on that account. Ten stay due:
   - five values in `secrets/shared.yaml` (`CACHIX_AUTH_TOKEN`, `CLOUDFLARE_API_TOKEN`, `FAST_FORWARD_PAT`, `FLAKE_UPDATER_PRIVATE_KEY`, `GITHUB_TOKEN`), held by `&blackphos`, `&ci`, the retired `&orb-nixos` and `&stibnite` keys, and the three family members' keys removed on 2026-11-16;
   - the four local-cluster step-ca keys, held by `&blackphos` and the retired `&orb-nixos` and `&stibnite` keys;
   - `user-password-cameron`, held by the first galena machine key.
 - **Rationale**: one list of public keys is the smallest record that lets the report drop a reader; a key not on it keeps the rule.
+- **Not for classical exposure**: `destroyedReaders` drops a reader from the removed-reader rule only. It does not clear a value's classical exposure (D17), because a quantum computer recovers an X25519 private key from its public half, which every revision of the repository records, so destroying the private half does not remove the exposure. The values held only by `&dev` are still classical-exposed.
 - **Alternatives considered**: a record per former reader with a name and a flag. Rejected because only one reader needs it, and names are already recoverable from history.
 
 ### D9: Issuer-side expiry for forge tokens and Cloudflare tokens
@@ -256,10 +274,27 @@ References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.
 - **Choice**: `CLOUDFLARE_ACCOUNT_ID`, `BITWARDEN_EMAIL`, `CACHIX_CACHE_NAME`, `FLAKE_UPDATER_APP_ID`, the `linear-workspace-*` keys and the other non-secret values found by the inventory get class `identifier`, with no interval and no triggers. They stay where they are.
 - **Alternatives considered**: moving them out of the encrypted files. Deferred, because it changes consumers and gains nothing for rotation.
 
-### D13: A dated event for the post-quantum move
+### D13: The post-quantum move is the registry's first dated batch
 
-- **Choice**: Every `recipient-key` entry carries a dated event on 2030-01-01, the start of NIST IR 8547's deprecation of classical key establishment [R29]. Moving readers to age's hybrid ML-KEM recipients (`age-keygen -pq`, age ≥ 1.3) is a separate change before then, once sops supports them.
-- **Rationale**: the move rewrites every secret file's readers and is its own piece of work; the event keeps it in the report.
+- **Choice**: Moving every secret file to post-quantum readers, and replacing every value a classical reader could read, is the registry's first dated batch, `datedBatches.post-quantum-readers` (D17), laid out in D18.
+  It starts once the registry and the report land (sections 1–4 of the tasks), because the batch is measured by them: the inventory comes first.
+  Its date is 180 days after the report first runs (D20); `date` stays `null` until that first run fixes the day.
+  This replaces the earlier form of this decision, a dated event on 2030-01-01 (NIST IR 8547's deprecation of classical key establishment [R29]) on every `recipient-key` entry with the move planned "once sops supports them"; the locked sops already supports them.
+- **Evidence**, read at the revisions this repository locks (nixpkgs `bd5b7d0`, sops-nix `d797e27`, clan-core `78d5de2`) and from the throwaway-key probes of 2026-12-04 (`logs/pq-probes-20261204-{sops,clan,ssh,tincr}.log`):
+  - **sops and sops-nix read and write post-quantum readers.** nixpkgs `bd5b7d0` carries sops 3.13.3, age 1.3.2, ssh-to-age 1.3.0, age-plugin-yubikey 0.5.1 and age-plugin-se 0.2.1 (`nix eval`). sops 3.13.3 parses `age1pq1…` recipients with `age.ParseHybridRecipient` and `AGE-SECRET-KEY-PQ-1…` identities with `age.ParseHybridIdentity` (`age/keysource.go:491-492, 566-567`), linking age v1.3.1. sops-nix `d797e27` builds against sops v3.13.3 (`go.mod`) and copies a host's key file verbatim into the file it names in `SOPS_AGE_KEY_FILE`, so the sops library parses a post-quantum identity there. The probe encrypted to a post-quantum key with sops 3.13.3 and decrypted with it.
+  - **Hardware-tagged hybrid readers go through age's plugin protocol in sops.** sops 3.13.3 hands any `age1…` recipient with a second `1` that is not `age1pq1…`, `age1tagpq1…` included, to `plugin.NewRecipient` (`keysource.go:498`), so encrypting to one needs a binary named `age-plugin-tagpq` on the encrypting host's `PATH`. age ships one under `extra/age-plugin-tagpq`, and age-plugin-yubikey 0.6.0's release notes say its binary can be installed under that name.
+  - **age has post-quantum keys and is retiring classical ones.** Support is built into age v1.3.0 and later (README, "Post-quantum keys"). The keys are a hybrid of X25519 and ML-KEM-768: the public key `age1pq1…` is 1959 characters in the probe, the private key starts `AGE-SECRET-KEY-PQ-1` (`age.1.ronn`, "Native keys"). age 1.4.0's command-line tool warns at every use of a classical key, and "future versions of age will block encrypting with legacy non-PQ keys"; `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT` (the stated future default) or `YES` opts into that block now (`age.1.ronn`, "POST-QUANTUM SECURITY"). The variable is read only in `cmd/age/pqc.go`, not by the Go library sops links, so it does not reach sops, sops-nix or clan. nixpkgs `bd5b7d0` has age 1.3.2, whose `age-keygen` makes classical keys unless given `-pq`.
+  - **Mixing: age refuses it, sops does not.** age will not encrypt one file to both post-quantum and classical recipients, "as that would defeat the post-quantum security of the encryption" (`age.1.ronn`; the check is in `age.go`). sops never reaches that check: `MasterKey.Encrypt` makes a separate age encryption of the file's data key for each reader, each to one recipient (`keysource.go:163-197`). The probe confirmed it: sops 3.13.3 wrote one file with a post-quantum and a classical reader, one stanza each, and each identity alone decrypted it. The data key decrypts every value in the file, so such a file is exactly as strong as its weakest reader: one classical stanza left in it leaves every value open to whoever can recover that X25519 key (A589). A file is moved only when no classical stanza remains.
+  - **`updatekeys` keeps the data key; `rotate` renews it.** In the probe, `sops updatekeys` changed the recipient list and left the value's ciphertext byte-identical, because the data key was kept (as in D4's evidence). A data key wrapped to a classical reader in any published revision is as exposed as the values, so re-encryption is `updatekeys` followed by `sops rotate`, or `sops rotate --add-age … --rm-age …` in one step, committed together (D18 step 5).
+  - **Size.** A post-quantum stanza adds about 4.2 KB to a YAML secret file, against about 570 bytes for a classical one (probe). The vars file `vars/shared/crs58-commit-signing-key/key/secret` has ten readers today.
+  - **Key generation is the gap.** clan-core `78d5de2` makes keys by running plain `age-keygen`: user and machine keys through `generate_private_key` (`clan_cli/secrets/sops.py:380`, which `clan_lib/vars/secret_modules/sops.py:75` calls for a new machine key) and the age backend's keys in `clan_lib/vars/secret_modules/age.py:319`. On age 1.3.2 that gives classical keys. Everything else the probe exercised in clan accepted a post-quantum key: the recipient pattern, key-file parsing, deriving the public key with `age-keygen -y`, the `key.json` round trip, and encryption and `updatekeys` through `sops_run`. A full `clan vars generate` with imported post-quantum keys in a throwaway clan flake is not yet tested (task 6.3). ssh-to-age 1.3.0 converts an Ed25519 key to an X25519 one (`convert.go`), so it cannot produce a post-quantum key (A591). `modules/checks/sops-correspondence.nix` requires every user anchor and every `sops/users/<u>/key.json` to equal ssh-to-age of the user's first login key, which no post-quantum key can satisfy.
+  - **Every reader today is classical and the ciphertext is public.** 199 tracked files outside the docs carry sops ciphertext, with 445 recipient stanzas over 21 distinct keys, all X25519, and no `age1pq1`, `age1tag`, `age1yubikey` or `age1se1` recipient (`git grep` at trunk). The repository is public (A393). age's README: "If a file encrypted with legacy non-PQ keys is public or anyway recorded by an attacker, you should assume its contents could become compromised in the future regardless of whether it is re-encrypted now." Re-encryption protects only values written afterwards, so every value already committed under a classical reader must also be replaced at its issuer (A590).
+  - **The offline recovery key cannot recover the clan tree.** `&admin` (`age1vy7…`) is a recipient of every `.sops.yaml` rule and of no file under `sops/` or `vars/` (`grep -rl`, `logs/hardware-rooted-secrets-20261204.md` §1). Only the operator key and the `fleet-deployers` group can decrypt the machine keys and vars today. The batch fixes this: the new offline key is a reader of both trees (D18 step 2, task 7.4, and D3's reader check).
+  - **The operator key does four other jobs** (same report, §1): it is ssh-to-age of crs58's SSH login key (`.sops.yaml:8-10`); it is cameron's home key, bridged and decrypted into `/run/secrets` on the six NixOS hosts (`secrets/bridge/crs58-age-key.enc`, `modules/system/hm-sops-bridge.nix:157-169`); it is the Mac home key that a LaunchDaemon reads at boot from `~/.config/sops/age/keys.txt` (`modules/home/base/sops.nix:29`, `modules/darwin/sops-boot-install.nix`); and agent sessions running as crs58 can read that file. A disk image of a workstation, the Bitwarden vault, or root on any NixOS host therefore yields the whole tree today.
+- **Rationale**: the tools the move needs at rest are already locked here, except key generation, and the probe shows clan accepts keys made outside it. The cost of the move is dominated by replacing values, which the registry already organizes by place; reusing it gives the move one record and one report. The urgency is the confidentiality of ciphertext an attacker can store today: age's README gives "recent updates to quantum cryptanalysis timelines" as the reason, and NSA's advisory of 2 December 2026 says "adversaries are already collecting encrypted information to decrypt once the capabilities become available".
+- **Alternatives considered**:
+  - The 2030 event: rejected, because the ciphertext is public now and the deprecation date of a standard bounds nothing about when stored ciphertext is broken.
+  - A separate change: rejected, because the move is measured by this change's registry and report, and its completion condition is the removed-reader rule of D8 applied to classical readers.
 
 ### D14: Copies are declared as mirrors
 
@@ -274,6 +309,91 @@ References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.
 
 - **Choice**: When a due key is no longer used, the sitting revokes it at its issuer and deletes it and its registry entry, rather than rotating it. The candidates on 2026-11-28 were `aws-credentials`, `firecrawl-api-key`, `glm-api-key` and `huggingface-token` in the crs58 home, and `GITHUB_TOKEN` in `secrets/shared.yaml`; `huggingface-token` left the list on 2026-11-30, when it was rotated for the `hf` CLI (`HF_TOKEN_PATH`) and the Hugging Face MCP server. The step templates offer "revoke and delete" beside "rotate" for every issued entry.
 
+### D16: Every reader key is recorded with its type and custody
+
+- **Choice**: `flake.secretRotation.readerKeys.<name> = { recipient; type; custody; holder; roles; }`, one per reader key named today, written in `modules/lib/secret-rotation/operator.nix` for the `.sops.yaml` anchors and beside `flake.lib.fleetDeployer` and `flake.lib.darwinMachineKeys` for the clan users and machines.
+  - `type` is one of `x25519` (a classical key generated for itself), `x25519-from-ssh` (a classical key computed from an SSH key by ssh-to-age, today every person's key, `&ci` from `sops-ci-ssh` in Bitwarden, and `&blackphos`), `mlkem768-x25519` (age's post-quantum hybrid, `age1pq1…`) and `mlkem768-p256-tag` (the hardware-tagged hybrid, `age1tagpq1…`, whose P-256 half is held in hardware).
+  - `custody` is a non-empty list drawn from `file` (an identity file on a disk), `password-manager`, `hardware` (a token or enclave that does not release the private half) and `offline` (kept off every connected machine). Today the operator key's custody is `[ "file" "password-manager" ]`: its SSH key pair is in Bitwarden and its derived identity is in `~/.config/sops/age/keys.txt`.
+  - `holder` names the person, host or automated runner that holds the key.
+  - `roles` is a non-empty list drawn from `root` (re-keying and editing every file, used by a person), `home` (decrypting one home's secrets), `machine`, `deployer`, `ci` and `recovery`. Today the operator key carries `[ "root" "home" ]`, which is what open question 1 asks to split; a key per role lets the custody view show each role's exposure separately.
+  - A secret that holds a reader's private half names it in `unlocks`: each `sops:<host>-age.key` unlocks that host's machine key, and each `legacy:secrets/bridge/<user>-age-key.enc` unlocks that person's home key.
+- **What the report does with it**: it types every reader of every value (D17), and with `--custody` it lists, for each reader key whose custody includes `file` or `password-manager`, every value that one stolen copy of that key opens, following `unlocks` transitively, so the operator key's entry shows the whole tree it opens through the machine keys and the bridge keys.
+- **Boundary**: the registry check (D3) compares `recipient` with the tree and `type` with the recipient's prefix: the post-quantum types require `age1pq1` or `age1tagpq1`, the classical types forbid both. Custody and roles are declared, not observed; the report states them as declared (A592). For a historical reader with no entry, the report takes the type from the prefix and treats any other `age1…` recipient as classical.
+- **Alternatives considered**: deriving the type from the prefix alone. Rejected because `x25519-from-ssh` and `x25519` share a prefix, and the SSH derivation is what D18 step 3 has to change.
+
+### D17: A dated batch, and the post-quantum batch's progress
+
+- **Choice**: `datedBatches.<name> = { date = nullOr date string; description; sources; retiresReaderTypes = listOf type; reencryptions = listOf commit hash; enforced = bool; }`. The first and only entry is `post-quantum-readers`, with `retiresReaderTypes = [ "x25519" "x25519-from-ssh" ]`, `date = null` until the report's first run fixes it at 180 days later (D20), `reencryptions = [ ]` until D18 step 5 lands, and `enforced = false` until D18 step 7 turns it on (D20).
+  `reencryptions` lists, by their hashes on main, the commits of D18 step 5. Only a listed commit that leaves no reader of a retired type in a file it changed, and renews that file's data key, is treated as a re-encryption (D4), and only the retired-type readers it removed are exempt from D8.
+  `nix run .#secret-rotation-report -- --batch post-quantum-readers` classifies every live value:
+  - **still classical**: today's readers of its file include a key of a retired type;
+  - **re-encrypted, not replaced**: today's readers include no retired type, but some revision from the value's last rotation onward (D4, with the declared re-encryptions) had one;
+  - **replaced**: no revision from its last rotation onward had a reader of a retired type;
+  - **accepted**: the person set its risk to `accepted` (D19);
+  - **not secret**: its risk is `none`;
+  - **no repository ciphertext**: an `outside` entry with no `mirrors` entry in the repository, such as the OpenTofu deploy keys, the ZeroTier metrics token and the reader keys themselves. Such a value was never encrypted to a reader here, so the batch neither moves nor replaces it; it is listed apart and does not count toward the batch. An `outside` entry with a mirror in the repository, such as the GitHub Actions copies of `CACHIX_AUTH_TOKEN` and `FAST_FORWARD_PAT`, takes its mirror's class, because both copies hold one value.
+  It prints the counts of each, the values of the first three grouped by risk class and then by place, and the files still holding a classical stanza. Once `date` is set and has passed, every value that is still classical or re-encrypted is due, with the batch's name as the reason, and joins its place's rotation batch.
+- **Rationale**: the counts are the progress the move needs, and each is derived from the tree and history as D4 already does; nothing is entered by hand except the date, the risk overrides and the list of re-encryption commits, which is declared because an inferred trigger also fires on partial removals. A classical exposure is cleared only by replacing the value, whatever `destroyedReaders` says (D8).
+- **Alternatives considered**: a per-value "moved on" date. Rejected, as D4 rejects `rotatedAt`, because history gives it. Inferring the re-encryption from "the last retired reader left the file": rejected because it fires on a commit that removes the last SSH-derived reader while the classical `&admin` remains.
+
+### D18: The sequence of the post-quantum batch
+
+Each step names who acts. A HOST STEP changes a host and verifies on it; a PERSON STEP is done by a person with a key or a console. A HOST STEP with system-level effects on a person's Mac (stibnite, argentum, rosegold, blackphos), such as installing a machine key under `/var/lib/sops-nix` or changing what the boot-time LaunchDaemon reads, runs only after the same step has passed in a darwin clone test and cites that passing record under `/Users/Shared/vanixiets/darwin-vm-test/passed/` (`modules/README.md`, "On-demand darwin clone tests"). The steps hold whatever the answers to the open questions are; where an answer changes a step, the step says which.
+
+1. **Prerequisites.** The registry, its checks and the report have landed, and the first `--batch` report shows every value still classical; that first run also fixes the batch's date (D20). The evidence tasks (6.1–6.3) have passed. The person has answered open questions 1, 2 and 3, and the answers are written into this design beside D20.
+2. **New identities**, generated only after open questions 1 and 2 are answered, outside clan and imported (D20), with `age-keygen -pq` on today's age 1.3.2 or with `age-keygen`'s post-quantum default once age 1.4 is available, each registered in `readerKeys` with its type, custody and roles in the commit that adds its public half:
+   - the operator root, in the custody open question 2 decides, and, if open question 1 splits the roles, a separate file-based post-quantum home key for cameron (PERSON STEP);
+   - a new offline recovery key to replace `&admin`, a post-quantum identity on an offline medium (D20), made a reader of both `.sops.yaml`'s rules and clan's tree (a `sops/users` entry or a group every clan secret and var names), which today's `&admin` is not (PERSON STEP);
+   - `&ci`, set as the GitHub Actions secret it is read from (PERSON STEP; open question 4);
+   - fleet-deployer's key (HOST STEP on cinnabar), before any machine key, because clan adds the `fleet-deployers` group to the machine keys it stores (step 4);
+   - a machine key for each of the nine clan machines, which also replaces `&blackphos`'s host-key-derived reader with a machine key;
+   - a key for each other person and account: raquel, janettesmith, christophersmith, tara, ubuntu, claude-sandbox and runner (PERSON STEP for each person, told in advance).
+3. **Correspondence.** People's keys are independent post-quantum keys, no longer derived from SSH keys (D20). `modules/checks/sops-correspondence.nix` stops comparing user anchors and `sops/users/<u>/key.json` with ssh-to-age of login keys and compares them with the recipients recorded in `readerKeys` instead, accepting plugin recipients (`age1tagpq1…`) as well as `age1pq1…`; the secrets guide's workstation key procedure stops deriving the key with ssh-to-age and copies the person's identity file instead. The requirements `A workstation's personal key is derived from the person's SSH key in the key store` (`secret-custody`) and `The correspondence check compares user anchors and clan user keys with login keys` (`secret-custody-interface`) get MODIFIED deltas in this change with task 7.3; the change `delegate-fleet-deploys` also modifies the second requirement, so the delta is written against whichever text is on main then.
+4. **Add the new readers, inside out along the key chain**, each holder keeping its old identity beside the new one until step 7:
+   1. the operator root (and the home key, if split): added to `sops/users` and the `.sops.yaml` anchors;
+   2. the machine keys: each new private half stored in `sops/secrets/<host>-age.key` with only post-quantum readers from its first commit, then installed on its host (HOST STEP: a NixOS deploy, or `clan vars upload` on a darwin host), then added as a reader. clan's `encrypt_secret` adds the machine's default groups (`clan_lib/vars/secret_modules/sops.py:75-85`), so a key is stored through clan only once every member of those groups is post-quantum, and otherwise with `sops encrypt` to the post-quantum recipients directly;
+   3. the bridge keys: each person's new home key stored in `secrets/bridge/<user>-age-key.enc`, also with only post-quantum readers from its first commit (HOST STEP on the NixOS hosts that bridge it);
+   4. the vars and the legacy files: `sops updatekeys` adding every new reader.
+   Each layer is readable by the new key one step up before the next layer is encrypted to it, so no holder is locked out. Every host verifies that its new identity alone decrypts one of its files before the next layer. D3's check fails if a file holding a post-quantum key's private half ever has a classical reader.
+5. **Re-encrypt.** In one commit per store, remove every classical reader and renew every file's data key: run `sops updatekeys` to drop the classical readers, then `sops rotate` on the same files, in that order, in one working copy (or `sops rotate --add-age … --rm-age …` as one command), and commit both together with no value changed. The intermediate state after `updatekeys` is never committed or pushed: `updatekeys` alone keeps the data key, which was wrapped to classical readers in published revisions, and a commit that only drops readers followed by one that only renews the key reads as a replacement (D4's two-commit warning). After the commits land, a follow-up commit lists their hashes on main in `datedBatches.post-quantum-readers.reencryptions`. A HOST STEP then deploys every host and reads every alert posted since the deploy started. The report then shows no value still classical.
+6. **Replace values**, through the report's rotation batches, in the order of D19's risk classes (PERSON STEPs at issuers; HOST STEPs for regenerated values). Each value moves from "re-encrypted, not replaced" to "replaced".
+7. **Retire the classical readers**: delete the old identities from hosts (HOST STEP), from workstations and the password manager (PERSON STEP), and destroy the offline `&admin` key (PERSON STEP; open question 4); remove their `readerKeys` entries. Then set `datedBatches.post-quantum-readers.enforced = true` (D20), so the registry check fails on any current reader of a type the batch retires; that standing rule replaces the mixed state steps 4–5 allowed.
+
+### D19: Risk classes order the replacements
+
+- **Choice**: Each class of D5 carries a default `risk`; an entry may override it.
+
+| risk | meaning | default for classes |
+|---|---|---|
+| `outside` | an outsider holding the value can act at an internet-facing issuer with nothing else | `cloud-admin`, `forge-token`, `app-key`, `third-party-key`, `webhook` |
+| `trust` | the value lets its holder be believed as the fleet or a person, or read other secrets | `ca-key`, `signing-key`, `host-identity`, `recipient-key` |
+| `inside` | the value is usable only from inside the fleet's network or on a host | `service-shared`, `leaf-cert` |
+| `data` | the value protects data an attacker must obtain separately, or is memorized | `password`, `data-key` |
+| `accepted` | a secret the person has decided to treat as disclosed rather than replace, set only per entry | none |
+| `none` | not a secret | `identifier` |
+
+  A `service-shared` token accepted on a public hostname overrides to `outside`. The report orders the batch's outstanding values `outside`, `trust`, `inside`, `data`; `accepted` and `none` are listed apart and never due on the batch's account.
+- **Rationale**: an `outside` value needs no other foothold, and most of these classes rotate every 90 or 365 days anyway (D5), so replacing them first costs least. `trust` values are the expensive ones (re-signing certificates, `known_hosts` pins, the keys of the chain), and a decrypted signing key forges without breaking any signature algorithm, so they come next. `accepted` is kept apart from `none` so that a decision to live with a disclosure stays visible as one, pending open question 5. The person chose this order (D20).
+
+### D20: The person's answers of 2026-12-04
+
+- **Choice**: The person accepted the recommendation on eight questions this design had raised. Each item states what was decided; text marked as a consequence is the design's, not part of the decision.
+  1. **Replacement order.** Values are replaced in D19's order: `outside`, `trust`, `inside`, `data`. No value is marked `accepted` as disclosed until the `data` class has been looked at value by value (the restic password protects dumps that are not public; the wifi PSK and login passwords are memorized).
+  2. **No derivation from SSH keys.** Each person gets an independent post-quantum key. Consequence: `sops-correspondence` compares anchors and `sops/users/*/key.json` with the `readerKeys` record (D18 step 3).
+  3. **Key generation.** Keys are generated outside clan and imported, with no clan-core patch, and this is revisited when clan generates post-quantum keys itself. Consequence: task 6.3 tests a full `clan vars generate` with imported keys before the batch relies on it (A591).
+  4. **Public ciphertext.** Ciphertext stays in the public repository for now, because every value committed so far must be replaced either way (A393); the question is revisited after the batch.
+  5. **Enforcement.** Both: the registry check's `enforced` rule is turned on at D18 step 7 (D3), and `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT` is set in people's shells as soon as age 1.4 is available. Consequence: `enforced` stays `false` until step 7 (D17); the variable reaches only the `age` command-line tool (D13).
+  6. **Offline recovery key.** It is a post-quantum identity on an offline medium, so that recovery needs no plugin or device that may not exist later. Consequence: D18 step 2 makes it a reader of both `.sops.yaml`'s rules and clan's tree, which today's `&admin` is not.
+  7. **Rest before transit.** The batch covers secrets at rest first, because the repository publishes its ciphertext and anyone can harvest it without a position on the network path; transit stays tracked elsewhere ("Transit and signatures").
+  8. **Target date.** The batch's date is 180 days after the report first runs, with the new keys and the re-encryption (D18 steps 2–5) done within the first 90 days. Consequence: the day is written into `datedBatches.post-quantum-readers.date` after the report's first run on main (task 7.1).
+- **Evidence for the age 1.4 condition**: a separate change adds age 1.4.0 as a first-party package, whose `age-keygen` makes post-quantum keys by default. This change does not depend on it: until age 1.4 is available, keys are generated with age 1.3.2's `age-keygen -pq`, and the shell variable waits.
+
+### Transit and signatures
+
+Transit is tracked elsewhere. The probe of 2026-12-04 found that sessions from a Mac to a NixOS host already negotiate `mlkem768x25519-sha256`, only because the NixOS sshd does not offer `ecdh-sha2-nistp256`, which macOS's `/etc/ssh/crypto.conf` puts first; sessions from a Mac to a Mac probably stay classical (not probed). The tincr mesh supports `crypto = "pq"` and its migration is CAM-109; reading the source suggests the switch is a flag day, because nodes rendered from different revisions during a rolling deploy reject each other's key exchange (untested).
+
+Signatures wait on upstream. SSH host and CA keys, commit signing keys, the Nix cache key, the fleet CAs and tincr node keys are Ed25519 or ECDSA, and none has a post-quantum replacement in the tools this fleet uses. A forged signature needs a quantum computer at the time of the attack, so this risk is not retroactive; the private halves of those keys are in this repository's ciphertext, though, so their confidentiality is part of this batch (risk class `trust`).
+
 ## Risks / Trade-offs
 
 - [Risk] A value re-encrypted unchanged reads as rotated, so a due secret can look fresh. → Mitigation: the report names the commit each date comes from, so a migration commit is visible. Procedures that move values between stores record it in the commit message.
@@ -281,18 +401,41 @@ References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.
 - [Risk] Entries beside definitions are spread across many files and can be copied wrong. → Mitigation: the enums for place, class and procedure fail evaluation on a typo, and D3 fails on a missing or dangling entry.
 - [Trade-off] The report needs git history and a checkout, so it does not run from a store path. Accepted, because the operator runs it where they work, and without history it falls back to file-level dates and says so.
 - [Trade-off] No push reminder. Accepted until a due batch is found forgotten (D6).
-- [Risk] Concurrent changes also add world assumptions, and A393 and A394 may collide with another change's numbers. → Mitigation: checked against main and the changes it carries on 2026-11-29 (highest 398, none at 393 or 394); renumber at archive if one appears.
+- [Risk] Concurrent changes also add world assumptions, and A393 and A394 may collide with another change's numbers. → Mitigation: checked against main and the changes it carries on 2026-11-29 (highest 398, none at 393 or 394); renumber at archive if one appears. A589–A592 were checked on 2026-12-04 against main, every change in the working tree and every fetched branch (highest 588).
+- [Risk] A host is locked out when a file drops its classical reader before the host holds its new identity. → Mitigation: D18 step 4 adds readers inside out and verifies on each host before step 5 removes anything; darwin hosts need `clan vars upload` first.
+- [Risk] One classical stanza left in a file cancels its protection silently, because sops accepts the mix (A589). → Mitigation: the `--batch` report lists every file with a classical stanza, and D18 step 7 turns it into a failing check (D20).
+- [Risk] Re-encryption reads as rotation, so the batch could report values as replaced that are not. → Mitigation: D4's declared re-encryption rule, which applies only to commits listed in `reencryptions` that leave no retired-type reader and renew the data key, and D4's two-commit warning; the unit test (task 4.5) covers both.
+- [Risk] A partial removal escapes the removed-reader rule. → Mitigation: the D8 exemption covers only retired-type readers removed in a listed re-encryption that left none behind.
+- [Risk] New key material starts out classical, because clan adds a machine's default groups when it stores the machine key. → Mitigation: D18 step 4 stores those keys with post-quantum readers only, and D3's check fails on a classical reader of any file holding a post-quantum key's private half.
+- [Trade-off] Post-quantum stanzas grow every secret file by about 4.2 KB per reader. Accepted.
+- [Risk] Declared custody is wrong, so the stolen-file view understates exposure. → Mitigation: A592 states it, and the view is labelled as declared.
 
 ## Migration Plan
 
-N/A for deployment: no host configuration changes, and the checks and the app are new outputs.
+N/A for the registry, the checks and the app, which are new outputs and change no host configuration.
 Order of landing:
-1. registry options with places and classes;
+1. registry options with places, classes, reader keys and dated batches;
 2. entries beside definitions, with the checks;
-3. report app.
+3. report app;
+4. the post-quantum batch, in D18's order, which changes every host's machine key and every secret file's readers.
 
-The first report after landing is the operator's starting list.
+The first report after landing is the operator's starting list, and its `--batch post-quantum-readers` output is the batch's starting count.
 
-## Open Questions
+## Open questions for the person
 
-All questions are settled: the intervals as D5's table, generated admin and break-glass passwords as `service-shared` in D5, and backup and disk keys as events only in D5; the reminder in D6; removed readers in D8; issuer expiry in D9; retired material and its revocations in D10; other people's credentials in D11; identifiers in D12; post-quantum readers in D13; copies in D14; and unused keys in D15. None remains open.
+The questions raised when this change was first written are settled: the intervals as D5's table, generated admin and break-glass passwords as `service-shared` in D5, and backup and disk keys as events only in D5; the reminder in D6; removed readers in D8; issuer expiry in D9; retired material and its revocations in D10; other people's credentials in D11; identifiers in D12; copies in D14; and unused keys in D15. Of the post-quantum batch's questions, eight are settled in D20.
+The following remain, and this design does not decide them. The hardware facts below are from the read-only research of 2026-12-04 (`logs/hardware-rooted-secrets-20261204.md`), including its throwaway tests 1–5 on sops 3.13.3 and age 1.3.2.
+
+1. **Whether to split the operator key's roles.** Today one key does five jobs: it is the root that re-keys and edits every file; it is ssh-to-age of crs58's SSH login key; it is cameron's home key, bridged and decrypted on the six NixOS hosts; it is the Mac home key the boot-time LaunchDaemon reads from `~/.config/sops/age/keys.txt`; and agent sessions running as crs58 can read it (D13). A split would give a root used only by the person for re-keying and editing, new file-based post-quantum home keys for the bridge and the Macs, and machine, deployer and CI keys unchanged in role, each a separate `readerKeys` entry with its own custody and roles (D16). Options: split; or keep one key. Without the split, any hardware root still leaves the whole tree on six hosts and every workstation disk, so the split is a precondition of open question 2's hardware options. Recommendation: yes, split.
+2. **Where the operator root's private half lives.** Options, none chosen here; for each, what one compromise yields:
+   - a post-quantum identity file on disk or in the password manager, as today but post-quantum: a disk image, the vault, or a running session yields the whole root;
+   - age-plugin-yubikey 0.6.0 `age1tagpq1`, one reader per YubiKey plus the offline key: the P-256 half stays in the PIV slot; the ML-KEM seed is sealed in a PIV data object with a key read only after the PIN (in plain text if the PIN policy is `never`), "can be extracted from the YubiKey. The touch policy does not protect it", and is unsealed into host memory on each decrypt. One key without its PIN yields nothing; one key with its PIN yields that key's files; a running session can take the seed, but not the P-256 half. Encrypting needs `age-plugin-tagpq` (shipped with nixpkgs `age` 1.3.2) on `PATH` (D13);
+   - age-plugin-fido2-hmac with post-quantum on: the token's `hmac-secret` output becomes a native `AGE-SECRET-KEY-PQ-1` seed, so the recipient is an ordinary `age1pq1` and sops needs no plugin to encrypt; the identity file (salt and credential ID) is needed to decrypt. The whole private key is in host memory on each decrypt, and once taken it works without the token. One token without its PIN yields nothing only if the PIN is required. nixpkgs has 0.5.0, where post-quantum is opt-in;
+   - one file-based post-quantum root kept only wrapped to hardware keys (and to an offline copy) and released per process through `SOPS_AGE_KEY_CMD`: files name one operator recipient, which does not change when YubiKeys change. A running session takes the whole root on one unwrap; one key with its PIN yields the root, so the root and every value are re-keyed;
+   - age-plugin-se 0.3.0 `--pq` on each Mac's Secure Enclave, alongside one of the above: both halves stay in the enclave, a running session decrypts only on Touch ID or passcode and cannot extract the key, and a Mac's key cannot be backed up; whether nixpkgs' build enables the post-quantum path is unverified.
+   Tested facts that bear on all of them: sops runs `SOPS_AGE_KEY_CMD` once per recipient it tries and caches nothing (test 2); a plugin identity decrypts only with its plugin on `PATH` (test 3); an identity that needs a prompt fails without a terminal, which test 4 showed for a passphrase-wrapped file and the plugins' shared prompt code implies for PIN prompts; clan never reads `SOPS_AGE_KEY_CMD` and finds the user only from a key file, which may hold a `# public key: age1pq1…` line alone (test 5).
+   Consequence under any hardware root: agent sessions and jobs without a terminal can no longer decrypt as the operator. The flows that then need the person present are `just secrets` (`show`, `get`, `run`, `edit`, `update-all-keys`, `provision-bridge-key`) and the `vanixiets-secrets` app; the docs deploy recipes that run `sops exec-env secrets/shared.yaml` (`justfiles/docs.just`); `nix run .#langfuse-query`; the OpenTofu wrappers that read credentials with `clan secrets get` (`modules/terranix/{base,cloudflare,config,gcp}.nix`); `clan machines update`, `clan vars upload`, `clan vars generate` when it reads existing values, and `.#clan-update-ask`; the `Makefile` check that decrypts `secrets/shared.yaml`; and `k3d-bootstrap-secrets`, which copies `~/.config/sops/age/keys.txt` into the local cluster. Hosts, nixbot effects, CI and fleet-deployer use their own keys and are unaffected.
+   Recommendation: decide after open question 1; whichever is chosen, keep at least two independently held readers for the root plus the offline recovery key, so that losing one token is not a lockout, and decide whether any agent keeps a narrowly scoped key of its own.
+3. **Whether this change stops being report-only.** Sections 1–5 of the tasks change no host. Sections 6–7 give every host a new machine key, rewrite every secret file's readers and, with a split, change how homes on NixOS hosts and Macs decrypt. Options: keep the batch in this change; or land the registry and report here and carry D18 in a follow-up change that cites this design. Recommendation: keep it here, because the batch is measured by this change's report and its tasks are ordered after it.
+4. **Destroying `&admin` and rotating `&ci`.** `&admin` is today's only offline reader, and `&ci` is the key GitHub Actions decrypts with (`SOPS_AGE_KEY` in `.github/workflows/test-cluster.yaml`). Options: destroy `&admin` once its post-quantum replacement has decrypted a file in each tree, and rotate `&ci` in the same sitting as its GitHub Actions secret; or keep `&admin` sealed until the batch's date. Recommendation: destroy and rotate at D18 step 7, after the replacements have each decrypted a file.
+5. **Accepted risk as its own value.** D19 keeps `accepted` (a secret the person treats as disclosed) apart from `none` (not secret), so that a decision to live with a disclosure stays visible in the report. Options: keep the separate value; or fold acceptance into `none`, with one value fewer and no way to tell the two apart. Recommendation: keep it separate; no value is marked `accepted` yet (D20).

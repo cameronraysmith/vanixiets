@@ -17,6 +17,8 @@ attempt_log:
 
 The repository is public and holds about two hundred live secret values, encrypted with sops. Anyone keeps every ciphertext ever pushed, and a later compromise of any key that was a reader decrypts it, so only replacing a value at its issuer protects it. Nothing records when a value last changed or when it is next due, and nothing groups the work by where the operator has to go to do it. On 2026-11-28, against the intervals proposed here, 18 values are overdue (the oldest is a GitHub token 353 days past due), and 49 are still readable through history by a key that is no longer their reader.
 
+Every reader key today is classical X25519, so a quantum computer able to recover a private key from its public half, which the repository publishes, would open every value ever committed. The sops locked here already reads and writes age's post-quantum hybrid keys; only key generation (clan, ssh-to-age) cannot produce them. Re-encrypting protects only values written afterwards, so the move to post-quantum readers also means replacing every value committed so far, which is the work this registry organizes.
+
 ## What Changes
 
 Decisions tagged `D<n>` are developed in `design.md`; the inventory behind the counts is `logs/secret-inventory-20261128-150209.md` (ignored by git, regenerable).
@@ -46,22 +48,33 @@ Decisions tagged `D<n>` are developed in `design.md`; the inventory behind the c
   - each batch carries its runbook, generated from the registry.
 - **Issuer expiry and retired material (D9, D10).** GitHub and Cloudflare tokens get an expiry at the issuer of their interval plus 30 days. The 15 retired vars and secrets are deleted by a separate cleanup change, which also removes the retired remote-build key's authorizations; the retired Cachix token is revoked at Cachix.
 - **No scheduled effect** until a due batch is found forgotten (D6).
+- **Reader keys typed and placed (D16).** `flake.secretRotation.readerKeys` records each reader key's type (classical X25519, SSH-derived X25519, post-quantum hybrid, hardware-tagged hybrid), its custody (file, password manager, hardware, offline) and its roles (root, home, machine, deployer, CI, recovery). The registry check ties every reader in the tree to an entry, keeps new key material post-quantum from its first commit, and requires a post-quantum recovery key to read both trees, which today's offline key does not. The report lists what one stolen key file opens, through the machine and bridge keys it unlocks.
+- **The post-quantum move as the first dated batch (D13, D17, D18, D19).**
+  - `datedBatches.post-quantum-readers` has a date (fixed at 180 days after the report first runs), retires the classical reader types, lists its re-encryption commits, and has an enforcement switch turned on when the classical keys are retired.
+  - `--batch post-quantum-readers` reports each value as still classical, re-encrypted but not replaced, replaced, accepted, not secret, or without repository ciphertext, ordered by a risk class (`outside`, `trust`, `inside`, `data`, `accepted`, `none`).
+  - Only a declared re-encryption commit that leaves no classical reader and renews the data key is exempt from counting as a rotation and from the removed-reader rule; the report warns when a re-encryption was split across two commits.
+  - The batch's steps: new identities once the role and custody questions are answered; a new correspondence rule in place of ssh-to-age; new readers added inside out along the key chain (operator key, machine keys, bridge keys, vars), with new key material post-quantum from its first commit; one re-encryption commit per store (`updatekeys` then `rotate`, the intermediate state never pushed); replacement of values by risk class; retirement of the classical keys, the offline recovery key included.
+  - The earlier plan, a dated event on 2030-01-01 for every reader key, is dropped.
+- **Decided by the person (D20)**: values are replaced in the risk-class order with none accepted as disclosed yet; people get independent post-quantum keys, not derived from SSH keys; keys are generated outside clan and imported; ciphertext stays public for now; enforcement is both the registry check, turned on when the classical keys are retired, and `AGE_PQC_REQUIRED` in shells once age 1.4 is available; the offline recovery key is a post-quantum key on an offline medium; rest before transit; and the batch's date is 180 days after the report first runs, with new keys and re-encryption in the first 90.
+- **Open questions for the person**: whether to split the operator key's roles (a precondition of any hardware root); where the root's private half lives (a file, YubiKey `age1tagpq1` readers, FIDO2 `hmac-secret` keys, a root released only through `SOPS_AGE_KEY_CMD`, the Secure Enclave), and that any hardware root stops agent sessions decrypting as the operator; whether this change stops being report-only; destroying `&admin` and rotating `&ci`; and keeping accepted risk as its own value.
 
 ## Capabilities
 
 ### New Capabilities
-- `secret-rotation` (stratum: `behavioral`): every secret has a rotation interval or the events that make it due; the operator can see what is due, grouped by the place it is rotated; a value a removed reader still holds counts as due; a secret's last rotation is never entered by hand.
+- `secret-rotation` (stratum: `behavioral`): every secret has a rotation interval or the events that make it due; the operator can see what is due, grouped by the place it is rotated; a value a removed reader still holds counts as due, unless that reader's key was destroyed or it was a classical reader removed by the post-quantum move's declared re-encryption; a secret's last rotation is never entered by hand; every reader key has a recorded kind and custody; the operator can see every value a classical reader key can read and the post-quantum move's progress.
 - `secret-rotation-interface` (stratum: `interface`): the registry options, the two completeness checks with their mutants, the derivation rule for a value's last change, and the report app's input and output.
   Trust boundary:
-  - What this machine guarantees: it guarantees that every encrypted file, legacy value, clan secret and host generator has an entry; that the derivation reads only public data; and that the report states due-ness against the clock of the machine it runs on.
+  - What this machine guarantees: it guarantees that every encrypted file, legacy value, clan secret, host generator and reader key has an entry; that a reader key's recorded type agrees with its public key; that the derivation reads only public data; and that the report states due-ness and a dated batch's progress against the clock of the machine it runs on.
   - What it does not guarantee:
     - that a value whose ciphertext changed was actually replaced. A re-encryption of the same value reads as a rotation.
     - that the issuer revoked the old value.
     - that a copy of the value outside the repository was replaced.
     - that the operator runs the report.
+    - that a reader key's private half lives only where its recorded custody says.
+    - that a post-quantum reader resists a quantum computer; that is age's claim (A590).
 
 ### Modified Capabilities
-- `world-assumptions` (stratum: `world`): adds A393 (a pushed commit stays readable to anyone indefinitely) and A394 (a reader key decrypts every value ever encrypted to it), and adds the rotation terms to the designation table.
+- `world-assumptions` (stratum: `world`): adds A393 (a pushed commit stays readable to anyone indefinitely), A394 (no age recipient type is forward-secret: a reader key decrypts every value ever encrypted to it), A589 (sops wraps a file's data key once per reader, accepts classical and post-quantum readers together, and keeps the data key on `updatekeys`), A590 (a value committed under a classical reader is open to a future quantum computer; one under only hybrid readers is believed not to be), A591 (clan and ssh-to-age generate only classical keys, and clan accepts imported post-quantum keys) and A592 (a reader key's recorded custody is where its private half lives), and adds the rotation and post-quantum terms to the designation table.
 
 ## Impact
 
@@ -70,6 +83,7 @@ Decisions tagged `D<n>` are developed in `design.md`; the inventory behind the c
   - entries beside every secret's definition in `modules/**` (about 60 files that declare a seam entry, a `sops.secrets` value or a clan-core service instance, plus `modules/lib/secret-rotation/operator.nix` for the operator files and the secrets outside the tree);
   - new `modules/checks/secret-rotation-registry.nix`;
   - a fleet obligation registered in `modules/checks/machines.nix`;
-  - new `modules/apps/secret-rotation-report.{nix,py}`.
-- Hosts: none. Nothing deployed changes.
-- Steps the operator does by hand: answer the questions in `design.md`, then work through the batches the report prints. Rotating is outside this change.
+  - new `modules/apps/secret-rotation-report.{nix,py}`;
+  - for the post-quantum batch: `modules/checks/sops-correspondence.nix`, the secrets guide's workstation key procedure, `.sops.yaml`, `sops/users/*`, `sops/machines/*`, and the readers and data keys of every file under `secrets/`, `sops/secrets/` and `vars/`.
+- Hosts: none for the registry, checks and report. The post-quantum batch changes every host's machine key and every secret file's readers, in HOST STEPs.
+- Steps the operator does by hand: answer the questions in `design.md`, generate the new identities, run the batch's HOST STEPs and PERSON STEPs, then work through the rotation batches the report prints.

@@ -19,20 +19,96 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A394 — A reader key recovers every value ever encrypted to it
 
-It is true of age's X25519 recipient type, independent of what this fleet builds, that a key which was a reader of a secret file at some commit recovers that commit's secrets at any later time, whether or not it is a reader today, and that this is classical elliptic-curve key establishment, which NIST plans to deprecate after 2030.
+It is true of every age recipient type this fleet uses or considers (X25519, SSH and the post-quantum hybrids), independent of what this fleet builds, that a key which was a reader of a secret file at some commit recovers that commit's secrets at any later time, whether or not it is a reader today.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
 **Evidence**: C2SP age v1, "X25519 recipient stanza": a new ephemeral share per stanza is combined with the recipient's static identity (`X25519(identity, ephemeral share)`), so the identity alone suffices to unwrap the file key; the absence of forward secrecy for stored files is inferred from that construction, which the spec does not state in those words. NIST IR 8547 (final, October 2026) §1 names "harvest now, decrypt later" and Table 4 marks finite-field and elliptic-curve key establishment "Deprecated after 2030 … Disallowed after 2035". The throwaway-key experiment of 2026-11-28 (sops 3.13.3) showed `sops updatekeys` rewriting every recipient stanza while leaving each value's ciphertext unchanged, so a removed reader's old stanza still unwraps the unchanged value in earlier commits.
+
+**Detail**: none of these types is forward-secret. A hybrid identity also unwraps with its static private key alone (age `pq.go`, `HybridIdentity.unwrap`), so a later holder of a post-quantum reader key still decrypts the commits it read; the hybrids differ from X25519 only in resisting a quantum computer (A590). For X25519 this is classical elliptic-curve key establishment, which NIST plans to deprecate after 2030.
 
 #### Scenario: Read and tested on 2026-11-28
 
 - **WHEN** the age specification and NIST IR 8547 were read, and `sops updatekeys` was run on scratch files, on 2026-11-28
 - **THEN** the construction and the experiment agree that removing a reader leaves earlier commits recoverable with its key
 
-#### Scenario: Readers move to a post-quantum or forward-secret recipient type
+#### Scenario: Readers move to a forward-secret recipient type
 
-- **WHEN** every secret file's readers are of a recipient type whose specification states resistance to recovery of past files by a later holder of the key, or by a quantum computer
+- **WHEN** every secret file's readers are of a recipient type whose specification states resistance to recovery of past files by a later holder of the key
 - **THEN** this assumption is void for files encrypted only to that type, and the `secret-rotation` requirement `A value a removed reader still holds is due` must be re-decided for them
+
+### Requirement: A589 — sops wraps a file's data key once per reader, accepts classical and post-quantum readers together, and keeps the data key when readers change
+
+It is true of sops 3.13.3, the version this fleet locks, independent of what this fleet builds, that it wraps a secret file's data key separately for each reader, accepts classical and post-quantum readers in one file, and keeps the data key when `sops updatekeys` changes the readers.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Detail**: each reader's wrapping is its own age encryption, so any one reader recovers the data key and every value in the file; `age1pq1…` readers and `AGE-SECRET-KEY-PQ-1…` identities are read natively and `age1tagpq1…` readers go to age's plugin protocol; only `sops rotate` renews the data key.
+
+**Evidence**: sops v3.13.3 `age/keysource.go`: `MasterKey.Encrypt` calls `age.Encrypt` with the one recipient of its master key (lines 163-197), `parseRecipient` maps `age1pq1` to `age.ParseHybridRecipient` (491-492) and any other `age1…` with a second `1` to `plugin.NewRecipient` (498), and `parseIdentity` maps `AGE-SECRET-KEY-PQ-1` to `age.ParseHybridIdentity` (566-567). sops-nix `d797e27` builds against sops v3.13.3. age itself refuses to encrypt one file to both kinds (`age.1.ronn`, "Native keys"). The throwaway-key probe of 2026-12-04 with sops 3.13.3 and age 1.3.2 wrote one file with a post-quantum and a classical reader, decrypted it with each identity alone, and found a value's ciphertext byte-identical before and after `sops updatekeys`.
+
+#### Scenario: Read and probed on 2026-12-04
+
+- **WHEN** the sops source at v3.13.3 was read and the throwaway-key probe was run on 2026-12-04
+- **THEN** they agree that a mixed file is accepted, that each reader alone recovers it, and that `updatekeys` keeps the data key
+
+#### Scenario: The locked sops moves or changes its wrapping
+
+- **WHEN** the sops version in the locked nixpkgs or in sops-nix's `go.mod` differs from 3.13.3, or sops refuses a file with both kinds of reader, or `sops updatekeys` changes a value's ciphertext
+- **THEN** this assumption is void until re-read at the new version, and the `secret-rotation` requirements `A secret file with any classical reader key is classical` and `A value a classical reader key could read stays exposed until it is replaced` lose the argument that rests on it
+
+### Requirement: A590 — A value committed under a classical reader key is open to a future quantum computer, and one under only post-quantum reader keys is not
+
+It is true, independent of what this fleet builds, that a quantum computer would recover every value ever committed to a public repository under a classical reader key, and believed that age's hybrid reader keys keep it from recovering a value encrypted only to them.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Detail**: the recovery holds whatever readers the file has afterwards and whether or not the classical private half was destroyed, because the public half is in every revision; the hybrid combines X25519 with ML-KEM-768.
+
+**Evidence**: age README (checkout `27282b6`, v1.4.0), "Legacy non-PQ keys": "If a file encrypted with legacy non-PQ keys is public or anyway recorded by an attacker, you should assume its contents could become compromised in the future regardless of whether it is re-encrypted now"; `age.1.ronn`, "Native keys": "The post-quantum hybrid keys are secure against future quantum computers". Every revision of this repository records its readers' public halves (A393). NSA's press release of 2 December 2026: "Adversaries are already collecting encrypted information to decrypt once the capabilities become available".
+
+#### Scenario: Read on 2026-12-04
+
+- **WHEN** age's README and manual page and NSA's press release were read on 2026-12-04
+- **THEN** they state that classically encrypted published files should be assumed compromised in the future and that the hybrid keys are designed to resist quantum computers
+
+#### Scenario: A practical attack on ML-KEM-768 is published
+
+- **WHEN** a practical attack on ML-KEM-768, or on age's hybrid construction, is published, or age withdraws its claim for the hybrid keys
+- **THEN** this assumption is void for post-quantum reader keys, and the `secret-rotation` requirement `The post-quantum move is a dated batch whose progress the operator can see` loses the argument that a replaced value is protected
+
+### Requirement: A591 — clan and ssh-to-age generate only classical keys, and clan accepts imported post-quantum keys
+
+It is true of clan-core `78d5de2` and ssh-to-age 1.3.0, the versions this fleet locks, independent of what this fleet builds, that both generate only classical keys, and that clan accepts a post-quantum key generated elsewhere.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Detail**: clan generates user and machine keys with plain `age-keygen`, which on age 1.3.2 makes classical keys, while its recipient pattern, key-file parsing, public-key derivation, `key.json` round trip and sops encryption accept a post-quantum key; ssh-to-age converts an Ed25519 key to an X25519 key.
+
+**Evidence**: clan-core `78d5de2`: `clan_cli/secrets/sops.py:380` and `clan_lib/vars/secret_modules/age.py:319` run `age-keygen` without `-pq`, and `clan_lib/vars/secret_modules/sops.py:75` generates a new machine key through the former. The probe of 2026-12-04 exercised clan's recipient pattern, key-file parsing, `age-keygen -y`, the `key.json` round trip (a 1959-character public key) and `sops_run` encryption and `updatekeys` with a post-quantum key, and all accepted it; a full `clan vars generate` with imported keys was not run. ssh-to-age v1.3.0 `convert.go` converts the Ed25519 key to Curve25519 and encodes it as an `age1` recipient.
+
+#### Scenario: Read and probed on 2026-12-04
+
+- **WHEN** clan-core `78d5de2` and ssh-to-age v1.3.0 were read and clan's handling of a post-quantum key was probed on 2026-12-04
+- **THEN** key generation was classical and every other step probed accepted the post-quantum key
+
+#### Scenario: clan or ssh-to-age generates post-quantum keys, or clan refuses an imported one
+
+- **WHEN** the locked clan-core generates keys with `-pq` or on an age that generates post-quantum keys by default, a clan command refuses a post-quantum key the repository holds, or the locked ssh-to-age gains a conversion to a post-quantum key
+- **THEN** this assumption is void, and the post-quantum move's step that generates identities outside clan, and the decision whether to derive reader keys from SSH keys, must be re-decided
+
+### Requirement: A592 — A reader key's recorded custody is where its private half lives
+
+It is true of this fleet, though no machine observes it, that the private half of each reader key exists only in the places its key custody records: a file on a disk, the password manager, hardware that does not release it, or an offline medium.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: none from the machine; the records are the operator's statement and the read-only research of 2026-12-04 (`logs/hardware-rooted-secrets-20261204.md` §1). On that day the operator identity was ssh-to-age of crs58's SSH login key, whose private half was in the password manager and passphrase-encrypted in `~/.ssh/id_ed25519` on stibnite; the identity itself was in `~/.config/sops/age/keys.txt` on stibnite, with two plaintext backups of that file, and was decrypted through the bridge into `/run/secrets` on the six NixOS hosts that bridge cameron. Each other SSH-derived reader key (the people's keys, `&ci`) came from an SSH key pair in a password-manager item, and `&blackphos` from that host's SSH host key. Each NixOS host's machine key was a file installed by clan at `/var/lib/sops-nix/key.txt`, and each darwin host's machine key the same file written by `clan vars upload`. `&admin` was kept offline and in no password-manager item.
+
+#### Scenario: Recorded on 2026-12-04
+
+- **WHEN** the key custody of the reader keys was recorded on 2026-12-04
+- **THEN** the operator identity was held in the password manager, in files on workstations and on six NixOS hosts, each machine key in a file on its host, and every SSH-derived reader key wherever its SSH private key was
+
+#### Scenario: A private half is found outside its recorded custody
+
+- **WHEN** a copy of a reader key's private half is found in a place its key custody does not record, such as a backup, another host or a second password-manager item
+- **THEN** this assumption is void for that reader key, and the `secret-rotation` requirement `The operator can see what one stolen key opens` loses its discharge for it until the record or the copy is corrected
 
 ## MODIFIED Requirements
 
@@ -458,6 +534,19 @@ A term found to denote two distinct phenomena within this repository's vocabular
 | copy | — | a second place, in the repository or outside it, that holds the same value of a secret | shared |
 | authority | — | a key whose signature the fleet's hosts accept as vouching for another key | shared |
 | login password | — | the password a person types to sign in to an account on a host | shared |
+| reader key | — | a key that is, or was, a reader of a secret file, identified by its public key | shared |
+| classical reader key | — | a reader key whose protection rests on elliptic-curve key agreement alone (age X25519), which a quantum computer would break | shared |
+| SSH-derived reader key | — | a classical reader key computed from a person's or a host's SSH key rather than generated for itself | shared |
+| post-quantum reader key | — | a reader key whose key agreement combines ML-KEM-768 with a classical method, so that recovering a value needs both broken | shared |
+| hardware-held reader key | — | a post-quantum reader key whose classical half is held in hardware that does not release it | shared |
+| key custody | — | the places where a reader key's private half lives: a file on a disk, the password manager, hardware that does not release it, or an offline medium | world-only |
+| quantum computer | — | a computer able to recover an elliptic-curve private key from its public half | world-only |
+| re-encryption | — | making a secret file readable by a different set of reader keys, and renewing the key that protects its contents, without replacing any secret in it | shared |
+| classical-exposed | — | of a value, written to a secret file at a commit when a classical reader key or an SSH-derived reader key was one of its readers, and not replaced since | shared |
+| dated batch | — | a named set of replacements of values that shares one target date and one reason, tracked apart from rotation intervals | shared |
+| post-quantum move | — | the dated batch that leaves every secret file readable only by post-quantum reader keys and replaces every classical-exposed value | shared |
+| target date | — | the date after which a dated batch makes every value it has not finished due | shared |
+| risk class | — | the rank of what an outsider could do with a value: act at an issuer directly, be believed as the fleet or read other secrets, act only from inside the fleet, or reach only data obtained separately | shared |
 
 #### Scenario: The terms with two senses are read
 
