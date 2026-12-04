@@ -215,6 +215,9 @@ let
           niks3-auth-token = {
             path = "${config.xdg.configHome}/niks3/auth-token";
           };
+          nsc-token = {
+            mode = "0400";
+          };
         };
 
         templates."linear-credentials.toml" = flake.lib.mkLinearCredentialsTemplate config;
@@ -242,6 +245,13 @@ let
           '';
         };
 
+        templates."nsc-token.json" = {
+          mode = "0400";
+          content = builtins.toJSON {
+            bearer_token = config.sops.placeholder."nsc-token";
+          };
+        };
+
         # Note: Radicle keys deployed via home.file below (not sops.templates due to pure eval path issues)
       };
 
@@ -253,6 +263,12 @@ let
       # huggingface_hub reads the token from this file when HF_TOKEN is unset,
       # so the value never enters the environment.
       home.sessionVariables.HF_TOKEN_PATH = config.sops.secrets.huggingface-token.path;
+
+      # nsc authenticates with this read-only token file whenever
+      # NSC_TOKEN_FILE is set; an interactive login kept under
+      # `nsc --keychain <name>` is unaffected because --keychain bypasses
+      # the variable.
+      home.sessionVariables.NSC_TOKEN_FILE = config.sops.templates."nsc-token.json".path;
 
       # Devin Outposts worker tokens, one file per outpost queue so each can be
       # rotated on its own. Not a containment boundary: a token issued for one
