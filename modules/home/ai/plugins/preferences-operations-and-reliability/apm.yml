@@ -1,6 +1,6 @@
 name: preferences-operations-and-reliability
 version: 0.0.0
-description: Operations and reliability preferences — observability engineering, production readiness, distributed systems, validation assurance, compositional continuous verification, adaptive planning.
+description: Operations and reliability preferences — observability engineering, production readiness, distributed systems, validation assurance, compositional continuous verification, adaptive planning, Namespace CI through the nsc CLI.
 dependencies:
   apm:
     # GreptimeTeam/dashboard is the GreptimeDB web dashboard repo; it also ships

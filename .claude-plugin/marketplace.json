@@ -64,7 +64,7 @@
     },
     {
       "name": "preferences-operations-and-reliability",
-      "description": "Operations and reliability preferences — observability engineering, production readiness, distributed systems, validation assurance, compositional continuous verification, adaptive planning.",
+      "description": "Operations and reliability preferences — observability engineering, production readiness, distributed systems, validation assurance, compositional continuous verification, adaptive planning, Namespace CI through the nsc CLI.",
       "source": "./modules/home/ai/plugins/preferences-operations-and-reliability",
       "skills": [
         "./.apm/skills"
