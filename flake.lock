@@ -322,11 +322,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796115989,
-        "narHash": "sha256-W5djLMHzZZrULcwjbXpzFixlRhHGJjwXqPf4x2hJJ7g=",
+        "lastModified": 1796281544,
+        "narHash": "sha256-CT1vsOeV8mle9MpU6NzbL2B4jhs4sFP/cPwxvG07UuI=",
         "owner": "Mic92",
         "repo": "direnv-instant",
-        "rev": "26c3bec3a8ffb3e354f118bb491ea18c093ab4d6",
+        "rev": "4dd59356cb048c8d9909de255e1481ca215408e0",
         "type": "github"
       },
       "original": {
