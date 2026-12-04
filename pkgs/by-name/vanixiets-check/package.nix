@@ -2,6 +2,7 @@
   lib,
   writeShellApplication,
   coreutils,
+  git,
   gnugrep,
   gnused,
   jq,
@@ -17,6 +18,7 @@ writeShellApplication {
   inheritPath = true;
   runtimeInputs = [
     coreutils
+    git
     gnugrep
     gnused
     jq

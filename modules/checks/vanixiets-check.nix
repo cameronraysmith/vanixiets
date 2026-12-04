@@ -11,8 +11,10 @@
 #   attribute is reported, and any of the two fails the run;
 # - uncached and uncached-machine: the dry run is summarised, a host's class picks
 #   its configuration, and an unknown or non-system host fails with the host list;
-# - identity: rev, evaluators, workers and systems map to the two oracles, and the
-#   second runs when the first fails;
+# - identity: rev resolves to a full commit id from which both oracles are run,
+#   evaluators, workers and systems map to them, the second runs when the first
+#   fails, a commit not in the repository fails before either runs, and a jj
+#   checkout requires rev where a git clone defaults it to HEAD;
 # - flake: nix flake check.
 { lib, ... }:
 {
@@ -66,6 +68,7 @@
             nativeBuildInputs = [
               package
               evaluator
+              pkgs.git
             ];
             passthru.meta.description = "vanixiets-check maps its arguments to nix-fast-build, nix-eval-jobs and the identity oracles, and extracts ifd errors";
           }
@@ -223,17 +226,48 @@
               failed=1
             fi
 
+            # identity runs in a repository of two commits; rev resolves to a full
+            # commit id, from which both apps are taken.
+            top=$PWD repo=$TMPDIR/repo
+            git init -q "$repo"
+            git -C "$repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m first
+            first=$(git -C "$repo" rev-parse HEAD)
+            git -C "$repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m second
+            head=$(git -C "$repo" rev-parse HEAD)
+            cd "$repo"
+
             run identity 0 identity "x86_64-linux aarch64-darwin" "" 2 commit
             expect identity log <<EOF
-            nix run --accept-flake-config .#nix-eval-jobs-identity -- --evaluators commit --workers 2 x86_64-linux aarch64-darwin
-            nix run --accept-flake-config .#nix-classic-identity --
+            nix run --accept-flake-config git+file://$repo?rev=$head#nix-eval-jobs-identity -- --rev $head --evaluators commit --workers 2 x86_64-linux aarch64-darwin
+            nix run --accept-flake-config git+file://$repo?rev=$head#nix-classic-identity -- --rev $head
             EOF
 
-            STUB_IDENTITY_STATUS=1 run identity-rev-fails 1 identity aarch64-darwin 0123abcd 3 path
+            STUB_IDENTITY_STATUS=1 run identity-rev-fails 1 identity aarch64-darwin "''${first:0:8}" 3 path
             expect identity-rev-fails log <<EOF
-            nix run --accept-flake-config .#nix-eval-jobs-identity -- --rev 0123abcd --evaluators path --workers 3 aarch64-darwin
-            nix run --accept-flake-config .#nix-classic-identity -- --rev 0123abcd
+            nix run --accept-flake-config git+file://$repo?rev=$first#nix-eval-jobs-identity -- --rev $first --evaluators path --workers 3 aarch64-darwin
+            nix run --accept-flake-config git+file://$repo?rev=$first#nix-classic-identity -- --rev $first
             EOF
+
+            run identity-missing 1 identity aarch64-darwin 0123abcd 2 commit
+            expect identity-missing log </dev/null
+            expect identity-missing err <<EOF
+            identity: 0123abcd is not a commit in $repo; fetch it first (git fetch origin <branch>)
+            EOF
+
+            mkdir "$repo/.jj"
+            run identity-jj-no-rev 1 identity aarch64-darwin "" 2 commit
+            expect identity-jj-no-rev log </dev/null
+            expect identity-jj-no-rev err <<EOF
+            identity: pass the commit to check (for example a change's commit id or origin/main)
+            EOF
+
+            run identity-jj-rev 0 identity aarch64-darwin "$first" 2 commit
+            expect identity-jj-rev log <<EOF
+            nix run --accept-flake-config git+file://$repo?rev=$first#nix-eval-jobs-identity -- --rev $first --evaluators commit --workers 2 aarch64-darwin
+            nix run --accept-flake-config git+file://$repo?rev=$first#nix-classic-identity -- --rev $first
+            EOF
+
+            cd "$top"
 
             run flake 0 flake
             expect flake out <<EOF
