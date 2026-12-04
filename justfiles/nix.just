@@ -57,14 +57,18 @@ home-package-names system="":
 
 # Stock nix-eval-jobs against iets over checks.<system> (modules/apps/nix-eval-jobs-identity.nix)
 # and stock nix against iets' classic mode over every host system, home and the default devShell
-# (modules/apps/nix-classic-identity.nix); rev defaults to HEAD. evaluators=path runs the
-# deployed evaluators from PATH instead of building them from rev. modules/README.md
-# (Evaluators) has the details; an iets bump is merged only after this passes.
+# (modules/apps/nix-classic-identity.nix); both apps are run from rev's commit, not from the
+# working copy, and rev must be a local commit (fetch it first). In a jj checkout rev is required,
+# since git's HEAD there is the working-copy commit's parent; a plain git clone defaults it to
+# HEAD. The vanixiets-check driver comes from the current checkout and only resolves the commit
+# and launches the two apps. evaluators=path runs the deployed evaluators from PATH instead of
+# building them from rev. modules/README.md (Evaluators) has the details; an iets bump is merged
+# only after this passes.
 # Usage: just nix eval-identity "aarch64-darwin" <rev> 2 path
 # Run both iets identity oracles at one commit; any difference fails
 [positional-arguments]
 eval-identity systems="x86_64-linux aarch64-darwin" rev="" workers="2" evaluators="commit":
-    {{ nix_cmd }} run .#vanixiets-check -- identity "$@"
+    {{ nix_stock }} run .#vanixiets-check -- identity "$@"
 
 # Evaluation cost of one attribute at two commits with stock nix: an untimed warm-up per commit,
 # then `runs` rounds of before, after in fresh processes with NIX_SHOW_STATS; the app writes every

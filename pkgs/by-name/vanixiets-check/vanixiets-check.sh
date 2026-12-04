@@ -20,9 +20,10 @@ usage: vanixiets-check <subcommand> [arguments]
       uncached for the host's system configuration, its class read from
       flake.lib.hosts
   identity [systems] [rev] [workers] [evaluators]
-      run both iets identity oracles at rev (default HEAD); systems default
-      "x86_64-linux aarch64-darwin", workers 2, evaluators commit|path (default
-      commit)
+      run both iets identity oracles at rev, each taken from rev's commit; rev
+      is required in a jj checkout and defaults to HEAD in a plain git clone;
+      systems default "x86_64-linux aarch64-darwin", workers 2, evaluators
+      commit|path (default commit)
   flake
       nix flake check -L --show-trace
 EOF
@@ -181,17 +182,32 @@ uncached_machine() {
 # Stock nix-eval-jobs against iets over checks.<system>
 # (modules/apps/nix-eval-jobs-identity.nix), then stock nix against iets' classic
 # mode over every host system, home and the default devShell
-# (modules/apps/nix-classic-identity.nix). evaluators=path runs the deployed
-# evaluators from PATH instead of building them from rev. Both oracles run even
-# when the first fails; any difference fails.
+# (modules/apps/nix-classic-identity.nix). Both apps run from rev's commit through
+# a git+file flake reference, so the oracle is the checked tree's and no
+# working-copy file is evaluated. rev is required in a jj checkout, whose git
+# HEAD is the working-copy commit's parent (in a shared checkout, the join of
+# every session's chains); a plain git clone defaults it to HEAD. evaluators=path
+# runs the deployed evaluators from PATH instead of building them from rev. Both
+# oracles run even when the first fails; any difference fails.
 identity() {
   local systems=${1-"x86_64-linux aarch64-darwin"} rev=${2-} workers=${3-2} evaluators=${4-commit}
-  local failed=0
-  local -a system_list revflags=()
+  local failed=0 repo sha
+  local -a system_list
   read -ra system_list <<<"$systems"
-  if [ -n "$rev" ]; then revflags=(--rev "$rev"); fi
-  nix run --accept-flake-config .#nix-eval-jobs-identity -- "${revflags[@]}" --evaluators "$evaluators" --workers "$workers" "${system_list[@]}" || failed=1
-  nix run --accept-flake-config .#nix-classic-identity -- "${revflags[@]}" || failed=1
+  repo=$(git rev-parse --show-toplevel)
+  if [ -z "$rev" ]; then
+    if [ -d "$repo/.jj" ]; then
+      echo "identity: pass the commit to check (for example a change's commit id or origin/main)" >&2
+      return 1
+    fi
+    rev=HEAD
+  fi
+  if ! sha=$(git -C "$repo" rev-parse --verify --quiet "$rev^{commit}"); then
+    echo "identity: $rev is not a commit in $repo; fetch it first (git fetch origin <branch>)" >&2
+    return 1
+  fi
+  nix run --accept-flake-config "git+file://$repo?rev=$sha#nix-eval-jobs-identity" -- --rev "$sha" --evaluators "$evaluators" --workers "$workers" "${system_list[@]}" || failed=1
+  nix run --accept-flake-config "git+file://$repo?rev=$sha#nix-classic-identity" -- --rev "$sha" || failed=1
   return "$failed"
 }
 
