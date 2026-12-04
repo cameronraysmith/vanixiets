@@ -796,11 +796,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796114239,
-        "narHash": "sha256-pe1pmLJQyt+KaqCeCTCP3tJFJ5PSjtJoUy+z3IALH6A=",
+        "lastModified": 1796279540,
+        "narHash": "sha256-YEbsjR1g5ooKAdVQQ2dukpUlXiwVpnuOk09iRzJeb1k=",
         "owner": "Mic92",
         "repo": "niks3",
-        "rev": "2bbb03e34deea773cf15f1ea3164e23d0c874a8a",
+        "rev": "726e36234cbbf11822424c60c26627bf0a3fd2c2",
         "type": "github"
       },
       "original": {
