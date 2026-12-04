@@ -1,7 +1,7 @@
 {
   "name": "devin-cli",
-  "version": "3000.16.11",
-  "realizedVersion": "3000.16.11",
+  "version": "3000.16.16",
+  "realizedVersion": "3000.16.16",
   "source": {
     "vendorJson": {
       "url": "https://static.devin.ai/cli/current/manifest.json",
@@ -28,9 +28,9 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-tjy1pfbp+9lAXJfFswZMR/5shuXTyrPoSyFTijbok+g=",
-          "aarch64-linux": "sha256-65VYdTJYIVmIGBfp6ISHoByeg4QkDM/hY27cDf4kxnY=",
-          "aarch64-darwin": "sha256-O9C69xUO4CBdJR7g4Lj1iViq4se2Tg3gsosVVVUNu+o="
+          "x86_64-linux": "sha256-HLnxOVyqG0MBVP2MlCDR8XTVtqT6IR9HKkv+lXvITEU=",
+          "aarch64-linux": "sha256-v+yIvU1j/JFTG1bxhWfQe/ZVPldoWyTuJqSEV+AECTk=",
+          "aarch64-darwin": "sha256-Z9BW06Sd5hS2M2RlHAaJ7XQPcOx6UUzIH7oIIfSeiHU="
         }
       }
     }
