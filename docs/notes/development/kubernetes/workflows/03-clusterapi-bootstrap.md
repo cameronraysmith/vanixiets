@@ -79,10 +79,11 @@ External-dns can automate this after initial bootstrap.
 
 Generate a dedicated age key pair for the cluster's node decryption key.
 Keep it in its own file: `~/.config/sops/age/keys.txt` holds personal keys derived from Bitwarden and must never be overwritten.
+The in-cluster operator must support post-quantum age keys before the `-pq=false` flag below is dropped.
 
 ```bash
 # Generate the cluster key pair in its own file
-( umask 077; age-keygen -o ~/.config/sops/age/cluster-<name>.txt )
+( umask 077; age-keygen -pq=false -o ~/.config/sops/age/cluster-<name>.txt )
 
 # Extract public key for .sops.yaml
 age-keygen -y ~/.config/sops/age/cluster-<name>.txt

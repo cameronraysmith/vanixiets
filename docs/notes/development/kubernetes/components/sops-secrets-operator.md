@@ -259,10 +259,11 @@ creation_rules:
 
 ### Age encryption setup
 
-Generate an age key pair if needed:
+Generate an age key pair if needed.
+The in-cluster operator must support post-quantum age keys before the `-pq=false` flag below is dropped:
 
 ```bash
-age-keygen -o /path/to/new-key.txt
+age-keygen -pq=false -o /path/to/new-key.txt
 # Public key: age1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 

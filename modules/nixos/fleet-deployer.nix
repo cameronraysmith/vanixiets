@@ -200,7 +200,9 @@ in
             UMask = d.keyUMask;
           };
           script = ''
-            [ -e ${keyDir}/age.key ] || age-keygen -o ${keyDir}/age.key
+            # age 1.4 makes post-quantum keys by default; -pq=false keeps this
+            # key classical, so its type changes only by an explicit rotation.
+            [ -e ${keyDir}/age.key ] || age-keygen -pq=false -o ${keyDir}/age.key
             [ -e ${keyDir}/id_ed25519 ] || ssh-keygen -q -t ed25519 -N "" -C ${account}@${config.networking.hostName} -f ${keyDir}/id_ed25519
             # ssh-keygen sets 0600 on the private key itself, past the UMask.
             chmod 0400 ${keyDir}/age.key ${keyDir}/id_ed25519

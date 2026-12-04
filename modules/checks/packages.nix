@@ -57,6 +57,11 @@
               class = "medium";
               measured = false;
             };
+            # nixbot: 0 runs, too few to class
+            package-age = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 1.0 s, slowest 3.6 s, all 3 runs 2026-09-04..2026-10-02
             package-agent-plugins-cloudflare.class = "small";
             # nixbot: median 2.4 s, slowest 3.6 s, all 3 runs 2026-09-04..2026-10-02
@@ -388,6 +393,11 @@
             };
           };
           aarch64-darwin = {
+            # nixbot: 0 runs, too few to class
+            package-age = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: 0 runs, too few to class (design D4)
             package-agent-plugins-cloudflare = {
               class = "medium";

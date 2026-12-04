@@ -38,9 +38,11 @@
             fail() { echo "FAIL: $*"; exit 1; }
 
             mkdir -p root bin
-            age-keygen -o root/key.txt 2>/dev/null
+            # Classical keys, the kind clan installs as machine keys; the
+            # guard compares public keys as strings, whatever their kind.
+            age-keygen -pq=false -o root/key.txt 2>/dev/null
             expected=$(age-keygen -y root/key.txt)
-            other=$(age-keygen 2>/dev/null | age-keygen -y)
+            other=$(age-keygen -pq=false 2>/dev/null | age-keygen -y)
             chmod 000 root
             export MACHINE_KEY_FILE=$TMPDIR/root/key.txt
 
