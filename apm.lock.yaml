@@ -1,5 +1,5 @@
 lockfile_version: '4'
-generated_at: '2026-12-03T22:17:57.478310+00:00'
+generated_at: '2026-12-04T22:06:38.137634+00:00'
 apm_version: 0.39.2
 manifest_targets:
 - agent-skills
@@ -7,7 +7,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: agent-orchestration-and-meta-tooling
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/agent-orchestration-and-meta-tooling
@@ -118,7 +118,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: beads-issue-tracking-and-session-workflow
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/beads-issue-tracking-and-session-workflow
@@ -145,7 +145,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: document-authoring-and-visualization
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/document-authoring-and-visualization
@@ -176,7 +176,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: event-modeling-workflow
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/event-modeling-workflow
@@ -200,7 +200,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: formal-specification-and-refinement
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/formal-specification-and-refinement
@@ -256,7 +256,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: nix-build-operations
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/nix-build-operations
@@ -289,7 +289,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: planning-and-development
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/planning-and-development
@@ -390,7 +390,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-code-and-collaboration-conventions
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-code-and-collaboration-conventions
@@ -442,7 +442,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-data-and-scientific-computing
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-data-and-scientific-computing
@@ -497,7 +497,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-domain-driven-architecture
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-domain-driven-architecture
@@ -542,7 +542,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-event-driven-systems
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-event-driven-systems
@@ -569,7 +569,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-functional-programming-theory
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-functional-programming-theory
@@ -633,7 +633,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-nix-and-secrets
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-nix-and-secrets
@@ -681,7 +681,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-operations-and-reliability
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-operations-and-reliability
@@ -694,6 +694,8 @@ dependencies:
   - .agents/skills/preferences-compositional-continuous-verification/SKILL.md
   - .agents/skills/preferences-distributed-systems
   - .agents/skills/preferences-distributed-systems/SKILL.md
+  - .agents/skills/preferences-namespace-cli
+  - .agents/skills/preferences-namespace-cli/SKILL.md
   - .agents/skills/preferences-observability-engineering
   - .agents/skills/preferences-observability-engineering/01-slo-alerting.md
   - .agents/skills/preferences-observability-engineering/02-instrumentation-patterns.md
@@ -707,17 +709,18 @@ dependencies:
     .agents/skills/preferences-adaptive-planning/SKILL.md: sha256:0ec9f8b293f70152e52c8f44a2f1f0cd9dde218e2ab7c8a32d65b6225b6c9d7d
     .agents/skills/preferences-compositional-continuous-verification/SKILL.md: sha256:185a5488799d7ff5d78dcae65950274840cbb0aaccd0670e43bf3c3ef318fbb7
     .agents/skills/preferences-distributed-systems/SKILL.md: sha256:ed3e148857d33b529cab1b9d2034b0341f7d3e2c0bafbf5fee79cc7f2a78711b
+    .agents/skills/preferences-namespace-cli/SKILL.md: sha256:9dfdd8d3fb52ae82e9a0de2c40d35ec903b338d50eb670b4e8756727226f4bb1
     .agents/skills/preferences-observability-engineering/01-slo-alerting.md: sha256:07acf8a7f44a762619d41d60bb12380109a5387fdfeddde3f4209750d6d94219
     .agents/skills/preferences-observability-engineering/02-instrumentation-patterns.md: sha256:f46d9a75a27ed87d0966ee7808d0bebbdb5b6d64b185ef5d3e5cebea48ecb9c7
     .agents/skills/preferences-observability-engineering/03-telemetry-architecture.md: sha256:4a9d9af7a032f32de1f72484b562175c3578266c680aba873d5cd21f035c2612
     .agents/skills/preferences-observability-engineering/SKILL.md: sha256:a5d0b681356f4a8af8195196c79b25af0817a821caeb7bed0204d2c6a4903ae6
     .agents/skills/preferences-production-readiness/SKILL.md: sha256:3862cefa1dbed768807edb3dbcb5a33505a6b7ddcca8d7c0042d7a7f43493715
     .agents/skills/preferences-validation-assurance/SKILL.md: sha256:b500238595e12e3b15fdff2f8a2e8f92ab30b451b2b16ab6c06ca57dcfc5b356
-  content_hash: sha256:c1e77720a3ca08467431045c3f272a5c22dbfad5ed1920ed931baa4a6231257f
+  content_hash: sha256:66ea13945be5131379ea7ea7ab2786ffef43966734a35f4b64c66702ced1f873
 - repo_url: cameronraysmith/vanixiets
   name: preferences-programming-languages
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-programming-languages
@@ -771,7 +774,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-web-platform-and-deployment
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-web-platform-and-deployment
@@ -825,7 +828,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: testing-and-quality
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/testing-and-quality
@@ -892,7 +895,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: version-control-and-forge
   host: github.com
-  resolved_commit: 075dc72588887c3e0f652f8d68277ce2dc4a8e85
+  resolved_commit: 729e629806d6e88e3df955e8e69e6202b3d7ffbe
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/version-control-and-forge
@@ -946,7 +949,7 @@ dependencies:
     .agents/skills/jj-version-control/hazards.md: sha256:2020f15a566425213e5ec264770c1a75b9d0ec0e0a7e7c2eed7d20a7a29a5b2f
     .agents/skills/jj-version-control/tiered-ceremony.md: sha256:140bd8567daf3f9035d26b6af5395cf134a38fab1795faea842c96ee95379ede
     .agents/skills/jj-workflow/SKILL.md: sha256:b3dab412ea00fa7ca52cc4339137f368712f2eb27dbb5579ee6cec7d6c50cbb7
-  content_hash: sha256:09ddae8838022918950faa9884fdb7b18c65e000ed72d8b48b6074828e94be7c
+  content_hash: sha256:49b76088ab5280d8c3a15c26103e9013829f4339edb5cb15dc90bbedc03f5287
 - repo_url: dfinity/icskills
   name: agent-web-identity
   host: github.com
@@ -2517,9 +2520,9 @@ dependencies:
   materialization_repo_url: Mergifyio/mergify-cli
   name: mergify
   host: github.com
-  resolved_commit: ec687644224a85743602da754077d4ae41ba3c70
-  resolved_ref: ec687644224a85743602da754077d4ae41ba3c70
-  version: ec68764
+  resolved_commit: 56a96d0106380ab1e855b5ed3dc6d129dabe138d
+  resolved_ref: 56a96d0106380ab1e855b5ed3dc6d129dabe138d
+  version: 56a96d0
   depth: 2
   resolved_by: cameronraysmith/vanixiets
   package_type: marketplace_plugin
@@ -2530,7 +2533,7 @@ dependencies:
   deployed_file_hashes:
     .agents/skills/mergify-stack/LICENSE: sha256:612368bd5d4c0f2cff3c9cecdf75e8d40bdff90062b3897436b4514996fbdddf
     .agents/skills/mergify-stack/SKILL.md: sha256:38bb1c4a10e13ca11a2692270f053537bb76ce8cb13e098e82881b4fb5bed643
-  content_hash: sha256:3b735d11b964da8b05240d82d7720eb64b1275b101298b613f13231de1c5af99
+  content_hash: sha256:82a3b09507ff551878769f5b779258358063f9d8dc849b6d15a111dad9209930
   skill_subset:
   - mergify-stack
   declared_license: LicenseRef-Mergify-Proprietary
@@ -8889,6 +8892,24 @@ deployments:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-data-and-scientific-computing
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-data-and-scientific-computing
   content_hash: sha256:3ac38dd9c696cf644ce9b672bae477ea4662385e06a1461b1b307bbf5c6b2412
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/preferences-namespace-cli
+  runtime: null
+  scope: project
+  owners:
+  - cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-operations-and-reliability
+  active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-operations-and-reliability
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/preferences-namespace-cli/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-operations-and-reliability
+  active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-operations-and-reliability
+  content_hash: sha256:9dfdd8d3fb52ae82e9a0de2c40d35ec903b338d50eb670b4e8756727226f4bb1
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/preferences-nix-checks-architecture
