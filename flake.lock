@@ -1059,11 +1059,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796115125,
-        "narHash": "sha256-OUbiF+CyYBkEFdUZ+QYPBFmv02NFU+UR4YmnRlRA6Ls=",
+        "lastModified": 1796279545,
+        "narHash": "sha256-KapD+CB0ot7jPfP1W6IwdEYjGKacsDql4JA1KuJmvWQ=",
         "owner": "Mic92",
         "repo": "nixbot",
-        "rev": "f15752b7a5d82760994960e80cc7ba94994f2389",
+        "rev": "21b4bfd2c669e576d98c4ebe7587671d1c4c59fc",
         "type": "github"
       },
       "original": {
