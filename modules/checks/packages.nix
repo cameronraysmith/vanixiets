@@ -61,6 +61,10 @@
               class = "medium";
               measured = false;
             };
+            package-advance-waves = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: 0 runs, too few to class
             package-age = {
               class = "medium";
@@ -397,6 +401,10 @@
           };
           aarch64-darwin = {
             package-advance-deploy = {
+              class = "medium";
+              measured = false;
+            };
+            package-advance-waves = {
               class = "medium";
               measured = false;
             };

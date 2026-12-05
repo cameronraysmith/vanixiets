@@ -452,11 +452,11 @@ On a failed health check, `fleet-converge-health` SHALL reject the generation to
 
 ### Requirement: Waves are refs advanced by a scheduled effect
 
-`flake.lib.fleetConvergence.waves` SHALL list every converging host in exactly one wave. `advance-waves`, scheduled every 15 minutes, SHALL fast-forward `deploy-wave-<k>` only to a `deploy` commit that every wave *k*-1 host reporting to the telemetry store has a convergence line for, older than the 2 h soak period, with no rejected line for it in any wave. It SHALL skip and report hosts silent for 24 hours, push no new commit, and never move a wave ref backwards.
+`flake.lib.fleetConvergence.waves` SHALL list every converging host in exactly one wave. `advance-waves`, scheduled every 15 minutes, SHALL fast-forward `deploy-wave-<k>` only to a `deploy` commit that every wave *k*-1 host reporting to the telemetry store has a convergence line for, older than the 2 h soak, with no rejected line for it in any wave. It SHALL skip hosts silent for 24 hours, report skips and halts in its run output, push no new commit, and never move a wave ref backwards.
 
 #### Scenario: a rejection in the first wave
-- **WHEN** the telemetry store holds a rejected line from pyrite for the `Main:` commit of `deploy`'s head
-- **THEN** `advance-waves` leaves every later wave ref where it was and posts the halt
+- **WHEN** `checks.advance-waves-rehearsal` runs with a rejected line from pyrite for the `Main:` commit of `deploy`'s head
+- **THEN** `advance-waves` leaves every later wave ref where it was, prints the halt in its run output and exits 0; the rejection itself is posted at high priority by pyrite's watcher
 
 #### Scenario: a first-wave laptop sleeps
 - **WHEN** `checks.advance-waves-rehearsal` runs with pyrite's convergence line 3 h old and argentum silent for 25 h

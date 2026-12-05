@@ -108,7 +108,7 @@ The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnab
 
 #### Scenario: pyrite fails its health check
 - **WHEN** pyrite, in the first wave, converges to a vetted commit and fails its health check
-- **THEN** cinnabar, rosegold and magnetite do not converge to that commit, and the halt is announced at high priority
+- **THEN** cinnabar, rosegold and magnetite do not converge to that commit, and pyrite's rejection is announced at high priority
 
 #### Scenario: cinnabar waits for both platforms
 - **WHEN** pyrite converged to a vetted commit an hour ago and argentum converged to it three hours ago

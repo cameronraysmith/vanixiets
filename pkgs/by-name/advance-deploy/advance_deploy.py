@@ -32,47 +32,26 @@ wave branches `deploy-wave-<k>` are advance-waves'.
 import argparse
 import json
 import os
-import re
-import subprocess
 import sys
 import tempfile
 
+from deploy_branch import (
+    SHA,
+    Refusal,
+    clone,
+    fetch_branch,
+    git,
+    is_ancestor,
+    main_of,
+    out,
+    push,
+    require_signer,
+    require_verified,
+    trailers,
+)
+
 BRANCH = "deploy"
 PUSH_PATHS = "modules/lib/fleet-convergence-push-paths.json"
-SHA = re.compile(r"^[0-9a-f]{40}$")
-TRAILER = re.compile(r"^([A-Za-z-]+):[ \t]*(.*?)[ \t]*$")
-
-
-class Refusal(Exception):
-    pass
-
-
-def git(*args, stdin=None, check=True):
-    done = subprocess.run(["git", *args], input=stdin, capture_output=True, text=True)
-    if check and done.returncode != 0:
-        raise Refusal(f"git {' '.join(args)} failed: {done.stderr.strip()}")
-    return done
-
-
-def out(*args):
-    return git(*args).stdout.strip()
-
-
-def is_ancestor(a, b):
-    return git("merge-base", "--is-ancestor", a, b, check=False).returncode == 0
-
-
-def trailers(message):
-    """The trailer block of a commit message: lower-case name -> values."""
-    paragraphs = [p for p in message.strip().split("\n\n") if p.strip()]
-    found = {}
-    if len(paragraphs) < 2:
-        return found
-    for text in paragraphs[-1].splitlines():
-        m = TRAILER.match(text)
-        if m:
-            found.setdefault(m.group(1).lower(), []).append(m.group(2))
-    return found
 
 
 def message_of(commit, needs_push):
@@ -104,10 +83,9 @@ def plan(commit, head):
         raise Refusal(f"{commit} is not on main")
     if head is None:
         return [commit], message_of(commit, [])
-    mains = trailers(out("log", "-1", "--format=%B", head)).get("main", [])
-    if len(mains) != 1 or not SHA.match(mains[0]):
+    previous = main_of(head)
+    if previous is None:
         raise Refusal(f"the deploy head {head[:12]} names no single Main: commit")
-    previous = mains[0]
     if previous == commit:
         return f"deploy {head[:12]} already names main {commit[:12]}; nothing to push"
     if git("cat-file", "-e", f"{previous}^{{commit}}", check=False).returncode != 0:
@@ -137,27 +115,17 @@ def sign(commit, parents, message, key, private):
 def advance(remote, allowed_signers, commit, key, private):
     if not SHA.match(commit):
         raise Refusal(f"--rev {commit!r} is not a full commit id")
-    with open(allowed_signers) as f:
-        if not f.read().strip():
-            raise Refusal(f"{allowed_signers} names no signer; no deploy signer is committed")
-    repository = os.path.join(private, "repository")
-    git("clone", "--quiet", "--bare", "--filter=blob:none", "--no-tags", "--single-branch", "--branch", "main", remote, repository)
-    os.environ["GIT_DIR"] = repository
-    listed = out("ls-remote", "--heads", "origin", f"refs/heads/{BRANCH}")
-    head = None
-    if listed:
-        git("fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{BRANCH}:refs/heads/{BRANCH}")
-        head = out("rev-parse", f"refs/heads/{BRANCH}")
+    require_signer(allowed_signers)
+    clone(remote, private)
+    head = fetch_branch(BRANCH)
     planned = plan(commit, head)
     if isinstance(planned, str):
         print(f"advance-deploy: {planned}")
         return
     parents, message = planned
     new = sign(commit, parents, message, key, private)
-    verified = git("-c", f"gpg.ssh.allowedSignersFile={allowed_signers}", "verify-commit", new, check=False)
-    if verified.returncode != 0:
-        raise Refusal(f"the signed head does not verify against {allowed_signers}, so DEPLOY_SIGNING_KEY is not the committed signer: {verified.stderr.strip()}")
-    git("push", "--quiet", "origin", f"{new}:refs/heads/{BRANCH}")
+    require_verified(new, allowed_signers, f"the signed head does not verify against {allowed_signers}, so DEPLOY_SIGNING_KEY is not the committed signer")
+    push({BRANCH: new})
     needs = trailers(message).get("needs-push", [])
     print(
         f"advance-deploy: deploy {'created at' if head is None else 'moved from ' + head[:12] + ' to'} {new[:12]}"
