@@ -125,17 +125,47 @@ Any requirement whose discharge depends on this assumption SHALL name it explici
 - **WHEN** a conversation whose bootstrap report lists `.gemini/GEMINI.md` and `.gemini/config/skills.json` shows no sign of either in the agent's context or skill list
 - **THEN** this assumption is void, and delivering the profile's context to that agent needs its own change
 
-### Requirement: A620 — The platform's gh wrapper holds its GitHub plugin's credentials
+### Requirement: A620 — The platform's gh launcher holds its GitHub plugin's credentials and writes git's global configuration
 
-It is true of an Antigravity remote environment, independent of what this fleet builds, that `/opt/antigravity/bin/gh` is a shell wrapper through which the platform supplies its GitHub plugin's credentials, and that the last `PATH=` line of `/etc/environment` begins `/opt/antigravity/bin:`.
+It is true of an Antigravity remote environment that `/opt/antigravity/bin/gh`, first on the PATH that `/etc/environment` sets, is the platform's launcher, which supplies the connected GitHub credential to `gh` and writes git's credential helper with `git config --global`.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-#### Scenario: Measured on the platform
+#### Scenario: Measured on 2026-12-05
 
-- **WHEN** an environment's `/etc/environment` and `/opt/antigravity/bin/gh` were read
-- **THEN** the last `PATH=` line began `/opt/antigravity/bin:`, and `gh` there was a shell script wrapping the GitHub CLI with the plugin's credentials
+- **WHEN** an environment's `/etc/environment` and `/opt/antigravity/bin/gh` were read, and `gh` was run in an environment set up with the profile
+- **THEN** the last `PATH=` line began `/opt/antigravity/bin:`; the launcher exported the credential as `GH_TOKEN` from a token file the platform's proxy writes, and, when the token came from that file and `git` existed, ran `git config --global --replace-all` on git's credential helper key with an empty value, then `git config --global --add` of its own helper on that key, and set `user.name` and `user.email` with `git config --global` only when each was empty; with `~/.config/git/config` a read-only store link and no `~/.gitconfig`, each call printed `error: could not lock config file /home/antigravity/.config/git/config: Permission denied` and git got no credential helper
 
-#### Scenario: The platform drops the wrapper
+#### Scenario: The platform drops the launcher
 
-- **WHEN** `/opt/antigravity/bin/gh` is absent or no longer supplies credentials
+- **WHEN** `/opt/antigravity/bin/gh` is absent, no longer supplies credentials, or no longer writes git's credential helper with `git config --global`
 - **THEN** this assumption is void, and the requirement that the platform's gh owns GitHub credentials loses its discharge
+
+### Requirement: A621 — git's global writes go to ~/.gitconfig when it exists
+
+It is true of git, independent of what this fleet builds, that `git config --global` writes to `~/.gitconfig` when that file exists and otherwise to `$XDG_CONFIG_HOME/git/config` (`~/.config/git/config`), and that git reads `~/.gitconfig` after the XDG file, so a value there takes precedence.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Measured on 2026-12-05
+
+- **WHEN** git 2.56.1 ran `git config --global` under a `HOME` whose `~/.config/git/config` was read-only, first with no `~/.gitconfig` and then with an empty one
+- **THEN** the first write failed with `could not lock config file …/.config/git/config: Permission denied`, the two credential-helper writes the launcher makes then landed in `~/.gitconfig`, and `git config --get user.name` returned the `~/.gitconfig` value over the XDG file's
+
+#### Scenario: git changes its global file
+
+- **WHEN** `git config --global` writes to the XDG file although `~/.gitconfig` exists
+- **THEN** this assumption is void, and the profile's empty `~/.gitconfig` no longer gives the launcher a writable file
+
+### Requirement: A622 — The image has make, and the install runs from the repository root
+
+It is true of an Antigravity remote environment, independent of what this fleet builds, that `make` is on the PATH of a fresh conversation, and that the platform runs `.agents/environment.json`'s `install` in the repository root with `bash -e -c`.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Measured on 2026-12-05
+
+- **WHEN** a fresh conversation's agent looked for `make` and the platform's install invocation was read
+- **THEN** `make` was present, and the install ran as `bash -e -c "<install>"` from the repository root
+
+#### Scenario: The image drops make
+
+- **WHEN** a conversation's install output reports `make: command not found`
+- **THEN** this assumption is void, and the install command's `make sandbox-bootstrap` loses its discharge

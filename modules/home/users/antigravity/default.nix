@@ -23,10 +23,20 @@ let
         directory = flake.lib.sandboxSetupProfiles.antigravity.logDirectory;
       };
 
-      # The platform's gh wrapper, first on PATH, owns the GitHub credentials
+      # The platform's gh launcher, first on PATH, owns the GitHub credentials
       # of its GitHub plugin; a git credential helper naming the profile's gh
       # would bypass it.
       programs.gh.gitCredentialHelper.enable = lib.mkForce false;
+
+      # The platform's gh launcher writes its git credential helper with
+      # `git config --global`, which needs a writable global file, since
+      # ~/.config/git/config is a store link; a home.file ~/.gitconfig would be
+      # one too.
+      home.activation.writableGitconfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        if [ ! -e "$HOME/.gitconfig" ] && [ ! -L "$HOME/.gitconfig" ]; then
+          run touch "$HOME/.gitconfig"
+        fi
+      '';
 
       # ghq puts acquired repositories beside the cloned ones.
       programs.git.settings.ghq.root = "${config.vanixiets.sandbox.workspaceDirectory}/ghq";

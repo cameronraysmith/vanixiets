@@ -1,10 +1,11 @@
 # Builds two apps from the sandbox-setup.sh sidecar: `claude-sandbox-setup`
 # sets up the claude-sandbox profile as root in a Claude Code cloud
 # environment, and `sandbox-setup` sets up the profile of
-# `flake.lib.sandboxSetupProfiles` that SANDBOX_PROFILE names, or else the one
-# named as the invoking user, doing nothing when neither names one. Every
-# command the apps call comes from runtimeInputs, and the preamble passes the
-# caches and keys from lib/caches.nix explicitly, whatever nix.conf says.
+# `flake.lib.sandboxSetupProfiles` that SANDBOX_PROFILE names, else antigravity
+# in an Antigravity environment, else the one named as the invoking user,
+# doing nothing when none is named. Every command the apps call comes from
+# runtimeInputs, except the system's sudo, and the preamble passes the caches
+# and keys from lib/caches.nix explicitly, whatever nix.conf says.
 { config, lib, ... }:
 let
   caches = import ../../lib/caches.nix;
@@ -26,21 +27,21 @@ let
     "H=${lib.escapeShellArg p.home}"
   ];
 
-  # Selects the profile SANDBOX_PROFILE names, or else the one named as the
-  # invoking user; no profile is named root, so a root-running platform other
-  # than Claude Code's activates claude-sandbox only by naming it. The shim
-  # (scripts/sandbox-bootstrap.sh) recognises the no-profile line by its
-  # prefix, which the `claude-sandbox-setup-script` check holds in both.
+  # Selects the profile sandbox-setup-select.sh names; no profile is named
+  # root, so a root-running platform other than Claude Code's activates
+  # claude-sandbox only by naming it.
   select = lib.concatLines (
     [
-      "profile=\${SANDBOX_PROFILE:-$(id -un)}"
+      (builtins.readFile ./sandbox-setup-select.sh)
       "case $profile in"
     ]
     ++ lib.concatLists (
       lib.mapAttrsToList (
         profile: p:
         [ "  ${lib.escapeShellArg profile})" ]
-        ++ map (l: "    ${l}") (assignments profile p)
+        ++ map (l: "    ${l}") (
+          assignments profile p ++ lib.optional p.etcEnvironmentPath "update_etc_environment /etc/environment"
+        )
         ++ [ "    ;;" ]
       ) profiles
     )
@@ -50,24 +51,28 @@ let
       "    exit 0"
       "    ;;"
       "esac"
+      "echo \"sandbox-setup: setting up profile $profile as $U\""
     ]
   );
 in
 {
   # Each profile the setup step can activate: its activating user and home,
-  # and the log directory holding setup.log and run.log, which is also the
+  # the log directory holding setup.log and run.log, which is also the
   # profile's `vanixiets.sandbox.bootstrapReport.directory` (the
-  # `claude-sandbox-setup-script` check holds all three to the profile).
+  # `claude-sandbox-setup-script` check holds all three to the profile), and
+  # whether sandbox-setup puts the profile on /etc/environment's PATH.
   flake.lib.sandboxSetupProfiles = {
     claude-sandbox = {
       user = "root";
       home = "/root";
       logDirectory = "/var/log/claude-sandbox-bootstrap";
+      etcEnvironmentPath = false;
     };
     antigravity = {
       user = "antigravity";
       home = "/home/antigravity";
       logDirectory = "/home/antigravity/.local/state/sandbox-bootstrap";
+      etcEnvironmentPath = true;
     };
   };
 
