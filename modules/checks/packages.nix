@@ -313,6 +313,11 @@
               class = "small";
               measured = false;
             };
+            # nixbot: 0 runs, too few to class
+            package-record-kernel-module-sources = {
+              class = "medium";
+              measured = false;
+            };
             # no nixbot runs yet, too few to class
             package-renovate = {
               class = "medium";
@@ -672,6 +677,11 @@
             # nixbot: 0 runs, too few to class (design D4)
             package-realize-pin = {
               class = "small";
+              measured = false;
+            };
+            # nixbot: 0 runs, too few to class
+            package-record-kernel-module-sources = {
+              class = "medium";
               measured = false;
             };
             package-renovate-preview = {

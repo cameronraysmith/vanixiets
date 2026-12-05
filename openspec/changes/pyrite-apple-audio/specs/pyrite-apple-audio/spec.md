@@ -1,9 +1,9 @@
 ## ADDED Requirements
 
-### Requirement: Exact-kernel Apple module compatibility
+### Requirement: Source-gated Apple module compatibility
 
-The candidate SHALL build the pinned Apple CS8409 implementation against pyrite's selected Linux 6.18.42 source, internal headers and configuration, retaining module-required symbols after debug stripping.
-It SHALL reject an unchecked kernel version, mismatched internal headers, incompatible patch layout, unsupported HDA configuration or unresolved kernel symbols.
+The candidate SHALL build the pinned Apple CS8409 implementation against pyrite's selected kernel source, internal headers and configuration, retaining module-required symbols after debug stripping.
+It SHALL build against any kernel whose recorded sources, options and imported symbols are unchanged, and SHALL fail the build naming each difference, mismatched internal header, incompatible patch layout, unsupported HDA configuration or unresolved kernel symbol.
 
 #### Scenario: Checked kernel and source
 
@@ -11,10 +11,10 @@ It SHALL reject an unchecked kernel version, mismatched internal headers, incomp
 - **THEN** its stripped module has matching release metadata and no undefined symbols absent from that kernel's symbol table
 - **AND** its runtime closure excludes diagnostic kernel.dev references
 
-#### Scenario: Unchecked kernel
+#### Scenario: Kernel that changes a recorded file
 
-- **WHEN** the selected kernel version differs from 6.18.42
-- **THEN** package evaluation fails with the explicit revalidation requirement
+- **WHEN** the selected kernel changes a file in the module's recorded sources
+- **THEN** evaluation succeeds and the module build fails naming that file
 
 ### Requirement: Deterministic unloaded replacement selection
 

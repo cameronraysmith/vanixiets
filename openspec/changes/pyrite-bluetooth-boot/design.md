@@ -16,6 +16,14 @@ Use `kernel.src`, `kernel.dev`, `kernel.stdenv` and native module make flags rat
 Keep the native Makefile and assert all seven UART constituent objects.
 Build only `hci_uart.ko`; do not build Linux, Bluetooth core or another driver.
 
+**Revision 2026-12-04 (the maintainer's decision).**
+The Linux 6.18.42 requirement and the hashes of `hci_bcm.c`, the prepared configuration, Module.symvers and autoconf are replaced by a source gate (`pkgs/kernel-modules/kernel-source-gate.nix`, procedure in `pkgs/kernel-modules/README.md`).
+`hci-uart-macbook.sources.json` records the sha256 of the kernel files kbuild compiles or includes for the patched `hci_bcm.o` under `drivers/bluetooth/` (`hci_bcm.c`, `hci_uart.h`, `btbcm.h`) and of the driver's Makefile, the options those files test with the selecting options, and the export type and namespace of every imported symbol.
+A derivation recomputes this inside the build from `kernel.src`, `kernel.dev` and the module build and fails naming each difference; evaluation succeeds on any kernel.
+The other six objects are the kernel's own driver, built as the kernel would build them, so their changes do not fail the gate; the zero-fuzz patch, the six-line omission check and the seven-object check stay as they were.
+The srcversion is no longer pinned in the build, since it moves with any of the seven sources.
+Why: with scheduled nixpkgs updates, the exact-version guard turned the update red at every kernel move, while from v6.18.1 to v6.18.66 the recorded sets of this module and the audio module changed in 10 of 66 releases.
+
 ### D2: Exact wake omission
 
 Remove only `set_device_wakeup(dev, powered)` and its failure-specific shutdown reversal from `bcm_gpio_set_power`.
@@ -53,6 +61,7 @@ An out-of-tree module may taint the kernel; rollback does not promise to clear t
 No deployment is authorized during preparation.
 After independent review and operator coordination, use normal source-based deployment, retaining recovery Generations 10 and 11.
 Attest the fresh candidate boot and loaded module build ID/srcversion before any manual reload or other intervention.
+Since the 2026-12-04 revision the build no longer pins the srcversion; the attestation compares the loaded module's build ID and srcversion with the module file in the booted system.
 Only then assess initialization/RX and Adapter1, followed by separately authorized intended-headset pairing and acoustic checks in GNOME and niri.
 A missing attestation or partial observation is a pending gate, not success and not permission to reload or change audio policy.
 

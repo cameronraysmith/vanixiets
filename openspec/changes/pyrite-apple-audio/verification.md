@@ -14,6 +14,12 @@ Its source manifest matches a reconstruction of A14's exact kernel-source and up
 The full module tree retains ZFS and all checked native HDA/Cirrus/HDMI paths; both name and codec alias select the replacement.
 The kernel-version negative control rejects 6.18.43 with the explicit revalidation message, exit 1.
 
+**Revision 2026-12-04 (the maintainer's decision).**
+The record above describes the 2026-09-11 runs and stays as it was; three of the mechanisms it names have since been replaced by the source gate described in design.md.
+The source-hash manifest is replaced by `snd-hda-macbookpro.sources.json`, which the build compares rather than only retains.
+The recheck of two critical internal headers is replaced by the requirement that every recorded header match its `kernel.dev` copy.
+The kernel-version negative control no longer applies: evaluation succeeds on any kernel, and the gate's negative controls are the mutants of `checks.x86_64-linux.kernel-module-source-gate`, each of which fails naming the changed file, option, symbol or header.
+
 An initial product build revealed that disabling patchelf fixup alone does not disable nixpkgs' RPATH audit, which also calls patchelf on relocatable ELF.
 The package now disables that inapplicable audit and checks the stripped module directly for build-directory references; required-symbol and kernel.dev-reference checks remain in place.
 The second build has no patchelf error.

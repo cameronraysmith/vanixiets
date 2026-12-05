@@ -1,0 +1,21 @@
+{
+  lib,
+  writeShellApplication,
+  coreutils,
+  git,
+  nix,
+}:
+writeShellApplication {
+  name = "record-kernel-module-sources";
+  runtimeInputs = [
+    coreutils
+    git
+    nix
+  ];
+  text = builtins.readFile ./record-kernel-module-sources.sh;
+  meta = {
+    description = "Record the kernel sources pyrite's out-of-tree modules were revalidated against";
+    license = lib.licenses.mit;
+    mainProgram = "record-kernel-module-sources";
+  };
+}

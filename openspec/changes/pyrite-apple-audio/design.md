@@ -29,6 +29,12 @@ Compare `generic.h` and `hda_auto_parser.h` against the selected kernel's prepar
 Assert upstream's normal Apple compiler flags, HDA modular configuration and RECONFIG setting.
 Optional microphone-only, data-replay and debug flags remain disabled.
 
+**Revision 2026-12-04 (the maintainer's decision).**
+The exact-version boundary and the two-header comparison above are replaced by a source gate (`pkgs/kernel-modules/kernel-source-gate.nix`, procedure in `pkgs/kernel-modules/README.md`).
+`snd-hda-macbookpro.sources.json` records the sha256 of every kernel file kbuild compiles or includes for `cs8409.o` and `cs8409-tables.o` under `sound/` and `include/sound/`, the copied-from `generic.c`, `codec.c` and `jack.c`, the options those files test with the selecting options, and the export type and namespace of every imported symbol.
+A derivation recomputes this inside the build from `kernel.src`, `kernel.dev` and the module build, requires every recorded header to match its `kernel.dev` copy (the issue 193 check, now for all of them), and fails naming each difference; evaluation succeeds on any kernel.
+Why: with scheduled nixpkgs updates, the exact-version guard turned the update red at every kernel move, while from v6.18.1 to v6.18.66 the recorded sets changed in 10 of 66 releases.
+
 ### Delivered ELF boundary
 
 Strip debug information, not the module's required symbols, and disable patchelf for relocatable ELF.
@@ -36,6 +42,10 @@ Check undefined symbols against the selected kernel's `Module.symvers` after str
 Retain a source SHA256 manifest without source-store path references.
 A14's full native BTF versus diagnostic DWARF comparison remains supporting evidence; matching final compiled-source hashes connects the stripped product to that checked source, not to the old binary hash.
 The exact kernel has neither MODVERSIONS nor module signing enabled; metadata and MODPOST do not provide those protections.
+
+**Revision 2026-12-04 (the maintainer's decision).**
+The source SHA256 manifest is replaced by the gate's record, `snd-hda-macbookpro.sources.json`, which the build compares instead of only retaining.
+Since Linux 6.18.58 nixpkgs enables module signing without enforcement; `CONFIG_MODULE_SIG` and `CONFIG_MODVERSIONS` are recorded options, so a change to either fails the gate.
 
 ### Loader boundary
 

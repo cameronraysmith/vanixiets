@@ -58,7 +58,7 @@
             test "$(readlink -f "$selected")" = "$(readlink -f "$native")"
           done
           mkdir -p "$out"
-          cp ${replacement}/share/snd-hda-macbookpro/source-sha256 "$out/source-sha256"
+          cp ${replacement.gate}/sources.json "$out/sources.json"
           modinfo "$expected" > "$out/modinfo"
         '';
     };
