@@ -271,6 +271,7 @@ in
     cinnabar = {
       system = "x86_64-linux";
       endpoints = [ "cinnabar.scientistexperience.net" ];
+      meshCrypto = "pq";
       deployUser = "root";
       services = [
         "matrix"
@@ -297,6 +298,7 @@ in
     electrum = {
       system = "x86_64-linux";
       endpoints = [ ];
+      meshCrypto = "pq";
       deployUser = "root";
       services = [ ];
       zerotier = {
@@ -317,6 +319,7 @@ in
     galena = {
       system = "x86_64-linux";
       endpoints = [ ];
+      meshCrypto = "pq";
       deployUser = "root";
       services = [ ];
       zerotier = {
@@ -337,6 +340,7 @@ in
     scheelite = {
       system = "x86_64-linux";
       endpoints = [ ];
+      meshCrypto = "pq";
       deployUser = "root";
       services = [ ];
       zerotier = {
@@ -359,6 +363,7 @@ in
     magnetite = {
       system = "x86_64-linux";
       endpoints = [ "magnetite.scientistexperience.net" ];
+      meshCrypto = "pq";
       deployUser = "root";
       services = [ ];
       zerotier = {
@@ -379,6 +384,7 @@ in
     pyrite = {
       system = "x86_64-linux";
       endpoints = [ ];
+      meshCrypto = "pq";
       deployUser = "root";
       services = [ ];
       zerotier = {
