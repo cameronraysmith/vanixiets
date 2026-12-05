@@ -41,8 +41,7 @@ EOF
 # --nix-eval-jobs. Both remotes put an evaluation-lock wrapper first on PATH
 # (services.nixEvalLock), so this run waits behind nixbot or another evaluation,
 # printing "nix-eval-jobs: waiting for the host evaluation lock held by ..." every
-# 30 s; two concurrent evaluations on magnetite caused the OOMs in
-# docs/notes/development/incidents/2026-10-01-magnetite-concurrent-eval-oom.md.
+# 30 s, because two concurrent evaluations exhaust a host's memory.
 # The remote is validated on every run, so a typo fails before anything is
 # evaluated. pyrite is a 15.5 GiB laptop that also runs the desktop and the
 # omnigent workers, hence its 2 workers and 2048 MiB.

@@ -77,8 +77,8 @@
                 reason = fleetSkill;
               }
             ];
-          # Kept 2026-11-28: justfile-reference only reads the justfile with
-          # `just --dump` to generate the recipe reference page, and runs no recipe.
+          # justfile-reference only reads the justfile with `just --dump` to
+          # generate the recipe reference page, and runs no recipe.
           justRuntimeInputs = [
             "pkgs/by-name/justfile-reference/package.nix"
           ];
