@@ -1092,7 +1092,12 @@
             assert not set(columns) & {"session_id", "prompt_id", "user_email", "organization_id", "user_account_uuid", "terminal_type"}, columns
             assert points == [["pyrite", "cameron", "claude-opus-5-5", "input"]], points
 
-            # What left the host.
+            # What left the host. The file exporter writes a tap on its
+            # one-second flush, so the reads wait for this case's export:
+            # the logs carry its nonce, the metrics (which drop the nonce)
+            # its datapoints' timestamp.
+            store.wait_until_succeeds(f"grep -q {NONCE} /var/lib/otel-agent-session/tap-logs.jsonl", timeout=60)
+            store.wait_until_succeeds(f"grep -q '\"timeUnixNano\":\"{now}\"' /var/lib/otel-agent-session/tap-metrics.jsonl", timeout=60)
             taps = {kind: store.succeed(f"cat /var/lib/otel-agent-session/tap-{kind}.jsonl") for kind in ("logs", "metrics")}
             for kind, text in taps.items():
                 print(f"  tap-{kind}: {len(text)} bytes, nonce {text.count(NONCE)} time(s)", flush=True)

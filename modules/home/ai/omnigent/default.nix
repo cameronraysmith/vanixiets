@@ -60,6 +60,23 @@ let
           };
         };
 
+        assertions =
+          let
+            harness = cfg.settings.harness or { };
+            default = if builtins.isString harness then harness else harness.default or null;
+          in
+          [
+            {
+              assertion =
+                cfg.enable
+                -> !(lib.elem default [
+                  "openai-agents"
+                  "openai-agents-sdk"
+                ]);
+              message = "programs.omnigent.settings.harness selects ${toString default}, but the omnigent package is built without openai-agents.";
+            }
+          ];
+
         programs.direnv.config.whitelist.prefix = lib.mkIf (
           (runner.enable or false) && runner.user == config.home.username
         ) [ "${config.home.homeDirectory}/projects" ];

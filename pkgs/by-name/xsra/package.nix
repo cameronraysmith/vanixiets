@@ -47,10 +47,19 @@ rustPlatform.buildRustPackage (finalAttrs: {
     zstd
   ];
 
+  # The vendored ncbi-vdb calls `install( SCRIPT CODE ... )`, which CMake 4.4
+  # read as `install( CODE ... )` and CMake 4.5 rejects ("SCRIPT: missing
+  # required value"); ncbi/ncbi-vdb master still has the call. Remove once the
+  # vendored ncbi-vdb no longer contains it (--replace-fail then fails).
   # ncbi-vdb-sys vendors an old zlib whose zutil.h defines fdopen as a macro,
-  # conflicting with macOS SDK stdio.h. Patch the vendored copy after cargo
-  # sets up the writable vendor directory.
-  preBuild = lib.optionalString stdenv.hostPlatform.isDarwin ''
+  # conflicting with macOS SDK stdio.h. Both are patched after cargo sets up
+  # the writable vendor directory.
+  preBuild = ''
+    for f in ../cargo-vendor-dir/ncbi-vdb-sys-*/vendor/ncbi-vdb/{build/env.cmake,libs/kfg/CMakeLists.txt}; do
+      substituteInPlace "$f" --replace-fail 'install( SCRIPT CODE' 'install( CODE'
+    done
+  ''
+  + lib.optionalString stdenv.hostPlatform.isDarwin ''
     sed -i '/define fdopen.*NULL/d' \
       ../cargo-vendor-dir/ncbi-vdb-sys-*/vendor/ncbi-vdb/libs/ext/zlib/zutil.h
   '';

@@ -11,7 +11,7 @@ let
   # mcp.client.streamable_http.streamablehttp_client and
   # mcp.shared.exceptions.McpError, both absent from nixpkgs' mcp 2.3.0. Pin
   # mcp 1.29.0, nixpkgs' previous release, in omnigent's package set only, so
-  # openai-agents and claude-agent-sdk resolve the same mcp. Remove once an
+  # claude-agent-sdk (mcp>=1.23.0,<3) resolves the same mcp. Remove once an
   # omnigent release accepts mcp 2.
   python = python3Packages.python.override {
     self = python;
@@ -53,11 +53,6 @@ let
   # does not package it.
   frizbee = py.callPackage ./frizbee.nix { };
 
-  # openai-agents 0.22.0 caps websockets<17, below nixpkgs' 17.0.1.
-  # https://pypi.org/pypi/openai-agents/0.22.0/json
-  openai-agents = py.openai-agents.overridePythonAttrs (old: {
-    pythonRelaxDeps = old.pythonRelaxDeps ++ [ "websockets" ];
-  });
   omnigent = py.buildPythonPackage {
     pname = "omnigent";
     inherit version;
@@ -76,7 +71,7 @@ let
     # openai<2.45 is upstream's transitive cap on openai-agents, not on omnigent's
     # own openai surface; upstream holds it only because its websockets<15 macOS
     # pin blocks openai-agents 0.18.2. We already relax websockets, so the cap
-    # does not bind, and nixpkgs' openai-agents 0.22.0 requires openai>=3.
+    # does not bind, and nixpkgs carries openai 3.
     #
     # certifi>=2026.10.19 (0.21.0) exists to drop the emSign ECC Root CA - G3
     # root (compromised eMudhra intermediates, upstream #11203). The version floor
@@ -87,12 +82,16 @@ let
       "openai"
       "websockets"
     ];
+    # omnigent imports openai-agents only inside its OpenAI Agents SDK
+    # executor, which serves the openai-agents harness. That harness is not
+    # configured here, so the package is left out, and selecting it fails
+    # with omnigent's own ImportError message.
+    pythonRemoveDeps = [ "openai-agents" ];
 
     dependencies = [
       frizbee
       omnigent-client
       omnigent-ui-sdk
-      openai-agents
       py.alembic
       py.anyio
       py.argon2-cffi
@@ -144,6 +143,10 @@ let
     pythonImportsCheck = [
       "omnigent"
       "omnigent.cli"
+      "omnigent.harness_plugins"
+      "omnigent.host.connect"
+      "omnigent.inner.acp_harness"
+      "omnigent.server.app"
       "omnigent.harnesses.claude_native.hook"
       "omnigent_client"
       "omnigent_ui_sdk"

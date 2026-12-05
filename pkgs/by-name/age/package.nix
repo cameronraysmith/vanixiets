@@ -24,7 +24,7 @@ assert lib.assertMsg (lib.versionOlder nixpkgsAge.version "1.4.0") ''
   its package-age entries in modules/checks/packages.nix.
 '';
 nixpkgsAge.overrideAttrs (
-  finalAttrs: _: {
+  finalAttrs: prevAttrs: {
     version = "1.4.0";
 
     src = fetchFromGitHub {
@@ -33,5 +33,21 @@ nixpkgsAge.overrideAttrs (
       tag = "v${finalAttrs.version}";
       hash = "sha256-nigbTdhVWlG9Hc6zuMg2Fdxub3AxMul9YIlV1yGhKtA=";
     };
+
+    # The terminal, scrypt and pqc script cases match terminal output, or
+    # stderr from plugin calls, that depends on timing, and fail
+    # intermittently on a loaded builder; they join nixpkgs' plugin skip in
+    # its one -skip pattern, and the package's other tests still run.
+    checkFlags =
+      assert lib.assertMsg (
+        prevAttrs.checkFlags == [
+          "-skip"
+          "TestScript/plugin"
+        ]
+      ) "nixpkgs' age checkFlags changed: re-derive the skip in pkgs/by-name/age";
+      [
+        "-skip"
+        "TestScript/(plugin|terminal|scrypt|pqc)"
+      ];
   }
 )

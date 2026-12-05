@@ -9,23 +9,19 @@
 let
   release = kernel.modDirVersion;
   kernelBuild = "${kernel.dev}/lib/modules/${release}/build";
-  # ~keep 6.18.65 leaves drivers/bluetooth's hci_uart sources byte-identical; its four header changes compile in from the same kernel tree.
+  # ~keep srcversion digests the seven constituent sources, so it moves whenever any of them changes.
   prepared = {
-    "6.18.64" = {
-      config = "f3b02781525efd5fb71e11d367f88252c2fd7127ecab98faaeb62ef71db8ea5c";
-      symvers = "d5f0a23a18f44adfed663d55b18bc257bd0e44cd5310301ec4faacea6a2b79c7";
-      autoconf = "16db6f667e784ca2d6c2a53937b08afe97204c87616e37271dc62b1d918993bd";
-    };
-    "6.18.65" = {
-      config = "8be538dac0aeb7d6343bd91607ec1a74cf2ca653d833526507f5d10ca5600f9d";
-      symvers = "8017ffeb607caba9984868c9c0fb5b79cbcf2901577b81de356677345a831896";
-      autoconf = "5e90bb571c8ff1f88e7419cf2b9fab09779cde548dd2e318e4f12bad2e83552b";
+    "6.18.66" = {
+      config = "d7aec0b0acd0c765aa77f7b20ea2a66719dea61281eed1e482afdf2814fca591";
+      symvers = "52d25326d7584d012893c1aea771fc882e2731d2975712d98a8d1fcfc56533d5";
+      autoconf = "fdd4076b3aa3665e6d43fa3ba388a6db3fd810ad47578519f7940ba2de491988";
+      srcversion = "76E8373D644975B289B6D1A";
     };
   };
   checked = prepared.${kernel.version};
 in
 assert lib.assertMsg (prepared ? ${kernel.version} && release == kernel.version)
-  "hci-uart-macbook: only Linux 6.18.64 and 6.18.65 have been checked; revalidate source, prepared configuration, ABI and effective module selection before updating";
+  "hci-uart-macbook: only Linux 6.18.66 has been checked; revalidate source, prepared configuration, ABI and effective module selection before updating";
 kernel.stdenv.mkDerivation {
   pname = "hci-uart-macbook";
   version = "0-unstable-2026-09-14-${release}";
@@ -125,7 +121,7 @@ kernel.stdenv.mkDerivation {
     test -s "$module.cer"
     test "$(find "$out" -type f | wc -l)" -eq 2
     test "$(modinfo -F name "$module")" = hci_uart
-    test "$(modinfo -F srcversion "$module")" = 08EDC4DC96F685051041C6D
+    test "$(modinfo -F srcversion "$module")" = ${checked.srcversion}
     case "$(modinfo -F vermagic "$module")" in
       '${release} '*) ;;
       *) echo 'Module/kernel release mismatch' >&2; exit 1 ;;
