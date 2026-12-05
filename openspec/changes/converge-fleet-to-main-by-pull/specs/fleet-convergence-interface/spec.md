@@ -287,8 +287,8 @@ Every writer SHALL append to the deploy record through `deploy-record-append`, w
 The deployer's health check and devloop-reconcile SHALL compare the running system with the newest deploy record line, and the newest stored row, that carries a `closure`, not with the last line or row.
 
 #### Scenario: a hold line is last
-- **WHEN** `checks.x86_64-linux.fleet-deploy-request` and the reconcile check judge a record whose last line is a hold or release line after an activation line naming the running system
-- **THEN** neither reports the record as naming another closure
+- **WHEN** `checks.x86_64-linux.deploy-record-order` runs the readers' program over a record whose last lines are a hold and a release after an activation line naming the running system, and over a record of one hold line
+- **THEN** it names the activation's closure for the first and no closure for the second, and `checks.x86_64-linux.fleet-deploy-request` deploys a host whose record ends in hold and release lines without reporting another closure
 
 ### Requirement: A convergence line follows only a passing health check
 
@@ -428,19 +428,19 @@ Every rejected line, the daily list of held hosts and hosts needing a push, and 
 
 ### Requirement: The commit a host runs is read from its deploy record and nixbot's build outputs
 
-A host's running `main` commit SHALL be the earliest `main` push (`branch = 'main'` with no pull request) whose `devloop.ci_attribute` row for the host's machine check (`checks.x86_64-linux.nixos-<host>` or `checks.aarch64-darwin.darwin-<host>`) has `outputs_out` equal to the host's newest activation or convergence `closure` in `devloop.deploy_record`. No effect SHALL write the `deploy` head to the telemetry store.
+A host's running `main` commit SHALL be the earliest `main` push (`branch = 'main'`, with or without a pull-request number) whose `devloop.ci_attribute` row for the host's machine check (`checks.x86_64-linux.nixos-<host>` or `checks.aarch64-darwin.darwin-<host>`) has `outputs_out` equal to the host's newest activation or convergence `closure` in `devloop.deploy_record`. No effect SHALL write the `deploy` head to the telemetry store.
 
-#### Scenario: the documented query over fixtures
-- **WHEN** `vmTests.x86_64-linux.devloop-ingest` runs the dashboard's per-host query over fixture rows for a host at the tip and a host whose closure no `main` push built
-- **THEN** it returns the tip commit for the first and no matching commit for the second
+#### Scenario: the per-host table over fixtures
+- **WHEN** `vmTests.x86_64-linux.perses-greptimedb` queries the per-host table of `fleet-convergence` over fixture rows for a host at the tip and a host whose closure no `main` build made
+- **THEN** it answers the tip commit for the first and no matching commit for the second
 
 ### Requirement: A host's main pushes behind are counted from nixbot's build outputs
 
 A host SHALL be current when its newest closure equals the `outputs_out` of the newest `main` push's row for its machine check, and its `main` pushes behind SHALL be the distinct `main` commits built after the newest row matching its closure.
 
 #### Scenario: two pushes behind
-- **WHEN** `vmTests.x86_64-linux.devloop-ingest` runs the dashboard's per-host query over fixture rows for a host whose closure two later `main` pushes changed
-- **THEN** it returns two behind
+- **WHEN** `vmTests.x86_64-linux.perses-greptimedb` queries the per-host table of `fleet-convergence` over fixture rows for a host whose closure two later `main` builds changed
+- **THEN** it answers two behind
 
 ### Requirement: ConvergenceBehind fires for a reporting, unheld host whose system is behind its wave's target
 

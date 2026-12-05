@@ -18,7 +18,7 @@ A converging host SHALL take a configuration by convergence only from a vetted c
 
 #### Scenario: an unsigned commit appears where hosts look
 - **WHEN** a commit not vouched for by the deploy signing key becomes the newest commit hosts follow
-- **THEN** no converging host takes its configuration, and the refusal is announced
+- **THEN** no converging host takes its configuration, and once its holding time has passed each converging host left on its configuration raises the alert for a host left behind
 
 #### Scenario: a merge whose build failed
 - **WHEN** a merged commit's build fails for any host
@@ -42,7 +42,7 @@ A converging host SHALL take its configuration only from the binary cache, and S
 
 #### Scenario: the binary cache lacks a part
 - **WHEN** a vetted commit's configuration for rosegold needs a build output the binary cache does not hold
-- **THEN** rosegold keeps its configuration, builds nothing, and the stop is announced naming rosegold
+- **THEN** rosegold keeps its configuration and builds nothing, and once its holding time has passed the alert for a host left behind names rosegold
 
 ### Requirement: A development hold pauses convergence on its host
 
