@@ -112,7 +112,8 @@ It is not re-pinned to a new expected value, re-scoped to a narrower assertion t
 ## Negative controls
 
 The patterns above find a vacuous check after it exists; a negative control keeps one from being written.
-Each property a check claims has a mutant that breaks exactly that property, and the check's own derivation, or for a runtime test a mutant test declared beside it through the repository's mutant helper, runs every mutant and fails if any mutant passes.
+Each property a check claims has a mutant that breaks exactly that property, and every mutant runs in the check's own derivation, in a mutant test declared beside a runtime test through the repository's mutant helper, or, where the mutant is a variant of a query or program a runtime test already runs, inline in that test; the check fails if any mutant passes.
+The inline form fits a mutant that needs no machine or container of its own, such as a rendered query or a program variant run against the fixture the test already holds, and it asserts that the mutant runs without error and that its answer differs from the exact answer the test requires of the unmutated query or program on that fixture; where the mutant's own answer is known, it asserts that answer instead.
 The rules below say how to build those mutants so that each one proves what it is meant to.
 
 ### One mutant per property
@@ -144,7 +145,7 @@ A mutant that one derivation writes to the store and evaluation then reads is im
 ### Mutants within the size class
 
 Mutants that run inside the check count against the check's size class.
-A runtime test's mutants are instead separate tests, each with its own size class, because one virtual-machine run per mutant cannot fit inside the parent test's limit.
+A runtime test's mutants that need a virtual machine or container of their own are separate tests, each with its own size class, because one run per mutant cannot fit inside the parent test's limit; mutants that run inline in the parent count against the parent's class.
 The comparison should be factored into a small derivation that takes the built artifact as an input, so that the real comparison and every mutant share one build of the artifact and only the comparison runs again per mutant; a check small enough that a rebuild per mutant still fits its class may rebuild instead.
 A mutant that rebuilds the artifact multiplies the check's cost by the number of mutants.
 Where the mutated thing is itself a small program, rebuild only that program per mutant, not the fixtures or systems around it.
