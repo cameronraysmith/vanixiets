@@ -63,7 +63,7 @@ When arXiv LaTeX source is available, download and convert.
 
 ```bash
 mkdir -p ~/projects/<workspace>/<repo-name> && cd ~/projects/<workspace>/<repo-name> && pwd
-git init && git commit --allow-empty -m "initial commit (empty)"
+git init -b main && git commit --allow-empty -m "initial commit (empty)"
 git lfs install --local
 cat > .gitattributes << 'GITATTR'
 *.pdf filter=lfs diff=lfs merge=lfs -text
@@ -125,7 +125,7 @@ When only PDF(s) are available, convert them with the converter resolved in Phas
 
 ```bash
 mkdir -p ~/projects/<workspace>/<repo-name> && cd ~/projects/<workspace>/<repo-name> && pwd
-git init && git commit --allow-empty -m "initial commit (empty)"
+git init -b main && git commit --allow-empty -m "initial commit (empty)"
 git lfs install --local
 cat > .gitattributes << 'GITATTR'
 *.pdf filter=lfs diff=lfs merge=lfs -text
@@ -322,30 +322,10 @@ If all three marker fallbacks fail, stop and report the issue to the user rather
 
 ### Analyze heading structure
 
-Inspect the monolithic markdown to identify section boundaries.
-
-Using pandoc JSON AST (preferred when the markdown is well-formed):
+List the headings of the monolithic markdown with their line numbers to identify section boundaries:
 
 ```bash
-pandoc <source>.md -t json | python3 -c "
-import json, sys
-doc = json.load(sys.stdin)
-for i, block in enumerate(doc['blocks']):
-    if block['t'] == 'Header':
-        level = block['c'][0]
-        inlines = block['c'][2]
-        text = ''.join(
-            i.get('c', '') if isinstance(i.get('c', ''), str) else ''
-            for i in inlines
-        )
-        print(f'{i:4d} H{level}: {text}')
-"
-```
-
-Fallback when pandoc cannot parse (common with marker output):
-
-```bash
-rg '^#{1,6} ' <source>.md --line-number
+rg -n '^#{1,6} ' <source>.md
 ```
 
 ### Determine split strategy
@@ -362,20 +342,26 @@ The script should:
 
 1. Read the monolithic markdown file
 2. Split at heading boundaries identified by line number ranges from the analysis above
-3. Normalize heading levels so the top-level section in each file is h1, subsections are h2, etc.
-4. Use pandoc JSON AST for heading normalization when feasible (read markdown, manipulate AST, write back)
+3. Normalize heading levels so the top-level section in each file is h1, subsections are h2, etc., by changing only the `#` prefix of heading lines
+4. Rewrite each image link from `![...](<file>)` to `![...](../<image-dir>/<file>)`, where `<image-dir>` is the folder that holds the monolithic markdown and its figures, so the link resolves from the section file
 5. Write each section to its numbered file
-6. Generate `00-index.md` with a table mapping filenames to brief descriptions
+
+Do not pass the text through a pandoc markdown round trip, which rewrites escapes, tables and math throughout.
 
 ```bash
 mkdir -p scripts
 # (write the generated script to scripts/split-sections.py)
 python3 scripts/split-sections.py
-git add scripts/ chapters/ && git commit -m "feat: split into modular section files"
+git add scripts/ sections/ && git commit -m "feat: split into modular section files"
 ```
 
-Use `chapters/` for books, `sections/` for papers.
+Use `chapters/` in place of `sections/` for books, here and in Phase 4.
 Verify no empty files were produced and that all content from the source is accounted for.
+Verify that every image link resolves:
+
+```bash
+cd sections && rg -o --no-filename '!\[[^]]*\]\(([^)]*)\)' -r '$1' *.md | sort -u | while read -r f; do test -f "$f" || echo "missing: $f"; done
+```
 
 ## Phase 4: README and index
 
@@ -407,9 +393,10 @@ cat <file>.md | ttok
 ### 00-index.md structure
 
 Document title as h1, then a table mapping each numbered file to a one-line description.
+Write it to `sections/00-index.md`.
 
 ```bash
-git add README.md chapters/00-index.md && git commit -m "docs: add README and section index"
+git add README.md sections/00-index.md && git commit -m "docs: add README and section index"
 ```
 
 ## Verification checklist
@@ -421,6 +408,7 @@ Before presenting results to the user, verify:
 - README.md has accurate token counts and a contents outline
 - No empty section files exist
 - Heading levels are normalized within each file
+- Image links in section files resolve to files in the repository
 - Mathematical notation is preserved (inline `$...$`, display `$$...$$`)
 - Git history has atomic commits for each phase
 - `.venv/` and `__pycache__/` are gitignored (if uv project was created)
@@ -445,6 +433,7 @@ cd <aggregate-path>
 export GIT_LFS_SKIP_SMUDGE=1
 git remote add <repo-name> ~/projects/<workspace>/<repo-name> 2>/dev/null || true
 git fetch <repo-name> main
+git update-index -q --refresh
 git subtree add --prefix=<repo-name> <repo-name> main -m "subtree: add <repo-name>"
 unset GIT_LFS_SKIP_SMUDGE
 ```
