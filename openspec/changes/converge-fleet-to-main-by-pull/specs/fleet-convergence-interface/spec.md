@@ -155,7 +155,7 @@ Every converging host's `system.configurationRevision` SHALL be null, on NixOS a
 `fleet-converge-gate` SHALL arm the watcher and then run `comin confirmation accept` for the pending generation only when none of the gate's refusal rules in this capability applies. Otherwise it SHALL leave the generation pending and append nothing to the deploy record, except the waiting line the needs-push rule requires.
 
 #### Scenario: the accepting fixture
-- **WHEN** `checks.x86_64-linux.fleet-converge-gate` judges a fixture with no hold, a forward commit, no `Needs-Push`, no rejection and a server host
+- **WHEN** `checks.x86_64-linux.fleet-converge-gate` judges a fixture with no hold, a forward commit, no push-only change since the attributed commit, no rejection and a server host
 - **THEN** the gate accepts
 
 ### Requirement: Run from comin's build, the gate hands off and returns at once
@@ -208,11 +208,35 @@ The gate SHALL refuse unless the generation's `Main:` commit descends from or eq
 
 ### Requirement: The gate refuses a commit that needs a push until one happened
 
-The gate SHALL refuse a generation whose `Needs-Push:` trailer names the host, unless the deploy record has an activation line newer than the commit's time whose closure no convergence line names, which is a push deploy. On the first such refusal for a commit it SHALL append one waiting line naming the commit, and none on later refusals for that commit.
+The gate SHALL refuse a generation when a path the push-only list of the host's attributed commit or of the `Main:` commit gives the host changed between those commits, or, with no attributed commit, when the `Main:` commit's list gives the host any path, unless the deploy record has an activation line newer than the commit's time whose closure no convergence line names: a push deploy. On the first such refusal for a commit it SHALL append one waiting line naming the commit, and none later.
 
 #### Scenario: needs-push without a later push
-- **WHEN** the gate check judges a `Needs-Push` for the host with no later push line, twice, and then with one
+- **WHEN** the gate check judges a push-only change of the host since its attributed commit with no later push line, twice, and then with one
 - **THEN** it refuses the first two, appending one waiting line for the commit, and accepts the third
+
+#### Scenario: a host that slept through the head naming it
+- **WHEN** the gate check judges cinnabar, attributed to main commit A, pending a deploy head that names no host, after an earlier head that changed cinnabar's push-only file and named it
+- **THEN** it refuses for needs-push and appends one waiting line for the pending head's `Main:` commit
+
+#### Scenario: a host whose push-only paths did not change
+- **WHEN** the gate check judges pyrite, attributed to A, pending that same head
+- **THEN** it accepts and appends nothing
+
+#### Scenario: a host with no attributed commit
+- **WHEN** the gate check judges cinnabar, to which no line attributes a commit, pending a head whose `Needs-Push:` names no host, and then galena, which the list gives no path
+- **THEN** it refuses cinnabar for needs-push with one waiting line, reading no trailer, and accepts galena
+
+#### Scenario: a push-only file moved out of its path
+- **WHEN** the gate check judges cinnabar pending a head whose `Main:` commit renames cinnabar's push-only file to a path no host lists
+- **THEN** it refuses for needs-push, since the diff counts the file's old path
+
+#### Scenario: a path dropped from the list as its secret changes
+- **WHEN** the gate check judges cinnabar pending a head whose `Main:` commit removes one of cinnabar's paths from the list and changes a file under it
+- **THEN** it refuses for needs-push, since the attributed commit's list still names the path
+
+#### Scenario: the repository cannot tell
+- **WHEN** comin's repository cannot show the push-only list at the attributed or the `Main:` commit, or the diff between them
+- **THEN** the gate refuses with `needs-push-unknown`, a reason in its log, and appends nothing
 
 ### Requirement: The gate on magnetite refuses while nixbot has builds pending or running
 

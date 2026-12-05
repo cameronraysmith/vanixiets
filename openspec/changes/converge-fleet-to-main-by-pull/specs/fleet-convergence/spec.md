@@ -150,7 +150,7 @@ When a converging host fails its health check after a convergence, or stops answ
 
 When a vetted commit changes a secret of a converging host that only a deploy by the operator's tooling sends, that host SHALL NOT converge to it until such a deploy of that host has happened after the commit, and SHALL be reported as waiting for one.
 
-**Discharged by**: `fleet-convergence-interface` requirements `Needs-Push trailers name the hosts whose push-only secrets changed` and `The gate refuses a commit that needs a push until one happened`.
+**Discharged by**: `fleet-convergence-interface` requirements `The push-only path list matches each host's generators` and `The gate refuses a commit that needs a push until one happened`, resting on `world-assumptions` A593.
 
 #### Scenario: pyrite's disk key changes
 - **WHEN** a vetted commit changes pyrite's disk encryption key

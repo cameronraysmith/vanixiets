@@ -391,16 +391,22 @@
                 " && git init -q -b main /srv/work && cd /srv/work && git config user.email t@t && git config user.name t"
                 " && git remote add origin /srv/forge.git"
                 " && cp ${fixtureFlake} flake.nix && cp ${fixtureLock} flake.lock && chmod u+w flake.nix flake.lock"
+                " && mkdir -p modules/lib && echo '{}' > modules/lib/fleet-convergence-push-paths.json"
             )
 
-            def main_commit(name, system):
+            def main_commit(name, system, push=False):
                 """A commit of main naming `system`: system.json for the
-                fixture flake, closure for the deployer's stand-ins."""
+                fixture flake, closure for the deployer's stand-ins, and with
+                `push` a push-only path for the target, listed and written.
+                The target starts with none, so its first convergence, with
+                nothing attributed to it, needs no push."""
                 spec = {"spec": system["spec"], "mark": system["mark"]}
+                listed = "printf %s '{\"target\": [\"push/target\"]}' > modules/lib/fleet-convergence-push-paths.json"
                 deployer.succeed(
                     f"cd /srv/work && printf %s {shlex.quote(json.dumps(spec))} > system.json"
                     f" && printf %s {system['out']} > closure"
-                    f" && git add -A && git commit -q -m {name} && git push -q origin HEAD:main"
+                    + (f" && {listed} && mkdir -p push/target && printf %s {name} > push/target/key" if push else "")
+                    + f" && git add -A && git commit -q -m {name} && git push -q origin HEAD:main"
                 )
                 return deployer.succeed("git -C /srv/work rev-parse HEAD").strip()
 
@@ -553,14 +559,21 @@
                 assert current() == HELD
 
             with subtest("a head that needs a push waits with one waiting line"):
-                mp = main_commit("needs-push", v1)
-                advance(mp, "Needs-Push: target\n")
+                # mp changes the target's push-only path and its head names no
+                # host: the gate's diff from the attributed mb refuses it.
+                mp = main_commit("needs-push", v1, push=True)
+                advance(mp)
                 await_refused(mp, "needs-push")
                 judge()
                 assert refusals(mp, "needs-push") == 2
                 waiting = [l for l in kind("waiting") if l["commit"] == mp]
                 assert len(waiting) == 1 and waiting[0]["waiting"] == "needs-push", kind("waiting")
                 assert current() == HELD
+                # A push deploy of a commit after mp is attributed, so the
+                # next head has no push-only change since it.
+                main_commit("pushed", HELD_SYSTEM)
+                request("deploy target --session a", 0)
+                request("release target --session a", 0)
 
             with subtest("a request during a convergence waits for comin to go idle"):
                 mc = main_commit("v2-again", v2)

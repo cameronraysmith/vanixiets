@@ -1,11 +1,15 @@
 # checks.x86_64-linux.fleet-converge-gate: the gate's decision
 # (pkgs/by-name/fleet-converge-gate), run as built with `--judge` over
 # fixtures. The accepting fixture is a server host with no hold, a forward
-# commit, no Needs-Push and no rejection; each other case changes one input
-# of it and must be refused with that rule's reason, or, for the inputs a
-# rule must not refuse (an expired or released hold, a Needs-Push naming
-# another host, each known line kind), accepted. A hold is the base of the
-# backward rule only once an activation of its closure follows it.
+# commit, no push-only path changed since its attributed commit and no
+# rejection; each other case changes one input of it and must be refused
+# with that rule's reason, or, for the inputs a rule must not refuse (an
+# expired or released hold, another host's push-only change, each known line
+# kind), accepted. A hold is the base of the backward rule only once an
+# activation of its closure follows it.
+# Needs-push is also judged against a git repository standing in for
+# comin's, with deploy heads a host can sleep through, a host with no
+# attributed commit, and a path dropped from the push-only list.
 # Then the gate runs whole against stand-ins for comin and systemd, with the
 # real deploy-record-append: a hold whose append holds the record's lock when
 # the gate starts is read and refused, and a hold appended while the gate
@@ -100,6 +104,12 @@
           deploying = false;
           headMain = m2;
           descends.${m1} = true;
+          # cinnabar has no push-only path of its own when nothing is
+          # attributed to it, so only the cases that give it one wait.
+          needsPush = {
+            ${m1} = [ ];
+            "" = [ "pyrite" ];
+          };
           inherit mainTime;
         };
         generation = {
@@ -216,10 +226,24 @@
           code = "rejected";
         };
         needs-push-other-host = {
-          set.generation = base.generation // {
-            message = message "Needs-Push: pyrite";
-          };
+          set.facts.needsPush.${m1} = [ "pyrite" ];
           accept = true;
+        };
+        # The repository cannot tell what changed since the attributed m0.
+        needs-push-unknown = {
+          record = [
+            (activation c1 "2026-11-29T07:59:00Z")
+            (converged // { commit = m0; })
+          ];
+          set.facts.descends.${m0} = true;
+          code = "needs-push-unknown";
+        };
+        # No attributed commit and a push-only path: it waits for a push.
+        unattributed-needs-push = {
+          record = [ (activation c1 "2026-11-29T07:59:00Z") ];
+          set.facts.needsPush."" = [ "cinnabar" ];
+          code = "needs-push";
+          appends = 1;
         };
         laptop-active = {
           set = laptop // {
@@ -364,18 +388,26 @@
         judge ${name} ${fixtureOf name case} ${if case.accept or false then "true" else "false"} ${
           lib.escapeShellArg (case.code or "")
         } ${lib.escapeShellArg (case.reason or "")} ${lib.escapeShellArg (case.log or "")}
-        [ "$(wc -l <"$TMPDIR/${name}.jsonl")" = ${toString (lib.length (case.record or baseRecord))} ] \
+        [ "$(wc -l <"$TMPDIR/${name}.jsonl")" = ${
+          toString (lib.length (case.record or baseRecord) + case.appends or 0)
+        } ] \
           || { echo "${name}: the record gained a line"; failed=1; }
       '';
 
       needsPush = {
-        set.generation = base.generation // {
-          message = message "Needs-Push: cinnabar magnetite";
-        };
+        set.facts.needsPush.${m1} = [
+          "cinnabar"
+          "magnetite"
+        ];
       };
+      # The base fixture for the cases judged against a repository, whose
+      # commits the check makes, so it sets their shas with jq.
+      repositoryFixture = fixtureOf "repository" { };
       pushLine = activation c2 "2026-11-30T09:30:00.000Z";
 
-      # The gate run whole: comin's state with generation u-1 pending at m2.
+      # The gate run whole: comin's state with generation u-1 pending, which
+      # the check copies to $TMPDIR/comin-state.json naming a repository whose
+      # list gives cinnabar no push-only path.
       cominState = pkgs.writeText "fleet-converge-gate-comin-state.json" (
         builtins.toJSON {
           deploy_confirmer.submitted = "u-1";
@@ -419,7 +451,7 @@
             s=$(cat "$TMPDIR/submit-after" 2>/dev/null || echo 0)
             if [ "$s" = never ] || [ "$s" -gt 0 ]; then
               [ "$s" = never ] || echo $((s - 1)) >"$TMPDIR/submit-after"
-              jq '.deploy_confirmer.submitted = ""' ${cominState}
+              jq '.deploy_confirmer.submitted = ""' "$TMPDIR/comin-state.json"
               exit 0
             fi
             if [ -e "$TMPDIR/hang-recheck" ] && [ "$(wc -l <"$TMPDIR/status-reads")" = 2 ]; then
@@ -433,16 +465,16 @@
               if [ "$n" = hang ]; then
                 exec sleep 10
               elif [ "$n" = never ]; then
-                cat ${cominState}
+                cat "$TMPDIR/comin-state.json"
               elif [ "$n" -gt 0 ]; then
                 echo $((n - 1)) >"$TMPDIR/starts-after"
-                cat ${cominState}
+                cat "$TMPDIR/comin-state.json"
               else
                 echo started >>"$TMPDIR/events"
-                jq '.deployer.deployment.generation.uuid = "u-1"' ${cominState}
+                jq '.deployer.deployment.generation.uuid = "u-1"' "$TMPDIR/comin-state.json"
               fi
             else
-              cat ${cominState}
+              cat "$TMPDIR/comin-state.json"
             fi
             ;;
           confirmation)
@@ -480,6 +512,7 @@
               self'.packages.fleet-converge-gate
               self'.packages.deploy-record-append
               pkgs.flock
+              pkgs.git
               pkgs.jq
               pkgs.python3
             ];
@@ -515,6 +548,123 @@
             [ "$(jq -c 'select(.kind == "waiting")' "$record" | wc -l)" = 1 ] \
               || { echo "needs-push: the accepting run appended a line"; failed=1; }
 
+            # Against a repository standing in for comin's: main A, M3 that
+            # changes a push-only file of cinnabar, M5 that changes nothing
+            # listed, M6 that moves that file out of the list and M7 that drops
+            # sops/machines/cinnabar from the list and changes a file under it,
+            # and deploy heads D1 (A), D3 (M3, naming cinnabar), D5 (M5), D6
+            # and D7, all of a time after the base record.
+            export HOME=$TMPDIR GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+            export GIT_AUTHOR_DATE=2026-11-30T09:00:00Z GIT_COMMITTER_DATE=2026-11-30T09:00:00Z
+            work=$TMPDIR/work
+            list=$work/modules/lib/fleet-convergence-push-paths.json
+            git init -q -b main "$work"
+            mkdir -p "$work/modules/lib" "$work/sops/machines/cinnabar"
+            cp ${../lib/fleet-convergence-push-paths.json} "$list"
+            chmod u+w "$list"
+            echo 1 >"$work/sops/machines/cinnabar/key.json"
+            echo 1 >"$work/sops/machines/cinnabar/other.json"
+            echo 1 >"$work/README"
+            commit() { git -C "$work" add -A && git -C "$work" commit -q -m "$1" && git -C "$work" rev-parse HEAD; }
+            # deploy_head MAIN [PARENT [TRAILER]]: a deploy commit of MAIN's tree.
+            deploy_head() {
+              git -C "$work" commit-tree "$1^{tree}" $([ -n "$2" ] && echo -p "$2") -p "$1" \
+                -m "deploy: main $1" -m "Main: $1$([ -n "$3" ] && printf '\n%s' "$3")"
+            }
+            A=$(commit A)
+            echo 2 >"$work/sops/machines/cinnabar/key.json"
+            M3=$(commit M3)
+            echo 2 >"$work/README"
+            M5=$(commit M5)
+            mkdir "$work/attic"
+            git -C "$work" mv sops/machines/cinnabar/key.json attic/key.json
+            M6=$(commit M6)
+            jq '.cinnabar -= ["sops/machines/cinnabar"]' "$list" >"$list.new"
+            mv "$list.new" "$list"
+            echo 2 >"$work/sops/machines/cinnabar/other.json"
+            M7=$(commit M7)
+            D1=$(deploy_head "$A")
+            D3=$(deploy_head "$M3" "$D1" "Needs-Push: cinnabar")
+            D5=$(deploy_head "$M5" "$D3")
+            D6=$(deploy_head "$M6" "$D5" "Needs-Push: cinnabar")
+            D7=$(deploy_head "$M7" "$D6" "Needs-Push: cinnabar")
+            git -C "$work" update-ref refs/heads/deploy "$D7"
+            git clone -q --bare "$work" "$TMPDIR/comin.git"
+            # repo_case NAME HOST ATTRIBUTED HEAD: the fixture and record of
+            # HOST pending deploy head HEAD, attributed to ATTRIBUTED by a
+            # convergence line, or to nothing when it is empty.
+            repo_case() {
+              jq --arg repo "$TMPDIR/comin.git" --arg host "$2" --arg deploy "$4" \
+                --arg message "$(git -C "$work" log -1 --format=%B "$4")" \
+                --arg head "$(git -C "$work" log -1 --format=%B "$4" | sed -n 's/^Main: //p')" '
+                  .repository = $repo | .config.host = $host | .facts.headMain = $head
+                  | .generation.deploy = $deploy | .generation.message = $message
+                ' ${repositoryFixture} >"$TMPDIR/$1.fixture.json"
+              jq -c --arg host "$2" '.host = $host' \
+                <<<${lib.escapeShellArg (builtins.toJSON (activation c1 "2026-11-29T07:59:00Z"))} >"$TMPDIR/$1.jsonl"
+              if [ -n "$3" ]; then
+                jq -c --arg host "$2" --arg commit "$3" '.host = $host | .commit = $commit' \
+                  <<<${lib.escapeShellArg (builtins.toJSON converged)} >>"$TMPDIR/$1.jsonl"
+              fi
+              cp "$TMPDIR/$1.jsonl" "$TMPDIR/$1.start.jsonl"
+            }
+            # waiting_is NAME MAIN: the record holds exactly one waiting line,
+            # cinnabar's for MAIN, in the format of the fixture runs.
+            waiting_is() {
+              waiting=$(jq -c 'select(.kind == "waiting")' "$TMPDIR/$1.jsonl")
+              [ "$waiting" = '{"host":"cinnabar","kind":"waiting","waiting":"needs-push","commit":"'"$2"'","ts":"${now}"}' ] \
+                || { echo "$1: waiting lines: $waiting"; failed=1; }
+            }
+
+            # cinnabar converged to A, slept through D3, which names it, and
+            # is pending D5, which does not: refused twice, one waiting line.
+            repo_case skipped-head cinnabar "$A" "$D5"
+            judge skipped-head "$TMPDIR/skipped-head.fixture.json" false needs-push "needs a push deploy to cinnabar" ""
+            judge skipped-head "$TMPDIR/skipped-head.fixture.json" false needs-push "" ""
+            waiting_is skipped-head "$M5"
+
+            # pyrite at A pending D5: none of its push-only paths changed.
+            repo_case not-named pyrite "$A" "$D5"
+            judge not-named "$TMPDIR/not-named.fixture.json" true "" "" ""
+            cmp -s "$TMPDIR/not-named.jsonl" "$TMPDIR/not-named.start.jsonl" || { echo "not-named: the record changed"; failed=1; }
+
+            # No attributed commit: cinnabar, which has push-only paths, waits
+            # for a push at D5, whose trailer names nobody; galena, which has
+            # none, is accepted.
+            repo_case unattributed cinnabar "" "$D5"
+            judge unattributed "$TMPDIR/unattributed.fixture.json" false needs-push "" ""
+            waiting_is unattributed "$M5"
+            repo_case unattributed-unlisted galena "" "$D5"
+            judge unattributed-unlisted "$TMPDIR/unattributed-unlisted.fixture.json" true "" "" ""
+
+            # cinnabar at M5 pending D6, which moves its push-only file out.
+            repo_case renamed-out cinnabar "$M5" "$D6"
+            judge renamed-out "$TMPDIR/renamed-out.fixture.json" false needs-push "" ""
+            waiting_is renamed-out "$M6"
+
+            # cinnabar at M6 pending D7, which drops the path from the list in
+            # the commit that changes the file under it.
+            repo_case dropped-from-list cinnabar "$M6" "$D7"
+            judge dropped-from-list "$TMPDIR/dropped-from-list.fixture.json" false needs-push "" ""
+            waiting_is dropped-from-list "$M7"
+
+            # mutant NAME CASE FROM TO: the gate with FROM replaced by TO
+            # accepts CASE's first judgement, which the gate refuses.
+            mutant() {
+              sed "s/$3/$4/" "$source" >"$TMPDIR/$1.py"
+              cmp -s "$source" "$TMPDIR/$1.py" && { echo "$1: the mutant is the gate itself"; failed=1; return; }
+              cp "$TMPDIR/$2.start.jsonl" "$TMPDIR/$2.jsonl"
+              jq --arg record "$TMPDIR/$2.jsonl" '.record = $record' "$TMPDIR/$2.fixture.json" >"$TMPDIR/$1.json"
+              python3 "$TMPDIR/$1.py" --judge "$TMPDIR/$1.json" | jq -e '.accept' >/dev/null \
+                || { echo "$1: the mutant is not told apart on $2"; failed=1; }
+            }
+            trust='[h for v in trailers(generation["message"]).get("needs-push", []) for h in v.split()]'
+            mutant trailer-only skipped-head 'facts.get("needsPush", {}).get(attributed or "")' "$trust"
+            mutant unattributed-trailer unattributed 'facts.get("needsPush", {}).get(attributed or "")' \
+              "facts.get(\"needsPush\", {}).get(attributed) if attributed else $trust"
+            mutant pending-tree-only dropped-from-list '(attributed, main) if attributed else (main,)' '(main,)'
+            mutant renames-followed renamed-out '"--no-renames", ' ""
+
             # The gate run whole, with systemd's arming slowed to widen the
             # window between the record's read and comin's acceptance.
             mkdir "$TMPDIR/bin"
@@ -522,6 +672,19 @@
             printf '#!/bin/sh\nsleep 1\n' >"$TMPDIR/bin/systemd-run"
             chmod +x "$TMPDIR/bin/systemctl" "$TMPDIR/bin/systemd-run"
             export PATH=$TMPDIR/bin:$PATH
+            git init -q -b main "$TMPDIR/live-repo"
+            mkdir -p "$TMPDIR/live-repo/modules/lib"
+            echo '{"pyrite": ["sops/machines/pyrite"]}' >"$TMPDIR/live-repo/modules/lib/fleet-convergence-push-paths.json"
+            git -C "$TMPDIR/live-repo" add -A
+            git -C "$TMPDIR/live-repo" commit -q -m live
+            live_main=$(git -C "$TMPDIR/live-repo" rev-parse HEAD)
+            jq --arg repo "$TMPDIR/live-repo" --arg message "deploy: main $live_main
+
+            Main: $live_main" '
+                .builder.repository_path = $repo
+                | .store.generations[0].source.git.selected_commit_msg = $message
+                | .fetcher.git_repository_status.remotes[0].main.commit_msg = $message
+              ' ${cominState} >"$TMPDIR/comin-state.json"
             live() {
               rm -f "$TMPDIR/events" "$TMPDIR/status-reads" "$TMPDIR/race" "$TMPDIR/append-on-accept" "$TMPDIR/starts-after" "$TMPDIR/hang-recheck" "$TMPDIR/submit-after" "$TMPDIR/after-build.json" "$TMPDIR/arm/failed.json"
               echo ${lib.escapeShellArg (builtins.toJSON (activation c1 "2026-11-29T07:59:00Z"))} >"$TMPDIR/live.jsonl"

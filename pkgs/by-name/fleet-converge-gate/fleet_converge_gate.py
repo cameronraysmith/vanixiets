@@ -23,10 +23,11 @@ hang the gate.
 Modes:
   fleet-converge-gate              judge the pending generation on this host
   fleet-converge-gate --judge F    decide over the fixture F (JSON: config,
-                                   facts, generation, now, record path), append
-                                   the decision's lines to that record and
-                                   print the decision as JSON; touches nothing
-                                   else
+                                   facts, generation, now, record path, and
+                                   optionally a git repository standing in
+                                   for comin's), append the decision's lines
+                                   to that record and print the decision as
+                                   JSON; touches nothing else
 
 The configuration is FLEET_CONVERGE_GATE_CONFIG, default
 /etc/fleet-converge/gate.json, rendered from
@@ -57,6 +58,9 @@ SUBMIT_POLL = 0.5
 # The longest a comin call made under the record's lock may take.
 COMIN_TIMEOUT = 5
 COMIN_FAILURES = (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError, AttributeError)
+# The push-only path list, read from the pending Main: commit's tree, as
+# advance-deploy reads it.
+PUSH_PATHS = "modules/lib/fleet-convergence-push-paths.json"
 
 # The keys each deploy record line kind carries: (required, optional).
 KINDS = {
@@ -135,12 +139,10 @@ def trailers(message):
     return found
 
 
-def generation_of(message):
-    """The Main: commit and the Needs-Push: hosts a deploy commit names."""
-    t = trailers(message)
-    mains = t.get("main", [])
-    needs = [h for value in t.get("needs-push", []) for h in value.split()]
-    return (mains[0] if len(mains) == 1 else None), needs
+def main_of(message):
+    """The Main: commit a deploy commit names, or None unless it names one."""
+    mains = trailers(message).get("main", [])
+    return mains[0] if len(mains) == 1 else None
 
 
 def active_hold(entries, now):
@@ -194,8 +196,11 @@ def decide(config, facts, generation, entries_or_error, now):
     facts       deploying (bool), idleSeconds (number or None), onAC (bool or
                 None), queueDepth (number or None), headMain (sha or None),
                 descends ({sha: bool}: whether the generation's Main: commit
-                descends from or equals sha), mainTime (UTC string), and, after
-                an evaluation on darwin, pressureLevel and swapouts
+                descends from or equals sha), needsPush ({sha: [host]}: the
+                hosts with a push-only path changed between sha and the Main:
+                commit, and under "" every host with a push-only path at all),
+                mainTime (UTC string), and, after an evaluation on darwin,
+                pressureLevel and swapouts
     generation  {uuid, deploy, message} or None when nothing is pending
     entries     read_record's result, or an Unreadable
 
@@ -211,7 +216,7 @@ def decide(config, facts, generation, entries_or_error, now):
 
     if generation is None:
         return result
-    main, needs = generation_of(generation.get("message"))
+    main = main_of(generation.get("message"))
     deploy = generation["deploy"]
     label = f"{host} generation {generation['uuid']} ({deploy[:12]}, main {(main or '?')[:12]})"
     if "pressureLevel" in facts or "swapouts" in facts:
@@ -241,7 +246,13 @@ def decide(config, facts, generation, entries_or_error, now):
                 refuse("backward", f"no commit is attributed to the host and main {main[:12]} is not the deploy head's")
         elif facts.get("descends", {}).get(attributed) is not True:
             refuse("backward", f"main {main[:12]} does not descend from {attributed[:12]}, the host's newest attributed commit")
-        if host in needs:
+        # A head's Needs-Push: names only what changed since the head before
+        # it, so the gate reads no trailer: a host with no attributed commit
+        # waits for a push if it has any push-only path at all.
+        pushed = facts.get("needsPush", {}).get(attributed or "")
+        if pushed is None:
+            refuse("needs-push-unknown", f"comin's repository cannot tell which push-only paths of {host} main {main[:12]} changes")
+        elif host in pushed:
             main_time = facts.get("mainTime")
             if main_time is None or not pushed_since(entries, parse_ts(main_time)):
                 refuse("needs-push", f"main {main[:12]} needs a push deploy to {host}")
@@ -362,25 +373,78 @@ def pending_generation(state):
     return {"uuid": uuid, "deploy": "", "message": ""}
 
 
+def push_lists(git, commits):
+    """The push-only lists in the trees of `commits`, merged: host -> every
+    path any of them lists; None when one cannot be read."""
+    merged = {}
+    for commit in commits:
+        shown = git("show", f"{commit}:{PUSH_PATHS}")
+        if shown.returncode != 0:
+            return None
+        try:
+            listed = json.loads(shown.stdout)
+        except ValueError:
+            return None
+        for host, paths in listed.items():
+            merged.setdefault(host, set()).update(paths)
+    return merged
+
+
+def push_hosts(git, attributed, main):
+    """The hosts with a path, listed at `attributed` or at `main`, that
+    `git diff --no-renames attributed main` reports changed, matched as
+    advance-deploy matches (the listed path itself or a file under it), so a
+    file deleted from or moved out of a listed path counts. With no
+    attributed commit, every host `main`'s list gives a path. None when the
+    repository cannot tell."""
+    lists = push_lists(git, (attributed, main) if attributed else (main,))
+    if lists is None:
+        return None
+    if not attributed:
+        return sorted(host for host, paths in lists.items() if paths)
+    changed = git("diff", "--name-only", "-z", "--no-renames", attributed, main)
+    if changed.returncode != 0:
+        return None
+    files = [f for f in changed.stdout.split("\0") if f]
+    return sorted(
+        host
+        for host, paths in lists.items()
+        if any(f == p or f.startswith(p.rstrip("/") + "/") for p in paths for f in files)
+    )
+
+
+def repository_facts(repo, main, entries):
+    """What the git repository `repo` tells about the Main: commit `main`:
+    its time, whether it descends from the host's attributed commit, and
+    whose push-only paths changed since that commit."""
+    git = lambda *a: run("git", "-C", repo, *a, check=False)  # noqa: E731
+    facts = {}
+    shown = git("show", "-s", "--format=%cI", main)
+    if shown.returncode == 0:
+        facts["mainTime"] = format_ts(parse_ts(shown.stdout.strip()))
+    if isinstance(entries, Unreadable):
+        return facts
+    attributed = attributed_commit(entries)
+    if attributed:
+        facts["descends"] = {attributed: git("merge-base", "--is-ancestor", attributed, main).returncode == 0}
+    hosts = push_hosts(git, attributed, main)
+    if hosts is not None:
+        facts["needsPush"] = {attributed or "": hosts}
+    return facts
+
+
 def host_facts(config, state, generation, entries, measured):
     darwin = sys.platform == "darwin"
     repo = (state.get("builder") or {}).get("repository_path") or ""
     facts = {"deploying": bool((state.get("deployer") or {}).get("is_deploying"))}
-    main, _ = generation_of(generation.get("message"))
+    main = main_of(generation.get("message"))
     if main and repo:
-        git = lambda *a: run("git", "-C", repo, *a, check=False)  # noqa: E731
-        shown = git("show", "-s", "--format=%cI", main)
-        if shown.returncode == 0:
-            facts["mainTime"] = format_ts(parse_ts(shown.stdout.strip()))
-        if not isinstance(entries, Unreadable):
-            attributed = attributed_commit(entries)
-            if attributed:
-                facts["descends"] = {attributed: git("merge-base", "--is-ancestor", attributed, main).returncode == 0}
+        facts.update(repository_facts(repo, main, entries))
     # The newest head of the followed branch comin fetched, from its one remote.
     status = (state.get("fetcher") or {}).get("git_repository_status") or {}
     remotes = status.get("remotes") or []
     if len(remotes) == 1:
-        facts["headMain"] = generation_of((remotes[0].get("main") or {}).get("commit_msg"))[0]
+        facts["headMain"] = main_of((remotes[0].get("main") or {}).get("commit_msg"))
     if config.get("laptop"):
         facts["idleSeconds"] = idle_seconds(darwin)
         facts["onAC"] = on_ac(darwin)
@@ -421,7 +485,11 @@ def judge_fixture(path):
         entries = read_record(read_lines(record))
     except Unreadable as e:
         entries = e
-    result = decide(fixture["config"], fixture["facts"], fixture.get("generation"), entries, now)
+    facts = fixture["facts"]
+    main = main_of((fixture.get("generation") or {}).get("message"))
+    if main and fixture.get("repository"):
+        facts = {**facts, **repository_facts(fixture["repository"], main, entries)}
+    result = decide(fixture["config"], facts, fixture.get("generation"), entries, now)
     with open(record, "a") as f:
         for line in result["append"]:
             f.write(json.dumps({**line, "ts": format_ts(now)}) + "\n")
@@ -567,7 +635,7 @@ def accept(config, generation):
     watch_id = generation["uuid"].replace("-", "")[:12]
     # The line the watcher appends when it returns the host, rejected by the
     # health check or unconfirmed.
-    rejected = {"host": host, "rejected": generation["deploy"], "commit": generation_of(generation["message"])[0]}
+    rejected = {"host": host, "rejected": generation["deploy"], "commit": main_of(generation["message"])}
     arm(config, watch_id, [watch_id, str(config["activationWait"]), str(config["confirmWindow"]), json.dumps(rejected)])
     try:
         subprocess.run([config.get("cominCommand", "comin"), "confirmation", "accept"], check=True, timeout=COMIN_TIMEOUT)

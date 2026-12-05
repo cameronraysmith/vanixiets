@@ -216,3 +216,25 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 - **WHEN** a Mac enrolled with comin activates through comin a configuration that creates, replaces or removes an entry under `/etc/pam.d`, and the activation exits 0
 - **THEN** this assumption is void, and the operator activation it calls for at enrolment and for `/etc/pam.d` changes is dropped
+
+### Requirement: A593 — A host's push-only secrets are those of the commit attributed to it
+
+It is believed of this fleet's deploy routes, independent of what any commit changes, that every push deploy uploads a host's push-only secrets from the commit its deploy record attributes to that deploy, so that at a host's attributed commit the push-only secrets on the host are those committed at that commit.
+Any requirement whose discharge depends on this belief SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: `fleet-deploy-request` (`pkgs/by-name/fleet-deploy-request/fleet_deploy_request.py`) checks the requested commit out as a detached worktree of its mirror (`git worktree add --detach <tree> <commit>`), runs `clan machines update --flake git+file://<tree>?rev=<commit>` (`flake_ref`), whose secrets clan reads from that worktree, and writes that commit into its hold line. `clan-update-ask` deploys from a `git clone --shared --no-checkout` of the repository checked out detached at the revision its hold line records, and clan at the locked revision reads `vars/` and the sops folder under that clone. A convergence uploads nothing, and the gate's needs-push rule refuses every pull deploy that would change a push-only path.
+
+#### Scenario: Read at the source
+
+- **WHEN** the deployer's deploy step and `flake_ref`, and `clan-update-ask`'s deploy, are read
+- **THEN** each deploys from a checkout of exactly the commit its hold line names
+
+#### Scenario: A push deploy from a tree other than its recorded commit
+
+- **WHEN** the deployer or `clan-update-ask` hands clan a tree whose `vars/` or `sops/` differ from the commit its hold line records
+- **THEN** this assumption is void for that host until its next deploy from a recorded commit
+
+#### Scenario: A deploy by a route that records no commit
+
+- **WHEN** a host is deployed by `clan machines update` outside the deployer and `clan-update-ask`, which writes an activation line and no hold
+- **THEN** the uploaded secrets are not tied to the host's attributed commit, this assumption is void for that host, and the gate's diff from its attributed commit no longer shows what the host holds
