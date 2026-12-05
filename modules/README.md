@@ -183,7 +183,7 @@ The exports are opt-in: Omnigent workers import `homeManager.cli-tools`; human t
 
 `cli-host-inspection` is the exception, serving whoever lands on a host, person or agent: `fastfetch` (`fastfetch --format json`), `nix-info`, `dix` (`dix diff` between two system generations), and on Linux `pciutils` and `usbutils`, all reporting without root.
 The NixOS and nix-darwin `base` aspects put it on the system PATH of every account on every machine, root included.
-`homeManager.engineering-tools` imports it into every home, including the standalone `claude-sandbox` and `ubuntu` profiles, which have no system configuration.
+`homeManager.engineering-tools` imports it into every home, including the standalone `claude-sandbox` and `antigravity` profiles, which have no system configuration.
 
 Worker profiles prefer procps' `kill` over coreutils', matching the supervisor PATH; the shared capabilities impose no worker-specific package priorities.
 `checks.<system>.omnigent-worker-capabilities` evaluates the worker module twice in Home Manager.

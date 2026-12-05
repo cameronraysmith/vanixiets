@@ -11,7 +11,6 @@
     "ai-capabilities"
     "ai-claude-code"
     "ai-codex"
-    "ai-devin"
     "ai-moshi"
     "ai-omnigent"
     "ai-omp"

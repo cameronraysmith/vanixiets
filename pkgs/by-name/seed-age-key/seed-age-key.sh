@@ -2,10 +2,10 @@
 # shellcheck shell=bash
 #
 # Writes an age secret key to a file, idempotently. Factored out of
-# home-bootstrap so that the session hook the ubuntu profile generates seeds the
-# key exactly as the bootstrap app does; a second implementation of the
-# normalization below would let the two disagree about whether a key changed and
-# rewrite the file past each other.
+# home-bootstrap so that the session hook the sandbox aggregate generates
+# seeds the key exactly as the bootstrap app does; a second implementation of
+# the normalization below would let the two disagree about whether a key
+# changed and rewrite the file past each other.
 set -euo pipefail
 
 usage() {

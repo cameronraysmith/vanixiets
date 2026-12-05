@@ -86,8 +86,6 @@ in
             home-manager-janettesmith.class = "small";
             # nixbot: median 7.2 s, slowest 1994 s, 686 runs in 30 days
             home-manager-raquel.class = "small";
-            # nixbot: median 6.4 s, slowest 2466 s, 683 runs in 30 days
-            home-manager-ubuntu.class = "small";
           };
           aarch64-darwin = {
             # nixbot: median 93 s, slowest 533 s, 573 runs in 30 days

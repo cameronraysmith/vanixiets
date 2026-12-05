@@ -12,8 +12,6 @@ let
       pkgs,
       lib,
       flake, # the home's own module argument (flake.lib.homeFlake)
-      # from home-manager's NixOS and nix-darwin modules; absent standalone
-      osConfig ? null,
       ...
     }:
     let
@@ -56,15 +54,6 @@ let
       # config.json) is provided by the opt-in programs.openspec module in
       # modules/home/ai/openspec/default.nix.
       programs.openspec.enable = true;
-
-      # The interactive CLI on PATH, with its config rendered from
-      # modules/home/ai/devin/default.nix. Unconditional and independent of
-      # services.devin-worker below: the worker runs the CLI from its own
-      # store path and needs nothing on a user's PATH, while a person driving
-      # `devin` wants it wherever this home lands. It carries no credential --
-      # the rendered config.json is a world-readable store symlink and no
-      # option feeds a secret into it.
-      programs.devin.enable = true;
 
       programs.omp.settings = {
         tui.vimMode = true;
@@ -269,119 +258,6 @@ let
       # `nsc --keychain <name>` is unaffected because --keychain bypasses
       # the variable.
       home.sessionVariables.NSC_TOKEN_FILE = config.sops.templates."nsc-token.json".path;
-
-      # Devin Outposts worker tokens, one file per outpost queue so each can be
-      # rotated on its own. Not a containment boundary: a token issued for one
-      # outpost lists every outpost through the account-level endpoint, so both
-      # are account-scoped for reads. See modules/home/ai/devin/worker.nix for
-      # the rotation procedure and for why the launcher reads the path rather
-      # than receiving the value.
-      #
-      # sops rather than clan vars: clan vars is effectively NixOS-shaped in
-      # this fleet -- magnetite carries 41 generators against stibnite's one,
-      # this repository already records a related clan feature as NixOS-only,
-      # and sops-nix through home-manager already delivers secrets to the
-      # darwin host for four existing tools.
-      #
-      # Declaration and wiring are gated on the service, not because either is
-      # conditional in spirit but because sops-nix validates every declared key
-      # against the sops file when the manifest is built (check-mode=sopsfile):
-      # declaring a key whose ciphertext is not yet in secrets.yaml would fail
-      # home-manager activation for a service that is off. The operator's
-      # actions -- add a ciphertext, enable the worker on that host -- land
-      # together, and enabling without it fails at build time naming the
-      # missing key.
-      #
-      # They are gated again on the queue the host actually serves, so a host
-      # declares exactly one key and exactly one tokenFile, and a host serving
-      # no queue declares neither. Declaring every key everywhere would couple
-      # the machines through that same validation: none could be enabled, nor
-      # its token rotated, until every other ciphertext existed and validated
-      # on it too, and each machine would decrypt credentials it never uses.
-      #
-      # The second gate sits on the leaf rather than on the attribute set: the
-      # outpost names are literals either way, so `outposts` contributes the
-      # same attribute names whatever the condition, and only the tokenFile
-      # value is conditional. Nothing consults a tokenFile to learn the names
-      # or the platforms, so there is no cycle here.
-      #
-      # Which queue each host serves is a deployment fact, so it is keyed on
-      # the machine, not on its platform: six NixOS machines share this user,
-      # and a platform-keyed rule would put every one of them on magnetite's
-      # queue. A machine absent from this table serves no queue, and enabling
-      # the worker there fails evaluation naming it.
-      #
-      # Carried as an inline module because `sops.secrets` is already defined
-      # in the attribute set above, and a conditional slice of it cannot be a
-      # second definition of the same attribute path in one literal.
-      imports = [
-        (
-          let
-            # Queue label per host. The labels coincide with the machine
-            # names because the operator named the queues after the machines,
-            # not because either is derived from the other: a host absent
-            # from this table serves no queue, which is the property that
-            # keeps the fleet's other linux machines off magnetite's queue.
-            outpostByHost = {
-              stibnite = "stibnite";
-              magnetite = "magnetite";
-            };
-
-            # Hosts that actually run workers, named separately from the
-            # assignment above. Which queue a host would serve is a
-            # deployment fact recorded whenever it is decided; running a
-            # worker there additionally needs that queue's token present in
-            # secrets.yaml, so the two are not the same statement and do not
-            # necessarily land together.
-            workerHosts = [
-              "stibnite"
-              "magnetite"
-            ];
-
-            hostName = if osConfig == null then null else osConfig.networking.hostName;
-            hostOutpost = if hostName == null then null else outpostByHost.${hostName} or null;
-
-            # Both conjuncts matter. The host's own entry in the table is what
-            # makes a machine with no queue declare nothing, even if someone
-            # names another machine's queue on it -- that host then has no
-            # credential and the module's tokenFile assertion fails the build
-            # by name, rather than the host quietly serving sessions from a
-            # queue that is not its own on a credential that is not its own.
-            # The second conjunct keeps a key from being declared on a host
-            # whose assignment has been pointed elsewhere.
-            serves =
-              name:
-              config.services.devin-worker.enable
-              && hostOutpost == name
-              && config.services.devin-worker.outpost == name;
-          in
-          {
-            services.devin-worker.enable = lib.mkIf (lib.elem hostName workerHosts) true;
-
-            services.devin-worker.outpost = lib.mkIf (hostOutpost != null) (lib.mkDefault hostOutpost);
-
-            sops.secrets = lib.mkMerge [
-              (lib.mkIf (serves "stibnite") {
-                devin-outposts-token-stibnite = {
-                  mode = "0400";
-                };
-              })
-              (lib.mkIf (serves "magnetite") {
-                devin-outposts-token-magnetite = {
-                  mode = "0400";
-                };
-              })
-            ];
-
-            services.devin-worker.outposts = {
-              "stibnite".tokenFile =
-                lib.mkIf (serves "stibnite") config.sops.secrets.devin-outposts-token-stibnite.path;
-              "magnetite".tokenFile =
-                lib.mkIf (serves "magnetite") config.sops.secrets.devin-outposts-token-magnetite.path;
-            };
-          }
-        )
-      ];
 
       # Deploy radicle public key (not secret - can be plaintext, but identity-bound)
       # This is the SSH public key used for Radicle node identity

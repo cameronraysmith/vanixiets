@@ -247,7 +247,7 @@
 
         # Agent-hook reconciliation.
         #
-        # managedConfigs rewrites the claude, codex, devin, and pi configs
+        # managedConfigs rewrites the claude, codex, and pi configs
         # wholesale on every activation, dropping the hooks `moshi-hook
         # install` added; this entry runs after it so moshi re-adds them.
         # Those agents declare the hook subtrees as externalPaths, which keeps
