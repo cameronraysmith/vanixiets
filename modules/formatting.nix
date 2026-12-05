@@ -6,7 +6,15 @@
   ];
 
   perSystem =
-    { pkgs, self', ... }:
+    {
+      config,
+      pkgs,
+      self',
+      ...
+    }:
+    let
+      gateHook = config.pre-commit.settings.hooks.comment-gate;
+    in
     {
       treefmt = {
         projectRootFile = "flake.nix";
@@ -32,8 +40,20 @@
         hooks.comment-gate = {
           enable = true;
           name = "comment-gate";
-          entry = "${lib.getExe self'.packages.comment-gate} --staged";
-          pass_filenames = false;
+          # The gate judges only the files prek names, so a filter narrower
+          # than every file would leave staged files unjudged without a sign.
+          entry =
+            assert lib.assertMsg
+              (
+                gateHook.types == [ "file" ]
+                && gateHook.types_or == [ ]
+                && gateHook.files == ""
+                && gateHook.excludes == [ ]
+                && gateHook.exclude_types == [ ]
+              )
+              "modules/formatting.nix: the comment-gate hook must pass every file to the gate; it has types ${builtins.toJSON gateHook.types}, types_or ${builtins.toJSON gateHook.types_or}, files ${builtins.toJSON gateHook.files}, excludes ${builtins.toJSON gateHook.excludes}, exclude_types ${builtins.toJSON gateHook.exclude_types}";
+            "${lib.getExe self'.packages.comment-gate} --hook";
+          pass_filenames = true;
           verbose = true;
           after = [
             "treefmt"

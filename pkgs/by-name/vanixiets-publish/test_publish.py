@@ -307,6 +307,12 @@ class Publish(Scratch):
         change = self.jj("log", "-r", "@-", "--no-graph", "-T", "change_id").strip()
         result = self.publish("--hold", change, "feature", "feat(y): add data")
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            f"comment gate advisory in {self.commit_of(change)[:12]} feat(y): add data:\ncomment-gate: not judged: "
+            "data.json (excluded by its extension), fix.patch (excluded by its extension), "
+            "flake.lock (excluded by its extension), model.c4 (unknown file type)\n",
+            result.stderr,
+        )
         self.assertEqual(self.remote_branch("feature"), self.commit_of(change))
 
     def test_comment_gate_names_the_blocked_commit(self):
