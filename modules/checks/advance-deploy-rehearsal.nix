@@ -1,31 +1,11 @@
-# checks.x86_64-linux.advance-deploy-rehearsal: the advance-deploy program
-# (pkgs/by-name/advance-deploy) run as built against a local bare repository
-# served over file:// as a partial clone, with a throwaway deploy key, a
-# second key and allowed-signers files in comin's form. main carries the
-# repository's own push-only path list.
-#
-# Refused, with deploy absent or unchanged: no DEPLOY_SIGNING_KEY; an empty
-# allowed-signers file; a commit only on another branch, and one the
-# repository lacks; a key whose signature the allowed signers reject.
-# Accepted: the first run creates deploy as one signed commit of C's tree
-# with C as its only parent and `Main: <C>`; a second run for C changes
-# nothing; a run for a descendant moves deploy to a signed commit of its tree
-# with the old head and the commit as parents, with no Needs-Push for paths
-# beside the listed ones (a sibling directory, a longer file name), and
-# `Needs-Push: pyrite` alone for a file under pyrite's last listed path,
-# which the fixture takes from the list itself.
-# Then a run for an ancestor of deploy's Main: commit succeeds without moving
-# deploy, saying it is superseded, and a commit on main beside it (reached
-# through a merge) is refused as not descending; the merge itself is
-# accepted, a commit changing argentum's and cinnabar's paths names both,
-# one trailer each, and a commit moving cinnabar's file out of its listed
-# path names cinnabar. Each head verifies with git
-# verify-commit against the deploy key's allowed-signers line and fails
-# against the other key's; an unsigned head and one signed by the other key
-# fail it too. deploy-wave-2, set to the first head, is never moved.
+# checks.x86_64-linux.advance-deploy-rehearsal: pkgs/by-name/advance-deploy
+# run as built against local bare repositories served over file://, signing
+# with throwaway keys and verifying each head against an allowed-signers file
+# as comin does. It reaches no forge and holds no real key.
 { config, lib, ... }:
 let
   inherit (config.flake.lib.fleetConvergence) principal pushOnlyPaths;
+  # Taken from the push-only list, so this file never spells clan's vars layout.
   pyritePath =
     let
       path = lib.last pushOnlyPaths.pyrite;
