@@ -335,6 +335,12 @@ Only builds started through the command take the lock; nixbot's builds, builds d
 `checks.x86_64-linux.zerotier-mss-clamp` compares zerotier controller and peer role membership with `TCPMSS --set-mss 1300` in each nixosConfiguration's firewall commands.
 `checks.x86_64-linux.zerotier-mss-clamp-hooks` runs the clamp's iptables hooks against a stub and requires each to exit with the status of a failing listing, deletion or insertion.
 
+`checks.x86_64-linux.structure-fleet` and `structure-home-configurations` (`checks/structure/flake-shape.nix`) pin the inventory's machines with their classes, and the names of `homeConfigurations`, to literals, because the asserts in `checks/machines.nix` only make the machine sources agree with each other and miss a machine or user dropped from all of them; adding or retiring a machine or user updates those literals.
+`checks.x86_64-linux.home-module-exports` (`checks/validation.nix`) requires every primary user's `contentPrivate` slot to resolve to a non-empty configuration, and `secrets-encryption-integrity` beside it requires every file under `secrets/` (dotfiles aside) and every clan vars `secret` file to be sops-encrypted in its format.
+
+nixbot requires every check of `checks.x86_64-linux` and `checks.aarch64-darwin`, the darwin ones included, and `checks.x86_64-linux.nixbot-wiring` fails when the checks carry hercules-ci's `ignoreFailure`, which nixbot reads per job to keep a failure out of the build status.
+Such a modifier is applied set-wide, so the check inspects one representative check on each of the two gated systems.
+
 ### Fleet alerting and ntfy
 
 `checks.x86_64-linux.fleet-alert`:
@@ -524,10 +530,16 @@ The three `vmTests.aarch64-linux` tests are declared medium with `measured = fal
 Every check on `checks.x86_64-linux` and `checks.aarch64-darwin` declares its class the same way in `testSizes.checks`, and `checks/test-size-classes.nix` fails the gate on a check without one; its other conditions are in `10-repository-overview`.
 Because it also compares the `vmTests` names of x86_64-linux and aarch64-linux with their entries, `omnigent-worker-isolation.nix` and `zerotier-mss-clamp-runtime.nix` key their tests on `system` rather than on `pkgs`.
 
-`flake.lib.checkSizes` lists every gated check's class and `measured` by its full attribute path, from which fleet-alert's `CheckOutgrewItsClass` (`nixos/fleet-alert/rules.nix`) renders its per-check limits.
+A check's class is the median of its uncached nixbot runs of at least 1 s (`10-repository-overview`).
+The telemetry store's `devloop.ci_attribute` holds nixbot's attribute records with a `project` column, and a query there filters `project = 'cameronraysmith/vanixiets'`, because another project's checks share names such as `treefmt` and `gitleaks`.
+GreptimeDB's `median` over those rows is exact, so a class computed there equals the one from nixbot's database.
+
+`flake.lib.checkSizes` lists every gated check's class and `measured` by its full attribute path, from which fleet-alert's `CheckOutgrewItsClass` (`nixos/fleet-alert/rules.nix`) renders its per-check limits (rendered and tested, not deployed: see the next sentence), and `checks.x86_64-linux.fleet-alert` pins the rendering to one tuple per gated check with its class limit.
 That rule is withdrawn from the deployed rules since 2026-11-25, when its query exceeded the store's query memory limit (`checks/fleet-alert.nix`'s `withdrawnClause`).
 `flake.lib.runtimeTestSizes` gives every x86_64-linux runtime test's class and limit; Pyrite's weekly `enormous-tests.service` (`nixos/enormous-tests.nix`) records it with each result in `devloop.runtime_test_result`.
 `checks/enormous-tests.nix` runs the service's script against a stub `nix` and `nix-eval-jobs`.
+`RuntimeTestCostDrift` reads a test's `passed` and `timed_out` records, a timed-out one counting as its class limit, and takes the newest 8 within 180 days, judged by the class and limit of the newest.
+It posts a test with at least 6 such runs whose newest 3 runs' median exceeds the older runs' by more than a tenth of the limit, or a test with at least 2 whose margin under the limit (limit minus median) is smaller than its range.
 
 ### Mutants
 
