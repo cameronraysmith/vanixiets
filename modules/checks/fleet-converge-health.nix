@@ -3,10 +3,10 @@
 # stand-ins for comin, systemctl and launchctl and file: URLs for the probes.
 # A pass confirms the watcher and appends one convergence line; a wrong
 # closure, a record naming another, a unit failed since the arm, an
-# org.nixos.* job stopped with a status it did not have at the arm, a probe
-# silent through the settle or the collector down each make the watcher
-# return the host with one rejected line naming it.
-{ lib, ... }:
+# org.nixos.* job stopped with another status than at the arm, a probe silent
+# through the settle, the collector down or a comin status that never answers
+# make the watcher return the host with one rejected line naming the cause.
+{ config, lib, ... }:
 {
   perSystem =
     {
@@ -18,6 +18,13 @@
     let
       uuid = "0123abcd-4567-89ef-0123-456789abcdef";
       watchId = "0123abcd4567";
+      # The configuration hosts render, whose comin timeout must stay 10 s,
+      # and a control with another value that the pin must reject.
+      production = config.flake.lib.fleetConvergence.healthConfigOf "pyrite" "nixos";
+      productionConfig = pkgs.writeText "health-production.json" (builtins.toJSON production);
+      controlConfig = pkgs.writeText "health-control.json" (
+        builtins.toJSON (production // { cominTimeout = 9; })
+      );
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
@@ -40,9 +47,14 @@
             failed=0
             fail() { echo "fleet-converge-health: $1: $2"; failed=1; }
 
+            pinned() { jq -e '.cominTimeout == 10' "$1" >/dev/null; }
+            pinned ${productionConfig} || fail production "the rendered cominTimeout is not 10: $(jq .cominTimeout ${productionConfig})"
+            ! pinned ${controlConfig} || fail production "the pin accepts a cominTimeout of 9"
+
             mkdir -p "$TMPDIR/bin"
             cat >"$TMPDIR/bin/comin" <<'EOF'
             #!${pkgs.runtimeShell}
+            [ ! -e "$FLEET_DEPLOY_WATCH_ROOT/comin-hangs" ] || exec sleep 60
             printf '{"store":{"generations":[{"uuid":"${uuid}","out_path":"%s"}]}}\n' "$(cat "$FLEET_DEPLOY_WATCH_ROOT/out-path")"
             EOF
             cat >"$TMPDIR/bin/systemctl" <<'EOF'
@@ -87,7 +99,7 @@
               jq -n --arg r "$r" --arg class "$class" '{
                 host: "pyrite", class: $class, record: ($r + "/var/log/deploy-record.jsonl"),
                 currentSystem: ($r + "/run/current-system"), profile: ($r + "/nix/var/nix/profiles/system-profiles/comin"),
-                settle: 0, probeTimeout: 2, probeInterval: 1, failedAtArm: ($r + "/failed-at-arm.json"),
+                settle: 0, probeTimeout: 2, probeInterval: 1, cominTimeout: 1, failedAtArm: ($r + "/failed-at-arm.json"),
                 probes: {forge: ("file://" + $r + "/forge/info/refs"), cache: ("file://" + $r + "/cache/nix-cache-info")},
                 collector: (if $class == "nixos" then "opentelemetry-collector" else "org.nixos.otelcol" end)
               }' >"$r/health.json"
@@ -95,8 +107,8 @@
               late=
             }
 
-            # judge: arm the watcher, switch, run the health check, and wait
-            # up to 7 s for the watcher to end.
+            # judge: arm the watcher, switch, run the health check, timed in
+            # $took, and wait up to 7 s for the watcher to end.
             judge() {
               if [ "$class" = darwin ]; then
                 printf '%s 7200 300\n%s\n' ${watchId} '{"host":"pyrite","rejected":"dddd","commit":"mmmm"}' >"$r/var/run/fleet-deploy/request"
@@ -109,8 +121,10 @@
               ln -sfn "$r/sys/new" "$r/run/current-system"
               sleep 6
               if [ -n "$late" ]; then (sleep 1 && touch "$late") & fi
+              start=$SECONDS
               COMIN_GENERATION=${uuid} COMIN_GIT_SHA=dddd COMIN_GIT_MSG="$(printf 'deploy: main mmmm\n\nMain: mmmm')" \
                 fleet-converge-health >"$r/health.log" 2>&1 && status=0 || status=$?
+              took=$((SECONDS - start))
               for _ in $(seq 7); do
                 kill -0 "$pid" 2>/dev/null || break
                 sleep 1
@@ -203,6 +217,14 @@
               >>"$r/var/log/deploy-record.jsonl"
             judge
             passes
+
+            # A comin holding its lock never answers the status read, which
+            # ends after the fixture's cominTimeout of 1 s.
+            setup "comin status never answers" nixos
+            touch "$r/comin-hangs"
+            judge
+            fails "comin status did not answer within 1 s"
+            [ "$took" -le 3 ] || fail "$case" "the health check took $took s"
 
             # A unit already failed when the gate armed the watcher is not
             # the generation's; a unit failing since is.

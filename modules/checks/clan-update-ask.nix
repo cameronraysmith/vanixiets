@@ -1,9 +1,11 @@
-# checks.x86_64-linux.clan-update-ask: the hand deploy's hold. The script
-# runs against stand-ins for nix, clan, ssh, dix, uname and id; ssh plays
-# the target, whose record the real deploy-record-append writes. The nix
-# stand-in answers as personOf and the deployer's requesters do: crs58 and
-# cameron are cameron, who has a steering key; runner has none; stranger is
-# no flake user. Mutants that skip the hold or the release must fail.
+# checks.x86_64-linux.clan-update-ask: the hand deploy's hold and comin wait.
+# The script runs against stand-ins for nix, clan, ssh, dix, uname and id;
+# ssh plays the target, whose record the real deploy-record-append writes and
+# whose comin the real comin-idle-wait reads. The nix stand-in answers as
+# personOf and the deployer's requesters do: crs58 and cameron are cameron,
+# who has a steering key; runner has none; stranger is no flake user.
+# Mutants that skip the hold, the release or the comin wait, or update from
+# the checkout rather than the recorded revision, must fail.
 { lib, ... }:
 {
   perSystem =
@@ -30,6 +32,7 @@
                 echo "error: flake.lib.personOf: user is neither a flake.users key nor a flake.userAliases key" >&2
                 exit 1
                 ;;
+              "eval --json "*"#lib.fleetDeployer.requestConfig "*) echo '{"cominWait":6,"probeTimeout":1}' ;;
               "eval "*"#lib.fleetDeployer.requesters --apply "*'r ? "cameron"'*) echo true ;;
               "eval "*"#lib.fleetDeployer.requesters --apply "*) echo false ;;
               "eval --raw "*) echo /nix/store/33333333333333333333333333333333-fixture.drv ;;
@@ -44,6 +47,13 @@
               "machines build") echo ${deployed} ;;
               "machines update")
                 echo "update $*" >>"$FIXTURE/log"
+                # The tree clan takes vars/ and sops/ from is its --flake.
+                flake= prev=
+                for a in "$@"; do
+                  [ "$prev" != --flake ] || flake=$a
+                  prev=$a
+                done
+                echo "tree $(git -C "$flake" rev-parse HEAD) $(git -C "$flake" status --porcelain --untracked-files=all | wc -l) $(cat "$flake/vars/recorded") $(test -e "$flake/vars/stale" && echo stale || echo clean)" >>"$FIXTURE/log"
                 [ ! -e "$FIXTURE/fails-before" ] || exit 3
                 echo ${deployed} >"$FIXTURE/current"
                 deploy-record-append --file "$FIXTURE/record" "{\"host\":\"$3\",\"kind\":\"activation\",\"closure\":\"${deployed}\"}"
@@ -71,6 +81,19 @@
                 exec deploy-record-append --file "$FIXTURE/record" "$@"
                 ;;
               *"/bin/dix diff "*) ;;
+              # $FIXTURE/comin is absent or the reads that find comin busy
+              # before it is idle.
+              *"comin status --json"*)
+                busy=$(cat "$FIXTURE/comin" 2>/dev/null || echo absent)
+                case $busy in
+                  absent) echo absent ;;
+                  0) echo ${lib.escapeShellArg cominIdle} ;;
+                  *)
+                    echo $((busy - 1)) >"$FIXTURE/comin"
+                    echo ${lib.escapeShellArg cominBusy}
+                    ;;
+                esac
+                ;;
               *) exit 1 ;;
             esac
           '')
@@ -86,6 +109,22 @@
           and .commit == $rev and .closure == "${deployed}" and (.hold | test("^[0-9a-f]{12}$"))
           and ((.until | t) - (.ts | t) - 86400 | if . < 0 then -. else . end) <= 5
       '';
+      # comin's `status --json`, building and deploying, and idle.
+      cominState =
+        busy:
+        builtins.toJSON {
+          builder = {
+            is_evaluating = false;
+            is_building = busy;
+          };
+          deployer = {
+            is_deploying = busy;
+            deployment.status = if busy then "running" else "done";
+            generation_to_deploy = null;
+          };
+        };
+      cominBusy = cominState true;
+      cominIdle = cominState false;
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
@@ -100,6 +139,7 @@
           {
             nativeBuildInputs = [
               self'.packages.deploy-record-append
+              self'.packages.comin-idle-wait
               pkgs.git
               pkgs.jq
             ];
@@ -110,15 +150,23 @@
             failed=0
             fail() { echo "clan-update-ask: $1: $2"; failed=1; }
 
+            # origin/main's revision records vars/recorded; the checkout is a
+            # commit ahead of it and has an untracked file under vars/.
             git init -q "$TMPDIR/repo"
-            git -C "$TMPDIR/repo" -c user.name=fixture -c user.email=fixture@example.org commit -q --allow-empty -m fixture
+            mkdir "$TMPDIR/repo/vars"
+            echo recorded >"$TMPDIR/repo/vars/recorded"
+            git -C "$TMPDIR/repo" add vars
+            git -C "$TMPDIR/repo" -c user.name=fixture -c user.email=fixture@example.org commit -q -m fixture
             git -C "$TMPDIR/repo" update-ref refs/remotes/origin/main HEAD
             rev=$(git -C "$TMPDIR/repo" rev-parse HEAD)
+            echo ahead >"$TMPDIR/repo/vars/recorded"
+            git -C "$TMPDIR/repo" -c user.name=fixture -c user.email=fixture@example.org commit -q -am ahead
+            echo stale >"$TMPDIR/repo/vars/stale"
 
             # run <case> <host> <answer> [<script>]: one run against a fresh
-            # target running ${previous}, with the helper installed, this
-            # host named node and the account crs58; $t is the target,
-            # $status the program's exit status.
+            # target running ${previous} without comin, with the helper
+            # installed, this host named node and the account crs58; $t is
+            # the target, $status the program's exit status.
             run() {
               t=$TMPDIR/$1
               mkdir -p "$t"
@@ -137,6 +185,9 @@
                 append-fails | unreachable | fails-before | fails-after) touch "$t/$1" ;;
                 unreadable) touch "$t/fails-before" "$t/unreadable" ;;
                 mutant-release) touch "$t/fails-before" ;;
+                comin-idle) echo 0 >"$t/comin" ;;
+                comin-busy-idle) echo 1 >"$t/comin" ;;
+                comin-busy | mutant-wait) echo 1000 >"$t/comin" ;;
               esac
               if (cd "$TMPDIR/repo" && echo "$3" | bash -o errexit -o nounset -o pipefail "''${4:-$source}" "$2") >"$t/out" 2>&1; then
                 status=0
@@ -152,18 +203,32 @@
             held='length == 2 and (.[1] | .host == $host and .kind == "activation" and .closure == "${deployed}")'
             released='length == 2 and (.[0].hold as $h | .[1] | .host == $host and .kind == "release" and .release == $h and .by == "cameron")'
             updated() { grep -q '^update ' "$t/log"; }
+            # waited: the hold, then comin's last read, then the update.
+            waited() {
+              awk '/deploy-record-append \047/ && !h { h = NR } /comin status --json/ { c = NR } /^update / { u = NR }
+                END { exit !(h && c && h < c && c < u) }' "$t/log"
+            }
+            reads() { grep -c 'comin status --json' "$t/log" || true; }
 
             run remote beta y
             [ "$status" = 0 ] || fail remote "exit $status: $(cat "$t/out")"
             record beta "$held" || fail remote "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
             grep -q "^ssh op@beta.fixture sudo ${append} '" "$t/log" \
               || fail remote "the hold was not appended with sudo on op@beta.fixture: $(cat "$t/log")"
+            # The target has no comin, which is idle after one read as root.
+            waited || fail remote "comin was not read between the hold and the update: $(cat "$t/log")"
+            [ "$(reads)" = 1 ] || fail remote "comin was read $(reads) times, not once"
+            grep -q "^ssh op@beta.fixture sudo sh -c " "$t/log" || fail remote "comin was not read with sudo: $(cat "$t/log")"
+            # clan uploads the vars of the recorded revision, not the checkout's.
+            grep -qx "tree $rev 0 recorded clean" "$t/log" \
+              || fail remote "clan did not update from a clean tree at the recorded revision: $(cat "$t/log")"
 
             run local alpha y
             [ "$status" = 0 ] || fail local "exit $status: $(cat "$t/out")"
             record alpha "$held" || fail local "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
             grep -q "^ssh root@localhost ${append} '" "$t/log" \
               || fail local "the hold was not appended without sudo on root@localhost: $(cat "$t/log")"
+            grep -q "^ssh root@localhost sh -c " "$t/log" || fail local "comin was not read without sudo: $(cat "$t/log")"
 
             for c in stranger runner; do
               run "$c" beta y
@@ -201,6 +266,25 @@
             [ "$status" = 3 ] || fail unreadable "exit $status, not clan's 3: $(cat "$t/out")"
             record beta 'length == 1' || fail unreadable "the record is not the hold alone: $(cat "$t/record" 2>/dev/null)"
 
+            # comin idle, busy for one read and idle by the next within the
+            # fixture's cominWait of 6 s, and busy past it.
+            for c in comin-idle comin-busy-idle; do
+              run "$c" beta y
+              [ "$status" = 0 ] || fail "$c" "exit $status: $(cat "$t/out")"
+              record beta "$held" || fail "$c" "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+              waited || fail "$c" "the update did not follow the hold and comin's last read: $(cat "$t/log")"
+            done
+            [ "$(reads)" = 2 ] || fail comin-busy-idle "comin was read $(reads) times, not 2"
+
+            run comin-busy beta y
+            [ "$status" = 4 ] || fail comin-busy "exit $status, not 4: $(cat "$t/out")"
+            record beta "$released" || fail comin-busy "the record is not the hold then its release: $(cat "$t/record" 2>/dev/null)"
+            ! updated || fail comin-busy "the host was updated"
+            grep -qxF "clan-update-ask: comin on beta had a build and a deployment in progress for 6 s; hold $(jq -rs '.[0].hold' "$t/record") is released" "$t/out" \
+              || fail comin-busy "no message naming comin's work, the wait and the release: $(cat "$t/out")"
+            grep -qxF "clan-update-ask: comin on beta has a build and a deployment in progress; waiting" "$t/out" \
+              || fail comin-busy "no prefixed progress line: $(cat "$t/out")"
+
             # mutant <name> <sed program> <host>: the mutant differs from the
             # program, and the case run against it is left in $t.
             mutant() {
@@ -214,8 +298,14 @@
             if mutant mutant-hold 's/^if ssh "\$target" test -x "\$append"; then$/if false; then/' beta; then
               ! record beta "$held" || fail mutant-hold "a program that never holds passes the remote case"
             fi
-            if mutant mutant-release 's/^    elif record /    elif false \&\& record /' beta; then
+            if mutant mutant-release 's/^release() {$/release() { return 0/' beta; then
               ! record beta "$released" || fail mutant-release "a program that never releases passes the failed update"
+            fi
+            if mutant mutant-wait 's/^busy=\$(comin-idle-wait /busy=$(true /' beta; then
+              ! { [ "$status" = 4 ] && ! updated; } || fail mutant-wait "a program that skips the wait passes the busy comin"
+            fi
+            if mutant mutant-tree 's/^clan machines update "\$host" --flake "\$clone" /clan machines update "$host" --flake "$repo" /' beta; then
+              ! grep -qx "tree $rev 0 recorded clean" "$t/log" || fail mutant-tree "a program that updates from the checkout passes the recorded tree"
             fi
 
             [ "$failed" = 0 ]

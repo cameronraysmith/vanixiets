@@ -12,6 +12,7 @@
   openssh,
   nix,
   coreutils,
+  comin-idle-wait,
 }:
 let
   unwrapped = writers.writePython3Bin "fleet-deploy-request" {
@@ -31,6 +32,7 @@ symlinkJoin {
           openssh
           nix
           coreutils
+          comin-idle-wait
         ]
       }
   '';

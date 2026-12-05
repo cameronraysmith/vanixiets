@@ -126,6 +126,10 @@
               class = "medium";
               measured = false;
             };
+            package-comin-idle-wait = {
+              class = "medium";
+              measured = false;
+            };
             package-comment-gate = {
               class = "medium";
               measured = false;
@@ -481,6 +485,10 @@
               measured = false;
             };
             package-comin = {
+              class = "medium";
+              measured = false;
+            };
+            package-comin-idle-wait = {
               class = "medium";
               measured = false;
             };

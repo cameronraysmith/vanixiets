@@ -4,6 +4,9 @@ shift
 
 repo=$(git rev-parse --show-toplevel)
 rev=$(git -C "$repo" rev-parse origin/main)
+# Everything runs from a clean clone of origin/main's revision, the commit the
+# hold records: clan takes vars/ and sops/ from the flake it is given, so the
+# secrets it uploads are that revision's, never the checkout's.
 clone=$(mktemp -d)
 trap 'rm -rf "$clone"' EXIT
 git clone -q --shared --no-checkout "$repo" "$clone"
@@ -14,6 +17,9 @@ deploy=$(nix eval --json "$clone#lib.hosts.$host" --apply 'h: { inherit (h) depl
 user=$(jq -r .deployUser <<<"$deploy")
 fqdn=$(jq -r .fqdn <<<"$deploy")
 class=$(jq -r .class <<<"$deploy")
+# The deployer's bounds on reading a target and on waiting for its comin.
+bounds=$(nix eval --json "$clone#lib.fleetDeployer.requestConfig" --apply 'c: { inherit (c) cominWait probeTimeout; }')
+probe=$(jq -r .probeTimeout <<<"$bounds")
 echo "clan-update-ask: $host from origin/main ${rev:0:12}"
 
 # The hold names the person, as the registry's personOf maps this account
@@ -99,21 +105,42 @@ else
   echo "clan-update-ask: could not reach $target to hold $host; $host not activated" >&2
   exit 1
 fi
+# release <why>: release this run's hold, saying why and whether it was.
+release() {
+  if record "$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$person" '{$host, kind: "release", release: $hold, $by}')"; then
+    echo "clan-update-ask: $1; hold $hold is released" >&2
+  else
+    echo "clan-update-ask: $1; hold $hold could not be released and stays until it expires" >&2
+  fi
+}
+# With the hold written comin's gate accepts nothing new, so the update waits
+# only for what comin already started, as the deployer does and through the
+# same read; a host without comin is idle.
+root=()
+[[ $user == root ]] || root=(--sudo)
 status=0
+busy=$(comin-idle-wait "${root[@]}" --prefix "clan-update-ask: " "$host" "$(jq -r .cominWait <<<"$bounds")" "$probe" ssh "$target") || status=$?
+if ((status != 0)); then
+  [[ -n $busy ]] || busy="comin-idle-wait exited $status"
+  if [[ -n $hold ]]; then
+    release "$busy"
+  else
+    echo "clan-update-ask: $busy" >&2
+  fi
+  echo "clan-update-ask: $host not activated" >&2
+  exit "$status"
+fi
 clan machines update "$host" --flake "$clone" "${update[@]}" "$@" || status=$?
 # A failed update releases its hold unless the host runs the held closure
 # anyway, since clan can fail after activating, as fleet-deploy-request does.
 if ((status != 0)); then
   if [[ -n $hold ]]; then
-    # The deployer's probe timeout, plus its margin.
-    if ! running=$(timeout 15 ssh -o ConnectTimeout=10 "$target" readlink -f /run/current-system); then
+    if ! running=$(timeout $((probe + 5)) ssh -o ConnectTimeout="$probe" "$target" readlink -f /run/current-system); then
       echo "clan-update-ask: clan machines update failed, and whether $host runs $new cannot be read; hold $hold stays until a steering key releases it or it expires" >&2
     elif [[ $running == "$new" ]]; then
       echo "clan-update-ask: clan machines update failed, but $host runs $new; hold $hold stays" >&2
-    elif record "$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$person" '{$host, kind: "release", release: $hold, $by}')"; then
-      echo "clan-update-ask: clan machines update failed; hold $hold is released" >&2
     else
-      echo "clan-update-ask: clan machines update failed; hold $hold could not be released and stays until it expires" >&2
+      release "clan machines update failed"
     fi
   fi
   exit "$status"

@@ -14,10 +14,11 @@
 # Each deploy must append one hold line with its closure, 24 h or as long as
 # `--hold` asks, through the real deploy-record-append before it reads
 # comin's status, and activate only once comin reports nothing in progress;
-# comin absent or not running is idle, and busy or unreadable throughout ends
-# busy (4). A deploy that does not activate releases its own hold; one whose
-# deploy command fails after activating, or on a target whose running system
-# then cannot be read, keeps it. Releases
+# comin absent or not running is idle, and busy, unreadable or unanswered
+# throughout ends busy (4), an unanswered read within the wait plus the
+# probe timeout. A deploy that does not activate releases its own hold; one
+# whose deploy command fails after activating, or on a target whose running
+# system then cannot be read, keeps it. Releases
 # against seeded holds append a release line only for the holding session or
 # the steering key, and only while no deploy holds the host's lock; a hand
 # hold (session `hand`, which no request may name) only for the steering key.
@@ -200,6 +201,7 @@
             case $busy in
               absent | not-running) echo "$busy" ;;
               unreadable) echo "rpc error: code = Unavailable" ;;
+              hangs) exec sleep 60 ;;
               0) echo ${lib.escapeShellArg cominIdle} ;;
               *)
                 echo $((busy - 1)) >"$t/comin"
@@ -378,6 +380,16 @@
           outcome = ''.outcome == "busy" and (.reason | contains("an unreadable comin status")) and (.reason | endswith("is released"))'';
         }
         {
+          # A comin holding its lock: the one read ends after the fixture's
+          # probeTimeout plus its cominWait, 13 s, not 30 s after the probe.
+          description = "a comin status that never answers ends busy within the wait";
+          comin = "hangs";
+          status = 4;
+          activates = false;
+          within = 20;
+          outcome = ''.outcome == "busy" and (.reason | contains("an unanswered comin status")) and (.reason | endswith("is released"))'';
+        }
+        {
           description = "a deploy command failing before activation releases its own hold";
           fail = "before";
           status = 6;
@@ -443,6 +455,7 @@
           fail ? "",
           released ? !activates,
           seed ? [ ],
+          within ? null,
         }:
         ''
           t=$TMPDIR/deploy-state/target
@@ -461,8 +474,10 @@
           echo ${lib.escapeShellArg fail} >"$t/fail"
           : >"$t/commands"
           set +e
+          start=$SECONDS
           SSH_ORIGINAL_COMMAND=${lib.escapeShellArg command} fleet-deploy-request op >/dev/null
           status=$?
+          took=$((SECONDS - start))
           line=$(tail -n 1 "$TMPDIR/deploy-state/requests.jsonl")
           jq -e ${lib.escapeShellArg outcome} <<<"$line" >/dev/null
           holds=$?
@@ -491,8 +506,8 @@
           if [ "$status" != ${toString status} ] || [ "$holds" != 0 ] || [ "$held" != 0 ] || [ "$ordered" != 0 ] \
             || [ "$armed" != 0 ] || [ "$releases" != ${if released then "1" else "0"} ] ${
               lib.optionalString (reads != null) ''|| [ "$reads" != ${toString reads} ]''
-            }; then
-            echo "deploy "${lib.escapeShellArg description}": status $status, record $line, comin reads $reads, hold $held, order $ordered, deploy record: $(tr '\n' ';' <"$t/record"), target commands: $(tr '\n' ';' <"$t/commands")"
+            } ${lib.optionalString (within != null) ''|| [ "$took" -gt ${toString within} ]''}; then
+            echo "deploy "${lib.escapeShellArg description}": status $status in $took s, record $line, comin reads $reads, hold $held, order $ordered, deploy record: $(tr '\n' ';' <"$t/record"), target commands: $(tr '\n' ';' <"$t/commands")"
             failed=1
           fi
         '';

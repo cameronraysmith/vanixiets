@@ -180,11 +180,15 @@ The run a post-build hand-off starts SHALL read `comin status --json` until `dep
 
 ### Requirement: Every read of comin's status has a timeout
 
-Every `comin status` call made by the gate, by `fleet-converge-health` and by the deployer's comin wait SHALL have a timeout, so a comin holding its lock cannot hang the caller.
+Every `comin status` call made by the gate, by `fleet-converge-health` and by the comin wait the deployer and `clan-update-ask` share (`comin-idle-wait`) SHALL have a timeout, so a comin holding its lock cannot hang the caller.
 
 #### Scenario: comin's status hangs
 - **WHEN** the gate check's comin stand-in never answers a status read inside the acceptance or during the start wait
 - **THEN** the gate does not accept, or ends the wait with its log line, within seconds
+
+#### Scenario: comin's status hangs during the health check or a deploy's comin wait
+- **WHEN** `checks.x86_64-linux.fleet-converge-health` runs the health check with a fixture `cominTimeout` of 1 s, and `checks.x86_64-linux.fleet-deploy-request` deploys with a fixture `probeTimeout` of 1 s and `cominWait` of 12 s, each against a comin whose status read never answers
+- **THEN** the health check rejects the generation with `comin status did not answer within 1 s` within 3 s, and the deploy ends busy with `an unanswered comin status`, its hold released, after the fixture's `probeTimeout` plus its `cominWait`, not 30 s after the probe
 
 ### Requirement: The gate refuses during an active hold
 
@@ -388,11 +392,23 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 ### Requirement: A failed hand deploy releases its hold unless it activated
 
-A hand hold SHALL end only by a steering key's release, its expiry, or the `clan-update-ask` run that wrote it: when `clan machines update` fails and the target does not run the hold's closure, that run SHALL append a release of its hold and exit with clan's status; when the target runs the closure anyway, or cannot be read, the hold SHALL stay.
+A hand hold SHALL end only by a steering key's release, its expiry, or the `clan-update-ask` run that wrote it: when `clan machines update` fails and the target does not run the hold's closure, that run SHALL append a release of its hold and exit with clan's status, and when comin stays busy it SHALL release as `A hand deploy waits for comin to be idle` states; when the target runs the closure anyway, or cannot be read, the hold SHALL stay.
 
 #### Scenario: a failed hand deploy
 - **WHEN** the check's clan update fails before activating, in a second run after activating, and in a third before activating on a target that cannot be read afterwards
 - **THEN** the first record gains a release of the hold, the second and third keep it, and every run exits with clan's status
+
+### Requirement: A hand deploy waits for comin to be idle
+
+`clan-update-ask` SHALL, after appending its hold and before `clan machines update`, wait until comin on the target is idle through the deployer's comin wait (`comin-idle-wait`, with `cominWait` and `probeTimeout` from `flake.lib.fleetDeployer.requestConfig`), counting a host without comin as idle; when comin is still busy after `cominWait`, it SHALL release its hold, activate nothing, and exit 4 with the deployer's message.
+
+#### Scenario: comin idle, busy then idle, and absent
+- **WHEN** `checks.x86_64-linux.clan-update-ask` runs against a target whose comin is idle, one whose comin is busy for one read and idle by the next within the fixture's `cominWait` of 6 s, and one without comin
+- **THEN** each run appends its hold, then reads comin's status, and updates the host only after the last read
+
+#### Scenario: comin busy past the wait
+- **WHEN** the check runs against a target whose comin stays busy past the fixture's `cominWait`, and a mutant of the program that skips the wait against the same target
+- **THEN** the program's record gains the hold and its release, the host is not updated, and the run exits 4 with `comin on beta had a build and a deployment in progress for 6 s; hold <id> is released`; the mutant updates the host and fails the check
 
 ### Requirement: The watcher is armed before every convergence and confirmed only by a passing health check
 

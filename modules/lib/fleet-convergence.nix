@@ -454,6 +454,9 @@ let
     settle = 60;
     probeTimeout = 10;
     probeInterval = 5;
+    # The longest a `comin status` read may take; no answer rejects the
+    # generation.
+    cominTimeout = 10;
     inherit failedAtArm;
     probes = {
       forge = "${remote}/info/refs?service=git-upload-pack";

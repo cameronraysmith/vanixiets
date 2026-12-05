@@ -17,9 +17,6 @@ import urllib.request
 
 DEFAULT_CONFIG = "/etc/fleet-converge/health.json"
 TRAILER = re.compile(r"^Main:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
-# The longest `comin status` may take; one that does not answer reads as no
-# out path, which rejects the generation.
-COMIN_TIMEOUT = 10
 
 
 def run(*argv):
@@ -38,11 +35,13 @@ class Unanswered(Exception):
 
 def deployed_closure(config, uuid):
     """The out path comin built for the generation, or None; Unanswered when
-    comin's status does not answer within COMIN_TIMEOUT."""
+    comin's status does not answer within the configuration's cominTimeout,
+    which rejects the generation."""
+    timeout = config["cominTimeout"]
     try:
-        status = subprocess.run(["comin", "status", "--json"], capture_output=True, text=True, timeout=COMIN_TIMEOUT)
+        status = subprocess.run(["comin", "status", "--json"], capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        raise Unanswered(f"comin status did not answer within {COMIN_TIMEOUT} s")
+        raise Unanswered(f"comin status did not answer within {timeout} s")
     try:
         state = json.loads(status.stdout)
     except ValueError:

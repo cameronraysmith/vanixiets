@@ -190,7 +190,7 @@ A converging host that reports to the telemetry store, is neither held nor waiti
 
 A converging host SHALL NOT change configuration by convergence while a deploy of it through the deployer is in progress, and the deployer SHALL NOT start activating a host while that host is converging.
 
-**Discharged by**: `fleet-convergence-interface` requirement `The gate and the deployer exclude each other on a host`.
+**Discharged by**: `fleet-convergence-interface` requirements `The gate and the deployer exclude each other on a host` and `A hand deploy waits for comin to be idle`.
 
 #### Scenario: a request arrives while pyrite is converging
 - **WHEN** a requester asks for pyrite while pyrite is part way through a convergence

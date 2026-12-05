@@ -82,14 +82,11 @@ USAGE = ("the commands are: deploy <machine> [<commit>] [--hold <hours>] [--sess
          "and release <machine> [--session <id>]")
 
 # Absolute paths in the system profile, which carries the helper on every
-# target and comin on every host that runs it.
+# target.
 RECORD = "/var/log/deploy-record.jsonl"
 APPEND = "/run/current-system/sw/bin/deploy-record-append"
-COMIN = "/run/current-system/sw/bin/comin"
-# comin's state as JSON, `absent` on a host without comin, `not-running` when
-# its daemon does not answer.
-COMIN_STATUS = f"if [ -x {COMIN} ]; then {COMIN} status --json || echo not-running; else echo absent; fi"
-COMIN_POLL = 5
+# comin-idle-wait's status when comin was still busy after the wait.
+COMIN_BUSY = 4
 
 
 class Outcome(Exception):
@@ -264,48 +261,21 @@ class Deployer:
             return None
         return newest
 
-    def comin_busy(self, machine: str, target: str) -> str | None:
-        """What comin on the target has in progress, or None when it is idle,
-        not running or not installed."""
-        try:
-            status = self.ssh(target, self.root(machine, f"sh -c {shlex.quote(COMIN_STATUS)}"),
-                              capture_output=True, text=True, timeout=self.config["probeTimeout"] + 30)
-        except subprocess.TimeoutExpired:
-            return "an unanswered comin status"
-        text = status.stdout.strip()
-        if status.returncode != 0:
-            return "an unreadable comin status"
-        if text in ("absent", "not-running"):
-            return None
-        try:
-            state = json.loads(text)
-            builder = state.get("builder") or {}
-            deployer = state.get("deployer") or {}
-            deployment = deployer.get("deployment") or {}
-        except (ValueError, AttributeError):
-            return "an unreadable comin status"
-        busy = [phase for phase, on in (
-            ("evaluation", builder.get("is_evaluating") is True),
-            ("build", builder.get("is_building") is True),
-            ("deployment", deployer.get("is_deploying") is True or deployment.get("status") == "running"),
-            # A generation comin was told to deploy and has not started yet.
-            ("pending deployment", deployer.get("generation_to_deploy") is not None),
-        ) if on]
-        return " and ".join(f"a {phase}" for phase in busy) or None
-
     def await_comin(self, machine: str, target: str) -> None:
-        deadline = time.monotonic() + self.config["cominWait"]
-        last = None
-        while True:
-            busy = self.comin_busy(machine, target)
-            if busy is None:
-                return
-            if time.monotonic() >= deadline:
-                raise Outcome("busy", f"comin on {machine} had {busy} in progress for {self.config['cominWait']} s")
-            if busy != last:
-                say(f"comin on {machine} has {busy} in progress; waiting")
-                last = busy
-            time.sleep(COMIN_POLL)
+        """Wait through comin-idle-wait, the read clan-update-ask shares, until
+        comin on the target has nothing in progress, at most cominWait."""
+        argv = ["comin-idle-wait"]
+        if self.config["targets"][machine]["deployUser"] != "root":
+            argv.append("--sudo")
+        argv += [machine, str(self.config["cominWait"]), str(self.config["probeTimeout"]), *self.ssh_argv(target)]
+        with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as wait:
+            for line in wait.stderr:
+                say(line.rstrip("\n"))
+            reason = wait.stdout.read().strip()
+        if wait.returncode == COMIN_BUSY:
+            raise Outcome("busy", reason)
+        if wait.returncode != 0:
+            raise Outcome("failed", f"comin-idle-wait exited {wait.returncode}")
 
     def release(self, request: dict, entry: dict) -> tuple[str, str]:
         machine = request["machine"]
@@ -337,9 +307,10 @@ class Deployer:
         return "released", f"hold {hold['hold']} on {machine}, set by {holder}, is released"
 
     # -- ssh to a target ---------------------------------------------------
-    def ssh(self, target: str, command: str, timeout: int | None = None, **kwargs):
+    def ssh_argv(self, target: str) -> list[str]:
+        """The command that runs one shell command, its last argument, on the target."""
         custom = self.config.get("sshCommand")
-        argv = [custom, target, command] if custom else [
+        return [custom, target] if custom else [
             "ssh",
             "-i", str(self.ssh_key),
             "-o", "IdentitiesOnly=yes",
@@ -347,9 +318,10 @@ class Deployer:
             "-o", f"ConnectTimeout={self.config['probeTimeout']}",
             "-o", "ForwardAgent=no",
             target,
-            command,
         ]
-        return run(argv, timeout=timeout, **kwargs)
+
+    def ssh(self, target: str, command: str, timeout: int | None = None, **kwargs):
+        return run([*self.ssh_argv(target), command], timeout=timeout, **kwargs)
 
     def reachable(self, target: str) -> bool:
         try:
