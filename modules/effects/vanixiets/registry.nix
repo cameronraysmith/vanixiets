@@ -52,6 +52,11 @@
 # every onPush, onEvent and onSchedule effect on pull requests and merge-queue
 # batches without running them (nixbot/nixbot/effect_checks.py), which makes
 # each rehearsal part of the pre-merge nixbot/effects gate.
+#
+# DEPLOY_SIGNING_KEY makes any tree a commit every converging host deploys,
+# so only advance-deploy's main trigger may declare it: an entry, or another
+# trigger of advance-deploy, that names it fails evaluation of every
+# herculesCI output, naming the entry.
 {
   config,
   inputs,
@@ -317,12 +322,26 @@ let
       entry
     else
       throw "vanixiets.effects.${name}: declares no trigger; set at least one of triggers.{main,pullRequest,pullRequestClosed,buildFinished,schedule}";
+
+  signingKey = "DEPLOY_SIGNING_KEY";
+  signingKeyHolder = "advance-deploy";
+  requireSigningKeyHolder =
+    name: entry:
+    let
+      naming = lib.filter (
+        kind: entry.triggers.${kind} != null && lib.elem signingKey entry.triggers.${kind}.secrets
+      ) (builtins.attrNames entry.triggers);
+    in
+    if naming == [ ] || name == signingKeyHolder && naming == [ "main" ] then
+      entry
+    else
+      throw "vanixiets.effects.${name}: ${signingKey} is declared by its triggers ${lib.concatStringsSep ", " naming}, but only ${signingKeyHolder}'s main trigger may hold it";
 in
 {
   options.vanixiets.effects = lib.mkOption {
     type = types.attrsOf (types.submodule entryModule);
     default = { };
-    apply = lib.mapAttrs requireTrigger;
+    apply = lib.mapAttrs (name: entry: requireSigningKeyHolder name (requireTrigger name entry));
     description = "vanixiets herculesCI effects, interpreted into herculesCI outputs.";
   };
 

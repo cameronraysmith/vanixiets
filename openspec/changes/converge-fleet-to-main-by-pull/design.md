@@ -80,14 +80,15 @@ Stakeholders:
 
 ### D2: The pointer is a `deploy` branch, moved only by a nixbot effect after `main` built every host
 - **Choice**: an onPush effect `advance-deploy` in `modules/effects/vanixiets/effects.nix`, running on pushes to `main` only, under lock `advance-deploy`. In nixbot's checkout of the pushed commit it:
-  1. fetches `deploy` and refuses unless the pushed commit descends from the `main` commit the current `deploy` head names (its second parent), so a restarted old build cannot move it back;
+  1. fetches `deploy`; when the pushed commit is the `main` commit the current `deploy` head names (its second parent), or an ancestor of it, it ends successfully without moving `deploy`, since a run for a newer commit went first under the lock; otherwise it refuses unless the pushed commit descends from that commit, so a restarted old build cannot move it back;
   2. creates a commit whose tree is the pushed commit's tree and whose parents are the current `deploy` head and the pushed commit, with the trailer `Main: <sha>` and, when needed, `Needs-Push: <host>…` (D11);
   3. signs it with the deploy signing key (D3) and pushes it as `deploy` without force, with an installation token of the App, narrowed to contents write.
 
   On its first run there is no `deploy` branch (it does not exist on 2026-11-29). The effect then creates the first head: a signed commit with the pushed commit's tree, the pushed commit as its only parent and the trailer `Main: <sha>`, pushed without force as a new branch. Every later run follows steps 1-3.
+  Each run advances `deploy` to its own pushed commit only. When the run for the newest `main` commit fails (the token, the network), `deploy` waits for the next push to `main`; it does not advance to `main`'s head on its own, because that head's builds may not have finished.
 
   A GitHub ruleset on `deploy` and `deploy-wave-*` admits pushes from that App only, and forbids force pushes and deletion; `advance-waves` (D8) moves the wave refs with the same App.
-  The effect's rehearsal (`checks.advance-deploy-rehearsal`) runs the program against a local bare repository: the first run creating `deploy`, a forward move, a refused backward move, a refused unsigned push, and the trailer on a fixture that changes a listed push-only path.
+  The effect's rehearsal (`checks.advance-deploy-rehearsal`) runs the program against a local bare repository: the first run creating `deploy`, a forward move, a run for an older commit leaving `deploy` where it is, a refused move to a commit beside it, a refused unsigned push, and the trailer on a fixture that changes a listed push-only path.
 - **The fact it establishes** (`preferences-nix-ci-cd-integration` §Effect execution strategies): every host's configuration at this commit was built by the required checks and is in the binary cache. No evaluation, build or existing check records that where a host can read it. It cannot be a derivation input, because it is the outcome of that very build.
 - **Rationale**: this is the established pattern (snowfield with a nixbot effect; kleinbem, queze1 and xinyangli with other CI). Hosts poll a branch, so no credential or network path from CI into the fleet is needed.
 - Parent order and tree identity keep `deploy` a forward-only history that comin accepts (it refuses a non-descending `main`). Because closures depend on the tree only (Context), a host evaluating the `deploy` commit gets exactly the closures nixbot built for `main`. D10's obligation keeps it that way.
