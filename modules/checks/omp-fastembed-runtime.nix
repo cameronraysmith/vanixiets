@@ -2,10 +2,11 @@
 # fastembedRuntimeInstallPlan and writeRuntimeManifest, run from the source of
 # the omp the home module installs (omp-fastembed-runtime/omp-plan.ts), must
 # give pkgs/by-name/omp-fastembed-runtime's versionKey and its package.json
-# byte for byte; the package must hold node_modules/fastembed/package.json,
-# the file omp probes before installing; and omp's bun, without the wrapper's
-# LD_LIBRARY_PATH, must load onnxruntime-node and fastembed from it
-# (omp-fastembed-runtime/load.ts). x86_64-linux only, as is the package.
+# byte for byte; the package must hold node_modules/fastembed/package.json and
+# node_modules/onnxruntime-node/package.json, the files omp probes before
+# installing; and omp's bun, without the wrapper's LD_LIBRARY_PATH, must load
+# onnxruntime-node and fastembed from it (omp-fastembed-runtime/load.ts).
+# x86_64-linux only, as is the package.
 { inputs, lib, ... }:
 {
   perSystem =
@@ -44,10 +45,12 @@
               echo "FAIL: omp ${omp.version} writes a different runtime package.json" >&2
               failed=1
             fi
-            if [ ! -f ${runtime}/node_modules/fastembed/package.json ]; then
-              echo "FAIL: node_modules/fastembed/package.json, omp's installed probe, is missing" >&2
-              failed=1
-            fi
+            for probe in fastembed onnxruntime-node; do
+              if [ ! -f ${runtime}/node_modules/$probe/package.json ]; then
+                echo "FAIL: node_modules/$probe/package.json, one of omp's installed probes, is missing" >&2
+                failed=1
+              fi
+            done
             if ! ${ompBun} ${./omp-fastembed-runtime/load.ts} ${runtime}; then
               echo "FAIL: omp's bun cannot load the runtime" >&2
               failed=1

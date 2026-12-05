@@ -2,7 +2,9 @@
 // the omp source tree given as argv[2], and writes the runtime directory key
 // to argv[3] and the runtime package.json, as omp writes it, under argv[4].
 // The two workspace packages those modules import for unrelated work are
-// stubbed: pi-utils' runtime helpers (the plan reads none of them) and
+// stubbed: pi-utils' runtime helpers (the plan reads none of them) and its
+// environment, empty so the plan sets the install's environment the same
+// way on every run (writeRuntimeManifest does not write it), and
 // pi-natives' file lock (writeRuntimeManifest takes no lock).
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -27,6 +29,7 @@ Bun.plugin({
 				getFastembedRuntimeDir: unused("getFastembedRuntimeDir"),
 				installRuntimeModuleResolver: unused("installRuntimeModuleResolver"),
 				resolveRuntimeModule: unused("resolveRuntimeModule"),
+				$env: {},
 				logger: { debug() {}, info() {}, warn() {}, error() {} },
 			},
 		}));
