@@ -612,11 +612,13 @@ in
     { lib, ... }:
     {
       imports = [ content ];
-      # Only the interactive session joins the project's agent mesh
-      # (src/main.ts bindAgentMesh), so in the ACP sessions of the worker homes,
-      # which import homeManager.omp alone, the key would only add a prompt line
-      # advertising agent://peers.
+      # Every key here acts only in interactive sessions; the worker homes
+      # import homeManager.omp alone and run omp only over ACP. There
+      # crossInstance would only add a prompt line advertising agent://peers,
+      # since only the interactive session joins the project's agent mesh.
       programs.omp.settings.task.crossInstance = lib.mkDefault true;
+      programs.omp.settings.composer.predictionAlternatives = lib.mkDefault true;
+      programs.omp.settings.spelling.autocomplete = lib.mkDefault "smollm";
     };
   flake.modules.homeManager.omp = content;
 }
