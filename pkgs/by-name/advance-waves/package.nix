@@ -1,7 +1,7 @@
 # advance-waves: moves each `deploy-wave-<k>` branch forward behind `deploy`
 # once the wave before it converged and soaked. It imports advance-deploy's
 # git steps. checks.x86_64-linux.advance-waves-rehearsal runs it, and mutants
-# built from `programSource`, against local bare repositories.
+# built from `programText`, against local bare repositories.
 {
   lib,
   writers,
@@ -10,12 +10,12 @@
   advance-deploy,
   git,
   openssh,
-  programSource ? ./advance_waves.py,
+  programText ? builtins.readFile ./advance_waves.py,
 }:
 let
   unwrapped = writers.writePython3Bin "advance-waves" {
     flakeIgnore = [ "E501" ];
-  } (builtins.readFile programSource);
+  } programText;
 in
 symlinkJoin {
   name = "advance-waves";

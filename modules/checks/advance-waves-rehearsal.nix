@@ -90,13 +90,13 @@ in
           }
           // lib.mapAttrs (
             name: pair:
+            # The mutated text, not a file written by a derivation: nixbot
+            # evaluates without import from derivation.
             self'.packages.advance-waves.override {
-              programSource = pkgs.writeText "advance_waves.py" (
-                mutate name {
-                  from = lib.elemAt pair 0;
-                  to = lib.elemAt pair 1;
-                }
-              );
+              programText = mutate name {
+                from = lib.elemAt pair 0;
+                to = lib.elemAt pair 1;
+              };
             }
           ) mutants;
         in
