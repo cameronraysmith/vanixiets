@@ -13,15 +13,10 @@ Every check under `checks.<system>` that evaluates a home or system configuratio
 
 **Discharged by**: `rg -n 'import inputs\.nixpkgs' modules/checks` returning no match; the cross-revision identity oracle showing every check that switched to `fleetPkgs` unchanged.
 
-#### Scenario: The devin-worker check across two systems
-
-- **WHEN** `checks.x86_64-linux.devin-worker-structural` evaluates its `x86_64-linux` and `aarch64-darwin` homes
-- **THEN** it reads one package set per system, bound once, and its drvPath equals the revision before
-
 #### Scenario: Checks, systems and homes are unchanged
 
 - **WHEN** the oracle compares the revisions before and after the package-set move
-- **THEN** every NixOS, darwin and home toplevel and every `checks.{x86_64-linux,aarch64-darwin}` attribute, including the `omnigent-workers` checks and `devin-worker-structural`, has the same drvPath
+- **THEN** every NixOS, darwin and home toplevel and every `checks.{x86_64-linux,aarch64-darwin}` attribute, including the `omnigent-workers` checks, has the same drvPath
 
 ### Requirement: The channels overlay offers no patched channel
 
