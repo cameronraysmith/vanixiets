@@ -3,7 +3,7 @@
 This reference supports "Operationalizing integrity" in the parent skill.
 A vacuous check is one that would pass under a plausible incorrect implementation of its target, or one whose failure mode is already observed more cheaply elsewhere.
 An audit of about 80 checks in this repository found about 60 in one of the patterns below.
-Each subsection gives the smell a reviewer can recognize, the instance found here, and the replacement.
+Each pattern subsection gives the smell a reviewer can recognize, the instance found here, and the replacement; "Negative controls" at the end gives how a check proves it can fail.
 The patterns are not exclusive; a single check often exhibits two.
 
 ## Self-comparison
@@ -40,7 +40,7 @@ Upstream maintains its own test suites, and an upstream regression that matters 
 
 The replacement is deletion.
 Where an upstream behaviour is a genuine dependency of ours, the check that covers it is the check of our own behaviour that relies on it, which fails for the right reason and names our artifact.
-A check that guards a deliberate divergence from upstream is not of this kind: `modules/checks/zerotierone-controller.nix` asserts that clan's controller package still differs from `pkgs.zerotierone`, because the check is obsolete the moment it does not.
+A check that guards a deliberate divergence from upstream is not of this kind: a check asserting that clan's mesh controller package still differs from the one nixpkgs ships stays, because it is obsolete the moment the two match.
 
 ## The unreachable assertion
 
@@ -61,7 +61,7 @@ The failure mode is silent: the scanner reports success on exactly the inputs it
 
 A secrets encryption-integrity check validated sops metadata on JSON files and passed any file that was not JSON.
 A plaintext YAML secret was therefore a passing input to the check whose purpose was to reject plaintext secrets.
-The corrected check selects every regular file under `secrets/` and every `secret` file under `vars/`, parses each according to the sops extension rule (`*.yaml` and `*.yml` as YAML, everything else as JSON), and reports any file it cannot parse as "not parseable in its sops format", which is a failure.
+The corrected check selects every regular file in the encrypted-secrets directory and every `secret` file in the generated-vars directory, parses each according to the sops extension rule (`*.yaml` and `*.yml` as YAML, everything else as JSON), and reports any file it cannot parse as "not parseable in its sops format", which is a failure.
 It also fails when it selects no files at all, because an empty selection is indistinguishable from a broken selector.
 
 The rule is that a scanner must fail closed: anything it does not understand is a failure, not a pass.
@@ -85,7 +85,7 @@ The smell is a check exposed on every system whose derivation does not depend on
 Each additional system re-evaluates and, if uncached, re-builds an identical computation and adds no evidence.
 
 The audit found checks whose derivations were identical on every system yet were exposed on all of them, so the same evidence was evaluated once per system.
-System-independent structural checks now carry `lib.optionalAttrs (system == "x86_64-linux")`, as in `modules/checks/validation.nix` and `modules/checks/structure/flake-shape.nix`.
+System-independent structural checks are now gated to one system with `lib.optionalAttrs (system == "x86_64-linux")`.
 
 The replacement is to gate the check to one system, after confirming that its inputs do not differ by system.
 The opposite error is not a fix: a check whose derivation genuinely differs per platform, such as a package, a dev shell, or a platform-gated module branch, stays on every system it can fail on.
@@ -95,7 +95,7 @@ The opposite error is not a fix: a check whose derivation genuinely differs per 
 
 The smell is a regulator clause that judges whatever series, files, or units it happens to find, rather than the set the configuration declares.
 When a declared member emits nothing, the clause has nothing to iterate over and passes, so the absence it should report is the condition under which it goes quiet.
-`otel-envelope`'s exporter queue-size clause passed when no queue-size series existed, because it judged only the series it found.
+A telemetry regulator's exporter queue-size clause passed when no queue-size series existed, because it judged only the series it found.
 
 The replacement renders the judged set from the evaluated configuration, such as the configured exporters, targets, or hosts, and has the clause iterate over that set, failing on any member with no observation.
 This is the permissive scanner's fail-closed rule applied to a declared set: an empty or partial observation is a failure, not a pass.
@@ -108,3 +108,48 @@ Would this check fail under a plausible incorrect implementation of its target t
 If the answer is yes, the check stays, on the cheapest rung that preserves that failure.
 If the answer is no, the check is deleted.
 It is not re-pinned to a new expected value, re-scoped to a narrower assertion that is still unfalsifiable, or kept as documentation; each of those preserves the cost and the false signal of coverage while adding no failure mode.
+
+## Negative controls
+
+The patterns above find a vacuous check after it exists; a negative control keeps one from being written.
+Each property a check claims has a mutant that breaks exactly that property, and the check's own derivation, or for a runtime test a mutant test declared beside it through the repository's mutant helper, runs every mutant and fails if any mutant passes.
+The rules below say how to build those mutants so that each one proves what it is meant to.
+
+### One mutant per property
+
+A single mutant shows that the check can fail for one reason; every other property it claims may still be unguarded.
+A gate that compares a record of file hashes, option values and imported symbols has separate mutants for a changed file, a file that disappeared, a file the record lacks, a changed option, a changed export type, a changed namespace, and an imported symbol that is no longer exported, because each is a separate comparison that can break on its own.
+A judge with several refusal rules has one mutant per rule, each the program with that rule removed.
+
+### One difference, named in the failure
+
+The mutant differs from the real input in one place, and the check asserts that the failure message names that item: the recorded entry, the rule, or the case.
+A check that fails for another reason, such as a missing tool, a malformed fixture or an unrelated case, proves nothing about the property, and asserting only a non-zero exit accepts those failures as evidence.
+Where the mutant is a program with one rule removed, run it on the case that rule decides and assert that the case now comes out wrong; that also holds the mutant to the one case it must fail, as "Operationalizing integrity" in the parent skill requires.
+A check that asserts only a non-zero exit is brought to this rule when it is next edited.
+
+### Mutants that stay reachable
+
+A mutant made by replacing text in a program's source becomes the unmodified program once a refactor removes that text, and a mutated fixture field stops mattering once the check stops reading it.
+Assert that the text a mutant replaces still occurs in the source and that the mutant differs from the original, so a stale mutant stops the check with a message that says so.
+When a refactor makes a mutant unreachable, rewrite it against the new code or remove it together with the claim it supported; never leave it in place, passing vacuously or failing for a reason unrelated to its property.
+
+### No import from derivation
+
+Evaluation never reads a mutant back from the store.
+Construct the mutated text at evaluation and pass it to the derivation as a string: a source read from the repository and changed with `builtins.replaceStrings`, or a record changed with `lib.recursiveUpdate` and serialized with `builtins.toJSON`.
+Otherwise perform the mutation inside the build, with `sed` or a short script over the source.
+A mutant that one derivation writes to the store and evaluation then reads is import from derivation, and evaluators that forbid it fail to evaluate the check at all; "No import-from-derivation" in `preferences-nix-development` states that rule.
+
+### Mutants within the size class
+
+Mutants that run inside the check count against the check's size class.
+A runtime test's mutants are instead separate tests, each with its own size class, because one virtual-machine run per mutant cannot fit inside the parent test's limit.
+The comparison should be factored into a small derivation that takes the built artifact as an input, so that the real comparison and every mutant share one build of the artifact and only the comparison runs again per mutant; a check small enough that a rebuild per mutant still fits its class may rebuild instead.
+A mutant that rebuilds the artifact multiplies the check's cost by the number of mutants.
+Where the mutated thing is itself a small program, rebuild only that program per mutant, not the fixtures or systems around it.
+
+### Properties that cannot be mutated cheaply
+
+Some properties have no mutant in proportion to the check: one that needs real hardware, a remote service, or a rebuild far beyond the check's size class.
+Say so in a comment beside the check, name the check or procedure that covers the property instead, and keep the property out of the check's name and description.
