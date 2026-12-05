@@ -25,7 +25,7 @@ vanixiets keeps secrets in two sops trees that share one operator identity.
 - **Bridge keys:** on NixOS, `hm-sops-bridge` delivers a user's age key from `secrets/bridge/<identity>-age-key.enc`, which is encrypted to the NixOS machine keys, so NixOS homes need no hand-placed `keys.txt`.
 - **Operator credentials:** `secrets/shared.yaml` (forge, DNS and cache credentials), read by `just` recipes. Only the operator identity and the offline recovery key can read it.
 - **Cluster secrets:** `secrets/clusters/local/`, also read in CI through the `SOPS_AGE_KEY` secret (the `&ci` key).
-- **The `ubuntu` sandbox profile**, whose key is seeded from `SOPS_AGE_KEY`.
+- **The `claude-sandbox` profile**, whose key the Claude Code cloud environment supplies in `SOPS_AGE_KEY`.
 
 **Bitwarden** holds the SSH key pairs (items of type SSH key named `sops-<identity>-user-ssh`) whose `ssh-to-age` images are the legacy tree's user recipients. It is the source for a workstation's `keys.txt` entry and for bridge keys. It holds no clan machine key. The `&admin` key is an offline recovery key, not in Bitwarden.
 

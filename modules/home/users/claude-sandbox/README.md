@@ -1,12 +1,12 @@
 # claude-sandbox
 
 The home-manager configuration `claude-sandbox@x86_64-linux` gives a Claude Code cloud session (claude.ai/code, on an Anthropic-hosted environment) the operator's user context, skill corpus and command-line tools, the context of each attached repository, and the Linear credentials.
-It runs as `root` with home `/root`, and imports the shared `sandbox` aggregate (`modules/home/sandbox/`) that the `ubuntu` profile also uses.
+It runs as `root` with home `/root`, and imports the shared `sandbox` aggregate (`modules/home/sandbox/`) that the `antigravity` profile also uses.
 The design and its measurements are in the OpenSpec changes `bootstrap-claude-sandbox` (CAM-118) and `track-main-in-claude-sandbox` (CAM-119).
 
 ## Why a cloud session is set up differently
 
-Elsewhere a profile is activated from the flake: `nix run github:cameronraysmith/vanixiets#home -- <username>`, or, in a hosted sandbox with its key in `SOPS_AGE_KEY`, `nix run github:cameronraysmith/vanixiets#home-bootstrap`.
+Elsewhere a profile is activated from the flake: `nix run github:cameronraysmith/vanixiets#home -- <username>`, or, in a hosted sandbox with its key in `SOPS_AGE_KEY`, `nix run github:cameronraysmith/vanixiets#home-bootstrap -- --user <username>`.
 A cloud session cannot use `github:` flake references: its GitHub gate refuses the archive downloads they need.
 It can evaluate `git+https://github.com/cameronraysmith/vanixiets` over anonymous git, with every input source substituted from the caches, but it must not build the profile: CI builds the activation package as `checks.x86_64-linux.home-manager-claude-sandbox`, and nixbot publishes it to `cache.scientistexperience.net`.
 So the setup step evaluates only the activation package's store path, fetches that closure from the caches, and activates it.
@@ -124,5 +124,5 @@ To revoke that access, on stibnite with the admin key:
 
 1. Remove the recipient: delete `*claude-sandbox-user` from the `secrets/home-manager/users/claude-sandbox/.*\.yaml$` rule in `.sops.yaml`.
 2. Re-encrypt that one file: `sops updatekeys secrets/home-manager/users/claude-sandbox/secrets.yaml`.
-3. Rotate both Linear keys in Linear, `linear-api-key-personal` and `linear-api-key-work`, which are the ubuntu profile's agent Linear keys, shared with claude-sandbox; the old file in git history still opens with the removed key.
+3. Rotate both Linear keys in Linear, `linear-api-key-personal` and `linear-api-key-work`, whose values claude-sandbox holds in its own sops file; the old file in git history still opens with the removed key.
 4. Clear the `SOPS_AGE_KEY` variable in the claude.ai cloud environment's settings.

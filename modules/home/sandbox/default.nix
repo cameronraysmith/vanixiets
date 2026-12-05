@@ -1,9 +1,9 @@
 # Home configuration for a hosted agent sandbox: a container with no systemd
 # user manager, no /run/user/<uid>, only the C.UTF-8 locale, and a shell setup
-# the host owns. Imported by every profile that runs in one (`ubuntu`,
-# `claude-sandbox` for Claude Code cloud sessions, `antigravity` for
-# Antigravity remote environments), which also import `base-sops`, whose
-# sops-nix module and `sopsInstallWithoutSystemd` option this sets.
+# the host owns. Imported by every profile that runs in one (`claude-sandbox`
+# for Claude Code cloud sessions, `antigravity` for Antigravity remote
+# environments), which also import `base-sops`, whose sops-nix module and
+# `sopsInstallWithoutSystemd` option this sets.
 { ... }:
 {
   flake.modules.homeManager.sandbox =

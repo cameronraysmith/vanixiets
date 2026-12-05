@@ -13,8 +13,8 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: home-bootstrap [--flake REF] [--user NAME] [--no-activate] [--help]
-       home-bootstrap --without-secrets [--flake REF] [--user NAME]
+Usage: home-bootstrap --user NAME [--flake REF] [--no-activate] [--help]
+       home-bootstrap --user NAME --without-secrets [--flake REF]
 
 Activates a home-manager profile, seeding the age key that decrypts its sops
 secrets when that key is available. Needs no checkout: it reads everything it
@@ -48,7 +48,7 @@ Options:
                      (default: github:cameronraysmith/vanixiets).
                      The ref floats; github:cameronraysmith/vanixiets/<rev>
                      pins it.
-  --user NAME        home-manager user to activate (default: ubuntu).
+  --user NAME        home-manager user to activate (required).
   --without-secrets  Activate without seeding a key, for an environment that
                      has none.
   --no-activate      Seed the key and exit without activating home-manager.
@@ -56,13 +56,13 @@ Options:
 
 Example, from a hosted agent sandbox with no checkout of this repository:
   SOPS_AGE_KEY=... nix run --accept-flake-config \
-    github:cameronraysmith/vanixiets#home-bootstrap
+    github:cameronraysmith/vanixiets#home-bootstrap -- --user NAME
 EOF
 }
 
 activate=1
 flake='github:cameronraysmith/vanixiets'
-user='ubuntu'
+user=''
 without_secrets=0
 
 while [ $# -gt 0 ]; do
@@ -104,6 +104,12 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
+
+if [ -z "${user}" ]; then
+  printf 'error: --user is required\n\n' >&2
+  usage >&2
+  exit 2
+fi
 
 if [ "${without_secrets}" -eq 1 ] && [ "${activate}" -eq 0 ]; then
   printf 'error: --without-secrets and --no-activate together leave nothing to do\n\n' >&2

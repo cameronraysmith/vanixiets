@@ -93,7 +93,6 @@
             "tara@aarch64-darwin"
             "tara@aarch64-linux"
             "tara@x86_64-linux"
-            "ubuntu@x86_64-linux"
           ];
         };
       };

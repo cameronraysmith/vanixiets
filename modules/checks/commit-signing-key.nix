@@ -3,10 +3,20 @@
 # and the scan of every sops recipient for a signing key's age image. Per-host
 # facts are asserted by modules/checks/machines.nix through
 # flake.lib.commitSigningObligations.failures; no host is evaluated here.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  inputs,
+  ...
+}:
 {
   perSystem =
-    { pkgs, system, ... }:
+    {
+      pkgs,
+      system,
+      fleetPkgs,
+      ...
+    }:
     let
       o = config.flake.lib.commitSigningObligations;
       users = config.flake.users;
@@ -142,7 +152,28 @@
           program = homeProgram;
           keyPath = homeKey;
         };
-      ubuntuHome = config.flake.homeConfigurations."ubuntu@x86_64-linux".config;
+      # No standalone home sets a signing key file and host homes are judged
+      # per host, so this home renders the binding through the real vcs-author
+      # and vcs-signing modules with only the key file supplied.
+      signingHomeKey = "/run/secrets/vars/shared/fixture-commit-signing-key/key";
+      signingHome =
+        (inputs.home-manager.lib.homeManagerConfiguration {
+          pkgs = fleetPkgs;
+          extraSpecialArgs.osConfig = null;
+          modules = [
+            config.flake.modules.homeManager.vcs-author
+            config.flake.modules.homeManager.vcs-signing
+            {
+              _module.args.flake = config.flake.lib.homeFlake;
+              home = {
+                username = "crs58";
+                homeDirectory = "/home/crs58";
+                stateVersion = "23.11";
+              };
+              vcs.signing.keyFile = signingHomeKey;
+            }
+          ];
+        }).config;
 
       cases = {
         profilesApart = lib.all (user: user.meta.signingKey == null || apart user.meta loginKeys) (
@@ -208,11 +239,11 @@
             owner = "root";
           };
 
-        ubuntuHomeBound = o.homeSigningBound {
-          home = ubuntuHome;
-          meta = users.ubuntu.meta;
+        signingHomeBound = o.homeSigningBound {
+          home = signingHome;
+          meta = crs58;
           inherit program;
-          keyPath = ubuntuHome.sops.secrets.commit-signing-key.path;
+          keyPath = signingHomeKey;
         };
         homeControl = bound (home { });
         homeDarwinBranch =

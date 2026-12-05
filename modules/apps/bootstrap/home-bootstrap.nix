@@ -37,8 +37,8 @@
               pkgs.coreutils
               pkgs.gnugrep
               pkgs.gnused
-              # The seed step is shared with the ubuntu profile's session hook so
-              # that both normalize a rotated key the same way. Reached through
+              # The seed step is shared with the sandbox aggregate's session hook
+              # so that both normalize a rotated key the same way. Reached through
               # config.packages rather than pkgs: the perSystem pkgs is
               # `import nixpkgs { overlays = config.nixpkgsOverlays; }`
               # (modules/nixpkgs/per-system.nix), and pkgs/by-name reaches a

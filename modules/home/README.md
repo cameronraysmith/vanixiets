@@ -9,8 +9,8 @@ Every `.nix` file under this directory is a flake-parts module that contributes 
 A directory is an aggregate: one user-facing capability, named for what a user gets (`shell`, `development`, `herdr`), never for how it is declared.
 A user is composed by listing aggregates in `flake.users.<name>.aggregates` (`users/<name>/meta.nix`); `configurations.nix` and `mk-home.nix` turn that list into one `homeConfigurations` output per declared system, and a host's attachment (`flake.fleet.hosts.<host>.users.<account>`, `modules/lib/host-users.nix`) gives the account a home on that host through the `home-manager-integration` aspect.
 A standalone home (`homeConfigurations."<user>@<system>"`) is built for each system in its user's `systems` (`users/lib.nix`), which defaults to the flake's `config.systems`: `modules/systems.nix` imports the `systems` input, `github:nix-systems/default`, whose revision locked in `flake.lock` lists `aarch64-darwin`, `aarch64-linux` and `x86_64-linux` (no `x86_64-darwin`).
-`users/claude-sandbox/meta.nix` and `users/ubuntu/meta.nix` narrow `systems` to `x86_64-linux`, and `users/runner/meta.nix` narrows it to `aarch64-darwin`; every other user keeps the default, the alias `cameron` takes crs58's systems (`users/aliases.nix`, `users/aliases-fold.nix`), and a user with no aggregates gets no home (`configurations.nix`).
-That gives 21 standalone homes: crs58, cameron, christophersmith, janettesmith, raquel and tara on the three systems each, claude-sandbox and ubuntu on `x86_64-linux`, and runner on `aarch64-darwin`, the list `structure-home-configurations` pins in `modules/checks/structure/flake-shape.nix`.
+`users/claude-sandbox/meta.nix` and `users/antigravity/meta.nix` narrow `systems` to `x86_64-linux`, and `users/runner/meta.nix` narrows it to `aarch64-darwin`; every other user keeps the default, the alias `cameron` takes crs58's systems (`users/aliases.nix`, `users/aliases-fold.nix`), and a user with no aggregates gets no home (`configurations.nix`).
+That gives 21 standalone homes: crs58, cameron, christophersmith, janettesmith, raquel and tara on the three systems each, claude-sandbox and antigravity on `x86_64-linux`, and runner on `aarch64-darwin`, the list `structure-home-configurations` pins in `modules/checks/structure/flake-shape.nix`.
 runner is the profile of stibnite's test account (`modules/lib/test-accounts.nix`), a profile that belongs to no person: the default aggregates and `mac-defaults`, canary secrets read with runner's own key, no signing key, and no gui-domain agent (`deploysWithoutScreenSession`); no host attaches it, and only runner's own standalone activation writes its home.
 A home's `flake` argument is its own `_module.args.flake`, set by what composes it: `flake.lib.homeFlake` for host and standalone homes, and the omnigent worker aspect's restricted value for worker homes; no `extraSpecialArgs.flake` exists, and a module that needs the flake inside `imports` reads its flake-parts scope (`inputs`, `config.flake`), because `_module.args` cannot be read while imports are collected.
 This is the dendritic pattern from `github:mightyiam/dendritic`: a file is one feature across every configuration that wants it, the path names the feature, and a file joins most aggregates by assigning into the aggregate's name; `ai` is instead an explicit list of named parts, `flake.lib.homeAiParts` in `ai/default.nix`, whose order is the order its parts' list-option definitions merge in.
@@ -32,7 +32,7 @@ Nothing goes into a shared package list on the grounds that several aggregates m
 
 Per-user exceptions are overrides, not omissions.
 A user who cannot run one module of an aggregate imports the aggregate and disables that module with `lib.mkForce` in `users/<name>/default.nix`, keeping the rest of the capability; an exception shared by several users is its own aggregate.
-The `sandbox` aggregate does this for `programs.bash.enable` and `services.ssh-agent.enable` in `users/ubuntu` and `users/claude-sandbox`, the profiles that run in a hosted agent sandbox.
+The `sandbox` aggregate does this for `programs.bash.enable` and `services.ssh-agent.enable` in `users/claude-sandbox` and `users/antigravity`, the profiles that run in a hosted agent sandbox.
 
 Reusable options and shared data are named deferred modules or `flake.lib` values, never `_name.nix` files pulled in through `imports`; `core/catppuccin.nix` shows the pattern.
 Neither Den (`github:denful/den`, an aspect framework over dendritic flake-parts, which drupol's infra uses) nor `flake-file` (generating `flake.nix` from modules) is adopted here; both are evaluated in `github:drupol/infra`.
@@ -118,7 +118,7 @@ Instead, `just nix home-package-names` prints the sorted package names of every 
 
 The `<aggregate>/tools.nix` files hold raw packages that no home-manager module owns yet; they are split into per-program files as modules are adopted.
 
-`users/ubuntu` is the profile activated as the default user of a hosted Ubuntu sandbox VM, which has no AI secrets, and whose exec shells reach no systemd user manager while its snapshot builds do; `users/claude-sandbox` is activated as root inside a Claude Code cloud session's container, which has no systemd user manager.
+`users/claude-sandbox` is activated as root inside a Claude Code cloud session's container, which has no systemd user manager, and `users/antigravity` as the user antigravity inside an Antigravity remote environment, through the same `sandbox` aggregate.
 Modules that start user services or read sops secrets fail there and must be overridable as described above; an activation must also succeed under a user manager with no key present, which is what `base/sops-install-without-systemd.nix` provides.
 On a Mac a home's sops secrets live on a RAM disk under the account's `DARWIN_USER_TEMP_DIR` (`secrets.d`), so a restart erases them; a system LaunchDaemon `org.nixos.sops-nix-<user>` from `modules/darwin/sops-boot-install.nix` recreates them at boot, and each activation restarts the per-user LaunchAgent, which no longer runs when it is loaded so that it cannot race that daemon at boot.
 A launchd agent of a darwin home sets `launchd.agents.<name>.domain` where it is defined, which `core/launchd-domains.nix` asserts.
@@ -133,14 +133,14 @@ direnv exec . nix flake check --accept-flake-config
 direnv exec . just nix home-package-names
 direnv exec . nix eval --accept-flake-config --json .#lib.homePackageNames --apply 'f: (f "aarch64-darwin")."tara@aarch64-darwin"'
 direnv exec . nix eval --accept-flake-config --json '.#homeConfigurations."crs58@x86_64-linux".config.home.packages' --apply 'ps: builtins.sort builtins.lessThan (map (p: p.name) ps)'
-direnv exec . nix build --accept-flake-config '.#homeConfigurations."ubuntu@x86_64-linux".activationPackage'
+direnv exec . nix build --accept-flake-config '.#homeConfigurations."claude-sandbox@x86_64-linux".activationPackage'
 ```
 
 The first is the closure operator every change must pass.
 The second prints the per-user package names on this host; the diff of its output between base and change is the delta a reviewer reads.
 The third produces one user's entry for another system from a host that can evaluate that configuration.
 The fourth shows one user's versioned package names, for the case where a relocation could change a version rather than a name.
-The fifth builds the `ubuntu` sandbox profile.
+The fifth builds the `claude-sandbox` profile, which runs in a hosted agent sandbox.
 
 ## Children
 
