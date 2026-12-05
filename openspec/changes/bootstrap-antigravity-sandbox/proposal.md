@@ -8,13 +8,13 @@ Antigravity runs a repository's `.agents/environment.json` install command at th
 
 **One setup step for several sandbox platforms**
 - From: the setup logic is the `claude-sandbox-setup` app, written for one profile activated as root.
-- To: the app's sidecar is parameterised by profile (activation package, activating user, home, log directory) and builds two apps: `claude-sandbox-setup`, unchanged in name, arguments, marker and log directory, and `sandbox-setup`, which picks the profile from the invoking user and does nothing, with one line on stderr, for a user with no profile.
+- To: the app's sidecar is parameterised by profile (activation package, activating user, home, log directory) and builds two apps: `claude-sandbox-setup`, unchanged in name, arguments, marker and log directory, and `sandbox-setup`, which sets up the profile `SANDBOX_PROFILE` names, or else the one named as the invoking user, and does nothing, with one line on stderr listing the known profiles, when neither names one.
 - Reason: Antigravity needs the same walk, substitute-only realise and activation; a second copy would drift.
 - Impact: non-breaking; stored Claude setup boxes keep naming `claude-sandbox-setup`, and the sidecar's path changes.
 
 **An Antigravity profile and install step**
 - A home profile `antigravity` for the user `antigravity`, with claude-sandbox's aggregates less the Claude hooks and no secrets, built by CI and published to the fleet's cache.
-- `.agents/environment.json` runs `bash scripts/sandbox-bootstrap.sh`, which installs Nix with the repository's pin when absent, puts the Nix profiles on the platform's PATH in `/etc/environment`, and runs `sandbox-setup` from `main`; it always exits 0.
+- `.agents/environment.json` runs `bash scripts/sandbox-bootstrap.sh`, which installs Nix with the repository's pin when absent, puts the Nix profiles on the platform's PATH in `/etc/environment` behind the platform's own `/opt/antigravity/bin`, and runs `sandbox-setup` from `main` naming the `antigravity` profile; it always exits 0.
 - `.gitignore` tracks `.agents/environment.json` and still ignores the rest of `.agents/`.
 
 ## Capabilities

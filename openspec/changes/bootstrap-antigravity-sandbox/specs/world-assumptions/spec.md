@@ -124,3 +124,18 @@ Any requirement whose discharge depends on this assumption SHALL name it explici
 
 - **WHEN** a conversation whose bootstrap report lists `.gemini/GEMINI.md` and `.gemini/config/skills.json` shows no sign of either in the agent's context or skill list
 - **THEN** this assumption is void, and delivering the profile's context to that agent needs its own change
+
+### Requirement: A620 — The platform's gh wrapper holds its GitHub plugin's credentials
+
+It is true of an Antigravity remote environment, independent of what this fleet builds, that `/opt/antigravity/bin/gh` is a shell wrapper through which the platform supplies its GitHub plugin's credentials, and that the last `PATH=` line of `/etc/environment` begins `/opt/antigravity/bin:`.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Measured on the platform
+
+- **WHEN** an environment's `/etc/environment` and `/opt/antigravity/bin/gh` were read
+- **THEN** the last `PATH=` line began `/opt/antigravity/bin:`, and `gh` there was a shell script wrapping the GitHub CLI with the plugin's credentials
+
+#### Scenario: The platform drops the wrapper
+
+- **WHEN** `/opt/antigravity/bin/gh` is absent or no longer supplies credentials
+- **THEN** this assumption is void, and the requirement that the platform's gh owns GitHub credentials loses its discharge

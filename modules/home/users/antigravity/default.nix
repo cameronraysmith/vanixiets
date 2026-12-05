@@ -3,6 +3,7 @@ let
   content =
     {
       config,
+      lib,
       pkgs,
       flake,
       ...
@@ -21,6 +22,11 @@ let
         enable = true;
         directory = flake.lib.sandboxSetupProfiles.antigravity.logDirectory;
       };
+
+      # The platform's gh wrapper, first on PATH, owns the GitHub credentials
+      # of its GitHub plugin; a git credential helper naming the profile's gh
+      # would bypass it.
+      programs.gh.gitCredentialHelper.enable = lib.mkForce false;
 
       # ghq puts acquired repositories beside the cloned ones.
       programs.git.settings.ghq.root = "${config.vanixiets.sandbox.workspaceDirectory}/ghq";

@@ -20,9 +20,9 @@ Cursor Cloud Agents read an `install` key of the same shape from `.cursor/enviro
 
 ### D1: Parameterise the sidecar, build two apps from it
 
-- **Choice**: `modules/apps/sandbox-setup.sh` reads `A` (activation package attribute), `L` (log directory), `U` (activating user) and `H` (home), which `modules/apps/sandbox-setup.nix` defines above it beside `R`, `C`, `S` and `K`. `claude-sandbox-setup` sets them for claude-sandbox; `sandbox-setup` sets them in a `case` on `id -un` over `flake.lib.sandboxSetupProfiles`, and for any other user writes one line to stderr and exits 0.
-- **Rationale**: the walk, the realise and the marker are the same for every profile; only the four values differ. Selecting by user keeps the interface open to a later platform (a `devbox` or Cursor user) by adding a profile entry.
-- **Alternatives considered**: a second sidecar for Antigravity (two copies of the walk drift); an argument naming the profile (the Claude bootstrap's argument is already the pin, and the shim would then need to know the profile).
+- **Choice**: `modules/apps/sandbox-setup.sh` reads `A` (activation package attribute), `L` (log directory), `U` (activating user) and `H` (home), which `modules/apps/sandbox-setup.nix` defines above it beside `R`, `C`, `S` and `K`. `claude-sandbox-setup` sets them for claude-sandbox; `sandbox-setup` sets them in a `case` over the profile names of `flake.lib.sandboxSetupProfiles` on `SANDBOX_PROFILE`, or on `id -un` when that is unset or empty, and for any other name writes one line to stderr listing the known profiles and exits 0. No profile is named `root`, so root selects `claude-sandbox` only through `SANDBOX_PROFILE=claude-sandbox`.
+- **Rationale**: the walk, the realise and the marker are the same for every profile; only the four values differ. An explicit name keeps a later root-running platform from activating the Claude profile, and the fallback to the user's name serves an environment that names nothing. A later platform adds a profile entry and has the shim or the platform set the name.
+- **Alternatives considered**: a second sidecar for Antigravity (two copies of the walk drift); an argument naming the profile (the Claude bootstrap's argument is already the pin); selecting by user alone, with `root` taking `claude-sandbox` (any root-running platform would get the Claude profile).
 - **Boundary**: source versus delivered: the app is evaluated from `main` by the environment, so a change here reaches an environment only once it lands.
 
 ### D2: The profile table is flake data the check holds to the homes
@@ -43,14 +43,20 @@ Cursor Cloud Agents read an `install` key of the same shape from `.cursor/enviro
 
 ### D5: The shim installs Nix only through `make install-nix`
 
-- **Choice**: `scripts/sandbox-bootstrap.sh` sources the daemon profile, runs `make install-nix` when `nix` is still absent (logging and exiting 0 when `make` is), prepends `~/.nix-profile/bin` and `/nix/var/nix/profiles/default/bin` to the last `PATH=` line of `/etc/environment` when it can act as root, and runs `nix run` of `sandbox-setup` from `git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1` with the two caches, their keys and `accept-flake-config false`, also enabling `nix-command` and `flakes` for an image whose Nix lacks them.
+- **Choice**: `scripts/sandbox-bootstrap.sh` sources the daemon profile, runs `make install-nix` when `nix` is still absent (logging and exiting 0 when `make` is), puts `~/.nix-profile/bin` and `/nix/var/nix/profiles/default/bin` on the last `PATH=` line of `/etc/environment` when it can act as root, directly after a leading `/opt/antigravity/bin` and first otherwise, sets `SANDBOX_PROFILE=antigravity` when `/opt/antigravity/bin` exists and the environment sets no `SANDBOX_PROFILE`, and runs `nix run` of `sandbox-setup` from `git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1` with the two caches, their keys and `accept-flake-config false`, also enabling `nix-command` and `flakes` for an image whose Nix lacks them.
 - **Rationale**: the Makefile's pin is the fleet's Nix, and its `trusted-users` includes `@sudo`, so the `antigravity` user may pass the caches to the daemon. Running from `main` rather than the clone matches the Claude bootstrap and never builds from a dirty tree. `~/.nix-profile/bin` is where a standalone home-manager activation's packages appear here, since no profile enables `nix.useXdg` (`home.profileDirectory` evaluates to `/root/.nix-profile` for claude-sandbox).
-- **Alternatives considered**: editing `~/.bashrc` or `~/.profile` (the platform owns them, and `cmdlauncher` reads `/etc/environment` for every command, A615).
+- **Alternatives considered**: editing `~/.bashrc` or `~/.profile` (the platform owns them, and `cmdlauncher` reads `/etc/environment` for every command, A615); prepending the Nix directories (the profile's `gh` would then shadow `/opt/antigravity/bin/gh`, the platform's wrapper holding its GitHub plugin's credentials, A620).
 
 ### D6: Only `.agents/environment.json` is tracked under `.agents/`
 
 - **Choice**: `.gitignore` ignores `/.agents/*` except `!/.agents/environment.json`, and every nested `.agents/` directory with `*/**/.agents/`.
 - **Rationale**: git cannot re-include a file under an ignored directory; the stamp files and `.agents/skills/` stay generated state.
+
+### D7: The platform's gh owns GitHub credentials
+
+- **Choice**: the antigravity profile forces `programs.gh.gitCredentialHelper.enable` off, and the shim keeps `/opt/antigravity/bin` ahead of the Nix directories on PATH.
+- **Rationale**: `/opt/antigravity/bin/gh` is a shell wrapper through which the platform supplies its GitHub plugin's credentials (A620); a git credential helper naming the profile's `gh`, or that `gh` first on PATH, would bypass it.
+- **Alternatives considered**: giving the profile its own GitHub token (A618: the environment holds no secrets).
 
 ## Risks / Trade-offs
 

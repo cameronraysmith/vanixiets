@@ -17,7 +17,10 @@
 #   bash arrays expanded only quoted, since the Q97 probe saw an unquoted
 #   string split into arguments;
 # - it ends in `exit 0`, since a non-zero setup step stops the session from
-#   starting;
+#   starting, and so does the shim, which the build also shellchecks;
+# - `sandbox-setup` and the shim share the prefix of the line printed when no
+#   profile is selected, by which the shim logs that outcome, and no profile
+#   is named root, so a root-running platform selects one only by name;
 # - each profile in `flake.lib.sandboxSetupProfiles` names its home
 #   configuration's user, home and bootstrap report directory.
 {
@@ -61,7 +64,7 @@ let
     "modules/apps/sandbox-setup.nix" = lib.concatMapStrings (l: "  #   ${l}\n") bootstrap;
     "modules/home/users/claude-sandbox/README.md" = lib.concatLines bootstrap;
     "scripts/sandbox-bootstrap.sh" = lib.concatStringsSep "\n" (
-      nixRun "nix --extra-experimental-features 'nix-command flakes' run" "sandbox-setup"
+      nixRun "SANDBOX_PROFILE=$profile nix --extra-experimental-features 'nix-command flakes' run" "sandbox-setup"
     );
   };
   undocumented = lib.filter (
@@ -69,6 +72,9 @@ let
   ) (lib.attrNames documents);
 
   sidecar = "modules/apps/sandbox-setup.sh";
+  shim = ../../scripts/sandbox-bootstrap.sh;
+  shimLast = lib.last (lib.filter (line: line != "") (lib.splitString "\n" (builtins.readFile shim)));
+  noProfile = "sandbox-setup: no sandbox profile";
   assignments = [
     "C=${lib.escapeShellArg fleetCache}"
     "S=(${lib.escapeShellArgs substituters})"
@@ -160,8 +166,21 @@ in
           assert lib.assertMsg (mismatched == [ ])
             "flake.lib.sandboxSetupProfiles disagrees with the home configurations' user, home or bootstrap report directory: ${lib.concatStringsSep "; " mismatched}";
           assert lib.all lib.id (lib.mapAttrsToList (name: package: holds name package.text) packages);
-          pkgs.runCommand "claude-sandbox-setup-script" { } ''
+          assert lib.assertMsg (
+            shimLast == "exit 0"
+          ) "scripts/sandbox-bootstrap.sh must end in `exit 0`, not `${shimLast}`";
+          assert lib.assertMsg
+            (
+              lib.hasInfix noProfile packages.sandbox-setup.text
+              && lib.hasInfix "grep -q '${noProfile}'" (builtins.readFile shim)
+            )
+            "sandbox-setup's no-profile line and the grep in scripts/sandbox-bootstrap.sh that logs it must share the prefix `${noProfile}`";
+          assert lib.assertMsg (
+            !(profiles ? root)
+          ) "no profile may be named root, since sandbox-setup falls back to the invoking user's name";
+          pkgs.runCommand "claude-sandbox-setup-script" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
             ${lib.concatMapStrings (package: "test -x ${lib.getExe package}\n") (lib.attrValues packages)}
+            shellcheck ${shim}
             touch "$out"
           '';
       };

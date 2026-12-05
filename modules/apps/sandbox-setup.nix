@@ -1,7 +1,8 @@
 # Builds two apps from the sandbox-setup.sh sidecar: `claude-sandbox-setup`
 # sets up the claude-sandbox profile as root in a Claude Code cloud
-# environment, and `sandbox-setup` picks the profile from the invoking user in
-# `flake.lib.sandboxSetupProfiles`, doing nothing for a user with none. Every
+# environment, and `sandbox-setup` sets up the profile of
+# `flake.lib.sandboxSetupProfiles` that SANDBOX_PROFILE names, or else the one
+# named as the invoking user, doing nothing when neither names one. Every
 # command the apps call comes from runtimeInputs, and the preamble passes the
 # caches and keys from lib/caches.nix explicitly, whatever nix.conf says.
 { config, lib, ... }:
@@ -25,18 +26,27 @@ let
     "H=${lib.escapeShellArg p.home}"
   ];
 
-  # Selects the profile whose user is the invoking one.
+  # Selects the profile SANDBOX_PROFILE names, or else the one named as the
+  # invoking user; no profile is named root, so a root-running platform other
+  # than Claude Code's activates claude-sandbox only by naming it. The shim
+  # (scripts/sandbox-bootstrap.sh) recognises the no-profile line by its
+  # prefix, which the `claude-sandbox-setup-script` check holds in both.
   select = lib.concatLines (
-    [ "case $(id -un) in" ]
+    [
+      "profile=\${SANDBOX_PROFILE:-$(id -un)}"
+      "case $profile in"
+    ]
     ++ lib.concatLists (
       lib.mapAttrsToList (
         profile: p:
-        [ "  ${lib.escapeShellArg p.user})" ] ++ map (l: "    ${l}") (assignments profile p) ++ [ "    ;;" ]
+        [ "  ${lib.escapeShellArg profile})" ]
+        ++ map (l: "    ${l}") (assignments profile p)
+        ++ [ "    ;;" ]
       ) profiles
     )
     ++ [
       "  *)"
-      "    echo \"sandbox-setup: no sandbox profile for user $(id -un); nothing to do\" >&2"
+      "    echo \"sandbox-setup: no sandbox profile $profile; known profiles: ${toString (lib.attrNames profiles)}; nothing to do\" >&2"
       "    exit 0"
       "    ;;"
       "esac"
