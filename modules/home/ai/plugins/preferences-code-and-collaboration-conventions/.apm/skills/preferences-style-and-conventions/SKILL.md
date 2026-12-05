@@ -50,7 +50,7 @@ State what code does, not speculative narratives about why.
 
 ## Code comments
 
-Write code that explains itself through naming, structure, and types; this extends the "Factual commentary" stance above, and the code-comments rule in `agent-context-core` states the part a check enforces on every commit.
+Write code that explains itself through naming, structure, and types; this extends the "Factual commentary" stance above, and the code-comments rule in `agent-context-core` states the part a comment gate enforces, where a repository has one, on each commit it publishes.
 Doc comments are API-contract documentation and flow into generated `docs/reference/` material, so the language skills' requirements for them (Rust `///` and `//!`, Haskell Haddock, Python and TypeScript docstrings, nix module option descriptions) remain in force; what they may say is limited as for any comment.
 
 A comment is read by whoever next edits the lines beneath it, holding the repository and nothing else, and it qualifies only as a constraint on that edit which the code cannot show: an invariant another file depends on; an external constraint such as an API quirk, hardware limit, or protocol-mandated ordering, with its link; a workaround for an external bug, with the upstream issue or pull request; a correctness, security, concurrency, or numerical-stability footgun the next editor would plausibly reintroduce.

@@ -7,7 +7,13 @@ error and leaves the status alone. Prose added to a Nix `description`
 attribute is tested too and only reported.
 
 Modes:
-  comment-gate --staged                     the index against HEAD
+  comment-gate --staged                     the index against HEAD; in a jj checkout
+                                            with nothing staged, exit 2: git's index
+                                            holds no jj change there
+  comment-gate --hook FILE...               the commit hook: the named files' part of the
+                                            index against HEAD; in a jj checkout with
+                                            nothing staged, the named files' unrouted
+                                            edits (working tree against HEAD, the join)
   comment-gate --base REV [--head REV]      REV against the working tree, or against --head
   comment-gate --rev JJREV                  the one jj change JJREV names against its parent
   comment-gate --file PATH --base REV       one file of the working tree against REV
@@ -16,7 +22,7 @@ Modes:
 Paths after `--` limit the change to those paths.
 
 Blocking findings print to standard output as `path:line: RULE: message`;
-reporting findings and one summary line print to standard error.
+reporting findings, the files not judged and one summary line print to standard error.
 Exit status: 0 no blocking finding, 1 blocking findings, 2 could not complete.
 """
 
@@ -238,6 +244,27 @@ def resolve_rev(root, rev):
     return ids[0]
 
 
+def is_jj_checkout(root):
+    return os.path.isdir(os.path.join(root, ".jj"))
+
+
+def index_matches_head(root):
+    return subprocess.run(["git", "diff", "--cached", "--quiet", "HEAD", "--"], cwd=root, capture_output=True).returncode == 0
+
+
+def jj_change_unseen(root):
+    """True in a jj checkout whose index matches HEAD, where git's index holds no jj change for --staged to judge."""
+    return is_jj_checkout(root) and index_matches_head(root)
+
+
+def repo_path(root, path):
+    """path, relative to the current directory, as a path relative to the repository root."""
+    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(root))
+    if rel.startswith(".."):
+        raise GateError(f"{path} is outside the repository")
+    return rel
+
+
 def collect_change(root, staged, base, head, pathspec):
     """Return the added lines by path and a function reading a path's post-image."""
     diff = ["diff", "--no-color", "--no-ext-diff", "-U0", "-w", "-M", "--diff-filter=d", "--src-prefix=a/", "--dst-prefix=b/"]
@@ -427,6 +454,8 @@ def gather(root, staged, base, head, pathspec):
     tmp = tempfile.mkdtemp(prefix="comment-gate.")
     try:
         tree = os.path.join(tmp, "tree")
+        for path in sorted(p for p in added if not in_scope(p)):
+            not_judged.append(f"{path} (excluded by its extension)")
         for path in sorted(p for p in added if in_scope(p)):
             try:
                 data = read(path)
@@ -541,13 +570,16 @@ def run_gate(root, staged, base, head, pathspec):
 def summary(change):
     kept = sum(1 for c in change.comments if c.reason in KEEP_REASONS)
     docs = sum(len(c.added_lines) for c in change.comments if c.kind in ("docstring", "doc"))
-    line = f"comment-gate: {len(change.comments)} added comment(s), {kept} kept by ~keep, {docs} added docstring or doc-comment line(s)"
-    if change.not_judged:
-        line += "; not judged: " + ", ".join(change.not_judged)
-    return line
+    return f"comment-gate: {len(change.comments)} added comment(s), {kept} kept by ~keep, {docs} added docstring or doc-comment line(s)"
 
 
 FINDING = re.compile(r"^(.+?):(\d+): (B-[A-Z]+): ", re.M)
+JJ_NOTHING_STAGED = "a jj checkout with nothing staged fails rather than pass over nothing"
+HOOK_SPLIT = "two hook runs over disjoint staged files each judge only their own index entries"
+HOOK_ROUTED = "a jj hook passes a named file whose edits are routed into HEAD"
+HOOK_NO_FILES = "a jj hook naming no file passes"
+HOOK_UNROUTED_NAMED = "a jj hook judges the named files' unrouted edits"
+HOOK_UNNAMED = "a jj hook leaves an unrouted edit in a file it is not given"
 
 
 def self_test(fixtures):
@@ -654,6 +686,26 @@ def self_test(fixtures):
         r = gate("--base", "no-such-revision")
         expect("an unknown revision cannot complete", r.returncode == 2, r.stdout + r.stderr)
 
+        write("one.py", bad)
+        write("two.py", bad)
+        sh("add", "one.py", "two.py")
+        write("two.py", "x = 1  # The socket opens late.\n")
+        runs = [gate("--hook", "one.py"), gate("--hook", "two.py")]
+        found = sorted((m[0], int(m[1])) for r in runs for m in FINDING.findall(r.stdout))
+        expect(HOOK_SPLIT, found == [("one.py", 1), ("two.py", 1)] and all(r.returncode == 1 for r in runs), "".join(r.stdout + r.stderr for r in runs))
+        sh("reset", "-q", "--hard")
+
+        write("data.json", '{"a": 1}\n')
+        write("fix.patch", "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new\n")
+        write("flake.lock", '{"nodes": {}}\n')
+        write("model.c4", "model {}\n")
+        sh("add", "data.json", "fix.patch", "flake.lock", "model.c4")
+        sh("commit", "-q", "-m", "data")
+        r = gate("--base", "HEAD^", "--head", "HEAD")
+        unjudged = [line for line in r.stderr.splitlines() if line.startswith("comment-gate: not judged: ")]
+        named = len(unjudged) == 1 and all(n in unjudged[0] for n in ("data.json", "fix.patch", "flake.lock", "model.c4 (unknown file type)"))
+        expect("files the gate cannot judge are named on one advisory line and pass", r.returncode == 0 and not r.stdout and named, r.stdout + r.stderr)
+
         jj = subprocess.run(["jj", "git", "init", "--colocate"], cwd=tmp, env=env, capture_output=True, text=True)
         expect("a colocated jj repository for the --rev scenarios", jj.returncode == 0, jj.stdout + jj.stderr)
         change_id = subprocess.run(
@@ -670,10 +722,39 @@ def self_test(fixtures):
         expect("--rev on an unknown revision cannot complete", r.returncode == 2, r.stdout + r.stderr)
         r = gate("--rev", change_id, "--head", head)
         expect("--rev with --head is refused", r.returncode == 2, r.stdout + r.stderr)
+
+        r = gate("--staged")
+        expect(JJ_NOTHING_STAGED, r.returncode == 2 and "`just comment-gate <change>`" in r.stderr and not r.stdout, r.stdout + r.stderr)
+        write("staged.py", bad)
+        sh("add", "staged.py")
+        r = gate("--staged")
+        expect("jj checkout with a staged change: the index is judged", r.returncode == 1 and "staged.py:1: B-ID" in r.stdout, r.stdout + r.stderr)
+        sh("reset", "-q")
+        worktree = os.path.join(tmp + ".worktree", "wt")
+        sh("worktree", "add", "-q", "--detach", worktree)
+        r = subprocess.run([*me, "--staged"], cwd=worktree, env=env, capture_output=True, text=True)
+        expect("git worktree of a jj checkout with nothing staged passes as a plain clone does", r.returncode == 0, r.stdout + r.stderr)
+
+        write("routed.py", bad)
+        write("quiet.py", "x = 1  # The socket opens late.\n")
+        subprocess.run(["jj", "commit", "-m", "routed"], cwd=tmp, env=env, capture_output=True, check=True)
+        r = gate("--hook", "routed.py")
+        expect(HOOK_ROUTED, r.returncode == 0 and not r.stdout, r.stdout + r.stderr)
+        write("unrouted.py", bad)
+        with open(os.path.join(tmp, "routed.py"), "a") as fh:
+            fh.write("y = 2  # Retry it (stage 3).\n")
+        r = gate("--hook")
+        expect(HOOK_NO_FILES, r.returncode == 0 and not r.stdout, r.stdout + r.stderr)
+        r = gate("--hook", "unrouted.py", "routed.py")
+        found = {(m[0], int(m[1])) for m in FINDING.findall(r.stdout)}
+        expect(HOOK_UNROUTED_NAMED, r.returncode == 1 and {("unrouted.py", 1), ("routed.py", 2)} <= found, r.stdout + r.stderr)
+        r = gate("--hook", "quiet.py")
+        expect(HOOK_UNNAMED, r.returncode == 0 and not r.stdout, r.stdout + r.stderr)
     except subprocess.CalledProcessError as exc:
         raise GateError(f"{' '.join(exc.cmd)}: {exc.stderr.decode(errors='replace').strip()}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+        shutil.rmtree(tmp + ".worktree", ignore_errors=True)
     print("self-test:", "passed" if not failures else f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
@@ -692,6 +773,7 @@ def main(argv):
     ap = argparse.ArgumentParser(prog="comment-gate", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--staged", action="store_true")
+    mode.add_argument("--hook", action="store_true")
     mode.add_argument("--base")
     mode.add_argument("--rev")
     ap.add_argument("--head")
@@ -708,21 +790,33 @@ def main(argv):
         root = git(["rev-parse", "--show-toplevel"], os.getcwd()).strip()
         pathspec = list(args.pathspec)
         if args.file:
-            rel = os.path.relpath(os.path.realpath(args.file), os.path.realpath(root))
-            if rel.startswith(".."):
-                raise GateError(f"{args.file} is outside the repository")
-            pathspec = [rel]
+            pathspec = [repo_path(root, args.file)]
         base, head = args.base, args.head
         if args.rev:
             head = resolve_rev(root, args.rev)
             base = f"{head}^"
-        findings, change = run_gate(root, args.staged, base, head, pathspec)
+        if args.staged and jj_change_unseen(root):
+            print("comment-gate: this jj checkout stages nothing in git's index, so the hook cannot see the change; judge it with `just comment-gate <change>`", file=sys.stderr)
+            return 2
+        staged = args.staged
+        if args.hook and not args.pathspec:
+            print("comment-gate: no files named, nothing judged", file=sys.stderr)
+            return 0
+        if args.hook:
+            literal = [":(literal)" + repo_path(root, p) for p in args.pathspec]
+            if is_jj_checkout(root) and index_matches_head(root):
+                staged, base, pathspec = False, "HEAD", literal
+            else:
+                staged, pathspec = True, literal
+        findings, change = run_gate(root, staged, base, head, pathspec)
     except GateError as exc:
         print(f"comment-gate: could not complete: {exc}", file=sys.stderr)
         return 2
     for path, line, rid, message in findings:
         stream = sys.stdout if rid in BLOCKING else sys.stderr
         print(f"{path}:{line}: {rid}: {message}", file=stream)
+    if change.not_judged:
+        print("comment-gate: not judged: " + ", ".join(change.not_judged), file=sys.stderr)
     print(summary(change), file=sys.stderr)
     return 1 if any(rid in BLOCKING for _, _, rid, _ in findings) else 0
 

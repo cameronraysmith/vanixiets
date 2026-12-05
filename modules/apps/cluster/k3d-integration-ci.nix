@@ -19,7 +19,7 @@
 # env:, or the M4 effect preamble that extracts from
 # HERCULES_CI_SECRETS_JSON.
 #
-# Orchestrates the seven-phase CI integration flow that
+# Orchestrates the seven steps of the CI integration flow that
 # `.github/workflows/test-cluster.yaml` invokes. Runs the sibling cluster
 # flake apps (nixidy-build, k3d-full, k3d-wait-*, nixidy-bootstrap,
 # k3d-test-coverage) with `nix run`, never `just`; the tools those apps leave

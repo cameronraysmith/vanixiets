@@ -18,13 +18,17 @@ Run `jj git fetch` first when `origin/main` may be stale.
 3. It signs the commits in `main@origin..<change>` that are yours (`mine()`) and unsigned with `jj sign`, and stops if any stays unsigned; nothing is pushed unsigned.
    Signing rewrites those commits, so jj rebases their descendants in the join.
 4. It resolves the change to one commit id, and stops when the title, the lead file or any commit message the pull request carries cites another GitHub repository's issue, pull request or discussion by number or link.
+   It then runs the comment gate (`pkgs/by-name/comment-gate`, built from the same flake revision as the publish app) on each commit in `main@origin..<change>`, merge commits excepted, against its first parent, and stops with `COMMENT_GATE_BLOCKED <commit> <subject>` and the gate's blocking findings for each commit that has any, or with `COMMENT_GATE_FAILED` when the gate cannot finish, before anything is pushed.
+   Commits already on the remote branch but not on `main` are judged too, because the pull request lands them; a merge commit is not, because its diff against its first parent repeats the commits it merges, which are judged themselves.
+   So a published branch carrying an older blocked commit cannot be updated until that commit is fixed, since every commit not yet on `main` is judged again; the fix is a rewritten branch, which `publish` refuses as `NOT_FAST_FORWARD`, so publish the fixed commits under a new branch.
+   Advisory findings and the gate's list of files it did not judge are printed under `comment gate advisory in <commit> <subject>:` and do not stop it.
 5. It pushes that commit id, never the change name, as `refs/heads/<bookmark>` with `git push`.
    It stops, with nothing pushed, when the change resolves to another commit by then (another session squashed into it), or when an existing remote branch is not an ancestor of the commit.
 6. It opens the pull request against `main` when the branch has none, with a body generated from the commits: one commit gives its body, several give each subject as a `###` heading over its body, and each body is reflowed to one line per paragraph and list item, with code, tables and trailers kept and `Change-Id` dropped.
    The lead file, when given, is reflowed into the first paragraph.
 7. It enqueues with `gh pr merge <PR> --auto --rebase --match-head-commit <sha>` and prints `PR=<number> <url>` and `ENQUEUED`; `--hold` opens the pull request without enqueueing, and `--wait` then polls once a minute until it is `MERGED` (exit 0), `CLOSED` (exit 1), or a required check (`gh pr checks --required`) has failed or been cancelled, when it prints `CHECK_FAILED <name> <url>` for each, disables auto-merge with `gh pr merge --disable-auto` so the queue does not take it later, and exits 1; skipped and neutral checks are not failures, and it gives up after three hours.
 
-A stop prints its reason (`CONFLICT`, `SIGN_FAILED`, `CHANGED`, `NOT_FAST_FORWARD`, `FOREIGN_REFERENCE`, `PUSH_MISMATCH`, `CHECK_FAILED`) on standard error and exits 1.
+A stop prints its reason (`CONFLICT`, `SIGN_FAILED`, `FOREIGN_REFERENCE`, `COMMENT_GATE_BLOCKED`, `COMMENT_GATE_FAILED`, `CHANGED`, `NOT_FAST_FORWARD`, `PUSH_MISMATCH`, `CHECK_FAILED`) on standard error and exits 1.
 
 `rebuild-join <join>` takes the join's change id and, under the lock, fetches and then:
 
@@ -42,8 +46,9 @@ Both commands take the checkout's jj lock (flock(2) on `$VANIXIETS_JJ_LOCK`, `/t
 `publish` and `rebuild-join` also hold an exclusive publishing lock (`$VANIXIETS_PUBLISH_LOCK`, `/tmp/vanixiets-publish.lock` by default, or `--publish-lock <path>`), so two sessions' publishes and restacks run one after the other, the waiting one naming the holder's pid every 30 s; `--print-body` does not take it.
 `rebuild-join` holds it for its whole run and `publish` until it has enqueued or held the pull request; `--wait` polls for the merge after releasing it, so a publish waiting for the queue does not hold up other sessions' publishes.
 
-`publish` does not evaluate the flake, run the prek hooks or wait for the checks before enqueueing.
+`publish` runs the comment gate itself, but does not evaluate the flake, run the other prek hooks or wait for the checks before enqueueing.
 nixbot evaluates and builds every pull request, treefmt runs as a check, and `--auto` enqueues only once the required checks `nixbot/nix-eval`, `nixbot/nix-build` and `nixbot/effects` pass, so a failing change stops in the queue rather than on `main`.
-Run `prek run --files <paths>` on your own paths before publishing when you want the hooks' feedback earlier.
+Run `just comment-gate <change>` on each commit before publishing, and `prek run --files <paths>` on your own paths, when you want that feedback earlier.
 
-`passthru.tests.self-test` (`checks.<system>.package-vanixiets-publish-test-self-test`) runs `test_publish.py`: the body and the reference scan against `fixtures/`, and both commands against a scratch jj checkout of a local remote with `fake_gh.py` as `gh`.
+`passthru.tests.self-test` (`checks.<system>.package-vanixiets-publish-test-self-test`) runs `test_publish.py`: the body and the reference scan against `fixtures/`, and both commands against a scratch jj checkout of a local remote with `fake_gh.py` as `gh` and the comment gate the package wraps.
+It then runs one test against each mutant of `publish.py` in `package.nix`, each with one property of the comment gate's place removed (the gate skipped, run after the push, run on the tip only, or a gate that cannot finish taken as passing), and fails unless that test fails on an assertion.

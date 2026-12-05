@@ -3,11 +3,13 @@
   stdenvNoCC,
   makeWrapper,
   runCommand,
+  writeText,
   python3,
   jujutsu,
   git,
   gh,
   openssh,
+  comment-gate,
 }:
 let
   tools = [
@@ -16,6 +18,45 @@ let
     gh
     openssh
   ];
+
+  source = builtins.readFile ./publish.py;
+  judgeCall = "    judge_comments(judged)\n";
+  pushCall = "        push(checkout, args.change, rev, args.bookmark, published)\n";
+  mutant =
+    name: from: to:
+    assert lib.assertMsg (lib.all (
+      text: lib.hasInfix text source
+    ) from) "vanixiets-publish mutant ${name}: the text it replaces no longer occurs in publish.py";
+    writeText "publish-mutant-${name}.py" (builtins.replaceStrings from to source);
+  # Each mutant breaks one property of the comment gate's place in publish,
+  # and the named test must fail on an assertion against it.
+  mutants = {
+    gate-skipped = {
+      program = mutant "gate-skipped" [ judgeCall ] [ "" ];
+      test = "test_comment_gate_blocks_before_anything_is_pushed";
+    };
+    gate-after-push = {
+      program =
+        mutant "gate-after-push"
+          [ judgeCall pushCall ]
+          [
+            ""
+            (pushCall + "    " + judgeCall)
+          ];
+      test = "test_comment_gate_blocks_before_anything_is_pushed";
+    };
+    tip-only = {
+      program = mutant "tip-only" [ "judge_comments(judged)" ] [ "judge_comments(judged[-1:])" ];
+      test = "test_comment_gate_judges_every_commit_not_only_the_tip";
+    };
+    unfinished-gate-passes = {
+      program =
+        mutant "unfinished-gate-passes"
+          [ "elif result.returncode != 0:" ]
+          [ "elif result.returncode not in (0, 2):" ];
+      test = "test_comment_gate_that_cannot_finish_stops";
+    };
+  };
 in
 stdenvNoCC.mkDerivation {
   pname = "vanixiets-publish";
@@ -30,7 +71,8 @@ stdenvNoCC.mkDerivation {
     for command in publish rebuild-join; do
       makeWrapper ${lib.getExe python3} $out/bin/$command \
         --add-flags "$out/libexec/vanixiets-publish/publish.py $command" \
-        --prefix PATH : ${lib.makeBinPath tools}
+        --prefix PATH : ${lib.makeBinPath tools} \
+        --set VANIXIETS_COMMENT_GATE ${lib.getExe comment-gate}
     done
   '';
 
@@ -38,6 +80,7 @@ stdenvNoCC.mkDerivation {
     runCommand "vanixiets-publish-self-test"
       {
         nativeBuildInputs = [ python3 ] ++ tools;
+        VANIXIETS_COMMENT_GATE = lib.getExe comment-gate;
         src = lib.fileset.toSource {
           root = ./.;
           fileset = lib.fileset.unions [
@@ -52,6 +95,24 @@ stdenvNoCC.mkDerivation {
         cp -r $src tests
         chmod -R u+w tests
         HOME=$TMPDIR python3 tests/test_publish.py
+        ${lib.concatMapStrings (
+          { name, value }:
+          ''
+            rm -rf mutant
+            cp -r tests mutant
+            cp ${value.program} mutant/publish.py
+            if HOME=$TMPDIR python3 mutant/test_publish.py Publish.${value.test} > mutant.log 2>&1; then
+              echo "mutant ${name}: ${value.test} passed against it"
+              exit 1
+            fi
+            if ! grep -q '^FAIL: ${value.test} ' mutant.log; then
+              cat mutant.log
+              echo "mutant ${name}: ${value.test} did not fail on an assertion"
+              exit 1
+            fi
+            echo "mutant ${name}: ${value.test} fails"
+          ''
+        ) (lib.attrsToList mutants)}
         touch $out
       '';
 
