@@ -31,6 +31,10 @@
     {
       # No nixbot run backs a class yet.
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
+        vm-test-evaluates-alert-rule-sql = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-caddy-root-from-vars = {
           class = "medium";
           measured = false;

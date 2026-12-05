@@ -59,11 +59,12 @@ def title($kind; $alert; $host):
 def minutes_of($hhmm): ($hhmm | split(":") | map(tonumber)) as $p | $p[0] * 60 + $p[1];
 
 # jq's localtime gives [year, month, mday, hours, minutes, seconds,
-# wday (Sunday 0), yday]; $window.weekday is ISO (Monday 1); end exclusive.
+# wday (Sunday 0), yday]; $window.weekday is ISO (Monday 1), and a window
+# with `daily` true opens every day instead; end exclusive.
 def in_window($window; $now):
   ($now | localtime) as $t
   | ($t[3] * 60 + $t[4]) as $minute
-  | ((if $t[6] == 0 then 7 else $t[6] end) == $window.weekday)
+  | ($window.daily == true or (if $t[6] == 0 then 7 else $t[6] end) == $window.weekday)
     and $minute >= minutes_of($window.start)
     and $minute < minutes_of($window.end);
 

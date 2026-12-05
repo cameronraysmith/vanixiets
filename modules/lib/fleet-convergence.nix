@@ -64,6 +64,9 @@ let
   gateConfigEtc = "fleet-converge/gate.json";
   healthConfigEtc = "fleet-converge/health.json";
   nixbotMetrics = "http://127.0.0.1:9180/metrics";
+  # The ntfy topic every convergence outcome is posted to, with the alerter
+  # token.
+  topic = "fleet-converge";
 
   # The waves as the spec orders them. `waves` is judged against this list, so
   # a change to either alone fails the machine checks.
@@ -499,6 +502,7 @@ in
       exporter
       grpcSocket
       cominProfile
+      topic
       gateConfigEtc
       healthConfigEtc
       plan

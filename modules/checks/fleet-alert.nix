@@ -42,13 +42,14 @@
 #   of the leg must equal its list, as its transitions must where it lists
 #   them; the two-database leg
 #   also requires the server to record each rule's query once on its path
-#   and database. The eleven runtime mutants (no state write, transitions
+#   and database. The runtime mutants (no state write, transitions
 #   appended after the posts, `for` 0, no
 #   store freeze, no absence freeze, no update of when each host last
 #   reported, every query sent to fleet, every instance frozen when any
 #   database fails, magnetite the only always-on host,
 #   LaunchdJobNotRunning's unloaded arm without its kept-alive exclusion,
-#   and LaunchdJobFailed without its kept-alive arm's launch window)
+#   LaunchdJobFailed without its kept-alive arm's launch window, a daily
+#   window read as a weekday, and every rule posted to the evaluator's topic)
 #   must each produce a non-empty failure list; the store freezes only the
 #   instances of the database that failed (review F7). The legs about pyrite render
 #   the host table with its `collect` forced each way, so they hold whatever
@@ -86,6 +87,12 @@
 #   time and converging only when enrolled and not observe-only, and the
 #   mutants convergenceFlatHolding, convergenceHostDropped and
 #   convergenceEnrollmentIgnored must each fail.
+# - dailyListRenderClause: ConvergenceHeldOrWaiting posts to fleet-converge
+#   at priority low, its window opens every day, and it reads only the
+#   converging hosts' rows, none with nothing enrolled; the mutants
+#   dailyListTopicDropped, dailyListWeekly, dailyListWarning and
+#   dailyListEnrollmentIgnored must each fail. The fixture leg
+#   dailyListLeg posts its list once a day there.
 #
 # Relations within one host are assertions where the units are declared,
 # which CI already pays for when it evaluates the host (S1 review F5, S3
@@ -2069,6 +2076,78 @@
           touch "$out"
         '';
 
+      # ConvergenceHeldOrWaiting posts at priority low to the convergence
+      # topic, opens every day, and reads only the converging hosts' rows,
+      # none while nothing is enrolled.
+      dailyListOf =
+        convergence:
+        lib.findFirst (r: r.alert == "ConvergenceHeldOrWaiting")
+          (throw "fleet-alert check: no ConvergenceHeldOrWaiting")
+          (self.lib.fleetAlertRules { inherit lib hosts convergence; }).rules;
+      dailyListFindings =
+        convergence: rule:
+        let
+          converging = lib.filter (
+            n: lib.elem n convergence.enrolled && !lib.elem n convergence.observeOnly
+          ) (lib.concatLists convergence.waves);
+          clause =
+            if converging == [ ] then
+              "FROM deploy_record WHERE false)"
+            else
+              "FROM deploy_record WHERE host IN (${lib.concatMapStringsSep ", " (n: "'${n}'") converging}))";
+        in
+        lib.optional ((rule.topic or null) != "fleet-converge")
+          "it posts to ${builtins.toJSON (rule.topic or null)}, not fleet-converge"
+        ++
+          lib.optional ((rule.window.daily or false) != true || rule.window ? weekday)
+            "its window ${builtins.toJSON (rule.window or null)} does not open every day"
+        ++ lib.optional (
+          rule.severity != "info"
+        ) "its severity ${rule.severity} does not post at priority low"
+        ++ lib.optional (!lib.hasInfix clause rule.expr) "no clause ${builtins.toJSON clause}";
+      dailyListDeployed = ruleNamed "ConvergenceHeldOrWaiting";
+      dailyListActual =
+        dailyListFindings convergenceDeployed dailyListDeployed
+        ++ dailyListFindings convergenceAllEnrolled (dailyListOf convergenceAllEnrolled);
+      dailyListMutants = {
+        dailyListTopicDropped = dailyListFindings convergenceDeployed (
+          removeAttrs dailyListDeployed [ "topic" ]
+        );
+        dailyListWeekly = dailyListFindings convergenceDeployed (
+          dailyListDeployed
+          // {
+            window = removeAttrs dailyListDeployed.window [ "daily" ] // {
+              weekday = 1;
+            };
+          }
+        );
+        dailyListWarning = dailyListFindings convergenceDeployed (
+          dailyListDeployed // { severity = "warning"; }
+        );
+        dailyListEnrollmentIgnored = dailyListFindings (
+          convergenceDeployed
+          // {
+            enrolled = [ "cinnabar" ];
+            observeOnly = [ ];
+          }
+        ) dailyListDeployed;
+      };
+      dailyListRenderClause =
+        assert lib.assertMsg (
+          dailyListActual == [ ]
+        ) "fleet-alert ConvergenceHeldOrWaiting rendering: ${builtins.toJSON dailyListActual}";
+        assert lib.assertMsg (lib.all (f: f != [ ]) (lib.attrValues dailyListMutants))
+          "fleet-alert accepted a ConvergenceHeldOrWaiting rendering mutant: ${
+            builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) dailyListMutants))
+          }";
+        pkgs.runCommand "fleet-alert-daily-list-render-clause" { } ''
+          echo ${lib.escapeShellArg "ok: ConvergenceHeldOrWaiting posts daily at priority low to fleet-converge over ${builtins.toJSON (lib.subtractLists convergenceDeployed.observeOnly convergenceDeployed.enrolled)}"}
+          ${lib.concatMapStrings (n: ''
+            echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head dailyListMutants.${n}}"}
+          '') (builtins.attrNames dailyListMutants)}
+          touch "$out"
+        '';
+
       evaluatorWith =
         transition:
         self.lib.fleetAlertEvaluator pkgs {
@@ -3031,6 +3110,40 @@
         ];
       };
 
+      # ConvergenceHeldOrWaiting's answer on a run: the list, or no row.
+      dailyList = at: list: {
+        inherit at;
+        series = lib.optionalAttrs (list != null) { ConvergenceHeldOrWaiting = [ { value = list; } ]; };
+      };
+      heldList = "pyrite is held by cameron at 0123456789ab until 2026-10-28 13:00:00";
+      waitingList = "cinnabar waits for a push deploy of main fedcba987654";
+      # On t0's day and the next, in EDT (UTC-4). The 09:10 run, 6 min after the
+      # list was last seen, ends the instance, as each minute's run does.
+      dailyListLeg = {
+        name = "ConvergenceHeldOrWaiting posts its list once at 09:02 New York time to fleet-converge, not again when the list changes inside the window, and again on the next day";
+        steps = [
+          (dailyList 1793106120 heldList) # 09:02
+          (dailyList 1793106240 "${heldList}; ${waitingList}") # 09:04
+          (dailyList 1793106600 heldList) # 09:10
+          (dailyList 1793192520 waitingList) # the next day, 09:02
+        ];
+        expect = [
+          "0 ${self.lib.fleetConvergence.topic} [FIRING] ConvergenceHeldOrWaiting low"
+          "3 ${self.lib.fleetConvergence.topic} [FIRING] ConvergenceHeldOrWaiting low"
+        ];
+        messages = [
+          "value ${heldList}"
+          "value ${waitingList}"
+        ];
+      };
+      # The leg's first run, for the mutants.
+      dailyListFirst = dailyListLeg // {
+        name = "ConvergenceHeldOrWaiting posts its list at 09:02 New York time to fleet-converge";
+        steps = lib.take 1 dailyListLeg.steps;
+        expect = lib.take 1 dailyListLeg.expect;
+        messages = lib.take 1 dailyListLeg.messages;
+      };
+
       restartLoopOn =
         host: unit: (seriesOn host "SystemdUnitRestartLoop") // { systemd_unit_name = unit; };
       budgetUnits = n: map (i: "budget-${toString i}.service") (lib.range 1 n);
@@ -3685,6 +3798,7 @@
           zpoolLeg
           datasetQuotaLeg
           windowLeg
+          dailyListLeg
           budgetFleetLeg
           budgetLaptopLeg
           budgetFailedLogLeg
@@ -3731,8 +3845,9 @@
           [ "$(jq -s --arg token ${fixtureCredentials}/alerter-token 'all(.[]; .tokenFile == $token)' "${posts}")" = true ] \
             || miss "${leg.name}: run ${i} posted without NTFY_TOKEN_FILE naming the alerter credential"
           ${lib.optionalString ((step.postStatus or 0) == 0) ''
-            jq -r 'select(.topic == "fleet-alerts") | "${i} " + ([.headers[] | select(startswith("Title: ")) | ltrimstr("Title: ")] | first) + " " + ([.headers[] | select(startswith("Priority: ")) | ltrimstr("Priority: ")] | first)' "${posts}" >> "$leg_dir/actual"
-            jq -r 'select(.topic == "fleet-alerts") | .message' "${posts}" >> "$leg_dir/messages"
+            # A post to a rule's own topic is listed with that topic first.
+            jq -r 'select(.topic != "fleet-heartbeat") | "${i} " + (if .topic == "fleet-alerts" then "" else .topic + " " end) + ([.headers[] | select(startswith("Title: ")) | ltrimstr("Title: ")] | first) + " " + ([.headers[] | select(startswith("Priority: ")) | ltrimstr("Priority: ")] | first)' "${posts}" >> "$leg_dir/actual"
+            jq -r 'select(.topic != "fleet-heartbeat") | .message' "${posts}" >> "$leg_dir/messages"
           ''}
           ${lib.optionalString (step ? requests) ''
             [ "$(grep -c '^REQUEST ${i} ' "$leg_dir/server.log")" = ${toString step.requests} ] \
@@ -3845,6 +3960,23 @@
           });
           config = realConfig;
           legs = [ oomFiresLeg ];
+        };
+        # A daily window read as a weekday never opens.
+        dailyIgnored = {
+          evaluator = evaluatorWith (mutantTransition "dailyIgnored" "$window.daily == true or " "");
+          config = realConfig;
+          legs = [ dailyListFirst ];
+        };
+        # Every rule posted to the evaluator's topic.
+        topicIgnored = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "topicIgnored" ''{topic: ($topics[.key.id | try (fromjson | .[0]) catch ""] // $topic)}''
+                "{topic: $topic}"
+                old.text;
+          });
+          config = realConfig;
+          legs = [ dailyListFirst ];
         };
         forZero = {
           evaluator = realEvaluator;
@@ -4207,7 +4339,7 @@
       # about 1.5 min on 16 cores, so the longest leg stays the bound.
       # The legs use the whole budget, so a new leg needs runs freed.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1000;
+      fixtureRunBudget = 1002;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;
@@ -4321,6 +4453,7 @@
                   staleRenderClause
                   ietsSettlementClause
                   convergenceRenderClause
+                  dailyListRenderClause
                   ;
               };
             }
@@ -4339,6 +4472,7 @@
               test -e ${staleRenderClause}
               test -e ${ietsSettlementClause}
               test -e ${convergenceRenderClause}
+              test -e ${dailyListRenderClause}
               touch "$out"
             '';
       };

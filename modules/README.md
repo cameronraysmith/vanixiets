@@ -496,6 +496,7 @@ nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.devloop-ingest-reconcile     # Pyrite or Magnetite, uid-range; enormous, announce first
 nix build .#vmTests.x86_64-linux.fleet-ingress                # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnetite, uid-range; enormous, announce first
+nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.perses-greptimedb            # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
@@ -665,6 +666,12 @@ It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 
 It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.zt`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
+
+### `alert-rule-sql`
+
+`alert-rule-sql`, a small test on Pyrite or Magnetite (`uid-range`), runs the telemetry store from `flake.modules.nixos.greptimedb` in one systemd-nspawn container with the devloop tables its rules read, and answers fleet-alert rules' SQL over fixture rows as the read-only `regulator` account.
+What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
+Its script ran 8.48 s on Pyrite on 2026-12-05.
 
 ### `tuwunel-server-name-guard`
 

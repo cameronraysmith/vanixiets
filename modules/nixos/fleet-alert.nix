@@ -18,14 +18,15 @@
 # appends the run's alert transitions to the transition file, which
 # magnetite's collector ships into devloop.alert_event, then
 # posts the heartbeat at priority min, then posts each alert through
-# ntfy-send, which reads the alerter token from NTFY_TOKEN_FILE, and records
+# ntfy-send to its rule's `topic`, or to the configured topic when the rule
+# names none; ntfy-send reads the alerter token from NTFY_TOKEN_FILE. It records
 # each successful post with mark_posted, writing the state through a
 # temporary file and a rename. No post starts after postDeadlineSec, and a
 # failed heartbeat or post fails the run, so the notifier reports it and the
 # next run retries what is unposted. A run with a store error that posts
 # its heartbeat exits 0.
 #
-# WeeklyPipelineTest's window is evaluated under TZ=<window zone> with the
+# A rule's window is evaluated under TZ=<window zone> with the
 # tz database at TZDIR, for that rule only; the host's time zone is not
 # used. FLEET_ALERT_NOW, set only by checks.x86_64-linux.fleet-alert,
 # replaces the clock.
@@ -318,8 +319,9 @@ let
           --slurpfile observations "$work/observations.json" \
           --slurpfile config "$config" --argjson now "$now" --arg topic "$topic" '
           include "transition";
-          $state[0] | transition($observations[0]; $now; $config[0].rules)
-          | .posts |= map({topic: $topic} + .)' > "$work/result.json"
+          ($config[0].rules | map(select(has("topic")) | {key: .alert, value: .topic}) | from_entries) as $topics
+          | $state[0] | transition($observations[0]; $now; $config[0].rules)
+          | .posts |= map({topic: ($topics[.key.id | try (fromjson | .[0]) catch ""] // $topic)} + .)' > "$work/result.json"
 
         save_state() {
           cat > "$state_file.tmp"
@@ -696,10 +698,15 @@ in
       access = ntfySettings.auth-access or [ ];
       anonymous = ntfyDecision access "*";
       alerter = ntfyDecision access "alerter";
-      fleetTopics = [
-        cfg.evaluator.heartbeatTopic
-        cfg.deadman.topic
-      ];
+      # The rules that post to a topic of their own post there with the
+      # alerter token too.
+      fleetTopics = lib.unique (
+        [
+          cfg.evaluator.heartbeatTopic
+          cfg.deadman.topic
+        ]
+        ++ map (r: r.topic) (builtins.filter (r: r ? topic) rendered.rules)
+      );
       hostTopics = [
         config.networking.hostName
         cfg.deadman.evaluatorHost
@@ -888,7 +895,7 @@ in
         (lib.mkIf cfg.deadman.enable {
           # R9.4's premise on the dead-man's own host (E9.4): its probe and
           # poll reach ntfy's listener, which refuses an anonymous write to
-          # either fleet topic, lets alerter write both, and leaves
+          # every fleet topic, lets alerter write each, and leaves
           # host-named topics to auth-default-access.
           assertions = [
             {

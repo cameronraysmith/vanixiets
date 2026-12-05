@@ -64,11 +64,13 @@
 # is the one the evaluator reads system_memory_usage_bytes from, the
 # selector `reporting` comes from. PullRequestQueueWaitBurn (design D1),
 # IetsEvaluationUnhealthy, CheckOutgrewItsClass, RuntimeTestCostDrift,
-# EnormousTestStale and ConvergenceBehind read devloop's ci_build,
-# eval_run, ci_attribute, runtime_test_result and deploy_record in SQL,
-# which promtool cannot parse; vmTests.x86_64-linux.devloop-ingest's
-# burnRule, ietsHealthRule, sizeRule, runtimeRules and convergenceRule
-# cases run them on GreptimeDB 1.2.1.
+# EnormousTestStale, ConvergenceBehind and ConvergenceHeldOrWaiting read
+# devloop's ci_build, eval_run, ci_attribute, runtime_test_result and
+# deploy_record in SQL, which promtool cannot parse;
+# vmTests.x86_64-linux.devloop-ingest's burnRule, ietsHealthRule,
+# sizeRule, runtimeRules and convergenceRule cases and
+# vmTests.x86_64-linux.alert-rule-sql run them on GreptimeDB 1.2.1.
+# A rule with a `topic` posts there instead of the evaluator's topic.
 { config, ... }:
 {
   flake.lib.fleetAlertRules =
@@ -190,7 +192,7 @@
       # times its wave number, or for a laptop 24 h of reporting) and
       # whether it converges, enrolled and not observe-only. A host that
       # does not converge stays listed, so the holding times are rendered
-      # and checked before any host is enrolled. The converging hosts'
+      # and checked before any host is enrolled. The converging hosts, their
       # machine checks and laptops are also rendered as IN lists, `false`
       # when empty, because the store pushes no join key into a table scan.
       # Names are quoted without escaping.
@@ -234,6 +236,7 @@
           ) rows;
           attrs = inList "attr" (map (r: r.attr) converging);
           laptops = inList "host_name" (map (r: r.name) (lib.filter (r: r.laptop) converging));
+          hosts = inList "host" (map (r: r.name) converging);
         };
       # Appended to HostMemoryPressure and HostOOMKill messages (ADR-009 item
       # 5); the evaluator substitutes the firing host for <host>.
@@ -263,8 +266,12 @@
           "fleetAlertRules: notified unit names must match [A-Za-z0-9_-]+, so the exclusion needs no escape; got ${builtins.toJSON units}";
         "(${lib.concatStringsSep "|" units})[.]service";
 
+      # A window opens on one ISO weekday, or on every day with `daily`.
       rule =
         r:
+        assert lib.assertMsg (
+          !(r ? window) || (r.window ? weekday) != (r.window.daily or false)
+        ) "fleetAlertRules: ${r.alert}'s window must name one weekday or set daily, not both or neither";
         {
           presence = [ ];
           attribution = [ ];
@@ -887,6 +894,39 @@
           for = "10m";
           severity = "warning";
           annotations.summary = "A converging host does not run the system of any main build since its target, the newest main build older than its holding time (2 h times its wave number; 24 h of reporting for a laptop), and has no active hold and no needs-push wait for a commit since: the value names its running system and its target. Read comin's last results on the host (comin status) and the gate's log (/var/log/fleet-converge-gate.log): a pending generation the gate refuses, a failed build or evaluation, or a stopped comin. A halted wave shows in advance-waves' run output on nixbot's effects page";
+        }
+        # The daily list of converging hosts a hold or a needs-push wait keeps
+        # from converging, one fleet-wide post to the convergence topic each
+        # morning. The value is the whole list, so the instance has no label
+        # and a list that changes inside the window posts no second time; an
+        # empty list returns no row. A host waits from its newest waiting line
+        # until a later converged line, or a later hold followed by an
+        # activation of that hold's closure, as fleet-converge-gate judges it;
+        # a plain activation ends no wait. The scan has no time bound, so a
+        # wait stays listed until someone acts; deploy_record is small.
+        {
+          alert = "ConvergenceHeldOrWaiting";
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            ''WITH record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "by", "release", "commit", "until", ts FROM deploy_record WHERE ${convergenceHosts.hosts}),''
+            ''held AS (SELECT o.host, o."by", o."commit", o."until" FROM (SELECT host, "hold", "by", "commit", "until", row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS rn FROM record WHERE kind = 'hold') AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.rn = 1 AND o."until" > now() AND r.host IS NULL),''
+            ''waits AS (SELECT host, "commit", ts FROM (SELECT host, "commit", ts, row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS rn FROM record WHERE kind = 'waiting') AS newest WHERE rn = 1),''
+            "ended AS (SELECT w.host FROM waits AS w JOIN record AS c ON c.host = w.host AND c.kind = 'converged' AND c.ts > w.ts UNION SELECT w.host FROM waits AS w JOIN record AS h ON h.host = w.host AND h.kind = 'hold' AND h.ts > w.ts JOIN record AS a ON a.host = h.host AND a.kind = 'activation' AND a.ts > h.ts AND a.closure = h.closure),"
+            ''waiting AS (SELECT w.host, w."commit" FROM waits AS w LEFT JOIN ended AS e ON e.host = w.host WHERE e.host IS NULL),''
+            ''lines AS (SELECT concat(host, ' is held by ', "by", ' at ', substr("commit", 1, 12), ' until ', CAST("until" AS STRING)) AS line FROM held UNION ALL SELECT concat(host, ' waits for a push deploy of main ', substr("commit", 1, 12)) AS line FROM waiting)''
+            "SELECT string_agg(line, '; ') AS value FROM lines HAVING count(*) > 0"
+          ];
+          for = "0s";
+          severity = "info";
+          topic = config.flake.lib.fleetConvergence.topic;
+          window = {
+            zone = "America/New_York";
+            daily = true;
+            start = "09:00";
+            end = "09:05";
+          };
+          annotations.summary = "Converging hosts kept from converging: the value names each held host with its requester, commit and expiry, and each host waiting for a push deploy with the commit. A hold ends at its expiry, or by `ssh fleet-deployer release <host>` from the session that set it; push-deploy a waiting host (just host update-ask <host>) to send its secrets, after which it converges";
         }
         {
           alert = "StoreQueryFailing";
