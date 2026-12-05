@@ -191,7 +191,7 @@
             package-omnigraph-studio.class = "small";
             # nixbot: median 4.1 s, slowest 98 s, 14 runs in 30 days
             package-omp-browser-relay-extension.class = "small";
-            # no nixbot runs yet, too few to class
+            # nixbot: fewer than three runs, too few to class
             package-omp-fastembed-runtime = {
               class = "medium";
               measured = false;

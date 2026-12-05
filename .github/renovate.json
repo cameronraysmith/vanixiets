@@ -157,6 +157,11 @@
       "enabled": false
     },
     {
+      "description": "The omp fastembed runtime's dependencies are derived, not tracked: omp chooses fastembed and the tokenizers override, and checks.x86_64-linux.omp-fastembed-runtime holds package.json to the manifest omp writes. Renovate never proposes them on its own; pkgs/by-name/omp-fastembed-runtime/README.md says how to follow omp.",
+      "matchFileNames": ["pkgs/by-name/omp-fastembed-runtime/package.json"],
+      "enabled": false
+    },
+    {
       "description": "A playwright-web-flake ref bump re-locks the flake, re-pins npm playwright to the new driver version, reconciles bun.lock and regenerates bun.nix in one commit. Both coordinates are listed so a fork-drop keeps the rule. Must stay after the custom.regex rule: postUpgradeTasks is not mergeable, so this object replaces that one.",
       "matchManagers": ["custom.regex"],
       "matchPackageNames": [

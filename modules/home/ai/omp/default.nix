@@ -63,17 +63,15 @@ let
       relayExtension = cfg.browserRelay.extension;
       relayNativeHost = cfg.browserRelay.nativeHost;
       # omp's fastembed runtime, built on x86_64-linux (null elsewhere). omp
-      # installs into ~/.omp/cache/fastembed-runtime/<versionKey> unless that
-      # directory holds node_modules/fastembed/package.json
+      # installs into ~/.omp/cache/fastembed-runtime/<versionKey> from the npm
+      # registry unless every package it probes is already there
       # (packages/utils/src/runtime-install.ts ensureRuntimeInstalled), so the
-      # home links the package there; checks.x86_64-linux.omp-fastembed-runtime
-      # holds versionKey to omp's source. omp looks elsewhere in two cases
-      # (packages/utils/src/dirs.ts:405-445): once ~/.cache/omp exists it uses
-      # $XDG_CACHE_HOME/omp/cache/fastembed-runtime (xdg.enable, core/xdg.nix,
-      # sets XDG_CACHE_HOME), and a named profile moves the root under
-      # profiles/<name>. The link then goes unused and omp's install fails.
+      # home links the package at its homeTarget. omp looks elsewhere in two
+      # cases (packages/utils/src/dirs.ts DirResolver): once $XDG_CACHE_HOME/omp
+      # exists it uses that cache root (xdg.enable, core/xdg.nix, sets
+      # XDG_CACHE_HOME), and a named profile moves the root under
+      # profiles/<name>; there omp installs its own copy from the registry.
       fastembedRuntime = pkgs.omp-fastembed-runtime or null;
-      fastembedRuntimeTarget = ".omp/cache/fastembed-runtime/${fastembedRuntime.versionKey}";
       linkFastembedRuntime = cfg.enable && fastembedRuntime != null;
       # Chromium's crx_file::id_util::GenerateIdForPath, as omp computes it
       # (src/tools/browser/relay/extension-files.ts extensionIdForPath).
@@ -465,12 +463,9 @@ let
               # recall costs no tokens and needs no key. First use downloads
               # the weights into ~/.omp/cache/fastembed. On x86_64-linux the
               # fastembed runtime is pkgs/by-name/omp-fastembed-runtime, linked
-              # where omp looks (fastembedRuntime above), because
-              # onnxruntime-node 1.21.0's postinstall fetches a CUDA build there
-              # that is gone. Elsewhere first use bun-installs it: that fetch is
-              # for linux x64 only, and on aarch64-linux the wrapper's
-              # LD_LIBRARY_PATH supplies libstdc++. Failure degrades recall to
-              # FTS; noEmbeddings makes it FTS-only outright.
+              # where omp looks (fastembedRuntime above); elsewhere omp
+              # bun-installs it from the npm registry at first use. Failure
+              # degrades recall to FTS; noEmbeddings makes it FTS-only outright.
               embeddingVariant = lib.mkDefault "en";
               noEmbeddings = lib.mkDefault false;
             };
@@ -531,9 +526,9 @@ let
             )
           ))
           # optionalAttrs, not mkIf: mkIf would still evaluate the attribute
-          # name, and with it versionKey, where the package is null.
+          # name, and with it homeTarget, where the package is null.
           (lib.optionalAttrs linkFastembedRuntime {
-            ${fastembedRuntimeTarget}.source = fastembedRuntime;
+            ${fastembedRuntime.homeTarget}.source = fastembedRuntime;
           })
           (lib.mkIf cfg.enable {
             omp-lsp = {
@@ -568,23 +563,15 @@ let
         ];
 
         # home-manager links only over its own symlinks, so a runtime omp
-        # installed itself, complete or half-installed, has to go before
-        # checkLinkTargets. This removes that one key's directory and its
-        # install locks (packages/utils/src/runtime-install.ts: `<key>.lock`,
-        # and withFileLock's `<key>.install.lock`), never the model cache
-        # beside it in ~/.omp/cache/fastembed.
+        # installed itself at this key has to go before checkLinkTargets; the
+        # model cache beside it in ~/.omp/cache/fastembed stays.
         home.activation.ompFastembedRuntime = lib.mkIf linkFastembedRuntime (
           lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-            ompFastembedRuntime="$HOME"/${lib.escapeShellArg fastembedRuntimeTarget}
+            ompFastembedRuntime="$HOME"/${lib.escapeShellArg fastembedRuntime.homeTarget}
             if [[ -d $ompFastembedRuntime && ! -L $ompFastembedRuntime ]]; then
               verboseEcho "omp: replacing the fastembed runtime omp installed at $ompFastembedRuntime"
               run ${pkgs.coreutils}/bin/rm -rf -- "$ompFastembedRuntime"
             fi
-            for ompFastembedRuntimeLock in "$ompFastembedRuntime.lock" "$ompFastembedRuntime.install.lock"; do
-              if [[ -e $ompFastembedRuntimeLock && ! -L $ompFastembedRuntimeLock ]]; then
-                run ${pkgs.coreutils}/bin/rm -rf -- "$ompFastembedRuntimeLock"
-              fi
-            done
           ''
         );
 
