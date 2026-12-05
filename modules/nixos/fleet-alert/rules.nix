@@ -68,7 +68,7 @@
 # devloop's ci_build, eval_run, ci_attribute, runtime_test_result and
 # deploy_record in SQL, which promtool cannot parse;
 # vmTests.x86_64-linux.devloop-ingest's burnRule, ietsHealthRule,
-# sizeRule, runtimeRules and convergenceRule cases and
+# runtimeRules and convergenceRule cases and
 # vmTests.x86_64-linux.alert-rule-sql run them on GreptimeDB 1.2.1.
 # A rule with a `topic` posts there instead of the evaluator's topic.
 { config, ... }:
@@ -80,9 +80,8 @@
       # A parameter so checks.x86_64-linux.fleet-alert can render the rule
       # with a fixture bucket listed (track-r2-usage design D8).
       r2ExternalBuckets ? config.flake.lib.r2Usage.externalBuckets,
-      # A parameter so devloop-ingest's sizeRule case can render
-      # CheckOutgrewItsClass over fixture checks (declare-test-size-classes
-      # design D10).
+      # A parameter so alert-rule-sql can render CheckOutgrewItsClass over
+      # fixture checks.
       checkSizes ? config.flake.lib.checkSizes,
       # A parameter so devloop-ingest's runtimeRules case can render
       # EnormousTestStale over fixture tests (declare-test-size-classes
@@ -96,14 +95,18 @@
       machineSystems ? config.flake.lib.machineSystems,
       # Rules kept in `rules`, so their rendering and fixtures stay tested,
       # and left out of `json` and `yaml`, so no evaluator runs them. A
-      # parameter so checks.x86_64-linux.fleet-alert can render a withdrawn
-      # rule re-enabled as its mutant.
-      # CheckOutgrewItsClass (declare-test-size-classes design D10),
-      # withdrawn 2026-11-25: from magnetite's reboot at 23:31Z on
-      # 2026-11-24 to 00:01Z its query exceeded GreptimeDB's 512 MiB query
-      # memory limit on every run, which froze every devloop instance and raised
-      # StoreQueryFailing; it returns when its cost is bounded.
-      withdrawn ? [ "CheckOutgrewItsClass" ],
+      # parameter so checks.x86_64-linux.fleet-alert can render a rule
+      # withdrawn, and the table with it re-enabled.
+      withdrawn ? [ ],
+      # Parameters so checks.x86_64-linux.fleet-alert can render
+      # CheckOutgrewItsClass with another store flush interval or window.
+      autoFlushInterval ? config.flake.lib.greptimedbAutoFlushInterval,
+      sizeWindow ? {
+        zone = "America/New_York";
+        daily = true;
+        start = "08:30";
+        end = "08:35";
+      },
     }:
     let
       # A host is expected, or always-on, only once it collects (S4 design
@@ -163,22 +166,48 @@
 
       # declare-test-size-classes design D10: every gated check's declared
       # class, its limit and whether a run measured it, as the VALUES list
-      # CheckOutgrewItsClass joins on. Names are quoted without escaping.
+      # CheckOutgrewItsClass joins on, and the checks' names as the IN list
+      # its scan filters on. Names are quoted without escaping.
       checkLimits =
         let
           names = builtins.attrNames checkSizes;
         in
         assert lib.assertMsg (lib.all (n: builtins.match "[A-Za-z0-9._+-]+" n != null) names)
           "fleetAlertRules: check names must match [A-Za-z0-9._+-]+, so the VALUES list needs no escape; got ${builtins.toJSON names}";
-        lib.concatMapStringsSep ", " (
-          n:
-          let
-            e = checkSizes.${n};
-          in
-          "('${n}', '${e.class}', ${
-            toString config.flake.lib.testSizeLimits.${e.class}
-          }, ${lib.boolToString e.measured})"
-        ) names;
+        {
+          values = lib.concatMapStringsSep ", " (
+            n:
+            let
+              e = checkSizes.${n};
+            in
+            "('${n}', '${e.class}', ${
+              toString config.flake.lib.testSizeLimits.${e.class}
+            }, ${lib.boolToString e.measured})"
+          ) names;
+          names = lib.concatMapStringsSep ", " (n: "'${n}'") names;
+        };
+      # CheckOutgrewItsClass reads only flushed rows when the store has
+      # flushed every region since midnight UTC before its window opens.
+      # Nix has no tz database, so each zone a size window may name carries
+      # its largest offset from UTC in minutes, the offset under which the
+      # window opens earliest in UTC (EDT in New York).
+      zoneMaxOffset = {
+        "America/New_York" = -240;
+        UTC = 0;
+      };
+      sizeFlushFits =
+        let
+          hm = map lib.toIntBase10 (lib.splitString ":" sizeWindow.start);
+          earliest = lib.mod (
+            builtins.head hm * 60 + builtins.elemAt hm 1 - zoneMaxOffset.${sizeWindow.zone} + 1440
+          ) 1440;
+          gap = earliest * 60;
+          pad = n: lib.fixedWidthNumber 2 n;
+        in
+        assert lib.assertMsg (zoneMaxOffset ? ${sizeWindow.zone})
+          "fleetAlertRules: CheckOutgrewItsClass's window zone ${sizeWindow.zone} has no largest UTC offset in zoneMaxOffset";
+        lib.assertMsg (seconds autoFlushInterval < gap)
+          "fleetAlertRules: CheckOutgrewItsClass's window opens at ${pad (earliest / 60)}:${pad (lib.mod earliest 60)}Z at the earliest, ${toString gap} s after midnight UTC, and the store's auto-flush interval ${autoFlushInterval} (${toString (seconds autoFlushInterval)} s) must be shorter, so the rows it reads are flushed";
       # The class a median falls in, by flake.lib.testSizeLimits.
       classOf =
         column:
@@ -796,31 +825,34 @@
           severity = "critical";
           annotations.summary = "A production nixbot evaluation by iets lost a worker, was killed or crashed; the value is its exit status. 1. Rebuild build_id in nixbot; if it passes, record it in verify.md as transient. 2. If it fails again: kills above 0 are capacity, so tune evalWorkerCount or evalMaxMemorySize (D9); a crash, or errors stock nix-eval-jobs does not produce (the stock check command in the runbook), is fixed forward, e.g. by pinning iets to its last good revision. 3. Revert to stock (task 7.3) only if merges are blocked and no quick fix exists, recorded in verify.md (runbook in modules/nixos/fleet-alert/rules.nix). Resolves 12 h after the evaluation, not when fixed";
         }
-        # declare-test-size-classes design D2, D10: a check's cost over
-        # time, judged on nixbot's recorded runs, never on one. A run is a
-        # row of this repository's project (another project's checks share
-        # names such as treefmt and gitleaks) that succeeded uncached and
-        # took at least 1 s: nixbot marks no row in which nothing was built,
-        # and those take 0.10 to 0.99 s. Over the last 30 days, one instance
-        # per check that has at least three runs and either was never
-        # measured (`measured = false`), so its runs give the class to
-        # declare, or has a median above its class limit, the classing
-        # statistic's first tier, so the rule and the declarations agree by
-        # construction; or that has any run above 3,600 s. A check with
-        # fewer than three runs in 30 days is left to its declaration. A
-        # duration includes the dependencies built for the check, shared
-        # ones included, since a cold run of either sibling builds them
-        # (design D6). The value carries the median, slowest run and count,
-        # so the instance's labels stay put as runs arrive. Info: it pages
+        # A check's cost judged on nixbot's recorded runs: this repository's
+        # uncached successful runs of at least 1 s (nixbot marks no row in
+        # which nothing was built) in the 30 whole UTC days before today. One
+        # row per declared check with a run over 3,600 s, or with three runs
+        # and a median over its class limit or `measured = false`;
+        # `condition` names which. It reads once a day and scans only flushed
+        # rows: the store charges each scanned memtable row with its batch's
+        # whole key dictionary, and applies the field filters only to flushed
+        # rows. The IN list keeps the scan to declared checks. Info: it pages
         # no one.
         {
           alert = "CheckOutgrewItsClass";
           database = "devloop";
           language = "sql";
-          expr = "SELECT l.attr, l.class, CAST(l.measured AS STRING) AS measured, ${classOf "r.median_s"} AS runs_class, concat('median ', CAST(round(r.median_s, 1) AS STRING), ' s, slowest ', CAST(round(r.slowest_s, 1) AS STRING), ' s, ', CAST(r.runs AS STRING), ' runs in 30 days, limit ', CAST(l.limit_s AS STRING), ' s') AS value FROM (SELECT attr, count(*) AS runs, median(d) AS median_s, max(d) AS slowest_s FROM (SELECT attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d FROM ci_attribute WHERE project = 'cameronraysmith/vanixiets' AND status = 'succeeded' AND NOT cached AND finished_at >= now() - INTERVAL '30 days' AND finished_at - started_at >= INTERVAL '1 second') AS runs GROUP BY attr) AS r JOIN (VALUES ${checkLimits}) AS l (attr, class, limit_s, measured) ON r.attr = l.attr WHERE r.slowest_s > 3600 OR (r.runs >= 3 AND (NOT l.measured OR r.median_s > l.limit_s))";
-          for = "24h";
+          expr = lib.concatStringsSep " " [
+            "SELECT r.attr, l.class, l.limit_s,"
+            "concat_ws(', ', CASE WHEN r.slowest_s > 3600 THEN 'a run over an hour' END, CASE WHEN r.runs >= 3 AND r.median_s > l.limit_s THEN 'median over its limit' END, CASE WHEN r.runs >= 3 AND NOT l.measured THEN 'measured = false with three runs' END) AS condition,"
+            "concat('median ', CAST(round(r.median_s, 1) AS STRING), ' s, slowest ', CAST(round(r.slowest_s, 1) AS STRING), ' s, ', CAST(r.runs AS STRING), ' runs in the 30 days before today, which give ', ${classOf "r.median_s"}) AS value"
+            "FROM (SELECT attr, count(*) AS runs, median(d) AS median_s, max(d) AS slowest_s FROM (SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d FROM ci_attribute WHERE attr IN (${checkLimits.names}) AND project = 'cameronraysmith/vanixiets' AND status = 'succeeded' AND NOT cached AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now()) AND finished_at - started_at >= INTERVAL '1 second') AS runs GROUP BY attr) AS r"
+            "JOIN (VALUES ${checkLimits.values}) AS l (attr, class, limit_s, measured) ON r.attr = l.attr"
+            "WHERE r.slowest_s > 3600 OR (r.runs >= 3 AND (NOT l.measured OR r.median_s > l.limit_s))"
+          ];
+          for = "0s";
           severity = "info";
-          annotations.summary = "A check's builds on nixbot no longer fit its declared size class, or a check declared without a measurement (measured = false) now has three runs: the value gives the median, slowest run and run count of its uncached builds of at least 1 s in the last 30 days, runs_class the class that median gives. Reclassify it in its testSizes entry with the measurement, split it, or remove time its purpose does not need (the preferences-nix-checks-architecture skill's references/test-sizes.md); a median above 900 s takes it off the gate";
+          window =
+            assert sizeFlushFits;
+            sizeWindow;
+          annotations.summary = "A check's builds on nixbot no longer fit its declared size class, or a check declared without a measurement (measured = false) now has three runs: condition names which, and the value gives the median, slowest run and run count of its uncached builds of at least 1 s in the 30 whole UTC days before today, and the class that median gives. Reclassify it in its testSizes entry with the measurement, split it, or remove time its purpose does not need (the preferences-nix-checks-architecture skill's references/test-sizes.md); a median above 900 s takes it off the gate";
         }
         # declare-test-size-classes design D10, D11, D13: a runtime test's
         # cost over time, judged on the weekly run's records in

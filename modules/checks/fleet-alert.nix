@@ -49,7 +49,8 @@
 #   database fails, magnetite the only always-on host,
 #   LaunchdJobNotRunning's unloaded arm without its kept-alive exclusion,
 #   LaunchdJobFailed without its kept-alive arm's launch window, a daily
-#   window read as a weekday, and every rule posted to the evaluator's topic)
+#   window read as a weekday, every rule posted to the evaluator's topic,
+#   and a windowed rule queried outside its window)
 #   must each produce a non-empty failure list; the store freezes only the
 #   instances of the database that failed (review F7). The legs about pyrite render
 #   the host table with its `collect` forced each way, so they hold whatever
@@ -71,11 +72,18 @@
 #   recording curl must read the ping URL on stdin and put it on no argv,
 #   and the mutant pingOnArgv, which passes the URL as an argument, must fail.
 # - sizeRuleClause (declare-test-size-classes design D10): CheckOutgrewItsClass
-#   renders one VALUES tuple per gated check with its class limit, and the
-#   mutants sizeRenderLimitOff and sizeRenderDropped must each fail.
-# - withdrawnClause (declare-test-size-classes design D10): the withdrawn
-#   CheckOutgrewItsClass is in neither the evaluator's rule list nor
-#   promtool's file, and the mutant withdrawnReEnabled must fail.
+#   renders one VALUES tuple per gated check with its class limit and one
+#   IN-list entry per gated check, opens every day and posts at priority
+#   low to the evaluator's topic; the mutants sizeRenderLimitOff,
+#   sizeRenderDropped, sizeInListDropped, sizeEveryMinute and sizeWarning
+#   must each fail, and the store-flush assertion must reject a 13 h
+#   auto-flush interval (sizeFlushThirteenHours) and a window at 00:10 UTC
+#   (sizeWindowAfterMidnight). The fixture leg dailyListLeg also requires
+#   each windowed rule's query to be sent only inside its window, and
+#   sizeWindowLeg that the window's five evaluations post one check once.
+# - withdrawnClause: a withdrawn rule is in neither the evaluator's rule
+#   list nor promtool's file, CheckOutgrewItsClass is deployed, and the
+#   mutants withdrawnReEnabled and sizeWithdrawnByDefault must fail.
 # - staleRenderClause (declare-test-size-classes design D11):
 #   EnormousTestStale renders one VALUES row per lib.enormousTests entry, and
 #   the mutant staleRenderDropped must fail.
@@ -132,7 +140,8 @@
 # Nor can it run SQL: vmTests.x86_64-linux.devloop-ingest's burnRule and
 # ietsHealthRule cases run PullRequestQueueWaitBurn's and
 # IetsEvaluationUnhealthy's queries on GreptimeDB 1.2.1,
-# and its convergenceRule case ConvergenceBehind's.
+# and its convergenceRule case ConvergenceBehind's;
+# vmTests.x86_64-linux.alert-rule-sql runs CheckOutgrewItsClass's.
 { self, lib, ... }:
 {
   perSystem =
@@ -1758,13 +1767,13 @@
       # declare-test-size-classes design D10, regulator G5: the
       # CheckOutgrewItsClass query carries one VALUES tuple per gated check,
       # each with its declared class's limit from flake.lib.testSizeLimits,
-      # and the list holds every check this system declares. The mutants
-      # sizeRenderLimitOff (medium rendered as 3,000 s) and
-      # sizeRenderDropped (this check's own entry left out) must each fail.
-      # devloop-ingest's sizeRule case runs the query itself.
+      # and one IN-list entry per gated check, every check this system
+      # declares among them; the rule opens every day and posts at priority
+      # low to the evaluator's topic.
       sizeRuleFindings =
-        checkSizes: expr:
+        checkSizes: rule:
         let
+          inherit (rule) expr;
           names = builtins.attrNames checkSizes;
           tuple =
             n:
@@ -1774,7 +1783,11 @@
             "('${n}', '${e.class}', ${
               toString self.lib.testSizeLimits.${e.class}
             }, ${lib.boolToString e.measured})";
-          tuples = builtins.length (lib.splitString "('checks." expr) - 1;
+          ends = s: builtins.length (lib.splitString s expr) - 1;
+          tuples = ends ", true)" + ends ", false)";
+          inList = lib.splitString ", " (
+            builtins.head (lib.splitString ")" (lib.last (lib.splitString "WHERE attr IN (" expr)))
+          );
         in
         map (n: "no VALUES tuple ${tuple n}") (lib.filter (n: !lib.hasInfix (tuple n) expr) names)
         ++ map (n: "checks.${system}.${n} is declared and not rendered") (
@@ -1782,25 +1795,59 @@
         )
         ++ lib.optional (
           tuples != builtins.length names
-        ) "the VALUES list has ${toString tuples} tuples for ${toString (builtins.length names)} checks";
-      sizeExprOf =
+        ) "the VALUES list has ${toString tuples} tuples for ${toString (builtins.length names)} checks"
+        ++
+          lib.optional (inList != map (n: "'${n}'") names)
+            "the IN list has ${toString (builtins.length inList)} entries, not the ${toString (builtins.length names)} checks"
+        ++
+          lib.optional ((rule.window.daily or false) != true || rule.window ? weekday)
+            "its window ${builtins.toJSON (rule.window or null)} does not open every day"
+        ++ lib.optional (
+          rule.severity != "info"
+        ) "its severity ${rule.severity} does not post at priority low"
+        ++ lib.optional (rule ? topic) "it posts to ${rule.topic}, not the evaluator's topic";
+      sizeRuleOf =
         checkSizes:
-        (lib.findFirst (r: r.alert == "CheckOutgrewItsClass")
+        lib.findFirst (r: r.alert == "CheckOutgrewItsClass")
           (throw "fleet-alert check: no CheckOutgrewItsClass")
-          (self.lib.fleetAlertRules { inherit lib hosts checkSizes; }).rules
-        ).expr;
-      sizeActual = sizeRuleFindings self.lib.checkSizes (sizeExprOf self.lib.checkSizes);
+          (self.lib.fleetAlertRules { inherit lib hosts checkSizes; }).rules;
+      sizeDeployed = sizeRuleOf self.lib.checkSizes;
+      sizeActual = sizeRuleFindings self.lib.checkSizes sizeDeployed;
       sizeMutants = {
         sizeRenderLimitOff = sizeRuleFindings self.lib.checkSizes (
-          builtins.replaceStrings [ "'medium', 300, " ] [ "'medium', 3000, " ] (
-            sizeExprOf self.lib.checkSizes
-          )
+          sizeDeployed
+          // {
+            expr = builtins.replaceStrings [ "'medium', 300, " ] [ "'medium', 3000, " ] sizeDeployed.expr;
+          }
         );
         sizeRenderDropped =
           let
             dropped = builtins.removeAttrs self.lib.checkSizes [ "checks.${system}.fleet-alert" ];
           in
-          sizeRuleFindings dropped (sizeExprOf dropped);
+          sizeRuleFindings dropped (sizeRuleOf dropped);
+        sizeInListDropped = sizeRuleFindings self.lib.checkSizes (
+          sizeDeployed
+          // {
+            expr =
+              builtins.replaceStrings
+                [ "WHERE attr IN ('${builtins.head (builtins.attrNames self.lib.checkSizes)}', " ]
+                [ "WHERE attr IN (" ]
+                sizeDeployed.expr;
+          }
+        );
+        sizeEveryMinute = sizeRuleFindings self.lib.checkSizes (removeAttrs sizeDeployed [ "window" ]);
+        sizeWarning = sizeRuleFindings self.lib.checkSizes (sizeDeployed // { severity = "warning"; });
+        # The flush assertion rejects an interval longer than the gap from
+        # midnight UTC to the window, and a window opening soon after it.
+        sizeFlushThirteenHours = sizeFlushRejected { autoFlushInterval = "13h"; };
+        sizeWindowAfterMidnight = sizeFlushRejected {
+          sizeWindow = {
+            zone = "UTC";
+            daily = true;
+            start = "00:10";
+            end = "00:15";
+          };
+        };
       };
       sizeRuleClause =
         assert lib.assertMsg (
@@ -1811,22 +1858,19 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) sizeMutants))
           }";
         pkgs.runCommand "fleet-alert-size-rule-clause" { } ''
-          echo "ok: CheckOutgrewItsClass renders ${toString (builtins.length (builtins.attrNames self.lib.checkSizes))} checks with their class limits"
+          echo "ok: CheckOutgrewItsClass renders ${toString (builtins.length (builtins.attrNames self.lib.checkSizes))} checks with their class limits and opens every day at priority low"
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head sizeMutants.${n}}"}
           '') (builtins.attrNames sizeMutants)}
           touch "$out"
         '';
 
-      # CheckOutgrewItsClass is withdrawn from the deployed rules
-      # (declare-test-size-classes design D10, 2026-11-25): from magnetite's
-      # reboot at 23:31Z on 2026-11-24 to 00:01Z its query exceeded
-      # GreptimeDB's 512 MiB query memory limit on every run, so the store answered no
-      # devloop query, every devloop instance froze and StoreQueryFailing
-      # fired. It stays in `rules`, rendered and pinned by sizeRuleClause,
-      # and must be in neither the evaluator's list nor promtool's file
-      # until its cost is bounded; the mutant withdrawnReEnabled, the table
-      # rendered with nothing withdrawn, must fail.
+      # A withdrawn rule stays in `rules`, rendered and tested, and is in
+      # neither the evaluator's list nor promtool's file; the deployed table
+      # holds CheckOutgrewItsClass. The mutant withdrawnReEnabled, the table
+      # with CheckOutgrewItsClass withdrawn rendered with nothing withdrawn,
+      # and sizeWithdrawnByDefault, the table with it withdrawn as deployed,
+      # must each fail.
       withdrawnRules = [ "CheckOutgrewItsClass" ];
       withdrawnFindings =
         rendered:
@@ -1842,7 +1886,19 @@
         ++ map (n: "${n} is withdrawn and in promtool's rules") (
           lib.filter (n: builtins.elem n promtoolNames) withdrawnRules
         );
-      withdrawnActual = withdrawnFindings rules;
+      deployedFindings =
+        rendered:
+        lib.optional (
+          !lib.any (r: r.alert == "CheckOutgrewItsClass") (builtins.fromJSON rendered.json)
+        ) "CheckOutgrewItsClass is not in the evaluator's rules";
+      withdrawnActual =
+        withdrawnFindings (
+          self.lib.fleetAlertRules {
+            inherit lib hosts;
+            withdrawn = withdrawnRules;
+          }
+        )
+        ++ deployedFindings rules;
       withdrawnMutants = {
         withdrawnReEnabled = withdrawnFindings (
           self.lib.fleetAlertRules {
@@ -1850,7 +1906,22 @@
             withdrawn = [ ];
           }
         );
+        sizeWithdrawnByDefault = deployedFindings (
+          self.lib.fleetAlertRules {
+            inherit lib hosts;
+            withdrawn = withdrawnRules;
+          }
+        );
       };
+      sizeFlushRejected =
+        args:
+        lib.optional (
+          !(builtins.tryEval
+            (lib.findFirst (r: r.alert == "CheckOutgrewItsClass") (throw "no CheckOutgrewItsClass")
+              (self.lib.fleetAlertRules ({ inherit lib hosts; } // args)).rules
+            ).window
+          ).success
+        ) "the flush assertion rejects ${builtins.toJSON args}";
       withdrawnClause =
         assert lib.assertMsg (
           withdrawnActual == [ ]
@@ -1860,7 +1931,7 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) withdrawnMutants))
           }";
         pkgs.runCommand "fleet-alert-withdrawn-clause" { } ''
-          echo ${lib.escapeShellArg "ok: withdrawn and not deployed: ${builtins.toJSON withdrawnRules}"}
+          echo ${lib.escapeShellArg "ok: a withdrawn rule is not deployed, and CheckOutgrewItsClass is"}
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head withdrawnMutants.${n}}"}
           '') (builtins.attrNames withdrawnMutants)}
@@ -3117,8 +3188,12 @@
       };
       heldList = "pyrite is held by cameron at 0123456789ab until 2026-10-28 13:00:00";
       waitingList = "cinnabar waits for a push deploy of main fedcba987654";
+      # The query of an SQL rule on devloop as the server records it at a step.
+      devloopQuery = alert: step: "${toString step} /v1/sql devloop ${(ruleNamed alert).expr}";
       # On t0's day and the next, in EDT (UTC-4). The 09:10 run, 6 min after the
-      # list was last seen, ends the instance, as each minute's run does.
+      # list was last seen, ends the instance, as each minute's run does. Each
+      # windowed rule's query is sent only inside its window: the list's at
+      # 09:02 and 09:04, and CheckOutgrewItsClass's, at 08:30, on no run.
       dailyListLeg = {
         name = "ConvergenceHeldOrWaiting posts its list once at 09:02 New York time to fleet-converge, not again when the list changes inside the window, and again on the next day";
         steps = [
@@ -3135,13 +3210,41 @@
           "value ${heldList}"
           "value ${waitingList}"
         ];
+        recorded = map (devloopQuery "ConvergenceHeldOrWaiting") [
+          0
+          1
+          3
+        ];
+        unqueried = [
+          (devloopQuery "ConvergenceHeldOrWaiting" 2)
+        ]
+        ++ map (devloopQuery "CheckOutgrewItsClass") [
+          0
+          1
+          2
+          3
+        ];
       };
       # The leg's first run, for the mutants.
       dailyListFirst = dailyListLeg // {
-        name = "ConvergenceHeldOrWaiting posts its list at 09:02 New York time to fleet-converge";
+        name = "ConvergenceHeldOrWaiting posts its list at 09:02 New York time to fleet-converge, and CheckOutgrewItsClass is not queried";
         steps = lib.take 1 dailyListLeg.steps;
         expect = lib.take 1 dailyListLeg.expect;
         messages = lib.take 1 dailyListLeg.messages;
+        recorded = [ (devloopQuery "ConvergenceHeldOrWaiting" 0) ];
+        unqueried = [ (devloopQuery "CheckOutgrewItsClass" 0) ];
+      };
+
+      # One outgrown check on every run of CheckOutgrewItsClass's window,
+      # 08:30 to 08:34 EDT on t0's day: one post.
+      sizeWindowLeg = {
+        name = "CheckOutgrewItsClass posts an outgrown check once over the five evaluations of its window";
+        steps = map (n: {
+          at = minute n;
+          series.CheckOutgrewItsClass = [ { value = "median 420.0 s"; } ];
+        }) (lib.range 30 34);
+        expect = [ "0 [FIRING] CheckOutgrewItsClass low" ];
+        recorded = map (devloopQuery "CheckOutgrewItsClass") (lib.range 0 4);
       };
 
       restartLoopOn =
@@ -3799,6 +3902,7 @@
           datasetQuotaLeg
           windowLeg
           dailyListLeg
+          sizeWindowLeg
           budgetFleetLeg
           budgetLaptopLeg
           budgetFailedLogLeg
@@ -3900,6 +4004,10 @@
             [ "$(grep -cxF -- ${lib.escapeShellArg "REQUEST ${line}"} "$leg_dir/server.log")" = 1 ] \
               || miss ${lib.escapeShellArg "${leg.name}: the server did not record exactly one: REQUEST ${line}"}
           '') (leg.recorded or [ ])}
+          ${lib.concatMapStrings (line: ''
+            [ "$(grep -cxF -- ${lib.escapeShellArg "REQUEST ${line}"} "$leg_dir/server.log")" = 0 ] \
+              || miss ${lib.escapeShellArg "${leg.name}: the server recorded a query outside its window, at step ${builtins.head (lib.splitString " " line)}"}
+          '') (leg.unqueried or [ ])}
           if ! diff -u ${expected} "$leg_dir/actual" >&2; then
             miss ${lib.escapeShellArg "${leg.name}: the alert posts differ from the expected list"}
           fi
@@ -3964,6 +4072,14 @@
         # A daily window read as a weekday never opens.
         dailyIgnored = {
           evaluator = evaluatorWith (mutantTransition "dailyIgnored" "$window.daily == true or " "");
+          config = realConfig;
+          legs = [ dailyListFirst ];
+        };
+        # A windowed rule queried on every run.
+        windowQueried = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "windowQueried" ''if [ "$inside" != true ]; then'' "if false; then" old.text;
+          });
           config = realConfig;
           legs = [ dailyListFirst ];
         };
@@ -4337,9 +4453,11 @@
       # took up to 2.5 s. A leg's runs are sequential, so 75 runs keep a
       # derivation near 100 s; 1000 runs in all is about 24 min of work,
       # about 1.5 min on 16 cores, so the longest leg stays the bound.
-      # The legs use the whole budget, so a new leg needs runs freed.
+      # The budget guards this check's cost; a window's boundary step, or a
+      # window's five evaluations, is worth its runs, so runs are added for
+      # them rather than freed elsewhere.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1002;
+      fixtureRunBudget = 1008;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;

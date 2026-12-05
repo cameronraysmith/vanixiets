@@ -6,6 +6,12 @@
 #
 # ConvergenceHeldOrWaiting: as deployed it returns no row; over fixture
 # hosts it lists the held and waiting ones; each mutant changes the answer.
+#
+# CheckOutgrewItsClass: over fixture checks it returns exactly the checks
+# with a median over their limit, unmeasured with three runs or with a run
+# over an hour, each with the conditions it met; each mutant changes the
+# answer. Its EXPLAIN ANALYZE over the flushed rows prints the scan's
+# output bytes and the largest operator's peak memory.
 { self, lib, ... }:
 let
   inherit (self.lib) devloopCollection otelCollectorSchema;
@@ -47,6 +53,50 @@ let
     admin = "alert-rule-sql-admin";
     regulator = "alert-rule-sql-regulator";
   };
+  # One fixture check per clause of CheckOutgrewItsClass; the comment on
+  # each is its rows.
+  sizeChecks =
+    lib.mapAttrs (_: class: { inherit class; }) {
+      # three runs of 420 s: over its limit
+      "checks.x86_64-linux.fx-grown" = "medium";
+      # three runs of 300 s: at its limit
+      "checks.x86_64-linux.fx-at-limit" = "medium";
+      # two runs of 420 s
+      "checks.x86_64-linux.fx-two" = "medium";
+      # nine runs of 10 s and one of 3,700 s
+      "checks.x86_64-linux.fx-hour" = "small";
+      # three runs of 30 s beside three cached rows of 400 s
+      "checks.x86_64-linux.fx-cached" = "small";
+      # three runs of 30 s beside three failed rows of 400 s
+      "checks.x86_64-linux.fx-failed" = "small";
+      # three runs of 30 s beside another project's three of 400 s
+      "checks.x86_64-linux.fx-project" = "small";
+      # three runs of 420 s that finished 32 days ago
+      "checks.x86_64-linux.fx-old" = "medium";
+      # three runs of 420 s that finished today
+      "checks.x86_64-linux.fx-today" = "medium";
+    }
+    //
+      lib.mapAttrs
+        (_: class: {
+          inherit class;
+          measured = false;
+        })
+        {
+          # three runs of 30 s
+          "checks.aarch64-darwin.fx-unmeasured" = "medium";
+          # two runs of 30 s and two rows under 1 s
+          "checks.aarch64-darwin.fx-floor" = "medium";
+          # three runs of 3,700 s
+          "checks.x86_64-linux.fx-both" = "medium";
+        };
+  sizeRule =
+    lib.findFirst (r: r.alert == "CheckOutgrewItsClass")
+      (throw "alert-rule-sql: no CheckOutgrewItsClass rule")
+      (self.lib.fleetAlertRules {
+        inherit lib;
+        checkSizes = lib.mapAttrs (_: e: { measured = true; } // e) sizeChecks;
+      }).rules;
 in
 {
   perSystem =
@@ -141,6 +191,102 @@ in
             def at(seconds_ago):
                 return datetime.datetime.fromtimestamp(NOW - seconds_ago, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
+
+            SIZE = json.loads(${builtins.toJSON (builtins.toJSON sizeRule.expr)})
+            assert ${builtins.toJSON sizeRule.database} == "devloop", "CheckOutgrewItsClass is not on devloop"
+            sql("admin", json.loads(${builtins.toJSON (builtins.toJSON devloopCollection.ddl.ci_attribute)}))
+            SIZE_ROWS = []
+
+
+            def runs(attr, seconds, days_ago=1, project="cameronraysmith/vanixiets", status="succeeded", cached=False):
+                """One ci_attribute row per duration, each its own build, finished days_ago days ago."""
+                for duration in seconds:
+                    ago = days_ago * 86400 + (len(SIZE_ROWS) if days_ago else 0)
+                    SIZE_ROWS.append(
+                        f"({1000 + len(SIZE_ROWS)}, '{attr}', '{attr.split('.')[1]}', '{status}', {str(cached).lower()}, false, "
+                        f"'{at(ago + duration)}', '{at(ago)}', '{project}')"
+                    )
+
+
+            runs("checks.x86_64-linux.fx-grown", [420] * 3)
+            runs("checks.x86_64-linux.fx-at-limit", [300] * 3)
+            runs("checks.x86_64-linux.fx-two", [420] * 2)
+            runs("checks.x86_64-linux.fx-hour", [10] * 9 + [3700])
+            runs("checks.x86_64-linux.fx-cached", [30] * 3)
+            runs("checks.x86_64-linux.fx-cached", [400] * 3, cached=True)
+            runs("checks.x86_64-linux.fx-failed", [30] * 3)
+            runs("checks.x86_64-linux.fx-failed", [400] * 3, status="failed")
+            runs("checks.x86_64-linux.fx-project", [30] * 3)
+            runs("checks.x86_64-linux.fx-project", [400] * 3, project="sciexp/ironstar")
+            runs("checks.x86_64-linux.fx-old", [420] * 3, days_ago=32)
+            runs("checks.x86_64-linux.fx-today", [420] * 3, days_ago=0)
+            runs("checks.aarch64-darwin.fx-unmeasured", [30] * 3)
+            runs("checks.aarch64-darwin.fx-floor", [30, 30, 0.4, 0.9])
+            runs("checks.x86_64-linux.fx-both", [3700] * 3)
+            # A name with no entry: the rule judges declared checks only.
+            runs("checks.x86_64-linux.fx-undeclared", [4000] * 3)
+            sql(
+                "admin",
+                'INSERT INTO "ci_attribute" ("build_id", "attr", "system", "status", "cached", "abandoned", '
+                '"started_at", "finished_at", "project") VALUES ' + ", ".join(SIZE_ROWS),
+            )
+            sql("admin", "ADMIN flush_table('ci_attribute')")
+            assert rows('SELECT count(*) FROM "ci_attribute"') == [[len(SIZE_ROWS)]]
+            OUTGROWN = [
+                ["checks.aarch64-darwin.fx-unmeasured", "medium", 300, "measured = false with three runs",
+                 "median 30.0 s, slowest 30.0 s, 3 runs in the 30 days before today, which give small"],
+                ["checks.x86_64-linux.fx-both", "medium", 300, "a run over an hour, median over its limit, measured = false with three runs",
+                 "median 3700.0 s, slowest 3700.0 s, 3 runs in the 30 days before today, which give over enormous"],
+                ["checks.x86_64-linux.fx-grown", "medium", 300, "median over its limit",
+                 "median 420.0 s, slowest 420.0 s, 3 runs in the 30 days before today, which give large"],
+                ["checks.x86_64-linux.fx-hour", "small", 60, "a run over an hour",
+                 "median 10.0 s, slowest 3700.0 s, 10 runs in the 30 days before today, which give small"],
+            ]
+
+
+            def outgrown(query):
+                return sorted(rows(query))
+
+
+            with subtest("CheckOutgrewItsClass returns the outgrown checks, each with the conditions it met"):
+                got = outgrown(SIZE)
+                print(f"CheckOutgrewItsClass: {got}", flush=True)
+                assert got == OUTGROWN, got
+
+            with subtest("each CheckOutgrewItsClass mutant changes the answer"):
+                head, tail = SIZE.split(" JOIN (VALUES ", 1)
+                SIZE_MUTANTS = {
+                    "limitOff": ("'medium', 300, true", "'medium', 3000, true"),
+                    "atLimit": ("r.median_s > l.limit_s", "r.median_s >= l.limit_s"),
+                    "minimumTwo": ("r.runs >= 3", "r.runs >= 2"),
+                    "noFloor": (" AND finished_at - started_at >= INTERVAL '1 second'", ""),
+                    "noCachedFilter": (" AND NOT cached", ""),
+                    "noStatusFilter": ("status = 'succeeded' AND ", ""),
+                    "noProjectFilter": ("project = 'cameronraysmith/vanixiets' AND ", ""),
+                    "noWindow": (" AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days'", ""),
+                    "todayJudged": (" AND finished_at < date_trunc('day', now())", ""),
+                    "noHourArm": ("r.slowest_s > 3600 OR ", ""),
+                    "noUnmeasuredArm": ("NOT l.measured OR ", ""),
+                }
+                for name, (old, new) in SIZE_MUTANTS.items():
+                    assert old in SIZE, f"mutant {name} found nothing to replace"
+                    got = outgrown(SIZE.replace(old, new))
+                    assert got != OUTGROWN, f"mutant {name} left the answer {got}"
+                    print(f"mutant {name} rejected: {[row[0] for row in got]}", flush=True)
+                dropped = "'checks.x86_64-linux.fx-grown', "
+                assert dropped in head, "mutant inListDropped found nothing to replace"
+                got = outgrown(head.replace(dropped, "") + " JOIN (VALUES " + tail)
+                assert got != OUTGROWN, f"mutant inListDropped left the answer {got}"
+                print(f"mutant inListDropped rejected: {[row[0] for row in got]}", flush=True)
+
+            with subtest("CheckOutgrewItsClass's EXPLAIN ANALYZE over flushed rows"):
+                plan = "\n".join(row[-1] for row in rows("EXPLAIN ANALYZE " + SIZE))
+                scans = [part for part in plan.splitlines() if "SeqScan:" in part]
+                assert len(scans) == 1 and '"mem_ranges":0' in scans[0], scans
+                scanned = scans[0].split("output_bytes: ", 1)[1].split(",", 1)[0]
+                peaks = [part.split(",", 1)[0] for part in plan.split("peak_mem_used: ")[1:]]
+                assert peaks, plan
+                print(f"CheckOutgrewItsClass: the scan output {scanned} from {len(SIZE_ROWS)} rows; peak_mem_used by operator: {', '.join(peaks)}", flush=True)
 
             COMMIT = {n: f"{n}" * 40 for n in "abcdef"}
             RECORD = []

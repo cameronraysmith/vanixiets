@@ -535,8 +535,13 @@ A check's class is the median of its uncached nixbot runs of at least 1 s (`10-r
 The telemetry store's `devloop.ci_attribute` holds nixbot's attribute records with a `project` column, and a query there filters `project = 'cameronraysmith/vanixiets'`, because another project's checks share names such as `treefmt` and `gitleaks`.
 GreptimeDB's `median` over those rows is exact, so a class computed there equals the one from nixbot's database.
 
-`flake.lib.checkSizes` lists every gated check's class and `measured` by its full attribute path, from which fleet-alert's `CheckOutgrewItsClass` (`nixos/fleet-alert/rules.nix`) renders its per-check limits (rendered and tested, not deployed: see the next sentence), and `checks.x86_64-linux.fleet-alert` pins the rendering to one tuple per gated check with its class limit.
-That rule is withdrawn from the deployed rules since 2026-11-25, when its query exceeded the store's query memory limit (`checks/fleet-alert.nix`'s `withdrawnClause`).
+`flake.lib.checkSizes` lists every gated check's class and `measured` by its full attribute path, from which fleet-alert's `CheckOutgrewItsClass` (`nixos/fleet-alert/rules.nix`) renders its per-check limits and the IN list its scan filters on, and `checks.x86_64-linux.fleet-alert` pins the rendering to one tuple and one IN-list entry per gated check with its class limit.
+The rule evaluates once a day: its daily window opens at 08:30 America/New_York for 5 minutes, and the evaluator sends a windowed rule's query only inside its window.
+It posts at low priority (`info`) to the evaluator's topic, one post per check, naming the conditions the check met: a median over its class limit, `measured = false` with three runs, or a run over an hour; the value gives the median, slowest run, run count and the class the median gives.
+The window's five evaluations post a check once, and a check that stays outgrown is posted again each morning, because the evaluator deletes a windowed rule's instance outside its window.
+It judges the 30 whole UTC days before the day it runs, so its scan reads only flushed rows: GreptimeDB 1.2.1 charges each scanned memtable row with its batch's whole key dictionary against the 512 MiB scan memory limit, and applies the field filters only to flushed rows.
+On magnetite on 2026-12-05 its query scanned 438,652 rows (the repository's rows in those 30 days were 513,877, of which 31,244 were runs) in about 0.1 s, the scan's output counted 28.9 MiB against that limit, the largest operator's `peak_mem_used` was 785.9 KiB, and it returned 223 checks; the scan's count grows with the table, about 66 bytes a row.
+`fleetAlertRules`'s `withdrawn` keeps a rule rendered and tested but out of the evaluator's and promtool's rules; no rule is withdrawn (`checks/fleet-alert.nix`'s `withdrawnClause`).
 `flake.lib.runtimeTestSizes` gives every x86_64-linux runtime test's class and limit; Pyrite's weekly `enormous-tests.service` (`nixos/enormous-tests.nix`) records it with each result in `devloop.runtime_test_result`.
 `checks/enormous-tests.nix` runs the service's script against a stub `nix` and `nix-eval-jobs`.
 `RuntimeTestCostDrift` reads a test's `passed` and `timed_out` records, a timed-out one counting as its class limit, and takes the newest 8 within 180 days, judged by the class and limit of the newest.
@@ -615,7 +620,7 @@ It uses local `File` storage, so it establishes nothing about R2; a container sh
 
 All three run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`), each case inside a subtest of its name.
 It holds PostgreSQL with the nixbot input's migrations and fixture rows, the telemetry store with its schema job, the collector with the dev-loop logs path, a stub `gitea-mq.service` printing fixture batch lines, and `devloop-reconcile`.
-`devloop-ingest` runs the collection-path and alert-rule cases, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, 257.16 s on 2026-12-02 with the queue lines and the alert transition file, 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them, and 264.93 s on 2026-12-05 with `convergenceRule`, which took 6.37 s).
+`devloop-ingest` runs the collection-path and alert-rule cases, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, 257.16 s on 2026-12-02 with the queue lines and the alert transition file, 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them, 264.93 s on 2026-12-05 with `convergenceRule`, which took 6.37 s, and 247.64 s later that day without `sizeRule`, whose case moved to `alert-rule-sql`).
 `devloop-ingest-reconcile` runs `firstStart`, its readiness precondition, then `reconcile`, an enormous run (1,549.93 s of script on Pyrite on 2026-12-02 with the C9 and C10 leg; 1,490.54 s of script, 1,506 s for the whole build, on 2026-11-24 before that leg; `reconcile` starts about 15 s into the script).
 `reconcile` runs clauses C1 to C8 within one UTC day, waiting for the next when fewer than 27 minutes remain, and then the C9 and C10 leg within one UTC day, waiting for the next when fewer than 7 minutes remain; on 2026-12-02 clauses C1 to C8 took about 1,505 s from the case's start and the C9 and C10 leg 24.86 s.
 `devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote, a medium run because its cases wait on the receivers' polls (26.39 s of script on Pyrite on 2026-12-02; 27.00 s on 2026-12-03 with its cases as subtests and the journal vacuumed by size, against 29.15 s on 2026-12-02 before).
@@ -626,7 +631,6 @@ What they establish: the header of `modules/vm-tests/devloop-ingest.nix`, and al
 - each `devloop-reconcile` clause fails on its mutant and passes on the fixture day;
 - `PullRequestQueueWaitBurn`'s query returns a row only for its firing fixture;
 - `IetsEvaluationUnhealthy`'s query returns a row for each killed or crashed iets evaluation record and none for a clean one;
-- `CheckOutgrewItsClass`'s query returns exactly the fixture checks over their limit, the unmeasured one with three runs and the one with a run over an hour;
 - runtime-test result lines written to the weekly run's file reach `runtime_test_result`, and `RuntimeTestCostDrift` and `EnormousTestStale` return exactly their firing fixtures;
 - `ConvergenceBehind`'s query, rendered over fixture hosts, returns exactly the host behind its wave's target, the laptop behind after a day of reporting and the host whose hold a release named, and no row when rendered with nothing enrolled;
 - the three documented questions return their fixture answers.
@@ -635,8 +639,8 @@ They use fixture nixbot rows and a stub gitea-mq, so the backfill's size, the wi
 A container shares the build host's kernel, so they establish nothing about memory limits.
 `devloop-ingest`'s activation case runs the activation script of an `extendModules` variant of the container's system, because the container's systems carry no `switch-to-configuration`, and prints a `limitation:` line.
 
-Run `devloop-ingest` before merging any change to the dev-loop receivers, pipelines, allow-list or reconcile, to the GreptimeDB package or its version, or to the SQL of these rules in `modules/nixos/fleet-alert/rules.nix`: `PullRequestQueueWaitBurn`, `IetsEvaluationUnhealthy`, `CheckOutgrewItsClass`, `RuntimeTestCostDrift`, `EnormousTestStale`, `ConvergenceBehind`.
-Only its `burnRule`, `ietsHealthRule`, `sizeRule`, `runtimeRules` and `convergenceRule` cases run that SQL on a real store.
+Run `devloop-ingest` before merging any change to the dev-loop receivers, pipelines, allow-list or reconcile, to the GreptimeDB package or its version, or to the SQL of these rules in `modules/nixos/fleet-alert/rules.nix`: `PullRequestQueueWaitBurn`, `IetsEvaluationUnhealthy`, `RuntimeTestCostDrift`, `EnormousTestStale`, `ConvergenceBehind`.
+Only its `burnRule`, `ietsHealthRule`, `runtimeRules` and `convergenceRule` cases run that SQL on a real store.
 After a run notice, run `devloop-ingest-reconcile` before merging any change to the receivers, pipelines or reconcile.
 Name each log in the pull request.
 
@@ -671,6 +675,7 @@ Those are covered by cinnabar's build-time check, its deploy and `caddy-root-che
 
 `alert-rule-sql`, a small test on Pyrite or Magnetite (`uid-range`), runs the telemetry store from `flake.modules.nixos.greptimedb` in one systemd-nspawn container with the devloop tables its rules read, and answers fleet-alert rules' SQL over fixture rows as the read-only `regulator` account.
 What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
+Run it before merging a change to the SQL of `CheckOutgrewItsClass` or `ConvergenceHeldOrWaiting`, or to the GreptimeDB package or its version.
 Its script ran 8.48 s on Pyrite on 2026-12-05.
 
 ### `tuwunel-server-name-guard`

@@ -16,6 +16,9 @@ let
   flakeLib = config.flake.lib;
 in
 {
+  # GreptimeDB 1.2.1's default, set so fleet-alert's CheckOutgrewItsClass
+  # can assert that yesterday's rows are flushed when its window opens.
+  flake.lib.greptimedbAutoFlushInterval = "30m";
   flake.modules.nixos.greptimedb =
     {
       config,
@@ -295,6 +298,7 @@ in
           region_engine = [
             {
               mito = {
+                auto_flush_interval = flakeLib.greptimedbAutoFlushInterval;
                 global_write_buffer_size = "256MB";
                 scan_memory_limit = "512MB";
                 scan_memory_on_exhausted = "fail";

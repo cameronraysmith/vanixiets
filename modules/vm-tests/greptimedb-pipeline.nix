@@ -24,6 +24,8 @@
 #      full-text index on prompt and response and uploads its pipeline,
 #      whose dry run keeps a listed event's listed keys, nulls a value of
 #      the wrong type and drops an unlisted event.
+#   9. the store runs with the mito auto_flush_interval the module sets, as
+#      its /config answer reports it.
 #
 # What it does not establish: R2 storage (the S3 stanza is magnetite's host
 # configuration; the store here uses its default File storage), the ZFS
@@ -245,6 +247,7 @@
               import json
               import re
               import shlex
+              import tomllib
 
               VARS = "${vars}"
               DATABASES = json.loads(${builtins.toJSON (builtins.toJSON databases)})
@@ -346,6 +349,13 @@
                   status, body = request("/dashboard/")
                   assert status == 200, status
                   assert "<html" in body.lower(), body[:200]
+
+              with subtest("the store runs with the configured auto-flush interval"):
+                  status, body = request("/config")
+                  assert status == 200, (status, body[:200])
+                  mito = [e["mito"] for e in tomllib.loads(body)["region_engine"] if "mito" in e]
+                  assert [m.get("auto_flush_interval") for m in mito] == ["${self.lib.greptimedbAutoFlushInterval}"], mito
+                  print(f"the store reports auto_flush_interval {mito[0]['auto_flush_interval']}", flush=True)
 
               with subtest("the schema oneshot creates each database with its TTL"):
                   for db, want in DATABASES.items():
