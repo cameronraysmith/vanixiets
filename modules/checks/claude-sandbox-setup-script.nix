@@ -1,19 +1,23 @@
 # Holds the `claude-sandbox-setup` and `sandbox-setup` apps
 # (modules/apps/sandbox-setup.nix and its .sh sidecars), the sandbox setup
 # step, the bootstrap a Claude Code cloud environment's setup box holds, and
-# the Antigravity install step, the Makefile's `sandbox-bootstrap` target that
-# .agents/environment.json runs. Evaluation-time obligations: the asserts fire
-# when this attribute is evaluated, over each package's script text; its build
-# depends on both packages, whose writeShellApplication builds shellcheck them.
+# the Antigravity install step, scripts/sandbox-bootstrap.sh, which
+# .agents/environment.json and the Makefile's `sandbox-bootstrap` target run.
+# Evaluation-time obligations: the asserts fire when this attribute is
+# evaluated, over each package's script text; its build depends on both
+# packages, whose writeShellApplication builds shellcheck them, shellchecks
+# the install script, and runs it unmodified against stubs and fixtures,
+# failing on any row whose status, log line or file differs.
 #
 # - the bootstrap is at most 200 columns per line, a tab counting 8, since the
 #   platform refuses a wider setup-script line (A187);
 # - the bootstrap that the app module's comment and the claude-sandbox
-#   README document, and the `nix run` command of the `sandbox-bootstrap`
-#   recipe, equal the lines generated here from lib/caches.nix, and the
-#   recipe holds the /etc/environment step generated here;
-# - .agents/environment.json's only key is `install`, which runs that target
-#   and cannot fail, since a failed install may stop the conversation;
+#   README document, and the install script's `nix run` command, equal the
+#   lines generated here from lib/caches.nix, and the install script holds
+#   the /etc/environment step generated here;
+# - .agents/environment.json's only key is `install`, which runs the install
+#   script and cannot fail, since a failed install may stop the conversation,
+#   and the Makefile's target runs the same script;
 # - each script realises with `--max-jobs 0 --option builders ''`, so a
 #   profile's closure is never built;
 # - its C, S and K are the two caches' entries in lib/caches.nix, S and K as
@@ -70,35 +74,33 @@ let
     file: !lib.hasInfix documents.${file} (builtins.readFile (../.. + "/${file}"))
   ) (lib.attrNames documents);
 
-  # The recipe lines of the Makefile's `sandbox-bootstrap` target, against the
-  # commands as Make must hold them: one tab before each continuation line,
-  # and each `$` doubled.
-  recipe = lib.concatStringsSep "\n" (
-    lib.filter (lib.hasPrefix "\t") (
-      lib.splitString "\n" (
-        lib.findFirst (lib.hasInfix "\nsandbox-bootstrap:") "" (
-          lib.splitString "\n\n" (builtins.readFile ../../Makefile)
-        )
-      )
-    )
-  );
-  recipeRun = builtins.replaceStrings [ "$" ] [ "$$" ] (
-    lib.concatStringsSep "\n\t" (
-      nixRun "nix --extra-experimental-features 'nix-command flakes' run" "sandbox-setup"
-    )
-  );
+  # Whether `expected` appears as consecutive lines of `text`, each compared
+  # without its leading whitespace, so indentation is the formatter's.
+  holdsLines =
+    expected: text:
+    let
+      trim = map (line: lib.head (builtins.match "[[:space:]]*(.*)" line));
+      want = trim expected;
+      lines = trim (lib.splitString "\n" text);
+      n = lib.length want;
+    in
+    lib.any (i: lib.sublist i n lines == want) (lib.range 0 (lib.length lines - n));
+  installScript = ../../scripts/sandbox-bootstrap.sh;
+  installText = builtins.readFile installScript;
+  installRun = nixRun "nix --extra-experimental-features 'nix-command flakes' run" "sandbox-setup";
   defaultBin = "/nix/var/nix/profiles/default/bin";
-  recipePath = builtins.replaceStrings [ "$" ] [ "$$" ] (
-    lib.concatStringsSep "\n\t" [
-      "if grep '^PATH=/opt/antigravity/bin:' \"$etcenv\" 2>/dev/null | grep -qv ${defaultBin} && sudo -n true 2>/dev/null; then \\"
-      "  sudo -n sed -i '/${
-          builtins.replaceStrings [ "/" ] [ "\\/" ] defaultBin
-        }/!s|^PATH=/opt/antigravity/bin:|&${defaultBin}:|' \"$etcenv\"; \\"
-      "fi; \\"
-    ]
-  );
-  install = "make sandbox-bootstrap || true";
+  escapedBin = builtins.replaceStrings [ "/" ] [ "\\/" ] defaultBin;
+  installPath = [
+    ''if awk "/^PATH=[\"']?\/opt\/antigravity\/bin:/ && !/${escapedBin}/ { found = 1 } END { exit !found }" "$etc_environment" 2>/dev/null; then''
+    "if ! sudo -n true 2>/dev/null; then"
+    ''echo "sandbox-bootstrap: cannot write $etc_environment without sudo"''
+    ''elif ! sudo -n sed -i --follow-symlinks -E "/${escapedBin}/!s|^(PATH=[\"']?/opt/antigravity/bin:)|\1${defaultBin}:|" "$etc_environment"; then''
+  ];
+  install = "bash scripts/sandbox-bootstrap.sh || true";
   environment = builtins.fromJSON (builtins.readFile ../../.agents/environment.json);
+  makeTarget = lib.findFirst (lib.hasInfix "\nsandbox-bootstrap:") "" (
+    lib.splitString "\n\n" (builtins.readFile ../../Makefile)
+  );
 
   sidecar = "modules/apps/sandbox-setup.sh";
   assignments = [
@@ -196,16 +198,79 @@ in
           assert lib.assertMsg (mismatched == [ ])
             "flake.lib.sandboxSetupProfiles disagrees with the home configurations' user, home or bootstrap report directory: ${lib.concatStringsSep "; " mismatched}";
           assert lib.all lib.id (lib.mapAttrsToList (name: package: holds name package.text) packages);
-          assert lib.assertMsg (lib.hasInfix recipeRun recipe && lib.hasInfix recipePath recipe)
-            "the Makefile's sandbox-bootstrap recipe must hold the /etc/environment step and the `nix run` command generated from lib/caches.nix:\n${recipePath}\n${recipeRun}";
+          assert lib.assertMsg (holdsLines installRun installText && holdsLines installPath installText)
+            "scripts/sandbox-bootstrap.sh must hold the /etc/environment step and the `nix run` command generated from lib/caches.nix:\n${lib.concatLines installPath}${lib.concatLines installRun}";
+          assert lib.assertMsg (lib.hasInfix "\n\t@bash scripts/sandbox-bootstrap.sh" makeTarget)
+            "the Makefile's sandbox-bootstrap target must run `bash scripts/sandbox-bootstrap.sh`";
           assert lib.assertMsg (
             environment == { inherit install; }
           ) ".agents/environment.json must be exactly ${builtins.toJSON { inherit install; }}";
           assert lib.assertMsg (
             !(profiles ? root)
           ) "no profile may be named root, since sandbox-setup falls back to the invoking user's name";
-          pkgs.runCommand "claude-sandbox-setup-script" { } ''
+          pkgs.runCommand "claude-sandbox-setup-script" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
             ${lib.concatMapStrings (package: "test -x ${lib.getExe package}\n") (lib.attrValues packages)}
+            shellcheck ${installScript}
+
+            # The unmodified install script, run where nix is absent and the
+            # daemon profile script does not exist; each row's PATH holds only
+            # the tools and stubs it names, so a row without make has none.
+            bash=${pkgs.bash}/bin/bash
+            B=$PWD/base S=$PWD/stubs
+            mkdir -p "$B" "$S"/nix3 "$S"/nix0 "$S"/make7 "$S"/late "$S"/sudo-ok "$S"/sudo-fail
+            ln -s ${pkgs.coreutils}/bin/dirname ${pkgs.coreutils}/bin/mkdir ${pkgs.coreutils}/bin/tee ${pkgs.gawk}/bin/awk ${pkgs.gnused}/bin/sed "$B"/
+            stub() { printf '#!%s\n%s\n' "$bash" "$2" >"$1"; chmod +x "$1"; }
+            stub "$S"/nix3/nix 'echo stub nix; exit 3'
+            stub "$S"/nix0/nix 'echo stub nix; exit 0'
+            stub "$S"/make7/make "echo stub make; ${pkgs.coreutils}/bin/cp $S/nix0/nix $S/late/nix; exit 7"
+            stub "$S"/sudo-ok/sudo '[ "$1" = -n ] && shift; exec "$@"'
+            ln -s ${pkgs.coreutils}/bin/true "$S"/sudo-ok/
+            stub "$S"/sudo-fail/sudo 'exit 1'
+            fail() { echo "$1"; cat "$2"; exit 1; }
+            row() {
+              local status=0
+              rm -rf home && mkdir home
+              env -i HOME="$PWD/home" PATH="$4" ETC_ENVIRONMENT="$3" "$bash" ${installScript} >"$1.out" 2>&1 || status=$?
+              [ "$status" = "$2" ] || fail "$1: status $status, expected $2" "$1.out"
+              echo "$1: status $status"
+            }
+            has() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2" "$1"; }
+            same() { cmp -s "$1" "$2" || fail "$1 differs from the expected:" "$1"; }
+
+            row nix-exit-3 3 "$PWD/none" "$B:$S/nix3"
+            has home/.local/state/sandbox-bootstrap/install.log 'stub nix'
+            row nix-exit-0 0 "$PWD/none" "$B:$S/nix0"
+            row no-nix-no-make 127 "$PWD/none" "$B"
+            has no-nix-no-make.out 'sandbox-bootstrap: neither nix nor make is on PATH'
+            row make-exit-7 7 "$PWD/none" "$B:$S/make7:$S/late"
+            has make-exit-7.out 'stub make'
+            [ -x "$S"/late/nix ] || fail 'make-exit-7: the stub make did not put nix on PATH' make-exit-7.out
+            ! grep -q 'stub nix' make-exit-7.out || fail 'make-exit-7: nix ran after the failed install' make-exit-7.out
+
+            printf 'LANG=C.UTF-8\nPATH=/opt/antigravity/bin:/usr/bin\n' >bare
+            printf 'LANG=C.UTF-8\nPATH=/opt/antigravity/bin:/nix/var/nix/profiles/default/bin:/usr/bin\n' >bare.want
+            printf 'PATH="/opt/antigravity/bin:/usr/bin"\n' >double
+            printf 'PATH="/opt/antigravity/bin:/nix/var/nix/profiles/default/bin:/usr/bin"\n' >double.want
+            printf "PATH='/opt/antigravity/bin:/usr/bin'\n" >single
+            printf "PATH='/opt/antigravity/bin:/nix/var/nix/profiles/default/bin:/usr/bin'\n" >single.want
+            for f in bare double single; do
+              row "$f" 0 "$PWD/$f" "$B:$S/nix0:$S/sudo-ok"
+              same "$f" "$f.want"
+              row "$f-again" 0 "$PWD/$f" "$B:$S/nix0:$S/sudo-ok"
+              same "$f" "$f.want"
+            done
+            cp bare.want link.want
+            printf 'LANG=C.UTF-8\nPATH=/opt/antigravity/bin:/usr/bin\n' >link.target
+            ln -s "$PWD/link.target" link
+            row symlink 0 "$PWD/link" "$B:$S/nix0:$S/sudo-ok"
+            [ -L link ] || fail 'symlink: no longer a symlink' symlink.out
+            same link.target link.want
+            printf 'PATH=/opt/antigravity/bin:/usr/bin\n' >nosudo
+            cp nosudo nosudo.want
+            row sudo-fails 0 "$PWD/nosudo" "$B:$S/nix0:$S/sudo-fail"
+            has sudo-fails.out "sandbox-bootstrap: cannot write $PWD/nosudo without sudo"
+            has sudo-fails.out 'stub nix'
+            same nosudo nosudo.want
             touch "$out"
           '';
       };

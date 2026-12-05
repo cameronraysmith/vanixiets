@@ -7,10 +7,10 @@ The design and the environment's measured facts are in the OpenSpec change `boot
 ## How an environment gets the profile
 
 Antigravity runs a repository's `.agents/environment.json` `install` command from the repository's root before the agent starts.
-This repository's is `make sandbox-bootstrap || true`, whose target:
+This repository's is `bash scripts/sandbox-bootstrap.sh || true` (`make sandbox-bootstrap` runs the same script), which:
 
-- installs Nix with `make install-nix` when `nix` is absent and `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` does not exist, which pins the fleet's Nix, starts its daemon and trusts the `sudo` group, so `antigravity` may pass the fleet's caches;
-- when a line of `/etc/environment` begins `PATH=/opt/antigravity/bin:` without `/nix/var/nix/profiles/default/bin` and `sudo -n` works, inserts that directory directly after `/opt/antigravity/bin:`, so an agent command can run `nix` even when `sandbox-setup` fails before its own rewrite;
+- installs Nix with `make install-nix` when `nix` is absent and `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` does not exist, which pins the fleet's Nix, starts its daemon and trusts the `sudo` group, so `antigravity` may pass the fleet's caches (with no `make` on the PATH it prints one line and exits non-zero);
+- when a line of `/etc/environment` begins `PATH=/opt/antigravity/bin:`, bare or quoted, without `/nix/var/nix/profiles/default/bin`, inserts that directory directly after `/opt/antigravity/bin:` through `sudo -n` (printing `cannot write … without sudo` and going on when that fails), so an agent command can run `nix` even when `sandbox-setup` fails before its own rewrite;
 - runs the flake app `sandbox-setup` from `git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1`, with `cache.nixos.org` and `cache.scientistexperience.net` and their keys, never from the clone.
 
 All three steps' output goes to the install command's output and is appended to `~/.local/state/sandbox-bootstrap/install.log` as it comes.
@@ -21,7 +21,7 @@ It then runs the claude-sandbox setup step for that profile: it walks `main`'s 5
 CI publishes that closure through `checks.x86_64-linux.home-manager-antigravity`.
 When no profile is selected it prints one line on stderr listing the known profiles and does nothing.
 
-The target exits with the first failing step's status, and `|| true` keeps that from failing the platform's setup; the agent then starts without the profile.
+The script exits with the first failing step's status, and `|| true` keeps that from failing the platform's setup; the agent then starts without the profile.
 
 ## Operator notes
 
@@ -29,7 +29,8 @@ The target exits with the first failing step's status, and `|| true` keeps that 
 - If the environment restricts the network, allow `github.com` and `*.githubusercontent.com` (the clone, the Nix installer's release and the shallow fetch of `main`), `*.nixos.org` and `*.scientistexperience.net` (input sources, the app's wrapper inputs and the closure).
 - Nothing is secret: the profile declares no sops secrets and the environment needs no variables.
 - `/opt/antigravity/bin/gh` is the platform's launcher holding its GitHub plugin's credentials, so it stays first on PATH ahead of the profile's `gh`, and the profile sets no git credential helper naming its own `gh`, which would bypass the launcher.
-  The launcher writes its own credential helper, and `user.name` and `user.email` when unset, with `git config --global`; the profile's activation creates an empty `~/.gitconfig` for those writes, since `~/.config/git/config` is a read-only store link.
+  The launcher writes its own credential helper with `git config --global`, and, when `git config --global --get user.name` or `user.email` prints nothing, writes the connected account's name and noreply address there, which would then override the profile's author.
+  `~/.config/git/config` is a read-only store link, so the profile's activation keeps `~/.gitconfig` a regular file holding the profile's `user.name` and `user.email` and nothing else: those writes then succeed, and the launcher's probe, which with git 2.56.1 reads only `~/.gitconfig` once it exists, finds the profile's author.
 - A root-running platform, or a user named as no profile, gets a profile only by setting `SANDBOX_PROFILE` to its name; `claude-sandbox` is never selected by being root.
 
 ## What a conversation sees

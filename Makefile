@@ -269,32 +269,8 @@ install-direnv: ## Install direnv (requires nix to be installed first)
 	@echo "See https://direnv.net/docs/hook.html if you would like to add direnv to your shell"
 
 .PHONY: sandbox-bootstrap
-# The install command of .agents/environment.json. Everything past installing
-# Nix and putting the default profile on an Antigravity PATH belongs in the
-# sandbox-setup app, which runs from main; the `claude-sandbox-setup-script`
-# check holds the /etc/environment step and the `nix run` command below. The
-# recipe exits with the first failing step's status, which fd 4 carries out of
-# the pipeline because /bin/sh has no pipefail.
-#
-# The sub-make is named through SANDBOX_SUBMAKE, not $(MAKE): make runs every
-# recipe line naming $(MAKE) even under -n, and this one line also runs nix.
-ETC_ENVIRONMENT ?= /etc/environment
-SANDBOX_SUBMAKE = $(MAKE)
 sandbox-bootstrap: ## Install Nix if absent, then set up this sandbox's home profile from main
-	@log=$$HOME/.local/state/sandbox-bootstrap; mkdir -p "$$log" && log=$$log/install.log || log=/dev/null; \
-	daemon=/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh; etcenv=$(ETC_ENVIRONMENT); \
-	exec 3>&1; exit "$$( { { ( \
-	command -v nix >/dev/null 2>&1 || [ -e "$$daemon" ] || $(SANDBOX_SUBMAKE) --no-print-directory install-nix || exit; \
-	if grep '^PATH=/opt/antigravity/bin:' "$$etcenv" 2>/dev/null | grep -qv /nix/var/nix/profiles/default/bin && sudo -n true 2>/dev/null; then \
-	  sudo -n sed -i '/\/nix\/var\/nix\/profiles\/default\/bin/!s|^PATH=/opt/antigravity/bin:|&/nix/var/nix/profiles/default/bin:|' "$$etcenv"; \
-	fi; \
-	if [ -r "$$daemon" ]; then . "$$daemon"; fi; \
-	nix --extra-experimental-features 'nix-command flakes' run \
-	  --option substituters 'https://cache.nixos.org https://cache.scientistexperience.net?priority=45' \
-	  --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= cache.scientistexperience.net-1:N9ZeWasooJLXEwaN+rd4MMyBuGpAtcUAXrEUPBT5cXI=' \
-	  --option accept-flake-config false \
-	  'git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#sandbox-setup' \
-	) </dev/null 2>&1; echo $$? >&4; } | tee -a "$$log" >&3; } 4>&1 )"
+	@bash scripts/sandbox-bootstrap.sh
 
 #-------
 ##@ verify

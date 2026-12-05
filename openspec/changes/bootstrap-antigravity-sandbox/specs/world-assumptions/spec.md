@@ -127,33 +127,43 @@ Any requirement whose discharge depends on this assumption SHALL name it explici
 
 ### Requirement: A620 — The platform's gh launcher holds its GitHub plugin's credentials and writes git's global configuration
 
-It is true of an Antigravity remote environment that `/opt/antigravity/bin/gh`, first on the PATH that `/etc/environment` sets, is the platform's launcher, which supplies the connected GitHub credential to `gh` and writes git's credential helper with `git config --global`.
+It is true of an Antigravity remote environment that `/opt/antigravity/bin/gh` is the platform's launcher, first on the agent's PATH, which supplies the connected GitHub credential to `gh`, writes git's credential helper with `git config --global`, and writes the account's identity there when the global author is unset.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
 #### Scenario: Measured on 2026-12-05
 
 - **WHEN** an environment's `/etc/environment` and `/opt/antigravity/bin/gh` were read, and `gh` was run in an environment set up with the profile
-- **THEN** the last `PATH=` line began `/opt/antigravity/bin:`; the launcher exported the credential as `GH_TOKEN` from a token file the platform's proxy writes, and, when the token came from that file and `git` existed, ran `git config --global --replace-all` on git's credential helper key with an empty value, then `git config --global --add` of its own helper on that key, and set `user.name` and `user.email` with `git config --global` only when each was empty; with `~/.config/git/config` a read-only store link and no `~/.gitconfig`, each call printed `error: could not lock config file /home/antigravity/.config/git/config: Permission denied` and git got no credential helper
+- **THEN** the last `PATH=` line began `/opt/antigravity/bin:`; the launcher exported the credential as `GH_TOKEN` from a token file the platform's proxy writes, and, when the token came from that file and `git` existed, ran `git config --global --replace-all` on git's credential helper key with an empty value, then `git config --global --add` of its own helper on that key; with `~/.config/git/config` a read-only store link and no `~/.gitconfig`, each call printed `error: could not lock config file /home/antigravity/.config/git/config: Permission denied` and git got no credential helper
+
+#### Scenario: The launcher's identity rule, measured on 2026-12-05
+
+- **WHEN** the launcher ran with the token from the proxy's file and `git` present
+- **THEN** it probed `git config --global --get user.name` and `git config --global --get user.email`, and when either printed nothing it wrote the connected account's name and `<id>+<login>@users.noreply.github.com` with `git config --global`, which then took precedence over the profile's author for git
 
 #### Scenario: The platform drops the launcher
 
 - **WHEN** `/opt/antigravity/bin/gh` is absent, no longer supplies credentials, or no longer writes git's credential helper with `git config --global`
 - **THEN** this assumption is void, and the requirement that the platform's gh owns GitHub credentials loses its discharge
 
-### Requirement: A621 — git's global writes go to ~/.gitconfig when it exists
+### Requirement: A621 — git's global scope is ~/.gitconfig alone once it exists
 
-It is true of git, independent of what this fleet builds, that `git config --global` writes to `~/.gitconfig` when that file exists and otherwise to `$XDG_CONFIG_HOME/git/config` (`~/.config/git/config`), and that git reads `~/.gitconfig` after the XDG file, so a value there takes precedence.
+It is true of git 2.56.1, independent of what this fleet builds, that `git config --global` writes to `~/.gitconfig` when that file exists and otherwise to `~/.config/git/config`, that `git config --global --get` then reads only `~/.gitconfig`, and that git's own lookups read `~/.gitconfig` after the XDG file, so a value there takes precedence.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-#### Scenario: Measured on 2026-12-05
+#### Scenario: Writes, measured on 2026-12-05
 
 - **WHEN** git 2.56.1 ran `git config --global` under a `HOME` whose `~/.config/git/config` was read-only, first with no `~/.gitconfig` and then with an empty one
 - **THEN** the first write failed with `could not lock config file …/.config/git/config: Permission denied`, the two credential-helper writes the launcher makes then landed in `~/.gitconfig`, and `git config --get user.name` returned the `~/.gitconfig` value over the XDG file's
 
+#### Scenario: Reads, measured on 2026-12-05
+
+- **WHEN** git 2.56.1 ran on the platform with `~/.config/git/config` setting `user.email`, first with no `~/.gitconfig` and then with an empty one
+- **THEN** `git config --global --get user.email` printed the address in the first case and nothing in the second, while `git config --get user.email` printed it in both; git's documentation describes `--global` as reading both files, and this measurement differs from it
+
 #### Scenario: git changes its global file
 
-- **WHEN** `git config --global` writes to the XDG file although `~/.gitconfig` exists
-- **THEN** this assumption is void, and the profile's empty `~/.gitconfig` no longer gives the launcher a writable file
+- **WHEN** `git config --global` writes to the XDG file although `~/.gitconfig` exists, or `--global --get` reads the XDG file beside an existing `~/.gitconfig`
+- **THEN** this assumption is void, and the profile's seeded `~/.gitconfig` must be re-examined
 
 ### Requirement: A622 — The image has make, and the install runs from the repository root
 
@@ -167,5 +177,5 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 #### Scenario: The image drops make
 
-- **WHEN** a conversation's install output reports `make: command not found`
-- **THEN** this assumption is void, and the install command's `make sandbox-bootstrap` loses its discharge
+- **WHEN** a conversation's `install.log` reports that neither nix nor make is on the PATH
+- **THEN** this assumption is void, and the install script's Nix installation loses its discharge

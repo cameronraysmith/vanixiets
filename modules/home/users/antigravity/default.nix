@@ -29,14 +29,29 @@ let
       programs.gh.gitCredentialHelper.enable = lib.mkForce false;
 
       # The platform's gh launcher writes its git credential helper with
-      # `git config --global`, which needs a writable global file, since
-      # ~/.config/git/config is a store link; a home.file ~/.gitconfig would be
-      # one too.
-      home.activation.writableGitconfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        if [ ! -e "$HOME/.gitconfig" ] && [ ! -L "$HOME/.gitconfig" ]; then
-          run touch "$HOME/.gitconfig"
-        fi
-      '';
+      # `git config --global`, which needs a writable ~/.gitconfig, since
+      # ~/.config/git/config is a store link (a home.file ~/.gitconfig would
+      # be one too). Once ~/.gitconfig exists, the launcher's probe
+      # `git config --global --get user.name|user.email` reads only that file,
+      # and when either is empty it writes the connected account's identity,
+      # which then overrides the profile's author; so the file carries the
+      # profile's user.name and user.email and nothing else. Signing and every
+      # other setting stay in the home-manager file, which git still reads.
+      home.activation.gitconfigAuthor =
+        let
+          git = lib.getExe config.programs.git.package;
+          inherit (config.programs.git.settings) user;
+          seed = key: value: ''
+            if [ "$(${git} config --file "$gitconfig" --get ${key})" != ${lib.escapeShellArg value} ]; then
+              run ${git} config --file "$gitconfig" --replace-all ${key} ${lib.escapeShellArg value}
+            fi
+          '';
+        in
+        lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          gitconfig=$HOME/.gitconfig
+          if [ ! -L "$gitconfig" ] && { [ ! -e "$gitconfig" ] || [ -f "$gitconfig" ]; }; then
+            ${seed "user.name" user.name}${seed "user.email" user.email}fi
+        '';
 
       # ghq puts acquired repositories beside the cloned ones.
       programs.git.settings.ghq.root = "${config.vanixiets.sandbox.workspaceDirectory}/ghq";

@@ -2,35 +2,45 @@
 
 ### Requirement: The repository declares one install command
 
-(R1) The repository SHALL hold `.agents/environment.json` as a JSON object whose only key is `install`, with the value `make sandbox-bootstrap || true`, so that the same object is also a valid Cursor `environment.json`, whose schema rejects unknown keys.
+(R1) The repository SHALL hold `.agents/environment.json` as a JSON object whose only key is `install`, with the value `bash scripts/sandbox-bootstrap.sh || true`, so that the same object is also a valid Cursor `environment.json`, whose schema rejects unknown keys.
 `.agents/environment.json` SHALL be tracked while the rest of `.agents/` stays ignored.
 Relies on: A616, A622; S: the file, `.gitignore`, the `claude-sandbox-setup-script` check.
 
 #### Scenario: A conversation starts on the repository
 
 - **WHEN** the platform clones `main` and reads `.agents/environment.json`
-- **THEN** it finds exactly `{"install": "make sandbox-bootstrap || true"}`
+- **THEN** it finds exactly `{"install": "bash scripts/sandbox-bootstrap.sh || true"}`
+
+#### Scenario: An operator runs the install by hand
+
+- **WHEN** an operator runs `make sandbox-bootstrap`
+- **THEN** the Makefile runs `bash scripts/sandbox-bootstrap.sh`, the same script
 
 ### Requirement: The install step never fails the environment
 
-(R2) The Makefile's `sandbox-bootstrap` target SHALL never prompt, SHALL change nothing on a second run that the first did not, and SHALL exit with the status of its first failing step, which the install command's `|| true` turns into 0.
-Neither the target nor `sandbox-setup` SHALL edit `~/.bashrc` or `~/.profile`.
-Relies on: A616, A617, A622; S: the target's recipe, `.agents/environment.json`.
+(R2) `scripts/sandbox-bootstrap.sh` SHALL never prompt, SHALL change nothing on a second run that the first did not, and SHALL exit with the status of its first failing step, which the install command's `|| true` turns into 0.
+Neither the script nor `sandbox-setup` SHALL edit `~/.bashrc` or `~/.profile`.
+Relies on: A616, A617, A622; S: the script, `.agents/environment.json`.
 
 #### Scenario: Nothing can be installed
 
 - **WHEN** Nix is absent and `make install-nix` fails
-- **THEN** `install.log` holds the installer's output, the target exits with the installer's status without running `sandbox-setup`, and the install command exits 0
+- **THEN** `install.log` holds the installer's output, the script exits with the installer's status without running `sandbox-setup`, and the install command exits 0
+
+#### Scenario: Neither nix nor make
+
+- **WHEN** Nix is absent and `make` is not on the PATH
+- **THEN** the script prints one line saying Nix cannot be installed and exits non-zero
 
 ### Requirement: Nix is installed only with the repository's pin
 
-(R3) When `nix` is not on the PATH and `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` does not exist, the target SHALL run `make install-nix` from the repository root, and it SHALL source that file, when readable, before running `nix`; it SHALL NOT install Nix any other way.
+(R3) When `nix` is not on the PATH and `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` does not exist, the script SHALL run `make install-nix` from the repository root, and it SHALL source that file, when readable, before running `nix`; it SHALL NOT install Nix any other way.
 Relies on: A611, A612, A613; S: the Makefile's `install-nix` target, whose `trusted-users` includes `@sudo`.
 
 #### Scenario: A fresh environment
 
 - **WHEN** a conversation starts with no Nix, as the `antigravity` user with passwordless sudo
-- **THEN** the target installs the Makefile's pinned Nix with the daemon and runs `sandbox-setup` with it
+- **THEN** the script installs the Makefile's pinned Nix with the daemon and runs `sandbox-setup` with it
 
 ### Requirement: The Nix profiles reach every agent command's PATH
 
@@ -58,7 +68,7 @@ Relies on: A612, A615, A620; S: `update_etc_environment` in `sandbox-setup`.
 - **WHEN** the last `PATH=` line begins with the two Nix directories followed by `/opt/antigravity/bin`
 - **THEN** the two directories move to directly after `/opt/antigravity/bin`
 
-#### Scenario: After the target's own PATH step
+#### Scenario: After the install script's own PATH step
 
 - **WHEN** the last `PATH=` line is `PATH=/opt/antigravity/bin:/nix/var/nix/profiles/default/bin:/usr/bin`
 - **THEN** it becomes `PATH=/opt/antigravity/bin:/home/antigravity/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/usr/bin`, and a second run leaves it unchanged
@@ -70,13 +80,13 @@ Relies on: A612, A615, A620; S: `update_etc_environment` in `sandbox-setup`.
 
 ### Requirement: The install runs sandbox-setup from main against the two caches
 
-(R5) The target SHALL run `nix run` of `git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#sandbox-setup` with the two caches and their keys from `lib/caches.nix` and `accept-flake-config false`, never from the local clone.
-Relies on: A184, A616; S: the `claude-sandbox-setup-script` check, which fails when the recipe's `nix run` command differs from the lines it generates.
+(R5) The script SHALL run `nix run` of `git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#sandbox-setup` with the two caches and their keys from `lib/caches.nix` and `accept-flake-config false`, never from the local clone.
+Relies on: A184, A616; S: the `claude-sandbox-setup-script` check, which fails when the script's `nix run` command differs from the lines it generates.
 
 #### Scenario: `lib/caches.nix` changes a key
 
-- **WHEN** a commit changes either cache's URL or key in `lib/caches.nix` without changing the Makefile
-- **THEN** the `claude-sandbox-setup-script` check fails evaluation naming the `sandbox-bootstrap` recipe
+- **WHEN** a commit changes either cache's URL or key in `lib/caches.nix` without changing the script
+- **THEN** the `claude-sandbox-setup-script` check fails evaluation naming `scripts/sandbox-bootstrap.sh`
 
 ### Requirement: sandbox-setup activates the named profile
 
@@ -110,12 +120,12 @@ Relies on: S: the `claude-sandbox-setup-script` check.
 
 ### Requirement: The install step streams the setup's output
 
-(R10) The target SHALL print the output of `make install-nix` and of `sandbox-setup` and append it to `~/.local/state/sandbox-bootstrap/install.log` line by line as it is printed, still running when that directory cannot be made.
-Relies on: A616; S: the target's recipe.
+(R10) The script SHALL print the output of `make install-nix` and of `sandbox-setup` and append it to `~/.local/state/sandbox-bootstrap/install.log` line by line as it is printed, still running when that directory cannot be made.
+Relies on: A616; S: the script.
 
 #### Scenario: An Antigravity environment
 
-- **WHEN** the target runs in an environment with `/opt/antigravity/bin` and `main`'s tip is published
+- **WHEN** the script runs in an environment with `/opt/antigravity/bin` and `main`'s tip is published
 - **THEN** `sandbox-setup` selects `antigravity`, activates `antigravity@x86_64-linux`'s closure as `USER=antigravity HOME=/home/antigravity`, and `/home/antigravity/.local/state/sandbox-bootstrap/setup.log` gains one marker line
 
 #### Scenario: The platform stops a long setup
@@ -125,8 +135,8 @@ Relies on: A616; S: the target's recipe.
 
 ### Requirement: Nix is on an Antigravity PATH before sandbox-setup runs
 
-(R14) Before running `sandbox-setup`, the target SHALL insert `/nix/var/nix/profiles/default/bin` directly after `/opt/antigravity/bin:` in each line of `/etc/environment` that begins `PATH=/opt/antigravity/bin:` and lacks that directory, when `sudo -n true` succeeds, and SHALL otherwise leave the file alone; this step SHALL NOT fail the target.
-Relies on: A612, A615, A620; S: the target's recipe, held by the `claude-sandbox-setup-script` check.
+(R14) Before running `sandbox-setup`, the script SHALL insert `/nix/var/nix/profiles/default/bin` directly after `/opt/antigravity/bin:` in each line of `/etc/environment` (or the file `ETC_ENVIRONMENT` names) that begins `PATH=/opt/antigravity/bin:`, optionally quoted, and lacks it, through `sudo -n`; this step SHALL NOT fail the script.
+Relies on: A612, A615, A620; S: the script; the `claude-sandbox-setup-script` check holds and runs it.
 
 #### Scenario: sandbox-setup fails before its own rewrite
 
@@ -137,6 +147,21 @@ Relies on: A612, A615, A620; S: the target's recipe, held by the `claude-sandbox
 
 - **WHEN** no line begins `PATH=/opt/antigravity/bin:`, or every such line has the directory already
 - **THEN** the step leaves `/etc/environment` unchanged, and `sandbox-setup`'s rewrite alone applies
+
+#### Scenario: A quoted line
+
+- **WHEN** the line is `PATH="/opt/antigravity/bin:/usr/bin"` or single-quoted
+- **THEN** it becomes `PATH="/opt/antigravity/bin:/nix/var/nix/profiles/default/bin:/usr/bin"` with its quote kept, and a second run changes nothing
+
+#### Scenario: No passwordless sudo
+
+- **WHEN** a line needs the directory but `sudo -n true` fails
+- **THEN** the script prints `sandbox-bootstrap: cannot write <path> without sudo`, leaves the file unchanged and runs `sandbox-setup`
+
+#### Scenario: A symlinked /etc/environment
+
+- **WHEN** `/etc/environment` is a symlink
+- **THEN** the step edits its target and the symlink stays a symlink
 
 ### Requirement: Each profile's directories match its home configuration
 
@@ -158,15 +183,20 @@ Relies on: A620; S: `programs.gh.gitCredentialHelper.enable = lib.mkForce false`
 - **WHEN** an agent command in an environment set up by the install step runs `gh`
 - **THEN** `/opt/antigravity/bin/gh` runs, not the profile's `gh`
 
-### Requirement: The platform's launcher can write git's global configuration
+### Requirement: The platform's launcher keeps the profile's git author
 
-(R13) The antigravity profile's activation SHALL create an empty regular `~/.gitconfig` when none exists, and leave an existing one alone, so that the launcher's `git config --global` writes succeed while `~/.config/git/config` is a store link.
-Relies on: A620, A621; S: `home.activation.writableGitconfig` in the profile.
+(R13) The antigravity profile's activation SHALL make `~/.gitconfig`, when it is absent or a regular file, a regular file whose `user.name` and `user.email` are the profile's own git author, setting only those two keys, and SHALL leave a symlink or any other kind of file alone.
+Relies on: A620, A621; S: `home.activation.gitconfigAuthor` in the profile.
 
-#### Scenario: The launcher writes its credential helper
+#### Scenario: The launcher probes the author
 
 - **WHEN** an agent command in an environment set up by the install step runs `gh` with the platform's GitHub credential
-- **THEN** the launcher's `git config --global` writes land in `~/.gitconfig` without a lock error, and git uses the launcher's credential helper
+- **THEN** the launcher's `git config --global` writes land in `~/.gitconfig` without a lock error, its probe finds the profile's `user.name` and `user.email` and writes no other identity, and git uses the launcher's credential helper
+
+#### Scenario: The launcher wrote its identity earlier
+
+- **WHEN** `~/.gitconfig` holds the launcher's credential section and a `[user]` block naming the account's noreply address
+- **THEN** the next activation sets `user.name` and `user.email` to the profile's and leaves the credential section unchanged
 
 ### Requirement: The antigravity closure is published by CI
 
