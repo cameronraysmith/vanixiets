@@ -9,7 +9,8 @@ description: >
   when adding, gating, or reviewing any check (evaluation cost, attribute key-set
   strictness, nix-eval-jobs memory, per-system gating, nixpkgs instantiation count),
   when measuring or benchmarking flake evaluation, when judging whether a check is
-  vacuous, tautological, duplicated, or placed on the wrong rung, or when assigning a
+  vacuous, tautological, duplicated, or placed on the wrong rung, when writing the
+  mutants (negative controls) that prove a check can fail, or when assigning a
   check or VM test its size class or measuring how long one run takes.
 ---
 
@@ -475,10 +476,14 @@ The corollary is the rule an agent applies in review: a check that can be replac
 A check that cannot name a plausible incorrect implementation it would catch, and that nothing else catches, has no rung at all and is deleted rather than re-pinned.
 The question is the severity criterion from `preferences-validation-assurance`, applied to the check rather than to the code it targets.
 
+A check that claims to detect a class of defect carries a negative control for each property it claims: a mutant, the program, configuration or fixture with exactly that property broken, on which the check is required to fail.
+The check's own derivation, or for a runtime test a mutant test declared beside it through the repository's mutant helper, runs every mutant, so a check that cannot fail is caught when it is written and again whenever it or its target is edited, not by a later audit.
+A property that no mutant breaks is not a property the check may claim; where one cannot be mutated cheaply, a note beside the check says so.
+
 A mutant that demonstrates integrity runs only the case it must fail, not the regulator's full case set.
 Rerunning every case to judge one multiplies the check's cost by its case count in every build and adds no failure mode, since the other cases are already exercised by the unmutated regulator.
 
-`references/check-vacuity.md` names common vacuity patterns, each with its smell, a concrete instance, and the replacement, so that a reviewer can recognize them without re-deriving the argument.
+`references/check-vacuity.md` names common vacuity patterns, each with its smell, a concrete instance, and the replacement, so that a reviewer can recognize them without re-deriving the argument; its "Negative controls" section gives how to build the mutants.
 
 
 ## Cross-references
