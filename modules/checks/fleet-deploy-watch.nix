@@ -19,6 +19,13 @@
 # closing verdict are refused; the window's end or a reject at it gives one
 # rejected line.
 #
+# With /etc/fleet-converge/post.json, as an enrolled host has it: a rejected
+# line is posted once, at high priority, to its topic with its token file,
+# naming the host and the commit, after the host is back; a post that fails
+# is tried three times and the watcher still ends; a watcher armed without a
+# rejected line posts nothing. The mutants noPost, postBeforeRollback and
+# defaultPriority each fail a named post case.
+#
 # The watcher on a real host is observed by vmTests.x86_64-linux.fleet-deployer
 # (NixOS) and task 5.4 of delegate-fleet-deploys (darwin).
 { lib, ... }:
@@ -32,6 +39,35 @@
     }:
     let
       launchctl = pkgs.writeShellScriptBin "launchctl" ''echo "$*" >>"$FLEET_DEPLOY_WATCH_ROOT/launchctl"'';
+      # Records each post as JSON in the fixture root: message, topic, token
+      # file, the curl arguments less their `-H`s, and whether the host was
+      # back yet.
+      recorder = pkgs.writeShellScript "ntfy-send-recorder" ''
+        r=$FLEET_DEPLOY_WATCH_ROOT
+        if [ -e "$r/rollbacks" ]; then back=yes; else back=no; fi
+        headers=()
+        for a in "''${@:3}"; do [ "$a" = -H ] || headers+=("$a"); done
+        ${lib.getExe pkgs.jq} -nc --arg message "$1" --arg topic "$2" --arg token "''${NTFY_TOKEN_FILE:-}" \
+          --arg back "$back" '{message: $message, topic: $topic, token: $token, back: $back, args: $ARGS.positional}' \
+          --args "''${headers[@]}" >>"$r/posts"
+        exit "''${POST_STATUS:-0}"
+      '';
+      watch = lib.getExe self'.packages.fleet-deploy-watch;
+      mutant =
+        name: from: to:
+        pkgs.runCommand "fleet-deploy-watch-${name}" { } ''
+          mkdir -p "$out/bin"
+          cp ${watch} "$out/bin/fleet-deploy-watch"
+          chmod +w "$out/bin/fleet-deploy-watch"
+          substituteInPlace "$out/bin/fleet-deploy-watch" --replace-fail ${lib.escapeShellArg from} ${lib.escapeShellArg to}
+        '';
+      mutants = {
+        noPost = mutant "noPost" "    back\n    announce\n" "    back\n";
+        postBeforeRollback =
+          mutant "postBeforeRollback" "    back\n    announce\n"
+            "    announce\n    back\n";
+        defaultPriority = mutant "defaultPriority" ''-H "Priority: high"'' ''-H "Priority: default"'';
+      };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       # Size classes (declare-test-size-classes design D1, D2): the median of
@@ -115,6 +151,32 @@
             rolledBack() { [ -e "$r/rollbacks" ]; }
             unloaded() { [ "$os" != Darwin ] || grep -qx 'bootout system/org.vanixiets.fleet-deploy-watch' "$r/launchctl" 2>/dev/null; }
 
+            # posting: post.json naming the recorder, as an enrolled host has it.
+            posting() {
+              mkdir -p "$r/etc/fleet-converge"
+              printf '{"command":"%s","tokenFile":"/fixture/token","topic":"fleet-converge"}\n' ${recorder} \
+                >"$r/etc/fleet-converge/post.json"
+            }
+            posts() { if [ -e "$r/posts" ]; then jq -s length "$r/posts"; else echo 0; fi; }
+
+            # rejectPosted: a local rejection, posted once at high priority
+            # after the host is back.
+            rejectPosted() {
+              setup "$os"
+              posting
+              start posted 7200 300 "$line"
+              switched
+              give 0 --reject posted "failed unit x.service" || fail "rejection posted" "refused: $(cat "$r/verdicts")"
+              if ended "rejection posted" 7; then
+                [ "$(posts)" = 1 ] || fail "rejection posted" "$(posts) posts, not 1"
+                jq -e '.back == "yes"' "$r/posts" >/dev/null || fail "rejection posted" "posted before the host was back"
+                jq -e 'any(.args[]; . == "Priority: high")' "$r/posts" >/dev/null || fail "rejection posted" "not posted at high priority"
+                jq -e '.topic == "fleet-converge" and .token == "/fixture/token" and any(.args[]; . == "Title: pyrite rejected main mmmm")
+                  and (.message | contains("pyrite") and contains("main mmmm") and contains("failed unit x.service"))' "$r/posts" >/dev/null \
+                  || fail "rejection posted" "wrong post: $(cat "$r/posts" 2>/dev/null)"
+              fi
+            }
+
             for os in Linux Darwin; do
               setup "$os"
               start same 7200 300
@@ -135,13 +197,17 @@
               fi
 
               setup "$os"
+              posting
               start unconfirmed 7200 5
               ln -sfn "$r/sys/new" "$r/run/current-system"
               if ended "changed, unconfirmed" 20; then
                 rolledBack || fail "changed, unconfirmed" "did not roll back: $(tr '\n' ';' <"$r/log")"
                 [ "$(readlink "$r/run/current-system")" = "$r/sys/old" ] || fail "changed, unconfirmed" "not back on the recorded system"
                 [ -e "$r/var/log/deploy-record.jsonl" ] && fail "changed, unconfirmed" "appended to the record without a rejected line"
+                [ "$(posts)" = 0 ] || fail "changed, unconfirmed" "posted without a rejected line"
               fi
+
+              rejectPosted
 
               setup "$os"
               start idle 5 300
@@ -195,11 +261,13 @@
               ended "unknown id" 7 || true
 
               setup "$os"
+              posting
               start window 7200 5 "$line"
               ln -sfn "$r/sys/new" "$r/run/current-system"
               if ended "unconfirmed with a rejected line" 20; then
                 rolledBack || fail "unconfirmed with a rejected line" "did not roll back"
                 [ "$(rejections)" = 1 ] || fail "unconfirmed with a rejected line" "$(rejections) rejected lines, not 1"
+                [ "$(posts)" = 1 ] || fail "unconfirmed with a rejected line" "$(posts) posts, not 1"
               fi
               [ "$(head -n 1 "$confirm/window.verdict")" = unconfirmed ] || fail "unconfirmed with a rejected line" "the window claimed no verdict"
               echo window >"$confirm/watching"
@@ -244,6 +312,36 @@
               give 0 --confirm stopped && fail "stopped" "a later confirmation was accepted"
               give 0 --reject stopped "late" && fail "stopped" "a later rejection was accepted"
             done
+
+            os=Linux
+            setup "$os"
+            posting
+            export POST_STATUS=1
+            start unposted 7200 300 "$line"
+            switched
+            give 0 --reject unposted "x" || fail "post failing" "refused"
+            if ended "post failing" 20; then
+              rolledBack || fail "post failing" "did not roll back"
+              [ "$(posts)" = 3 ] || fail "post failing" "$(posts) attempts, not 3"
+              grep -q 'could not post the rejection' "$r/log" || fail "post failing" "no line saying so"
+            fi
+            unset POST_STATUS
+
+            # mutantFails <name> <bin> <message>: the post case on that
+            # watcher fails with the message.
+            mutantFails() {
+              if (failed=0; PATH=$2/bin:$PATH; rejectPosted; [ "$failed" = 0 ]) >"$TMPDIR/$1.log" 2>&1; then
+                fail "mutant $1" "passed the post case"
+              elif grep -qF "$3" "$TMPDIR/$1.log"; then
+                echo "mutant $1 rejected: $3"
+              else
+                fail "mutant $1" "failed otherwise: $(cat "$TMPDIR/$1.log")"
+              fi
+            }
+            mutantFails noPost ${mutants.noPost} "rejection posted: 0 posts, not 1"
+            mutantFails postBeforeRollback ${mutants.postBeforeRollback} "rejection posted: posted before the host was back"
+            mutantFails defaultPriority ${mutants.defaultPriority} "rejection posted: not posted at high priority"
+
             [ "$failed" = 0 ]
             touch $out
           '';

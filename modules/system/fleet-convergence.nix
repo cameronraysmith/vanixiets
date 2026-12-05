@@ -46,9 +46,30 @@ let
           internal = true;
           description = "fleet-converge-health, run by comin after each deployment; null runs nothing.";
         };
+        ntfySend = lib.mkOption {
+          type = lib.types.package;
+          default = pkgs.ntfy-send;
+          defaultText = lib.literalExpression "pkgs.ntfy-send";
+          internal = true;
+          description = "The ntfy client the rollback watcher and the gate post to the convergence topic with.";
+        };
+        notifyTokenFile = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = config.vanixiets.secrets.ntfy-alerter.files.token.path or null;
+          defaultText = lib.literalExpression "the ntfy-alerter token's path, which every collecting host of flake.lib.observabilityHosts has";
+          internal = true;
+          description = "The alerter token those posts carry; root-only.";
+        };
       };
 
       config = lib.mkIf cfg.enrolled {
+        assertions = [
+          {
+            assertion = cfg.notifyTokenFile != null;
+            message = "fleet-convergence: ${name} is enrolled without the ntfy alerter token; only a collecting host of flake.lib.observabilityHosts has it.";
+          }
+        ];
+
         services.comin = {
           enable = true;
           package = pkgs.comin;
@@ -91,6 +112,13 @@ let
           );
           ${fleetConvergence.allowedSignersEtc} = lib.mkIf (cfg.signer != null) {
             text = fleetConvergence.allowedSignersLine cfg.signer + "\n";
+          };
+          # Where the rollback watcher and the gate post a convergence
+          # outcome.
+          ${fleetConvergence.postConfigEtc}.text = builtins.toJSON {
+            command = lib.getExe cfg.ntfySend;
+            tokenFile = cfg.notifyTokenFile;
+            inherit (fleetConvergence) topic;
           };
         };
       };

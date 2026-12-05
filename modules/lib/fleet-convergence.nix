@@ -63,6 +63,9 @@ let
   cominProfile = "/nix/var/nix/profiles/system-profiles/comin";
   gateConfigEtc = "fleet-converge/gate.json";
   healthConfigEtc = "fleet-converge/health.json";
+  # The ntfy client, token file and topic of a converging host's posts,
+  # which fleet-deploy-watch reads at this path.
+  postConfigEtc = "fleet-converge/post.json";
   nixbotMetrics = "http://127.0.0.1:9180/metrics";
   # The ntfy topic every convergence outcome is posted to, with the alerter
   # token.
@@ -505,6 +508,7 @@ in
       topic
       gateConfigEtc
       healthConfigEtc
+      postConfigEtc
       plan
       waveOf
       branchOf

@@ -25,7 +25,9 @@
 # fleet-converge-health gives the watched id root's verdict on the host:
 # `--confirm`, or `--reject`, which returns the host at once. The first of
 # them and the window's end wins (<dir>/<id>.verdict). Given <line>, a JSON
-# object, the watcher appends it with `kind` and `reason` when it returns.
+# object, the watcher appends it with `kind` and `reason` when it returns,
+# and once the host is back posts it at high priority as
+# /etc/fleet-converge/post.json says, where that file exists.
 #
 # No `set -e`: the watcher unloads its own job on every path (finish) and
 # never exits early on error.
@@ -156,11 +158,30 @@ finish() {
 trap finish TERM
 
 # record <reason>: the rejected line, when the arm gave one.
+rejected=
 record() {
   [ -n "$line" ] || return 0
-  deploy-record-append --file "$root/var/log/deploy-record.jsonl" \
-    "$(jq -c --arg reason "$1" '. + {kind: "rejected", reason: $reason}' <<<"$line")" ||
+  rejected=$(jq -c --arg reason "$1" '. + {kind: "rejected", reason: $reason}' <<<"$line")
+  deploy-record-append --file "$root/var/log/deploy-record.jsonl" "$rejected" ||
     echo "fleet-deploy-watch $id: could not append the rejected line"
+}
+
+# announce: the rejected line's one post, tried up to three times, after the
+# host is back so a post cannot delay the rollback.
+announce() {
+  [ -n "$rejected" ] && [ -r "$root/etc/fleet-converge/post.json" ] || return 0
+  post=$(cat "$root/etc/fleet-converge/post.json")
+  title=$(jq -r '"\(.host) rejected main \((.commit // "?")[:12])"' <<<"$rejected")
+  message=$(jq -r '"\(.host) returned to its previous system and will not take main \((.commit // "?")[:12]) (deploy \(.rejected[:12])) again: \(.reason). Fix it on main; a later commit converges. Details: /var/log/deploy-record.jsonl and the rollback watcher'"'"'s log on \(.host)."' <<<"$rejected")
+  for attempt in 1 2 3; do
+    if NTFY_TOKEN_FILE=$(jq -r .tokenFile <<<"$post") "$(jq -r .command <<<"$post")" \
+      "$message" "$(jq -r .topic <<<"$post")" -H "Priority: high" -H "Title: $title"; then
+      echo "fleet-deploy-watch $id: posted the rejection"
+      return 0
+    fi
+    [ "$attempt" = 3 ] || sleep 5
+  done
+  echo "fleet-deploy-watch $id: could not post the rejection"
 }
 
 back() {
@@ -192,6 +213,7 @@ while [ "$(current)" = "$before" ]; do
     reason=$(reason)
     echo "fleet-deploy-watch $id: rejected ($reason); the system did not change"
     record "$reason"
+    announce
     finish
   fi
   if [ "$waited" -ge "$wait" ]; then
@@ -210,6 +232,7 @@ while ! confirmed; do
     echo "fleet-deploy-watch $id: rejected ($reason); returning to $before"
     record "$reason"
     back
+    announce
     finish
   fi
   # A verdict given meanwhile decides at the next turn.
@@ -217,6 +240,7 @@ while ! confirmed; do
     echo "fleet-deploy-watch $id: no confirmation; returning to $before"
     record "not confirmed within ${window}s of activation"
     back
+    announce
     finish
   fi
   sleep 5

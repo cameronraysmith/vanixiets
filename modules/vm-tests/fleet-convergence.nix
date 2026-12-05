@@ -3,9 +3,9 @@
 # `target`, which evaluates each signed `deploy` head of the `deployer`'s
 # forge from this flake's source, offline, and may only substitute from the
 # deployer's signed cache; the deployer's requests hold and release it.
-# Only the remote, poller period, signer, windows, settle and probes are the
-# test's; the gate's timer is off, so every judgement comes from comin's
-# post-build command or from a case starting the gate's unit.
+# Only the remote, poller period, signer, windows, settle, probes and the
+# recording ntfy-send are the test's; the gate's timer is off, so every
+# judgement comes from comin's post-build command or a case starting it.
 { self, ... }:
 {
   perSystem =
@@ -37,6 +37,20 @@
         name = "ntfy-send";
         text = ''
           printf '%s\t%s\t%s\n' "$1" "''${2:-}" "''${*:3}" >>/var/lib/fleet-deploy-notify/posts
+        '';
+      };
+      # The target's ntfy-send: one JSON line per post, with its token file
+      # and its curl arguments less `-H`.
+      targetNtfySend = pkgs.writeShellApplication {
+        name = "ntfy-send";
+        runtimeInputs = [ pkgs.jq ];
+        text = ''
+          mkdir -p /var/lib/fleet-converge-posts
+          headers=()
+          for a in "''${@:3}"; do [ "$a" = -H ] || headers+=("$a"); done
+          jq -nc --arg message "$1" --arg topic "$2" --arg token "''${NTFY_TOKEN_FILE:-}" \
+            '{message: $message, topic: $topic, token: $token, args: $ARGS.positional}' --args "''${headers[@]}" \
+            >>/var/lib/fleet-converge-posts/posts
         '';
       };
       # $1 must be `git+file://<worktree>?rev=<commit>`; sets $tree.
@@ -270,6 +284,8 @@
               vanixiets.fleetConvergence = {
                 enrolled = true;
                 inherit signer;
+                ntfySend = targetNtfySend;
+                notifyTokenFile = "/run/fleet-converge-test-token";
               };
               services.comin.remotes = lib.mkForce [
                 {
@@ -435,6 +451,10 @@
 
             def kind(k):
                 return [l for l in record() if l.get("kind") == k]
+
+            def target_posts():
+                text = target.succeed("cat /var/lib/fleet-converge-posts/posts 2>/dev/null || true")
+                return [json.loads(l) for l in text.splitlines() if l.strip()]
 
             def current():
                 return target.succeed("readlink -f /run/current-system").strip()
@@ -621,6 +641,14 @@
                 assert len(rejected) == 1 and rejected[0]["rejected"] == df, kind("rejected")
                 assert "failed unit broken.service" in rejected[0]["reason"], rejected
                 assert not any(l["commit"] == mf for l in kind("converged"))
+                # One high-priority post of it, naming the host and the commit.
+                target.wait_until_succeeds("test -s /var/lib/fleet-converge-posts/posts", timeout=30)
+                posts = target_posts()
+                assert len(posts) == 1, posts
+                post = posts[0]
+                assert post["topic"] == "${fleetConvergence.topic}" and post["token"] == "/run/fleet-converge-test-token", post
+                assert "Priority: high" in post["args"] and f"Title: target rejected main {mf[:12]}" in post["args"], post
+                assert f"main {mf[:12]}" in post["message"] and "failed unit broken.service" in post["message"], post
 
             with subtest("a generation that changes comin's own unit"):
                 restart = systems["restart"]
@@ -647,6 +675,9 @@
                 target.succeed("journalctl --no-pager -t fleet-deploy-watch | tail -n 5 | grep -q ': confirmed$'")
                 assert not any(l["commit"] == mr for l in kind("rejected"))
                 assert current() == restart["out"]
+
+            with subtest("the target posted the rejection alone"):
+                assert len(target_posts()) == 1, target_posts()
           '';
         }
       );
