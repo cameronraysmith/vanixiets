@@ -27,6 +27,15 @@ clan machines update <host> --target-host root@<public address> --flake "git+fil
 
 If SSH itself is gone, use the provider console (Hetzner for cinnabar and magnetite, GCP for galena and scheelite).
 
+After any rollback of magnetite's system, to an older generation or by deploying an older commit, read back the bypass actors of the two rulesets on `deploy` and `deploy-wave-*`, because a gitea-mq from before its ruleset patch adds its App to every branch ruleset at its first start and nothing alerts on it:
+
+```bash
+gh api repos/cameronraysmith/vanixiets/rulesets/28801596 --jq .bypass_actors
+gh api repos/cameronraysmith/vanixiets/rulesets/28801603 --jq .bypass_actors
+```
+
+The first lists only the App `vanixiets-flake-updater` (id 2369061) and the second nothing; any other actor is the gitea-mq App re-added, to remove with an update that keeps every other field of the ruleset.
+
 ## pyrite over iroh
 
 pyrite runs a `p2p-ssh-iroh` listener (clan instance `iroh`, `modules/clan/inventory/services/p2p-ssh-iroh.nix`) that forwards iroh connections to its sshd.
