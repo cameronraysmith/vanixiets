@@ -22,18 +22,20 @@ Confirm each clipboard copy with "On your clipboard." and wait for the next inpu
 
 The workspace defaults to `modeling-workspace` unless the user specifies otherwise.
 The aggregate defaults to `~/projects/modeling-workspace/modeling-references` unless the user specifies otherwise.
-Either override persists for the remainder of the session once changed.
+No converter is passed by default, so `/doc-to-md` picks one: Datalab's hosted API when a credential exists, local marker otherwise.
+When the user names a converter (`datalab` or `marker`), append `--converter <name>`.
+Each override persists for the remainder of the session once changed.
 
 ## Command construction
 
 The output is a single-line string with this structure:
 
 ```
-/doc-to-md <citation> --pdf '<path1>' ['<path2>' ...] --workspace <workspace> --aggregate <aggregate-path>
+/doc-to-md <citation> --pdf '<path1>' ['<path2>' ...] --workspace <workspace> --aggregate <aggregate-path> [--converter <datalab|marker>]
 ```
 
 Wrap each PDF path in single quotes to handle spaces.
-Place `--pdf` before the path list, `--workspace` next, and `--aggregate` at the end.
+Place `--pdf` before the path list, `--workspace` next, then `--aggregate`, and `--converter` last when present.
 Strip trailing arXiv references (e.g., `arXiv:2404.12484`, `arXiv:https://arxiv.org/abs/...`) from citations when a DOI is already present, since `/doc-to-md` resolves arXiv sources via DOI.
 Preserve the citation string exactly as provided otherwise.
 

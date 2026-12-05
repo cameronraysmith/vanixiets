@@ -1,7 +1,7 @@
 ---
 name: doc-to-md
 description: Convert a scholarly reference (paper or book) from PDF or arXiv LaTeX source into a structured, modular markdown repository with indexed sections, README, and token counts.
-argument-hint: <reference> [--pdf <path>...] [--workspace <name>] [--aggregate <path>]
+argument-hint: <reference> [--pdf <path>...] [--workspace <name>] [--aggregate <path>] [--converter datalab|marker]
 disable-model-invocation: true
 ---
 
@@ -19,6 +19,8 @@ Parse `$ARGUMENTS` for:
 - **Workspace**: target subdirectory name under `~/projects/` (e.g. `modeling-workspace`)
 - **Aggregate**: path to a subtree aggregate repository (e.g. `~/projects/modeling-workspace/modeling-references`).
   When provided, the completed repo is added as a subtree to the aggregate after GitHub publish.
+- **Converter**: `datalab` or `marker`, the tool that converts PDFs in Path B.
+  When absent, Phase 1 resolves it.
 
 If arguments are ambiguous or incomplete, ask the user to clarify before proceeding.
 
@@ -33,7 +35,19 @@ Check for arXiv preprint availability.
 If an arXiv ID is provided or discoverable from the DOI, Path A (LaTeX source) is available.
 Otherwise, use Path B (PDF-only).
 
-Present the resolved inputs, chosen pathway, and target path `~/projects/<workspace>/<repo-name>/` to the user for confirmation before proceeding.
+For Path B, resolve the converter.
+`datalab` sends the PDF to Datalab's hosted convert API (datalab.to) and returns in well under a minute for a paper; `marker` runs the same model family locally and can take hours on CPU.
+Use `datalab` when `--converter` is absent and a Datalab credential exists:
+
+```bash
+test -n "$DATALAB_API_KEY" || test -f "${XDG_CONFIG_HOME:-$HOME/.config}/datalab/config.json"
+```
+
+Use `marker` when no credential exists; the user creates one with `uvx --from 'datalab-python-sdk==0.17.0' datalab login`.
+`datalab` uploads the document to a third party and bills the user's Datalab account per page ([pricing](https://www.datalab.to/pricing)).
+If the document is not a published work, such as a draft, a manuscript under review or an internal report, ask the user before uploading it, and use `marker` if they decline.
+
+Present the resolved inputs, chosen pathway, the converter for Path B, and target path `~/projects/<workspace>/<repo-name>/` to the user for confirmation before proceeding.
 
 ### Prerequisites
 
@@ -48,8 +62,8 @@ When arXiv LaTeX source is available, download and convert.
 ### Initialize repo
 
 ```bash
-mkdir -p ~/projects/<workspace>/<repo-name> && cd "$_"
-git init && git commit --allow-empty -m "initial commit (empty)"
+mkdir -p ~/projects/<workspace>/<repo-name> && cd ~/projects/<workspace>/<repo-name> && pwd
+git init -b main && git commit --allow-empty -m "initial commit (empty)"
 git lfs install --local
 cat > .gitattributes << 'GITATTR'
 *.pdf filter=lfs diff=lfs merge=lfs -text
@@ -64,6 +78,9 @@ cat > .gitattributes << 'GITATTR'
 GITATTR
 git add .gitattributes && git commit -m "chore: configure git-lfs for binary files"
 ```
+
+Stop if `pwd` did not print the new directory: `git init` and the commits that follow act on whatever repository the shell is in.
+Where shell state does not persist between tool calls, start every later command with `cd ~/projects/<workspace>/<repo-name> &&`.
 
 ### Download LaTeX source
 
@@ -88,7 +105,7 @@ pandoc latex/<main>.tex -o <repo-name>.md \
 git add <repo-name>.md && git commit -m "feat: convert LaTeX to markdown via pandoc"
 ```
 
-If pandoc fails on complex LaTeX (custom macros, missing packages), fall back to marker on the PDF as in Path B.
+If pandoc fails on complex LaTeX (custom macros, missing packages), fall back to converting the PDF as in Path B.
 Note the fallback in the README if this occurs.
 
 ### Copy local PDF
@@ -102,13 +119,13 @@ git add pdfs/ && git commit -m "feat: add source PDF"
 
 ## Phase 2b: PDF-only pathway
 
-When only PDF(s) are available, convert via marker.
+When only PDF(s) are available, convert them with the converter resolved in Phase 1.
 
 ### Initialize repo
 
 ```bash
-mkdir -p ~/projects/<workspace>/<repo-name> && cd "$_"
-git init && git commit --allow-empty -m "initial commit (empty)"
+mkdir -p ~/projects/<workspace>/<repo-name> && cd ~/projects/<workspace>/<repo-name> && pwd
+git init -b main && git commit --allow-empty -m "initial commit (empty)"
 git lfs install --local
 cat > .gitattributes << 'GITATTR'
 *.pdf filter=lfs diff=lfs merge=lfs -text
@@ -124,6 +141,9 @@ GITATTR
 git add .gitattributes && git commit -m "chore: configure git-lfs for binary files"
 ```
 
+Stop if `pwd` did not print the new directory: `git init` and the commits that follow act on whatever repository the shell is in.
+Where shell state does not persist between tool calls, start every later command with `cd ~/projects/<workspace>/<repo-name> &&`.
+
 ### Copy and rename source PDFs
 
 Rename PDFs to lowercase kebab-case on copy: `<first-author>-<year>-<title-fragment>.pdf`.
@@ -136,7 +156,79 @@ cp "<original-path>" "pdfs/<first-author>-<year>-<title-fragment>.pdf"
 git add pdfs/ && git commit -m "feat: add source PDFs"
 ```
 
-### Set up Python environment
+### Convert through Datalab
+
+Skip to "Set up Python environment for marker" when the converter is `marker`.
+
+One request converts one file, so when the reference has more than one PDF, merge them first, main document first, into `/tmp/doc-to-md/<repo-name>.pdf`, outside the repository.
+The single markdown file that comes back then reads as one document, main text followed by supplement, and Phase 3 splits it like any other.
+
+```bash
+mkdir -p /tmp/doc-to-md
+qpdf --show-npages pdfs/<main>.pdf; qpdf --show-npages pdfs/<supplement>.pdf
+qpdf --empty --pages pdfs/<main>.pdf pdfs/<supplement>.pdf -- /tmp/doc-to-md/<repo-name>.pdf; echo "merge=$?"
+qpdf --check /tmp/doc-to-md/<repo-name>.pdf >/dev/null; echo "check=$?"
+qpdf --show-npages /tmp/doc-to-md/<repo-name>.pdf
+```
+
+`merge=3` means `qpdf` repaired a defect in an input and still wrote the output; `merge=2` is a failure.
+The merge is good when `qpdf --check` on the output exits 0 and its page count is the sum of the inputs'.
+With a single PDF, skip the merge and convert `pdfs/<main>.pdf` directly; `/tmp/doc-to-md/<repo-name>.pdf` below then stands for that file.
+
+```bash
+uvx --from 'datalab-python-sdk==0.17.0' datalab convert /tmp/doc-to-md/<repo-name>.pdf \
+  --mode balanced --disable_image_captions --format markdown,json --max_polls 1800 -o ./
+```
+
+The CLI writes `./<stem>/<stem>.md`, `<stem>.json`, the extracted figures as `<hash>_img.jpg`, `<stem>.metadata.json`, and a `.datalab-output` marker file, where `<stem>` is the input's file name without `.pdf`: `<repo-name>` for a merged file.
+Each flag is there for a reason:
+
+- `--mode balanced` is stated because the CLI's own default is `fast`.
+  `accurate` rewrites the text inside figures and can emit a long run of invented panel entries, so use it only when `balanced` garbles a table or a scanned page, and run the repetition check below on its output.
+- `--disable_image_captions` asks the service not to write a description of each figure into the text.
+  It reduces them without removing them, and the step below removes the rest.
+- `--format markdown,json` adds the JSON output, whose Figure blocks say which paragraphs of the markdown the service produced from each image.
+- `--max_polls 1800` raises the wait from the default of 300 one-second polls, which a book can exceed.
+
+Do not pass `--paginate`, which puts page separators into the text that Phase 3 would have to remove.
+Page headers and footers are dropped by default.
+
+After each image link the markdown carries paragraphs produced from the image itself: the labels printed inside the figure and model-written descriptions of it, neither of which is the paper's prose.
+Remove them, then delete the JSON, which is not committed:
+
+```bash
+python3 <skill-dir>/scripts/strip_figure_text.py <stem>/<stem>.md <stem>/<stem>.json
+rm <stem>/<stem>.json
+```
+
+The script keeps each image link and the paper's own caption and prints `removed=<n> unmatched=<m>`.
+When `unmatched` is not 0, some figure's paragraphs did not follow its image link as the JSON describes, and the script left them: read the text after each image link and delete what the PDF does not contain as running text.
+
+Check the result before committing it:
+
+```bash
+md=<stem>/<stem>.md
+jq '.failed_pages' <stem>/<stem>.metadata.json
+wc -w < "$md"; pdftotext /tmp/doc-to-md/<repo-name>.pdf - | wc -w
+rg -c '^\$\$' "$md"
+rg -v '^\s*$' "$md" | sort | uniq -c | sort -rn | head -5
+```
+
+`failed_pages` must be `[]`.
+The two word counts differ by a few percent in either direction, because equations become LaTeX and the text inside figures is removed; a markdown count more than a tenth below `pdftotext`'s means pages were dropped.
+Display equations appear as `$$...$$` and inline math as `$...$`, so a math-heavy paper with a count of zero was not converted properly.
+In the last command, a line of prose repeated dozens of times is invented content: rerun in `balanced` if it came from `accurate`, and report it to the user if it came from `balanced`.
+
+```bash
+rm <stem>/.datalab-output
+git add <stem>/ && git commit -m "feat: convert PDFs via Datalab"
+```
+
+If the request fails for a reason other than a missing credential, report the error to the user rather than silently switching to `marker`.
+Path B ends here for `datalab`; continue with Phase 3.
+Without the uv project that the marker steps create, run Phase 4's token counting with `uv run --no-project --with tiktoken python3`.
+
+### Set up Python environment for marker
 
 `marker-pdf` requires Python 3.12 or earlier (incompatible with 3.13+).
 Pin the version explicitly to avoid build failures from the system Python.
@@ -160,7 +252,7 @@ __pycache__/
 git add .gitignore pyproject.toml uv.lock && git commit -m "chore: add uv project for PDF conversion"
 ```
 
-### Convert PDFs
+### Convert PDFs with marker
 
 Marker conversion can be slow, especially on CPU fallback (potentially hours for long documents).
 Run marker in the background using the Bash tool's `run_in_background: true` parameter to avoid the 10-minute timeout limit, then poll for completion.
@@ -230,30 +322,10 @@ If all three marker fallbacks fail, stop and report the issue to the user rather
 
 ### Analyze heading structure
 
-Inspect the monolithic markdown to identify section boundaries.
-
-Using pandoc JSON AST (preferred when the markdown is well-formed):
+List the headings of the monolithic markdown with their line numbers to identify section boundaries:
 
 ```bash
-pandoc <source>.md -t json | python3 -c "
-import json, sys
-doc = json.load(sys.stdin)
-for i, block in enumerate(doc['blocks']):
-    if block['t'] == 'Header':
-        level = block['c'][0]
-        inlines = block['c'][2]
-        text = ''.join(
-            i.get('c', '') if isinstance(i.get('c', ''), str) else ''
-            for i in inlines
-        )
-        print(f'{i:4d} H{level}: {text}')
-"
-```
-
-Fallback when pandoc cannot parse (common with marker output):
-
-```bash
-rg '^#{1,6} ' <source>.md --line-number
+rg -n '^#{1,6} ' <source>.md
 ```
 
 ### Determine split strategy
@@ -270,20 +342,26 @@ The script should:
 
 1. Read the monolithic markdown file
 2. Split at heading boundaries identified by line number ranges from the analysis above
-3. Normalize heading levels so the top-level section in each file is h1, subsections are h2, etc.
-4. Use pandoc JSON AST for heading normalization when feasible (read markdown, manipulate AST, write back)
+3. Normalize heading levels so the top-level section in each file is h1, subsections are h2, etc., by changing only the `#` prefix of heading lines
+4. Rewrite each image link from `![...](<file>)` to `![...](../<image-dir>/<file>)`, where `<image-dir>` is the folder that holds the monolithic markdown and its figures, so the link resolves from the section file
 5. Write each section to its numbered file
-6. Generate `00-index.md` with a table mapping filenames to brief descriptions
+
+Do not pass the text through a pandoc markdown round trip, which rewrites escapes, tables and math throughout.
 
 ```bash
 mkdir -p scripts
 # (write the generated script to scripts/split-sections.py)
 python3 scripts/split-sections.py
-git add scripts/ chapters/ && git commit -m "feat: split into modular section files"
+git add scripts/ sections/ && git commit -m "feat: split into modular section files"
 ```
 
-Use `chapters/` for books, `sections/` for papers.
+Use `chapters/` in place of `sections/` for books, here and in Phase 4.
 Verify no empty files were produced and that all content from the source is accounted for.
+Verify that every image link resolves:
+
+```bash
+cd sections && rg -o --no-filename '!\[[^]]*\]\(([^)]*)\)' -r '$1' *.md | sort -u | while read -r f; do test -f "$f" || echo "missing: $f"; done
+```
 
 ## Phase 4: README and index
 
@@ -307,7 +385,7 @@ cat <file>.md | ttok
 
 1. Document title as h1
 2. Authors and formatted citation
-3. Source information: DOI/arXiv link, conversion method (pandoc from LaTeX / marker from PDF)
+3. Source information: DOI/arXiv link, conversion method (pandoc from LaTeX / Datalab hosted convert with its mode / marker from PDF)
 4. Files table: filename, brief description, token count
 5. Total token count across all section files
 6. Contents: hierarchical outline showing major sections and key subsections from each file
@@ -315,9 +393,10 @@ cat <file>.md | ttok
 ### 00-index.md structure
 
 Document title as h1, then a table mapping each numbered file to a one-line description.
+Write it to `sections/00-index.md`.
 
 ```bash
-git add README.md chapters/00-index.md && git commit -m "docs: add README and section index"
+git add README.md sections/00-index.md && git commit -m "docs: add README and section index"
 ```
 
 ## Verification checklist
@@ -329,6 +408,7 @@ Before presenting results to the user, verify:
 - README.md has accurate token counts and a contents outline
 - No empty section files exist
 - Heading levels are normalized within each file
+- Image links in section files resolve to files in the repository
 - Mathematical notation is preserved (inline `$...$`, display `$$...$$`)
 - Git history has atomic commits for each phase
 - `.venv/` and `__pycache__/` are gitignored (if uv project was created)
@@ -353,6 +433,7 @@ cd <aggregate-path>
 export GIT_LFS_SKIP_SMUDGE=1
 git remote add <repo-name> ~/projects/<workspace>/<repo-name> 2>/dev/null || true
 git fetch <repo-name> main
+git update-index -q --refresh
 git subtree add --prefix=<repo-name> <repo-name> main -m "subtree: add <repo-name>"
 unset GIT_LFS_SKIP_SMUDGE
 ```
