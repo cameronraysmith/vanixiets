@@ -17,8 +17,13 @@ node_modules/
 # TypeScript/npm build artifacts
 dist/
 apm_modules/
-# .agents/skills/ is regenerated from apm.yml + apm.lock.yaml.
-.agents/
+# .agents/ is generated state (the context composition stamp, and .agents/skills/
+# regenerated from apm.yml + apm.lock.yaml), except environment.json, the
+# Antigravity install step. A directory rule could not re-include it, so the
+# root's contents are ignored and any nested .agents/ whole.
+/.agents/*
+!/.agents/environment.json
+*/**/.agents/
 # Google's Antigravity agent writes its built-in skills here when a conversation starts in this checkout.
 /skills/system/
 build/

@@ -1,21 +1,31 @@
-# Holds the `claude-sandbox-setup` app (modules/apps/claude-sandbox-setup.nix and
-# its .sh sidecar), the Claude Code cloud environment's setup step, and the
-# bootstrap its setup box holds. Evaluation-time obligations: the asserts fire
-# when this attribute is evaluated, over the package's script text; its build
-# depends on the package, whose writeShellApplication build shellchecks it.
+# Holds the `claude-sandbox-setup` and `sandbox-setup` apps
+# (modules/apps/sandbox-setup.nix and its .sh sidecar), the sandbox setup step,
+# the bootstrap a Claude Code cloud environment's setup box holds, and the
+# install shim scripts/sandbox-bootstrap.sh. Evaluation-time obligations: the
+# asserts fire when this attribute is evaluated, over each package's script
+# text; its build depends on both packages, whose writeShellApplication builds
+# shellcheck them.
 #
 # - the bootstrap is at most 200 columns per line, a tab counting 8, since the
 #   platform refuses a wider setup-script line (A187);
-# - the bootstrap that the app module's header comment and the profile's README
-#   document equals the lines generated here from lib/caches.nix;
-# - the script realises with `--max-jobs 0 --option builders ''`, so the
+# - the bootstrap that the app module's comment and the claude-sandbox
+#   README document, and the shim's `nix run` command, equal the lines
+#   generated here from lib/caches.nix;
+# - each script realises with `--max-jobs 0 --option builders ''`, so a
 #   profile's closure is never built;
 # - its C, S and K are the two caches' entries in lib/caches.nix, S and K as
 #   bash arrays expanded only quoted, since the Q97 probe saw an unquoted
 #   string split into arguments;
 # - it ends in `exit 0`, since a non-zero setup step stops the session from
-#   starting (A170).
-{ lib, ... }:
+#   starting;
+# - each profile in `flake.lib.sandboxSetupProfiles` names its home
+#   configuration's user, home and bootstrap report directory.
+{
+  config,
+  lib,
+  self,
+  ...
+}:
 let
   caches = import ../../lib/caches.nix;
   hosts = [
@@ -37,26 +47,28 @@ let
 
   # One `nix run` command split with `\` continuations: the platform refuses a
   # setup-script line wider than 200 columns, a tab counting 8 (A187).
-  bootstrap = [
-    "#!/bin/bash"
-    "nix run \\"
+  nixRun = head: app: [
+    "${head} \\"
     "  --option substituters ${lib.escapeShellArg (lib.concatStringsSep " " substituters)} \\"
     "  --option trusted-public-keys ${lib.escapeShellArg (lib.concatStringsSep " " publicKeys)} \\"
     "  --option accept-flake-config false \\"
-    "  ${lib.escapeShellArg "git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#claude-sandbox-setup"}"
-    "exit 0"
+    "  ${lib.escapeShellArg "git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#${app}"}"
   ];
+  bootstrap = [ "#!/bin/bash" ] ++ nixRun "nix run" "claude-sandbox-setup" ++ [ "exit 0" ];
   columns = line: lib.stringLength line + 7 * (lib.length (lib.splitString "\t" line) - 1);
   wide = lib.filter (line: columns line > 200) bootstrap;
   documents = {
-    "modules/apps/claude-sandbox-setup.nix" = lib.concatMapStrings (l: "#   ${l}\n") bootstrap;
+    "modules/apps/sandbox-setup.nix" = lib.concatMapStrings (l: "  #   ${l}\n") bootstrap;
     "modules/home/users/claude-sandbox/README.md" = lib.concatLines bootstrap;
+    "scripts/sandbox-bootstrap.sh" = lib.concatStringsSep "\n" (
+      nixRun "nix --extra-experimental-features 'nix-command flakes' run" "sandbox-setup"
+    );
   };
   undocumented = lib.filter (
     file: !lib.hasInfix documents.${file} (builtins.readFile (../.. + "/${file}"))
   ) (lib.attrNames documents);
 
-  sidecar = "modules/apps/claude-sandbox-setup.sh";
+  sidecar = "modules/apps/sandbox-setup.sh";
   assignments = [
     "C=${lib.escapeShellArg fleetCache}"
     "S=(${lib.escapeShellArgs substituters})"
@@ -67,6 +79,58 @@ let
     "\"\${K[*]}\""
     "\"\${O[@]}\""
   ];
+
+  profiles = config.flake.lib.sandboxSetupProfiles;
+  mismatched = lib.filter (profile: profile != null) (
+    lib.mapAttrsToList (
+      profile: p:
+      let
+        hm = self.homeConfigurations."${profile}@x86_64-linux".config;
+        actual = {
+          user = hm.home.username;
+          home = hm.home.homeDirectory;
+          logDirectory = hm.vanixiets.sandbox.bootstrapReport.directory;
+        };
+      in
+      if actual == p then null else "${profile}: ${builtins.toJSON p} != ${builtins.toJSON actual}"
+    ) profiles
+  );
+
+  # The obligations one setup package's script text must meet.
+  holds =
+    name: script:
+    let
+      lines = lib.filter (line: line != "") (
+        map (line: lib.head (builtins.match "[[:space:]]*(.*)" line)) (lib.splitString "\n" script)
+      );
+      text = builtins.replaceStrings [ "\n" ] [ " " ] script;
+      unquoted = builtins.replaceStrings quoted (map (_: "") quoted) text;
+      missing = lib.filter (a: !lib.elem a lines) assignments;
+    in
+    assert lib.assertMsg (lib.hasInfix "--max-jobs 0 --option builders ''" text)
+      "${name} must realise with `--max-jobs 0 --option builders ''`, never building a profile's closure";
+    assert lib.assertMsg (
+      missing == [ ]
+    ) "${name} must set, from lib/caches.nix: ${lib.concatStringsSep " | " missing}";
+    assert lib.assertMsg
+      (
+        lib.all (v: lib.length (lib.filter (lib.hasPrefix "${v}=") lines) == 1) [
+          "C"
+          "S"
+          "K"
+          "O"
+        ]
+        && lib.hasPrefix "O=(" (lib.findFirst (lib.hasPrefix "O=") "" lines)
+        && lib.all (q: lib.hasInfix q text) quoted
+      )
+      "${name} must set C, S, K and O once each, O as a bash array, and expand them as ${lib.concatStringsSep ", " quoted}";
+    assert lib.assertMsg (
+      builtins.match ".*\\$\\{?[SKO]([^A-Za-z0-9_].*)?" unquoted == null
+    ) "${name} expands S, K or O other than as ${lib.concatStringsSep ", " quoted}";
+    assert lib.assertMsg (
+      lib.last lines == "exit 0"
+    ) "${sidecar} must end in `exit 0`, not `${lib.last lines}`";
+    true;
 in
 {
   perSystem =
@@ -77,19 +141,11 @@ in
       ...
     }:
     let
-      package = config.packages.claude-sandbox-setup;
-      script = package.text;
-      lines = lib.filter (line: line != "") (
-        map (line: lib.head (builtins.match "[[:space:]]*(.*)" line)) (lib.splitString "\n" script)
-      );
-      text = builtins.replaceStrings [ "\n" ] [ " " ] script;
-      unquoted = builtins.replaceStrings quoted (map (_: "") quoted) text;
-      missing = lib.filter (a: !lib.elem a lines) assignments;
+      packages = {
+        inherit (config.packages) claude-sandbox-setup sandbox-setup;
+      };
     in
     {
-      # Size classes (declare-test-size-classes design D1, D2): the median of
-      # nixbot's uncached runs of at least 1 s, read 2026-11-24
-      # (logs/tsc-4-durations-runs-20261124-141600.log).
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
         claude-sandbox-setup-script.class = "small";
       };
@@ -98,32 +154,14 @@ in
           assert lib.assertMsg (wide == [ ])
             "the setup box's bootstrap has lines over 200 columns (a tab counts 8), which the platform refuses (A187): ${lib.concatStringsSep " | " wide}";
           assert lib.assertMsg (undocumented == [ ])
-            "the setup box's bootstrap, generated from lib/caches.nix, is not documented verbatim in: ${lib.concatStringsSep ", " undocumented}; expected:\n${lib.concatLines bootstrap}";
-          assert lib.assertMsg (lib.hasInfix "--max-jobs 0 --option builders ''" text)
-            "claude-sandbox-setup must realise with `--max-jobs 0 --option builders ''`, never building the profile's closure";
-          assert lib.assertMsg (
-            missing == [ ]
-          ) "claude-sandbox-setup must set, from lib/caches.nix: ${lib.concatStringsSep " | " missing}";
-          assert lib.assertMsg
-            (
-              lib.all (v: lib.length (lib.filter (lib.hasPrefix "${v}=") lines) == 1) [
-                "C"
-                "S"
-                "K"
-                "O"
-              ]
-              && lib.hasPrefix "O=(" (lib.findFirst (lib.hasPrefix "O=") "" lines)
-              && lib.all (q: lib.hasInfix q text) quoted
-            )
-            "claude-sandbox-setup must set C, S, K and O once each, O as a bash array, and expand them as ${lib.concatStringsSep ", " quoted}";
-          assert lib.assertMsg (
-            builtins.match ".*\\$\\{?[SKO]([^A-Za-z0-9_].*)?" unquoted == null
-          ) "claude-sandbox-setup expands S, K or O other than as ${lib.concatStringsSep ", " quoted}";
-          assert lib.assertMsg (
-            lib.last lines == "exit 0"
-          ) "${sidecar} must end in `exit 0`, not `${lib.last lines}`";
+            "the `nix run` command generated from lib/caches.nix is not written verbatim in: ${lib.concatStringsSep ", " undocumented}; expected:\n${
+              lib.concatStringsSep "\n" (lib.mapAttrsToList (file: d: "${file}:\n${d}") documents)
+            }";
+          assert lib.assertMsg (mismatched == [ ])
+            "flake.lib.sandboxSetupProfiles disagrees with the home configurations' user, home or bootstrap report directory: ${lib.concatStringsSep "; " mismatched}";
+          assert lib.all lib.id (lib.mapAttrsToList (name: package: holds name package.text) packages);
           pkgs.runCommand "claude-sandbox-setup-script" { } ''
-            test -x ${lib.getExe package}
+            ${lib.concatMapStrings (package: "test -x ${lib.getExe package}\n") (lib.attrValues packages)}
             touch "$out"
           '';
       };

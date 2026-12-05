@@ -1,18 +1,13 @@
-# Claude Code cloud environment setup for the claude-sandbox profile. The setup
-# box's bootstrap (claude-sandbox-setup.nix) runs it from main; the .nix defines
-# R, C, S and K above this text from lib/caches.nix.
-#
-# Three stages, composed at the bottom:
-#   choose    the closure: the pinned path, or main's newest published one;
-#   realise   it from the caches without building;
-#   activate  it, unless it is already the current generation.
-# The marker in setup.log is the one projection of their results, and the script
-# always exits 0: a non-zero setup step stops the session from starting (A170).
+# One sandbox profile's setup step. sandbox-setup.nix defines R, C, S and K
+# from lib/caches.nix above this text, and the profile's A (activation package
+# attribute), L (log directory), U (activating user) and H (its home).
+# Three stages, composed at the bottom: choose the closure (the pinned path, or
+# main's newest published one), realise it without building, and activate it
+# unless it is already current. One marker in setup.log records their results,
+# and the script always exits 0: a failing setup step stops the session.
 
 # One word each: the Q97 probe saw an unquoted list split into arguments.
 O=(--option substituters "${S[*]}" --option trusted-public-keys "${K[*]}" --option accept-flake-config false)
-A='homeConfigurations."claude-sandbox@x86_64-linux".activationPackage.outPath'
-L=/var/log/claude-sandbox-bootstrap
 
 # Prints one outcome and writes nothing but run.log:
 #   pinned <path> | tracked <path> <rev> <dist> <tip> <skips> | none <tip> <skips>
@@ -56,14 +51,14 @@ realise() {
 }
 
 # Prints skipped (no path), current (already the current generation, so a second
-# setup run on first use leaves /root alone, A171) or the activation's code.
+# setup run on first use leaves $H alone, A171) or the activation's code.
 activate() {
   if [ -z "$1" ]; then
     echo skipped
-  elif [ "$(readlink -f /root/.local/state/home-manager/gcroots/current-home)" = "$1" ]; then
+  elif [ "$(readlink -f "$H/.local/state/home-manager/gcroots/current-home")" = "$1" ]; then
     echo current
   else
-    USER=root HOME=/root timeout 240 "$1/activate" >>"$L/run.log" 2>&1
+    USER=$U HOME=$H timeout 240 "$1/activate" >>"$L/run.log" 2>&1
     echo $?
   fi
 }

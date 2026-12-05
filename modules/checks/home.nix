@@ -20,10 +20,10 @@
 # aggregates/systems/contentPrivate and differ only in
 # `home.username`/`home.homeDirectory`. aarch64-linux gets no home check.
 #
-# claude-sandbox is embedded in no host; its check is also what makes nixbot
-# build the activation package and niks3 publish it to
-# cache.scientistexperience.net, from which Claude Code cloud sessions
-# substitute it (modules/apps/claude-sandbox-setup.sh).
+# claude-sandbox and antigravity are embedded in no host; their checks are also
+# what make nixbot build the activation packages and niks3 publish them to
+# cache.scientistexperience.net, from which Claude Code cloud sessions and
+# Antigravity remote environments substitute them (modules/apps/sandbox-setup.sh).
 #
 # The key set reads only attachment names, `flake.users` names, aliases and
 # each user's `systems`, so computing `checks.<system>` names never forces
@@ -72,6 +72,10 @@ in
       testSizes.checks =
         {
           x86_64-linux = {
+            home-manager-antigravity = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 7.1 s, slowest 2019 s, 685 runs in 30 days
             home-manager-christophersmith.class = "small";
             # nixbot: median 18 s, slowest 56 s, 20 runs in 30 days

@@ -198,7 +198,7 @@ let
       # carries no install step; sessionSecretsHook installs at session start.
       sopsInstallWithoutSystemd.atActivation = false;
 
-      # The cloud environment's setup step (modules/apps/claude-sandbox-setup.sh)
+      # The cloud environment's setup step (modules/apps/sandbox-setup.sh)
       # activates as root, and a controller session reads this report back.
       vanixiets.sandbox.bootstrapReport.enable = true;
 

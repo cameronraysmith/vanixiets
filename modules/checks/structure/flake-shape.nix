@@ -72,6 +72,7 @@
           name = "home-configurations";
           actual = builtins.attrNames self.homeConfigurations;
           expected = [
+            "antigravity@x86_64-linux"
             "cameron@aarch64-darwin"
             "cameron@aarch64-linux"
             "cameron@x86_64-linux"

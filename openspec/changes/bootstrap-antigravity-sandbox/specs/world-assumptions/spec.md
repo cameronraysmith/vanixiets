@@ -1,0 +1,126 @@
+## ADDED Requirements
+
+### Requirement: A611 — An Antigravity remote environment is an x86_64 Ubuntu host with systemd
+
+It is true of an Antigravity remote environment, independent of what this fleet builds, that it runs Ubuntu 24.04.5 on x86_64 with 2 vCPUs, 7 GiB of memory and about 85 GB free, with `/sbin/init` (systemd) as PID 1.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Measured on 2026-12-05
+
+- **WHEN** a fresh conversation's agent inspected its environment
+- **THEN** it reported Ubuntu 24.04.5 x86_64, 2 vCPUs, 7 GiB, 85 GB free and PID 1 `/sbin/init`, with a `nix-daemon` unit present but inactive
+
+#### Scenario: The platform changes its image
+
+- **WHEN** an environment runs another architecture, or boots without systemd
+- **THEN** this assumption is void, and the requirements relying on it lose their discharge
+
+### Requirement: A612 — Agent commands run as antigravity, a passwordless sudoer
+
+It is true of an Antigravity remote environment, independent of what this fleet builds, that every agent command runs as the user `antigravity`, uid 1001, home `/home/antigravity`, in the groups `sudo` and `docker`, and that `sudo -n true` succeeds for it.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Measured on 2026-12-05
+
+- **WHEN** a fresh conversation's agent ran `id` and `sudo -n true`
+- **THEN** it was uid 1001 `antigravity` in `sudo` and `docker`, and `sudo -n true` exited 0
+
+#### Scenario: The platform changes its user
+
+- **WHEN** an agent command runs as another user, or `sudo -n true` fails
+- **THEN** this assumption is void, and the requirements relying on it lose their discharge
+
+### Requirement: A613 — A conversation starts with no Nix
+
+It is true of an Antigravity remote environment, independent of what this fleet builds, that a conversation starts with no Nix installed: no `/nix/var/nix/profiles` and no `nix` on the PATH.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Measured on 2026-12-05
+
+- **WHEN** a fresh conversation's agent looked for Nix
+- **THEN** `/nix/var/nix/profiles` did not exist and `nix` was not found
+
+#### Scenario: The image ships Nix
+
+- **WHEN** a conversation starts with Nix already installed
+- **THEN** this assumption is void, and the install step's Nix installation is skipped rather than relied on
+
+### Requirement: A614 — The platform clones the repository before setup
+
+It is true of an Antigravity remote environment, independent of what this fleet builds, that the platform clones this repository at `origin/main` to `/home/antigravity/cameronraysmith/vanixiets` before any setup runs.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Measured on 2026-12-05
+
+- **WHEN** a fresh conversation's agent listed its home
+- **THEN** `/home/antigravity/cameronraysmith/vanixiets` held a clone at `origin/main`
+
+#### Scenario: The clone moves
+
+- **WHEN** the platform clones elsewhere, or after setup
+- **THEN** this assumption is void, and the profile's workspace directory and the install step lose their discharge
+
+### Requirement: A615 — Every agent command reads /etc/environment through cmdlauncher
+
+It is true of an Antigravity remote environment, independent of what this fleet builds, that every agent command runs through `/usr/local/bin/cmdlauncher` as a `bash -l -c` login shell, and that `cmdlauncher` takes each command's environment from `/etc/environment`, whose last `PATH=` line sets PATH.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Measured on 2026-12-05
+
+- **WHEN** a fresh conversation's agent read its process tree, `/etc/environment` and `/etc/profile.d/antigravity-devbox.sh`
+- **THEN** each command ran as `/usr/local/bin/cmdlauncher … -u antigravity -w /home/antigravity /bin/bash -l -c <cmd>`, `cmdlauncher` parsed `/etc/environment` as plain `KEY=VALUE` lines without expansion for every command, the last `PATH=` line was a fully expanded PATH beginning `/opt/antigravity/bin:`, and `antigravity-devbox.sh` replaced PATH only when `/opt/antigravity/bin` was absent from it
+
+#### Scenario: The launcher stops reading /etc/environment
+
+- **WHEN** an edit to the last `PATH=` line of `/etc/environment` does not reach the next agent command's PATH
+- **THEN** this assumption is void, and the requirement that the Nix profiles reach the PATH loses its discharge
+
+### Requirement: A616 — Each conversation runs the repository's install command in a fresh environment
+
+It is assumed, unverified, of an Antigravity remote environment, independent of what this fleet builds, that each new conversation starts a fresh environment in which the platform first runs each repository's `.agents/environment.json` `install` from that repository's root, with no snapshot carrying one conversation's install into the next.
+Any requirement whose discharge depends on this assumption SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Read on 2026-12-05
+
+- **WHEN** the platform's own environment-setup skill text was read, the only source for this assumption
+- **THEN** it said that the platform runs the `install` command, verifying it with `bash -e -c -- "<install>"`, and then a project-scoped `/home/antigravity/env-setup.sh`, and mentioned no snapshot
+
+#### Scenario: A conversation starts without running the install
+
+- **WHEN** a conversation's `~/.local/state/sandbox-bootstrap/install.log` gains no line at its start
+- **THEN** this assumption is void, and the requirements relying on it lose their discharge
+
+### Requirement: A617 — Whether a failed install blocks the conversation is unknown
+
+It is assumed, unverified, of an Antigravity remote environment, that a non-zero install command may stop the conversation from starting; nothing observed on 2026-12-05 says either way.
+Any requirement whose discharge depends on this assumption SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: The platform's behaviour is observed
+
+- **WHEN** a conversation is observed to start, or not, after a non-zero install
+- **THEN** this assumption is replaced by the observed fact
+
+### Requirement: A618 — The environment holds no secret variables
+
+It is true of an Antigravity remote environment, independent of what this fleet builds, that no secret variable is present in an agent command's environment.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: Measured on 2026-12-05
+
+- **WHEN** a fresh conversation's agent listed its environment variables
+- **THEN** none held a credential or key
+
+#### Scenario: The platform offers secrets
+
+- **WHEN** the platform provides a secret variable to the environment
+- **THEN** this assumption is void, and a profile declaring secrets becomes possible
+
+### Requirement: A619 — Whether agy reads the user-level context and skill manifest is unknown
+
+It is assumed, unverified, of an Antigravity remote environment, that its agent reads `~/.gemini/GEMINI.md` as user context and `~/.gemini/config/skills.json` as its personal skill manifest, as the Antigravity app and agy do on the operator's workstations.
+Any requirement whose discharge depends on this assumption SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+#### Scenario: The agent does not see the delivered context
+
+- **WHEN** a conversation whose bootstrap report lists `.gemini/GEMINI.md` and `.gemini/config/skills.json` shows no sign of either in the agent's context or skill list
+- **THEN** this assumption is void, and delivering the profile's context to that agent needs its own change

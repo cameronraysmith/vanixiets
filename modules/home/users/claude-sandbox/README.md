@@ -29,7 +29,7 @@ Its one `nix run` command is split with `\` continuations because the platform r
 
 Only bash and the image's preinstalled Nix are trusted: every command the app calls, Nix included, comes from its `runtimeInputs`.
 Its only local build is its own wrapper, a printf and a shellcheck whose inputs come from `cache.nixos.org`.
-The app (`modules/apps/claude-sandbox-setup.{nix,sh}`) follows `main`:
+The app (`modules/apps/sandbox-setup.{nix,sh}`, which also builds the `sandbox-setup` app of the `antigravity` profile) follows `main`:
 
 - it lists `main`'s 5 newest first-parent commits with a treeless shallow clone;
 - from the tip, it evaluates each commit's activation package path through `git+https://…?rev=<sha>&shallow=1`, with `cache.scientistexperience.net` and `cache.nixos.org` and their keys (from `lib/caches.nix`) as substituters, and accepts the first whose narinfo `cache.scientistexperience.net` serves, within about 300 s; a failed evaluation is a miss;

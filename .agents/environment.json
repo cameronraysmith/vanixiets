@@ -1,0 +1,3 @@
+{
+  "install": "bash scripts/sandbox-bootstrap.sh"
+}

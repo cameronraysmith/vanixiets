@@ -227,6 +227,10 @@
             package-renovate-preview.class = "small";
             # nixbot: median 5.2 s, slowest 1734 s, all 14 runs 2026-08-29..2026-11-11
             package-repo-sync.class = "small";
+            package-sandbox-setup = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 7.0 s, slowest 33 s, all 8 runs 2026-09-05..2026-11-11
             package-seed-age-key.class = "small";
             # nixbot: 0 runs, too few to class
@@ -443,6 +447,10 @@
             package-renovate-preview.class = "small";
             # nixbot: median 33 s, slowest 365 s, 3 runs in 30 days
             package-repo-sync.class = "small";
+            package-sandbox-setup = {
+              class = "medium";
+              measured = false;
+            };
             # nixbot: median 89 s, slowest 373 s, all 3 runs 2026-10-21..2026-11-11
             package-seed-age-key.class = "medium";
             # nixbot: 0 runs, too few to class

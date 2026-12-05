@@ -1,0 +1,126 @@
+# Builds two apps from the sandbox-setup.sh sidecar: `claude-sandbox-setup`
+# sets up the claude-sandbox profile as root in a Claude Code cloud
+# environment, and `sandbox-setup` picks the profile from the invoking user in
+# `flake.lib.sandboxSetupProfiles`, doing nothing for a user with none. Every
+# command the apps call comes from runtimeInputs, and the preamble passes the
+# caches and keys from lib/caches.nix explicitly, whatever nix.conf says.
+{ config, lib, ... }:
+let
+  caches = import ../../lib/caches.nix;
+  hosts = [
+    "cache.scientistexperience.net"
+    "cache.nixos.org"
+  ];
+  pick = prefix: lib.filter (e: lib.any (h: lib.hasPrefix (prefix h) e) hosts);
+  substituters = pick (h: "https://${h}") caches.substituters;
+  publicKeys = pick (h: "${h}-") caches.publicKeys;
+
+  profiles = config.flake.lib.sandboxSetupProfiles;
+
+  # The profile's A, L, U and H, one assignment per line.
+  assignments = profile: p: [
+    "A=${lib.escapeShellArg ''homeConfigurations."${profile}@x86_64-linux".activationPackage.outPath''}"
+    "L=${lib.escapeShellArg p.logDirectory}"
+    "U=${lib.escapeShellArg p.user}"
+    "H=${lib.escapeShellArg p.home}"
+  ];
+
+  # Selects the profile whose user is the invoking one.
+  select = lib.concatLines (
+    [ "case $(id -un) in" ]
+    ++ lib.concatLists (
+      lib.mapAttrsToList (
+        profile: p:
+        [ "  ${lib.escapeShellArg p.user})" ] ++ map (l: "    ${l}") (assignments profile p) ++ [ "    ;;" ]
+      ) profiles
+    )
+    ++ [
+      "  *)"
+      "    echo \"sandbox-setup: no sandbox profile for user $(id -un); nothing to do\" >&2"
+      "    exit 0"
+      "    ;;"
+      "esac"
+    ]
+  );
+in
+{
+  # Each profile the setup step can activate: its activating user and home,
+  # and the log directory holding setup.log and run.log, which is also the
+  # profile's `vanixiets.sandbox.bootstrapReport.directory` (the
+  # `claude-sandbox-setup-script` check holds all three to the profile).
+  flake.lib.sandboxSetupProfiles = {
+    claude-sandbox = {
+      user = "root";
+      home = "/root";
+      logDirectory = "/var/log/claude-sandbox-bootstrap";
+    };
+    antigravity = {
+      user = "antigravity";
+      home = "/home/antigravity";
+      logDirectory = "/home/antigravity/.local/state/sandbox-bootstrap";
+    };
+  };
+
+  # A Claude Code cloud environment's setup box holds only this bootstrap; the
+  # `claude-sandbox-setup-script` check holds this copy to lib/caches.nix. ~keep
+  #
+  #   #!/bin/bash
+  #   nix run \
+  #     --option substituters 'https://cache.nixos.org https://cache.scientistexperience.net?priority=45' \
+  #     --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= cache.scientistexperience.net-1:N9ZeWasooJLXEwaN+rd4MMyBuGpAtcUAXrEUPBT5cXI=' \
+  #     --option accept-flake-config false \
+  #     'git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#claude-sandbox-setup'
+  #   exit 0
+
+  perSystem =
+    {
+      pkgs,
+      config,
+      ...
+    }:
+    let
+      setup =
+        name: selection:
+        pkgs.writeShellApplication {
+          inherit name;
+          runtimeInputs = [
+            pkgs.coreutils
+            pkgs.gawk
+            pkgs.git
+            pkgs.nix
+          ];
+          # Never abort before `exit 0`: a failing setup step stops the session.
+          bashOptions = [ ];
+          text = ''
+            R=https://github.com/cameronraysmith/vanixiets
+            C=${lib.escapeShellArg (lib.head (lib.filter (lib.hasPrefix "https://${lib.head hosts}") substituters))}
+            S=(${lib.escapeShellArgs substituters})
+            K=(${lib.escapeShellArgs publicKeys})
+            ${selection}${builtins.readFile ./sandbox-setup.sh}
+          '';
+
+          # Build locally; never ask a remote cache for this path (see
+          # apm-context-compile.nix). In the cloud session this wrapper is the
+          # one local build, a printf and a shellcheck.
+          derivationArgs = {
+            preferLocalBuild = true;
+            allowSubstitutes = false;
+          };
+        };
+    in
+    {
+      packages.claude-sandbox-setup = setup "claude-sandbox-setup" (
+        lib.concatLines (assignments "claude-sandbox" profiles.claude-sandbox)
+      );
+      packages.sandbox-setup = setup "sandbox-setup" select;
+
+      apps.claude-sandbox-setup = {
+        type = "app";
+        program = lib.getExe config.packages.claude-sandbox-setup;
+      };
+      apps.sandbox-setup = {
+        type = "app";
+        program = lib.getExe config.packages.sandbox-setup;
+      };
+    };
+}
