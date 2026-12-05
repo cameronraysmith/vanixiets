@@ -557,10 +557,7 @@
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        fleet-converge-gate = {
-          class = "medium";
-          measured = false;
-        };
+        fleet-converge-gate.class = "small";
       };
       checks.fleet-converge-gate =
         pkgs.runCommand "fleet-converge-gate"

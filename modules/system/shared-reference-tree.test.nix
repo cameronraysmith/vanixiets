@@ -274,11 +274,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # not yet run on nixbot
-        eval-shared-reference-tree = {
-          class = "medium";
-          measured = false;
-        };
+        eval-shared-reference-tree.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") { eval-shared-reference-tree = check; };
     };

@@ -5,10 +5,7 @@
   perSystem =
     { pkgs, system, ... }:
     lib.mkIf (system == "x86_64-linux") {
-      testSizes.checks.justfile-entry-points = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.justfile-entry-points.class = "small";
       checks.justfile-entry-points =
         let
           exceptions = lib.listToAttrs (

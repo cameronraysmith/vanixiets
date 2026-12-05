@@ -227,10 +227,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        nix-build-lock-rehearsal = {
-          class = "small";
-          measured = false;
-        };
+        nix-build-lock-rehearsal.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         inherit nix-build-lock-rehearsal;

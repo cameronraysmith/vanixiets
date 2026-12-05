@@ -56,10 +56,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        host-list-keys = {
-          class = "medium";
-          measured = false;
-        };
+        host-list-keys.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         host-list-keys = mkCheck {

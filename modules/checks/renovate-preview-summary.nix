@@ -20,11 +20,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # nixbot: 0 runs, too few to class
-        renovate-preview-summary = {
-          class = "medium";
-          measured = false;
-        };
+        renovate-preview-summary.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         renovate-preview-summary =

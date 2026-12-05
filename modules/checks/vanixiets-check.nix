@@ -56,11 +56,7 @@
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        # nixbot: 0 runs, too few to class
-        vanixiets-check = {
-          class = "medium";
-          measured = false;
-        };
+        vanixiets-check.class = "small";
       };
       checks.vanixiets-check =
         pkgs.runCommand "vanixiets-check"

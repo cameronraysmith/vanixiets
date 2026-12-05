@@ -54,10 +54,7 @@
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.hetzner-boot-loader = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.hetzner-boot-loader.class = "small";
       checks.hetzner-boot-loader = self.lib.mkJudgeCheck pkgs {
         name = "hetzner-boot-loader";
         judge =

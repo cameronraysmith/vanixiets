@@ -37,11 +37,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # nixbot: 0 runs, too few to class
-        bun-deps = {
-          class = "medium";
-          measured = false;
-        };
+        bun-deps.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         bun-deps =

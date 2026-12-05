@@ -15,10 +15,7 @@
       ...
     }:
     lib.mkIf (system == "x86_64-linux") {
-      testSizes.checks.update-package = {
-        class = "small";
-        measured = false;
-      };
+      testSizes.checks.update-package.class = "small";
       checks.update-package =
         let
           stubNix = pkgs.writeShellScriptBin "nix" ''

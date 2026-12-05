@@ -35,78 +35,27 @@
           class = "medium";
           measured = false;
         };
-        vm-test-evaluates-caddy-root-from-vars = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-devloop-ingest = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-devloop-ingest-flow = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-devloop-ingest-reconcile = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-fleet-convergence = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-fleet-deployer = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-fleet-ingress = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-fleet-ingress-outage = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-greptimedb-oom-order = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-greptimedb-pipeline = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-omnigent-worker-isolation = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-omnigraph-local-root = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-omnigraph-seed = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-omnigraph-state-directory-transitions = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-perses-greptimedb = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-postgresql-backup-restore = {
-          class = "medium";
-          measured = false;
-        };
+        vm-test-evaluates-caddy-root-from-vars.class = "small";
+        vm-test-evaluates-devloop-ingest.class = "small";
+        vm-test-evaluates-devloop-ingest-flow.class = "small";
+        vm-test-evaluates-devloop-ingest-reconcile.class = "small";
+        vm-test-evaluates-fleet-convergence.class = "small";
+        vm-test-evaluates-fleet-deployer.class = "small";
+        vm-test-evaluates-fleet-ingress.class = "small";
+        vm-test-evaluates-fleet-ingress-outage.class = "small";
+        vm-test-evaluates-greptimedb-oom-order.class = "small";
+        vm-test-evaluates-greptimedb-pipeline.class = "small";
+        vm-test-evaluates-omnigent-worker-isolation.class = "small";
+        vm-test-evaluates-omnigraph-local-root.class = "small";
+        vm-test-evaluates-omnigraph-seed.class = "small";
+        vm-test-evaluates-omnigraph-state-directory-transitions.class = "small";
+        vm-test-evaluates-perses-greptimedb.class = "small";
+        vm-test-evaluates-postgresql-backup-restore.class = "small";
         vm-test-evaluates-postgresql-backup-restore-prepare-starts-no-dumps = {
           class = "medium";
           measured = false;
         };
-        vm-test-evaluates-shared-reference-tree = {
-          class = "medium";
-          measured = false;
-        };
+        vm-test-evaluates-shared-reference-tree.class = "small";
         vm-test-evaluates-shared-reference-tree-broken-control = {
           class = "medium";
           measured = false;
@@ -115,34 +64,13 @@
           class = "medium";
           measured = false;
         };
-        vm-test-evaluates-shared-reference-tree-migration = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-tincr-mesh = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-tincr-mesh-partition = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-tincr-mesh-partition-no-mesh-hosts = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-tuwunel-server-name-guard = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-zerotier-mss-clamp-runtime = {
-          class = "medium";
-          measured = false;
-        };
-        vm-test-evaluates-zerotier-mss-clamp-runtime-nftables = {
-          class = "medium";
-          measured = false;
-        };
+        vm-test-evaluates-shared-reference-tree-migration.class = "small";
+        vm-test-evaluates-tincr-mesh.class = "small";
+        vm-test-evaluates-tincr-mesh-partition.class = "small";
+        vm-test-evaluates-tincr-mesh-partition-no-mesh-hosts.class = "small";
+        vm-test-evaluates-tuwunel-server-name-guard.class = "small";
+        vm-test-evaluates-zerotier-mss-clamp-runtime.class = "small";
+        vm-test-evaluates-zerotier-mss-clamp-runtime-nftables.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") (
         lib.mapAttrs' (

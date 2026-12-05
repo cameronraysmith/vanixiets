@@ -72,11 +72,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # unmeasured: no nixbot run yet (design D9)
-        pin-contract = {
-          class = "small";
-          measured = false;
-        };
+        pin-contract.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") { pin-contract = check; };
     };

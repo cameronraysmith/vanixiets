@@ -95,11 +95,7 @@ in
     { pkgs, system, ... }:
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # nixbot has too few runs to class it.
-        node-exporter-textfile = {
-          class = "medium";
-          measured = false;
-        };
+        node-exporter-textfile.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         node-exporter-textfile =

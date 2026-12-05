@@ -87,10 +87,7 @@
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.inventory-members-agree = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.inventory-members-agree.class = "small";
       checks.inventory-members-agree = self.lib.mkJudgeCheck pkgs {
         name = "inventory-members-agree";
         judge = mismatches;

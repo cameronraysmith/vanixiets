@@ -21,18 +21,10 @@
       testSizes.checks =
         {
           x86_64-linux = {
-            # nixbot: 0 runs, too few to class (design D4)
-            etc-hosts-splice = {
-              class = "medium";
-              measured = false;
-            };
+            etc-hosts-splice.class = "small";
           };
           aarch64-darwin = {
-            # nixbot: 1 run, too few to class (design D4)
-            etc-hosts-splice = {
-              class = "medium";
-              measured = false;
-            };
+            etc-hosts-splice.class = "small";
           };
         }
         .${system} or { };

@@ -54,11 +54,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # nixbot: 0 runs, too few to class
-        apm-skills-index = {
-          class = "medium";
-          measured = false;
-        };
+        apm-skills-index.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         apm-skills-index =

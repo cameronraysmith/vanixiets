@@ -78,11 +78,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # no nixbot run yet (modules/README.md: an unmeasured check is medium)
-        eval-inventory-members = {
-          class = "medium";
-          measured = false;
-        };
+        eval-inventory-members.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") { eval-inventory-members = check; };
     };

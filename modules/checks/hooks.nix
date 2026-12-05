@@ -17,22 +17,14 @@
           x86_64-linux = {
             # nixbot: median 7.3 s, slowest 19 s, all 9 runs 2026-08-29..2026-10-21
             hook-gate-dangerous-commands.class = "small";
-            # nixbot: 0 runs, too few to class (design D4)
-            hook-gate-mutating-http = {
-              class = "medium";
-              measured = false;
-            };
+            hook-gate-mutating-http.class = "small";
             # nixbot: median 3.0 s, slowest 80 s, 66 runs in 30 days
             updater-repository-paths.class = "small";
           };
           aarch64-darwin = {
             # nixbot: median 33 s, slowest 39 s, 3 runs in 30 days
             hook-gate-dangerous-commands.class = "small";
-            # nixbot: 0 runs, too few to class (design D4)
-            hook-gate-mutating-http = {
-              class = "medium";
-              measured = false;
-            };
+            hook-gate-mutating-http.class = "small";
             # nixbot: median 14 s, slowest 358 s, 69 runs in 30 days
             updater-repository-paths.class = "small";
           };

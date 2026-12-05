@@ -95,57 +95,22 @@
           x86_64-linux = {
             # nixbot: median 8.1 s, slowest 48 s, 3 runs in 30 days
             package-atomic-test-help.class = "small";
-            package-comment-gate-test-self-test = {
-              class = "medium";
-              measured = false;
-            };
+            package-comment-gate-test-self-test.class = "small";
             # nixbot: median 8.5 s, slowest 18 s, all 6 runs 2026-10-21..2026-11-11
             package-ghq-shared-test-acl.class = "small";
-            # The handler's test split in two on 2026-11-27, the whole having run
-            # 75 to 151 s on nixbot; no run of either half yet, too few to class
-            # (design D4).
-            package-ghq-shared-test-handler = {
-              class = "small";
-              measured = false;
-            };
-            # The cases of an update a shallow boundary blocks; no run yet, too few to class.
-            package-ghq-shared-test-handler-boundary = {
-              class = "small";
-              measured = false;
-            };
-            package-ghq-shared-test-handler-history = {
-              class = "small";
-              measured = false;
-            };
+            package-ghq-shared-test-handler.class = "small";
+            # The cases of an update a shallow boundary blocks.
+            package-ghq-shared-test-handler-boundary.class = "small";
+            package-ghq-shared-test-handler-history.class = "small";
             # nixbot: median 7.8 s, slowest 18 s, all 5 runs 2026-10-21..2026-11-11
             package-ghq-shared-test-wrapper.class = "small";
-            # nixbot: 1 run, too few to class (design D4)
-            package-ntfy-send-test-tls-verification = {
-              class = "medium";
-              measured = false;
-            };
-            # nixbot: 2 runs, too few to class (design D4)
-            package-ntfy-send-test-token-transport = {
-              class = "medium";
-              measured = false;
-            };
-            # nixbot: 0 runs, too few to class (design D4)
-            package-pi-acp-test-initialize = {
-              class = "medium";
-              measured = false;
-            };
+            package-ntfy-send-test-tls-verification.class = "small";
+            package-ntfy-send-test-token-transport.class = "small";
+            package-pi-acp-test-initialize.class = "small";
             # nixbot: median 39 s, slowest 68 s, all 6 runs 2026-10-01..2026-11-11
             package-playwright-cli-test-smoke.class = "small";
-            # nixbot: 0 runs, too few to class
-            package-pull-request-notes-test-integration = {
-              class = "medium";
-              measured = false;
-            };
-            # no nixbot runs yet, too few to class
-            package-renovate-test-version = {
-              class = "medium";
-              measured = false;
-            };
+            package-pull-request-notes-test-integration.class = "small";
+            package-renovate-test-version.class = "small";
             # nixbot: median 25 s, slowest 49 s, 5 runs in 30 days
             package-stack-land-test-integration.class = "small";
             # nixbot: median 2.1 s, slowest 306 s, 152 runs in 30 days
@@ -168,56 +133,27 @@
             package-vanixiets-docs-test-typecheck.class = "small";
             # nixbot: median 26 s, slowest 163 s, 160 runs in 30 days
             package-vanixiets-docs-test-unit.class = "small";
-            package-vanixiets-publish-test-self-test = {
-              class = "medium";
-              measured = false;
-            };
+            package-vanixiets-publish-test-self-test.class = "medium";
           };
           aarch64-darwin = {
             # nixbot: median 26 s, slowest 92 s, 6 runs in 30 days
             package-atomic-test-help.class = "small";
-            package-comment-gate-test-self-test = {
-              class = "medium";
-              measured = false;
-            };
+            package-comment-gate-test-self-test.class = "small";
             # nixbot: median 65 s, slowest 649 s, 4 runs in 30 days
             package-ghq-shared-test-acl.class = "medium";
-            # Split in two on 2026-11-27, the whole having a median of 125 s; no
-            # run of either half yet, too few to class (design D4).
-            package-ghq-shared-test-handler = {
-              class = "medium";
-              measured = false;
-            };
-            # The cases of an update a shallow boundary blocks; no run yet, too few to class.
-            package-ghq-shared-test-handler-boundary = {
-              class = "medium";
-              measured = false;
-            };
-            package-ghq-shared-test-handler-history = {
-              class = "medium";
-              measured = false;
-            };
+            package-ghq-shared-test-handler.class = "medium";
+            # The cases of an update a shallow boundary blocks.
+            package-ghq-shared-test-handler-boundary.class = "medium";
+            package-ghq-shared-test-handler-history.class = "medium";
             # nixbot: median 48 s, slowest 601 s, 4 runs in 30 days
             package-ghq-shared-test-wrapper.class = "small";
-            # nixbot: 2 runs, too few to class (design D4)
-            package-ntfy-send-test-tls-verification = {
-              class = "medium";
-              measured = false;
-            };
+            package-ntfy-send-test-tls-verification.class = "small";
             # nixbot: median 165 s, slowest 406 s, all 4 runs 2026-10-18..2026-11-11
             package-ntfy-send-test-token-transport.class = "medium";
-            # nixbot: 1 run, too few to class (design D4)
-            package-pi-acp-test-initialize = {
-              class = "medium";
-              measured = false;
-            };
+            package-pi-acp-test-initialize.class = "small";
             # nixbot: median 123 s, slowest 1260 s, all 4 runs 2026-10-07..2026-11-11
             package-playwright-cli-test-smoke.class = "medium";
-            # nixbot: 0 runs, too few to class
-            package-pull-request-notes-test-integration = {
-              class = "medium";
-              measured = false;
-            };
+            package-pull-request-notes-test-integration.class = "small";
             # nixbot: median 148 s, slowest 255 s, 4 runs in 30 days
             package-stack-land-test-integration.class = "medium";
             # no nixbot runs yet, too few to class
@@ -245,10 +181,7 @@
             package-vanixiets-docs-test-typecheck.class = "small";
             # nixbot: median 77 s, slowest 372 s, 140 runs in 30 days
             package-vanixiets-docs-test-unit.class = "medium";
-            package-vanixiets-publish-test-self-test = {
-              class = "medium";
-              measured = false;
-            };
+            package-vanixiets-publish-test-self-test.class = "medium";
           };
         }
         .${system} or { };

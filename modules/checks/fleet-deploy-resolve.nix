@@ -29,11 +29,7 @@
       # nixbot's uncached runs of at least 1 s, read 2026-11-24
       # (logs/tsc-4-durations-runs-20261124-141600.log).
       testSizes.checks = {
-        # nixbot: 1 run, too few to class (design D4)
-        fleet-deploy-resolve = {
-          class = "medium";
-          measured = false;
-        };
+        fleet-deploy-resolve.class = "small";
       };
       checks.fleet-deploy-resolve =
         pkgs.runCommand "fleet-deploy-resolve"

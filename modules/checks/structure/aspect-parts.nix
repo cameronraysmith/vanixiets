@@ -95,10 +95,7 @@ in
     { pkgs, system, ... }:
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        structure-aspect-parts = {
-          class = "small";
-          measured = false;
-        };
+        structure-aspect-parts.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         structure-aspect-parts = self.lib.mkStructuralCheck pkgs {

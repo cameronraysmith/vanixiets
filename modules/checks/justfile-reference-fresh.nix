@@ -27,11 +27,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # nixbot: 0 runs, too few to class
-        justfile-reference-fresh = {
-          class = "medium";
-          measured = false;
-        };
+        justfile-reference-fresh.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         justfile-reference-fresh =

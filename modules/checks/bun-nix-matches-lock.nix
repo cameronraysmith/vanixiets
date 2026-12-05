@@ -27,11 +27,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # nixbot: 0 runs, too few to class
-        bun-nix-matches-lock = {
-          class = "medium";
-          measured = false;
-        };
+        bun-nix-matches-lock.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         bun-nix-matches-lock =

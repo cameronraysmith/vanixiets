@@ -5,10 +5,7 @@
   perSystem =
     { pkgs, system, ... }:
     lib.mkIf (system == "x86_64-linux") {
-      testSizes.checks.justfile-references = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.justfile-references.class = "small";
       checks.justfile-references =
         let
           scanned = [

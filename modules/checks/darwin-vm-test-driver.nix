@@ -24,10 +24,7 @@
     {
       # No nixbot run backs a class.
       testSizes.checks = lib.optionalAttrs onDarwin {
-        darwin-vm-test-driver = {
-          class = "medium";
-          measured = false;
-        };
+        darwin-vm-test-driver.class = "small";
       };
       checks = lib.optionalAttrs onDarwin {
         darwin-vm-test-driver = pkgs.runCommand "darwin-vm-test-driver" { } ''

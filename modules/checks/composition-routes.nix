@@ -74,10 +74,7 @@
       show = map (r: "${r.name} ${r.route} ${r.parentFile}");
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.composition-routes = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.composition-routes.class = "small";
       checks.composition-routes = self.lib.mkJudgeCheck pkgs {
         name = "composition-routes";
         judge = case: self.lib.routeFailures "nixos" "h" case.graph;

@@ -67,11 +67,7 @@
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        # nixbot: 0 runs, too few to class (declare-test-size-classes design D4)
-        host-key-obligations = {
-          class = "medium";
-          measured = false;
-        };
+        host-key-obligations.class = "small";
       };
       checks.host-key-obligations = self.lib.mkJudgeCheck pkgs {
         name = "host-key-obligations";

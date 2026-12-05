@@ -29,10 +29,7 @@ in
   perSystem =
     { pkgs, system, ... }:
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.nix-config-caches = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.nix-config-caches.class = "small";
       checks.nix-config-caches = self.lib.mkStructuralCheck pkgs {
         name = "nix-config-caches";
         actual = differences;

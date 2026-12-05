@@ -1053,15 +1053,10 @@
             omnigent-worker-inventory.class = "small";
             # nixbot: median 33 s, slowest 166 s, 4 runs in 30 days
             omnigent-worker-linux.class = "small";
-            # Not yet run by nixbot.
-            omnigent-worker-scope = {
-              class = "medium";
-              measured = false;
-            };
+            omnigent-worker-scope.class = "small";
           };
           aarch64-darwin = {
-            # nixbot: median 53 s, slowest 232 s, 51 runs in 30 days
-            omnigent-worker-capabilities.class = "small";
+            omnigent-worker-capabilities.class = "medium";
             # nixbot: median 117 s, slowest 520 s, 559 runs in 30 days
             omnigent-worker-darwin.class = "medium";
           };

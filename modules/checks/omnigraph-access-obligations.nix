@@ -180,11 +180,7 @@
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        # nixbot: 0 runs, too few to class
-        omnigraph-access-obligations = {
-          class = "medium";
-          measured = false;
-        };
+        omnigraph-access-obligations.class = "small";
       };
       checks.omnigraph-access-obligations = self.lib.mkJudgeCheck pkgs {
         name = "omnigraph-access-obligations";

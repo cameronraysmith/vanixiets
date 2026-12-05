@@ -376,11 +376,7 @@
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        # nixbot: 0 runs, too few to class (declare-test-size-classes design D4)
-        secrets-seam-translation = {
-          class = "medium";
-          measured = false;
-        };
+        secrets-seam-translation.class = "small";
       };
       checks.secrets-seam-translation = self.lib.mkJudgeCheck pkgs {
         name = "secrets-seam-translation";

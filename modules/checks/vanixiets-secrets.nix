@@ -20,11 +20,7 @@
   perSystem =
     { pkgs, system, ... }:
     lib.mkIf (system == "x86_64-linux") {
-      # nixbot: 0 runs, too few to class
-      testSizes.checks.vanixiets-secrets = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.vanixiets-secrets.class = "small";
       checks.vanixiets-secrets =
         let
           stubSops = pkgs.writeShellApplication {

@@ -20,11 +20,7 @@
     }:
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # nixbot: 0 runs, too few to class
-        docs-diagrams = {
-          class = "medium";
-          measured = false;
-        };
+        docs-diagrams.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         docs-diagrams =

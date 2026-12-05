@@ -28,11 +28,7 @@
       };
     in
     lib.optionalAttrs (system == "x86_64-linux" || system == "aarch64-darwin") {
-      testSizes.checks.pin-realized = {
-        class = "small";
-        # nixbot: no run yet (design D9)
-        measured = false;
-      };
+      testSizes.checks.pin-realized.class = "small";
       checks.pin-realized =
         pkgs.runCommand "pin-realized"
           {

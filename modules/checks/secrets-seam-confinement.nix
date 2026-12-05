@@ -89,11 +89,7 @@ in
     { pkgs, system, ... }:
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        # nixbot: 0 runs, too few to class (declare-test-size-classes design D4)
-        secrets-seam-confinement = {
-          class = "medium";
-          measured = false;
-        };
+        secrets-seam-confinement.class = "small";
       };
       # Built as flake.lib.mkStructuralCheck builds, from the two lists alone,
       # with one file per line so that a failure names each file on its own.

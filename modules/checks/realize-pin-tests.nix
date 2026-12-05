@@ -23,11 +23,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # nixbot: 0 runs, too few to class (design D9)
-        realize-pin-tests = {
-          class = "small";
-          measured = false;
-        };
+        realize-pin-tests.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         realize-pin-tests =

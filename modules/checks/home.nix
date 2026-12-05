@@ -88,10 +88,9 @@ in
           aarch64-darwin = {
             # nixbot: median 93 s, slowest 533 s, 573 runs in 30 days
             home-manager-crs58.class = "medium";
-            # nixbot: 0 runs, too few to class
             home-manager-runner = {
-              class = "medium";
-              measured = false;
+              class = "large";
+              reason = "builds the runner account's whole home on aarch64-darwin; why it rebuilds on each run is not yet known";
             };
             # nixbot: median 42 s, slowest 434 s, 572 runs in 30 days
             home-manager-tara.class = "small";

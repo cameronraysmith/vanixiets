@@ -72,11 +72,7 @@
       # nixbot's uncached runs of at least 1 s, read 2026-11-24
       # (logs/tsc-4-durations-runs-20261124-141600.log).
       testSizes.checks = {
-        # nixbot: 0 runs, too few to class (design D4)
-        darwin-mesh-resolver-flags = {
-          class = "medium";
-          measured = false;
-        };
+        darwin-mesh-resolver-flags.class = "small";
       };
       checks.darwin-mesh-resolver-flags =
         assert lib.assertMsg (

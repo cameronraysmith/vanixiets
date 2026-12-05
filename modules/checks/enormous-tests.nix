@@ -253,10 +253,7 @@ in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
         # a pure stub run of a shell script, well under a second of work
-        enormous-tests = {
-          class = "small";
-          measured = false;
-        };
+        enormous-tests.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         enormous-tests =

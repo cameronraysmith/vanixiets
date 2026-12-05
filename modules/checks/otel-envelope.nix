@@ -1035,11 +1035,7 @@
       # nixbot's uncached runs of at least 1 s, read 2026-11-24
       # (logs/tsc-4-durations-runs-20261124-141600.log).
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        # nixbot: 1 run, too few to class (design D4)
-        otel-envelope = {
-          class = "medium";
-          measured = false;
-        };
+        otel-envelope.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         otel-envelope =

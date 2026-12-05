@@ -24,10 +24,7 @@
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
         # one headless Neovim start, about 1 s on stibnite
-        lazyvim-startup = {
-          class = "small";
-          measured = false;
-        };
+        lazyvim-startup.class = "small";
       };
       checks.lazyvim-startup =
         let

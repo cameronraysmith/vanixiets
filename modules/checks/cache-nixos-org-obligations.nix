@@ -38,10 +38,7 @@ in
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        cache-nixos-org-obligations = {
-          class = "medium";
-          measured = false;
-        };
+        cache-nixos-org-obligations.class = "small";
       };
       checks.cache-nixos-org-obligations = self.lib.mkJudgeCheck pkgs {
         name = "cache-nixos-org-obligations";

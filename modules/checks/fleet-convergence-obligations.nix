@@ -434,10 +434,7 @@ in
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        fleet-convergence-obligations = {
-          class = "medium";
-          measured = false;
-        };
+        fleet-convergence-obligations.class = "small";
       };
       checks.fleet-convergence-obligations = self.lib.mkJudgeCheck pkgs {
         name = "fleet-convergence-obligations";

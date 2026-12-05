@@ -23,11 +23,7 @@ in
     { pkgs, system, ... }:
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        # nixbot: no runs yet, too few to class (declare-test-size-classes design D4)
-        darwin-uid-preflight = {
-          class = "medium";
-          measured = false;
-        };
+        darwin-uid-preflight.class = "small";
       };
       checks.darwin-uid-preflight =
         let

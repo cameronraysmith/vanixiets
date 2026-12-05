@@ -71,46 +71,14 @@
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
         # nixbot: median 1.9 s, slowest 49 s, 16 runs in 30 days
         structure-playwright-skill-parity.class = "small";
-        # nixbot: 0 runs, too few to class (design D4)
-        structure-release-alignment-gh-stack = {
-          class = "medium";
-          measured = false;
-        };
-        # nixbot: 0 runs, too few to class (design D4)
-        structure-release-alignment-gh-stack-tag = {
-          class = "medium";
-          measured = false;
-        };
-        # nixbot: 0 runs, too few to class (design D4)
-        structure-release-alignment-linear-cli = {
-          class = "medium";
-          measured = false;
-        };
-        # nixbot: 0 runs, too few to class (design D4)
-        structure-release-alignment-mergify-cli = {
-          class = "medium";
-          measured = false;
-        };
-        # nixbot: 0 runs, too few to class (design D4)
-        structure-release-alignment-negative-control = {
-          class = "medium";
-          measured = false;
-        };
-        # nixbot: 0 runs, too few to class (design D4)
-        structure-release-alignment-playwright-cli = {
-          class = "medium";
-          measured = false;
-        };
-        # nixbot: 0 runs, too few to class
-        structure-release-alignment-uncomment = {
-          class = "medium";
-          measured = false;
-        };
-        # nixbot: 0 runs, too few to class (design D4)
-        structure-release-alignment-worktrunk = {
-          class = "medium";
-          measured = false;
-        };
+        structure-release-alignment-gh-stack.class = "small";
+        structure-release-alignment-gh-stack-tag.class = "small";
+        structure-release-alignment-linear-cli.class = "small";
+        structure-release-alignment-mergify-cli.class = "small";
+        structure-release-alignment-negative-control.class = "small";
+        structure-release-alignment-playwright-cli.class = "small";
+        structure-release-alignment-uncomment.class = "small";
+        structure-release-alignment-worktrunk.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") (
         lib.mapAttrs' (n: p: lib.nameValuePair "structure-release-alignment-${n}" (align n p)) pairs

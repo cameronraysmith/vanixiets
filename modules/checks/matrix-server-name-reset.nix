@@ -21,11 +21,7 @@
       # nixbot's uncached runs of at least 1 s, read 2026-11-24
       # (logs/tsc-4-durations-runs-20261124-141600.log).
       testSizes.checks = {
-        # nixbot: 0 runs, too few to class (design D4)
-        matrix-server-name-reset = {
-          class = "medium";
-          measured = false;
-        };
+        matrix-server-name-reset.class = "small";
       };
       checks.matrix-server-name-reset =
         pkgs.runCommand "matrix-server-name-reset"
