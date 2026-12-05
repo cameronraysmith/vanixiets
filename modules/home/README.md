@@ -118,12 +118,12 @@ Instead, `just nix home-package-names` prints the sorted package names of every 
 
 The `<aggregate>/tools.nix` files hold raw packages that no home-manager module owns yet; they are split into per-program files as modules are adopted.
 
-`users/ubuntu` is the profile activated inside a Devin sandbox VM, which has no AI secrets, and whose exec shells reach no systemd user manager while its snapshot builds do; `users/claude-sandbox` is activated as root inside a Claude Code cloud session's container, which has no systemd user manager.
+`users/ubuntu` is the profile activated as the default user of a hosted Ubuntu sandbox VM, which has no AI secrets, and whose exec shells reach no systemd user manager while its snapshot builds do; `users/claude-sandbox` is activated as root inside a Claude Code cloud session's container, which has no systemd user manager.
 Modules that start user services or read sops secrets fail there and must be overridable as described above; an activation must also succeed under a user manager with no key present, which is what `base/sops-install-without-systemd.nix` provides.
 On a Mac a home's sops secrets live on a RAM disk under the account's `DARWIN_USER_TEMP_DIR` (`secrets.d`), so a restart erases them; a system LaunchDaemon `org.nixos.sops-nix-<user>` from `modules/darwin/sops-boot-install.nix` recreates them at boot, and each activation restarts the per-user LaunchAgent, which no longer runs when it is loaded so that it cannot race that daemon at boot.
 A launchd agent of a darwin home sets `launchd.agents.<name>.domain` where it is defined, which `core/launchd-domains.nix` asserts.
 home-manager's default, `gui`, bootstraps into the account's graphical session and fails the whole activation with `Bootstrap failed: 125` when the account has no screen session on that Mac; `user` agents load into `user/<uid>` at activation and, through home-manager's `launchd-primer` daemon, at every boot.
-`devin-worker-<n>` stays `gui` for computer use, and `jj-pr-sync` stays `gui` because `gh` keeps its token in the login keychain, which processes outside the graphical session cannot read.
+`jj-pr-sync` stays `gui` because `gh` keeps its token in the login keychain, which processes outside the graphical session cannot read.
 An account deployed while it has no screen session on its Mac sets `deploysWithoutScreenSession = true` in its attachment's `overrides` (`modules/lib/host-users.nix`: both laptop accounts and blackphos's `raquel`), and `core/launchd-domains.nix` then rejects any enabled `gui` agent in that home; `jj-pr-sync` defaults to off in such a home.
 
 ## Verification
@@ -140,13 +140,13 @@ The first is the closure operator every change must pass.
 The second prints the per-user package names on this host; the diff of its output between base and change is the delta a reviewer reads.
 The third produces one user's entry for another system from a host that can evaluate that configuration.
 The fourth shows one user's versioned package names, for the case where a relocation could change a version rather than a name.
-The fifth builds the sandbox profile that the Devin snapshot activates.
+The fifth builds the `ubuntu` sandbox profile.
 
 ## Children
 
 - `agents/` — agent CLIs (apm, cursor-agent, droid, gemini-cli, claudebox, claude-monitor, golem, hindsight, ouroboros); secret-free like `herdr/`, because the harness supplies credentials at run time, whereas `ai/` reads sops secrets.
   Distinct from the `agents-md` module under `modules/`, which generates the per-harness context files (`AGENTS.md`, `CLAUDE.md`, and others).
-- `ai/` — agent tooling that needs sops secrets (opencode, moshi, devin); indexed by its own README.
+- `ai/` — agent tooling that needs sops secrets (opencode, moshi); indexed by its own README.
 - `base/` — sops-nix wiring, including activation without systemd.
 - `bioinformatics/` — sequence alignment and SRA retrieval (minimap2, STAR, xsra).
 - `compute/` — cloud, container, and Kubernetes command-line tools (gcloud, kubectl, helm, argo, crane, lima, and others).
