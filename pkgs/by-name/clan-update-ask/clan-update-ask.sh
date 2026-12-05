@@ -16,6 +16,20 @@ fqdn=$(jq -r .fqdn <<<"$deploy")
 class=$(jq -r .class <<<"$deploy")
 echo "clan-update-ask: $host from origin/main ${rev:0:12}"
 
+# The hold names the person, as the registry's personOf maps this account
+# (crs58 -> cameron). Only a person with a steering key, the one way a hand
+# hold is released early, may set one.
+account=$(id -un)
+person=
+if [[ $account =~ ^[a-z_][a-z0-9_-]*$ ]] && person=$(nix eval --raw "$clone#lib.personOf" --apply "f: f \"$account\"") \
+  && [[ $(nix eval "$clone#lib.fleetDeployer.requesters" --apply "r: r ? \"$person\" && r.\"$person\".steeringKeys != [ ]") != true ]]; then
+  person=
+fi
+if [[ -z $person ]]; then
+  echo "clan-update-ask: $account is no person with a steering key, so nobody could release its hold before it expires; $host not activated" >&2
+  exit 1
+fi
+
 if ! clan vars check "$host" --flake "$clone"; then
   echo "clan-update-ask: $host's vars are incomplete at origin/main ${rev:0:12}; generate and publish them first" >&2
   exit 1
@@ -29,20 +43,21 @@ if [[ $host == "${node%%.*}" ]]; then
     exit 1
   }
   dix diff "$(readlink -f /run/current-system)" "$new"
-  update=(--target-host "$user@localhost" --build-host localhost)
+  target=$user@localhost
+  update=(--target-host "$target" --build-host localhost)
 else
-  remote=$user@$fqdn
+  target=$user@$fqdn
   drv=$(nix eval --raw "$clone#${class}Configurations.\"$host\".config.system.build.toplevel.drvPath")
-  new=$(nix build --no-link --print-out-paths --eval-store auto --store "ssh-ng://$remote" "$drv^*")
+  new=$(nix build --no-link --print-out-paths --eval-store auto --store "ssh-ng://$target" "$drv^*")
   dixdrv=$(nix eval --raw "$clone#${class}Configurations.\"$host\".pkgs.dix.drvPath")
-  dix=$(nix build --no-link --print-out-paths --eval-store auto --store "ssh-ng://$remote" "$dixdrv^out")
+  dix=$(nix build --no-link --print-out-paths --eval-store auto --store "ssh-ng://$target" "$dixdrv^out")
   # Both store paths expand here on purpose; the target runs dix by its store path.
   # shellcheck disable=SC2029
-  ssh "$remote" "$dix/bin/dix" diff /run/current-system "$new"
+  ssh "$target" "$dix/bin/dix" diff /run/current-system "$new"
   # The registry's targetHost names the ZeroTier address, which macOS Local
   # Network privacy refuses to clan's Nix-built ssh; activation reaches the
   # host by the same fqdn the diff uses, and builds there as before.
-  update=(--target-host "$remote")
+  update=(--target-host "$target")
 fi
 
 printf 'Activate %s? [y/N] ' "$host"
@@ -51,7 +66,58 @@ if [[ $answer != [yY] ]]; then
   echo "clan-update-ask: $host not activated"
   exit 0
 fi
-clan machines update "$host" --flake "$clone" "${update[@]}" "$@"
+
+# The hold keeps a converging host's gate from taking it back to the deploy
+# branch: the line fleet-deploy-request writes, with the session `hand`,
+# which the deployer reserves for a person's own deploys and releases only
+# through the steering key. It is appended as root through the record's
+# helper. A host whose system predates the helper runs no gate, so it is
+# activated without a hold.
+append=/run/current-system/sw/bin/deploy-record-append
+sudo=
+[[ $user == root ]] || sudo="sudo "
+# record <line>: append one line to the target's deploy record as root.
+record() {
+  # The line expands here on purpose, quoted for the target's shell.
+  # shellcheck disable=SC2029
+  ssh "$target" "$sudo$append '${1//\'/\'\\\'\'}'"
+}
+hold=
+if ssh "$target" test -x "$append"; then
+  hold=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+  expires=$(date -u -d '+24 hours' +%Y-%m-%dT%H:%M:%S.%3NZ)
+  if ! record "$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$person" --arg commit "$rev" \
+    --arg closure "$new" --arg until "$expires" \
+    '{$host, kind: "hold", $hold, $by, session: "hand", $commit, $closure, $until}')"; then
+    echo "clan-update-ask: could not append a hold to $host's deploy record; $host not activated" >&2
+    exit 1
+  fi
+  echo "clan-update-ask: hold $hold on $host until $expires"
+elif (($? == 1)); then
+  echo "clan-update-ask: $host has no deploy-record-append, so no gate reads a hold there; activating without one" >&2
+else
+  echo "clan-update-ask: could not reach $target to hold $host; $host not activated" >&2
+  exit 1
+fi
+status=0
+clan machines update "$host" --flake "$clone" "${update[@]}" "$@" || status=$?
+# A failed update releases its hold unless the host runs the held closure
+# anyway, since clan can fail after activating, as fleet-deploy-request does.
+if ((status != 0)); then
+  if [[ -n $hold ]]; then
+    # The deployer's probe timeout, plus its margin.
+    if ! running=$(timeout 15 ssh -o ConnectTimeout=10 "$target" readlink -f /run/current-system); then
+      echo "clan-update-ask: clan machines update failed, and whether $host runs $new cannot be read; hold $hold stays until a steering key releases it or it expires" >&2
+    elif [[ $running == "$new" ]]; then
+      echo "clan-update-ask: clan machines update failed, but $host runs $new; hold $hold stays" >&2
+    elif record "$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$person" '{$host, kind: "release", release: $hold, $by}')"; then
+      echo "clan-update-ask: clan machines update failed; hold $hold is released" >&2
+    else
+      echo "clan-update-ask: clan machines update failed; hold $hold could not be released and stays until it expires" >&2
+    fi
+  fi
+  exit "$status"
+fi
 if [[ -n $(git -C "$clone" status --porcelain) ]]; then
   echo "clan-update-ask: warning: the update changed the clone at origin/main:" >&2
   git -C "$clone" status --porcelain >&2

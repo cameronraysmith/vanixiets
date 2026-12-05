@@ -17,6 +17,10 @@ appends a release line naming the newest active hold on the target, under
 the host's deploy lock; it is allowed to the session that set that hold
 (same requester and same --session) and to the steering key of a requester
 who reaches the target. A steering key releases only; it never deploys.
+The session name `hand` is reserved: a person's clan-update-ask writes it on
+the hold of a deploy from their own workstation, no request may name it, a
+deploy is refused while such a hold is the newest active one, and of the
+requests only a steering key releases it.
 Nothing else ends a hold but its `until`.
 
 Every request ends in exactly one exit status, recorded in requests.jsonl and
@@ -71,6 +75,8 @@ NAME = re.compile(r"[a-z][a-z0-9-]{0,62}")
 HOURS = re.compile(r"[0-9]{1,3}")
 HOLD_HOURS = 24
 HOLD_MAX_HOURS = 72
+# The session of a hold a person's clan-update-ask writes.
+HAND = "hand"
 
 USAGE = ("the commands are: deploy <machine> [<commit>] [--hold <hours>] [--session <id>] "
          "and release <machine> [--session <id>]")
@@ -131,6 +137,8 @@ def parse(command: str, requester: str, config: dict, record: dict | None = None
         if flag == "--session":
             if value is None or not SESSION.fullmatch(value):
                 raise Outcome("refused", "--session takes one id of at most 64 [A-Za-z0-9._-]")
+            if value == HAND:
+                raise Outcome("refused", f"the session {HAND} is reserved for a person's own deploys")
             record["session"] = value
         elif flag == "--hold":
             if verb != "deploy":
@@ -315,6 +323,10 @@ class Deployer:
                 raise Outcome("refused", f"{machine} has no active hold")
             entry["hold"] = hold.get("hold")
             holder = f"{hold.get('by')} (session {hold.get('session') or 'none'})"
+            if not self.steering and hold.get("session") == HAND:
+                raise Outcome("refused", f"hold {hold.get('hold')} on {machine} is a hand hold, set by "
+                                         f"{hold.get('by')}'s own deploy; only a steering key releases it, "
+                                         "or it expires")
             if not self.steering and (hold.get("by"), hold.get("session")) != (self.requester, request["session"]):
                 raise Outcome("refused", f"hold {hold.get('hold')} on {machine} was set by {holder}; only that session "
                                          "or a steering key releases it")
@@ -561,6 +573,12 @@ class Deployer:
             host_lock = self.lock(self.run_dir / "lock" / machine, self.config["lockWait"])
             if host_lock is None:
                 raise Outcome("busy", f"another deploy of {machine} held the lock for {self.config['lockWait']} s")
+            # A session's own hold would supersede a person's hand hold, as
+            # the gate reads only the newest hold.
+            held = self.active_hold(target)
+            if held is not None and held.get("session") == HAND:
+                raise Outcome("refused", f"{machine} is held by {held.get('by')}'s own deploy until {held.get('until')}; "
+                                         "a steering key releases it, or it expires")
             # The hold comes first, so comin's gate accepts nothing new while
             # the deployer waits for what comin already started.
             self.hold(machine, target, request, commit, closure)
@@ -577,10 +595,15 @@ class Deployer:
                 self.arm(machine, target)
                 if not self.deploy(ref, machine, target, closure):
                     self.disarm(machine, target)
-                    # clan can fail after switch-to-configuration activated.
-                    if self.running(target) == closure:
+                    # clan can fail after switch-to-configuration activated,
+                    # and a release after an activation would let comin revert it.
+                    running = self.running(target)
+                    if running == closure:
                         raise Activated("failed", f"the deploy command failed, but {target} runs {closure}; "
                                                   f"hold {self.id} stays; health not checked")
+                    if running is None:
+                        raise Activated("failed", f"the deploy command failed, and the running system of {target} "
+                                                  f"could not be read; hold {self.id} stays; health not checked")
                     raise Outcome("failed", "the deploy command failed")
             except Activated:
                 raise

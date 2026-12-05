@@ -240,7 +240,7 @@ The deploy record SHALL admit exactly the activation, hold, release, convergence
 
 ### Requirement: Hold, release and waiting lines
 
-A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","until","ts"}`, where the deployer writes `closure` and `session` is present when the request named one, a release line `{"host","kind","release","by","steering","ts"}`, where `steering` is `true` and present only for a release by a steering key, and a waiting line `{"host","kind","waiting","commit","ts"}` with `waiting` equal to `needs-push`.
+A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","until","ts"}`, where the deployer writes `closure` and `session` is present when the request named one, and is `hand` on the hold a person's `clan-update-ask` writes, a release line `{"host","kind","release","by","steering","ts"}`, where `steering` is `true` and present only for a release by a steering key, and a waiting line `{"host","kind","waiting","commit","ts"}` with `waiting` equal to `needs-push`.
 
 #### Scenario: the gate reads each
 - **WHEN** the gate check reads one fixture line of each of these kinds
@@ -316,11 +316,23 @@ A hold's `until` SHALL be 24 h after its `ts` by default. `deploy <machine> [<co
 
 ### Requirement: Only the requesting session or the person steering releases a hold
 
-The deployer's forced command SHALL accept `release <machine> [--session <id>]`, appending a release line naming the newest active hold on that host, only from the session whose request set that hold (same requester and same `--session`) or from the person steering's own requester key, a key that no agent session can read, and SHALL refuse it from anyone else.
+`release <machine> [--session <id>]` SHALL append a release line naming the newest active hold on the host only for the session that set it (same requester and `--session`) or the person steering's own key, which no agent session can read. `hand` SHALL be a reserved session name that no request may give. Of the deployer's requests, only that key SHALL release a hold whose session is `hand`.
 
 #### Scenario: release over fixtures
 - **WHEN** the check sends `release pyrite` from the holding session, from another session of the same requester, and with the person steering's own key
 - **THEN** the first and third append a release line, and the second is refused
+
+#### Scenario: release of a hand hold over fixtures
+- **WHEN** the check sends `release beta` against a hold whose session is `hand` without `--session`, with `--session s-1`, with `--session hand`, and with the steering key
+- **THEN** only the last appends a release line, and `deploy alpha --session hand` is refused too
+
+### Requirement: A deploy waits out a hand hold
+
+`deploy` SHALL be refused, with nothing appended to the target's record, while the newest active hold on the host is a hand hold (session `hand`).
+
+#### Scenario: a deploy against a hand hold
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` sends `deploy beta` while a hand hold on beta is active, and again once it expired and once a steering key released it
+- **THEN** the first is refused with status 3 naming the hold's person and `until`, and the target's record is unchanged; the other two deploy
 
 ### Requirement: A merged commit does not release a hold
 
@@ -332,11 +344,23 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 ### Requirement: A hand deploy holds its host
 
-`clan-update-ask` (`just host update-ask`) SHALL append a 24 h hold naming the person running it and the commit it deploys before it activates the host.
+`clan-update-ask` (`just host update-ask`) SHALL append a 24 h hold before it activates the host, with `by` the person running it as `flake.lib.personOf` maps the local account, `session` `hand`, and the commit and closure it deploys; it SHALL stop before the build unless that person is a deployer requester with a steering key.
 
 #### Scenario: the hand deploy's hold
-- **WHEN** `clan-update-ask`'s check runs it against a fixture target
-- **THEN** the target's record gains a hold line with `until` 24 h after its `ts` before the activation line
+- **WHEN** `clan-update-ask`'s check runs it against a fixture target as the alias account `crs58`
+- **THEN** the target's record gains a hold line by `cameron` with session `hand` and `until` 24 h after its `ts` before the activation line
+
+#### Scenario: an account that may not hold
+- **WHEN** the check runs it as `runner`, a flake user without steering keys, and as `stranger`, no flake user
+- **THEN** each run fails before the build, with nothing appended or updated
+
+### Requirement: A failed hand deploy releases its hold unless it activated
+
+A hand hold SHALL end only by a steering key's release, its expiry, or the `clan-update-ask` run that wrote it: when `clan machines update` fails and the target does not run the hold's closure, that run SHALL append a release of its hold and exit with clan's status; when the target runs the closure anyway, or cannot be read, the hold SHALL stay.
+
+#### Scenario: a failed hand deploy
+- **WHEN** the check's clan update fails before activating, in a second run after activating, and in a third before activating on a target that cannot be read afterwards
+- **THEN** the first record gains a release of the hold, the second and third keep it, and every run exits with clan's status
 
 ### Requirement: The watcher is armed before every convergence and confirmed only by a passing health check
 

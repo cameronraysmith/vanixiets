@@ -16,9 +16,13 @@
 # comin's status, and activate only once comin reports nothing in progress;
 # comin absent or not running is idle, and busy or unreadable throughout ends
 # busy (4). A deploy that does not activate releases its own hold; one whose
-# deploy command fails after activating keeps it. Releases
+# deploy command fails after activating, or on a target whose running system
+# then cannot be read, keeps it. Releases
 # against seeded holds append a release line only for the holding session or
-# the steering key, and only while no deploy holds the host's lock.
+# the steering key, and only while no deploy holds the host's lock; a hand
+# hold (session `hand`, which no request may name) only for the steering key.
+# A deploy while a hand hold is the newest active one is refused with nothing
+# appended; one after the hand hold expired or was released proceeds.
 # A target that answers no SSH ends unreachable (5) before the commit is
 # evaluated: none of the resolve, cache and vars stand-ins may run (F83).
 # The deploy path itself is exercised by vmTests.x86_64-linux.fleet-deployer.
@@ -173,7 +177,10 @@
         printf '%s\n' "$2" >>"$t/commands"
         case "$2" in
           true) exit 0 ;;
-          "readlink -f /run/current-system") cat "$t/current" ;;
+          "readlink -f /run/current-system")
+            [ ! -e "$t/unreadable" ] || exit 255
+            cat "$t/current"
+            ;;
           *"touch /var/run/fleet-deploy/"*".confirmed")
             case $(cat "$t/scenario") in
               confirmed) exit 0 ;;
@@ -244,7 +251,13 @@
           varsCheckCommand = pkgs.writeShellScript "vars-check" "exit 0";
           deployCommand = pkgs.writeShellScript "deploy" ''
             echo DEPLOY >>"$HOME/target/commands"
-            if [ "$(cat "$HOME/target/fail" 2>/dev/null)" = before ]; then exit 1; fi
+            case $(cat "$HOME/target/fail" 2>/dev/null) in
+              before) exit 1 ;;
+              unreadable)
+                touch "$HOME/target/unreadable"
+                exit 1
+                ;;
+            esac
             echo "$4" >"$HOME/target/current"
             printf '{"host":"beta","kind":"activation","closure":"%s","ts":"2026-11-30T12:00:00.000Z"}\n' "$4" >>"$HOME/target/record"
             cat "$HOME/target/after" >>"$HOME/target/record"
@@ -378,6 +391,12 @@
           outcome = ''.outcome == "failed" and (.id as $id | .reason == "the deploy command failed, but op@beta runs ${deployedClosure}; hold \($id) stays; health not checked")'';
         }
         {
+          description = "a deploy command failing on a target whose running system cannot be read keeps the hold";
+          fail = "unreadable";
+          status = 6;
+          outcome = ''.outcome == "failed" and (.id as $id | .reason == "the deploy command failed, and the running system of op@beta could not be read; hold \($id) stays; health not checked")'';
+        }
+        {
           description = "a generation comin is about to deploy is busy";
           comin = "1";
           busy = cominState { pending = true; };
@@ -392,6 +411,19 @@
           status = 4;
           activates = false;
           outcome = ''.outcome == "busy" and (.reason | contains("a pending deployment in progress"))'';
+        }
+        {
+          description = "a hand hold that expired does not stop a deploy";
+          seed = [ (holdLine "h-1" "cameron" "hand" "2020-01-01T00:00:00.000Z") ];
+          outcome = ''.outcome == "deployed"'';
+        }
+        {
+          description = "a hand hold a steering key released does not stop a deploy";
+          seed = [
+            (holdLine "h-1" "cameron" "hand" ahead)
+            ''{"host":"beta","kind":"release","release":"h-1","by":"cameron","steering":true,"ts":"2026-11-30T12:00:01.000Z"}''
+          ];
+          outcome = ''.outcome == "deployed"'';
         }
       ];
       deployRun =
@@ -410,6 +442,7 @@
           activates ? true,
           fail ? "",
           released ? !activates,
+          seed ? [ ],
         }:
         ''
           t=$TMPDIR/deploy-state/target
@@ -418,6 +451,9 @@
           echo ${previousClosure} >"$t/previous"
           cp "$t/previous" "$t/current"
           printf '{"host":"beta","closure":"%s","ts":"2026-11-29T12:00:00Z"}\n' ${previousClosure} >"$t/record"
+          ${lib.optionalString (seed != [ ]) ''
+            printf '%s\n' ${lib.concatMapStringsSep " " lib.escapeShellArg seed} >>"$t/record"
+          ''}
           printf '%s' ${lib.escapeShellArg after} >"$t/after"
           echo ${scenario} >"$t/scenario"
           echo ${comin} >"$t/comin"
@@ -523,6 +559,38 @@
           "op"
           "release beta"
           [ (holdLine "abc" "op" null ahead) ]
+          0
+          "abc"
+        ]
+        [
+          "a sessionless release of a hand hold is refused"
+          "op"
+          "release beta"
+          [ (holdLine "abc" "op" "hand" ahead) ]
+          3
+          ""
+        ]
+        [
+          "a release naming a session is refused against a hand hold"
+          "op"
+          "release beta --session s-1"
+          [ (holdLine "abc" "op" "hand" ahead) ]
+          3
+          ""
+        ]
+        [
+          "a release naming the reserved session hand is refused"
+          "op"
+          "release beta --session hand"
+          [ (holdLine "abc" "op" "hand" ahead) ]
+          3
+          ""
+        ]
+        [
+          "the steering key releases a hand hold"
+          "--steering op"
+          "release beta"
+          [ (holdLine "abc" "op" "hand" ahead) ]
           0
           "abc"
         ]
@@ -734,6 +802,16 @@
         ]
         [
           "op"
+          "deploy alpha --session hand"
+          3
+        ]
+        [
+          "op"
+          "release alpha --session hand"
+          3
+        ]
+        [
+          "op"
           "shell"
           3
         ]
@@ -874,6 +952,28 @@
               ${deployConfig} >"$TMPDIR/deploy-config.json"
             export FLEET_DEPLOY_CONFIG=$TMPDIR/deploy-config.json
             ${lib.concatMapStrings deployRun deploys}
+
+            # A deploy while a hand hold is the newest active one is refused
+            # before it appends anything or runs anything on the target but
+            # the record's read.
+            t=$TMPDIR/deploy-state/target
+            rm -rf "$t"
+            mkdir -p "$t"
+            echo ${previousClosure} >"$t/current"
+            printf '%s\n' ${lib.escapeShellArg (holdLine "h-1" "cameron" "hand" ahead)} >"$t/record"
+            echo absent >"$t/comin"
+            : >"$t/commands"
+            set +e
+            SSH_ORIGINAL_COMMAND="deploy beta" fleet-deploy-request op >/dev/null
+            status=$?
+            set -e
+            line=$(tail -n 1 "$TMPDIR/deploy-state/requests.jsonl")
+            if [ "$status" != 3 ] \
+              || ! jq -e '.outcome == "refused" and .reason == "beta is held by cameron'"'"'s own deploy until ${ahead}; a steering key releases it, or it expires"' <<<"$line" >/dev/null \
+              || [ "$(wc -l <"$t/record")" != 1 ] || grep -q -e deploy-record-append -e '^DEPLOY$' "$t/commands"; then
+              echo "deploy against a hand hold: status $status, record $line, deploy record: $(tr '\n' ';' <"$t/record"), target commands: $(tr '\n' ';' <"$t/commands")"
+              failed=1
+            fi
             ${lib.concatMapStrings releaseRun releases}
 
             mkdir "$TMPDIR/asleep-state"

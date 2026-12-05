@@ -131,6 +131,18 @@
           record = baseRecord ++ [ (hold "2026-11-30T13:00:00.000Z" m1) ];
           code = "hold";
         };
+        # clan-update-ask's hold, whose session is the reserved `hand`.
+        hand-hold-active = {
+          record = baseRecord ++ [
+            (
+              deployHold "2026-11-30T13:00:00.000Z" m1
+              // {
+                session = "hand";
+              }
+            )
+          ];
+          code = "hold";
+        };
         hold-expired = {
           record = baseRecord ++ [ (hold "2026-11-30T11:00:00.000Z" m1) ];
           accept = true;
