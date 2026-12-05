@@ -10,7 +10,8 @@ If our own code needs a comment to explain surprising behaviour, change the code
 Beyond that, only licence headers, shebangs, pragmas and directives, public documentation comments and generated-code markers belong in comments.
 Never write how the code came to be, what was tried or measured, who decided, which change, design item, task, finding or review asked for it, dates or `logs/` paths: history and evidence go in the commit message, reasoning in the design file or ADR, behaviour in the option's description or documentation comment.
 This holds for docstrings, documentation comments and comments in scripts embedded in Nix strings.
-A check fails a commit whose added comments carry such ids, dates, measurements, `logs/` paths, history or section banners; on a jj change, which runs no git hooks, run `just comment-gate <rev>`.
+Where a repository has a comment gate, it judges the comments each commit adds for such ids, dates, measurements, `logs/` paths, history or section banners, and the repository's publishing tool refuses a commit it blocks.
+Its git hook judges a git commit's staged comments, and in a jj checkout with nothing staged it judges the unrouted edits of the files it is given, so running the hooks on your own paths judges your added comments; the repository's comment-gate command judges a change once routed into its commit.
 
 Writing a comment is strict; deleting one is careful: remove noise comments from our own code on sight, never touch vendored, generated or upstream-mirrored trees, and keep an existing comment you are unsure of and ask.
 `preferences-style-and-conventions` §"Code comments" has examples and the full load-bearing list; `preferences-comment-cleanup` runs removals.
