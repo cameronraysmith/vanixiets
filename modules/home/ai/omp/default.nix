@@ -619,6 +619,8 @@ in
       programs.omp.settings.task.crossInstance = lib.mkDefault true;
       programs.omp.settings.composer.predictionAlternatives = lib.mkDefault true;
       programs.omp.settings.spelling.autocomplete = lib.mkDefault "smollm";
+      programs.omp.settings.tui.screen = lib.mkDefault "fullscreen";
+      programs.omp.settings.tui.exitTranscript = lib.mkDefault false;
     };
   flake.modules.homeManager.omp = content;
 }
