@@ -169,7 +169,7 @@
             # nixbot: median 26 s, slowest 163 s, 160 runs in 30 days
             package-vanixiets-docs-test-unit.class = "small";
             package-vanixiets-publish-test-self-test = {
-              class = "small";
+              class = "medium";
               measured = false;
             };
           };
@@ -246,7 +246,7 @@
             # nixbot: median 77 s, slowest 372 s, 140 runs in 30 days
             package-vanixiets-docs-test-unit.class = "medium";
             package-vanixiets-publish-test-self-test = {
-              class = "small";
+              class = "medium";
               measured = false;
             };
           };

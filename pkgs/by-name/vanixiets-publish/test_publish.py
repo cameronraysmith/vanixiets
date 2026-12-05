@@ -16,6 +16,14 @@ sys.path.insert(0, str(HERE))
 import publish  # noqa: E402
 
 FIXTURES = HERE / "fixtures"
+BLOCKED_COMMENT = "x = 1  # Restart it (stage 2).\n"
+ADVISORY_COMMENT = "x = 1  # Tracked in PR 123.\n"
+UNJUDGED_FILES = {
+    "data.json": '{"a": 1}\n',
+    "fix.patch": "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new\n",
+    "flake.lock": '{"nodes": {}}\n',
+    "model.c4": "model {}\n",
+}
 
 
 class Body(unittest.TestCase):
@@ -264,6 +272,72 @@ class Publish(Scratch):
         self.assertEqual(result.returncode, 1)
         self.assertIn("SIGN_FAILED", result.stderr)
         self.assertIsNone(self.remote_branch("feature"))
+
+    def remote_refs(self):
+        return self.run_(["git", "ls-remote", self.remote]).stdout
+
+    def test_comment_gate_blocks_before_anything_is_pushed(self):
+        change = self.new_change("main@origin", "feat(y): add y\n", "y.py", BLOCKED_COMMENT)
+        before = self.remote_refs()
+        result = self.publish(change, "feature", "feat(y): add y")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(f"COMMENT_GATE_BLOCKED {self.commit_of(change)[:12]} feat(y): add y\ny.py:1: B-ID: ", result.stderr)
+        self.assertEqual(self.remote_refs(), before)
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_comment_gate_passes_a_clean_comment(self):
+        change = self.new_change("main@origin", "feat(y): add y\n", "y.py", "x = 1  # The socket opens late.\n")
+        result = self.publish("--hold", change, "feature", "feat(y): add y")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("comment gate", result.stderr)
+        self.assertEqual(self.remote_branch("feature"), self.commit_of(change))
+
+    def test_comment_gate_prints_an_advisory_finding_and_publishes(self):
+        change = self.new_change("main@origin", "feat(y): add y\n", "y.py", ADVISORY_COMMENT)
+        result = self.publish("--hold", change, "feature", "feat(y): add y")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"comment gate advisory in {self.commit_of(change)[:12]} feat(y): add y:\ny.py:1: B-TRACKER: ", result.stderr)
+        self.assertEqual(self.remote_branch("feature"), self.commit_of(change))
+
+    def test_comment_gate_lets_through_files_it_cannot_judge(self):
+        self.jj("new", "main@origin", "-m", "feat(y): add data\n")
+        for name, content in UNJUDGED_FILES.items():
+            (self.work / name).write_text(content)
+        self.jj("new")
+        change = self.jj("log", "-r", "@-", "--no-graph", "-T", "change_id").strip()
+        result = self.publish("--hold", change, "feature", "feat(y): add data")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.remote_branch("feature"), self.commit_of(change))
+
+    def test_comment_gate_names_the_blocked_commit(self):
+        top = self.new_change(self.change, "feat(y): add y\n", "y.py", BLOCKED_COMMENT)
+        before = self.remote_refs()
+        result = self.publish(top, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(f"COMMENT_GATE_BLOCKED {self.commit_of(top)[:12]} feat(y): add y\n", result.stderr)
+        self.assertNotIn(f"COMMENT_GATE_BLOCKED {self.commit_of(self.change)[:12]}", result.stderr)
+        self.assertEqual(self.remote_refs(), before)
+
+    def test_comment_gate_judges_every_commit_not_only_the_tip(self):
+        first = self.new_change("main@origin", "feat(y): add y\n", "y.py", BLOCKED_COMMENT)
+        top = self.new_change(first, "feat(z): add z\n", "z.txt", "z\n")
+        before = self.remote_refs()
+        result = self.publish(top, "feature", "feat(y): add y and z")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(f"COMMENT_GATE_BLOCKED {self.commit_of(first)[:12]} feat(y): add y\n", result.stderr)
+        self.assertEqual(self.remote_refs(), before)
+
+    def test_comment_gate_that_cannot_finish_stops(self):
+        gate = self.bin_dir / "failing-gate"
+        gate.write_text("#!/bin/sh\necho 'comment-gate: could not complete: uncomment crashed' >&2\nexit 2\n")
+        gate.chmod(0o755)
+        self.env["VANIXIETS_COMMENT_GATE"] = str(gate)
+        before = self.remote_refs()
+        result = self.publish(self.change, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(f"COMMENT_GATE_FAILED {self.commit_of(self.change)[:12]} feat(x): add x: exit 2: comment-gate: could not complete: uncomment crashed", result.stderr)
+        self.assertEqual(self.remote_refs(), before)
+        self.assertEqual(self.gh_calls(), [])
 
     def test_waits_for_the_checkout_lock(self):
         with open(self.env["VANIXIETS_JJ_LOCK"], "a") as lock:
