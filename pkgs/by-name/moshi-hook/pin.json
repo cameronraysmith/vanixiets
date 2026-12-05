@@ -1,7 +1,7 @@
 {
   "name": "moshi-hook",
-  "version": "0.4.73",
-  "realizedVersion": "0.4.73",
+  "version": "0.4.76",
+  "realizedVersion": "0.4.76",
   "source": {
     "vendorText": {
       "url": "https://cdn.getmoshi.app/hook/latest/version.txt",
@@ -27,10 +27,10 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-IAxn1wMyVTwduZOtQnB+kZ2UcLO7uZ+FR3/yWWklLfs=",
-          "aarch64-linux": "sha256-ZTOWvMODrUZnTFuLxeWEOqooImIZoCgKQR2Ajckbn+0=",
-          "x86_64-darwin": "sha256-qJ1V2QxjSxmY8qhGVaB7sMz1o46BuURR1NV0NO5n/Zc=",
-          "aarch64-darwin": "sha256-1f860e7YIaFUAkL/GauVdrPlG6hUe+79gCiKmTzAOMo="
+          "x86_64-linux": "sha256-PX2M+K7cjtUd7FHU8M3ZLpj376uyNR7J9SVCZOJuy6E=",
+          "aarch64-linux": "sha256-aT4c+59IcYWpX6Gk7Q73hzpVyQJ51QgTgep5sMZho9Y=",
+          "x86_64-darwin": "sha256-uEm2FiP1zZ3rcYoOimsmp4X5krjh/A8GQs0eOwJEQdM=",
+          "aarch64-darwin": "sha256-TO9pYSrLqcY6aG/LS3DBNjZ5HSWRX7uYt/rKNSbw9Qk="
         }
       }
     }
