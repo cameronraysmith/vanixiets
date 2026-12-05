@@ -56,7 +56,7 @@
         graphviz
         mkcert
         linear-cli
-        plantuml-c4
+        plantuml
         tea
         tree-sitter
       ];

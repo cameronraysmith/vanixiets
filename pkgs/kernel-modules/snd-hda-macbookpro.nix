@@ -13,12 +13,8 @@ let
   appleFlags = "-DAPPLE_PINSENSE_FIXUP -DAPPLE_CODECS -DCONFIG_SND_HDA_RECONFIG=1 -Wno-unused-variable -Wno-unused-function";
 in
 # ~keep 6.18.65 turns hda_codec.jacktbl into a list; the jacktbl-list patch detects that shape.
-assert lib.assertMsg
-  (lib.elem kernel.version [
-    "6.18.64"
-    "6.18.65"
-  ])
-  "snd-hda-macbookpro: only Linux 6.18.64 and 6.18.65 have been checked; revalidate the source/header layout and module selection before changing this boundary";
+assert lib.assertMsg (kernel.version == "6.18.66")
+  "snd-hda-macbookpro: only Linux 6.18.66 has been checked; revalidate the source/header layout and module selection before changing this boundary";
 stdenv.mkDerivation {
   pname = "snd-hda-macbookpro";
   version = "0-unstable-2026-09-06-${kernel.modDirVersion}";

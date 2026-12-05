@@ -9,9 +9,9 @@
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable-small/nixexprs.tar.xz";
     systems.url = "github:nix-systems/default";
 
-    # ~keep Restore with `stable` in modules/nixpkgs/overlays/channels.nix; advance to 26.11 when released.
-    # nixpkgs-darwin-stable.url = "https://channels.nixos.org/nixpkgs-26.05-darwin/nixexprs.tar.xz";
-    # nixpkgs-linux-stable.url = "https://channels.nixos.org/nixos-26.05/nixexprs.tar.xz";
+    # ~keep Restore with `stable` in modules/nixpkgs/overlays/channels.nix, after checking that channels.nixos.org publishes the darwin channel.
+    # nixpkgs-darwin-stable.url = "https://channels.nixos.org/nixpkgs-26.11-darwin/nixexprs.tar.xz";
+    # nixpkgs-linux-stable.url = "https://channels.nixos.org/nixos-26.11/nixexprs.tar.xz";
 
     flake-parts.url = "github:hercules-ci/flake-parts";
     flake-parts.inputs.nixpkgs-lib.follows = "nixpkgs";

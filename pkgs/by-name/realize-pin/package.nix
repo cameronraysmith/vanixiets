@@ -34,8 +34,8 @@ python3Packages.buildPythonApplication {
     python3Packages.expression
   ];
 
-  # nix-update is prefixed: the fixed-output hasher needs 1.17.0 or later
-  # (pkgs/by-name/nix-update until nixpkgs ships it), whatever the caller has.
+  # nix-update is prefixed: the fixed-output hasher needs 1.17.0 or later,
+  # whatever the caller has.
   # nix and git are suffixed so that the caller's, which match its daemon and
   # configuration, take precedence. REALIZE_PIN_NIXPKGS is the nixpkgs this
   # package is built from; the realizer gives its children
