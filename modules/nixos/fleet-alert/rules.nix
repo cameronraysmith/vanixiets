@@ -886,7 +886,7 @@
           ];
           for = "10m";
           severity = "warning";
-          annotations.summary = "A converging host does not run the system of any main build since its target, the newest main build older than its holding time (2 h times its wave number; 24 h of reporting for a laptop), and has no active hold and no needs-push wait for a commit since: the value names its running system and its target. Read comin's last results on the host (comin status) and the gate's log (/var/log/fleet-converge-gate.log): a pending generation the gate refuses, a failed build or evaluation, or a stopped comin";
+          annotations.summary = "A converging host does not run the system of any main build since its target, the newest main build older than its holding time (2 h times its wave number; 24 h of reporting for a laptop), and has no active hold and no needs-push wait for a commit since: the value names its running system and its target. Read comin's last results on the host (comin status) and the gate's log (/var/log/fleet-converge-gate.log): a pending generation the gate refuses, a failed build or evaluation, or a stopped comin. A halted wave shows in advance-waves' run output on nixbot's effects page";
         }
         {
           alert = "StoreQueryFailing";

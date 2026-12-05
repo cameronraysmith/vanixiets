@@ -131,7 +131,7 @@ in
             refused no-signer deploy-key "$c1" allowed-none "names no signer"
             refused other-branch deploy-key "$side" allowed "is not on main"
             refused unknown deploy-key 0123456789abcdef0123456789abcdef01234567 allowed "is not on main"
-            refused other-key other-key "$c1" allowed "does not verify"
+            refused other-key other-key "$c1" allowed "the signed head does not verify against $TMPDIR/allowed, so DEPLOY_SIGNING_KEY is not the committed signer"
             [ -z "$(deploy_head)" ] || { echo "deploy exists before the first accepted run"; failed=1; }
 
             advanced first "$c1" "$c1" ""
@@ -165,7 +165,7 @@ in
             advanced merge "$m4" "$d3 $m4" ""
             d4=$(deploy_head)
             c5=$(commit c5 sops/machines/cinnabar/key.json sops/secrets/argentum-age.key)
-            refused other-key-later other-key "$c5" allowed "does not verify"
+            refused other-key-later other-key "$c5" allowed "the signed head does not verify against $TMPDIR/allowed, so DEPLOY_SIGNING_KEY is not the committed signer"
             advanced two-hosts "$c5" "$d4 $c5" "Needs-Push: argentum
             Needs-Push: cinnabar"
             d5=$(deploy_head)

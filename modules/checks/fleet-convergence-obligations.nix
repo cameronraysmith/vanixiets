@@ -271,6 +271,23 @@ in
           ];
         };
         plan-enrolled-not-converging = planCase "stibnite" { enrolled = [ "stibnite" ]; };
+        plan-converging-after-empty-wave = planCase "cinnabar" {
+          enrolled = [
+            "argentum"
+            "cinnabar"
+          ];
+          observeOnly = lib.remove "cinnabar" hosts;
+        };
+        plan-converging-first-wave = planCase null {
+          enrolled = [
+            "cinnabar"
+            "pyrite"
+          ];
+          observeOnly = lib.subtractLists [
+            "cinnabar"
+            "pyrite"
+          ] hosts;
+        };
 
         magnetite-accepted = hostCase "magnetite" null { };
         pyrite-accepted = hostCase "pyrite" null { };

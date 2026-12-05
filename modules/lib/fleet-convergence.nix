@@ -94,7 +94,10 @@ let
   # - the last wave exactly [ lastHost ];
   # - the other hosts in the plan's order, blaming each host whose removal
   #   restores it; judged only when every host is in exactly one wave;
-  # - `enrolled`, `observeOnly` and the push-only list's hosts within `hosts`.
+  # - `enrolled`, `observeOnly` and the push-only list's hosts within `hosts`;
+  # - the first wave with a converging host (enrolled, not observe-only) is
+  #   the first wave, since a wave with none passes deploy's head to the next
+  #   at once and that wave would converge without any soak.
   planProblems =
     {
       hosts,
@@ -136,11 +139,22 @@ let
       outside =
         what: names:
         map (name: "${name} is ${what} but not a converging host") (lib.subtractLists hosts names);
+      convergingIn = lib.filter (name: lib.elem name enrolled && !lib.elem name observeOnly);
+      leading = lib.findFirst (i: convergingIn (lib.elemAt waves i) != [ ]) null (
+        lib.range 0 (lib.length waves - 1)
+      );
+      leadProblems = lib.optionals (leading != null && leading > 0) (
+        map (
+          name:
+          "${name} converges in wave ${toString (leading + 1)} while no earlier wave has a converging host, so its wave would converge without a soak"
+        ) (convergingIn (lib.elemAt waves leading))
+      );
     in
     membership
     ++ map (name: "${name} is in a wave but not a converging host") strangers
     ++ lastProblems
     ++ orderProblems
+    ++ leadProblems
     ++ outside "enrolled" enrolled
     ++ outside "observe-only" observeOnly
     ++ outside "listed in the push-only paths" pushOnlyHosts
