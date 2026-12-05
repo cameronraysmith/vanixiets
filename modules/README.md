@@ -602,7 +602,7 @@ It uses local `File` storage, so it establishes nothing about R2; a container sh
 
 All three run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`), each case inside a subtest of its name.
 It holds PostgreSQL with the nixbot input's migrations and fixture rows, the telemetry store with its schema job, the collector with the dev-loop logs path, a stub `gitea-mq.service` printing fixture batch lines, and `devloop-reconcile`.
-`devloop-ingest` runs the collection-path and alert-rule cases, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, 257.16 s on 2026-12-02 with the queue lines and the alert transition file, and 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them).
+`devloop-ingest` runs the collection-path and alert-rule cases, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, 257.16 s on 2026-12-02 with the queue lines and the alert transition file, 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them, and 264.93 s on 2026-12-05 with `convergenceRule`, which took 6.37 s).
 `devloop-ingest-reconcile` runs `firstStart`, its readiness precondition, then `reconcile`, an enormous run (1,549.93 s of script on Pyrite on 2026-12-02 with the C9 and C10 leg; 1,490.54 s of script, 1,506 s for the whole build, on 2026-11-24 before that leg; `reconcile` starts about 15 s into the script).
 `reconcile` runs clauses C1 to C8 within one UTC day, waiting for the next when fewer than 27 minutes remain, and then the C9 and C10 leg within one UTC day, waiting for the next when fewer than 7 minutes remain; on 2026-12-02 clauses C1 to C8 took about 1,505 s from the case's start and the C9 and C10 leg 24.86 s.
 `devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote, a medium run because its cases wait on the receivers' polls (26.39 s of script on Pyrite on 2026-12-02; 27.00 s on 2026-12-03 with its cases as subtests and the journal vacuumed by size, against 29.15 s on 2026-12-02 before).
@@ -615,14 +615,15 @@ What they establish: the header of `modules/vm-tests/devloop-ingest.nix`, and al
 - `IetsEvaluationUnhealthy`'s query returns a row for each killed or crashed iets evaluation record and none for a clean one;
 - `CheckOutgrewItsClass`'s query returns exactly the fixture checks over their limit, the unmeasured one with three runs and the one with a run over an hour;
 - runtime-test result lines written to the weekly run's file reach `runtime_test_result`, and `RuntimeTestCostDrift` and `EnormousTestStale` return exactly their firing fixtures;
+- `ConvergenceBehind`'s query, rendered over fixture hosts, returns exactly the host behind its wave's target, the laptop behind after a day of reporting and the host whose hold a release named, and no row when rendered with nothing enrolled;
 - the three documented questions return their fixture answers.
 
 They use fixture nixbot rows and a stub gitea-mq, so the backfill's size, the widest `finished_at` tie and a change in gitea-mq's real messages are observed only on magnetite, at deployment and by `devloop-reconcile`.
 A container shares the build host's kernel, so they establish nothing about memory limits.
 `devloop-ingest`'s activation case runs the activation script of an `extendModules` variant of the container's system, because the container's systems carry no `switch-to-configuration`, and prints a `limitation:` line.
 
-Run `devloop-ingest` before merging any change to the dev-loop receivers, pipelines, allow-list or reconcile, or to the SQL of these rules in `modules/nixos/fleet-alert/rules.nix`: `PullRequestQueueWaitBurn`, `IetsEvaluationUnhealthy`, `CheckOutgrewItsClass`, `RuntimeTestCostDrift`, `EnormousTestStale`.
-Only its `burnRule`, `ietsHealthRule`, `sizeRule` and `runtimeRules` cases run that SQL on a real store.
+Run `devloop-ingest` before merging any change to the dev-loop receivers, pipelines, allow-list or reconcile, to the GreptimeDB package or its version, or to the SQL of these rules in `modules/nixos/fleet-alert/rules.nix`: `PullRequestQueueWaitBurn`, `IetsEvaluationUnhealthy`, `CheckOutgrewItsClass`, `RuntimeTestCostDrift`, `EnormousTestStale`, `ConvergenceBehind`.
+Only its `burnRule`, `ietsHealthRule`, `sizeRule`, `runtimeRules` and `convergenceRule` cases run that SQL on a real store.
 After a run notice, run `devloop-ingest-reconcile` before merging any change to the receivers, pipelines or reconcile.
 Name each log in the pull request.
 

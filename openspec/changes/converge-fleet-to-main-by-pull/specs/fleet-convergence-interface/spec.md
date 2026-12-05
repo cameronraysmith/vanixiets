@@ -420,11 +420,19 @@ On a host in `flake.lib.fleetConvergence.observeOnly`, `fleet-converge-gate` SHA
 
 ### Requirement: Outcomes are posted to fleet-converge
 
-Every rejected line, the daily list of held hosts and hosts needing a push, and every gate refusal older than an hour SHALL be posted to the ntfy topic `fleet-converge` through the alerter token, at high priority for rejections.
+The watcher SHALL post each rejected line to the ntfy topic `fleet-converge` at high priority as it appends it. One fleet-alert rule SHALL post once a day the held hosts and the hosts waiting for a push, read from `devloop.deploy_record`. The gate SHALL post a refusal that has lasted over an hour once per refused generation, from local state on the host, and never on an observe-only host. Every post SHALL use the alerter token.
 
 #### Scenario: a rejection is posted
-- **WHEN** a converging host appends a rejected line in the VM test
+- **WHEN** a converging host appends a rejected line in `vmTests.x86_64-linux.fleet-convergence`, with the recording `ntfy-send` on the target node
 - **THEN** one high-priority post naming the host and the commit reaches `fleet-converge`
+
+#### Scenario: the daily list is posted
+- **WHEN** the daily list rule runs over deploy record rows with one host held and one host waiting for a push
+- **THEN** one post to `fleet-converge` lists both hosts, the held one with its requester, commit and expiry
+
+#### Scenario: a lasting refusal is posted once
+- **WHEN** `checks.x86_64-linux.fleet-converge-gate` runs the gate over one generation refused for over an hour, runs it again, then accepts the generation, and runs the same refusal on an observe-only host
+- **THEN** the first run posts once, naming the host and the generation, the second posts nothing, the acceptance clears the refusal state, and the observe-only host posts nothing
 
 ### Requirement: The commit a host runs is read from its deploy record and nixbot's build outputs
 
@@ -444,18 +452,18 @@ A host SHALL be current when its newest closure equals the `outputs_out` of the 
 
 ### Requirement: ConvergenceBehind fires for a reporting, unheld host whose system is behind its wave's target
 
-The fleet-alert rule `ConvergenceBehind` SHALL be SQL over `devloop.deploy_record` and `devloop.ci_attribute`, and SHALL fire for a converging host whose collector reported in the last 10 minutes, with no active hold and no waiting line for a commit at or after its target, whose newest closure equals no machine-check output of a `main` push at or after its target.
+The fleet-alert rule `ConvergenceBehind` SHALL be SQL over `devloop.deploy_record` and `devloop.ci_attribute`, answering a row labelled `host_name` for a converging host with no active hold and no waiting line for a commit at or after its target, whose newest closure equals no machine-check output of a `main` build (`branch = 'main'`, with or without a pull-request number) at or after its target. The query SHALL NOT read reporting: fleet-alert holds a non-reporting host's instance.
 
-#### Scenario: the rule is replayed
-- **WHEN** the fleet-alert replay check runs `ConvergenceBehind` over canned answers for cinnabar 5 h behind, a held server, a laptop 3 h behind, a server with a waiting line, and magnetite 5 h behind in the last wave
-- **THEN** exactly the first fires
+#### Scenario: the rule runs on the store
+- **WHEN** the `convergenceRule` case of `vmTests.x86_64-linux.devloop-ingest` runs `ConvergenceBehind`, rendered over fixture hosts, on GreptimeDB against fixture rows for cinnabar 5 h behind, a held server, a laptop 3 h behind after 26 h of reporting, a server with a waiting line, and magnetite 5 h behind in the last wave
+- **THEN** of these exactly cinnabar fires, and the same rule rendered with nothing enrolled returns no row
 
 ### Requirement: ConvergenceBehind's target follows the host's wave
 
-A host's target in `ConvergenceBehind` SHALL be the newest `main` push older than its holding time: 2 h times its wave number for a host not tagged `laptop`, and 24 h of reporting for a laptop, rendered into the rule from `flake.lib.fleetConvergence.waves`.
+A host's target in `ConvergenceBehind` SHALL be the newest `main` build older than its holding time: 2 h times its wave number for a host not tagged `laptop`, and 24 h of reporting for a laptop, rendered into the rule from `flake.lib.fleetConvergence.waves`.
 
 #### Scenario: the holding times are rendered
-- **WHEN** the fleet-alert check renders the rule for the waves of `flake.lib.fleetConvergence.waves`
+- **WHEN** the `convergenceRenderClause` of `checks.x86_64-linux.fleet-alert` renders the rule for the waves of `flake.lib.fleetConvergence.waves`
 - **THEN** the rule's holding times are 4 h for cinnabar (wave 2) and 8 h for magnetite (wave 4), and 24 h of reporting for pyrite, argentum and rosegold, which are tagged `laptop`
 
 ### Requirement: The fleet collector scrapes comin on loopback

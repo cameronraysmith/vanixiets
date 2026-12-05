@@ -81,6 +81,11 @@
 # - ietsSettlementClause: IetsEvaluationUnhealthy judges an evaluation by its
 #   build's first settlement after it and leaves out a cancelled one, and
 #   the mutants cancelledJudged and anySettlement must each fail.
+# - convergenceRenderClause:
+#   ConvergenceBehind renders every host of the wave plan with its holding
+#   time and converging only when enrolled and not observe-only, and the
+#   mutants convergenceFlatHolding, convergenceHostDropped and
+#   convergenceEnrollmentIgnored must each fail.
 #
 # Relations within one host are assertions where the units are declared,
 # which CI already pays for when it evaluates the host (S1 review F5, S3
@@ -119,7 +124,8 @@
 # rose as that expression's two arms select it (CAM-92 design D3).
 # Nor can it run SQL: vmTests.x86_64-linux.devloop-ingest's burnRule and
 # ietsHealthRule cases run PullRequestQueueWaitBurn's and
-# IetsEvaluationUnhealthy's queries on GreptimeDB 1.2.1 (design D1, D16).
+# IetsEvaluationUnhealthy's queries on GreptimeDB 1.2.1,
+# and its convergenceRule case ConvergenceBehind's.
 { self, lib, ... }:
 {
   perSystem =
@@ -1937,6 +1943,129 @@
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head ietsMutants.${n}}"}
           '') (builtins.attrNames ietsMutants)}
+          touch "$out"
+        '';
+
+      # ConvergenceBehind's host table holds one tuple per host of
+      # flake.lib.fleetConvergence.waves with the spec's holding time,
+      # converging only when enrolled and not observe-only, and its IN
+      # lists name exactly the converging machine checks and laptops, or
+      # are `false`, so with nothing enrolled the query reads no row. Each
+      # mutant must fail; devloop-ingest's convergenceRule case runs the
+      # query.
+      convergencePlan = {
+        argentum = {
+          attr = "checks.aarch64-darwin.darwin-argentum";
+          holding = 86400;
+          laptop = true;
+        };
+        pyrite = {
+          attr = "checks.x86_64-linux.nixos-pyrite";
+          holding = 86400;
+          laptop = true;
+        };
+        cinnabar = {
+          attr = "checks.x86_64-linux.nixos-cinnabar";
+          holding = 14400;
+          laptop = false;
+        };
+        rosegold = {
+          attr = "checks.aarch64-darwin.darwin-rosegold";
+          holding = 86400;
+          laptop = true;
+        };
+        magnetite = {
+          attr = "checks.x86_64-linux.nixos-magnetite";
+          holding = 28800;
+          laptop = false;
+        };
+      };
+      convergenceFindings =
+        convergence: expr:
+        let
+          converging = name: lib.elem name convergence.enrolled && !lib.elem name convergence.observeOnly;
+          names = builtins.attrNames convergencePlan;
+          tuple =
+            name:
+            let
+              p = convergencePlan.${name};
+            in
+            "('${name}', '${p.attr}', ${toString p.holding}, ${lib.boolToString p.laptop}, ${lib.boolToString (converging name)})";
+          # The tuples of the VALUES list alone; the IN lists quote the
+          # machine checks too.
+          valuesList = builtins.head (
+            lib.splitString ") AS v (" (lib.last (lib.splitString "(VALUES " expr))
+          );
+          tuples = builtins.length (lib.splitString "', 'checks." valuesList) - 1;
+          inList =
+            column: values:
+            if values == [ ] then
+              "false"
+            else
+              "${column} IN (${lib.concatMapStringsSep ", " (v: "'${v}'") values})";
+          ordered = lib.filter (lib.flip builtins.hasAttr convergencePlan) (
+            lib.concatLists self.lib.fleetConvergence.waves
+          );
+          convergingNames = lib.filter converging ordered;
+          clauses = [
+            "WHERE ${inList "attr" (map (n: convergencePlan.${n}.attr) convergingNames)} AND branch = 'main'"
+            "WHERE ${
+              inList "host_name" (lib.filter (n: convergencePlan.${n}.laptop) convergingNames)
+            } AND greptime_timestamp"
+          ];
+        in
+        map (n: "no host tuple ${tuple n}") (lib.filter (n: !lib.hasInfix (tuple n) expr) names)
+        ++ map (c: "no clause ${builtins.toJSON c}") (lib.filter (c: !lib.hasInfix c expr) clauses)
+        ++ lib.optional (
+          tuples != builtins.length names
+        ) "the host table has ${toString tuples} tuples for ${toString (builtins.length names)} hosts";
+      convergenceExprOf =
+        convergence:
+        (lib.findFirst (r: r.alert == "ConvergenceBehind") (throw "fleet-alert check: no ConvergenceBehind")
+          (self.lib.fleetAlertRules { inherit lib hosts convergence; }).rules
+        ).expr;
+      convergenceDeployed = self.lib.fleetConvergence;
+      convergenceAllEnrolled = convergenceDeployed // {
+        enrolled = convergenceDeployed.hosts;
+        observeOnly = [ ];
+      };
+      convergenceActual =
+        convergenceFindings convergenceDeployed (ruleNamed "ConvergenceBehind").expr
+        ++ convergenceFindings convergenceAllEnrolled (convergenceExprOf convergenceAllEnrolled);
+      convergenceMutants = {
+        convergenceFlatHolding = convergenceFindings convergenceDeployed (
+          mutateText "convergenceFlatHolding" "'checks.x86_64-linux.nixos-magnetite', 28800"
+            "'checks.x86_64-linux.nixos-magnetite', 14400"
+            (ruleNamed "ConvergenceBehind").expr
+        );
+        convergenceHostDropped =
+          let
+            dropped = convergenceDeployed // {
+              waves = lib.filter (w: w != [ ]) (map (lib.remove "rosegold") convergenceDeployed.waves);
+            };
+          in
+          convergenceFindings convergenceDeployed (convergenceExprOf dropped);
+        convergenceEnrollmentIgnored = convergenceFindings (
+          convergenceDeployed
+          // {
+            enrolled = [ "cinnabar" ];
+            observeOnly = [ ];
+          }
+        ) (ruleNamed "ConvergenceBehind").expr;
+      };
+      convergenceRenderClause =
+        assert lib.assertMsg (
+          convergenceActual == [ ]
+        ) "fleet-alert ConvergenceBehind rendering: ${builtins.toJSON convergenceActual}";
+        assert lib.assertMsg (lib.all (f: f != [ ]) (lib.attrValues convergenceMutants))
+          "fleet-alert accepted a ConvergenceBehind rendering mutant: ${
+            builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) convergenceMutants))
+          }";
+        pkgs.runCommand "fleet-alert-convergence-render-clause" { } ''
+          echo ${lib.escapeShellArg "ok: ConvergenceBehind renders the holding times of ${builtins.toJSON self.lib.fleetConvergence.waves}, converging ${builtins.toJSON (lib.subtractLists convergenceDeployed.observeOnly convergenceDeployed.enrolled)}"}
+          ${lib.concatMapStrings (n: ''
+            echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head convergenceMutants.${n}}"}
+          '') (builtins.attrNames convergenceMutants)}
           touch "$out"
         '';
 
@@ -4191,6 +4320,7 @@
                   withdrawnClause
                   staleRenderClause
                   ietsSettlementClause
+                  convergenceRenderClause
                   ;
               };
             }
@@ -4208,6 +4338,7 @@
               test -e ${withdrawnClause}
               test -e ${staleRenderClause}
               test -e ${ietsSettlementClause}
+              test -e ${convergenceRenderClause}
               touch "$out"
             '';
       };

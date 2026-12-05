@@ -63,11 +63,12 @@
 # instance per failing database (review F7). RuleSignalMissing's `database`
 # is the one the evaluator reads system_memory_usage_bytes from, the
 # selector `reporting` comes from. PullRequestQueueWaitBurn (design D1),
-# IetsEvaluationUnhealthy, CheckOutgrewItsClass, RuntimeTestCostDrift and
-# EnormousTestStale read devloop's ci_build, eval_run, ci_attribute and
-# runtime_test_result in SQL, which promtool cannot parse;
-# vmTests.x86_64-linux.devloop-ingest's burnRule, ietsHealthRule, sizeRule
-# and runtimeRules cases run them on GreptimeDB 1.2.1.
+# IetsEvaluationUnhealthy, CheckOutgrewItsClass, RuntimeTestCostDrift,
+# EnormousTestStale and ConvergenceBehind read devloop's ci_build,
+# eval_run, ci_attribute, runtime_test_result and deploy_record in SQL,
+# which promtool cannot parse; vmTests.x86_64-linux.devloop-ingest's
+# burnRule, ietsHealthRule, sizeRule, runtimeRules and convergenceRule
+# cases run them on GreptimeDB 1.2.1.
 { config, ... }:
 {
   flake.lib.fleetAlertRules =
@@ -85,6 +86,12 @@
       # EnormousTestStale over fixture tests (declare-test-size-classes
       # design D11).
       enormousTests ? config.flake.lib.enormousTests,
+      # Parameters so devloop-ingest's convergenceRule case can render
+      # ConvergenceBehind over fixture hosts: the wave plan, `enrolled`,
+      # `observeOnly` and `laptops` of flake.lib.fleetConvergence, and each
+      # host's system.
+      convergence ? config.flake.lib.fleetConvergence,
+      machineSystems ? config.flake.lib.machineSystems,
       # Rules kept in `rules`, so their rendering and fixtures stay tested,
       # and left out of `json` and `yaml`, so no evaluator runs them. A
       # parameter so checks.x86_64-linux.fleet-alert can render a withdrawn
@@ -177,6 +184,57 @@
           l = config.flake.lib.testSizeLimits;
         in
         "CASE WHEN ${column} <= ${toString l.small} THEN 'small' WHEN ${column} <= ${toString l.medium} THEN 'medium' WHEN ${column} <= ${toString l.large} THEN 'large' WHEN ${column} <= ${toString l.enormous} THEN 'enormous' ELSE 'over enormous' END";
+
+      # ConvergenceBehind's host table: one VALUES tuple per host of the
+      # wave plan with its machine check, its holding time in seconds (2 h
+      # times its wave number, or for a laptop 24 h of reporting) and
+      # whether it converges, enrolled and not observe-only. A host that
+      # does not converge stays listed, so the holding times are rendered
+      # and checked before any host is enrolled. The converging hosts'
+      # machine checks and laptops are also rendered as IN lists, `false`
+      # when empty, because the store pushes no join key into a table scan.
+      # Names are quoted without escaping.
+      convergenceHosts =
+        let
+          inherit (convergence)
+            waves
+            enrolled
+            observeOnly
+            laptops
+            ;
+          names = lib.concatLists waves;
+          row =
+            wave: name:
+            let
+              system = machineSystems.${name};
+              class = if lib.hasSuffix "-darwin" system then "darwin" else "nixos";
+              laptop = lib.elem name laptops;
+            in
+            {
+              inherit name laptop;
+              attr = "checks.${system}.${class}-${name}";
+              holding = if laptop then 86400 else 7200 * wave;
+              converging = lib.elem name enrolled && !lib.elem name observeOnly;
+            };
+          rows = lib.concatLists (lib.imap1 (wave: map (row wave)) waves);
+          converging = lib.filter (r: r.converging) rows;
+          inList =
+            column: values:
+            if values == [ ] then
+              "false"
+            else
+              "${column} IN (${lib.concatMapStringsSep ", " (v: "'${v}'") values})";
+        in
+        assert lib.assertMsg (names != [ ] && lib.all (n: builtins.match "[a-z0-9-]+" n != null) names)
+          "fleetAlertRules: the convergence waves must name hosts matching [a-z0-9-]+, so the VALUES list needs no escape; got ${builtins.toJSON waves}";
+        {
+          values = lib.concatMapStringsSep ", " (
+            r:
+            "('${r.name}', '${r.attr}', ${toString r.holding}, ${lib.boolToString r.laptop}, ${lib.boolToString r.converging})"
+          ) rows;
+          attrs = inList "attr" (map (r: r.attr) converging);
+          laptops = inList "host_name" (map (r: r.name) (lib.filter (r: r.laptop) converging));
+        };
       # Appended to HostMemoryPressure and HostOOMKill messages (ADR-009 item
       # 5); the evaluator substitutes the firing host for <host>.
       memoryAttribution = [
@@ -801,6 +859,34 @@
           for = "2h";
           severity = "warning";
           annotations.summary = "An enormous runtime test has no passing or present record from pyrite's weekly run (enormous-tests.service) in the last 8 days: its runs failed, or none ran or arrived. Read enormous-tests.service's journal on pyrite and devloop.runtime_test_result; run it on demand after the run notice once fixed";
+        }
+        # The STRING casts on stored key columns, the LEFT JOIN ... IS NULL
+        # exclusions (no outer or anti join with the VALUES table on its
+        # left) and the rendered IN lists are what GreptimeDB's planner and
+        # its query memory limit require: without them the query fails to
+        # plan or exceeds the limit. Whether a host reports is the
+        # evaluator's job, not the query's: rows are labelled host_name, and
+        # the evaluator holds the instance of a host that is not reporting.
+        {
+          alert = "ConvergenceBehind";
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            "WITH h AS (SELECT host, attr, holding_s, laptop FROM (VALUES ${convergenceHosts.values}) AS v (host, attr, holding_s, laptop, converging) WHERE converging),"
+            "builds AS (SELECT c.attr, c.commit_sha, c.outputs_out, c.built FROM (SELECT CAST(attr AS STRING) AS attr, commit_sha, outputs_out, to_unixtime(finished_at) AS built FROM ci_attribute WHERE ${convergenceHosts.attrs} AND branch = 'main' AND project = 'cameronraysmith/vanixiets' AND outputs_out IS NOT NULL AND finished_at >= now() - INTERVAL '30 days') AS c JOIN h ON h.attr = c.attr),"
+            "reported AS (SELECT host, attr, m FROM (SELECT host, attr, m, holding_s, row_number() OVER (PARTITION BY host ORDER BY m DESC) AS rn FROM (SELECT DISTINCT r.host, h.attr, h.holding_s, r.m FROM (SELECT CAST(host_name AS STRING) AS host, to_unixtime(date_trunc('minute', greptime_timestamp)) AS m FROM fleet.system_memory_usage_bytes WHERE ${convergenceHosts.laptops} AND greptime_timestamp >= now() - INTERVAL '30 days') AS r JOIN h ON h.host = r.host WHERE h.laptop) AS minutes) AS ranked WHERE rn * 60 = holding_s),"
+            "cutoff AS (SELECT host, attr, to_unixtime(now()) - holding_s AS cut FROM h WHERE NOT laptop UNION ALL SELECT host, attr, m AS cut FROM reported),"
+            "target AS (SELECT host, attr, commit_sha, built FROM (SELECT k.host, k.attr, b.commit_sha, b.built, row_number() OVER (PARTITION BY k.host ORDER BY b.built DESC) AS rn FROM cutoff AS k JOIN builds AS b ON b.attr = k.attr AND b.built <= k.cut) AS ordered WHERE rn = 1),"
+            ''record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "until", "release", "commit", waiting, ts FROM deploy_record),''
+            "running AS (SELECT host, closure FROM (SELECT d.host, d.closure, row_number() OVER (PARTITION BY d.host ORDER BY d.ts DESC) AS rn FROM record AS d JOIN h ON h.host = d.host WHERE d.closure IS NOT NULL AND d.kind IN ('activation', 'converged')) AS newest WHERE rn = 1),"
+            ''held AS (SELECT o.host FROM (SELECT d.host, d."hold", d."until", row_number() OVER (PARTITION BY d.host ORDER BY d.ts DESC) AS rn FROM record AS d JOIN h ON h.host = d.host WHERE d.kind = 'hold') AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.rn = 1 AND o."until" > now() AND r.host IS NULL),''
+            ''waiting AS (SELECT DISTINCT w.host FROM record AS w JOIN target AS t ON t.host = w.host JOIN builds AS wb ON wb.attr = t.attr AND wb.commit_sha = w."commit" AND wb.built >= t.built WHERE w.kind = 'waiting' AND w.waiting = 'needs-push'),''
+            "current AS (SELECT DISTINCT t.host FROM target AS t JOIN running AS n ON n.host = t.host JOIN builds AS b ON b.attr = t.attr AND b.outputs_out = n.closure AND b.built >= t.built)"
+            "SELECT t.host AS host_name, concat('running ', coalesce(n.closure, 'no recorded system'), ', which no main build of ', t.attr, ' produced since its target ', substr(t.commit_sha, 1, 12), ', built ', CAST(round((to_unixtime(now()) - t.built) / 3600.0, 1) AS STRING), ' h ago') AS value FROM target AS t LEFT JOIN running AS n ON n.host = t.host LEFT JOIN current AS cu ON cu.host = t.host LEFT JOIN held AS hd ON hd.host = t.host LEFT JOIN waiting AS wt ON wt.host = t.host WHERE cu.host IS NULL AND hd.host IS NULL AND wt.host IS NULL"
+          ];
+          for = "10m";
+          severity = "warning";
+          annotations.summary = "A converging host does not run the system of any main build since its target, the newest main build older than its holding time (2 h times its wave number; 24 h of reporting for a laptop), and has no active hold and no needs-push wait for a commit since: the value names its running system and its target. Read comin's last results on the host (comin status) and the gate's log (/var/log/fleet-converge-gate.log): a pending generation the gate refuses, a failed build or evaluation, or a stopped comin";
         }
         {
           alert = "StoreQueryFailing";

@@ -1,9 +1,9 @@
 # On-demand runtime tests of the dev-loop collection path, built as three
 # tests from the one container below:
 #   - devloop-ingest, the medium test of the collection path, the documented
-#     queries and the five SQL alert rules: firstStart, noAutoCreate,
+#     queries and the six SQL alert rules: firstStart, noAutoCreate,
 #     overlap, tableShape, switch, documentedQueries, burnRule,
-#     ietsHealthRule, sizeRule, runtimeRules;
+#     ietsHealthRule, sizeRule, runtimeRules, convergenceRule;
 #   - devloop-ingest-flow, the medium test of the change-flow collection
 #     path: firstStart, mqEvents, alertEvents, ciBuildProject, flowQueries;
 #   - devloop-ingest-reconcile, the enormous test of devloop-reconcile and its
@@ -1632,6 +1632,221 @@
             print("ok: runtimeRules", flush=True)
           '';
 
+          # ConvergenceBehind as fleet-alert's evaluator sends it, rendered
+          # over fixture hosts, against rows written as admin. Each main
+          # build is 60, 40, 5 or 3 h old and its output names its age and
+          # host, so each fixture host isolates one clause: exactly
+          # cinnabar, fx-awake and fx-released fire, the rule rendered with
+          # nothing enrolled returns no row, and each mutant changes the
+          # answer.
+          convergenceFixture = {
+            waves = [
+              [
+                "fx-laptop"
+                "fx-awake"
+                "fx-asleep"
+              ]
+              [
+                "cinnabar"
+                "fx-held"
+                "fx-released"
+                "fx-waiting"
+              ]
+              [ "fx-observer" ]
+              [ "magnetite" ]
+            ];
+            laptops = [
+              "fx-laptop"
+              "fx-awake"
+              "fx-asleep"
+            ];
+            enrolled = lib.concatLists convergenceFixture.waves;
+            observeOnly = [ "fx-observer" ];
+          };
+          convergenceExprOf =
+            convergence:
+            (lib.findFirst (r: r.alert == "ConvergenceBehind")
+              (throw "devloop-ingest: no ConvergenceBehind rule")
+              (self.lib.fleetAlertRules {
+                inherit lib convergence;
+                machineSystems = lib.genAttrs (lib.concatLists convergenceFixture.waves) (_: "x86_64-linux") // {
+                  fx-laptop = "aarch64-darwin";
+                };
+              }).rules
+            ).expr;
+          convergenceDeployedRule =
+            lib.findFirst (r: r.alert == "ConvergenceBehind")
+              (throw "devloop-ingest: no ConvergenceBehind rule")
+              (self.lib.fleetAlertRules { inherit lib; }).rules;
+          convergenceRule = ''
+            import datetime  # noqa: F811 -- burnRule's import precedes it, unused at module level
+
+            CONVERGENCE_EXPR = json.loads(${builtins.toJSON (builtins.toJSON (convergenceExprOf convergenceFixture))})
+            CONVERGENCE_NONE = json.loads(${
+              builtins.toJSON (builtins.toJSON (convergenceExprOf (convergenceFixture // { enrolled = [ ]; })))
+            })
+            assert ${builtins.toJSON convergenceDeployedRule.language} == "sql", "ConvergenceBehind is not an SQL rule"
+            assert ${builtins.toJSON convergenceDeployedRule.database} == "devloop", "ConvergenceBehind is not on devloop"
+
+            # The case's tables hold no row the fixtures below would meet,
+            # whatever case ran before it; fleet's logical table exists once
+            # the collector has sent host memory.
+            retry(
+                lambda _last: _sql("regulator", "SELECT count(*) FROM system_memory_usage_bytes", "fleet")[0] == 200,
+                timeout=datetime.timedelta(minutes=4),
+            )
+            NOW = int(store.succeed("date -u +%s").strip())
+
+
+            def at(seconds_ago):
+                return datetime.datetime.fromtimestamp(NOW - seconds_ago, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+            HOUR = 3600
+            AGES = (60, 40, 5, 3)
+            COMMIT = {age: f"{age:02d}" * 20 for age in AGES}
+            HOSTS = {
+                "cinnabar": "checks.x86_64-linux.nixos-cinnabar",
+                "fx-held": "checks.x86_64-linux.nixos-fx-held",
+                "fx-released": "checks.x86_64-linux.nixos-fx-released",
+                "fx-waiting": "checks.x86_64-linux.nixos-fx-waiting",
+                "magnetite": "checks.x86_64-linux.nixos-magnetite",
+                "fx-laptop": "checks.aarch64-darwin.darwin-fx-laptop",
+                "fx-awake": "checks.x86_64-linux.nixos-fx-awake",
+                "fx-asleep": "checks.x86_64-linux.nixos-fx-asleep",
+                "fx-observer": "checks.x86_64-linux.nixos-fx-observer",
+            }
+
+
+            def system(host, age):
+                return f"/nix/store/{age:02d}-{host}"
+
+
+            BUILDS = []
+
+
+            def build(host, age, branch="main", pr=None, project="cameronraysmith/vanixiets", output_age=None):
+                attr = HOSTS[host]
+                BUILDS.append(
+                    f"({5000 + len(BUILDS)}, '{attr}', '{attr.split('.')[1]}', 'succeeded', false, false, "
+                    f"'{system(host, age if output_age is None else output_age)}', '{at(age * HOUR + 60)}', '{at(age * HOUR)}', "
+                    f"'{COMMIT[age] if branch == 'main' else 'ab' * 20}', '{branch}', {'NULL' if pr is None else pr}, '{project}')"
+                )
+
+
+            for host in HOSTS:
+                for age in AGES:
+                    # A merge that fast-forwards to a pull request's head
+                    # keeps its number on main's row.
+                    build(host, age, pr=4819 if age == 5 else None)
+            # cinnabar's 40 h system built 3 h ago on a pull request's branch
+            # and by another project: neither is a main build of this
+            # repository.
+            build("cinnabar", 3, branch="pr/4820", pr=4820, output_age=40)
+            build("cinnabar", 3, project="sciexp/ironstar", output_age=40)
+            admin_sql(
+                'INSERT INTO "ci_attribute" ("build_id", "attr", "system", "status", "cached", "abandoned", "outputs_out", '
+                '"started_at", "finished_at", "commit_sha", "branch", "pr_number", "project") VALUES ' + ", ".join(BUILDS)
+            )
+
+            RECORD = []
+
+
+            def line(host, seconds_ago, kind, closure=None, commit=None, hold=None, release=None, until=None, waiting=None):
+                def text(value):
+                    return "NULL" if value is None else f"'{value}'"
+                RECORD.append(
+                    f"('{host}', '{kind}', {text(closure)}, {text(commit)}, {text(hold)}, {text(release)}, "
+                    f"{text(None if until is None else at(-until))}, {text(waiting)}, {text('fixture' if kind in ('hold', 'release') else None)}, '{at(seconds_ago)}')"
+                )
+
+
+            for host in ("cinnabar", "fx-held", "fx-released", "fx-waiting", "magnetite"):
+                line(host, 39 * HOUR, "activation", closure=system(host, 40))
+            for host in ("fx-awake", "fx-asleep", "fx-observer"):
+                line(host, 59 * HOUR, "activation", closure=system(host, 60))
+            line("fx-laptop", 4 * HOUR, "activation", closure=system("fx-laptop", 5))
+            # cinnabar: a needs-push wait for the 40 h commit, before its
+            # target, and a hold whose until has passed, carrying the 3 h
+            # system it was about to activate.
+            line("cinnabar", 30 * HOUR, "waiting", commit=COMMIT[40], waiting="needs-push")
+            line("cinnabar", 2 * HOUR, "hold", closure=system("cinnabar", 3), commit=COMMIT[3], hold="req-old", until=-HOUR)
+            line("fx-held", HOUR, "hold", commit=COMMIT[3], hold="req-held", until=20 * HOUR)
+            line("fx-released", 2 * HOUR, "hold", commit=COMMIT[3], hold="req-released", until=20 * HOUR)
+            line("fx-released", HOUR, "release", release="req-released")
+            line("fx-waiting", int(4.5 * HOUR), "waiting", commit=COMMIT[5], waiting="needs-push")
+            admin_sql(
+                'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "ts") VALUES '
+                + ", ".join(RECORD)
+            )
+
+            # Reporting minutes: 26 h for fx-laptop and fx-awake, 2 h for
+            # fx-asleep.
+            MINUTES = [
+                f"('{host}', 'used', 1.0, '{at(60 * minute + 30)}')"
+                for host, count in (("fx-laptop", 1560), ("fx-awake", 1560), ("fx-asleep", 120))
+                for minute in range(count)
+            ]
+            for start in range(0, len(MINUTES), 1000):
+                admin_sql(
+                    'INSERT INTO "system_memory_usage_bytes" ("host_name", "state", "greptime_value", "greptime_timestamp") VALUES '
+                    + ", ".join(MINUTES[start:start + 1000]),
+                    db="fleet",
+                )
+            stored = gsql("SELECT host_name, count(*) FROM system_memory_usage_bytes WHERE host_name LIKE 'fx-%' GROUP BY host_name ORDER BY host_name", db="fleet")
+            assert stored == [["fx-asleep", 120], ["fx-awake", 1560], ["fx-laptop", 1560]], stored
+
+
+            def fired(expr):
+                return sorted(row[0] for row in gsql(expr))
+
+
+            FIRING = ["cinnabar", "fx-awake", "fx-released"]
+            got = fired(CONVERGENCE_EXPR)
+            print(f"ConvergenceBehind fires for {got}", flush=True)
+            assert got == FIRING, (got, FIRING)
+            rows = sorted(gsql(CONVERGENCE_EXPR))
+            print(f"ConvergenceBehind rows {rows}", flush=True)
+            # The labels are host_name alone, beside the value column the
+            # evaluator requires.
+            assert all(len(row) == 2 for row in rows), rows
+            assert rows[0] == [
+                "cinnabar",
+                f"running {system('cinnabar', 40)}, which no main build of checks.x86_64-linux.nixos-cinnabar produced since its target {COMMIT[5][:12]}, built 5.0 h ago",
+            ], rows[0]
+            got = gsql(CONVERGENCE_NONE)
+            assert got == [], got
+            print("ok: convergenceRule: rendered with nothing enrolled, the rule returns no row", flush=True)
+
+
+            def mutant(name, old, new):
+                assert old in CONVERGENCE_EXPR, f"mutant {name} found nothing to replace"
+                return CONVERGENCE_EXPR.replace(old, new)
+
+
+            MUTANTS = {
+                "noHoldArm": (" AND hd.host IS NULL", ""),
+                "noHoldExpiry": (' AND o."until" > now()', ""),
+                "noRelease": (' AND o."until" > now() AND r.host IS NULL', ' AND o."until" > now()'),
+                "noWaitingArm": (" AND wt.host IS NULL", ""),
+                "waitingAnyCommit": (" AND wb.built >= t.built", ""),
+                "anyClosureLine": ("d.closure IS NOT NULL AND d.kind IN ('activation', 'converged')", "d.closure IS NOT NULL"),
+                "flatHolding": ("'checks.x86_64-linux.nixos-magnetite', 28800", "'checks.x86_64-linux.nixos-magnetite', 14400"),
+                "laptopWallClock": (" WHERE NOT laptop UNION ALL SELECT host, attr, m AS cut FROM reported", ""),
+                "noBranchFilter": (" AND branch = 'main'", ""),
+                "noProjectFilter": (" AND project = 'cameronraysmith/vanixiets'", ""),
+                "mainWithoutPullRequest": (" AND branch = 'main'", " AND branch = 'main' AND pr_number IS NULL"),
+            }
+            for name, (old, new) in MUTANTS.items():
+                got = fired(mutant(name, old, new))
+                assert got != FIRING, f"mutant {name} accepted: {got}"
+                print(f"mutant {name} rejected: fires for {got}", flush=True)
+
+            reset_devloop()
+            collector_restart()
+            print("ok: convergenceRule", flush=True)
+          '';
+
           # The queue records of the stub's boot lines, field for field
           # against the journal: the patch test's golden lines are stored and
           # the poller's `enqueued PR from api` is not.
@@ -1942,6 +2157,7 @@
               ietsHealthRule
               sizeRule
               runtimeRules
+              convergenceRule
               mqEvents
               alertEvents
               ciBuildProject
@@ -1969,7 +2185,7 @@
             "flowQueries"
           ];
 
-          # The collection path, the documented queries and the five SQL
+          # The collection path, the documented queries and the six SQL
           # alert rules: a medium run.
           ingestCases = [
             "firstStart"
@@ -1982,6 +2198,7 @@
             "ietsHealthRule"
             "sizeRule"
             "runtimeRules"
+            "convergenceRule"
           ];
           # devloop-reconcile and its mutant legs, which wait out the
           # receiver's 60 s polls: an enormous run, weekly or on demand
