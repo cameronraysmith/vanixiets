@@ -534,7 +534,7 @@ A check's class is the median of its uncached nixbot runs of at least 1 s (`10-r
 The telemetry store's `devloop.ci_attribute` holds nixbot's attribute records with a `project` column, and a query there filters `project = 'cameronraysmith/vanixiets'`, because another project's checks share names such as `treefmt` and `gitleaks`.
 GreptimeDB's `median` over those rows is exact, so a class computed there equals the one from nixbot's database.
 
-`flake.lib.checkSizes` lists every gated check's class and `measured` by its full attribute path, from which fleet-alert's `CheckOutgrewItsClass` (`nixos/fleet-alert/rules.nix`) renders its per-check limits, and `checks.x86_64-linux.fleet-alert` pins the rendering to one tuple per gated check with its class limit.
+`flake.lib.checkSizes` lists every gated check's class and `measured` by its full attribute path, from which fleet-alert's `CheckOutgrewItsClass` (`nixos/fleet-alert/rules.nix`) renders its per-check limits (rendered and tested, not deployed: see the next sentence), and `checks.x86_64-linux.fleet-alert` pins the rendering to one tuple per gated check with its class limit.
 That rule is withdrawn from the deployed rules since 2026-11-25, when its query exceeded the store's query memory limit (`checks/fleet-alert.nix`'s `withdrawnClause`).
 `flake.lib.runtimeTestSizes` gives every x86_64-linux runtime test's class and limit; Pyrite's weekly `enormous-tests.service` (`nixos/enormous-tests.nix`) records it with each result in `devloop.runtime_test_result`.
 `checks/enormous-tests.nix` runs the service's script against a stub `nix` and `nix-eval-jobs`.
