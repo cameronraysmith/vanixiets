@@ -1,0 +1,225 @@
+# checks.x86_64-linux.clan-update-ask: the hand deploy's hold. The script
+# runs against stand-ins for nix, clan, ssh, dix, uname and id; ssh plays
+# the target, whose record the real deploy-record-append writes. The nix
+# stand-in answers as personOf and the deployer's requesters do: crs58 and
+# cameron are cameron, who has a steering key; runner has none; stranger is
+# no flake user. Mutants that skip the hold or the release must fail.
+{ lib, ... }:
+{
+  perSystem =
+    {
+      pkgs,
+      self',
+      system,
+      ...
+    }:
+    let
+      deployed = "/nix/store/22222222222222222222222222222222-darwin-system-beta";
+      previous = "/nix/store/11111111111111111111111111111111-darwin-system-beta";
+      append = "/run/current-system/sw/bin/deploy-record-append";
+      stubs = pkgs.symlinkJoin {
+        name = "clan-update-ask-stubs";
+        paths = [
+          (pkgs.writeShellScriptBin "nix" ''
+            case "$*" in
+              "eval --json "*"#lib.hosts.beta "*) echo '{"deployUser":"op","fqdn":"beta.fixture","class":"darwin"}' ;;
+              "eval --json "*"#lib.hosts.alpha "*) echo '{"deployUser":"root","fqdn":"alpha.fixture","class":"nixos"}' ;;
+              "eval --raw "*"#lib.personOf --apply f: f \"crs58\"" | "eval --raw "*"#lib.personOf --apply f: f \"cameron\"") echo cameron ;;
+              "eval --raw "*"#lib.personOf --apply f: f \"runner\"") echo runner ;;
+              "eval --raw "*"#lib.personOf "*)
+                echo "error: flake.lib.personOf: user is neither a flake.users key nor a flake.userAliases key" >&2
+                exit 1
+                ;;
+              "eval "*"#lib.fleetDeployer.requesters --apply "*'r ? "cameron"'*) echo true ;;
+              "eval "*"#lib.fleetDeployer.requesters --apply "*) echo false ;;
+              "eval --raw "*) echo /nix/store/33333333333333333333333333333333-fixture.drv ;;
+              "build "*"^*") echo ${deployed} ;;
+              "build "*"^out") echo /nix/store/44444444444444444444444444444444-dix ;;
+              *) exit 1 ;;
+            esac
+          '')
+          (pkgs.writeShellScriptBin "clan" ''
+            case "$1 $2" in
+              "vars check") ;;
+              "machines build") echo ${deployed} ;;
+              "machines update")
+                echo "update $*" >>"$FIXTURE/log"
+                [ ! -e "$FIXTURE/fails-before" ] || exit 3
+                echo ${deployed} >"$FIXTURE/current"
+                deploy-record-append --file "$FIXTURE/record" "{\"host\":\"$3\",\"kind\":\"activation\",\"closure\":\"${deployed}\"}"
+                [ ! -e "$FIXTURE/fails-after" ] || exit 3
+                ;;
+              *) exit 1 ;;
+            esac
+          '')
+          (pkgs.writeShellScriptBin "ssh" ''
+            while [ "$1" = -o ]; do shift 2; done
+            target=$1
+            shift
+            cmd=$*
+            echo "ssh $target $cmd" >>"$FIXTURE/log"
+            [ ! -e "$FIXTURE/unreachable" ] || exit 255
+            case $cmd in
+              "test -x ${append}") [ -e "$FIXTURE/helper" ] ;;
+              "readlink -f /run/current-system")
+                [ ! -e "$FIXTURE/unreadable" ] || exit 255
+                cat "$FIXTURE/current"
+                ;;
+              "${append} "* | "sudo ${append} "*)
+                [ ! -e "$FIXTURE/append-fails" ] || exit 1
+                eval "set -- ''${cmd#*${append} }"
+                exec deploy-record-append --file "$FIXTURE/record" "$@"
+                ;;
+              *"/bin/dix diff "*) ;;
+              *) exit 1 ;;
+            esac
+          '')
+          (pkgs.writeShellScriptBin "dix" "")
+          (pkgs.writeShellScriptBin "uname" ''cat "$FIXTURE/node"'')
+          (pkgs.writeShellScriptBin "id" ''cat "$FIXTURE/account"'')
+        ];
+      };
+      # The hold clan-update-ask writes, as the first line of the record.
+      hold = pkgs.writeText "clan-update-ask-hold.jq" ''
+        def t: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
+        .[0] | .host == $host and .kind == "hold" and .by == "cameron" and .session == "hand"
+          and .commit == $rev and .closure == "${deployed}" and (.hold | test("^[0-9a-f]{12}$"))
+          and ((.until | t) - (.ts | t) - 86400 | if . < 0 then -. else . end) <= 5
+      '';
+    in
+    lib.optionalAttrs (system == "x86_64-linux") {
+      testSizes.checks = {
+        # nixbot: 0 runs, too few to class
+        clan-update-ask = {
+          class = "medium";
+          measured = false;
+        };
+      };
+      checks.clan-update-ask =
+        pkgs.runCommand "clan-update-ask"
+          {
+            nativeBuildInputs = [
+              self'.packages.deploy-record-append
+              pkgs.git
+              pkgs.jq
+            ];
+            source = ../../pkgs/by-name/clan-update-ask/clan-update-ask.sh;
+          }
+          ''
+            export PATH=${stubs}/bin:$PATH HOME=$TMPDIR
+            failed=0
+            fail() { echo "clan-update-ask: $1: $2"; failed=1; }
+
+            git init -q "$TMPDIR/repo"
+            git -C "$TMPDIR/repo" -c user.name=fixture -c user.email=fixture@example.org commit -q --allow-empty -m fixture
+            git -C "$TMPDIR/repo" update-ref refs/remotes/origin/main HEAD
+            rev=$(git -C "$TMPDIR/repo" rev-parse HEAD)
+
+            # run <case> <host> <answer> [<script>]: one run against a fresh
+            # target running ${previous}, with the helper installed, this
+            # host named node and the account crs58; $t is the target,
+            # $status the program's exit status.
+            run() {
+              t=$TMPDIR/$1
+              mkdir -p "$t"
+              touch "$t/helper" "$t/log"
+              echo node >"$t/node"
+              echo crs58 >"$t/account"
+              echo ${previous} >"$t/current"
+              export FIXTURE=$t
+              case $1 in
+                local)
+                  echo alpha >"$t/node"
+                  echo cameron >"$t/account"
+                  ;;
+                stranger | runner) echo "$1" >"$t/account" ;;
+                no-helper) rm "$t/helper" ;;
+                append-fails | unreachable | fails-before | fails-after) touch "$t/$1" ;;
+                unreadable) touch "$t/fails-before" "$t/unreadable" ;;
+                mutant-release) touch "$t/fails-before" ;;
+              esac
+              if (cd "$TMPDIR/repo" && echo "$3" | bash -o errexit -o nounset -o pipefail "''${4:-$source}" "$2") >"$t/out" 2>&1; then
+                status=0
+              else
+                status=$?
+              fi
+            }
+            # record <host> <jq condition>: the hold is the record's first
+            # line and the record meets the condition.
+            record() {
+              jq -se --arg host "$1" --arg rev "$rev" "($(cat ${hold})) and ($2)" "$t/record" >/dev/null 2>&1
+            }
+            held='length == 2 and (.[1] | .host == $host and .kind == "activation" and .closure == "${deployed}")'
+            released='length == 2 and (.[0].hold as $h | .[1] | .host == $host and .kind == "release" and .release == $h and .by == "cameron")'
+            updated() { grep -q '^update ' "$t/log"; }
+
+            run remote beta y
+            [ "$status" = 0 ] || fail remote "exit $status: $(cat "$t/out")"
+            record beta "$held" || fail remote "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+            grep -q "^ssh op@beta.fixture sudo ${append} '" "$t/log" \
+              || fail remote "the hold was not appended with sudo on op@beta.fixture: $(cat "$t/log")"
+
+            run local alpha y
+            [ "$status" = 0 ] || fail local "exit $status: $(cat "$t/out")"
+            record alpha "$held" || fail local "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+            grep -q "^ssh root@localhost ${append} '" "$t/log" \
+              || fail local "the hold was not appended without sudo on root@localhost: $(cat "$t/log")"
+
+            for c in stranger runner; do
+              run "$c" beta y
+              [ "$status" != 0 ] || fail "$c" "the program succeeded"
+              [ ! -s "$t/log" ] || fail "$c" "the program went on: $(cat "$t/log")"
+              [ ! -e "$t/record" ] || fail "$c" "the record changed: $(cat "$t/record")"
+            done
+
+            run declined beta n
+            [ "$status" = 0 ] || fail declined "exit $status: $(cat "$t/out")"
+            [ ! -e "$t/record" ] || fail declined "the record changed: $(cat "$t/record")"
+            ! updated || fail declined "the host was updated"
+
+            run no-helper beta y
+            [ "$status" = 0 ] || fail no-helper "exit $status: $(cat "$t/out")"
+            jq -se 'length == 1 and .[0].kind == "activation"' "$t/record" >/dev/null 2>&1 \
+              || fail no-helper "the record is not one activation: $(cat "$t/record" 2>/dev/null)"
+
+            for c in append-fails unreachable; do
+              run "$c" beta y
+              [ "$status" != 0 ] || fail "$c" "the program succeeded"
+              ! updated || fail "$c" "the host was updated"
+              [ ! -e "$t/record" ] || fail "$c" "the record changed: $(cat "$t/record")"
+            done
+
+            run fails-before beta y
+            [ "$status" = 3 ] || fail fails-before "exit $status, not clan's 3: $(cat "$t/out")"
+            record beta "$released" || fail fails-before "the record is not the hold then its release: $(cat "$t/record" 2>/dev/null)"
+
+            run fails-after beta y
+            [ "$status" = 3 ] || fail fails-after "exit $status, not clan's 3: $(cat "$t/out")"
+            record beta "$held" || fail fails-after "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+
+            run unreadable beta y
+            [ "$status" = 3 ] || fail unreadable "exit $status, not clan's 3: $(cat "$t/out")"
+            record beta 'length == 1' || fail unreadable "the record is not the hold alone: $(cat "$t/record" 2>/dev/null)"
+
+            # mutant <name> <sed program> <host>: the mutant differs from the
+            # program, and the case run against it is left in $t.
+            mutant() {
+              sed "$2" "$source" >"$TMPDIR/$1.sh"
+              if cmp -s "$source" "$TMPDIR/$1.sh"; then
+                fail "$1" "the mutant is the program itself"
+                return 1
+              fi
+              run "$1" "$3" y "$TMPDIR/$1.sh"
+            }
+            if mutant mutant-hold 's/^if ssh "\$target" test -x "\$append"; then$/if false; then/' beta; then
+              ! record beta "$held" || fail mutant-hold "a program that never holds passes the remote case"
+            fi
+            if mutant mutant-release 's/^    elif record /    elif false \&\& record /' beta; then
+              ! record beta "$released" || fail mutant-release "a program that never releases passes the failed update"
+            fi
+
+            [ "$failed" = 0 ]
+            touch $out
+          '';
+    };
+}

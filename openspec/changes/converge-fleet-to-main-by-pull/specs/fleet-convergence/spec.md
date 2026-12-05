@@ -60,9 +60,9 @@ While a development hold on a host is neither released nor expired, that host SH
 
 ### Requirement: A hold lasts a day unless asked for longer, and ends only on release or expiry
 
-A development hold SHALL last 24 hours unless its requester asks for a longer one of at most 72 hours. It SHALL end only when the requesting session or the person steering releases it, or when it expires. A merged commit SHALL NOT end it, because a merge does not mean the person is done on that host. A hand deploy by the person steering SHALL set a 24-hour hold too.
+A development hold SHALL last 24 hours unless its requester asks for up to 72. It SHALL end only by a release from the requesting session or the person steering, or by expiry; a merged commit SHALL NOT end it, since a merge does not mean the person is done on that host. A person's hand deploy SHALL set a 24-hour hold that only the steering key, its expiry, or that deploy failing without activating ends, and that no agent session SHALL deploy over.
 
-**Discharged by**: `fleet-convergence-interface` requirements `A hold lasts 24 hours unless its requester asks for up to 72`, `Only the requesting session or the person steering releases a hold`, `A merged commit does not release a hold` and `A hand deploy holds its host`.
+**Discharged by**: `fleet-convergence-interface` requirements `A hold lasts 24 hours unless its requester asks for up to 72`, `Only the requesting session or the person steering releases a hold`, `A deploy waits out a hand hold`, `A merged commit does not release a hold`, `A hand deploy holds its host` and `A failed hand deploy releases its hold unless it activated`.
 
 #### Scenario: a merge during a session's hold
 - **WHEN** a session holds pyrite and a vetted commit containing the session's work appears

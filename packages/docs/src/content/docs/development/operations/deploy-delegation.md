@@ -27,16 +27,18 @@ Before it activates, a deploy appends a hold line to the host's deploy record, 2
 While the hold is active, comin's gate converges nothing on the host, so the session can keep working on what it deployed.
 A hold ends only when it expires or is released; a merge to `main` does not end it.
 `release <host>` ends the newest active hold on the host. It is allowed to the session that set that hold (the same requester and the same `--session`) and to the person steering through their steering key, which releases holds and deploys nothing. While a deploy of the host holds its lock, a release ends busy.
-A deploy that ends without activating (busy, or failed before or in `clan machines update`) releases its own hold, and says so.
+A deploy that ends without activating (busy, or failed before or in `clan machines update` while the host is read running another system) releases its own hold, and says so; one whose host runs the new system, or cannot be read, after a failed `clan machines update` keeps it.
+A person's own `just host update-ask <host>` holds the host the same way, for 24 h, with the session `hand`, before it activates; only a person with a steering key can run it. A failed update releases that hold unless the host runs the new system anyway or cannot be read.
+`hand` is a reserved session name that no request may use. While a hand hold is active, `fleet-deploy` refuses to deploy the host, and of the requests only the person's steering key releases it; otherwise it expires.
 
 | Exit | Outcome | Meaning |
 |---|---|---|
 | 0 | deployed | the host runs the commit's configuration, answers, and reports no failed unit or job |
 | 0 | released | the hold is released |
-| 3 | refused | malformed request, host outside the requester's reach, commit not on `main`, NixOS closure not built by CI, a failed `clan vars check`, a hold over 72 h, or a release of a hold that is not active or was set by another session; nothing was contacted for a deploy |
+| 3 | refused | malformed request, host outside the requester's reach, commit not on `main`, NixOS closure not built by CI, a failed `clan vars check`, a hold over 72 h, the reserved session `hand`, a deploy while a hand hold is active, or a release of a hold that is not active or was set by another session; nothing was contacted for a deploy |
 | 4 | busy | another deploy of the host held its lock for 10 minutes, or comin on the host stayed busy for an hour (the deploy's hold is released); for a release, a deploy of the host holds its lock |
 | 5 | unreachable | the host did not answer within 10 s (asleep or away); nothing was queued |
-| 6 | failed | `clan machines update` failed; the host's watcher was stopped and the deploy's hold released |
+| 6 | failed | `clan machines update` failed and the host's watcher was stopped; the deploy's hold is released only when the host was read running another system, and stays when it runs the new one or could not be read |
 | 7 | unhealthy | deployed and answering, but a unit or job failed, or the newest deploy record line with a closure names another closure; the host keeps the configuration |
 | 8 | rolled back | the host stopped answering after activation, so it returns to its previous system within 5 minutes by itself |
 

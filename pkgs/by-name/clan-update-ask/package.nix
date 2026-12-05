@@ -23,7 +23,7 @@ writeShellApplication {
   ];
   text = builtins.readFile ./clan-update-ask.sh;
   meta = {
-    description = "Build a clan machine from origin/main, show its closure diff and update it only after a yes";
+    description = "Build a clan machine from origin/main, show its closure diff and, only after a yes, hold it for 24 h and update it";
     license = lib.licenses.mit;
     mainProgram = "clan-update-ask";
   };
