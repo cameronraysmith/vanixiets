@@ -31,6 +31,11 @@ let
       "doh-rollout.disable-heuristics" = true;
       # A person's userChrome applies only with this on.
       "toolkit.legacyUserProfileCustomizations.stylesheets" = true;
+      # Closing a tab selects its neighbour in the list. Zen keeps a tab's
+      # opener for the tab's whole life, so selectOwnerOnClose can jump back to
+      # an opener anywhere in the list, not only right after the tab opened.
+      "zen.tabs.select-recently-used-on-close" = false;
+      "browser.tabs.selectOwnerOnClose" = false;
     };
     # Keeps the in-app updater off even when Zen ignores the user-level
     # policies; the cask changes version only through

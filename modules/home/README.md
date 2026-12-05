@@ -58,7 +58,7 @@ Stays manual: the hotkey preset, the Window Management hotkeys, extensions, snip
 
 ## Browser profiles
 
-`zen-browser/` declares a person's Zen profile as three layers, each beating the one below: the fleet baseline in the aspect at `lib.mkDefault` on each key (`flake.lib.zenBrowserBaseline`: no saved passwords or form data, no DNS over HTTPS, no telemetry, the in-app updater off, and the seven baseline add-ons from AMO as `normal_installed`), the person's record at `lib.mkOverride 900`, and the attachment's `overrides` at normal priority.
+`zen-browser/` declares a person's Zen profile as three layers, each beating the one below: the fleet baseline in the aspect at `lib.mkDefault` on each key (`flake.lib.zenBrowserBaseline`: no saved passwords or form data, no DNS over HTTPS, no telemetry, the in-app updater off, closing a tab selecting its neighbour rather than the most recently used or opener tab, and the seven baseline add-ons from AMO as `normal_installed`), the person's record at `lib.mkOverride 900`, and the attachment's `overrides` at normal priority.
 The feature declares the person's record, `flake.users.<account>.zenBrowser` (`zen-browser/person.nix`: add-ons beyond the baseline, prefs, search engines and keywords, containers, workspaces, shortcuts, userChrome, homepage), and a person writes it in `users/<account>/zen-browser.nix`; its `apply` refuses a malformed add-on id and any identity, sync or credential pref.
 Search, containers, workspaces, shortcuts and userChrome are written only when the person declares them, so an adopter's own engines and containers stay.
 
