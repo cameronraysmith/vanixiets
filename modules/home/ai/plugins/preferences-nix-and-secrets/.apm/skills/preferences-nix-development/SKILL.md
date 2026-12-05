@@ -5,8 +5,9 @@ description: >
   Use when authoring flake.nix files, writing derivations, builders or overlays,
   designing NixOS/nix-darwin/home-manager modules, deciding how configurations
   instantiate and share nixpkgs, editing flake input wiring or `follows`,
-  bumping pinned upstream versions guarded by assertions (kernel modules,
-  patched sources), or following nix formatting and naming conventions.
+  gating a patched upstream boundary (out-of-tree kernel modules, patched
+  sources) on recorded sources and revalidating it when the upstream moves,
+  or following nix formatting and naming conventions.
   For check architecture and CI integration, see
   preferences-nix-checks-architecture and preferences-nix-ci-cd-integration.
 ---
@@ -141,22 +142,36 @@ Under a policy of proposing an upstream patch only after the local fix has been 
 
 ### Pinned external boundaries and their revalidation
 
-Some derivations deliberately `assert` the exact upstream state they were verified against and fail loudly when it moves.
-Patched out-of-tree kernel modules for MacBook Pro audio and Bluetooth UART hardware are examples.
-They pin the kernel version, the sha256 of the specific upstream source file they patch, hashes of the prepared kernel build tree, and the resulting module `srcversion`.
-An out-of-tree module patched against one kernel can compile cleanly against another and still misbehave, because the code around the patch or the configuration it was built with has changed; nothing in an ordinary build would notice.
-The guard converts that invisible silent-miscompilation risk into a visible, answerable question at bump time, which is why it is worth the maintenance of updating several pinned values on every kernel bump.
+Some derivations patch or extend an upstream they cannot test in an ordinary build, and must fail loudly when the part of that upstream they depend on moves.
+A patched out-of-tree kernel module is the common case.
+Patched against one kernel, it can compile cleanly against another and still misbehave, because the code around the patch, a header it includes or the configuration it was built with has changed; nothing in an ordinary build notices.
+Pinning the boundary converts that invisible risk into a visible question a person answers before the new upstream reaches a system.
 
-When such a guard trips, gather the evidence the guard names and record it; never bump the pinned number just so the build proceeds.
-Bumping without the evidence turns the guard into a ritual that fails, gets edited, and passes, which is a vacuous check with extra steps.
-Each pinned value is a question: did the patch target move, did the build configuration that matters move, and did the produced module change for a reason that reaches the target hardware.
+Pinning the exact upstream version, or the hash of each whole file the patch touches, asks that question at every upstream release, including the many that change nothing the derivation depends on.
+Gate instead on what revalidation compares, recorded beside the derivation as committed data:
 
-The 6.18.53 -> 6.18.55 bump answered all three for `hci-uart-macbook.nix`.
-The patched file `drivers/bluetooth/hci_bcm.c` was byte-identical across the two releases, so the patch target had not moved.
-The prepared-tree hashes differed only in toolchain strings (GCC 15.3.0 -> 16.2.0, pahole 131 -> 132), while every Bluetooth, UART and serdev kernel option was unchanged.
-The `srcversion` moved only because `hci_qca.c` changed upstream with Qualcomm-only content that does not execute on the Broadcom target.
-With those three findings recorded alongside the new pins, the bump is a verified statement rather than an edit that silenced a failure.
-Had any finding come out differently, the right response would have been to re-examine the patch against the new source, not to update the pin.
+- the hash of each upstream file the build compiles or includes within the directories the gate records, taken from the build's own dependency output (for a kernel module, kbuild's `.cmd` files) rather than from a hand-written list;
+- the hash of each upstream file the derivation depends on without compiling or including it, such as a source it copies routines from or the makefile that selects its objects;
+- the value of each configuration option those files test, plus the options that select the module and those that govern its interface, such as module signing and symbol versioning;
+- each symbol the derivation imports, with what the upstream records about it (for a kernel module, its export type and namespace).
+
+Where the derivation compiles from the unpatched upstream source while the upstream's own build applies patches, the gate also fails, naming the patch and the file, when one of those patches touches a directory the derivation compiles from.
+
+A gate derivation recomputes the same record from the upstream source and the derivation's own build, and fails naming every entry that differs, a newly included file among them, and where the revalidation procedure is written down.
+The comparison runs inside a build, never at evaluation, so evaluation succeeds on any upstream version, no import-from-derivation is needed, and a moved upstream fails only a build.
+Whatever installs the derivation depends on the passing gate, so it reaches no system unchecked.
+Mutants, each changing one recorded entry or one input of the comparison and required to fail naming it, prove the gate can fail; "Operationalizing integrity" in `preferences-nix-checks-architecture` states that rule.
+
+When the gate fails, a person reads each named change in the upstream and decides whether the derivation still holds: whether the patch target moved, whether a copied routine diverged from its original, whether an option it depends on changed, whether an imported function's contract changed.
+If it holds, they re-record from the build's own manifest, never by editing values until the build passes, and commit the record with the change that moved the upstream.
+If it does not hold, they fix the derivation or its patch first, then re-record.
+A build that fails before the gate can compare anything, such as a patch that no longer applies, calls for the same reading.
+Re-recording without reading the changes turns the gate into a ritual that fails, gets re-recorded, and passes, which is a vacuous check with extra steps.
+
+The gate compares recorded text, option values and symbols only, so it does not see a change of meaning without a change of the recorded text.
+Upstream code the derivation calls but neither compiles nor includes can change behaviour, and a header included from outside the recorded directories can change its contract while the build compiles against it silently.
+Behaviour selected by an option outside the recorded set passes the same way.
+Only on-device or runtime checks after deployment catch those, so they stay part of every upgrade.
 
 ### writeShellApplication enhancements
 
