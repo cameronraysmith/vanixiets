@@ -73,6 +73,15 @@ in
     ./nixbot-upload-local-outputs.patch
   ];
 
+  # The patches nixbot's niks3 uploader is built with. Shared with
+  # checks.x86_64-linux.niks3-realisation-lookup. Before uploading, a
+  # push asks `nix realisation info` for each content-addressed path's
+  # deriver output and bisects on failure. A query for a derivation the
+  # store does not hold, such as a substituted path's deriver, cannot
+  # succeed, so the patch asks the store once which it holds and skips the
+  # rest. Without `nix-store` on the uploader's PATH it queries them all.
+  flake.lib.niks3ClientPatches = [ ./niks3-realisation-lookup.patch ];
+
   flake.modules.nixos.nixbot =
     {
       config,
@@ -269,7 +278,9 @@ in
           enable = true;
           serverUrl = "https://niks3.scientistexperience.net";
           authTokenFile = config.vanixiets.secrets.niks3-api-token.files."token".path;
-          package = inputs.niks3.packages.${config.nixpkgs.hostPlatform.system}.niks3;
+          package = inputs.niks3.packages.${config.nixpkgs.hostPlatform.system}.niks3.overrideAttrs (old: {
+            patches = (old.patches or [ ]) ++ flakeLib.niks3ClientPatches;
+          });
         };
       };
 

@@ -1,0 +1,145 @@
+diff --git a/client/realisation_test.go b/client/realisation_test.go
+index c75d860..dea40d0 100644
+--- a/client/realisation_test.go
++++ b/client/realisation_test.go
+@@ -6,6 +6,7 @@ import (
+ 	"path/filepath"
+ 	"reflect"
+ 	"slices"
++	"strings"
+ 	"testing"
+ 
+ 	"github.com/Mic92/niks3/client"
+@@ -257,3 +258,132 @@ echo '` + realisationJSONNix235 + `'
+ 		t.Errorf("realisations = %+v, want the one of out", got)
+ 	}
+ }
++
++// realisationStore stubs nix and nix-store on PATH, each logging its
++// arguments to the file it returns. nix fails a query naming a derivation
++// with "-absent-" in its name and finds no realisation for the others;
++// nix-store runs validity, a shell fragment.
++// Callers are not parallel: exec looks nix up in the PATH of the process.
++func realisationStore(t *testing.T, validity string) string {
++	t.Helper()
++
++	dir := t.TempDir()
++	calls := filepath.Join(dir, "calls")
++	stubs := map[string]string{
++		"nix": `case "$*" in
++*-absent-*) echo "error: path is not valid" >&2; exit 1 ;;
++esac
++echo '[]'`,
++		"nix-store": validity,
++	}
++
++	for name, body := range stubs {
++		script := "#!/bin/sh\necho \"" + name + " $*\" >> '" + calls + "'\n" + body + "\n"
++		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o700); err != nil { //nolint:gosec // G306: a script must be executable
++			t.Fatal(err)
++		}
++	}
++
++	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
++
++	return calls
++}
++
++// realisationCandidates returns content-addressed paths built by eight
++// derivations with "-absent-" in their names, which are not written, by
++// one written derivation with a floating output, and by one more whose
++// name is passed, if not empty, which is not written either.
++func realisationCandidates(t *testing.T, other string) (map[string]*client.PathInfo, string) {
++	t.Helper()
++
++	dir := t.TempDir()
++
++	var ca client.ContentAddress
++	if err := json.Unmarshal([]byte(`"fixed:r:sha256:1b8m03r63zqhnjf7l5wnldhh7c134ap5vpj0850ymkq1iyzicy5s"`), &ca); err != nil {
++		t.Fatal(err)
++	}
++
++	pathInfos := map[string]*client.PathInfo{}
++	add := func(name string) string {
++		path := filepath.Join(dir, "0b65fpa7amsf86ma3c5y40zgjx1843ia-"+name)
++		deriver := filepath.Join(dir, "3ny5n3w5lva8f9saqkcjrdgpx5zvpgv7-"+name+".drv")
++		pathInfos[path] = &client.PathInfo{Path: path, Deriver: &deriver, CA: &ca}
++
++		return deriver
++	}
++
++	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
++		add("x-absent-" + name)
++	}
++
++	if other != "" {
++		add(other)
++	}
++
++	floating := add("floating")
++	aterm := `Derive([("out","","r:sha256","")],[],[],"x86_64-linux","/bin/sh",[],[])`
++
++	if err := os.WriteFile(floating, []byte(aterm), 0o600); err != nil {
++		t.Fatal(err)
++	}
++
++	return pathInfos, floating
++}
++
++func readCalls(t *testing.T, calls string) []string {
++	t.Helper()
++
++	content, err := os.ReadFile(calls)
++	if err != nil {
++		t.Fatal(err)
++	}
++
++	return strings.Split(strings.TrimSpace(string(content)), "\n")
++}
++
++// A derivation the store reports invalid is not queried.
++func TestQueryRealisationsSkipsAbsentDerivers(t *testing.T) {
++	calls := realisationStore(t, `for arg; do case "$arg" in *-absent-*) echo "$arg" ;; esac; done`)
++	pathInfos, floating := realisationCandidates(t, "")
++
++	if _, err := client.QueryRealisations(t.Context(), pathInfos, nil); err != nil {
++		t.Fatal(err)
++	}
++
++	got := readCalls(t, calls)
++	if len(got) != 2 || !strings.HasPrefix(got[0], "nix-store --check-validity --print-invalid ") ||
++		!strings.HasSuffix(got[1], " -- "+floating+"^out") {
++		t.Errorf("calls = %q, want one to nix-store and one to nix for %s^out", got, floating)
++	}
++}
++
++// A derivation the store holds is queried even if niks3 cannot read it,
++// as when nix is pointed at another store.
++func TestQueryRealisationsKeepsValidUnreadableDerivers(t *testing.T) {
++	calls := realisationStore(t, `for arg; do case "$arg" in *-absent-*) echo "$arg" ;; esac; done`)
++	pathInfos, _ := realisationCandidates(t, "elsewhere")
++
++	if _, err := client.QueryRealisations(t.Context(), pathInfos, nil); err != nil {
++		t.Fatal(err)
++	}
++
++	got := readCalls(t, calls)
++	if len(got) != 2 || !strings.Contains(got[1], "-elsewhere.drv^out") {
++		t.Errorf("calls = %q, want the query to name the elsewhere derivation", got)
++	}
++}
++
++// If the store cannot be asked, every candidate is queried.
++func TestQueryRealisationsQueriesAllWhenValidityFails(t *testing.T) {
++	calls := realisationStore(t, `echo "error: cannot connect to socket" >&2; exit 1`)
++	pathInfos, _ := realisationCandidates(t, "")
++
++	if _, err := client.QueryRealisations(t.Context(), pathInfos, nil); err != nil {
++		t.Fatal(err)
++	}
++
++	got := readCalls(t, calls)
++	if len(got) < 2 || !strings.HasPrefix(got[0], "nix-store ") || strings.Count(got[1], "-absent-") != 8 {
++		t.Errorf("calls = %q, want a failed nix-store call, then a query of all nine derivations", got)
++	}
++}

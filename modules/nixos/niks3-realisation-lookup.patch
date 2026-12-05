@@ -1,0 +1,68 @@
+diff --git a/client/realisation.go b/client/realisation.go
+index a55422c..ed521e8 100644
+--- a/client/realisation.go
++++ b/client/realisation.go
+@@ -314,9 +314,13 @@ func QueryRealisations(ctx context.Context, pathInfos map[string]*PathInfo, nixE
+ 	return result, nil
+ }
+ 
+-// queryRealisationChunks queries installables in chunks below ARG_MAX.
++// maxPerChunk bounds the store paths passed to one nix call, below ARG_MAX.
++const maxPerChunk = 1000
++
++// queryRealisationChunks queries installables in chunks below ARG_MAX,
++// leaving out those whose derivation the store does not hold.
+ func queryRealisationChunks(ctx context.Context, installables []string, nixEnv []string) ([]RealisationInfo, error) {
+-	const maxPerChunk = 1000
++	installables = withValidDerivations(ctx, installables, nixEnv)
+ 
+ 	var result []RealisationInfo
+ 	for chunk := range slices.Chunk(installables, maxPerChunk) {
+@@ -330,6 +334,47 @@ func queryRealisationChunks(ctx context.Context, installables []string, nixEnv [
+ 	return result, nil
+ }
+ 
++// withValidDerivations removes from installables those whose derivation
++// the store reports invalid. A realisation query for a derivation the store
++// does not hold cannot succeed, and each failure costs a nix call and a
++// bisection. If the store cannot be asked, installables are kept as is.
++func withValidDerivations(ctx context.Context, installables []string, nixEnv []string) []string {
++	drvs := make([]string, 0, len(installables))
++	for _, installable := range installables {
++		drv, _, _ := strings.Cut(installable, "^")
++		drvs = append(drvs, drv)
++	}
++	slices.Sort(drvs)
++	drvs = slices.Compact(drvs)
++
++	invalid := make(map[string]bool)
++	for chunk := range slices.Chunk(drvs, maxPerChunk) {
++		// nix-store prints each invalid path and exits 0, so a failure is
++		// one of asking, not an answer.
++		cmd := exec.CommandContext(ctx, "nix-store", append([]string{"--check-validity", "--print-invalid"}, chunk...)...)
++		if len(nixEnv) > 0 {
++			cmd.Env = nixEnv
++		}
++
++		output, err := cmd.Output()
++		if err != nil {
++			slog.Warn("Failed to check which derivations are in the store, querying all realisations", "error", err)
++
++			return installables
++		}
++
++		for line := range strings.Lines(string(output)) {
++			invalid[strings.TrimSuffix(line, "\n")] = true
++		}
++	}
++
++	return slices.DeleteFunc(slices.Clone(installables), func(installable string) bool {
++		drv, _, _ := strings.Cut(installable, "^")
++
++		return invalid[drv]
++	})
++}
++
+ // queryRealisationInfo queries installables. One missing realisation fails
+ // the call, so it bisects on failure, down to single outputs, and skips
+ // those that fail.

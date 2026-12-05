@@ -1,0 +1,13 @@
+diff --git a/client/realisation.go b/client/realisation.go
+index ed521e8..6d83e36 100644
+--- a/client/realisation.go
++++ b/client/realisation.go
+@@ -237,7 +237,7 @@ func floatingInstallable(installable string) string {
+ 
+ 	outputs, readable := drvOutputs(drv)
+ 	if !readable {
+-		return installable
++		return ""
+ 	}
+ 
+ 	wanted := strings.Split(spec, ",")
