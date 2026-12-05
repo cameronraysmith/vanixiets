@@ -448,7 +448,11 @@ On a host in `flake.lib.fleetConvergence.observeOnly`, `fleet-converge-gate` SHA
 
 #### Scenario: argentum observe-only beside pyrite
 - **WHEN** `checks.advance-waves-rehearsal` runs with pyrite's convergence line 3 h old and argentum observe-only and reporting, with no convergence line
-- **THEN** `deploy-wave-2` advances to the commit, and the fleet-alert replay of the same answers fires no `ConvergenceBehind` for argentum
+- **THEN** `deploy-wave-2` advances to the commit
+
+#### Scenario: an observing host behind main
+- **WHEN** the `convergenceRule` case of `vmTests.x86_64-linux.devloop-ingest` runs `ConvergenceBehind`, rendered with an enrolled observe-only fixture host in the third wave whose system is a `main` build 60 h old
+- **THEN** the rule answers no row for that host
 
 ### Requirement: Outcomes are posted to fleet-converge
 
