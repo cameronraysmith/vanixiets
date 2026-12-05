@@ -12,7 +12,8 @@
 # nothing; a run for a descendant moves deploy to a signed commit of its tree
 # with the old head and the commit as parents, with no Needs-Push for paths
 # beside the listed ones (a sibling directory, a longer file name), and
-# `Needs-Push: pyrite` alone for a file under pyrite's listed directory.
+# `Needs-Push: pyrite` alone for a file under pyrite's last listed path,
+# which the fixture takes from the list itself.
 # Then a run for an ancestor of deploy's Main: commit succeeds without moving
 # deploy, saying it is superseded, and a commit on main beside it (reached
 # through a merge) is refused as not descending; the merge itself is
@@ -24,7 +25,21 @@
 # fail it too. deploy-wave-2, set to the first head, is never moved.
 { config, lib, ... }:
 let
-  inherit (config.flake.lib.fleetConvergence) principal;
+  inherit (config.flake.lib.fleetConvergence) principal pushOnlyPaths;
+  pyritePath =
+    let
+      path = lib.last pushOnlyPaths.pyrite;
+      beside = "${path}ring/value";
+    in
+    assert lib.assertMsg
+      (
+        !lib.hasSuffix "/" path
+        && !lib.any (
+          p: lib.hasPrefix (lib.removeSuffix "/" p + "/") beside || p == beside
+        ) pushOnlyPaths.pyrite
+      )
+      "advance-deploy-rehearsal: pyrite's last push-only path must end without a slash, and <path>ring must lie outside every listed path";
+    path;
 in
 {
   perSystem =
@@ -148,10 +163,10 @@ in
               failed=1
             fi
 
-            c2=$(commit c2 README sops/machines/pyritex/key.json vars/per-machine/pyrite/zfs/keyring/value)
+            c2=$(commit c2 README sops/machines/pyritex/key.json ${pyritePath}ring/value)
             advanced forward "$c2" "$d1 $c2" ""
             d2=$(deploy_head)
-            c3=$(commit c3 vars/per-machine/pyrite/zfs/key/secret)
+            c3=$(commit c3 ${pyritePath}/secret)
             advanced needs-push "$c3" "$d2 $c3" "Needs-Push: pyrite"
             d3=$(deploy_head)
 
