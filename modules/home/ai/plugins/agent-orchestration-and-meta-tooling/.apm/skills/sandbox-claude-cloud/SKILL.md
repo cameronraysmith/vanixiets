@@ -17,6 +17,7 @@ Core principle: drive the session with `claude --cloud` and `claude -p --cloud`;
 
 In vanixiets, the app `nix run .#claude-cloud-session -- <command>` wraps create and send; `--help` lists its commands.
 Read `modules/apps/claude-cloud-session.sh` for the exact mechanics, and `modules/home/users/claude-sandbox/README.md` (section "Observing a session") for the environments, the setup step and why publishing is off.
+To start a local omp session for a person in a new herdr tab instead, use `new-session`.
 
 ## The loop
 
