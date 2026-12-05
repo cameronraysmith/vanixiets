@@ -102,9 +102,9 @@ A converging laptop SHALL change configuration by convergence only after an inac
 
 ### Requirement: Convergence proceeds in waves and halts on a failure
 
-The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnabar, then rosegold, then magnetite. A host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and stayed healthy for 2 hours. A host of an earlier wave that is unreachable SHALL delay later waves for at most 24 hours. A failed health check in any wave SHALL stop the commit reaching later waves.
+The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnabar, then rosegold, then magnetite. A host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and stayed healthy for 2 hours, not counting an observing host. An unreachable host of an earlier wave SHALL delay later waves for at most 24 hours. A failed health check in any wave SHALL stop the commit reaching later waves.
 
-**Discharged by**: `fleet-convergence-interface` requirements `Waves are refs advanced by a scheduled effect`, `The waves are pyrite and argentum, cinnabar, rosegold, magnetite` and `magnetite is alone in the last wave`.
+**Discharged by**: `fleet-convergence-interface` requirements `Waves are refs advanced by a scheduled effect`, `The waves are pyrite and argentum, cinnabar, rosegold, magnetite`, `magnetite is alone in the last wave` and `An observe-only host neither holds its wave nor raises ConvergenceBehind`.
 
 #### Scenario: pyrite fails its health check
 - **WHEN** pyrite, in the first wave, converges to a vetted commit and fails its health check
@@ -117,6 +117,10 @@ The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnab
 #### Scenario: argentum sleeps through a merge
 - **WHEN** pyrite converged to a vetted commit and stayed healthy, and argentum has been suspended since before the commit appeared
 - **THEN** cinnabar converges to it no later than 24 hours after pyrite's soak ended, and argentum is reported as unreachable
+
+#### Scenario: argentum is an observing host
+- **WHEN** pyrite converged to a vetted commit and stayed healthy for 2 hours, and argentum is an observing host
+- **THEN** cinnabar converges to it without waiting for argentum
 
 #### Scenario: magnetite comes last
 - **WHEN** a vetted commit appears and every other converging host converged to it and stayed healthy for 2 hours

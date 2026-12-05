@@ -108,7 +108,11 @@ On each converging host, comin's process environment SHALL carry `NIX_CONFIG` se
 
 #### Scenario: a NixOS host substitutes its whole system
 - **WHEN** the on-demand VM test converges a NixOS host whose new system is entirely in the fixture cache
-- **THEN** comin's build succeeds and the host builds no derivation
+- **THEN** comin reports the generation already built and runs no build, the deployment substitutes the system from the fixture cache, and the host builds no derivation
+
+#### Scenario: comin's own build on pyrite
+- **WHEN** comin on pyrite builds a head whose system is entirely in the binary cache, and then one whose system has one uncached derivation
+- **THEN** the first build substitutes the system with nothing built, and the second fails naming the missing path with nothing built
 
 ### Requirement: comin evaluates with the fleet's stock Nix
 
@@ -244,7 +248,7 @@ A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","u
 
 ### Requirement: Convergence and rejection lines name the deploy commit and its main commit
 
-A convergence line SHALL be `{"host","converged","commit","closure","generation","ts"}` and a rejection line `{"host","rejected","commit","reason","ts"}`, where `converged` and `rejected` name the `deploy` commit and `commit` its `Main:` commit.
+A convergence line SHALL be `{"host","kind","converged","commit","closure","generation","ts"}` and a rejection line `{"host","kind","rejected","commit","reason","ts"}`, with `kind` `converged` and `rejected`; `converged` and `rejected` name the `deploy` commit and `commit` its `Main:` commit. `generation`, the N of the link comin's profile names, SHALL be present only when that link's system is the deployed closure and the running system.
 
 #### Scenario: the hook writes a convergence line
 - **WHEN** `fleet-converge-health` passes in the VM test
@@ -252,7 +256,7 @@ A convergence line SHALL be `{"host","converged","commit","closure","generation"
 
 ### Requirement: The activation line names the system profile generation
 
-The activation line SHALL be `{"host","closure","previous_closure","generation","ts"}`. Its `generation` SHALL be the number of the `/nix/var/nix/profiles/system-<N>-link` that `/nix/var/nix/profiles/system` names, read at activation, and SHALL be present only when that link resolves to the activated system. `previous_closure` SHALL be absent when no system was running.
+The activation line SHALL be `{"host","kind","closure","previous_closure","generation","ts"}` with `kind` `activation`. Its `generation` SHALL be the number of the `/nix/var/nix/profiles/system-<N>-link` that `/nix/var/nix/profiles/system` names, read at activation, and SHALL be present only when that link resolves to the activated system. `previous_closure` SHALL be absent when no system was running.
 
 #### Scenario: the activation line names its generation
 - **WHEN** `checks.x86_64-linux.deploy-record-order` runs the record script with a system profile link `system-42-link` resolving to the activated system, and again with the link resolving to another system

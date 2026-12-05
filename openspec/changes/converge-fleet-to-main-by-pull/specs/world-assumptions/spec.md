@@ -16,6 +16,7 @@ The corpus SHALL provide one designation record for each term the `fleet-converg
 | development hold | — | a person's mark on one host, set by a deploy through the deployer, asking that convergence leave the host alone until released or expired | shared |
 | wave | — | one of the ordered groups of hosts that take a vetted commit only after the group before it took it and stayed healthy | shared |
 | deploy signing key | — | the key that alone vouches that a commit is a vetted commit, held only where the build service runs effects | shared |
+| observing host | — | a converging host whose host agent fetches, verifies and evaluates each vetted commit but takes none, because convergence is not yet enabled on it | shared |
 
 #### Scenario: A term resolves to two phenomena
 
