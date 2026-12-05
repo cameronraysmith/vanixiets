@@ -1,10 +1,10 @@
 # advance-waves-effect: an App token narrowed to contents write, then
-# pkgs/by-name/advance-waves over the observations in the file its argv names
-# ("-" for stdin). An effect in ./effects.nix may run it only behind a step
-# that reads the observations from the telemetry store, with the rulesets on
-# deploy and deploy-wave-* in place; while the signer is null every run
-# refuses. flake.lib.advanceWavesConfigOf renders what the program reads, for
-# the converging hosts given, so the rehearsal can wait for fixture hosts.
+# pkgs/by-name/advance-waves over the observations
+# fleet-converge-observations.service writes on magnetite into a directory
+# nixbot binds read-only into every effect's sandbox. While the signer is
+# null every run refuses. flake.lib.advanceWavesConfigOf renders what the
+# program reads, for the converging hosts given, so the rehearsal can wait
+# for fixture hosts; flake.lib.advanceWavesConfig is the fleet's.
 { config, lib, ... }:
 let
   inherit (config.flake.lib.fleetConvergence)
@@ -26,9 +26,12 @@ let
     maxAgeSeconds = 1800;
     clockSkewSeconds = 60;
   };
+  fleetConfig = configOf (lib.subtractLists observeOnly enrolled);
+  observationsFile = config.flake.lib.fleetConvergeObservations.file;
 in
 {
   flake.lib.advanceWavesConfigOf = configOf;
+  flake.lib.advanceWavesConfig = fleetConfig;
 
   perSystem =
     {
@@ -41,9 +44,7 @@ in
       allowedSigners = pkgs.writeText "deploy-allowed-signers" (
         lib.optionalString (signer != null) (allowedSignersLine signer + "\n")
       );
-      wavesConfig = pkgs.writeText "advance-waves.json" (
-        builtins.toJSON (configOf (lib.subtractLists observeOnly enrolled))
-      );
+      wavesConfig = pkgs.writeText "advance-waves.json" (builtins.toJSON fleetConfig);
     in
     {
       apps = lib.optionalAttrs (system == "x86_64-linux") {
@@ -64,6 +65,7 @@ in
               text = ''
                 allowed_signers=${allowedSigners}
                 waves_config=${wavesConfig}
+                observations=${observationsFile}
                 ${builtins.readFile ./github-app-token.sh}
                 ${builtins.readFile ./advance-waves.sh}
               '';

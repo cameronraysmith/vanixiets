@@ -104,7 +104,7 @@ A converging laptop SHALL change configuration by convergence only after an inac
 
 The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnabar, then rosegold, then magnetite. A host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and stayed healthy for 2 hours, not counting an observing host. An unreachable host of an earlier wave SHALL delay later waves for at most 24 hours. A failed health check in any wave SHALL stop the commit reaching later waves.
 
-**Discharged by**: `fleet-convergence-interface` requirements `Waves are refs advanced by a scheduled effect`, `The waves are pyrite and argentum, cinnabar, rosegold, magnetite`, `magnetite is alone in the last wave` and `An observe-only host neither holds its wave nor raises ConvergenceBehind`.
+**Discharged by**: `fleet-convergence-interface` requirements `Waves are refs advanced by a scheduled effect`, `The wave observations are written on magnetite from the store`, `The waves are pyrite and argentum, cinnabar, rosegold, magnetite`, `magnetite is alone in the last wave` and `An observe-only host neither holds its wave nor raises ConvergenceBehind`.
 
 #### Scenario: pyrite fails its health check
 - **WHEN** pyrite, in the first wave, converges to a vetted commit and fails its health check

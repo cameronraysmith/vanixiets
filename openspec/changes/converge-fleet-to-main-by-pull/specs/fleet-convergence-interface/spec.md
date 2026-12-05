@@ -452,7 +452,7 @@ On a failed health check, `fleet-converge-health` SHALL reject the generation to
 
 ### Requirement: Waves are refs advanced by a scheduled effect
 
-`flake.lib.fleetConvergence.waves` SHALL list every converging host in exactly one wave. `advance-waves`, scheduled every 15 minutes, SHALL fast-forward `deploy-wave-<k>` only to a `deploy` commit that every wave *k*-1 host reporting to the telemetry store has a convergence line for, older than the 2 h soak, with no rejected line for it in any wave. It SHALL skip hosts silent for 24 hours, report skips and halts in its run output, push no new commit, and never move a wave ref backwards.
+`flake.lib.fleetConvergence.waves` SHALL list every converging host in exactly one wave. `advance-waves`, scheduled every 15 minutes, SHALL fast-forward `deploy-wave-<k>` only to a `deploy` commit that every wave *k*-1 host reporting to the telemetry store has a convergence line for, older than the 2 h soak, with no rejected line for it from a converging host. It SHALL skip hosts silent for 24 h, report skips and halts in its run output, push no new commit, and never move a wave ref backwards.
 
 #### Scenario: a rejection in the first wave
 - **WHEN** `checks.advance-waves-rehearsal` runs with a rejected line from pyrite for the `Main:` commit of `deploy`'s head
@@ -461,6 +461,18 @@ On a failed health check, `fleet-converge-health` SHALL reject the generation to
 #### Scenario: a first-wave laptop sleeps
 - **WHEN** `checks.advance-waves-rehearsal` runs with pyrite's convergence line 3 h old and argentum silent for 25 h
 - **THEN** `deploy-wave-2` advances to the commit and argentum is reported as skipped
+
+### Requirement: The wave observations are written on magnetite from the store
+
+While the `advance-waves` effect is declared, `fleet-converge-observations` on magnetite SHALL query the telemetry store as `regulator` every 5 minutes for the converging hosts only, reading rejections of any age and convergences and reports for a bounded time, and SHALL replace its file by rename, writing nothing when a query fails or the store's own host has not reported for 10 minutes. The file SHALL hold only host names, commit ids and times. No effect secret SHALL hold a store credential.
+
+#### Scenario: advance-waves reads the writer's file
+- **WHEN** `checks.x86_64-linux.fleet-converge-observations` runs the writer over fixture rows, with argentum observing and cinnabar's rejection 40 days old
+- **THEN** `advance-waves` accepts its file, which holds cinnabar's rejection, and refuses it 1801 s old or cut in half; the mutants that drop a silent host's key, write in place, write the password or the query text, or trust a stale store, and the renderings that age out rejections, leave convergences unbounded or read argentum's lines, each fail with their message
+
+#### Scenario: a failed query keeps the previous file
+- **WHEN** the fixture store fails the reporting query, or answers with the store's own host last seen 700 s ago
+- **THEN** the writer exits non-zero and the previous file is unchanged
 
 ### Requirement: The waves are pyrite and argentum, cinnabar, rosegold, magnetite
 

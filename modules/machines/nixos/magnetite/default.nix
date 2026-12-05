@@ -306,15 +306,19 @@ in
             admin-password = [ "greptimedb-schema" ];
             collector-password = [ "opentelemetry-collector" ];
             perses-password = [ "perses" ];
-            # Sorted, because `actual` is naturalSorted: the four regulators
-            # that read the store, devloop-reconcile, fleet-alert,
-            # greptimedb-envelope and otel-envelope's hourly budget.
-            regulator-password = [
-              "devloop-reconcile"
-              "fleet-alert"
-              "greptimedb-envelope"
-              "otel-envelope"
-            ];
+            # Sorted, because `actual` is naturalSorted: the regulators that
+            # read the store, devloop-reconcile, fleet-alert,
+            # greptimedb-envelope and otel-envelope's hourly budget, and
+            # fleet-converge-observations while it is enabled.
+            regulator-password = lib.naturalSort (
+              [
+                "devloop-reconcile"
+                "fleet-alert"
+                "greptimedb-envelope"
+                "otel-envelope"
+              ]
+              ++ lib.optional config.services.fleet-converge-observations.enable "fleet-converge-observations"
+            );
           };
           credentialSource = entry: lib.concatStringsSep ":" (lib.drop 1 (lib.splitString ":" entry));
           holdersOf =

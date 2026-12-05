@@ -1,16 +1,15 @@
 # Body of the advance-waves effect program (./advance-waves.nix), which
-# prepends the allowed-signers file, the waves configuration and
-# ./github-app-token.sh. argv: <owner>/<repo> --observations <file|->. It
+# prepends the allowed-signers file, the waves configuration, the
+# observations file and ./github-app-token.sh. argv: <owner>/<repo>. It
 # mints an App token narrowed to contents write and runs advance-waves with
 # it, the token reaching git as a header through git's environment
 # configuration, never in a URL git could print.
 
-if [ $# != 3 ] || [ "$2" != --observations ]; then
-  echo "usage: advance-waves-effect <owner>/<repo> --observations <file|->" >&2
+if [ $# != 1 ]; then
+  echo "usage: advance-waves-effect <owner>/<repo>" >&2
   exit 2
 fi
 slug=$1
-observations=$3
 owner="${slug%%/*}"
 repo="${slug#*/}"
 

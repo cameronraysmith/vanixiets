@@ -91,6 +91,7 @@ in
       # evaluates with (services.nixbot.packages.nix-eval-jobs below).
       imports = [
         flakeModules.magnetite-memory-budget
+        flakeModules.fleet-converge-observations
         (
           {
             lib,
@@ -308,6 +309,12 @@ in
       # nixbot forwards NIX_* into its evaluator sandbox and has no option for
       # extra evaluation arguments, so the setting is scoped to its unit.
       systemd.services.nixbot.environment.NIX_CONFIG = "allow-import-from-derivation = false";
+
+      # advance-waves' observations, written on this host by
+      # fleet-converge-observations.service, reach the effect read-only. bwrap
+      # aborts on a missing source, so the bind comes only with the writer,
+      # whose tmpfiles rule creates the directory.
+      services.nixbot.effects.extraSandboxPaths = lib.optional config.services.fleet-converge-observations.enable flakeLib.fleetConvergeObservations.directory;
 
       # Names the evaluator in each `evaluation finished` record
       # (nixbot-evaluation-record.patch) as "<evaluator> <version>": a wrapped
