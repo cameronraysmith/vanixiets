@@ -63,8 +63,12 @@ The partition type MUST be stated explicitly.
 ### Requirement: A sibling partition carries the ZFS content that becomes the pool's vdev
 
 The disko layout SHALL declare, alongside the ESP, a second GPT partition with `size = "100%"` whose content is `{ type = "luks"; }` and whose nested `content` is `{ type = "zfs"; pool = "zroot"; }`, so the pool's vdev is the `/dev/mapper` device rather than the partition.
-The fleet's unencrypted form at `modules/machines/nixos/electrum/disko.nix:22-28` names the zfs content directly on the partition; pyrite interposes the LUKS layer and is otherwise identical.
 The pool declared by the `zpool.zroot` block MUST have a device contributing a vdev to it.
+
+#### Scenario: pyrite differs from the fleet's unencrypted form only by the LUKS layer
+
+- **WHEN** the layout is compared with the fleet's unencrypted form at `modules/machines/nixos/electrum/disko.nix:22-28`
+- **THEN** that form names the zfs content directly on the partition, while pyrite interposes the LUKS layer and is otherwise identical
 
 #### Scenario: the pool has a device to be created on
 
@@ -102,12 +106,28 @@ The device MUST NOT be named by any prefix or glob over the by-id family.
 
 ### Requirement: The pool sits inside a LUKS2 container holding the clan-vars passphrase in slot 0 and a FIDO2 token in each of slots 1 and 2
 
-The disko layout SHALL wrap the 100% partition in `content = { type = "luks"; }` carrying `enrollFido2 = false`, and the `zroot` pool SHALL take the resulting `/dev/mapper` device as its vdev.
-The container SHALL reach an end state holding three keyslots: slot 0 holding a human-typeable passphrase supplied as a clan vars partitioning secret under argon2id, and slots 1 and 2 each carrying a `systemd-fido2` token that `systemd-cryptenroll` writes for one of the two YubiKey 5C Nano tokens.
-It reaches that end state in two stages (D30): the install creates the container with the passphrase alone, and the tokens are enrolled afterward on the booted machine.
-The container as the install leaves it SHALL hold the passphrase and no FIDO2 token, and that is compliance rather than an incomplete result.
-`settings.allowDiscards` and `settings.bypassWorkqueues` SHALL both be `true`, and `enrollRecovery` SHALL be `false`.
-ZFS native encryption MUST NOT be used: no dataset carries `encryption`, `keyformat`, or `keylocation`, and no `postCreateHook` flips a key location.
+The disko layout SHALL wrap the 100% partition in `content = { type = "luks"; }` carrying `enrollFido2 = false`, with the resulting `/dev/mapper` device as the `zroot` pool's vdev.
+The container SHALL reach the three-keyslot end state named in the scenario below.
+The container as the install leaves it SHALL hold the passphrase and no FIDO2 token.
+`settings.allowDiscards` and `settings.bypassWorkqueues` SHALL be `true` and `enrollRecovery` SHALL be `false`.
+ZFS native encryption MUST NOT be used.
+
+#### Scenario: the end state holds three keyslots
+
+- **WHEN** the container has reached its end state
+- **THEN** slot 0 holds a human-typeable passphrase supplied as a clan vars partitioning secret under argon2id
+- **AND** slots 1 and 2 each carry a `systemd-fido2` token that `systemd-cryptenroll` writes for one of the two YubiKey 5C Nano tokens
+
+#### Scenario: the end state is reached in two stages
+
+- **WHEN** the machine is installed and its tokens are enrolled
+- **THEN** it reaches that end state in two stages (D30): the install creates the container with the passphrase alone, and the tokens are enrolled afterward on the booted machine
+- **AND** a container holding the passphrase and no FIDO2 token as the install leaves it is compliance rather than an incomplete result
+
+#### Scenario: no ZFS native encryption is configured
+
+- **WHEN** the layout's datasets and hooks are read
+- **THEN** no dataset carries `encryption`, `keyformat`, or `keylocation`, and no `postCreateHook` flips a key location
 
 #### Scenario: the create-time key arrives through clan's partitioning-secrets channel
 

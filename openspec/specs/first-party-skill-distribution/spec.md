@@ -1,7 +1,7 @@
 # first-party-skill-distribution Specification
 
 ## Purpose
-TBD - created by archiving change apm-skills-marketplace. Update Purpose after archive.
+This capability (stratum: `interface`) states how first-party agent skills are authored as apm packages and composed by Nix at build time into flat, immutable skill trees delivered to each harness, so that activation needs neither apm nor a network and every skill keeps its name and conforms to the Agent Skills specification.
 
 ## Requirements
 
@@ -61,8 +61,7 @@ The composed corpus SHALL expose `git-stacked-pr-integration` and `mergify-stack
 The first-party skill SHALL retain the fleet's policy, role contracts, VCS routing, and base landing evidence while referring to the upstream skill for Mergify mechanism detail.
 Adding `mergify-stack` MUST NOT retire, rename, replace, or overwrite `git-stacked-pr-integration`.
 
-This interface establishes that both named skill documents are present and separately addressable in the composed output.
-It does not establish which skill a harness selects or whether a consumer follows either document correctly.
+**Trust boundary**: this interface establishes that both named skill documents are present and separately addressable in the composed output. It does not establish which skill a harness selects or whether a consumer follows either document correctly.
 
 #### Scenario: Both stacked-landing skills are composed
 

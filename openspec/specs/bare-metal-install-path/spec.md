@@ -13,11 +13,20 @@ The requirements are general to bare-metal hosts; the fleet's cloud machines are
 ### Requirement: The install path is recorded in the repository, and is written to be re-runnable without being shown to be
 
 A bare-metal install path SHALL be recorded in the repository as a runnable artifact, not performed ad hoc.
-It targets a stock NixOS installer ISO booted on the machine with sshd reachable.
-It SHALL be written so that running it a second time destroys and recreates rather than reusing what an earlier run left behind.
-D29 drops the second proving install, so the path is executed exactly once here: re-runnability is a property of the recorded text and not a claim discharged by evidence, and a later reader MUST NOT treat it as established when planning a reinstall of this machine or an install of a sibling MacBook.
-What the change does establish about surviving artifacts is narrower and is recorded in the create-path requirement below: the surviving-pool arm is live on this disk and is checked, while the three surviving-LUKS-header arms are recorded as properties of the layout for a future reinstall rather than as acceptance criteria.
+It SHALL be written so that a second run destroys and recreates rather than reusing what an earlier run left behind.
+A later reader MUST NOT treat re-runnability as established when planning a reinstall of this machine or an install of a sibling MacBook.
 It SHALL discard the disk explicitly, at every offset rather than only at the partition table, before invoking `clan machines install`.
+
+#### Scenario: the path targets a booted installer with sshd
+
+- **WHEN** the recorded path is run
+- **THEN** it targets a stock NixOS installer ISO booted on the machine with sshd reachable
+
+#### Scenario: re-runnability is a property of the text, not of evidence
+
+- **WHEN** a later reader weighs whether the recorded path is re-runnable
+- **THEN** D29 drops the second proving install, so the path is executed exactly once here: re-runnability is a property of the recorded text and not a claim discharged by evidence
+- **AND** what the change does establish about surviving artifacts is narrower and is recorded in the create-path requirement below: the surviving-pool arm is live on this disk and is checked, while the three surviving-LUKS-header arms are recorded as properties of the layout for a future reinstall rather than as acceptance criteria
 
 #### Scenario: the wipe is blkdiscard, because zapping the GPT first disables disko's own pool destroy
 
@@ -66,9 +75,13 @@ It SHALL discard the disk explicitly, at every offset rather than only at the pa
 The install SHALL be verified to have exercised the create path rather than reused what was on the disk, and the verification SHALL be made from inside the run rather than by comparison with a later one.
 `zpool history zroot` MUST open with a `zpool create` entry timestamped inside the install session, and `zpool get -H -o value guid zroot` MUST differ from the pool GUID recorded before the wipe.
 A run that reused a surviving pool MUST NOT be accepted as evidence, whatever else it reports.
-No second install is performed to establish this: the ISO-boot-to-installed-machine path was demonstrated by the install of 2026-07-19, and re-proving it would cost another irreversible destroy-and-recreate cycle while establishing nothing new.
-That install ran the pre-D1 ZFS-native layout, so it is evidence for the ISO-boot-to-installed-machine path and for nothing about the LUKS2 container, the FIDO2 enrollment, or `additionalKeyFiles` (D29).
-This LUKS install is therefore the first exercise of the create path on this machine, not a repeat of one, and it runs on a machine with no fallback operating system.
+
+#### Scenario: no second install is performed to establish the create path
+
+- **WHEN** whether a second install should establish the create path is considered
+- **THEN** none is performed: the ISO-boot-to-installed-machine path was demonstrated by the install of 2026-07-19, and re-proving it would cost another irreversible destroy-and-recreate cycle while establishing nothing new
+- **AND** that install ran the pre-D1 ZFS-native layout, so it is evidence for the ISO-boot-to-installed-machine path and for nothing about the LUKS2 container, the FIDO2 enrollment, or `additionalKeyFiles` (D29)
+- **AND** this LUKS install is therefore the first exercise of the create path on this machine, not a repeat of one, and it runs on a machine with no fallback operating system
 
 #### Scenario: a run that reuses what is on the disk proves nothing
 
@@ -141,7 +154,7 @@ Registration SHALL cover the clan machine binding, the inventory entry, the hard
 
 ### Requirement: Network association is declarative, and the credentials are sops-encrypted clan vars
 
-Every enrolled NixOS laptop of the fleet, today only pyrite, SHALL associate with the fleet's wireless network through clan-core's wifi clanService (`modules/clan/inventory/services/wifi.nix`), whose `default` role is computed from the host registry rather than naming a machine. The network's SSID and PSK SHALL be sops-encrypted, committed clan vars, MUST NOT be entered on the machine nor stored only in its `/var/lib`, and MUST NOT appear as plaintext in the repository or a world-readable store path.
+Every enrolled NixOS laptop of the fleet SHALL associate with the fleet's wireless network through clan-core's wifi clanService (`modules/clan/inventory/services/wifi.nix`), whose `default` role is computed from the host registry rather than naming a machine. The network's SSID and PSK SHALL be sops-encrypted, committed clan vars, MUST NOT be entered on the machine nor stored only in its `/var/lib`, and MUST NOT appear as plaintext in the repository or a world-readable store path.
 
 #### Scenario: the credentials are shared vars, and the SSID is one for the same reason as the PSK
 
@@ -216,7 +229,11 @@ cinnabar MUST be redeployed after pyrite's ZeroTier IP var exists.
 The install SHALL perform no FIDO2 enrollment: `enrollFido2` is `false`, so `systemd-cryptenroll` is not invoked during partitioning and no token need be seated for the install to complete (D30).
 Each manual enrollment performed afterward SHALL be preceded by a check that exactly one FIDO2-capable device is seated and answering.
 Disko's `wait_for_token` MUST NOT be relied upon as that verification.
-The pre-wipe token gate an earlier revision of this requirement imposed is retired, because the failure it guarded against cannot occur when no enrollment runs.
+
+#### Scenario: the pre-wipe token gate is retired
+
+- **WHEN** the install runs with `enrollFido2` false
+- **THEN** no pre-wipe token gate is imposed: the one an earlier revision of this requirement imposed is retired, because the failure it guarded against cannot occur when no enrollment runs
 
 #### Scenario: disko's guard tests node existence rather than capability, and the enrollment it guards has no retry
 

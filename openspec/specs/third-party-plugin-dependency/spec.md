@@ -1,7 +1,7 @@
 # third-party-plugin-dependency Specification
 
 ## Purpose
-TBD - created by archiving change apm-skills-marketplace. Update Purpose after archive.
+This capability (stratum: `interface`) states how first-party apm packages depend on upstream skill plugins: each remote dependency's commit is written once in its declaring package's manifest, downloaded in one guarded fixed-output derivation and installed offline into the composition, upstream skills are delivered unmodified and extended only additively, and each CLI and its agent skill stay on the same upstream release.
 
 ## Requirements
 

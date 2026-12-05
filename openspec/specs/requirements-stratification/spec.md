@@ -1,7 +1,7 @@
 # requirements-stratification Specification
 
 ## Purpose
-TBD - created by archiving change requirements-engineering-skills. Update Purpose after archive.
+This capability (stratum: `behavioral`) states what an agent must be able to do when applying the stratum discipline to requirement-like statements: place each statement in the world, the requirements or the specification, ground its terms in designated phenomena, keep assumptions apart from obligations, state what discharges each requirement, and derive the trust boundary and open questions by obstacle analysis.
 
 ## Requirements
 

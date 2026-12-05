@@ -53,8 +53,13 @@ No `allowUnfree` setting is required for this machine's networking, and none SHA
 
 The pyrite host module SHALL set `hardware.enableRedistributableFirmware = true` and `hardware.cpu.intel.updateMicrocode = true`.
 Both MUST be stated in the module rather than left to the `mkDefault` values facter's bare-metal branch supplies.
-Neither SHALL be set false as an extension of the firmware pulls the profile-import requirement above declines, because those decline foreign silicon and an unwanted camera rather than firmware as such.
+Neither SHALL be set false as an extension of the firmware pulls the profile-import requirement above declines.
 Every scenario below is decidable by `nix eval` against the built configuration; none requires the hardware.
+
+#### Scenario: the declined firmware pulls do not extend to these two values
+
+- **WHEN** the firmware pulls the profile-import requirement declines are taken as a reason to set either value false
+- **THEN** neither is set false, because those pulls decline foreign silicon and an unwanted camera rather than firmware as such
 
 #### Scenario: both values are true in the built configuration
 
@@ -128,10 +133,23 @@ Initrd networking SHALL be off on pyrite because no module enables it, and the p
 ### Requirement: A USB-C keyboard and the clan-vars passphrase are prerequisites of the first boot, not recoveries improvised afterward
 
 The runbook SHALL state that a USB-C keyboard or a USB-C-to-USB-A adapter is on hand before the first boot after the install, and that the clan-vars passphrase is readable off the machine before it is rebooted.
-The passphrase is the prerequisite rather than a token, because under D30 the install enrolls none and the crypttab names none, so the first boot has exactly one credential and it is typed.
-Read it with `clan vars get pyrite zfs/key` on the admin box before rebooting: the prompt offers no shell and no clipboard, and plymouth is deliberately off.
-A first boot without it strands the machine at the stage-1 prompt with no fallback OS, which is the same class of failure the keyboard prerequisite exists to prevent.
-A seated token becomes the ordinary credential of the later boots once either token is enrolled, and the keyboard is the prerequisite in both states rather than the token: with no token seated the prompt asks for a LUKS2 token PIN, and an Enter pressed on the empty PIN falls through to the passphrase prompt, both typed on this keyboard.
+
+#### Scenario: the passphrase is the first boot's only credential
+
+- **WHEN** the machine is about to be rebooted for the first time after the install
+- **THEN** the passphrase is the prerequisite rather than a token, because under D30 the install enrolls none and the crypttab names none, so the first boot has exactly one credential and it is typed
+- **AND** it is read with `clan vars get pyrite zfs/key` on the admin box before rebooting, because the prompt offers no shell and no clipboard, and plymouth is deliberately off
+
+#### Scenario: a first boot without the passphrase strands the machine
+
+- **WHEN** the machine is booted for the first time after the install without the passphrase at hand
+- **THEN** it is stranded at the stage-1 prompt with no fallback OS, which is the same class of failure the keyboard prerequisite exists to prevent
+
+#### Scenario: the keyboard stays the prerequisite once a token is enrolled
+
+- **WHEN** either token has been enrolled
+- **THEN** a seated token becomes the ordinary credential of the later boots, and the keyboard is the prerequisite in both states rather than the token
+- **AND** with no token seated the prompt asks for a LUKS2 token PIN, and an Enter pressed on the empty PIN falls through to the passphrase prompt, both typed on this keyboard
 
 #### Scenario: the USB recovery path rests on udev autoloading, not force-loading
 
@@ -164,10 +182,28 @@ The strength is SHOULD NOT rather than MUST NOT because the ground — that clan
 
 ### Requirement: The sleep path is gated by three units the machine module defines itself
 
-The pyrite host module SHALL define `disable-d3cold-all`, a `Type = "oneshot"` unit writing `0` to every `/sys/bus/pci/devices/*/d3cold_allowed` node, ordered `before` and `wantedBy` `systemd-suspend.service`, `systemd-hybrid-sleep.service`, and `systemd-suspend-then-hibernate.service`.
-It SHALL define `nvme-d3cold-suspend-guard`, a `oneshot` ordered `after` that sweep, `before` those same three units and `requiredBy` them, exiting non-zero unless `/sys/bus/pci/devices/0000:01:00.0/d3cold_allowed` reads `0`.
-It SHALL define `disable-lid-wakeup`, a `oneshot` with `RemainAfterExit`, `wantedBy` `multi-user.target`, writing `disabled` to the `power/wakeup` attribute of the ACPI lid device `PNP0C0D:00`.
-The profile's own `systemd.services.disable-nvme-d3cold` block, which it carries commented out at `apple/macbook-pro/14-1/default.nix:60-68` under "[Enable only if needed!]", MUST NOT be enabled in their place: importing the profile activates nothing, and the single endpoint it names is not sufficient on this machine.
+The pyrite host module SHALL define the three units `disable-d3cold-all`, `nvme-d3cold-suspend-guard` and `disable-lid-wakeup`, each with the type, ordering, dependencies and write the scenario below for that unit states.
+The profile's own `systemd.services.disable-nvme-d3cold` block, which it carries commented out at `apple/macbook-pro/14-1/default.nix:60-68` under "[Enable only if needed!]", MUST NOT be enabled in their place.
+
+#### Scenario: the profile's commented-out block does not replace the three units
+
+- **WHEN** enabling the profile's commented-out `systemd.services.disable-nvme-d3cold` block in place of the three units is considered
+- **THEN** it is not enabled, because importing the profile activates nothing, and the single endpoint it names is not sufficient on this machine
+
+#### Scenario: disable-d3cold-all is the sweep the sleep units want
+
+- **WHEN** the pyrite host module's `disable-d3cold-all` unit is read
+- **THEN** it is a `Type = "oneshot"` unit writing `0` to every `/sys/bus/pci/devices/*/d3cold_allowed` node, ordered `before` and `wantedBy` `systemd-suspend.service`, `systemd-hybrid-sleep.service`, and `systemd-suspend-then-hibernate.service`
+
+#### Scenario: nvme-d3cold-suspend-guard is required by the sleep units
+
+- **WHEN** the pyrite host module's `nvme-d3cold-suspend-guard` unit is read
+- **THEN** it is a `oneshot` ordered `after` `disable-d3cold-all`, `before` those same three units and `requiredBy` them, exiting non-zero unless `/sys/bus/pci/devices/0000:01:00.0/d3cold_allowed` reads `0`
+
+#### Scenario: disable-lid-wakeup runs at boot
+
+- **WHEN** the pyrite host module's `disable-lid-wakeup` unit is read
+- **THEN** it is a `oneshot` with `RemainAfterExit`, `wantedBy` `multi-user.target`, writing `disabled` to the `power/wakeup` attribute of the ACPI lid device `PNP0C0D:00`
 
 #### Scenario: the sweep covers every PCI device, because clearing the storage endpoint alone does not resume
 
@@ -204,10 +240,20 @@ The profile's own `systemd.services.disable-nvme-d3cold` block, which it carries
 
 ### Requirement: Suspend is entered through the systemd-sleep path and resumes with the pool intact
 
-Suspend and resume SHALL be exercised through `systemctl suspend` — the `systemd-sleep` path the sweep and the guard are ordered against — rather than through a lid close, so both units are demonstrated to have run before the transition rather than assumed to.
+Suspend and resume SHALL be exercised through `systemctl suspend` — the `systemd-sleep` path the sweep and the guard are ordered against — rather than through a lid close.
 `services.logind.settings.Login.HandleLidSwitch` and `HandleLidSwitchExternalPower` SHALL be `"lock"` and `HandleLidSwitchDocked` `"ignore"`, so a lid close locks the session and leaves the machine running.
-They SHALL NOT be set to `"suspend"` while a warm reboot taken after a suspend loses the Thunderbolt subtree, because a lid close is the most common suspend trigger and moving the handlers would put that failure on the ordinary path.
-That is a decision on the evidence recorded below rather than a permanent exclusion: it is revisited when a suspend followed by a warm reboot leaves the subtree intact.
+They SHALL NOT be set to `"suspend"` while a warm reboot taken after a suspend loses the Thunderbolt subtree.
+
+#### Scenario: the systemd-sleep path demonstrates both units ran
+
+- **WHEN** suspend and resume are exercised through `systemctl suspend` rather than through a lid close
+- **THEN** both units are demonstrated to have run before the transition rather than assumed to
+
+#### Scenario: the lid handlers stay off "suspend" until the warm-reboot failure is gone
+
+- **WHEN** setting the lid handlers to `"suspend"` is considered
+- **THEN** they are not moved while a warm reboot taken after a suspend loses the Thunderbolt subtree, because a lid close is the most common suspend trigger and moving the handlers would put that failure on the ordinary path
+- **AND** that is a decision on the evidence recorded below rather than a permanent exclusion: it is revisited when a suspend followed by a warm reboot leaves the subtree intact
 
 #### Scenario: the resume criterion is a surviving journal, not a lit screen
 

@@ -1,7 +1,7 @@
 # satisfaction-argument-audit Specification
 
 ## Purpose
-TBD - created by archiving change requirements-engineering-skills. Update Purpose after archive.
+This capability (stratum: `behavioral`) states what an agent must be able to do when auditing the argument that a program meets its specification and the specification meets its stated intent: check the specification against intent independently, enumerate everything the argument assumes unverified, refuse agreement between dependent artifacts as confirmation, bound external claims by what was established, and run the audit at a boundary rather than continuously.
 
 ## Requirements
 

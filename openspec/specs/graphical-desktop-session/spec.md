@@ -14,7 +14,12 @@ Among the fleet's NixOS hosts pyrite carries this capability; the other laptops 
 
 The pyrite host module SHALL enable a stock GNOME desktop with `services.displayManager.gdm.enable = true` and `services.desktopManager.gnome.enable = true`, the two options nixpkgs seeds into `nixos-generate-config` at `nixos/modules/services/desktop-managers/gnome.nix:250-251`.
 The desktop SHALL be system-level: no home-manager desktop configuration is required, because a stock GNOME session takes nothing from the admin user's already-imported home-manager.
-niri IS part of this capability, as a second desktop a person may choose at the login screen; its Wayland shell assembly — bar, launcher, notification daemon, lock screen, wallpaper, clipboard manager — is NOT.
+
+#### Scenario: niri is in scope and its shell assembly is not
+
+- **WHEN** what this capability covers is read
+- **THEN** niri IS part of it, as a second desktop a person may choose at the login screen
+- **AND** niri's Wayland shell assembly — bar, launcher, notification daemon, lock screen, wallpaper, clipboard manager — is NOT
 
 #### Scenario: the two GNOME system options are set
 
@@ -51,7 +56,10 @@ A person SHALL remain able to suspend the host deliberately, and the host SHALL 
 
 **Discharged by**: world assumption `A13 — Resuming this laptop from a suspended state is unreliable, and recovering a failed resume requires a person at the machine`, which is what makes an unattended suspend a cost rather than a convenience.
 
-This requirement is harm reduction and not a repair. It reduces how often the host takes the resume risk; it does not reduce the risk, which remains unexplained and is tracked separately.
+#### Scenario: the requirement reduces exposure, not the risk
+
+- **WHEN** what this requirement achieves against the resume risk is assessed
+- **THEN** it is harm reduction and not a repair: it reduces how often the host takes the resume risk, and does not reduce the risk, which remains unexplained and is tracked separately
 
 #### Scenario: Nobody touches the machine at the login screen
 
@@ -76,10 +84,20 @@ This requirement is harm reduction and not a repair. It reduces how often the ho
 
 ### Requirement: A person at the panel can choose between two desktops, and the established one is what they get if they do not choose
 
-The pyrite host SHALL offer more than one desktop at its login screen, so that a person standing at the machine may sign in to either.
-The established GNOME desktop SHALL remain registered and selectable at the greeter, and SHALL remain the default for users with no recorded session choice, so that a newly offered desktop is something a person tries rather than something they are moved to.
+The pyrite host SHALL offer more than one desktop at its login screen.
+The established GNOME desktop SHALL remain registered and selectable at the greeter, and SHALL remain the default for users with no recorded session choice.
 A person's own choice SHALL persist across logins for that person alone, and SHALL NOT be overwritten on the host's behalf.
-The sign-in and recovery guarantees of this requirement and its scenarios exclude the state caused by restarting display-manager while a niri session is live: GNOME reachability does not hold in that case (CAM-66), and repair may be required. The operator MUST quit niri before restarting display-manager and confirm the affected user's niri.service is inactive.
+The sign-in and recovery guarantees here exclude the state caused by restarting display-manager while a niri session is live.
+
+#### Scenario: display-manager is restarted while a niri session is live
+
+- **WHEN** display-manager is restarted while a niri session is live
+- **THEN** GNOME reachability does not hold (CAM-66), and repair may be required
+
+#### Scenario: the established desktop stays the default so the new one is tried, not imposed
+
+- **WHEN** a second desktop is offered while the established GNOME desktop stays registered, selectable and the default
+- **THEN** a newly offered desktop is something a person tries rather than something they are moved to
 
 #### Scenario: two desktops are offered where one was offered before
 
@@ -104,13 +122,27 @@ The sign-in and recovery guarantees of this requirement and its scenarios exclud
 - **THEN** the established desktop is still offered at the next login and still works, so recovering costs a sign-out rather than a repair
 - **AND** this remains true without anyone being at the machine having done anything to prepare for it
 
+### Requirement: The operator quits niri before restarting display-manager
+
+The operator MUST quit niri before restarting display-manager and confirm the affected user's niri.service is inactive.
+
+#### Scenario: display-manager is to be restarted where a niri session may be live
+
+- **WHEN** the operator is to restart display-manager on the pyrite host while a niri session may be live
+- **THEN** the operator quits niri first and confirms the affected user's niri.service is inactive before restarting display-manager
+
 ### Requirement: A newly offered desktop does not suspend the host when nobody is using it
 
 A desktop newly offered at this host's login screen SHALL NOT cause the host to enter a suspended state on account of inactivity alone, whether the host is running on mains power or on its battery.
-This SHALL be established for that desktop in its own right, and SHALL NOT be inferred from the fact that another desktop on the same host does not suspend it, because a property established for one desktop is a property of that desktop and not of the host.
-A person SHALL remain able to suspend the host deliberately from the newly offered desktop. An ordinary press and release of the physical control that is this host's only wake source (A13), while using either the newly offered desktop or the established GNOME desktop session, SHALL NOT suspend or power off the host. That control SHALL remain a wake source; preventing an accidental suspend SHALL NOT prevent a person from waking the host after a deliberate one.
+This SHALL be established for that desktop in its own right, and SHALL NOT be inferred from the fact that another desktop on the same host does not suspend it.
+A person SHALL remain able to suspend the host deliberately from the newly offered desktop.
 
 **Discharged by**: world assumption `A13 — Resuming this laptop from a suspended state is unreliable, and recovering a failed resume requires a person at the machine`. A13 is what makes an unattended suspend a cost rather than a convenience, and it applies to every desktop this host offers, not to the one it happened to be written about.
+
+#### Scenario: a property established for one desktop is not one of the host
+
+- **WHEN** the newly offered desktop's not suspending is to be established
+- **THEN** it is not inferred from another desktop's not suspending, because a property established for one desktop is a property of that desktop and not of the host
 
 #### Scenario: nobody touches the machine during a session on the newly offered desktop
 
@@ -123,12 +155,6 @@ A person SHALL remain able to suspend the host deliberately from the newly offer
 - **THEN** the established desktop still does not suspend the host on inactivity, and the login screen still does not, exactly as before
 - **AND** neither behaves differently on mains power than on battery, in either direction
 
-#### Scenario: a person presses the host's only wake source while the host is awake
-
-- **WHEN** a person makes an ordinary press and release of the physical control that is this host's only wake source while using either the newly offered desktop or the established GNOME desktop session
-- **THEN** the host neither suspends nor powers off, and the desktop remains usable
-- **AND** a person can still deliberately suspend the host from that desktop and use that same wake source afterwards, without any promise that this unreliable host will successfully resume
-
 #### Scenario: the operator suspends the host on purpose from the newly offered desktop
 
 - **WHEN** an operator deliberately chooses to suspend the host from the newly offered desktop, rather than by pressing the physical control that is its wake source
@@ -138,6 +164,18 @@ A person SHALL remain able to suspend the host deliberately from the newly offer
 
 - **WHEN** the mechanism that keeps one desktop from suspending the host is one that only that desktop runs
 - **THEN** a second desktop inherits nothing from it, and stating the guarantee for the host as a whole without checking the second desktop would assert something nobody established
+
+### Requirement: Pressing the host's only wake source neither suspends nor powers off the host
+
+An ordinary press and release of the physical control that is this host's only wake source (A13), while using either a desktop newly offered at this host's login screen or the established GNOME desktop session, SHALL NOT suspend or power off the host. That control SHALL remain a wake source; preventing an accidental suspend SHALL NOT prevent a person from waking the host after a deliberate one.
+
+**Discharged by**: world assumption `A13 — Resuming this laptop from a suspended state is unreliable, and recovering a failed resume requires a person at the machine`.
+
+#### Scenario: a person presses the host's only wake source while the host is awake
+
+- **WHEN** a person makes an ordinary press and release of the physical control that is this host's only wake source while using either the newly offered desktop or the established GNOME desktop session
+- **THEN** the host neither suspends nor powers off, and the desktop remains usable
+- **AND** a person can still deliberately suspend the host from that desktop and use that same wake source afterwards, without any promise that this unreliable host will successfully resume
 
 ### Requirement: A desktop is not offered until the settings it will start with have been checked by the program that will start it
 

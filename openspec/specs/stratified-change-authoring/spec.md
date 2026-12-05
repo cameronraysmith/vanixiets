@@ -1,7 +1,7 @@
 # stratified-change-authoring Specification
 
 ## Purpose
-TBD - created by archiving change stratify-change-write-path. Update Purpose after archive.
+This capability (stratum: `interface`) states what the OpenSpec change write path demands of an author: a stratum tag on each capability in the proposal, stratum-conditional vocabulary rules for specs, non-blocking stratum checks in verify, a verification clause on each task, regeneration of the satisfaction projection at archive, and an explicit statement of what each of these guarantees and does not.
 
 ## Requirements
 

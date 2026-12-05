@@ -1,7 +1,7 @@
 # agentic-workflow-routing Specification
 
 ## Purpose
-TBD - created by archiving change agentic-planning-development-management-skills. Update Purpose after archive.
+This capability (stratum: `interface`) states what the agentic planning-and-development router skill does: it drives one Linear-canonical board whose In Progress transition forks into the AFK, HIL and Manual execution modes, gates In Review through two ordered human-steered sub-gates and a shared re-queue whose termination is counter-backed in HIL and AFK and human-judged in Manual, and composes existing skills by delegation rather than re-implementing them.
 
 ## Requirements
 
@@ -37,8 +37,17 @@ The board SHALL define exactly one transition-firing condition per forward trans
 ### Requirement: In Review decomposes into two ordered human-steered sub-gates
 
 The In Review state SHALL internally decompose into two ordered sub-gates: roborev (code review) first, then documenter (docs and handbook review) second, with their joint approval the precondition for the archive gate that fires Done.
-The current execution model for both sub-gates SHALL be human-steered: a human operating the workflow orchestrator supplies the verdict, and the router presents the gate and routes on that verdict rather than auto-executing review.
-roborev SHALL be the code-review point linking out from the superpowers-bridge apply and verify stage, and documenter SHALL be documentation authoring plus review linking out from the verify and retrospective stage.
+The current execution model for both sub-gates SHALL be human-steered, as the scenarios below define.
+Each sub-gate SHALL link out from the superpowers-bridge stage the scenarios below name for it.
+
+#### Scenario: both sub-gates are human-steered
+- **WHEN** the issue reaches the roborev or the documenter sub-gate
+- **THEN** a human operating the workflow orchestrator supplies the verdict, and the router presents the gate and routes on that verdict rather than auto-executing review
+
+#### Scenario: each sub-gate links out from its superpowers-bridge stage
+- **WHEN** the superpowers-bridge stages link out to the In Review sub-gates
+- **THEN** roborev is the code-review point linking out from the apply and verify stage
+- **AND** documenter is documentation authoring plus review linking out from the verify and retrospective stage
 
 #### Scenario: roborev approval advances to documenter
 - **WHEN** the human supplies an approved verdict at the roborev sub-gate
@@ -58,10 +67,17 @@ roborev SHALL be the code-review point linking out from the superpowers-bridge a
 
 ### Requirement: Shared re-queue with bounded-retries termination guarantee
 
-The board SHALL provide a single shared re-queue node that receives both sub-gate rejections and re-queues into In Progress above the execution-mode fork, so a bounced issue re-selects its execution mode.
-The re-queue SHALL fire on either a verify.md Overall Decision of checked-FAIL (machine-detected) or a human rejection at either sub-gate.
-A bounded-retries policy SHALL give the board a counter-backed termination guarantee in the execution modes whose ledger carries the review-round counter (HIL, and AFK where the plan file backs it): a maximum review-round counter that escalates to the human PM layer on exhaustion.
-In Manual mode the human is the regulator and termination is human-judged at session-checkpoint, the fairness-assumption path rather than the counter-backed guarantee.
+The board SHALL provide a single shared re-queue node that receives both sub-gate rejections and re-queues into In Progress above the execution-mode fork.
+The re-queue SHALL fire on either a verify.md Overall Decision of checked-FAIL or a human rejection at either sub-gate.
+A bounded-retries policy SHALL give the board a counter-backed termination guarantee in the execution modes whose ledger carries the review-round counter, which the scenarios below name.
+
+#### Scenario: the counter-backed guarantee holds where the ledger carries the counter
+- **WHEN** the issue runs in HIL mode, or in AFK mode where the plan file backs the review-round counter
+- **THEN** the bounded-retries policy applies as a maximum review-round counter that escalates to the human PM layer on exhaustion
+
+#### Scenario: Manual mode terminates by human judgement
+- **WHEN** the issue runs in Manual mode
+- **THEN** the human is the regulator and termination is human-judged at session-checkpoint, the fairness-assumption path rather than the counter-backed guarantee
 
 #### Scenario: re-queue lands above the mode fork
 - **WHEN** the shared re-queue node receives a rejection

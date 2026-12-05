@@ -76,26 +76,22 @@ Introducing the shared reference tree SHALL NOT make any account's private home 
 
 ### Requirement: Moving per-account copies into the reference tree loses nothing and is reversible
 
-Moving a host to the shared reference tree SHALL bring an administrator's per-account copies into the reference tree as they are, without acquiring them again, and SHALL lose no per-account copy: where two administrators hold the same reference repository, the one not kept SHALL be set aside in its account's private home, unaltered.
-A per-account copy of any account that is not an administrator SHALL NOT be brought into the reference tree; it SHALL be set aside in that account's private home, unaltered and still its own, and each reference repository it held SHALL be acquirable again through an acquisition request.
+Moving a host to the shared reference tree SHALL bring an administrator's per-account copies into the reference tree as they are, without acquiring them again, and SHALL lose no per-account copy.
 Until the operator explicitly authorizes deleting what was set aside, the move SHALL be reversible for each account.
-Before the move, the operator SHALL be shown every per-account copy holding history or a changed file that exists nowhere else, because after the move the account that made it can no longer change it.
-The discharge of this requirement depends on assumption A36.
+Before the move, the operator SHALL be shown every per-account copy holding history or a changed file that exists nowhere else.
+
+**Relies on**: A36; the discharge of this requirement depends on that assumption.
 
 #### Scenario: A host moves to the shared reference tree
 
 - **WHEN** a host is moved to the shared reference tree
 - **THEN** every reference repository each administrator held is present in the reference tree or set aside in that account's private home, and none had to be acquired again
 
-#### Scenario: An account that is not an administrator is moved
-
-- **WHEN** a host is moved to the shared reference tree and an account that is not an administrator holds per-account copies
-- **THEN** none of them is in the reference tree, all of them are set aside in that account's private home, unaltered, and the operator is shown how each is acquired again
-
 #### Scenario: A per-account copy holds history or a changed file that exists nowhere else
 
 - **WHEN** a per-account copy holds changes or history not present at its upstream
 - **THEN** it is listed to the operator before the move, and it is moved or set aside as it is rather than lost
+- **AND** it is listed before the move because after the move the account that made it can no longer change it
 
 #### Scenario: The move is reversed for one account
 
@@ -106,6 +102,24 @@ The discharge of this requirement depends on assumption A36.
 
 - **WHEN** the operator explicitly authorizes deleting what was set aside for one account on one host
 - **THEN** only that account's set-aside copies on that host are deleted
+
+### Requirement: Of two administrators' copies of one reference repository, the one not kept is set aside
+
+When a host is moved to the shared reference tree, where two administrators hold the same reference repository, the one not kept SHALL be set aside in its account's private home, unaltered.
+
+#### Scenario: Two administrators hold the same reference repository
+
+- **WHEN** a host is moved to the shared reference tree and two administrators hold the same reference repository
+- **THEN** the one not kept is set aside in its account's private home, unaltered
+
+### Requirement: Per-account copies of an account that is not an administrator are set aside, not brought in
+
+When a host is moved to the shared reference tree, a per-account copy of any account that is not an administrator SHALL NOT be brought into the reference tree; it SHALL be set aside in that account's private home, unaltered and still its own, and each reference repository it held SHALL be acquirable again through an acquisition request.
+
+#### Scenario: An account that is not an administrator is moved
+
+- **WHEN** a host is moved to the shared reference tree and an account that is not an administrator holds per-account copies
+- **THEN** none of them is in the reference tree, all of them are set aside in that account's private home, unaltered, and the operator is shown how each is acquired again
 
 ### Requirement: Every participating account reads a reference repository as committed
 
