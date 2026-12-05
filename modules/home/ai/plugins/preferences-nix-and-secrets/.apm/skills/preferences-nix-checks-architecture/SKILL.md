@@ -477,7 +477,7 @@ A check that cannot name a plausible incorrect implementation it would catch, an
 The question is the severity criterion from `preferences-validation-assurance`, applied to the check rather than to the code it targets.
 
 A check that claims to detect a class of defect carries a negative control for each property it claims: a mutant, the program, configuration or fixture with exactly that property broken, on which the check is required to fail.
-The check's own derivation, or for a runtime test a mutant test declared beside it through the repository's mutant helper, runs every mutant, so a check that cannot fail is caught when it is written and again whenever it or its target is edited, not by a later audit.
+Every mutant runs in the check's own derivation, in a mutant test declared beside a runtime test through the repository's mutant helper, or, where the mutant is a variant of a query or program a runtime test already runs, inline in that test, where it must run without error and give an answer other than the one the test requires; a check that cannot fail is therefore caught when it is written and again whenever it or its target is edited, not by a later audit.
 A property that no mutant breaks is not a property the check may claim; where one cannot be mutated cheaply, a note beside the check says so.
 
 A mutant that demonstrates integrity runs only the case it must fail, not the regulator's full case set.
