@@ -104,12 +104,7 @@
           deploying = false;
           headMain = m2;
           descends.${m1} = true;
-          # cinnabar has no push-only path of its own when nothing is
-          # attributed to it, so only the cases that give it one wait.
-          needsPush = {
-            ${m1} = [ ];
-            "" = [ "pyrite" ];
-          };
+          needsPush.${m1} = [ ];
           inherit mainTime;
         };
         generation = {
@@ -172,13 +167,15 @@
           accept = true;
         };
         # A deploy that died holding its host without activating: once the
-        # hold expires, its commit m0 is no base, so the head's m2 is accepted.
+        # hold expires, its commit m0 is no base, so the host has no
+        # attributed commit and waits for a push rather than for backward.
         hold-never-activated-expired = {
           record = [
             (activation c1 "2026-11-29T07:59:00Z")
             (deployHold "2026-11-30T11:00:00.000Z" m0)
           ];
-          accept = true;
+          code = "needs-push";
+          appends = 1;
         };
         # The same hold followed by an activation of its closure is the base.
         hold-activated-is-base = {
@@ -201,9 +198,11 @@
           };
           code = "backward";
         };
+        # No attributed commit: the host waits for a push even at the head.
         unattributed-at-head = {
           record = [ (activation c1 "2026-11-29T07:59:00Z") ];
-          accept = true;
+          code = "needs-push";
+          appends = 1;
         };
         unattributed-behind-head = {
           record = [ (activation c1 "2026-11-29T07:59:00Z") ];
@@ -211,6 +210,7 @@
             headMain = m0;
           };
           code = "backward";
+          appends = 1;
         };
         rejected = {
           record = baseRecord ++ [
@@ -238,10 +238,10 @@
           set.facts.descends.${m0} = true;
           code = "needs-push-unknown";
         };
-        # No attributed commit and a push-only path: it waits for a push.
-        unattributed-needs-push = {
-          record = [ (activation c1 "2026-11-29T07:59:00Z") ];
-          set.facts.needsPush."" = [ "cinnabar" ];
+        # No attributed commit and a push activation after the commit: a
+        # reinstall writes one too, so only an attributed commit ends the wait.
+        unattributed-after-push = {
+          record = [ (activation c1 "2026-11-30T09:30:00.000Z") ];
           code = "needs-push";
           appends = 1;
         };
@@ -406,8 +406,8 @@
       pushLine = activation c2 "2026-11-30T09:30:00.000Z";
 
       # The gate run whole: comin's state with generation u-1 pending, which
-      # the check copies to $TMPDIR/comin-state.json naming a repository whose
-      # list gives cinnabar no push-only path.
+      # the check copies to $TMPDIR/comin-state.json naming a repository at
+      # whose one commit the record attributes the host.
       cominState = pkgs.writeText "fleet-converge-gate-comin-state.json" (
         builtins.toJSON {
           deploy_confirmer.submitted = "u-1";
@@ -608,11 +608,11 @@
               fi
               cp "$TMPDIR/$1.jsonl" "$TMPDIR/$1.start.jsonl"
             }
-            # waiting_is NAME MAIN: the record holds exactly one waiting line,
-            # cinnabar's for MAIN, in the format of the fixture runs.
+            # waiting_is NAME MAIN [HOST]: the record holds exactly one waiting
+            # line, HOST's (cinnabar's) for MAIN, in the format of the fixture runs.
             waiting_is() {
               waiting=$(jq -c 'select(.kind == "waiting")' "$TMPDIR/$1.jsonl")
-              [ "$waiting" = '{"host":"cinnabar","kind":"waiting","waiting":"needs-push","commit":"'"$2"'","ts":"${now}"}' ] \
+              [ "$waiting" = '{"host":"'"''${3:-cinnabar}"'","kind":"waiting","waiting":"needs-push","commit":"'"$2"'","ts":"${now}"}' ] \
                 || { echo "$1: waiting lines: $waiting"; failed=1; }
             }
 
@@ -628,14 +628,14 @@
             judge not-named "$TMPDIR/not-named.fixture.json" true "" "" ""
             cmp -s "$TMPDIR/not-named.jsonl" "$TMPDIR/not-named.start.jsonl" || { echo "not-named: the record changed"; failed=1; }
 
-            # No attributed commit: cinnabar, which has push-only paths, waits
-            # for a push at D5, whose trailer names nobody; galena, which has
-            # none, is accepted.
+            # No attributed commit: cinnabar and galena, which the list gives
+            # no path, both wait for a push at D5, whose trailer names nobody.
             repo_case unattributed cinnabar "" "$D5"
             judge unattributed "$TMPDIR/unattributed.fixture.json" false needs-push "" ""
             waiting_is unattributed "$M5"
             repo_case unattributed-unlisted galena "" "$D5"
-            judge unattributed-unlisted "$TMPDIR/unattributed-unlisted.fixture.json" true "" "" ""
+            judge unattributed-unlisted "$TMPDIR/unattributed-unlisted.fixture.json" false needs-push "" ""
+            waiting_is unattributed-unlisted "$M5" galena
 
             # cinnabar at M5 pending D6, which moves its push-only file out.
             repo_case renamed-out cinnabar "$M5" "$D6"
@@ -648,21 +648,36 @@
             judge dropped-from-list "$TMPDIR/dropped-from-list.fixture.json" false needs-push "" ""
             waiting_is dropped-from-list "$M7"
 
-            # mutant NAME CASE FROM TO: the gate with FROM replaced by TO
-            # accepts CASE's first judgement, which the gate refuses.
+            # mutant NAME CASE [FROM TO]...: the gate with each FROM replaced
+            # by its TO accepts CASE's first judgement, which the gate refuses.
             mutant() {
-              sed "s/$3/$4/" "$source" >"$TMPDIR/$1.py"
-              cmp -s "$source" "$TMPDIR/$1.py" && { echo "$1: the mutant is the gate itself"; failed=1; return; }
-              cp "$TMPDIR/$2.start.jsonl" "$TMPDIR/$2.jsonl"
-              jq --arg record "$TMPDIR/$2.jsonl" '.record = $record' "$TMPDIR/$2.fixture.json" >"$TMPDIR/$1.json"
-              python3 "$TMPDIR/$1.py" --judge "$TMPDIR/$1.json" | jq -e '.accept' >/dev/null \
-                || { echo "$1: the mutant is not told apart on $2"; failed=1; }
+              name=$1 case=$2
+              shift 2
+              python3 -c '
+            import sys
+            text = open(sys.argv[1]).read()
+            for old, new in zip(sys.argv[3::2], sys.argv[4::2]):
+                text = text.replace(old, new)
+            open(sys.argv[2], "w").write(text)
+            ' "$source" "$TMPDIR/$name.py" "$@"
+              cmp -s "$source" "$TMPDIR/$name.py" && { echo "$name: the mutant is the gate itself"; failed=1; return; }
+              cp "$TMPDIR/$case.start.jsonl" "$TMPDIR/$case.jsonl"
+              jq --arg record "$TMPDIR/$case.jsonl" '.record = $record' "$TMPDIR/$case.fixture.json" >"$TMPDIR/$name.json"
+              python3 "$TMPDIR/$name.py" --judge "$TMPDIR/$name.json" | jq -e '.accept' >/dev/null \
+                || { echo "$name: the mutant is not told apart on $case"; failed=1; }
             }
+            pushed='[host] if attributed is None else facts.get("needsPush", {}).get(attributed)'
             trust='[h for v in trailers(generation["message"]).get("needs-push", []) for h in v.split()]'
-            mutant trailer-only skipped-head 'facts.get("needsPush", {}).get(attributed or "")' "$trust"
-            mutant unattributed-trailer unattributed 'facts.get("needsPush", {}).get(attributed or "")' \
-              "facts.get(\"needsPush\", {}).get(attributed) if attributed else $trust"
-            mutant pending-tree-only dropped-from-list '(attributed, main) if attributed else (main,)' '(main,)'
+            mutant trailer-only skipped-head "$pushed" "$trust"
+            mutant unattributed-trailer unattributed '[host] if attributed is None' "$trust if attributed is None"
+            # The split by push-only paths: an unattributed host waits only
+            # when the Main: commit's list gives it a path.
+            mutant unattributed-split unattributed-unlisted \
+              '[host] if attributed is None' 'facts.get("needsPush", {}).get("") if attributed is None' \
+              'attributed is None or main_time' 'main_time' \
+              $'            facts["needsPush"] = {attributed: hosts}\n' \
+              $'            facts["needsPush"] = {attributed: hosts}\n    else:\n        lists = push_lists(git, (main,)) or {}\n        facts["needsPush"] = {"": sorted(h for h, p in lists.items() if p)}\n'
+            mutant pending-tree-only dropped-from-list 'push_lists(git, (attributed, main))' 'push_lists(git, (main,))'
             mutant renames-followed renamed-out '"--no-renames", ' ""
 
             # The gate run whole, with systemd's arming slowed to widen the
@@ -688,6 +703,7 @@
             live() {
               rm -f "$TMPDIR/events" "$TMPDIR/status-reads" "$TMPDIR/race" "$TMPDIR/append-on-accept" "$TMPDIR/starts-after" "$TMPDIR/hang-recheck" "$TMPDIR/submit-after" "$TMPDIR/after-build.json" "$TMPDIR/arm/failed.json"
               echo ${lib.escapeShellArg (builtins.toJSON (activation c1 "2026-11-29T07:59:00Z"))} >"$TMPDIR/live.jsonl"
+              jq -c --arg commit "$live_main" '.commit = $commit' <<<${lib.escapeShellArg (builtins.toJSON converged)} >>"$TMPDIR/live.jsonl"
               jq --arg record "$TMPDIR/live.jsonl" --arg failed "$TMPDIR/arm/failed.json" --arg after "$TMPDIR/after-build.json" \
                 '.record = $record | .failedAtArm = $failed | .afterBuild = $after' ${liveConfig} >"$TMPDIR/live.json"
             }
@@ -833,7 +849,7 @@
             started=$(date +%s)
             said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/never.json timeout 60 fleet-converge-gate)
             took=$(($(date +%s) - started))
-            if [ "$took" -ge 8 ] || [ -e "$TMPDIR/events" ] || [ "$(wc -l <"$TMPDIR/live.jsonl")" != 1 ] \
+            if [ "$took" -ge 8 ] || [ -e "$TMPDIR/events" ] || [ "$(wc -l <"$TMPDIR/live.jsonl")" != 2 ] \
               || [[ $said != *"comin did not submit generation u-1 within 2 s of its build"* ]]; then
               echo "after the build, never submitted: took $took s; $said; events: $(cat "$TMPDIR/events" 2>/dev/null)"
               failed=1
@@ -847,7 +863,7 @@
             jq --arg comin "$TMPDIR/bin/comin-idle" --arg log "$TMPDIR/idle.log" \
               '.cominCommand = $comin | .observeOnly = true | .log = $log' "$TMPDIR/live.json" >"$TMPDIR/idle.json"
             said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/idle.json timeout 60 fleet-converge-gate)
-            if [ -n "$said" ] || [ -e "$TMPDIR/idle.log" ] || [ "$(wc -l <"$TMPDIR/live.jsonl")" != 1 ]; then
+            if [ -n "$said" ] || [ -e "$TMPDIR/idle.log" ] || [ "$(wc -l <"$TMPDIR/live.jsonl")" != 2 ]; then
               echo "live, nothing pending: $said; log: $(cat "$TMPDIR/idle.log" 2>/dev/null)"
               failed=1
             fi

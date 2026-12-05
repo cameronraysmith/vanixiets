@@ -397,9 +397,7 @@
             def main_commit(name, system, push=False):
                 """A commit of main naming `system`: system.json for the
                 fixture flake, closure for the deployer's stand-ins, and with
-                `push` a push-only path for the target, listed and written.
-                The target starts with none, so its first convergence, with
-                nothing attributed to it, needs no push."""
+                `push` a push-only path for the target, listed and written."""
                 spec = {"spec": system["spec"], "mark": system["mark"]}
                 listed = "printf %s '{\"target\": [\"push/target\"]}' > modules/lib/fleet-convergence-push-paths.json"
                 deployer.succeed(
@@ -471,6 +469,13 @@
                 for machine in (deployer, target):
                     machine.succeed(f"date -s @$(( $(date +%s) + {seconds} ))")
 
+            # Enrolment: a push deploy attributes a commit to the target, as
+            # on a host, since the gate keeps a host with none waiting.
+            main_commit("enrolled", HELD_SYSTEM)
+            request("deploy target --session a", 0)
+            request("release target --session a", 0)
+            enrolment_releases = kind("release")
+
             with subtest("a convergence substitutes the whole system and builds nothing"):
                 v1 = systems["v1"]
                 m1 = main_commit("v1", v1)
@@ -520,15 +525,15 @@
                 before = refusals(m2, "hold")
                 judge()
                 assert refusals(m2, "hold") == before + 1
-                assert kind("release") == [], kind("release")
+                assert kind("release") == enrolment_releases, kind("release")
                 assert current() == HELD
 
             with subtest("only the holding session releases the hold"):
                 out = request("release target --session b", 3)
                 assert "only that session" in out, out
-                assert kind("release") == []
+                assert kind("release") == enrolment_releases
                 request("release target --session a", 0)
-                assert [l["release"] for l in kind("release")] == [hold["hold"]], kind("release")
+                assert [l["release"] for l in kind("release")] == [l["release"] for l in enrolment_releases] + [hold["hold"]], kind("release")
                 judge()
                 await_current(v2["out"])
                 assert await_converged(m2)["converged"] == d2

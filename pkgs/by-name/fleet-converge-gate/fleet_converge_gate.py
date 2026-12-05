@@ -198,7 +198,7 @@ def decide(config, facts, generation, entries_or_error, now):
                 descends ({sha: bool}: whether the generation's Main: commit
                 descends from or equals sha), needsPush ({sha: [host]}: the
                 hosts with a push-only path changed between sha and the Main:
-                commit, and under "" every host with a push-only path at all),
+                commit),
                 mainTime (UTC string), and, after an evaluation on darwin,
                 pressureLevel and swapouts
     generation  {uuid, deploy, message} or None when nothing is pending
@@ -247,14 +247,17 @@ def decide(config, facts, generation, entries_or_error, now):
         elif facts.get("descends", {}).get(attributed) is not True:
             refuse("backward", f"main {main[:12]} does not descend from {attributed[:12]}, the host's newest attributed commit")
         # A head's Needs-Push: names only what changed since the head before
-        # it, so the gate reads no trailer: a host with no attributed commit
-        # waits for a push if it has any push-only path at all.
-        pushed = facts.get("needsPush", {}).get(attributed or "")
+        # it, so the gate reads no trailer. A host with no attributed commit
+        # has no base for comin's ancestry check or the backward rule (a
+        # reinstall empties both), so it waits until a push attributes one;
+        # a push activation alone, which a reinstall also writes, ends no
+        # such wait.
+        pushed = [host] if attributed is None else facts.get("needsPush", {}).get(attributed)
         if pushed is None:
             refuse("needs-push-unknown", f"comin's repository cannot tell which push-only paths of {host} main {main[:12]} changes")
         elif host in pushed:
             main_time = facts.get("mainTime")
-            if main_time is None or not pushed_since(entries, parse_ts(main_time)):
+            if attributed is None or main_time is None or not pushed_since(entries, parse_ts(main_time)):
                 refuse("needs-push", f"main {main[:12]} needs a push deploy to {host}")
                 if not any(kind == "waiting" and line["commit"] == main for kind, line, _ in entries):
                     result["append"].append({"host": host, "kind": "waiting", "waiting": "needs-push", "commit": main})
@@ -394,16 +397,11 @@ def push_hosts(git, attributed, main):
     """The hosts with a path, listed at `attributed` or at `main`, that
     `git diff --no-renames attributed main` reports changed, matched as
     advance-deploy matches (the listed path itself or a file under it), so a
-    file deleted from or moved out of a listed path counts. With no
-    attributed commit, every host `main`'s list gives a path. None when the
+    file deleted from or moved out of a listed path counts; None when the
     repository cannot tell."""
-    lists = push_lists(git, (attributed, main) if attributed else (main,))
-    if lists is None:
-        return None
-    if not attributed:
-        return sorted(host for host, paths in lists.items() if paths)
+    lists = push_lists(git, (attributed, main))
     changed = git("diff", "--name-only", "-z", "--no-renames", attributed, main)
-    if changed.returncode != 0:
+    if lists is None or changed.returncode != 0:
         return None
     files = [f for f in changed.stdout.split("\0") if f]
     return sorted(
@@ -427,9 +425,9 @@ def repository_facts(repo, main, entries):
     attributed = attributed_commit(entries)
     if attributed:
         facts["descends"] = {attributed: git("merge-base", "--is-ancestor", attributed, main).returncode == 0}
-    hosts = push_hosts(git, attributed, main)
-    if hosts is not None:
-        facts["needsPush"] = {attributed or "": hosts}
+        hosts = push_hosts(git, attributed, main)
+        if hosts is not None:
+            facts["needsPush"] = {attributed: hosts}
     return facts
 
 

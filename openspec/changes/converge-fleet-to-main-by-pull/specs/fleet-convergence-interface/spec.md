@@ -167,7 +167,7 @@ Run as comin's post-build command (`COMIN_PHASE=build`), `fleet-converge-gate` S
 - **THEN** each exits 0 within seconds; the first has written the generation's id and run `systemctl start --no-block fleet-converge-gate.service`, the second neither
 
 #### Scenario: the first convergence in the VM test
-- **WHEN** the on-demand VM test's comin builds its first generation
+- **WHEN** the on-demand VM test's comin builds its first generation, after the push deploy that enrols the host
 - **THEN** the gate's own unit accepts it and the host converges, without the gate's timer running
 
 ### Requirement: The gate judges a handed generation only once comin submits it
@@ -208,11 +208,11 @@ The gate SHALL refuse unless the generation's `Main:` commit descends from or eq
 
 #### Scenario: a hold whose deploy never activated
 - **WHEN** the gate check judges a record whose newest hold names a commit, carries a closure no later activation line names, and has expired
-- **THEN** the hold's commit is not the base of the backward rule
+- **THEN** the hold's commit is not the base of the backward rule, and the host, with no attributed commit, waits for a push
 
 ### Requirement: The gate refuses a commit that needs a push until one happened
 
-The gate SHALL refuse a generation when a path the push-only list of the host's attributed commit or of the `Main:` commit gives the host changed between those commits, or, with no attributed commit, when the `Main:` commit's list gives the host any path, unless the deploy record has an activation line newer than the commit's time whose closure no convergence line names: a push deploy. On the first such refusal for a commit it SHALL append one waiting line naming the commit, and none later.
+The gate SHALL refuse a generation when the host has no attributed commit, or when a path the push-only list of the host's attributed commit or of the `Main:` commit gives the host changed between those commits unless the deploy record has an activation line newer than the commit's time whose closure no convergence line names: a push deploy. On the first such refusal for a commit it SHALL append one waiting line naming the commit, and none later.
 
 #### Scenario: needs-push without a later push
 - **WHEN** the gate check judges a push-only change of the host since its attributed commit with no later push line, twice, and then with one
@@ -227,8 +227,8 @@ The gate SHALL refuse a generation when a path the push-only list of the host's 
 - **THEN** it accepts and appends nothing
 
 #### Scenario: a host with no attributed commit
-- **WHEN** the gate check judges cinnabar, to which no line attributes a commit, pending a head whose `Needs-Push:` names no host, and then galena, which the list gives no path
-- **THEN** it refuses cinnabar for needs-push with one waiting line, reading no trailer, and accepts galena
+- **WHEN** the gate check judges cinnabar and then galena, which the list gives no path, neither attributed a commit by any line, pending a head whose `Needs-Push:` names no host, and a host whose only line is an activation newer than the commit
+- **THEN** it refuses each for needs-push with one waiting line, reading no trailer and no list, since only a push that attributes a commit ends the wait
 
 #### Scenario: a push-only file moved out of its path
 - **WHEN** the gate check judges cinnabar pending a head whose `Main:` commit renames cinnabar's push-only file to a path no host lists
