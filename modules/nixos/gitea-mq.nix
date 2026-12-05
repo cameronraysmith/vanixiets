@@ -29,9 +29,12 @@
 # `discover_checks`). The flake must keep a non-empty effect set, or that
 # context is never posted and landing blocks.
 # Startup setup adds its own second ruleset named gitea-mq carrying only the
-# queue's context, and adds the App as a bypass actor on ours. Installation
-# selection must remain vanixiets alone: github.repos adds repositories to
-# installations, rather than filtering them.
+# queue's context, and adds the App as a bypass actor on ours. A local patch
+# asks GitHub which rulesets apply to the default branch and to the queue's
+# gitea-mq/ merge branches and adds the bypass to those alone, leaving the
+# deploy rulesets as they are; it never removes the App from a ruleset.
+# Installation selection must remain vanixiets alone: github.repos adds
+# repositories to installations, rather than filtering them.
 {
   flake.modules.nixos.gitea-mq =
     {
@@ -95,11 +98,20 @@
         # journalled once its write has committed, for the devloop.mq_event
         # receiver; its Go tests compare the lines with the receiver's grep,
         # and -v puts their names in the build log.
+        # Ruleset bypass scope (local patch): the App adds itself only to the
+        # rulesets GitHub's rules-for-branch endpoint lists for the default
+        # branch or a gitea-mq/ merge branch; a failed lookup adds nothing.
+        # It reads the rulesets only at start, so a new default-branch ruleset
+        # gains the bypass at the next gitea-mq restart. No ruleset targets
+        # gitea-mq/ branches yet, so that lookup is unobserved live: whoever
+        # adds one reads rules/branches/gitea-mq/batch/1 once and checks that
+        # it lists the new ruleset.
         package = options.services.gitea-mq.package.default.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ./gitea-mq-batch-settle.patch
             ./gitea-mq-mirror-while-testing.patch
             ./gitea-mq-queue-records.patch
+            ./gitea-mq-ruleset-bypass-scope.patch
           ];
           checkFlags = (old.checkFlags or [ ]) ++ [ "-v" ];
         });

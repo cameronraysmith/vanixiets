@@ -1,0 +1,376 @@
+diff --git a/internal/github/ghfake/server.go b/internal/github/ghfake/server.go
+index d0e3d91..1f2e514 100644
+--- a/internal/github/ghfake/server.go
++++ b/internal/github/ghfake/server.go
+@@ -9,6 +9,7 @@ import (
+ 	"io"
+ 	"net/http"
+ 	"net/http/httptest"
++	"path"
+ 	"slices"
+ 	"strconv"
+ 	"strings"
+@@ -58,6 +59,8 @@ type Ruleset struct {
+ 	BypassActors []BypassActor   `json:"bypass_actors"`
+ 	Conditions   json.RawMessage `json:"conditions,omitempty"`
+ 	Rules        []RulesetRule   `json:"rules"`
++	// Updates counts PUT requests for this ruleset, rejected ones included.
++	Updates int `json:"-"`
+ }
+ 
+ type BypassActor struct {
+@@ -103,6 +106,9 @@ type Repo struct {
+ 	// stub rule evaluation directly.
+ 	RequiredChecks map[string][]string
+ 
++	// RulesForBranchFails[branch] makes /rules/branches/{b} answer 500.
++	RulesForBranchFails map[string]bool
++
+ 	// ProtectionChecks[branch] feeds classic branch protection; absent
+ 	// branches answer 404 like unprotected ones.
+ 	ProtectionChecks map[string][]string
+@@ -303,7 +309,7 @@ func (s *Server) routes(mux *http.ServeMux) {
+ 	mux.HandleFunc("GET "+apiV3+"/repos/{o}/{r}/compare/{basehead...}", s.hCompare)
+ 
+ 	// Rules / rulesets.
+-	mux.HandleFunc("GET "+apiV3+"/repos/{o}/{r}/rules/branches/{b}", s.hRulesForBranch)
++	mux.HandleFunc("GET "+apiV3+"/repos/{o}/{r}/rules/branches/{b...}", s.hRulesForBranch)
+ 	mux.HandleFunc("GET "+apiV3+"/repos/{o}/{r}/branches/{b}/protection/required_status_checks", s.hProtectionChecks)
+ 	mux.HandleFunc("GET "+apiV3+"/repos/{o}/{r}/rulesets", s.hListRulesets)
+ 	mux.HandleFunc("POST "+apiV3+"/repos/{o}/{r}/rulesets", s.hCreateRuleset)
+@@ -1000,24 +1006,60 @@ func (s *Server) hRulesForBranch(w http.ResponseWriter, r *http.Request) {
+ 	}
+ 	b := r.PathValue("b")
+ 	s.mu.Lock()
+-	checks := rp.RequiredChecks[b]
+-	s.mu.Unlock()
+-	if len(checks) == 0 {
+-		writeJSON(w, 200, []any{})
++	defer s.mu.Unlock()
++	if rp.RulesForBranchFails[b] {
++		http.Error(w, "ghfake: rules for branch failed", http.StatusInternalServerError)
+ 		return
+ 	}
+-	var rc []map[string]any
+-	for _, c := range checks {
+-		rc = append(rc, map[string]any{"context": c})
++	rules := []any{}
++	for _, rs := range rp.Rulesets {
++		if rs.Target != "branch" || rs.Enforcement != "active" || !rs.selects(rp, b) {
++			continue
++		}
++		for _, rule := range rs.Rules {
++			rules = append(rules, map[string]any{
++				"type":                rule.Type,
++				"ruleset_id":          rs.ID,
++				"ruleset_source_type": rs.SourceType,
++			})
++		}
+ 	}
+-	writeJSON(w, 200, []any{
+-		map[string]any{
++	if checks := rp.RequiredChecks[b]; len(checks) > 0 {
++		var rc []map[string]any
++		for _, c := range checks {
++			rc = append(rc, map[string]any{"context": c})
++		}
++		rules = append(rules, map[string]any{
+ 			"type": "required_status_checks",
+ 			"parameters": map[string]any{
+ 				"required_status_checks": rc,
+ 			},
+-		},
+-	})
++		})
++	}
++	writeJSON(w, 200, rules)
++}
++
++// selects stands in for GitHub's ref matcher only as far as the tests'
++// fixtures need: ~ALL, ~DEFAULT_BRANCH, and path.Match on the full ref,
++// whose "*" stops at "/" as GitHub's does.
++func (rs *Ruleset) selects(rp *Repo, branch string) bool {
++	var conds struct {
++		RefName struct{ Include, Exclude []string } `json:"ref_name"`
++	}
++	if len(rs.Conditions) == 0 || json.Unmarshal(rs.Conditions, &conds) != nil {
++		return false
++	}
++	ref := "refs/heads/" + branch
++	matches := func(patterns []string) bool {
++		for _, p := range patterns {
++			ok, _ := path.Match(p, ref)
++			if ok || p == "~ALL" || (p == "~DEFAULT_BRANCH" && branch == rp.DefaultBranch) {
++				return true
++			}
++		}
++		return false
++	}
++	return matches(conds.RefName.Include) && !matches(conds.RefName.Exclude)
+ }
+ 
+ func (s *Server) hListRulesets(w http.ResponseWriter, r *http.Request) {
+@@ -1081,6 +1123,9 @@ func (s *Server) hUpdateRuleset(w http.ResponseWriter, r *http.Request) {
+ 	s.mu.Lock()
+ 	defer s.mu.Unlock()
+ 	rs := s.ruleset(rp, r)
++	if rs != nil {
++		rs.Updates++
++	}
+ 	if rs == nil || rs.SourceType != "Repository" {
+ 		http.NotFound(w, r)
+ 		return
+diff --git a/internal/github/setup.go b/internal/github/setup.go
+index cc6d53a..51cbfa5 100644
+--- a/internal/github/setup.go
++++ b/internal/github/setup.go
+@@ -2,12 +2,15 @@ package github
+ 
+ import (
+ 	"context"
++	"fmt"
+ 	"log/slog"
+ 	"net/http"
+ 
+ 	gh "github.com/google/go-github/v84/github"
+ 
++	"github.com/Mic92/gitea-mq/internal/batch"
+ 	"github.com/Mic92/gitea-mq/internal/forge"
++	"github.com/Mic92/gitea-mq/internal/merge"
+ )
+ 
+ // GitHub's built-in repository role ID for "admin".
+@@ -40,6 +43,7 @@ func (f *githubForge) EnsureRepoSetup(ctx context.Context, owner, name string, _
+ 			"repo", owner+"/"+name, "err", err)
+ 		return nil
+ 	}
++	selected := f.rulesetsOnQueueRefs(ctx, c, owner, name)
+ 	// The App must bypass its own gate to manage merge branches and to let
+ 	// GitHub fast-forward when it reports success.
+ 	self := &gh.BypassActor{
+@@ -53,6 +57,9 @@ func (f *githubForge) EnsureRepoSetup(ctx context.Context, owner, name string, _
+ 			haveMQ = true
+ 			continue
+ 		}
++		if !selected[rs.GetID()] {
++			continue
++		}
+ 		if err := f.ensureBypass(ctx, c, owner, name, rs, self); err != nil {
+ 			return err
+ 		}
+@@ -140,6 +147,58 @@ func (f *githubForge) ensureBypass(ctx context.Context, c *gh.Client, owner, nam
+ 	return nil
+ }
+ 
++// rulesetsOnQueueRefs asks GitHub which rulesets have active rules on the
++// refs the queue pushes: the default branch, which it fast-forwards, and a
++// short and a long id of each kind of merge branch it creates. A ref whose
++// lookup fails contributes nothing, so a failure never widens the bypass.
++func (f *githubForge) rulesetsOnQueueRefs(ctx context.Context, c *gh.Client, owner, name string) map[int64]bool {
++	branches := []string{merge.BranchName(1), merge.BranchName(12345), batch.BranchName(1), batch.BranchName(12345)}
++	if repo, _, err := c.Repositories.Get(ctx, owner, name); err != nil {
++		slog.Error("github: cannot read default branch; adding no ruleset bypass for it",
++			"repo", owner+"/"+name, "err", err)
++	} else {
++		branches = append(branches, repo.GetDefaultBranch())
++	}
++	selected := map[int64]bool{}
++	for _, branch := range branches {
++		ids, err := rulesetsForBranch(ctx, c, owner, name, branch)
++		if err != nil {
++			slog.Error("github: cannot read rules for branch; adding no ruleset bypass for it",
++				"repo", owner+"/"+name, "branch", branch, "err", err)
++			continue
++		}
++		for _, id := range ids {
++			selected[id] = true
++		}
++	}
++	return selected
++}
++
++// rulesetsForBranch reads the raw rule list: the typed BranchRules drops
++// rule types the client does not know, and with them their ruleset ids.
++func rulesetsForBranch(ctx context.Context, c *gh.Client, owner, name, branch string) ([]int64, error) {
++	var ids []int64
++	page := 1
++	for page != 0 {
++		req, err := c.NewRequest("GET", fmt.Sprintf("repos/%v/%v/rules/branches/%v?per_page=100&page=%d", owner, name, branch, page), nil)
++		if err != nil {
++			return nil, err
++		}
++		var rules []struct {
++			RulesetID int64 `json:"ruleset_id"`
++		}
++		resp, err := c.Do(ctx, req, &rules)
++		if err != nil {
++			return nil, err
++		}
++		for _, r := range rules {
++			ids = append(ids, r.RulesetID)
++		}
++		page = resp.NextPage
++	}
++	return ids, nil
++}
++
+ func isForbidden(resp *gh.Response) bool {
+ 	return resp != nil && (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound)
+ }
+diff --git a/internal/github/setup_test.go b/internal/github/setup_test.go
+index 432872d..1b13055 100644
+--- a/internal/github/setup_test.go
++++ b/internal/github/setup_test.go
+@@ -1,8 +1,12 @@
+ package github_test
+ 
+ import (
++	"bytes"
+ 	"context"
+ 	"encoding/json"
++	"log/slog"
++	"slices"
++	"strings"
+ 	"testing"
+ 
+ 	"github.com/Mic92/gitea-mq/internal/forge"
+@@ -15,17 +19,22 @@ func TestForge_EnsureRepoSetup_bypassesExistingRulesets(t *testing.T) {
+ 	srv, f := newTestForge(t)
+ 	ctx := context.Background()
+ 	repo := srv.Repo("org", "app")
++	onDefault := refName("~DEFAULT_BRANCH")
++	deletion := []ghfake.RulesetRule{{Type: "deletion"}}
+ 	repo.Rulesets = []*ghfake.Ruleset{
+ 		{
+ 			ID: 10, Name: "default", Target: "branch", SourceType: "Repository", Enforcement: "active",
+-			Rules: []ghfake.RulesetRule{{Type: "pull_request"}},
++			Conditions: onDefault,
++			Rules:      []ghfake.RulesetRule{{Type: "pull_request"}},
+ 		},
+ 		{
+ 			ID: 11, Name: "has-it", Target: "branch", SourceType: "Repository", Enforcement: "active",
++			Conditions:   onDefault,
++			Rules:        deletion,
+ 			BypassActors: []ghfake.BypassActor{{ActorID: 1, ActorType: "Integration", BypassMode: "always"}},
+ 		},
+ 		{ID: 12, Name: "tags", Target: "tag", SourceType: "Repository", Enforcement: "active"},
+-		{ID: 13, Name: "org", Target: "branch", SourceType: "Organization", Enforcement: "active"},
++		{ID: 13, Name: "org", Target: "branch", SourceType: "Organization", Enforcement: "active", Conditions: onDefault, Rules: deletion},
+ 	}
+ 
+ 	for range 2 {
+@@ -48,6 +57,114 @@ func TestForge_EnsureRepoSetup_bypassesExistingRulesets(t *testing.T) {
+ 	}
+ }
+ 
++func refName(include ...string) json.RawMessage {
++	b, err := json.Marshal(map[string]any{"ref_name": map[string]any{"include": include, "exclude": []string{}}})
++	if err != nil {
++		panic(err)
++	}
++	return b
++}
++
++func captureLogs(t *testing.T) *bytes.Buffer {
++	t.Helper()
++	var logs bytes.Buffer
++	prev := slog.Default()
++	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
++	t.Cleanup(func() { slog.SetDefault(prev) })
++	return &logs
++}
++
++// rulesetFixtures returns rulesets that each carry another App as bypass
++// actor. ghfake decides which apply to a branch; it stands in for GitHub's
++// matcher, not for that matcher being right.
++func rulesetFixtures() []*ghfake.Ruleset {
++	other := []ghfake.BypassActor{{ActorID: 2, ActorType: "Integration", BypassMode: "always"}}
++	rs := func(id int64, name, source string, cond json.RawMessage, rules ...string) *ghfake.Ruleset {
++		r := &ghfake.Ruleset{
++			ID: id, Name: name, Target: "branch", SourceType: source, Enforcement: "active",
++			Conditions: cond, BypassActors: slices.Clone(other),
++		}
++		for _, t := range rules {
++			r.Rules = append(r.Rules, ghfake.RulesetRule{Type: t})
++		}
++		return r
++	}
++	return []*ghfake.Ruleset{
++		rs(20, "default", "Repository", refName("~DEFAULT_BRANCH"), "deletion", "non_fast_forward"),
++		rs(21, "deploy", "Repository", refName("refs/heads/deploy", "refs/heads/deploy-wave-*"), "creation", "update"),
++		rs(22, "long-batch-ids", "Repository", refName("refs/heads/gitea-mq/batch/[0-9][0-9]*"), "creation"),
++		rs(23, "org-default", "Organization", refName("~DEFAULT_BRANCH"), "deletion"),
++		rs(24, "org-deploy", "Organization", refName("refs/heads/deploy"), "deletion"),
++	}
++}
++
++// The bypass goes only to rulesets that GitHub reports on a ref the queue
++// pushes: the default branch, read from the repository, or a merge branch.
++func TestForge_EnsureRepoSetup_bypassesOnlyQueueRefRulesets(t *testing.T) {
++	logs := captureLogs(t)
++	srv, f := newTestForge(t)
++	ctx := context.Background()
++	repo := srv.Repo("org", "app")
++	repo.DefaultBranch = "trunk"
++	repo.Rulesets = rulesetFixtures()
++
++	for range 2 {
++		if err := f.EnsureRepoSetup(ctx, "org", "app", forge.SetupConfig{}); err != nil {
++			t.Fatalf("EnsureRepoSetup: %v", err)
++		}
++	}
++
++	want := map[string]int{"default": 1, "deploy": 0, "long-batch-ids": 1, "org-default": 0, "org-deploy": 0}
++	for _, rs := range repo.Rulesets {
++		w, ok := want[rs.Name]
++		if !ok {
++			continue
++		}
++		if rs.Updates != w {
++			t.Errorf("ruleset %q: %d update requests, want %d", rs.Name, rs.Updates, w)
++		}
++		if got := len(rs.BypassActors); got != 1+w {
++			t.Errorf("ruleset %q: bypass actors %+v", rs.Name, rs.BypassActors)
++		}
++	}
++	if got := strings.Count(logs.String(), "ruleset=org-default"); got != 2 {
++		t.Errorf("org-default warnings = %d, want 2:\n%s", got, logs)
++	}
++	if strings.Contains(logs.String(), "ruleset=org-deploy") {
++		t.Errorf("warned about an org-level ruleset off the queue's refs:\n%s", logs)
++	}
++}
++
++// A failed lookup adds nothing for that ref, logs it, and setup goes on.
++func TestForge_EnsureRepoSetup_failedRulesLookupAddsNothing(t *testing.T) {
++	logs := captureLogs(t)
++	srv, f := newTestForge(t)
++	ctx := context.Background()
++	repo := srv.Repo("org", "app")
++	repo.Rulesets = rulesetFixtures()
++	repo.RulesForBranchFails = map[string]bool{"main": true}
++
++	if err := f.EnsureRepoSetup(ctx, "org", "app", forge.SetupConfig{}); err != nil {
++		t.Fatalf("EnsureRepoSetup: %v", err)
++	}
++
++	for _, rs := range repo.Rulesets {
++		want := 0
++		if rs.Name == "long-batch-ids" {
++			want = 1
++		}
++		if rs.Name != forge.MQContext && rs.Updates != want {
++			t.Errorf("ruleset %q: %d update requests, want %d", rs.Name, rs.Updates, want)
++		}
++	}
++	if !strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "branch=main") {
++		t.Errorf("no error naming the branch:\n%s", logs)
++	}
++	if repo.Rulesets[len(repo.Rulesets)-1].Name != forge.MQContext {
++		t.Errorf("setup stopped before creating the %s ruleset", forge.MQContext)
++	}
++}
++
+ func TestForge_EnsureRepoSetup(t *testing.T) {
+ 	srv, f := newTestForge(t)
+ 	ctx := context.Background()
