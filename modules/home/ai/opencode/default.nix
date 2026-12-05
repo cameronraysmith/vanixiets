@@ -66,6 +66,8 @@
               "chmod *" = "deny";
               "chown *" = "deny";
             };
+            # opencode 2.x allows paths outside the project unless told to ask.
+            external_directory = "ask";
           };
         };
       };
@@ -75,7 +77,38 @@
           name = "ocd";
           runtimeInputs = [ opencodeWrapped ];
           text = ''
-            export OPENCODE_PERMISSION='{"*":"allow"}'
+            # --auto approves every request a rule does not deny, asks
+            # included. opencode 2.x accepts it only on the default command
+            # (no word, or a directory) and on run, and rejects it on any
+            # other subcommand. The scan skips leading flags, and the value of
+            # each flag that takes one, to find the first word: --auto goes
+            # right after run, in front for the default command, and nowhere
+            # for other subcommands.
+            args=("$@")
+            i=0
+            while [ "$i" -lt "$#" ]; do
+              case "''${args[i]}" in
+                --log-level | --server | --completions | --session | -s | --prompt | -p)
+                  i=$((i + 2))
+                  ;;
+                -*)
+                  i=$((i + 1))
+                  ;;
+                *)
+                  break
+                  ;;
+              esac
+            done
+            if [ "$i" -ge "$#" ]; then
+              exec opencode --auto "$@"
+            fi
+            word=''${args[i]}
+            if [ "$word" = run ]; then
+              exec opencode "''${args[@]:0:i+1}" --auto "''${args[@]:i+1}"
+            fi
+            if [ -d "$word" ]; then
+              exec opencode --auto "$@"
+            fi
             exec opencode "$@"
           '';
         })
