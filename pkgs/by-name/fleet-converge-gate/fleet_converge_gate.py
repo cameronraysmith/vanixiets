@@ -27,13 +27,20 @@ Modes:
                                    optionally a git repository standing in
                                    for comin's), append the decision's lines
                                    to that record and print the decision as
-                                   JSON; touches nothing else
+                                   JSON; and, as the gate does, keep the
+                                   refusal file and post, when the fixture's
+                                   config names them; touches nothing else
 
 The configuration is FLEET_CONVERGE_GATE_CONFIG, default
 /etc/fleet-converge/gate.json, rendered from
 flake.lib.fleetConvergence.gateConfigOf. Its keys cominCommand,
 watchCommand and appendCommand replace comin, the watcher and the record's
 helper, for checks.x86_64-linux.fleet-converge-gate only.
+
+A refusal of one generation is kept in the file `refusal`, which outlives a
+reboot, and posted once it has lasted `refusalPostAfter` seconds, through the
+ntfy client the file `post` names; an accepted generation removes the file,
+and an observe-only host keeps none and posts nothing.
 """
 
 import fcntl
@@ -491,8 +498,92 @@ def judge_fixture(path):
     with open(record, "a") as f:
         for line in result["append"]:
             f.write(json.dumps({**line, "ts": format_ts(now)}) + "\n")
+    track_refusal(fixture["config"], fixture.get("generation"), result, now)
     print(json.dumps(result))
     return 0
+
+
+# What a person does about a lasting refusal, by its code.
+REFUSAL_HINTS = {
+    "hold": "It converges once the hold expires or the session that set it runs `ssh fleet-deployer release {host}`.",
+    "needs-push": "Push-deploy it (just host update-ask {host}) to send its secrets; it then converges.",
+    "nixbot-busy": "It converges once nixbot has no build pending or running.",
+}
+
+
+# The refusals of a laptop in use, the gate working as designed; a laptop
+# behind for long is ConvergenceBehind's to report.
+LAPTOP_CODES = {"laptop-active", "laptop-battery"}
+
+
+def refusal_step(config, held, generation, result, now):
+    """The refusal state after this judgement and the post it calls for.
+
+    held is the state the last judgement left, {uuid, deploy, main, since,
+    posted}, or None. Returns (state, post): a state of None removes the
+    file, and post is None or {title, message}, due once a refusal of one
+    generation has lasted refusalPostAfter seconds and not yet posted. A
+    judgement whose every refusal is a LAPTOP_CODES one keeps no state.
+    """
+    if generation is None:
+        return held, None
+    if result["accept"] or config.get("observeOnly"):
+        return None, None
+    codes = {code for code, _ in result["refusals"]}
+    if codes and codes <= LAPTOP_CODES:
+        return None, None
+    if held is None or held.get("uuid") != generation["uuid"]:
+        main = main_of(generation.get("message"))
+        return {"uuid": generation["uuid"], "deploy": generation["deploy"], "main": main, "since": format_ts(now), "posted": False}, None
+    if held["posted"] or (now - parse_ts(held["since"])).total_seconds() <= config["refusalPostAfter"]:
+        return held, None
+    host = config["host"]
+    code, text = result["refusals"][0]
+    main = (held["main"] or "?")[:12]
+    hint = REFUSAL_HINTS.get(code, "Read `comin status` on {host}.").format(host=host)
+    message = (
+        f"{host} has refused generation {held['uuid']} (main {main}) since {held['since']}: {code}: {text}. "
+        f"{hint} Log: /var/log/fleet-converge-gate.log on {host}."
+    )
+    return {**held, "posted": True}, {"title": f"{host} refuses main {main}", "message": message}
+
+
+def send_post(config, post):
+    """Post through the ntfy client the `post` file names; whether it went."""
+    try:
+        with open(config["post"]) as f:
+            settings = json.load(f)
+        argv = [settings["command"], post["message"], settings["topic"], "-H", "Priority: default", "-H", f"Title: {post['title']}"]
+        subprocess.run(argv, env={**os.environ, "NTFY_TOKEN_FILE": settings["tokenFile"]}, check=True, timeout=30)
+        return True
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        log(config, [f"fleet-converge-gate: {config['host']}: could not post the lasting refusal ({type(e).__name__}); the next run tries again"])
+        return False
+
+
+def track_refusal(config, generation, result, now):
+    """Apply refusal_step to the `refusal` file, posting what it calls for."""
+    path = config.get("refusal")
+    if not path:
+        return
+    try:
+        with open(path) as f:
+            held = json.load(f)
+    except (FileNotFoundError, ValueError):
+        held = None
+    state, post = refusal_step(config, held, generation, result, now)
+    if post is not None and not send_post(config, post):
+        state = held
+    if state is None:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+    elif state != held:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".tmp", "w") as f:
+            json.dump(state, f)
+        os.replace(path + ".tmp", path)
 
 
 def main():
@@ -529,12 +620,14 @@ def judge_once(config, handed):
             entries = e
         measured = (handed or {}).get("memory") or {}
         facts = host_facts(config, state, generation, entries, measured) if generation else {}
-        result = decide(config, facts, generation, entries, datetime.now(timezone.utc))
+        now = datetime.now(timezone.utc)
+        result = decide(config, facts, generation, entries, now)
         log(config, result["log"])
         if result["accept"]:
             accept(config, generation)
     for line in result["append"]:
         subprocess.run([config.get("appendCommand", "deploy-record-append"), json.dumps(line)], check=True)
+    track_refusal(config, generation, result, now)
     return 0
 
 

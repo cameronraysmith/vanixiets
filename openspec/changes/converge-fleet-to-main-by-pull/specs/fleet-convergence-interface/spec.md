@@ -508,19 +508,19 @@ On a host in `flake.lib.fleetConvergence.observeOnly`, `fleet-converge-gate` SHA
 
 ### Requirement: Outcomes are posted to fleet-converge
 
-The watcher SHALL post each rejected line to the ntfy topic `fleet-converge` at high priority as it appends it. One fleet-alert rule SHALL post once a day the held hosts and the hosts waiting for a push, read from `devloop.deploy_record`. The gate SHALL post a refusal that has lasted over an hour once per refused generation, from local state on the host, and never on an observe-only host. Every post SHALL use the alerter token.
+The watcher SHALL post each rejected line once to `fleet-converge` at high priority, after the rollback. One fleet-alert rule SHALL post daily, at low priority, the converging hosts held or waiting for a push, from `devloop.deploy_record`, and nothing for an empty list. The gate SHALL post a refusal lasting over an hour once per generation, from host state a reboot keeps; never on an observe-only host, nor for `laptop-active` or `laptop-battery` alone. Every post SHALL use the alerter token.
 
 #### Scenario: a rejection is posted
 - **WHEN** a converging host appends a rejected line in `vmTests.x86_64-linux.fleet-convergence`, with the recording `ntfy-send` on the target node
 - **THEN** one high-priority post naming the host and the commit reaches `fleet-converge`
 
 #### Scenario: the daily list is posted
-- **WHEN** the daily list rule runs over deploy record rows with one host held and one host waiting for a push
+- **WHEN** the daily list rule runs over deploy record rows with one host held and one host waiting for a push, in `vmTests.x86_64-linux.alert-rule-sql` for its answer and in `checks.x86_64-linux.fleet-alert` for its post
 - **THEN** one post to `fleet-converge` lists both hosts, the held one with its requester, commit and expiry
 
 #### Scenario: a lasting refusal is posted once
-- **WHEN** `checks.x86_64-linux.fleet-converge-gate` runs the gate over one generation refused for over an hour, runs it again, then accepts the generation, and runs the same refusal on an observe-only host
-- **THEN** the first run posts once, naming the host and the generation, the second posts nothing, the acceptance clears the refusal state, and the observe-only host posts nothing
+- **WHEN** `checks.x86_64-linux.fleet-converge-gate` runs the gate over one generation refused for over an hour across a restart that empties `/run`, runs it again, then accepts the generation, and runs the same refusal on an observe-only host
+- **THEN** the first run after the hour posts once, naming the host and the generation, the second posts nothing, the acceptance clears the refusal state, and the observe-only host posts nothing
 
 ### Requirement: The commit a host runs is read from its deploy record and nixbot's build outputs
 

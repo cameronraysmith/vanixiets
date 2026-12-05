@@ -443,6 +443,9 @@ let
   # The generation comin's post-build command hands to the gate's own unit or
   # job, which waits up to submitWait seconds for comin to submit it.
   afterBuild = "/run/fleet-converge/after-build.json";
+  # The gate's refusal of the pending generation, kept where a reboot leaves
+  # it, unlike /run, so a laptop that restarts within the hour still posts.
+  refusal = "/var/lib/fleet-converge/refusal.json";
 
   # What fleet-converge-gate reads on a host, installed under
   # /etc/${gateConfigEtc} by the host's convergence module.
@@ -456,8 +459,10 @@ let
     log = "/var/log/fleet-converge-gate.log";
     activationWait = 7200;
     confirmWindow = 300;
-    inherit failedAtArm afterBuild;
+    inherit failedAtArm afterBuild refusal;
     submitWait = 30;
+    refusalPostAfter = 3600;
+    post = "/etc/${postConfigEtc}";
   };
 
   # What fleet-converge-health reads on a host of `class` ("nixos" or

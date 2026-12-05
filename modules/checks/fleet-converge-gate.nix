@@ -23,7 +23,12 @@
 # gives up after submitWait without accepting.
 # The arm step run as on darwin, against a stand-in launchctl, records only
 # the stopped org.nixos.* jobs whose last exit was not 0.
-{ lib, ... }:
+# A refusal kept in the rendered refusal file is posted once at default
+# priority after an hour, not before, not again, and tried again after a
+# failed post; the file survives a restart that empties /run and /tmp, an
+# acceptance removes it, and an observe-only host keeps none and posts
+# nothing. Each of those has a mutant that fails with its message.
+{ lib, self, ... }:
 {
   perSystem =
     {
@@ -497,6 +502,58 @@
           }
         )
       );
+      # The refusal file and post settings as a host renders them.
+      rendered = self.lib.fleetConvergence.gateConfigOf "cinnabar";
+      heldRecord = recordOf "refusal-held" (baseRecord ++ [ (deployHold "2099-01-01T00:00:00.000Z" m1) ]);
+      clearRecord = recordOf "refusal-clear" baseRecord;
+      # Records each post as JSON with its exit status, which
+      # $REFUSAL_ROOT/post-status sets, and its curl arguments less `-H`.
+      postRecorder = pkgs.writeShellScript "ntfy-send-recorder" ''
+        status=$(cat "$REFUSAL_ROOT/post-status" 2>/dev/null || echo 0)
+        headers=()
+        for a in "''${@:3}"; do [ "$a" = -H ] || headers+=("$a"); done
+        ${lib.getExe pkgs.jq} -nc --arg message "$1" --arg topic "$2" --arg token "''${NTFY_TOKEN_FILE:-}" \
+          --argjson status "$status" '{message: $message, topic: $topic, token: $token, status: $status, args: $ARGS.positional}' \
+          --args "''${headers[@]}" >>"$REFUSAL_ROOT/posts"
+        exit "$status"
+      '';
+      refusalMutants = {
+        noPost = {
+          from = [ "if post is not None and not send_post(config, post):" ];
+          to = [ "if post is not None and False:" ];
+          says = "posts over an hour, not 1";
+        };
+        underHour = {
+          from = [ ''<= config["refusalPostAfter"]'' ];
+          to = [ "<= 0" ];
+          says = "posted under an hour";
+        };
+        repost = {
+          from = [ ''if held["posted"] or (now'' ];
+          to = [ "if (now" ];
+          says = "posted a second time";
+        };
+        keptOnAccept = {
+          from = [ ''if result["accept"] or config.get("observeOnly"):'' ];
+          to = [ ''if config.get("observeOnly"):'' ];
+          says = "the acceptance left the refusal file";
+        };
+        observeOnlyPosts = {
+          from = [ ''if result["accept"] or config.get("observeOnly"):'' ];
+          to = [ ''if result["accept"]:'' ];
+          says = "an observe-only host posted";
+        };
+        noRetry = {
+          from = [ "        state = held\n" ];
+          to = [ "        pass\n" ];
+          says = "the failed post was not tried again";
+        };
+        laptopPosts = {
+          from = [ "    if codes and codes <= LAPTOP_CODES:\n        return None, None\n" ];
+          to = [ "" ];
+          says = "a laptop in use posted";
+        };
+      };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
@@ -679,6 +736,112 @@
               $'            facts["needsPush"] = {attributed: hosts}\n    else:\n        lists = push_lists(git, (main,)) or {}\n        facts["needsPush"] = {"": sorted(h for h, p in lists.items() if p)}\n'
             mutant pending-tree-only dropped-from-list 'push_lists(git, (attributed, main))' 'push_lists(git, (main,))'
             mutant renames-followed renamed-out '"--no-renames", ' ""
+
+            # The refusal post. refusal_judge GATE OBSERVE NOW RECORD: one
+            # judgement of the held fixture with the rendered refusal settings
+            # under $REFUSAL_ROOT, the refusal file at $REFUSAL.
+            case "${rendered.refusal}" in
+              /run/* | /var/run/* | /tmp/* | /private/tmp/*)
+                echo "refusal: the rendered refusal file ${rendered.refusal} does not outlive a reboot"
+                failed=1
+                ;;
+            esac
+            refusal_judge() {
+              jq --arg record "$4" --arg now "$3" --argjson observe "$2" --arg root "$REFUSAL_ROOT" --arg refusal "$REFUSAL" \
+                --argjson laptop "''${5:-false}" '
+                .record = $record | .now = $now | .config.observeOnly = $observe
+                | .config.refusal = $root + $refusal | .config.refusalPostAfter = ${toString rendered.refusalPostAfter}
+                | .config.post = $root + ${builtins.toJSON rendered.post}
+                | if $laptop then .config.laptop = true | .facts.idleSeconds = 0 | .facts.onAC = true else . end
+              ' ${fixtureOf "refusal" { }} >"$REFUSAL_ROOT/fixture.json"
+              $1 --judge "$REFUSAL_ROOT/fixture.json" >/dev/null || echo "refusal: the gate failed at $3"
+            }
+            # refusal_sequence GATE REFUSAL: prints one `refusal: ` line per
+            # broken property.
+            refusal_sequence() {
+              gate=$1
+              export REFUSAL=$2 REFUSAL_ROOT=$TMPDIR/refusal-root
+              rm -rf "$REFUSAL_ROOT"
+              mkdir -p "$REFUSAL_ROOT$(dirname ${rendered.post})" "$REFUSAL_ROOT/run" "$REFUSAL_ROOT/tmp"
+              printf '{"command":"%s","tokenFile":"/fixture/token","topic":"${self.lib.fleetConvergence.topic}"}' ${postRecorder} \
+                >"$REFUSAL_ROOT${rendered.post}"
+              cp ${heldRecord} "$REFUSAL_ROOT/held.jsonl"
+              cp ${clearRecord} "$REFUSAL_ROOT/clear.jsonl"
+              chmod u+w "$REFUSAL_ROOT/held.jsonl" "$REFUSAL_ROOT/clear.jsonl"
+              sent() { if [ -e "$REFUSAL_ROOT/posts" ]; then jq -s 'map(select(.status == 0)) | length' "$REFUSAL_ROOT/posts"; else echo 0; fi; }
+              held=$REFUSAL_ROOT/held.jsonl
+              refusal_judge "$gate" false 2026-11-30T12:00:00.000Z "$held"
+              [ -e "$REFUSAL_ROOT$REFUSAL" ] || echo "refusal: no refusal file after the first refusal"
+              refusal_judge "$gate" false 2026-11-30T12:30:00.000Z "$held"
+              [ "$(sent)" = 0 ] || echo "refusal: posted under an hour"
+              # A restart empties /run and /tmp.
+              rm -rf "$REFUSAL_ROOT/run" "$REFUSAL_ROOT/var/run" "$REFUSAL_ROOT/tmp"
+              [ -e "$REFUSAL_ROOT$REFUSAL" ] || echo "refusal: the refusal file did not survive a restart"
+              refusal_judge "$gate" false 2026-11-30T13:00:01.000Z "$held"
+              [ "$(sent)" = 1 ] || echo "refusal: $(sent) posts over an hour, not 1"
+              jq -se 'map(select(.status == 0)) | .[0] | .topic == "${self.lib.fleetConvergence.topic}" and .token == "/fixture/token"
+                and any(.args[]; . == "Priority: default") and any(.args[]; . == "Title: cinnabar refuses main 222222222222")
+                and (.message | contains("cinnabar has refused generation ${base.generation.uuid} (main 222222222222)")
+                  and contains("hold") and contains("ssh fleet-deployer release cinnabar"))' "$REFUSAL_ROOT/posts" >/dev/null 2>&1 \
+                || echo "refusal: wrong post: $(cat "$REFUSAL_ROOT/posts" 2>/dev/null)"
+              refusal_judge "$gate" false 2026-11-30T14:00:00.000Z "$held"
+              [ "$(sent)" -le 1 ] || echo "refusal: posted a second time"
+              refusal_judge "$gate" false 2026-11-30T14:10:00.000Z "$REFUSAL_ROOT/clear.jsonl"
+              [ ! -e "$REFUSAL_ROOT$REFUSAL" ] || echo "refusal: the acceptance left the refusal file"
+              before=$(sent)
+              refusal_judge "$gate" true 2026-11-30T15:00:00.000Z "$held"
+              refusal_judge "$gate" true 2026-11-30T16:00:01.000Z "$held"
+              [ "$(sent)" = "$before" ] || echo "refusal: an observe-only host posted"
+              [ ! -e "$REFUSAL_ROOT$REFUSAL" ] || echo "refusal: an observe-only host kept a refusal file"
+              # A post that fails is tried again by the next judgement.
+              refusal_judge "$gate" false 2026-11-30T17:00:00.000Z "$held"
+              echo 1 >"$REFUSAL_ROOT/post-status"
+              refusal_judge "$gate" false 2026-11-30T18:00:01.000Z "$held"
+              rm "$REFUSAL_ROOT/post-status"
+              refusal_judge "$gate" false 2026-11-30T18:05:00.000Z "$held"
+              [ "$(sent)" = $((before + 1)) ] || echo "refusal: the failed post was not tried again"
+              # A laptop in use, refused only for that, keeps no file and posts
+              # nothing: ConvergenceBehind reports a laptop behind for long.
+              rm -f "$REFUSAL_ROOT$REFUSAL"
+              before=$(sent)
+              refusal_judge "$gate" false 2026-11-30T19:00:00.000Z "$REFUSAL_ROOT/clear.jsonl" true
+              refusal_judge "$gate" false 2026-11-30T20:00:01.000Z "$REFUSAL_ROOT/clear.jsonl" true
+              [ "$(sent)" = "$before" ] || echo "refusal: a laptop in use posted"
+              [ ! -e "$REFUSAL_ROOT$REFUSAL" ] || echo "refusal: a laptop in use kept a refusal file"
+            }
+            refusal_sequence fleet-converge-gate ${rendered.refusal} >"$TMPDIR/refusal.log"
+            if [ -s "$TMPDIR/refusal.log" ]; then cat "$TMPDIR/refusal.log"; failed=1; fi
+            # A refusal file under /run, which a restart empties.
+            refusal_sequence fleet-converge-gate /run/fleet-converge/refusal.json >"$TMPDIR/refusal-run.log"
+            if grep -q 'refusal: the refusal file did not survive a restart' "$TMPDIR/refusal-run.log"; then
+              echo "refusal mutant runRefusal rejected: the refusal file did not survive a restart"
+            else
+              echo "refusal: a refusal file under /run is not told apart: $(cat "$TMPDIR/refusal-run.log")"
+              failed=1
+            fi
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: m: ''
+                    python3 -c '
+                import sys
+                text = open(sys.argv[1]).read()
+                for old, new in zip(sys.argv[3::2], sys.argv[4::2]):
+                    assert old in text, old
+                    text = text.replace(old, new)
+                open(sys.argv[2], "w").write(text)
+                ' "$source" "$TMPDIR/refusal-${name}.py" ${
+                  lib.concatStringsSep " " (
+                    lib.zipListsWith (f: t: "${lib.escapeShellArg f} ${lib.escapeShellArg t}") m.from m.to
+                  )
+                }
+                    refusal_sequence "python3 $TMPDIR/refusal-${name}.py" ${rendered.refusal} >"$TMPDIR/refusal-${name}.log"
+                    if grep -qF ${lib.escapeShellArg m.says} "$TMPDIR/refusal-${name}.log"; then
+                      echo ${lib.escapeShellArg "refusal mutant ${name} rejected: ${m.says}"}
+                    else
+                      echo "refusal mutant ${name} is not told apart: $(cat "$TMPDIR/refusal-${name}.log")"
+                      failed=1
+                    fi
+              '') refusalMutants
+            )}
 
             # The gate run whole, with systemd's arming slowed to widen the
             # window between the record's read and comin's acceptance.
