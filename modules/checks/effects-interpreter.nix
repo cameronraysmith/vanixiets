@@ -24,7 +24,9 @@
 # schedule rows run with no identity-token endpoint, as a scheduled run has
 # none. The isolated onSchedule output is pinned too (its name, filtered
 # `when`, checkout request and absent audience), and nix-unit shows an entry
-# with no trigger fails naming every kind. The live browser-evidence and
+# with no trigger fails naming every kind, and that an effect other than
+# advance-deploy's main run declaring DEPLOY_SIGNING_KEY fails herculesCI's
+# evaluation naming the effect. The live browser-evidence and
 # flake-update registrations, read from the flake's herculesCI output, are
 # pinned too: browser-evidence is an onEvent pull_request and build_finished
 # effect, its build_finished `when` selects failed builds only, neither
@@ -576,6 +578,67 @@ in
         }
       '';
 
+      # Who may declare DEPLOY_SIGNING_KEY, judged on flake.herculesCI's
+      # onPush listing of an isolated registry: with advance-deploy's main
+      # trigger alone naming it the listing evaluates; another entry's main
+      # trigger, or advance-deploy's pullRequest trigger, naming it fails
+      # evaluation naming that entry.
+      signingKeyTest = pkgs.writeText "effects-registry-signing-key.tests.nix" ''
+        let
+          lib = import ${pkgs.path}/lib;
+          onPush =
+            effects:
+            builtins.attrNames
+              ((lib.evalModules {
+                specialArgs = {
+                  inputs = { };
+                  withSystem = _: _: throw "withSystem is not reached";
+                };
+                modules = [
+                  ${../effects/vanixiets/registry.nix}
+                  {
+                    options.flake.lib = lib.mkOption { type = lib.types.attrs; };
+                    options.herculesCI = lib.mkOption { type = lib.types.raw; };
+                    config.flake.lib = {
+                      effectRunContext = { };
+                      vanixietsEffectSecrets = {
+                        DEPLOY_SIGNING_KEY = { };
+                        GITHUB_TOKEN = { };
+                      };
+                    };
+                    config.vanixiets.effects = effects;
+                  }
+                ];
+              }).config.herculesCI { config.repo = { tag = null; rev = "r"; }; }).onPush.default.outputs.effects;
+          holder = {
+            advance-deploy.triggers.main = {
+              lock = "advance-deploy";
+              secrets = [ "DEPLOY_SIGNING_KEY" ];
+            };
+            release.triggers.main = {
+              lock = "release";
+              secrets = [ "GITHUB_TOKEN" ];
+            };
+          };
+        in
+        {
+          testHolderMainEvaluates = {
+            expr = onPush holder;
+            expected = [ "advance-deploy" "release" ];
+          };
+          testOtherEntryFailsNamingIt = {
+            expr = onPush (lib.recursiveUpdate holder { release.triggers.main.secrets = [ "GITHUB_TOKEN" "DEPLOY_SIGNING_KEY" ]; });
+            expectedError.type = "ThrownError";
+            expectedError.msg = "vanixiets\\.effects\\.release: DEPLOY_SIGNING_KEY is declared by its triggers main, but only advance-deploy's main trigger may hold it";
+          };
+          testHolderPullRequestFails = {
+            expr = onPush (lib.recursiveUpdate holder { advance-deploy.triggers.pullRequest = { lock = "x"; secrets = [ "DEPLOY_SIGNING_KEY" ]; }; });
+            expectedError.type = "ThrownError";
+            expectedError.msg = "vanixiets\\.effects\\.advance-deploy: DEPLOY_SIGNING_KEY is declared by its triggers main, pullRequest, but only advance-deploy's main trigger may hold it";
+          };
+        }
+      '';
+
       effects-interpreter =
         pkgs.runCommand "effects-interpreter"
           {
@@ -614,6 +677,10 @@ in
             mkdir "$TMPDIR/nix-unit"
             HOME="$TMPDIR/nix-unit" nix-unit --eval-store "$TMPDIR/nix-unit" \
               --extra-experimental-features 'nix-command flakes' ${noTriggerTest}
+
+            echo "--- only advance-deploy's main trigger may declare DEPLOY_SIGNING_KEY"
+            HOME="$TMPDIR/nix-unit" nix-unit --eval-store "$TMPDIR/nix-unit" \
+              --extra-experimental-features 'nix-command flakes' ${signingKeyTest}
 
             ${lib.concatMapStrings row [
               {

@@ -32,10 +32,14 @@ This capability SHALL claim nothing about:
 
 ### Requirement: Only the advance effect moves the deploy branch, and only forward
 
-Run for a pushed commit *C*, `advance-deploy` SHALL exit non-zero and push nothing unless *C* descends from or equals the commit named by the `Main:` trailer of the current `deploy` head. It SHALL push without force.
+Run for a pushed commit *C*, `advance-deploy` SHALL push nothing unless *C* descends from the commit named by the `Main:` trailer of the current `deploy` head. When *C* is that commit or an ancestor of it, it SHALL exit 0 and say that `deploy` already names *C* or is superseded by that commit; otherwise it SHALL exit non-zero. It SHALL push without force.
 
 #### Scenario: a restarted old build
 - **WHEN** `checks.advance-deploy-rehearsal` runs the program for an ancestor of the current `Main:` commit
+- **THEN** it exits 0, says it is superseded by deploy's main commit, and `deploy` is unchanged
+
+#### Scenario: a commit beside the deploy head's main commit
+- **WHEN** `checks.advance-deploy-rehearsal` runs the program for a commit on `main` that neither descends from nor precedes the current `Main:` commit
 - **THEN** it exits non-zero and `deploy` is unchanged
 
 ### Requirement: The first run creates the deploy branch
@@ -56,11 +60,15 @@ Each commit `advance-deploy` pushes for *C* SHALL have *C*'s tree, the current `
 
 ### Requirement: Needs-Push trailers name the hosts whose push-only secrets changed
 
-`advance-deploy` SHALL add one `Needs-Push: <host>` trailer for each converging host with a path in `flake.lib.fleetConvergence.pushOnlyPaths` that `git diff --name-only` reports changed between the previous `Main:` commit and *C*, and none for any other host. It SHALL read the list from `modules/lib/fleet-convergence-push-paths.json` in the checkout and evaluate no host.
+`advance-deploy` SHALL add one `Needs-Push: <host>` trailer for each host listed in `flake.lib.fleetConvergence.pushOnlyPaths` with a path that `git diff --name-only --no-renames` reports changed between the previous `Main:` commit and *C*, a renamed file counting at its old path and its new, and none for any other host. It SHALL read the list from `modules/lib/fleet-convergence-push-paths.json` in the checkout and evaluate no host.
 
 #### Scenario: pyrite's activation var changes
 - **WHEN** the rehearsal's fixture changes a file under one of pyrite's listed paths
 - **THEN** the pushed commit carries `Needs-Push: pyrite` and no other `Needs-Push` trailer
+
+#### Scenario: a push-only file is moved out of its path
+- **WHEN** the rehearsal's fixture renames a file under one of cinnabar's listed paths to a path no host lists
+- **THEN** the pushed commit carries `Needs-Push: cinnabar`
 
 ### Requirement: The push-only path list matches each host's generators
 
