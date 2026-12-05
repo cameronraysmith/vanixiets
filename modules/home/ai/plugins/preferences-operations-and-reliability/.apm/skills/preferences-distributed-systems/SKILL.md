@@ -21,10 +21,10 @@ Topics covered:
 - Saga patterns for distributed transactions
 - Deterministic replay for durability
 
-For local concurrency primitives, see rust-development/11-concurrency.md.
-For Rust-specific distributed systems implementations, see rust-development/12-distributed-systems.md.
-For aggregates as local consistency boundaries, see domain-modeling.md.
-For effect isolation patterns, see architectural-patterns.md.
+For local concurrency primitives, see the `preferences-rust-development` skill's `11-concurrency.md`.
+For Rust-specific distributed systems implementations, see the `preferences-rust-development` skill's `12-distributed-systems.md`.
+For aggregates as local consistency boundaries, see `preferences-domain-modeling`.
+For effect isolation patterns, see `preferences-architectural-patterns`.
 
 ## Theoretical foundations
 
@@ -339,7 +339,7 @@ async fn process_events(event_store: EventStore, context_id: ContextId) {
 If individual stream stages preserve certain properties (e.g., ordering, exactly-once), composition preserves them.
 This enables reasoning about end-to-end guarantees from stage-level properties.
 
-See `event-sourcing.md` for how event streams integrate with event-sourced aggregates.
+See `preferences-event-sourcing` for how event streams integrate with event-sourced aggregates.
 
 ## The authority question
 
@@ -362,7 +362,7 @@ State is always derivable by folding `evolve` over the event sequence: `fold(evo
 This separation enables distributed replay: any node can reconstruct state by consuming the event log, making the system resilient to failures and enabling temporal queries.
 
 The functional purity of `decide` and `evolve` enables better testing (pure functions with no side effects) and deployment flexibility (deterministic replay on any node).
-See rust-development/12-distributed-systems.md for Rust implementation patterns combining Decider with distributed event logs.
+See the `preferences-rust-development` skill's `12-distributed-systems.md` for Rust implementation patterns combining Decider with distributed event logs.
 
 ### Position 1: Event log as authority
 
@@ -396,7 +396,7 @@ The log is the system of record.
 
 **Example**: Banking system where account balance is derived from transaction events.
 
-**See also**: `event-sourcing.md` for comprehensive event sourcing patterns, preferences-theoretical-foundations, its decide-evolve-lens reference, for the algebraic foundation (free monoid of events, state as catamorphism).
+**See also**: `preferences-event-sourcing` for comprehensive event sourcing patterns, preferences-theoretical-foundations, its decide-evolve-lens reference, for the algebraic foundation (free monoid of events, state as catamorphism).
 
 ### Position 2: Service as authority
 
@@ -578,7 +578,7 @@ No dual-write because there's only one write.
 
 Store event in outbox table in same transaction as state update.
 Separate process polls outbox and publishes events.
-Exactly-once event publishing via transactional writes.
+At-least-once event publishing with idempotent consumers.
 
 **Guarantees**:
 - State and event writes are atomic (single transaction)
@@ -1312,11 +1312,11 @@ Use this checklist before implementing distributed system features.
 
 ## See also
 
-- `event-sourcing.md` (comprehensive event sourcing patterns, process managers, CQRS)
-- `rust-development/11-concurrency.md` (local concurrency primitives)
-- `rust-development/12-distributed-systems.md` (Rust-specific distributed implementations)
-- `domain-modeling.md` (aggregates as consistency boundaries)
-- `architectural-patterns.md` (effect isolation, onion architecture)
-- `railway-oriented-programming.md` (Result types for distributed error handling)
+- `preferences-event-sourcing` (comprehensive event sourcing patterns, process managers, CQRS)
+- the `preferences-rust-development` skill's `11-concurrency.md` (local concurrency primitives)
+- the `preferences-rust-development` skill's `12-distributed-systems.md` (Rust-specific distributed implementations)
+- `preferences-domain-modeling` (aggregates as consistency boundaries)
+- `preferences-architectural-patterns` (effect isolation, onion architecture)
+- `preferences-railway-oriented-programming` (Result types for distributed error handling)
 - preferences-theoretical-foundations (algebraic foundations: event sourcing as free monoid and catamorphisms in its decide-evolve-lens reference, profunctors in its observability-as-theorem reference)
-- `hypermedia-development/07-event-architecture.md` (SSE streaming as event projection, CQRS in hypermedia context)
+- the `preferences-hypermedia-development` skill's `07-event-architecture.md` (SSE streaming as event projection, CQRS in hypermedia context)

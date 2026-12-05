@@ -508,13 +508,13 @@ See ./01-functional-domain-modeling.md Pattern 5 for complete error classificati
 
 ## See also
 
-- ./01-functional-domain-modeling.md - Pattern 6 for error classification framework
+- ./01-functional-domain-modeling.md - Pattern 5 for error classification framework
 - ./03-panic-semantics.md - Panic semantics and when panics are appropriate
 - ./04-api-design.md - API design principles
 - ./05-testing.md - Testing patterns
 - ./06-documentation.md - Documentation best practices
 - ./08-structured-logging.md - Structured logging and logging as an effect
 - ./11-concurrency.md - Error handling in concurrent contexts (cancellation, task panics, channel errors)
-- domain-modeling.md - Universal domain modeling patterns
-- railway-oriented-programming.md - Result composition patterns
-- architectural-patterns.md - Effect isolation at boundaries
+- `preferences-domain-modeling` - Universal domain modeling patterns
+- `preferences-railway-oriented-programming` - Result composition patterns
+- `preferences-architectural-patterns` - Effect isolation at boundaries

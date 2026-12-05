@@ -133,7 +133,7 @@ structure State where
 deriving Repr
 
 structure Params where
-  lam : Float       -- the Para parameter inferred in §7
+  lam : Float       -- the rate parameter inferred in §7
   mu  : Float
 
 structure Command where
@@ -156,14 +156,14 @@ def propose (s : State) (p : Params) : Prog draws ⟨2, 0⟩ Command :=
     (Prog.op DrawOp.unif fun u2 => Prog.pure (mkCommand s p u1 u2)
       : Prog draws ⟨1, 0⟩ Command)
 
-/-! ## 4.  STATIC GAP 3 — the algebra/evolve pair is TOTAL; no `AssertionError` exists. -/
+/-! ## 4.  STATIC GAP 3 — the decide/evolve pair is TOTAL; no `AssertionError` exists. -/
 
 inductive Event where
   | dwelt (dt : Float) (n : Nat)
   | moved {r : Reaction} (m : Moved r)      -- carries the dependent move
   | halted
 
-/-- decide : the F-algebra leg (command ↦ events). The move it emits is typed by
+/-- decide : the readout leg (command ↦ events). The move it emits is typed by
     the command's reaction, so the produced event cannot contradict the command. -/
 def decideBD (horizon : Float) (s : State) (c : Command) : List Event :=
   if s.t + c.dt ≥ horizon then
@@ -171,7 +171,7 @@ def decideBD (horizon : Float) (s : State) (c : Command) : List Event :=
   else
     [Event.dwelt c.dt s.n, Event.moved (moveOf c.rxn)]
 
-/-- evolve : the structure map (fold). Exhaustive over `Event`. The `moved`
+/-- evolve : the F-algebra structure map (fold). Exhaustive over `Event`. The `moved`
     constructor only admits `born`/`died`, so every case is covered with NO
     catch-all and NO unreachable branch — the Python `raise AssertionError` of
     `limit.py` is, here, not a line you are permitted to write. -/
@@ -182,7 +182,7 @@ def evolveBD (s : State) (e : Event) : State :=
   | .moved .died => { s with n := s.n - 1 }   -- refinement: index `died` by 0<n to make pred total
   | .halted => s
 
-/-- The Decider as the explicit algebra/coalgebra object (a lens). -/
+/-- The Decider as an explicit pair: decide (readout leg) and evolve (update leg). -/
 structure Decider (Cmd Ev St : Type) where
   decide : St → Cmd → List Ev
   evolve : St → Ev → St

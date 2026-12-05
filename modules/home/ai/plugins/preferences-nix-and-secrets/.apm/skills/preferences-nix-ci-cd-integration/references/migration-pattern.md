@@ -1,32 +1,30 @@
 # Two-phase migration pattern
 
-This reference documents the migration recipe from hand-crafted CI workflows to nix-native CI, using the ironstar repository migration as the canonical template.
+This reference documents the migration recipe from hand-crafted CI workflows to nix-native CI, using one repository's completed migration as the canonical template.
 The pattern is designed so that each phase independently delivers value and the repository remains fully functional between phases.
 The buildbot/Mergify landing examples describe that legacy migration, outside the adopted queue-managed GitHub protocol.
 For those managed repositories, external handoff follows `git-stacked-pr-integration` §Queue authorization, including its installation hold.
-Vanixiets retains its working Mergify queues until the coordinated installation window; the migration examples below do not define its current checks or future queue gate.
 
 
-## Canonical commits
+## The four commits
 
-Four commits from the ironstar migration demonstrate the complete pattern.
-These commits are referenceable as concrete examples of each transformation step.
+Four commits from that migration demonstrate the complete pattern, one for each transformation step.
 
-`1871bb3` is the phase 1 promotion commit.
+The first is the phase 1 promotion commit.
 It replaces the categorized CI matrix dispatch with a single nix-fast-build invocation.
 The `ci-build-category.sh` script and its associated matrix strategy are removed.
 A new workflow step invokes `nix-fast-build --flake ".#checks.$(nix eval --impure --raw --expr 'builtins.currentSystem')" --skip-cached --no-nom --result-format junit > results.xml`.
 JUnit results are uploaded as a workflow artifact for CI dashboard rendering.
 
-`6229dba` is the archival commit.
+The second is the archival commit.
 Deprecated CI artifacts (the old `ci-build-category.sh` script, the superseded workflow definitions, any helper scripts that existed solely for the categorized dispatch) are moved to `.github/deprecated/`.
 This preserves git history for reference while removing the dead code from the active workflow directory.
 
-`5d1a3e4` is the phase 2 transition commit.
+The third is the phase 2 transition commit.
 In that historical migration, it adds `buildbot-nix.toml`, configures Mergify to gate on `buildbot/nix-eval` and `buildbot/nix-build`, and converts the GitHub Actions nix-check job to a buildbot-results passthrough.
 The `build-with-buildbot` topic is added to the repository's GitHub settings.
 
-`32bbb2a` is the final cleanup commit.
+The fourth is the final cleanup commit.
 With buildbot-nix confirmed operational and merge gating validated, the passthrough nix-check job in GitHub Actions is removed entirely.
 Only CD workflows and platform-specific checks remain.
 
@@ -135,7 +133,7 @@ Language-specific checks that depend on non-nix tooling (browser-based E2E with 
 
 ## Execution order across repositories
 
-Start the migration with the most complex repository in the fleet.
+Start the migration with the most complex repository among those to migrate.
 The complex case exercises the full pattern: categorized dispatch replacement, multi-category check migration, effect separation, and cache strategy.
 If the pattern works for the complex case, simpler repositories follow as straightforward applications.
 

@@ -21,22 +21,22 @@ Keeping this destination in mind during facilitation ensures artifacts capture t
 
 ## Relationship to other documents
 
-This document provides detailed facilitation techniques for the collaborative modeling referenced in discovery-process.md step 2.
+This document provides detailed facilitation techniques for the collaborative modeling referenced in `preferences-discovery-process` step 2.
 The discovery process establishes when and why to use collaborative modeling in the overall DDD workflow, while this document focuses on how to conduct effective sessions and interpret their outputs.
 
 After completing collaborative modeling sessions, consult these documents for subsequent phases:
 
-*discovery-process.md* provides the eight-step DDD workflow where collaborative modeling appears as step 2, establishing context and showing how modeling artifacts feed into decomposition, strategy, and specification phases.
+`preferences-discovery-process` provides the eight-step DDD workflow where collaborative modeling appears as step 2, establishing context and showing how modeling artifacts feed into decomposition, strategy, and specification phases.
 
-*strategic-domain-analysis.md* helps classify the sub-domains discovered through collaborative modeling as core, supporting, or generic, determining appropriate investment levels in modeling rigor.
+`preferences-strategic-domain-analysis` helps classify the sub-domains discovered through collaborative modeling as core, supporting, or generic, determining appropriate investment levels in modeling rigor.
 
-*bounded-context-design.md* documents the context boundaries that often emerge from collaborative modeling sessions, particularly when different groups of domain experts use the same terms with different meanings.
+`preferences-bounded-context-design` documents the context boundaries that often emerge from collaborative modeling sessions, particularly when different groups of domain experts use the same terms with different meanings.
 
-*domain-modeling.md* implements the algebraic structures discovered through collaborative modeling as smart constructors, aggregates, state machines, and workflows in code.
+`preferences-domain-modeling` implements the algebraic structures discovered through collaborative modeling as smart constructors, aggregates, state machines, and workflows in code.
 
-*event-sourcing.md* persists the domain events identified during EventStorming as the system of record, deriving application state from event history.
+`preferences-event-sourcing` persists the domain events identified during EventStorming as the system of record, deriving application state from event history.
 
-*railway-oriented-programming.md* composes the validation rules and business constraints discovered through Example Mapping into type-safe error handling pipelines.
+`preferences-railway-oriented-programming` composes the validation rules and business constraints discovered through Example Mapping into type-safe error handling pipelines.
 
 ## When to use collaborative modeling
 
@@ -232,7 +232,7 @@ data AccountEvent
 Each constructor represents one sticky note event, with associated data capturing the information written on or around the sticky.
 The chronological sequence of events maps to the temporal ordering of elements in an event stream, which forms a free monoid under concatenation.
 Events discovered through EventStorming directly map to the `Event` type parameter in the Decider pattern.
-See event-sourcing.md#the-decider-pattern for how EventStorming artifacts translate to Decider components.
+See `preferences-event-sourcing` §"The Decider pattern" for how EventStorming artifacts translate to Decider components.
 
 Blue command sticky notes become functions that validate business rules and produce events or validation errors.
 A command "Open Account" with business rules about minimum deposit and account holder validation becomes:
@@ -880,18 +880,18 @@ The patterns become visible retrospectively rather than imposed prospectively.
 
 ## See also
 
-*discovery-process.md* provides the overall DDD workflow where collaborative modeling appears as step 2, showing how modeling feeds into decomposition, strategy, context mapping, and specification phases.
+`preferences-discovery-process` provides the overall DDD workflow where collaborative modeling appears as step 2, showing how modeling feeds into decomposition, strategy, context mapping, and specification phases.
 
-*strategic-domain-analysis.md* classifies the sub-domains discovered through collaborative modeling as core, supporting, or generic to determine appropriate investment in modeling rigor and type sophistication.
+`preferences-strategic-domain-analysis` classifies the sub-domains discovered through collaborative modeling as core, supporting, or generic to determine appropriate investment in modeling rigor and type sophistication.
 
-*bounded-context-design.md* documents the context boundaries and integration patterns that emerge from collaborative modeling, particularly when terminology shifts indicate separate bounded contexts.
+`preferences-bounded-context-design` documents the context boundaries and integration patterns that emerge from collaborative modeling, particularly when terminology shifts indicate separate bounded contexts.
 
-*domain-modeling.md* implements the structures discovered through collaborative modeling as smart constructors, aggregates, state machines, and workflows using algebraic types and functional composition.
+`preferences-domain-modeling` implements the structures discovered through collaborative modeling as smart constructors, aggregates, state machines, and workflows using algebraic types and functional composition.
 
-*event-sourcing.md* persists the domain events identified during EventStorming as the authoritative system of record, deriving application state through event replay and projections.
+`preferences-event-sourcing` persists the domain events identified during EventStorming as the authoritative system of record, deriving application state through event replay and projections.
 
-*railway-oriented-programming.md* composes the validation rules and business constraints discovered through Example Mapping into type-safe error handling pipelines using Result and Validation types.
+`preferences-railway-oriented-programming` composes the validation rules and business constraints discovered through Example Mapping into type-safe error handling pipelines using Result and Validation types.
 
-*algebraic-data-types.md* formalizes the sum types, product types, and refinement types that encode the events, commands, and invariants discovered during collaborative modeling.
+`preferences-algebraic-data-types` formalizes the sum types, product types, and refinement types that encode the events, commands, and invariants discovered during collaborative modeling.
 
 See preferences-theoretical-foundations for the categorical underpinnings of the algebraic interpretations described throughout this document, connecting domain artifacts to concepts like free monoids, functors, and Kleisli categories.

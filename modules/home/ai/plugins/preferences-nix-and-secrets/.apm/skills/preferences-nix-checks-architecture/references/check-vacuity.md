@@ -59,7 +59,7 @@ If there is no path, the check is deleted; a guard against an impossible event i
 The smell is a scanner that classifies its input, handles the classes it understands, and lets everything else through.
 The failure mode is silent: the scanner reports success on exactly the inputs it was never designed to examine.
 
-`secrets-encryption-integrity` in `modules/checks/validation.nix` validated sops metadata on JSON files and passed any file that was not JSON.
+A secrets encryption-integrity check validated sops metadata on JSON files and passed any file that was not JSON.
 A plaintext YAML secret was therefore a passing input to the check whose purpose was to reject plaintext secrets.
 The corrected check selects every regular file under `secrets/` and every `secret` file under `vars/`, parses each according to the sops extension rule (`*.yaml` and `*.yml` as YAML, everything else as JSON), and reports any file it cannot parse as "not parseable in its sops format", which is a failure.
 It also fails when it selects no files at all, because an empty selection is indistinguishable from a broken selector.

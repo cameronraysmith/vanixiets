@@ -225,7 +225,7 @@ The module iterates over test definitions and produces `checks.<system>.<test-na
 ## Practice checklist
 
 Follow this list when writing or reviewing a NixOS VM or container test; each rule names the sources that govern it.
-Paths are prefixed with their repository: `nixpkgs:` at `4a8ccf8f49fc`, `clan-core:` at `78d5de23b`, `nix:` (the Nix source) at `a842a882a`, and `vanixiets:` for the vanixiets repository.
+Paths are prefixed with their repository: `nixpkgs:` at `4a8ccf8f49fc`, `clan-core:` at `78d5de23b`, and `nix:` (the Nix source) at `a842a882a`.
 Line numbers refer to those revisions and drift as the repositories move.
 
 ### Right tool
@@ -240,27 +240,28 @@ Line numbers refer to those revisions and drift as the repositories move.
 
 ### Structure
 
-4. Build out-of-tree tests with `pkgs.testers.runNixOSTest`, set `node.pkgs` to the fleet package set (which makes `nixpkgs.*` read-only), declare `nodes` or `containers`, and group cases with `with subtest(...)`.
+4. Build out-of-tree tests with `pkgs.testers.runNixOSTest`, set `node.pkgs` to the repository's shared package set (which makes `nixpkgs.*` read-only), declare `nodes` or `containers`, and group cases with `with subtest(...)`.
     Sources: `nixpkgs:nixos/doc/manual/development/writing-nixos-tests.section.md:99-134`; `nixpkgs:nixos/lib/testing/nodes.nix:252-273`.
 5. Keep lint and type checks on: commit no `skipTypeCheck` and no `skipLint`.
     Sources: `nixpkgs:nixos/lib/testing/driver.nix:208-222`; `nixpkgs:nixos/doc/manual/development/writing-nixos-tests.section.md:344-397`.
 6. Commit no debug hooks: `enableDebugHook`, `sshBackdoor`.
     Sources: `nixpkgs:nixos/doc/manual/development/writing-nixos-tests.section.md:465-551`; `nixpkgs:nixos/lib/testing/nodes.nix:142-145`.
-7. Declare the test's `testSizes.vmTests` entry and its `vm-test-evaluates-<name>` entry; the class sets the driver's `globalTimeout`.
-    Run a QEMU test only on Pyrite, the one builder advertising `kvm`, and a container test on Pyrite with `--builders ''`, without which Pyrite's daemon dispatches it to Magnetite.
-    Sources: `vanixiets:modules/README.md:451-516`; `vanixiets:modules/vm-tests/default.nix` (the header comment and the `vmTests` option's `apply`); `vanixiets:modules/checks/vm-test-evaluates.nix:1-33`; `vanixiets:modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-repository-overview.instructions.md:50-52`; `nixpkgs:nixos/lib/testing/driver.nix:164-174`.
+7. Declare the test's size class beside its definition and an evaluation-only check for it on the gate; the class sets the driver's `globalTimeout`.
+    Every test requires the `nixos-test` feature; run a QEMU test only on a builder with KVM that advertises `kvm`, and a container test only on a builder that advertises `uid-range`.
+    Run either on that builder itself, `ssh <host> nix build --builders '' '<source>#vmTests.<system>.<name>'`, because without `--builders ''` the host's daemon can dispatch the build to another builder, and the run then measures and tests that builder instead.
+    Sources: `nixpkgs:nixos/lib/testing/run.nix:47-63,166`; `nixpkgs:nixos/lib/testing/driver.nix:164-174`; [test-sizes.md](test-sizes.md) §Measuring one run.
 
 ### Determinism and timing
 
 8. Wait on conditions, never fixed sleeps: `wait_for_unit`, `wait_for_open_port`, `wait_until_succeeds` with explicit timeouts, and `polling_condition` to fail early.
     A medium or larger test may wait on a service's interval within its class limit; behaviour whose point is the passage of time goes only in the tests kept for it.
-    Sources: `nixpkgs:nixos/doc/manual/development/writing-nixos-tests.section.md:218-319`; SKILL.md §Test sizes; `vanixiets:modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-repository-overview.instructions.md:74-75`; [test-sizes.md](test-sizes.md) §When a check outgrows its class.
+    Sources: `nixpkgs:nixos/doc/manual/development/writing-nixos-tests.section.md:218-319`; SKILL.md §Test sizes; [test-sizes.md](test-sizes.md) §When a check outgrows its class.
 9. Shorten the intervals of the services under test (settle times, poll periods, timer windows) instead of waiting out production values; reach time-driven expiry by stepping the clock or by configuration, not by real waits.
     Sources: [test-sizes.md](test-sizes.md) §When a check outgrows its class.
 10. Keep cases independent where possible; document order-dependent cases and know how a failing case cascades.
     Sources: [test-sizes.md](test-sizes.md) §When a check outgrows its class.
 11. Fit the test to its class; a test that outgrows it loses waits or is split, never moved to a looser class.
-    Sources: [test-sizes.md](test-sizes.md) §When a check outgrows its class; `vanixiets:modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-repository-overview.instructions.md:58-80`.
+    Sources: [test-sizes.md](test-sizes.md) §When a check outgrows its class.
 
 ### Store, closures, caches
 
@@ -289,8 +290,8 @@ Line numbers refer to those revisions and drift as the repositories move.
 
 19. Give the guests no route out: no default gateway or nameserver beyond the test VLANs; reach services under test by node name.
     Sources: `nixpkgs:nixos/modules/testing/test-instrumentation.nix:254-256`; `clan-core:docs/src/guides/contributing/testing.md:18`.
-20. Use test fixtures for secrets (generated keys, `clan-test-vars-fixture`), never real secrets, and nothing in the test derivation that gitleaks would flag.
-    Sources: `vanixiets:modules/vm-tests/clan-test-vars-fixture.nix:1-15`; `vanixiets:modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-repository-overview.instructions.md:37-40`.
+20. Use test fixtures for secrets (generated keys, or clan vars generated by clan-core's executor), never real secrets, and nothing in the test derivation that gitleaks would flag.
+    Sources: `clan-core:lib/clanTest/vars-executor.nix:272-276` (`generateVarsDerivation`, which age-encrypts the generated secrets); `gitleaks detect --no-git` over the source tree, which covers files a staged-diff scan misses.
 21. Exercise the production module with only test-specific overrides, each named and justified; no stand-ins for the code under test.
     Sources: `clan-core:lib/clanTest/flake-module.nix:342-348`.
 
@@ -300,7 +301,7 @@ Line numbers refer to those revisions and drift as the repositories move.
     Assert outcomes (state, logs, records), not only that a command ran.
     Sources: [check-vacuity.md](check-vacuity.md).
 23. Write the test's comments as present-tense constraints only: no history, ids, or measurements.
-    Sources: `vanixiets:modules/home/ai/plugins/agent-context-core/.apm/instructions/080-code-comments.instructions.md:8-11`.
+    Sources: the code-comments rule in `agent-context-core`.
 
 ### Reference tests by scenario
 

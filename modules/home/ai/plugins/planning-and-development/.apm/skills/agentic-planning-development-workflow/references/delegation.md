@@ -32,7 +32,7 @@ They are abstract gates, not built agents: no fourth agent is introduced for the
 
 roborev is the code-review point linking out from the superpowers-bridge apply and verify stage.
 The concrete reviewer the abstract roborev gate uses is the inline codex code-review runbook in references/codex-review.md, which produces a cross-model verdict and findings as advisory evidence layered under the human-steered gate rather than replacing it.
-documenter is documentation authoring plus review linking out from the verify and retrospective stage; its review surface is repo-dependent (apps/handbook/src/content/docs/ for the sciexp monorepo, docs/notes/ plus affected skill and module docs for vanixiets-internal).
+documenter is documentation authoring plus review linking out from the verify and retrospective stage; its review surface is the repository's documentation root plus any affected skill and module docs.
 
 Both sub-gates are currently human-steered: a human operating the workflow orchestrator supplies the verdict and the router routes on it.
 A future extension point is recorded in references/board-and-gates.md: automation hooks may later trigger code-review or doc-generation tools at the sub-gates, composing into the existing roborev and documenter gates without introducing a fourth agent.

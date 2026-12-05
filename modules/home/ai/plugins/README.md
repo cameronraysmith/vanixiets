@@ -222,8 +222,8 @@ Each entry's reference below is normalized to a bare skill name rather than repr
 - nix development (flakes, derivations, modules, code style; new files need tracking before a flake build can see them, since flake sources are git-tracked only; verify with targeted `nix eval`/`nix build` probes and `just check-fast` rather than a bare `nix flake check` sweep — see nix flake PR cycle): `preferences-nix-development`
 - nix flake checks architecture (check taxonomy, derivation patterns, VM tests): `preferences-nix-checks-architecture`
 - nix CI/CD integration (nix-fast-build, buildbot-nix, effects, migration): `preferences-nix-ci-cd-integration`
-- nix flake PR cycle (enumerate checks, probe via nix eval/build, just check-fast, draft PR, buildbot monitor, ready, Mergify): `nix-flake-pr-cycle`
-- CI workflow log verification (GHA + buildbot unified retrieval, full log archives, buildbot-logs): `ci-log-verification`
+- nix flake PR cycle (enumerate checks, probe via nix eval/build, just check-fast, draft PR, Nix CI monitor, ready, Mergify): `nix-flake-pr-cycle`
+- CI workflow log verification (GHA + Nix CI unified retrieval, full log archives, the repository's log-fetch command): `ci-log-verification`
 - python development: `preferences-python-development`
 - rust development: `preferences-rust-development`
 - haskell development: `preferences-haskell-development`

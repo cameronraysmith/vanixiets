@@ -62,7 +62,7 @@ bash <skill-dir>/scripts/collect_metrics.sh | bash <skill-dir>/scripts/update_cl
 ```
 
 The update script handles:
-- Symlink resolution (CLAUDE.md is often a symlink into vanixiets)
+- Symlink resolution (CLAUDE.md is often a symlink into the configuration repository)
 - Existing metric comparison with 5% change threshold
 - Sentinel-delimited section insertion or replacement
 - Reporting which repository the commit targets

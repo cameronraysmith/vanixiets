@@ -149,7 +149,7 @@ const result = parseMeasurement({
 });
 ```
 
-**See also**: domain-modeling.md#pattern-2-smart-constructors-for-invariants
+**See also**: `preferences-domain-modeling` §"Pattern 2: Smart constructors for invariants"
 
 ### Pattern 2: State machines with discriminated unions
 
@@ -342,7 +342,7 @@ const validateModel = (
   });
 ```
 
-**See also**: domain-modeling.md#pattern-3-state-machines-for-entity-lifecycles
+**See also**: `preferences-domain-modeling` §"Pattern 3: State machines for entity lifecycles"
 
 ### Pattern 3: Workflows with dependencies using Effect Context
 
@@ -486,8 +486,8 @@ const program = processObservations(raw).pipe(
 ```
 
 **See also**:
-- domain-modeling.md#pattern-4-workflows-as-type-safe-pipelines
-- architectural-patterns.md#workflow-pipeline-architecture
+- `preferences-domain-modeling` §"Pattern 4: Workflows as type-safe pipelines"
+- `preferences-architectural-patterns` §"Workflow pipeline architecture"
 
 ### Pattern 4: Aggregates with consistency
 
@@ -614,7 +614,7 @@ if (E.isRight(datasetResult)) {
 }
 ```
 
-**See also**: domain-modeling.md#pattern-5-aggregates-as-consistency-boundaries
+**See also**: `preferences-domain-modeling` §"Pattern 5: Aggregates as consistency boundaries"
 
 ### Pattern 5: Error classification
 
@@ -744,7 +744,7 @@ const saveToDatabase = (
   });
 ```
 
-**See also**: domain-modeling.md#pattern-7-domain-errors-vs-infrastructure-errors
+**See also**: `preferences-domain-modeling` §"Pattern 7: Domain errors vs infrastructure errors"
 
 ### Complete example: Temporal data processing
 
@@ -875,9 +875,9 @@ const runnable = main.pipe(E.provide(DefaultProcessingLive));
 6. **Testable**: Easy to swap implementations via Layers
 
 **See also**:
-- domain-modeling.md for pattern details
-- architectural-patterns.md for application structure
-- railway-oriented-programming.md for Either/Effect composition
+- `preferences-domain-modeling` for pattern details
+- `preferences-architectural-patterns` for application structure
+- `preferences-railway-oriented-programming` for Either/Effect composition
 
 ## Development practices
 

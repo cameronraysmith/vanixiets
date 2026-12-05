@@ -23,12 +23,12 @@ The template encodes the orchestrator-mode discipline: WO process stays read-onl
 The harness Write-gate gates `Write` and `Edit` tool calls from persistent teammate sessions targeting files inside the current working repo.
 Empirical scope from dog-food observation:
 
-- *Repo-scoped*: gates writes to files inside the current working repo (e.g., when WO's `pwd` is in vanixiets, vanixiets writes gate). Does NOT gate writes to files outside the working repo (e.g., observation logs under `~/.claude/jobs/`).
+- *Repo-scoped*: gates writes to files inside the current working repo (e.g., when WO's `pwd` is in `<repo>`, writes to `<repo>` gate). Does NOT gate writes to files outside the working repo (e.g., observation logs under `~/.claude/jobs/`).
 - *Tool-specific*: gates `Write` and `Edit` from persistent sessions. Does NOT gate Bash-invoked subprocess writes (`jj describe` via Bash works; `echo > file` via Bash works; subagent `Write` works because subagent is a separate session).
 
 Default discipline: dispatch ephemeral subagents for writes within the working repo. Do not rely on Bash-write workaround; it works under current harness but is operationally-functional-but-theoretically-fragile.
 
-Cross-repo writes from a persistent WO session (e.g., WO in planning writing to vanixiets) work without subagent dispatch under current harness, but the same fragility caveat applies. Default to subagent dispatch when authoring artifacts in target repos.
+Cross-repo writes from a persistent WO session (e.g., WO with `pwd` in `<repo-a>` writing to `<repo-b>`) work without subagent dispatch under current harness, but the same fragility caveat applies. Default to subagent dispatch when authoring artifacts in target repos.
 
 ## First-cycle critique calibration
 

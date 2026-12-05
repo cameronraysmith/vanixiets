@@ -1,6 +1,6 @@
 ---
 name: jj-summary
-description: Jujutsu workflow summary with essential paradigm shifts and decision guide. Reference for quick jj orientation.
+description: Orientation to Jujutsu (jj) for a reader new to it or returning to it, covering how it differs from git, its core concepts, a compact command list, a decision tree for choosing a workflow tier, and which section of the other jj skills to read next. Use when learning or refreshing jj concepts.
 ---
 
 # Jujutsu workflow summary
@@ -9,7 +9,7 @@ Quick reference and decision guide for jj version control. Full documentation: `
 
 ## When to read full documentation
 
-Read specific sections of jj-workflow.md when:
+Read specific sections of `jj-workflow/SKILL.md` when:
 - **First time with jj**: Read "Core philosophy" and "Foundation" sections
 - **Starting parallel experiments**: Read "Parallel experimentation with bookmarks"
 - **Multiple parallel work streams**: Read `jj-version-control/tiered-ceremony.md` for the three-tier model and `jj-version-control/SKILL.md` for development-join mechanics
@@ -187,7 +187,7 @@ jj git push --bookmark <name>  # Push bookmark
 
 ## Section index with triggers
 
-**Section: Core philosophy** (lines 1-16 of jj-workflow.md)
+**Section: Core philosophy** (lines 1-16 of `jj-workflow/SKILL.md`)
 - Read when: First time using jj, need paradigm explanation
 - Covers: Fundamental differences from git, mental model shifts
 - Key concepts: Auto-snapshotting, operation log, no special modes
@@ -379,7 +379,7 @@ jj log -r 'mine() & ~bookmarks()'
    → Tier 1: anonymous chain on `@`.
    No bookmark beyond trunk, no PR; advance and push via `jj bookmark move main --to @-` then `jj git push --bookmark main`.
 
-2. Need PR/CI validation via buildbot flake checks (multi-platform fleet matrix, large change benefiting from unified PR review, or fleet-wide gate before trunk)?
+2. Need PR/CI validation via CI flake checks (multi-platform fleet matrix, large change benefiting from unified PR review, or fleet-wide gate before trunk)?
    → Tier 2: single named bookmark created retroactively on the chain.
    `jj bookmark create <name> -r <change-id>` then `jj git push --bookmark <name>`; follow `nix-flake-pr-cycle`.
 
@@ -395,11 +395,11 @@ jj log -r 'mine() & ~bookmarks()'
    `EnterWorktree`, `git worktree add` against a jj-colocated repository, and subagent dispatch (tool name `Agent`) with `isolation: "worktree"` each raise an ask; `ExitWorktree` is ungated.
    Before creating one, read `jj-version-control` §"Worktree interop" — exclusive branch ownership and return-by-ref are the load-bearing rules.
 
-**Should I read jj-workflow.md?**
+**Should I read `jj-workflow/SKILL.md`?**
 1. Never used jj? → Read "Core philosophy" and "Foundation"
 2. Need parallel experiments? → Read "Parallel experimentation" and `jj-version-control/tiered-ceremony.md` tier 3
 3. A separate filesystem tree is warranted? → Read "Workspace creation" there, and `jj-version-control/SKILL.md` §"Worktree interop" for the git-worktree form a flake repository requires
-4. Working on 2+ independent chains? → Tier 3 development join over per-chain bookmarks; see `jj-version-control` for mechanics and `tiered-ceremony.md` for the policy.
+4. Working on 2+ independent chains? → Tier 3 development join over per-chain bookmarks; see `jj-version-control` for mechanics and `jj-version-control/tiered-ceremony.md` for the policy.
 5. Cleaning history? → Read "History refinement"
 6. Integrating work? → Read "Advanced patterns"
 7. Just need command? → Check "Quick command reference" above or "Reference" section

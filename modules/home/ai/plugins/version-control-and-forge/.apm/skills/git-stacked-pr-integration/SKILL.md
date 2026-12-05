@@ -10,9 +10,8 @@ It owns queue authorization, fleet role contracts, VCS routing, and landing evid
 The upstream `mergify-stack` skill owns Git-native stack authoring and publication mechanics, subject to §Fleet upstream overrides below.
 Keep both skills separately visible; the upstream skill is third-party content and must remain unedited.
 
-The pattern was verified landing PRs 2738, 2739, and 2740 in cameronraysmith/vanixiets on 2026-08-18: main was fast-forwarded to fe5a4b71 and GitHub merged all three PRs by reachability within one second.
-This evidence covers only the observed fast-forward landing and GitHub reachability.
-It does not establish Mergify publication, native registration, queue batching, or asynchronous queue completion.
+The pattern has been observed landing by fast-forward, with the forge merging the pull requests by reachability.
+That observation does not establish Mergify publication, native registration, queue batching, or asynchronous queue completion.
 
 ## Role contracts
 
@@ -56,9 +55,9 @@ For each quote, say what you would need to know. Report nothing else and change 
 
 ## Queue authorization
 
-In vanixiets, gitea-mq is deployed at https://mq.scientistexperience.net with App id 4875422, `batchMax = 20`, and `skipQueueIfUpToDate = true`, and the App is installed on `cameronraysmith/vanixiets` (`modules/nixos/gitea-mq.nix`).
-Its required external checks come from our active default-branch ruleset: `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`.
-The App's own ruleset requires the `gitea-mq` context, which it posts only after enqueue; never treat that context's absence as a reason to withhold authorization.
+The queue's required external checks come from the repository's active default-branch ruleset.
+The queue App's own ruleset requires the `gitea-mq` context, which it posts only after enqueue; never treat that context's absence as a reason to withhold authorization.
+When the queue skips pull requests already up to date with the target, the forge merges such a pull request directly.
 `.github/mergify.yml` carries pull-request rules only and no queue rules; Mergify lands nothing.
 For a repository whose queue is not yet installed, stop before authorization and request the coordinated cutover; do not use a direct-push or real `stack-land` fallback.
 
@@ -80,7 +79,7 @@ just check-fast auto off x86_64-linux 2>&1 | tee logs/checks-linux-$(date +%Y%m%
 ```
 
 `justfile::check-fast` takes positional `nom push system` parameters.
-A non-native system adds `--remote magnetite.zt --no-download --retries 2`, building on magnetite and leaving outputs in magnetite's own store.
+A non-native system adds `--remote <ci-host> --no-download --retries 2`, building on `<ci-host>` and leaving outputs in that host's own store.
 Nixbot reports those available outputs as `local` and skips them (`build_scheduler.py::JobScheduler._classify`).
 `just check-fast auto on` populates niks3 for peer darwin laptops and is not needed to warm CI.
 Native laptop feedback is separate; `--no-download` brings no outputs back to the laptop, and changed post-merge trees can still require new builds.

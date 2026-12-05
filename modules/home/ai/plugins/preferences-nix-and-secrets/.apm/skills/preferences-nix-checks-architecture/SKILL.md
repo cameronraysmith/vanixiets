@@ -136,7 +136,7 @@ This section optimizes what gets evaluated, which is a separate resource with a 
 A cached derivation costs nothing to build, but its expression is still evaluated on every PR, for every attribute, on every system, whether or not anything changed.
 In a fleet repository evaluation is therefore the binding constraint: the build side is mostly cache hits, and the evaluator pays in full every time.
 
-The cost in this repository was measured rather than assumed.
+For example, one repository measured the cost rather than assuming it.
 CI evaluated 311 check attributes at about 92 GiB of evaluator allocation and about 400 s on a 16-vCPU, 30.6 GiB host.
 Two corrective PRs brought it to 235 attributes, about 45 GiB, and about 218 s, and removed no coverage anyone wanted.
 Nothing in the check suite had treated evaluation as costed, so each addition looked free and the total degraded silently.
@@ -154,7 +154,7 @@ Static data means literals, the `system` string, clan inventory metadata, and fl
 It never means evaluated NixOS, nix-darwin, or home-manager configurations, an instantiated `pkgs`, or package `passthru`, because each of those forces a module-system fixpoint or a nixpkgs instantiation just to learn a name.
 A predicate that needs a configuration belongs in the check's lazy value, as an `assert` inside the derivation expression or as a build-time comparison, never in its key set and never in the condition that gates whether the attribute exists.
 
-`modules/checks/zerotierone-controller.nix` is the measured instance.
+In that repository, a check module that verifies each zerotier controller's package is the measured instance.
 Its key set was derived from six evaluated machine configurations, filtering for those whose zerotier package diverged from `pkgs.zerotierone`:
 
 ```nix
@@ -188,7 +188,7 @@ The assertion still fails loudly if clan stops overriding the controller's packa
 
 - A configuration never reads another configuration's evaluated `config`; it reads committed data or registry data, such as the host registry or clan inventory metadata, because each such read evaluates the other configuration inside this one.
 - A value that must cross hosts goes through a shared secret generator (a clan vars generator with `share = true`) or committed data, never through reading another host's configuration or the members of another role.
-- A new fleet-wide rule registers as an obligation in the fleet obligation registry (`fleetObligations`, `modules/lib/fleet-obligations.nix`), which the existing machine checks judge, rather than adding check attributes, so the key set stays static.
+- A new fleet-wide rule registers as an obligation in a fleet obligation registry, which the existing machine checks judge, rather than adding check attributes, so the key set stays static.
 
 ### Per-worker amortization
 
@@ -285,7 +285,7 @@ Structural validation extends to other flake output relationships.
 Does every system have a devShell?
 Is a formatter configured?
 Do infrastructure-specific outputs (machine configurations, deployment specs) satisfy naming conventions?
-For declarative infrastructure repositories like vanixiets, invariants validate clan inventory consistency, secrets tier separation, and machine registry completeness, properties that are not exercised by building any single package.
+For declarative infrastructure repositories, invariants validate clan inventory consistency, secrets tier separation, and machine registry completeness, properties that are not exercised by building any single package.
 
 The value of invariants is highest for cross-cutting relationships between independently-defined outputs.
 If a property is guaranteed by the nix module system's type checking, an invariant test is redundant.
@@ -444,32 +444,32 @@ nix eval --json '.#checks' --apply 'cs: builtins.mapAttrs (system: attrs: builti
 ```
 
 This form maps over every system attribute that flake-parts emitted into `checks` and returns the attribute-name set per system, which is the correct shape for asking "do all declared systems carry the regulators we expect?" rather than the narrower local-system question.
-Buildbot-nix in CI remains the authority for multi-platform coverage of the fleet; this caveat exists so an agent does not conclude "I ran the local enumeration, traceability is closed" when buildbot is the real authority for fleet-wide evaluation.
+CI remains the authority for multi-platform coverage; this caveat exists so an agent does not conclude "I ran the local enumeration, traceability is closed" when CI is the real authority for repository-wide evaluation.
 
-The meta-check derivations themselves — traceability, adequacy, integrity, and exemption-audit — are not yet present in the vanixiets flake.
-Their introduction is a deferred epic tracked separately when the per-artifact manifest schema, the coverage-model schema, and the mutation-testing sampling strategy land as flake-side machinery.
+A repository may lack the meta-check derivations themselves — traceability, adequacy, integrity, and exemption-audit.
+They depend on flake-side machinery: a per-artifact manifest schema, a coverage-model schema, and a mutation-testing sampling strategy.
 This section establishes the discipline and the agent-side enumeration habit so that future work has a coherent target rather than a retrofit.
 
 
 ## Operationalizing integrity
 
 The preceding section defines integrity as the property that a regulator would fail under mutation of its target, and defers the meta-check derivations that would measure it.
-The audit of this repository showed why the property cannot wait for that machinery.
+An audit of one repository showed why the property cannot wait for that machinery.
 Of about 80 checks reviewed, about 60 were vacuous, tautological, duplicated, or used a mechanism out of proportion to what they tested.
-One of them, `secrets-encryption-integrity` in `modules/checks/validation.nix`, passed any file that was not JSON, so a plaintext YAML secret would have passed a check whose name promised protection against exactly that.
+One of them, a secrets encryption-integrity check, passed any file that was not JSON, so a plaintext YAML secret would have passed a check whose name promised protection against exactly that.
 A vacuous check is not neutral: it costs evaluation and build time, and it signals coverage that does not exist, which suppresses the search for the real gap.
 
-The governing principle is a placement ladder ordered by cost, and every check is placed on the lowest rung that can observe its failure mode; `modules/checks/README.md` states the same ladder for this repository.
+The governing principle is a placement ladder ordered by cost, and every check is placed on the lowest rung that can observe its failure mode.
 
-1. A fact about one configuration's values belongs in a module `assertions` entry, or in a fleet obligation judged in the existing machine checks (`modules/checks/machines.nix`, `nixos-<host>` and `darwin-<host>`).
+1. A fact about one configuration's values belongs in a module `assertions` entry, or in a fleet obligation judged in the existing machine checks, which evaluate each machine's configuration.
    Such a fact is then checked as a side effect of evaluating the configuration that must be evaluated anyway, against the real values rather than a fixture.
-2. A fact that must also hold on hosts the machine checks skip, a fact across configurations, or a fact about the flake's structure is a check under `modules/checks/`, with a `testSizes.checks` entry beside it and a negative control in the same comparison.
-   Example: `sshd-no-keyboard-interactive.nix` compares one sshd setting on every NixOS machine of the inventory, with a mutant that must differ.
-3. Runtime behaviour, what a built system does when it runs, is a runtime test under `modules/vm-tests/`, and only on the platforms where that behaviour actually differs.
+2. A fact that must also hold on hosts the machine checks skip, a fact across configurations, or a fact about the flake's structure is a standalone check, with a size-class entry beside it and a negative control in the same comparison.
+   Example: a check that compares one sshd setting on every NixOS machine of the inventory, with a mutant that must differ.
+3. Runtime behaviour, what a built system does when it runs, is a runtime test (a NixOS VM or container test), and only on the platforms where that behaviour actually differs.
 
-The one exception to rung 1: fleet obligations run only in the machine checks, and a host whose registry record sets `checked = false` (`flake.fleet.hosts.<name>.checked`, `modules/lib/hosts.nix`) has no machine check, so a fact about one configuration's values that must hold on such a host as well is a standalone check on rung 2.
+The one exception to rung 1: fleet obligations run only in the machine checks, and a host that the host registry marks as unchecked has no machine check, so a fact about one configuration's values that must hold on such a host as well is a standalone check on rung 2.
 
-A fact about our own pure logic belongs in an in-process unit test of that function, such as the nix-unit suite in `modules/home/users/lib.test.nix` that sits beside the `lib.nix` it tests, or a language-native test runner for non-Nix code.
+A fact about our own pure logic belongs in an in-process unit test of that function, such as a nix-unit suite in a `lib.test.nix` that sits beside the `lib.nix` it tests, or a language-native test runner for non-Nix code.
 
 The corollary is the rule an agent applies in review: a check that can be replaced by a cheaper rung of the ladder without losing a failure mode must be.
 A check that cannot name a plausible incorrect implementation it would catch, and that nothing else catches, has no rung at all and is deleted rather than re-pinned.
@@ -478,7 +478,7 @@ The question is the severity criterion from `preferences-validation-assurance`, 
 A mutant that demonstrates integrity runs only the case it must fail, not the regulator's full case set.
 Rerunning every case to judge one multiplies the check's cost by its case count in every build and adds no failure mode, since the other cases are already exercised by the unmutated regulator.
 
-`references/check-vacuity.md` names the vacuity patterns found in this repository, each with its smell, the concrete instance, and the replacement, so that a reviewer can recognize them without re-deriving the argument.
+`references/check-vacuity.md` names common vacuity patterns, each with its smell, a concrete instance, and the replacement, so that a reviewer can recognize them without re-deriving the argument.
 
 
 ## Cross-references

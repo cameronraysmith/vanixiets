@@ -9,7 +9,7 @@ description: Bounded context design including context mapping, integration patte
 
 This document provides detailed guidance on designing bounded contexts and mapping their relationships within domain-driven architectures.
 Bounded contexts establish explicit boundaries where domain models maintain internal consistency while interfacing with other contexts through well-defined contracts.
-This elaborates on steps 5 and 6 of the discovery process outlined in `discovery-process.md`.
+This elaborates on steps 5 and 6 of the discovery process outlined in `preferences-discovery-process`.
 It focuses on translating discovered sub-domains into concrete implementation boundaries.
 It also addresses how to design the relationships between those boundaries.
 
@@ -20,19 +20,19 @@ Context relationships determine how models interact across those boundaries.
 
 ## Relationship to other documents
 
-This document elaborates on the bounded context identification and context mapping steps from `discovery-process.md`.
-While `discovery-process.md` describes *how* to discover and identify contexts during collaborative modeling, this document describes *what* those contexts are architecturally.
+This document elaborates on the bounded context identification and context mapping steps from `preferences-discovery-process`.
+While `preferences-discovery-process` describes *how* to discover and identify contexts during collaborative modeling, this document describes *what* those contexts are architecturally.
 It also describes *how* to design their relationships.
 
-Implementation details for domain models *within* bounded contexts are covered in `domain-modeling.md`, which addresses type design, aggregates, validation, and encapsulation.
-Once you have identified context boundaries using the patterns here, consult `domain-modeling.md` to design the internal model structure.
+Implementation details for domain models *within* bounded contexts are covered in `preferences-domain-modeling`, which addresses type design, aggregates, validation, and encapsulation.
+Once you have identified context boundaries using the patterns here, consult `preferences-domain-modeling` to design the internal model structure.
 
-The relationship to `architectural-patterns.md` is that bounded contexts serve as the fundamental architectural unit in domain-driven design.
+The relationship to `preferences-architectural-patterns` is that bounded contexts serve as the fundamental architectural unit in domain-driven design.
 System-level architectural decisions about modularity, deployment, and integration all reference context boundaries as the primary organizing principle.
 A bounded context may be deployed as a standalone service, compiled as a library module, or implemented as a package within a larger application.
 The logical boundary remains consistent regardless of deployment topology.
 
-EventStorming and Domain Storytelling sessions documented in *collaborative-modeling.md* reveal linguistic boundaries where the same term carries different meanings and model boundaries where different invariants apply.
+EventStorming and Domain Storytelling sessions documented in `preferences-collaborative-modeling` reveal linguistic boundaries where the same term carries different meanings and model boundaries where different invariants apply.
 These collaborative modeling techniques produce the artifacts that context design formalizes into bounded context canvases and context maps.
 
 ## Bounded contexts
@@ -407,7 +407,7 @@ A good context map answers questions like "Which contexts depend on this one?", 
 
 Visualization techniques vary based on audience and purpose.
 A whiteboard sketch suffices for collaborative design sessions.
-A diagram tool like Mermaid, PlantUML, or Excalidraw provides versioned artifacts that can be checked into source control.
+A diagram tool provides versioned artifacts that can be checked into source control; `preferences-architecture-diagramming` owns the choice of tool.
 For complex systems, specialized tools like Context Mapper provide structured notation and validation rules.
 
 The key is to keep the map current—an outdated context map misleads rather than informs.
@@ -745,13 +745,13 @@ type ContextMapping f g = forall a. f a -> g a
 This ensures the mapping behaves uniformly across all types in the source context.
 
 See preferences-theoretical-foundations, its internal-language reference, for the formal definitions of functors and natural transformations.
-See `domain-modeling.md#module-algebra-for-domain-services` for how modules implement these categorical structures.
+See `preferences-domain-modeling` §"Module algebra for domain services" for how modules implement these categorical structures.
 
 ## See also
 
-- `discovery-process.md`: Process for discovering and identifying bounded contexts through collaborative modeling
-- `domain-modeling.md`: Implementation patterns for domain models within bounded contexts
-- `architectural-patterns.md`: System-level architectural patterns that leverage bounded contexts
-- `event-sourcing.md`: Event-driven integration patterns between bounded contexts
-- `distributed-systems.md`: Deployment and operational considerations for distributed bounded contexts
-- `change-management.md`: Managing evolution of context boundaries and relationships over time
+- `preferences-discovery-process`: Process for discovering and identifying bounded contexts through collaborative modeling
+- `preferences-domain-modeling`: Implementation patterns for domain models within bounded contexts
+- `preferences-architectural-patterns`: System-level architectural patterns that leverage bounded contexts
+- `preferences-event-sourcing`: Event-driven integration patterns between bounded contexts
+- `preferences-distributed-systems`: Deployment and operational considerations for distributed bounded contexts
+- `preferences-change-management`: Managing evolution of context boundaries and relationships over time

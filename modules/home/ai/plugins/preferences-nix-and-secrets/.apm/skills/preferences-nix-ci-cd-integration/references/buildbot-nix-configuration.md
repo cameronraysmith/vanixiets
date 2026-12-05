@@ -144,7 +144,6 @@ Changing the schedule in the flake and pushing to the default branch triggers a 
 ## Mergify gating
 
 For queue-managed GitHub repositories, external handoff follows `git-stacked-pr-integration` §Queue authorization, including its installation hold.
-Vanixiets retains its working Mergify queues until the coordinated cutover; the example below does not describe that repository's current checks or the adopted queue's gate.
 This historical phase-2 buildbot migration example applies outside the adopted protocol:
 
 ```yaml

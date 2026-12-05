@@ -31,7 +31,7 @@ The spec-first default path; the router frames, the bridge drives, and openspec-
 Each step is a Skill-tool invocation, with the board transition it fires called out inline.
 
 1. Invoke the `agentic-planning-development-workflow` skill as the front door: place the unit on the board; the human picks HIL at the Todo to In Progress fork.
-2. Invoke the `openspec-ff-change` skill for all 8 bridge artifacts; the schema is the project default `superpowers-bridge` (set in `openspec/config.yaml`), so no per-invocation flag is needed; proposal.md creation => T1 Backlog to Todo: openspec-linear-sync binds linear_story_*, seeds the issue description, and sets Todo.
+2. Invoke the `openspec-ff-change` skill for every artifact of the project's configured schema; the schema is set in `openspec/config.yaml`, so no per-invocation flag is needed; proposal.md creation => T1 Backlog to Todo: openspec-linear-sync binds linear_story_*, seeds the issue description, and sets Todo.
 3. Invoke the `openspec-apply-change` skill to implement tasks.md; the first `- [x]` => T2 Todo to In Progress.
 4. Invoke the `openspec-verify-change` skill, which writes verify.md => T3 In Progress to In Review; then roborev then documenter, both human-steered.
 5. Invoke the `openspec-continue-change` skill for the retrospective artifact, inside the In Review window.
@@ -42,8 +42,8 @@ Catch-up reconciliation fires a single transition straight to the local phase wh
 
 ### Step-by-step note
 
-`openspec-ff-change` (one-shot) ≡ `openspec-new-change` (schema = the project default `superpowers-bridge`) then `openspec-continue-change` ×6.
-The schema is selected once at change creation via the project default; there is no `ff` CLI flag carrying `--schema`.
+`openspec-ff-change` (one-shot) ≡ `openspec-new-change` (schema = the project's configured schema) then `openspec-continue-change` once per remaining artifact.
+The schema is selected once at change creation from the project's configured schema; there is no `ff` CLI flag carrying `--schema`.
 Use the fast-forward for the one-shot lean and the stepped form when a human checkpoint between artifacts is wanted; the per-mode delegation that makes this an HIL-path choice lives in references/execution-modes.md.
 
 ### AFK and Manual variants
@@ -68,7 +68,7 @@ The In-Review gate fires In Progress to In Review when verify.md exists.
 The archive gate fires In Review to Done when the change is archived.
 
 A mode-agnostic pre-apply alignment sub-gate sits just below the apply gate at the Todo to In Progress boundary, symmetric to the In-Review sub-gates but checking spec-against-intended-feature before implementation; it lays out and aligns the change's delta specs with their Gherkin `.feature` files, no-ops when no delta spec carries behavioral requirements, and is detailed in references/board-and-gates.md.
-In Review internally decomposes into two ordered human-steered sub-gates, roborev (code review) first and documenter (docs and handbook review) second, whose joint approval is the precondition for the archive gate that fires Done.
+In Review internally decomposes into two ordered human-steered sub-gates, roborev (code review) first and documenter (documentation review) second, whose joint approval is the precondition for the archive gate that fires Done.
 A single shared re-queue node receives both sub-gate rejections and a verify.md checked-FAIL, re-queuing into In Progress above the mode fork so a bounced unit re-selects its execution mode.
 A bounded-retries policy escalates to the human PM layer on exhaustion, giving the board a documented counter-backed termination guarantee in the modes whose ledger carries the review-round counter (HIL, and AFK where the plan file backs it).
 In Manual mode the human is the regulator and termination is human-judged at session-checkpoint rather than by the counter.

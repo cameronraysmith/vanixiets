@@ -177,7 +177,7 @@ Compound integration risk at high-fan-in nodes — the legitimate concern that m
 
 ### DAG-native issue tracking (Beads)
 
-- *Role*: reified execution plan — the dependency graph is the source of truth for what work exists, what's blocked, what's ready, and what's done.
+- *Role*: reified execution plan — a dependency graph derived from the specification that records what work exists, what's blocked, what's ready, and what's done.
 - *Key operations*: `bd ready` (antichain query), `bd claim` (atomic assignment), `bd tree` (dependency visualization), `bd close` (completion + unblock dependents).
 - *Integration pattern*: specification documents then (planning process) then Beads DAG then (agent execution) then implementation artifacts then (validation) then releasable increment.
 - Beads is a materialized view of the plan, not the plan itself. The authoritative specification lives in design documents, ADRs, or formal specs. Issues are derived from and traced back to these.

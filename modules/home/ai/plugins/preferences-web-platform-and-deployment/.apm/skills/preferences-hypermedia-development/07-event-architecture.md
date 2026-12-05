@@ -6,7 +6,7 @@ This document bridges the theoretical foundations of event sourcing (see prefere
 The Tao of Datastar emphasizes that the server is the source of truth, and event sourcing makes this principle explicit: the event log is the canonical state, and all views—including the DOM—are derived projections.
 SSE streams become functors mapping domain events to presentation updates (PatchElements and PatchSignals), maintaining causal consistency between server state and browser representation.
 This functor structure arises from functional reactive programming foundations where signals (browser state) and events (server state) form a comonad-monad duality.
-See `functional-reactive-programming.md` for the categorical framework explaining why this architecture is natural.
+See `preferences-functional-reactive-programming` for the categorical framework explaining why this architecture is natural.
 
 This approach extends the patterns in `01-architecture.md` and `02-sse-patterns.md` by grounding hypermedia interactions in an immutable event log rather than mutable database state.
 While not every hypermedia application requires event sourcing, understanding the architectural alignment reveals design principles applicable even in traditional CRUD contexts.
@@ -27,7 +27,7 @@ They capture intent and causation rather than just final state, preserving the "
 The append-only property means events are never updated or deleted (except through explicit compensating events like `OrderCancelled`).
 This immutability provides a complete audit trail and enables temporal queries—reconstructing state at any point in history.
 
-See `distributed-systems.md` section "Position 1: Event log as authority" for the theoretical foundations of log-based architectures.
+See `preferences-distributed-systems` section "Position 1: Event log as authority" for the theoretical foundations of log-based architectures.
 The event log is a totally ordered sequence within each aggregate, providing the consistency boundary necessary for distributed systems.
 
 ### State derivation vs state storage
@@ -151,7 +151,7 @@ This pattern mirrors the Decider pattern across the client-server boundary: serv
 The server maintains the authoritative event log and computes state via event folding, then projects that state into signals and elements for transmission.
 Clients receive these projections and update their local DOM representation, effectively running a read-only version of the `evolve` function.
 
-See `event-sourcing.md#the-decider-pattern` for the foundational pattern that governs this server-side command handling and event application.
+See `preferences-event-sourcing` §"The Decider pattern" for the foundational pattern that governs this server-side command handling and event application.
 
 ```rust
 fn project_signal(event: &DomainEvent) -> Option<SignalPatch> {
@@ -329,7 +329,7 @@ This preserves causality: if event A caused event B, the SSE stream will deliver
 
 For cross-aggregate projections, use causal consistency: include correlation IDs or causal timestamps to enable clients (or projection services) to detect ordering issues.
 
-See `distributed-systems.md` section "Causal consistency" for the theoretical model.
+See `preferences-distributed-systems` section "Causal consistency" for the theoretical model.
 
 ### Causal consistency in reconnection
 
@@ -670,7 +670,7 @@ If you need to audit what users saw, store snapshots separately (not in the even
 - preferences-theoretical-foundations - its decide-evolve-lens reference for mathematical grounding of events as a free monoid and read-model construction as catamorphism, and its observability-as-theorem reference for projections as monoid homomorphisms
 
 **Distributed systems patterns**:
-- `distributed-systems.md` - event log authority, causal consistency, ordering guarantees in distributed event-sourced systems
+- `preferences-distributed-systems` - event log authority, causal consistency, ordering guarantees in distributed event-sourced systems
 
 **Hypermedia context**:
 - `01-architecture.md` - foundational hypermedia principles, server authority, SSE as state delivery mechanism
@@ -678,5 +678,5 @@ If you need to audit what users saw, store snapshots separately (not in the even
 - `03-datastar.md` - Datastar-specific event types (PatchElements, PatchSignals), morphing, and reactivity model
 
 **Application patterns**:
-- `architectural-patterns.md` - CQRS, command/query separation, read models as projections
-- `domain-modeling.md` - aggregate boundaries, invariants, command validation patterns
+- `preferences-architectural-patterns` - CQRS, command/query separation, read models as projections
+- `preferences-domain-modeling` - aggregate boundaries, invariants, command validation patterns

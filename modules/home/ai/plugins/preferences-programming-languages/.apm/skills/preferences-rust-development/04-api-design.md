@@ -698,5 +698,5 @@ These principles support FDM by:
 - ./09-unsafe-code.md (unsafe code patterns)
 - ./10-tooling.md (code quality and dependencies)
 - ./11-concurrency.md (capability-secure concurrency patterns)
-- domain-modeling.md (universal domain modeling patterns)
-- architectural-patterns.md (application structure patterns)
+- `preferences-domain-modeling` (universal domain modeling patterns)
+- `preferences-architectural-patterns` (application structure patterns)

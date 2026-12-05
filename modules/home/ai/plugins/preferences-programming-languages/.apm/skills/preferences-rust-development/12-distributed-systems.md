@@ -1,7 +1,7 @@
 # Distributed systems in Rust
 
 This section provides Rust-specific implementations for distributed systems patterns.
-For theoretical foundations and decision frameworks, see `distributed-systems.md`.
+For theoretical foundations and decision frameworks, see `preferences-distributed-systems`.
 For local concurrency patterns, see `./11-concurrency.md`.
 
 ## Aggregates in distributed context
@@ -216,7 +216,7 @@ This architecture provides:
 - Composability: deciders can be combined before wrapping in aggregate
 
 For distributed Rust systems using event sourcing, the fmodel-rust library provides this Decider pattern with proper async/effect separation via `EventSourcedAggregate`.
-See `event-sourcing.md` for the theoretical foundations of the Decider pattern and its relationship to algebras and coalgebras.
+See `preferences-event-sourcing` for the theoretical foundations of the Decider pattern and its relationship to algebras and coalgebras.
 
 Reference `./01-functional-domain-modeling.md` for aggregate design within a single consistency boundary.
 
@@ -424,7 +424,7 @@ This pattern enables:
 - Composability (combine multiple sagas by merging their reactions)
 
 The orchestrating aggregate processes commands until the saga produces no new reactions, achieving workflow quiescence.
-See `event-sourcing.md` for the theoretical foundations of sagas as process managers.
+See `preferences-event-sourcing` for the theoretical foundations of sagas as process managers.
 
 ### State machine for saga coordinator (stateful alternative)
 
@@ -706,7 +706,7 @@ At-least-once with idempotent consumers is the practical solution.
 Event sourcing stores all state changes as an immutable event log.
 Current state is derived by replaying events from the beginning.
 
-For comprehensive event sourcing patterns, Hoffman's laws, and theoretical foundations, see `event-sourcing.md`.
+For comprehensive event sourcing patterns, Hoffman's laws, and theoretical foundations, see `preferences-event-sourcing`.
 This section provides Rust-specific implementation guidance.
 
 ### When to use event sourcing in Rust
@@ -899,7 +899,7 @@ CREATE INDEX idx_events_stream ON events (stream_id, version);
 The `(stream_id, version)` unique constraint enforces optimistic concurrency.
 Append with `INSERT ... WHERE NOT EXISTS (SELECT 1 FROM events WHERE stream_id = $1 AND version >= $2)`.
 
-Cross-reference `event-sourcing.md` for event schema evolution patterns (upcasting, versioning).
+Cross-reference `preferences-event-sourcing` for event schema evolution patterns (upcasting, versioning).
 
 ## Testing distributed patterns
 
@@ -1029,8 +1029,8 @@ Keep integration tests focused on critical paths—unit tests cover edge cases.
 
 ## See also
 
-- `event-sourcing.md` (comprehensive event sourcing patterns, Hoffman's laws, CQRS)
-- `distributed-systems.md` (universal decision framework and theory)
+- `preferences-event-sourcing` (comprehensive event sourcing patterns, Hoffman's laws, CQRS)
+- `preferences-distributed-systems` (universal decision framework and theory)
 - `./11-concurrency.md` (local concurrency patterns, actors, workers)
 - `./01-functional-domain-modeling.md` (aggregates, state machines, domain events)
 - `./04-api-design.md` (command/event patterns, API versioning)

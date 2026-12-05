@@ -93,15 +93,15 @@ The connective tissue is that every almost in the mapping table corresponds to o
 
 ## Complementarity with the sibling Dagster skills
 
-Three skills cover Dagster work and they do not overlap; route by what the question is *about*.
+Two skills cover Dagster work and they do not overlap; route by what the question is *about*.
+`dagster-expert` is an external skill from the `dagster-io/skills` marketplace, installed separately; it is not delivered with this skill.
 
 | Skill | Owns | Use for |
 |---|---|---|
 | `dagster-expert` | operational APIs, the `dg` CLI, decorator recipes, integrations | creating projects, adding definitions, debugging, looking up exact CLI/API syntax |
-| `dignified-python` | imperative, LBYL-leaning production Python style (general-purpose, not Dagster-specific) | code quality, import structure, exception handling, version-targeted idioms |
 | this skill | the algebra, the BSalC mapping, and the FP-law discipline closing the almost-gaps | mapping a primitive to its categorical object, choosing asset-vs-task, writing a lawful IO manager, enforcing type-safe FP laws on a pipeline |
 
-The boundary is clean: this skill names the *law and structure*, `dagster-expert` holds the *API*, `dignified-python` holds the *imperative style*.
+The boundary is clean: this skill names the *law and structure*, and `dagster-expert` holds the *API*.
 When this skill needs an operational API it defers to `dagster-expert` by reference rather than restating symbols.
 
 ## Contents

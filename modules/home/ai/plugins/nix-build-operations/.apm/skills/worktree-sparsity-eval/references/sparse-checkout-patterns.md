@@ -48,13 +48,13 @@ For repos using flake-parts with import-tree:
 - Root (always included: `flake.nix`, `flake.lock`)
 - Target module path, e.g. `modules/nixos/services/ntfy/`
 - `parts/` or equivalent flake-parts directory
-- Machine-specific config if testing on a machine, e.g. `machines/cinnabar/`
+- Machine-specific config if testing on a machine, e.g. `machines/<host>/`
 - `lib/` if custom library functions exist
 
 Example:
 
 ```bash
-git sparse-checkout set modules/nixos/services/ntfy parts machines/cinnabar
+git sparse-checkout set modules/nixos/services/ntfy parts machines/<host>
 ```
 
 ## Expanding after failures

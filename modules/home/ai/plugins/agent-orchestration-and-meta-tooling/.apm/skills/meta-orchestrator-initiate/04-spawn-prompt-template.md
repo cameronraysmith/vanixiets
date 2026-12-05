@@ -104,8 +104,8 @@ Per the `meta-agent-teams` skill: teams correspond 1:1 with shared task lists.
 
 For N-stream missions:
 
-- *One team per mission.* All N pairs share a single team named `<mission-slug>` (e.g., `vanixiets-vcs-refactor`). The shared task list is the cross-stream coordination substrate.
-- *Pair naming.* `<repo>-<stream>-ac` and `<repo>-<stream>-wo` (e.g., `vanixiets-ac`, `vanixiets-wo` for a single-stream mission; `ironstar-todo-ac`, `ironstar-todo-wo`, `ironstar-analytics-ac`, `ironstar-analytics-wo` for a two-stream mission in ironstar).
+- *One team per mission.* All N pairs share a single team named `<mission-slug>` (e.g., `<repo>-vcs-refactor`). The shared task list is the cross-stream coordination substrate.
+- *Pair naming.* `<repo>-<stream>-ac` and `<repo>-<stream>-wo` (e.g., `<repo>-ac`, `<repo>-wo` for a single-stream mission; `<repo>-todo-ac`, `<repo>-todo-wo`, `<repo>-analytics-ac`, `<repo>-analytics-wo` for a two-stream mission in one repo).
 - *Task namespacing.* Pair-internal tasks created in the shared task list are subject-prefixed with `[stream-X]` so cross-stream visibility is preserved while pair scope remains identifiable.
 
 Master's cross-stream coordination tasks (dependency-map maintenance, cross-stream artifact handoff tracking, mission-level checkpoint reminders) live in the shared list without a stream prefix.

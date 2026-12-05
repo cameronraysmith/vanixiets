@@ -12,7 +12,7 @@ The Acceptance Criteria state how completeness is judged.
 
 The title and body stand alone: a reader who opens only the issue learns what outcome it delivers, why it matters, and how completion is judged.
 They carry no stage, wave or task numbers, conversational codes, agent or session names, or jj change ids; the outward-facing writing rule in `agent-context-core` says which terms a reader can resolve.
-A comment recording progress may cite structure the issue itself defines, such as one of its Deliverables, or the bound OpenSpec change's task numbers with the change named (`automate-package-version-bumps` 12.4), and still says what was done.
+A comment recording progress may cite structure the issue itself defines, such as one of its Deliverables, or the bound OpenSpec change's task numbers with the change named (`add-csv-export-endpoint` 12.4), and still says what was done.
 
 Status and progress never live in the body.
 They live in Linear fields (the issue state, assignee, labels, cycle) and in comments.
@@ -26,7 +26,7 @@ Use the SYNC/NOSYNC section markers (see linear-overview.md) so only the team-fa
 A created issue is assigned to the workspace owner: both `linear issue create` and `linear issue update` accept `-a @me` (or `--assignee @me`), which linear-cli resolves to the viewer of the confirmed workspace credentials, and this flag is set at creation time rather than backfilled afterward.
 The `-a @me` and `--assignee @me` options were verified against 4.0.0 in both commands' help ("Assignee: a username, email, name, or @me") and in `UserRef` parsing in upstream `crates/linear-cli/src/cli/values.rs`, which also accepts `self` as the same viewer reference.
 A created issue's labels are drawn from the pre-existing workspace label taxonomy rather than invented per issue: `repo:<name>` names the target repository, `type:development` marks implementation work, and the three assessment families `cynefin:*`, `confidence:*`, and `guard:*` record the Cynefin domain, the confidence level, and the regression-guard status.
-This taxonomy is newly adopted rather than long-standing: the pre-existing issue CAM-33 carries no labels.
+Issues older than this taxonomy may carry no labels.
 
 ## Issue, parent-issue, and Project closure
 

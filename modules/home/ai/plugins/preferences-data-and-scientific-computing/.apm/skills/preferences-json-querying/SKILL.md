@@ -1,6 +1,6 @@
 ---
 name: preferences-json-querying
-description: JSON querying tools and patterns using DuckDB and jaq for data extraction and transformation. Load when querying JSON data or writing data pipelines.
+description: JSON querying tools and patterns using DuckDB and jaq for data extraction and transformation. Load when querying JSON data.
 ---
 
 # JSON querying

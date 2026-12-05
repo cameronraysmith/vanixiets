@@ -37,7 +37,7 @@ This provides typed options, composable configuration, and option documentation 
 ```nix
 modularEffect {
   imports = [ ./deploy-module.nix ];
-  ssh.destination = "root@cinnabar.zerotier";
+  ssh.destination = "root@<server>";
   deploy.profile = config.system.build.toplevel;
 }
 ```
@@ -117,9 +117,9 @@ SSH-based deployment effects that activate a NixOS or nix-darwin system configur
 The effect builds the system closure (or uses `buildOnDestination = true` to build on the target), copies it to the target via `nix-copy-closure`, and runs `switch-to-configuration switch`.
 
 ```nix
-effects.deploy-cinnabar = runNixOS {
-  ssh.destination = "root@cinnabar.zerotier";
-  system = self.nixosConfigurations.cinnabar.config.system.build.toplevel;
+effects.deploy-server = runNixOS {
+  ssh.destination = "root@<server>";
+  system = self.nixosConfigurations.server.config.system.build.toplevel;
   secretsMap.ssh = "deploy-ssh-key";
 };
 ```
@@ -181,7 +181,7 @@ Typical usage gates deployment on branch identity:
 effects.deploy = runIf
   (herculesCI.config.repo.branch == "main")
   (runNixOS {
-    ssh.destination = "root@cinnabar.zerotier";
+    ssh.destination = "root@<server>";
     system = config.system.build.toplevel;
   });
 ```
@@ -261,7 +261,7 @@ This allows validating effect scripts before pushing, catching issues like missi
 ```bash
 buildbot-effects run \
   --secrets ./local-secrets.json \
-  .#herculesCI.onPush.default.outputs.effects.deploy-cinnabar
+  .#herculesCI.onPush.default.outputs.effects.deploy-server
 ```
 
 The `--secrets` flag provides a local secrets JSON file with the same structure as the agent-side secrets.

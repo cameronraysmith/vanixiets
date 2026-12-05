@@ -14,10 +14,10 @@ This document addresses the "why" that unifies patterns documented elsewhere.
 It provides the conceptual framework showing that these patterns are not design choices but mathematical necessities once you commit to modeling interactive systems that unfold over time.
 
 For the detailed categorical structures (F-algebras, coalgebras, comonads, profunctors) and their formal definitions, see preferences-theoretical-foundations, particularly its decide-evolve-lens reference.
-For practical event sourcing implementation, see `event-sourcing.md`.
-For the Decider pattern and aggregate design, see `domain-modeling.md`.
-For SSE-based reactive hypermedia, see `hypermedia-development/07-event-architecture.md`.
-For distributed reactive streams and backpressure, see `distributed-systems.md`.
+For practical event sourcing implementation, see `preferences-event-sourcing`.
+For the Decider pattern and aggregate design, see `preferences-domain-modeling`.
+For SSE-based reactive hypermedia, see the `preferences-hypermedia-development` skill's `07-event-architecture.md`.
+For distributed reactive streams and backpressure, see `preferences-distributed-systems`.
 
 The relationship between this document and preferences-theoretical-foundations is that of perspective to mechanism: this document explains why certain structures are forced by the problem domain of interactive systems, while preferences-theoretical-foundations details what those structures are and how they compose.
 
@@ -705,23 +705,23 @@ See preferences-theoretical-foundations, particularly its decide-evolve-lens ref
 The present document establishes why these structures matter for reactive systems; that document details what they are.
 
 *Event sourcing implementation*:
-See `event-sourcing.md` for the Decider pattern in full operational detail, including process managers, projections, CQRS, and schema evolution.
+See `preferences-event-sourcing` for the Decider pattern in full operational detail, including process managers, projections, CQRS, and schema evolution.
 That document covers the practical aspects of building event-sourced systems.
 
 *Aggregate and domain modeling*:
-See `domain-modeling.md` for aggregate design patterns, smart constructors, state machines, and the Decider as aggregate implementation.
+See `preferences-domain-modeling` for aggregate design patterns, smart constructors, state machines, and the Decider as aggregate implementation.
 That document covers how these patterns manifest in domain modeling practice.
 
 *SSE-based hypermedia*:
-See `hypermedia-development/07-event-architecture.md` for how event sourcing and reactive signals combine in SSE-driven hypermedia applications.
+See the `preferences-hypermedia-development` skill's `07-event-architecture.md` for how event sourcing and reactive signals combine in SSE-driven hypermedia applications.
 That document covers the specific architecture of server-driven reactive UI.
 
 *Reactive streams and distributed systems*:
-See `distributed-systems.md` for reactive stream patterns, backpressure, CRDTs, and the authority question in distributed event-sourced systems.
+See `preferences-distributed-systems` for reactive stream patterns, backpressure, CRDTs, and the authority question in distributed event-sourced systems.
 That document covers distributed aspects of reactive architecture.
 
 *Signal implementations*:
-See `hypermedia-development/03-datastar.md` for Datastar's signal system.
+See the `preferences-hypermedia-development` skill's `03-datastar.md` for Datastar's signal system.
 See language-specific documents for signal patterns in various frameworks.
 
 The connections among these documents are not cross-references in the bibliographic sense but structural relationships.

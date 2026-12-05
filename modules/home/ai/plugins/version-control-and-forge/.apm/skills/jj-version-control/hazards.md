@@ -20,7 +20,7 @@ Verify `jj diff --from <clan-commit> --to <wip>` is empty before folding.
 
 A `--from @` squash that empties `@` slides the pushed `wip` bookmark down onto the join, and a path-scoped squash whose paths exhaust `@` does the same.
 Machines rebuild from that bookmark, so restore it with `jj bookmark set wip -r @`.
-The bookmark can instead be left conflicted: on 2026-11-25, in a working copy two sessions shared, a path-scoped `jj squash --from @ --into <change>` without `--keep-emptied` exhausted `@`, jj abandoned it and created a new working-copy change, and `wip` was left as `wip??` with three targets until `jj bookmark set wip -r @ --allow-backwards` set it back onto `@`.
+The bookmark can instead be left conflicted: in a working copy shared by two sessions, a path-scoped `jj squash --from @ --into <change>` without `--keep-emptied` that exhausts `@` makes jj abandon it and create a new working-copy change, and `wip` can be left as `wip??` with several targets until `jj bookmark set wip -r @ --allow-backwards` sets it back onto `@`.
 
 ## Snapshot size gating is new-files-only
 
@@ -43,10 +43,11 @@ A subagent is the sole editor of one chain, never of the working copy.
 ## Concurrent jj commands fork the join and `@`
 
 jj does not serialize operations: each command commits against the operation it started from, and the next command merges concurrent operations, keeping both rewrites of a commit as a divergent change (jj `docs/technical/concurrency.md` §"Merging divergent operations").
-On 2026-11-25 six agents in one working copy each ran `jj rebase -s <join> -d …` at the same moment to add a chain to the join, which left divergent copies of the join and of `@`, shown as `(divergent)` in `jj log`.
+Several agents in one working copy that each run `jj rebase -s <join> -d …` at the same moment to add a chain to the join leave divergent copies of the join and of `@`, shown as `(divergent)` in `jj log`.
 Recover by abandoning the empty duplicates with `jj abandon <commit-id>`, naming commit ids because the copies share a change id; recovery for the destructive class is top-level `jj undo`.
 Then confirm that `@` and the join are each a single non-divergent change and that the `wip` bookmark is on `@`.
-Prevent it by running every jj command that mutates the repository or snapshots the working copy as `flock <lock> jj …` against one lock file for the checkout; with `/tmp/vanixiets-jj.lock` in place from shortly after that failure, no further fork occurred that day.
+Prevent it by running every jj command that mutates the repository or snapshots the working copy as `flock <lock> jj …` against one lock file for the checkout, such as `/tmp/<repo>-jj.lock`.
+Once the lock was in place, no further fork occurred.
 
 ## A replaced `JJ_CONFIG` strips author, signature and trailer
 
@@ -111,7 +112,7 @@ Run the stray checks in `diamond-workflow.md` §"Reading the shared state" befor
 ### A whole-tree formatter rewrites another session's files
 
 A whole-tree formatter or lint entry point (`just lint`, `prek run --all-files`, treefmt over the tree) formats every file in the shared working copy, including files another session is editing and has not yet routed into its chain.
-The symptom is a formatting diff in a path you did not edit; on 2026-11-24 one session's `just lint` reformatted `modules/checks/fleet-alert.nix` while another session's agent was editing it.
+The symptom is a formatting diff in a path you did not edit, such as a file another session's agent is editing when one session runs `just lint`.
 Do not restore or route the reformatted paths, because restoring a file also discards the owner's unrouted edits; name them to the session that owns them, which checks each file before routing it.
 Prevent it by running hooks only on your own paths (`prek run --files <paths>`) and the whole-tree lint only from a clean clone or when no other session has unrouted edits.
 

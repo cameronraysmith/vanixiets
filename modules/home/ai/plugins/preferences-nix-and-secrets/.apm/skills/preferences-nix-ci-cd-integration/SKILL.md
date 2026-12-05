@@ -88,10 +88,10 @@ A worker whose heap exceeds its share is not killed mid-attribute; it finishes t
 Stock nix-eval-jobs runs the Boehm collector with `GC_DONT_GC=1`, so a worker's heap only grows until it is recycled.
 Sizing is therefore a tradeoff between parallelism and restart frequency: more workers each get a smaller share and recycle more often.
 The price of a restart is whatever fixed work a fresh worker must redo before it can evaluate its first attribute, which is at minimum the strict key set of the attribute set it is reaching into (see §"Key-set strictness" under §"Evaluation cost as a design constraint" in `preferences-nix-checks-architecture`).
-In this repository a check module once derived its key set from six evaluated NixOS machine configurations, so every fresh worker paid ~930 MiB and ~3 s before evaluating anything, and that cost was paid ~26 times per run; after the fix a trivial check costs 89 MiB and 0.27 s.
+For example, in one repository a check module once derived its key set from six evaluated NixOS machine configurations, so every fresh worker paid ~930 MiB and ~3 s before evaluating anything, and that cost was paid ~26 times per run; after the fix a trivial check costs 89 MiB and 0.27 s.
 Restart frequency is only cheap when that fixed cost is small, so the worker sizing and the flake's evaluation structure have to be read together.
 
-The measured sizing of stock nix-eval-jobs for this fleet's CI host (magnetite, 16 vCPU, 30.6 GiB RAM) over a 311-attribute, two-system scope (`x86_64-linux` and `aarch64-darwin`) is recorded in `modules/nixos/nixbot.nix`:
+The measured sizing of stock nix-eval-jobs for one CI host with 16 vCPU and 30.6 GiB RAM, over a 311-attribute, two-system scope (`x86_64-linux` and `aarch64-darwin`), was:
 
 | workers x max-memory-size | wall time | restarts |
 |---|---|---|
@@ -104,12 +104,12 @@ The measured sizing of stock nix-eval-jobs for this fleet's CI host (magnetite, 
 More parallelism won there because most attributes are small, so a worker evaluates many of them between restarts and the extra workers convert directly into throughput.
 Pushing to 8 workers shrank each share to 2048 MiB, which nearly doubled the restarts and lost more to repeated fixed work than the extra workers gained.
 A different host, a different attribute scope, or a flake with a heavier per-worker fixed cost would put the optimum elsewhere, which is why the table is evidence for a method rather than a constant to copy.
-The pyrite laptop, with 15.5 GiB, runs `--eval-workers 2 --eval-max-memory-size 2048` for the same reason (see `nix-flake-pr-cycle`).
+On a 15.5 GiB laptop, 2 x 2048 MiB fits for the same reason (see `nix-flake-pr-cycle`).
 
 The method is to measure on the actual host rather than adopt a default: run the real attribute scope under a few candidate `workers x max-memory-size` products, record wall time, peak memory, and restart count, and choose the fastest configuration whose peak leaves headroom for concurrent builds.
 Any evaluation run on a production host must also keep a hard memory bound, both through the nix-eval-jobs budget and through the service's cgroup limits.
-The hazard is not hypothetical: an unbounded evaluation probe on this fleet's CI host exhausted memory and hard-reset the machine via the kernel watchdog.
-The host-wide evaluation lock that serializes remote `nix-eval-jobs` runs against nixbot's own evaluation exists for the same reason.
+The hazard is not hypothetical: an unbounded evaluation probe on a CI host exhausted memory and hard-reset the machine via the kernel watchdog.
+A host-wide evaluation lock that serializes remote `nix-eval-jobs` runs against the CI service's own evaluation addresses the same hazard.
 
 Stock is not the only evaluator that answers to `nix-eval-jobs`.
 [iets](https://github.com/numtide/iets), an independent Nix evaluator, implements the same command line and can be installed under that name; on the check sets it has been measured against, it evaluated several times faster than stock.
@@ -180,14 +180,7 @@ Mergify or similar merge automation gates on the buildbot status checks.
 The typical configuration requires both `buildbot/nix-eval` and `buildbot/nix-build` to succeed, along with any remaining GitHub Actions checks (fast-forward verification, bootstrap checks) before allowing a merge.
 This gating ensures that no PR merges with broken nix evaluation or failing builds, regardless of which runner performs the validation.
 
-Logs for a buildbot build referenced from a PR check row are retrieved via the `buildbot-logs` shell application defined in this repository at `modules/home/tools/commands/_dev-tools.nix`.
-It takes the builder id and build number parsed from the buildbot URL (`/#/builders/<builder_id>/builds/<build_number>`), connects over ssh to the buildbot master (default `magnetite.zt`, override with `BUILDBOT_SSH_HOST`), and concatenates every non-hidden step's logs to stdout:
-```bash
-buildbot-logs <builder_id> <build_number> > "logs/buildbot-<builder_id>-<build_number>.log"
-```
-Set `BUILDBOT_INCLUDE_HIDDEN=1` to include steps marked hidden.
-Authentication uses the buildbot http basic auth password read from sops-decrypted secrets on the master, so the invoking user must have ssh access to the buildbot host and non-interactive sudo privileges to read that secret.
-See the "Unified PR check log retrieval" section in the `ci-log-verification` skill for the cross-backend entry point (`gh pr checks <N>`) that produces the builder/build inputs alongside GitHub Actions run ids.
+See the "Unified PR check log retrieval" section in the `ci-log-verification` skill for retrieving the logs of a build referenced from a PR check row.
 
 Cross-reference `references/buildbot-nix-configuration.md` for the full `buildbot-nix.toml` schema, GitHub App permissions, worker configuration, and effect pipeline details.
 
@@ -219,7 +212,7 @@ Before proceeding to phase 2, verify that the phase 1 CI runs produce identical 
 Any discrepancy indicates a check that was present in the categorized dispatch but missing from the flake's check attributes, or a check that was redundantly defined in both places.
 Resolving these discrepancies during phase 1 ensures that phase 2 delegates a complete and correct check surface.
 
-Cross-reference `references/migration-pattern.md` for the detailed recipe including canonical commits from the ironstar migration and per-repo variation guidance.
+Cross-reference `references/migration-pattern.md` for the detailed recipe including the commits of one repository's migration and per-repo variation guidance.
 
 
 ## Effect execution strategies
@@ -379,9 +372,7 @@ The choice depends on the repository's system coverage and available infrastruct
 Most repositories target a single primary system and do not need multi-system CI.
 Repositories that do should prefer the split-attribute approach initially and consider multi-worker as their infrastructure matures.
 
-For nix-darwin repositories in the vanixiets fleet, the split-attribute approach is the current practice.
-Darwin checks run locally on the developer's machine via `just nix check`, while linux checks are delegated to buildbot-nix on the Hetzner worker.
-This division reflects the reality that darwin builders are developer workstations, not CI infrastructure, and should not be burdened with CI workloads.
+Where CI can reach no darwin builder, the split-attribute approach keeps darwin checks local on the developer's machine and delegates linux checks to a buildbot-nix worker.
 
 
 ## Pipeline observability
@@ -410,7 +401,7 @@ A build time increase accompanied by a cache hit rate decrease points to a cachi
 A build time increase with stable cache hit rates points to genuine complexity growth or a dependency update that increased build time.
 
 The dogfooding loop is a particularly valuable observability signal for infrastructure repositories.
-When buildbot-nix builds the repository that defines the buildbot-nix configuration (vanixiets building vanixiets), the pipeline validates itself end-to-end.
+When buildbot-nix builds the repository that defines the buildbot-nix configuration (the configuration repository building itself), the pipeline validates itself end-to-end.
 A failing build on the buildbot-nix configuration repo means the next deployment of that configuration would break CI for all registered projects.
 This self-referential validation closes the loop between infrastructure changes and their operational impact.
 It also provides early warning for upstream breakage: when a nixpkgs update breaks the buildbot-nix configuration, the dogfooding build fails before the broken configuration is deployed.
@@ -427,10 +418,10 @@ CI platforms already provide the dashboards; the nix-native CI approach ensures 
 
 ## The merge-confidence feedback loop
 
-Merging is safe in this repository because of a loop, not because of any single check.
+Where CI, cache and queue form a loop, merging is safe because of the loop, not because of any single check.
 The loop is only as trustworthy as the reading of its signals, so this section separates what each signal is evidence of from what it is not.
 
-Every pull request gets one evaluation of the flake's check scope followed by per-attribute builds, and nixbot reports them as separate `nixbot/nix-eval` and `nixbot/nix-build` statuses alongside `nixbot/effects`.
+Every pull request gets one evaluation of the flake's check scope followed by per-attribute builds; for example, nixbot reports them as separate `nixbot/nix-eval` and `nixbot/nix-build` statuses alongside `nixbot/effects`.
 The split is deliberate.
 An evaluation error means the flake cannot even describe the derivation, which no builder could have caused and no retry will fix; a build failure means a described derivation failed to realize, which can be a regression, a flaky builder, or an absent one.
 Collapsing the two into one status would force a reader to open logs to learn which kind of failure they are looking at.
@@ -439,20 +430,21 @@ An attribute reported as cached is not evidence that this run verified it.
 It is evidence that a derivation with the identical store path, and therefore identical inputs, was built and verified before, and content addressing is what makes that earlier verification transfer to the current commit.
 That is the point of the binary cache strategy above, and it is also its limit: a cached check is exactly as strong as the check was when it first ran, so a vacuous check stays vacuous at every cache hit (see §"Operationalizing integrity" in `preferences-nix-checks-architecture`).
 
-Every check on every system CI builds is required, the `aarch64-darwin` checks included.
-Those can only build on a Mac reachable from the CI host, and the Macs are laptops that sleep and travel, so until 2026-11-25 every darwin check carried hercules-ci's `ignoreFailure`, which removes a failure from the aggregate build status.
+Require every check on every system CI builds, the `aarch64-darwin` checks included.
+Those can only build on a Mac reachable from the CI host, and where the Macs are laptops that sleep and travel, giving every darwin check hercules-ci's `ignoreFailure`, which removes a failure from the aggregate build status, looks like a remedy.
 The flag encodes availability, not correctness: the CI system cannot tell an absent builder from a genuine regression, so a real darwin break passes as an ignored failure.
-That happened twice, six Darwin closures once and build 2456 later, so the flag is gone, and `checks.x86_64-linux.nixbot-wiring` fails if a darwin check carries it again.
-A darwin check that fails, or that no Mac could build, now fails the build, and with no Mac reachable nothing lands.
-The emergency switch is `attribute = "checks.x86_64-linux"` in `nixbot.toml`, which restricts nixbot to the Linux checks from the first commit that carries it, with no deploy; never use `ignoreFailure` to make a red status go away.
+Leave the flag off, and keep a check that fails when a darwin check carries it.
+A darwin check that fails, or that no Mac could build, fails the build, and with no Mac reachable nothing lands.
+Never use `ignoreFailure` to make a red status go away.
+When the builder for one system is unavailable, narrow CI's scope to the systems it can build instead of ignoring failures.
 A darwin evaluation error fails `nix-eval` whatever the builders do, which is correct for an error no builder could have caused.
 
-When every required status is green, the merge queue (`modules/nixos/gitea-mq.nix`, required checks `nixbot/nix-eval`, `nixbot/nix-build`, `nixbot/effects`) lands the pull request.
-The queue batches up to 20 pull requests and evaluates the batch once rather than each pull request separately, then fast-forwards the target to the exact tested batch commit.
+When every required status is green, a merge queue (for example gitea-mq, requiring `nixbot/nix-eval`, `nixbot/nix-build` and `nixbot/effects`) lands the pull request.
+A batching queue evaluates a batch of pull requests once rather than each pull request separately, then fast-forwards the target to the exact tested batch commit.
 Stacking several green pull requests into one batch therefore costs one evaluation instead of one per pull request, which matters once a single evaluation is measured in minutes and tens of GiB.
 
 The loop only tightens if each run's cost is observable.
-An evaluation scope that grows by accretion is invisible in a pass/fail status: in this repository CI evaluated 311 check attributes at ~92 GiB of evaluator allocation and ~400 s before anyone measured it, and two corrective pull requests brought it to 235 attributes, ~45 GiB, and ~218 s with no coverage anyone wanted lost.
+An evaluation scope that grows by accretion is invisible in a pass/fail status: in one repository CI evaluated 311 check attributes at ~92 GiB of evaluator allocation and ~400 s before anyone measured it, and two corrective pull requests brought it to 235 attributes, ~45 GiB, and ~218 s with no coverage anyone wanted lost.
 Record evaluation wall time, peak memory, worker restarts, and attribute count per run alongside the cache hit rate and per-check timing described in §"Pipeline observability", and treat a rise in any of them as a regression to explain.
 What to measure and how to attribute the cost to individual attributes is covered in `references/evaluation-cost.md` of `preferences-nix-checks-architecture`.
 
@@ -483,6 +475,6 @@ The `secretsMap` pattern in nix-native effects and the `perRepoSecretFiles` conf
 `preferences-web-application-deployment` covers deployment patterns that may be implemented as either platform-native or nix-native effects, depending on the decision guidance in this skill's effect execution strategies section.
 
 `preferences-compositional-continuous-verification` is the theoretical anchor for the broader compositional verification discipline and disambiguates from the narrow Continuous Validation sense used in this skill's pipeline observability section.
-The closure operator that CCV defines is exactly what buildbot-nix executes in CI, so the operational machinery documented here is one realization of that theoretical commitment.
+The closure operator that CCV defines is exactly what a CI runner such as buildbot-nix executes, so the operational machinery documented here is one realization of that theoretical commitment.
 
-`nix-flake-pr-cycle` is the operational workflow that exercises the closure operator — the `nix flake check` invocation that buildbot-nix runs in CI — and ties the local-validation-then-PR habit to the CI gating described in this skill.
+`nix-flake-pr-cycle` is the operational workflow that exercises the closure operator — the `nix flake check` invocation that CI runs — and ties the local-validation-then-PR habit to the CI gating described in this skill.

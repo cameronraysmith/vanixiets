@@ -17,9 +17,9 @@ Topics covered:
 - Essential vs accidental UI complexity
 - Composition patterns for heterogeneous systems
 
-For architectural implementation patterns, see architectural-patterns.md.
-For FRP foundations, see functional-reactive-programming.md.
-For hypermedia patterns, see hypermedia-development/00-index.md.
+For architectural implementation patterns, see `preferences-architectural-patterns`.
+For FRP foundations, see `preferences-functional-reactive-programming`.
+For hypermedia patterns, see `preferences-hypermedia-development`.
 
 ## System classification by computational model
 

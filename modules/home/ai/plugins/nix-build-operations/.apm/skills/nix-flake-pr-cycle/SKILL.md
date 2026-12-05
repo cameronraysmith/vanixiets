@@ -44,7 +44,7 @@ Audit fleet coverage by evaluating each declared system or reading the active CI
 Vanixiets' nixbot builds x86_64-linux, so native laptop feedback is a separate observation.
 
 VM-based (`nixosTest`) and nspawn-container check kinds may fail at `nix eval` or `nix build` locally when the workstation's nix daemon lacks the `kvm` and `nixos-test` sandbox features.
-Such failures during Phase 1 probing are worker-capability gaps in the local environment, not check-set gaps in the flake — the same attribute will evaluate and build correctly on properly-configured buildbot workers (see `preferences-nix-ci-cd-integration` §"Pipeline architecture for multi-system repositories" on worker-capability heterogeneity).
+Such failures during Phase 1 probing are worker-capability gaps in the local environment, not check-set gaps in the flake — the same attribute will evaluate and build correctly on properly-configured Nix CI workers (see `preferences-nix-ci-cd-integration` §"Pipeline architecture for multi-system repositories" on worker-capability heterogeneity).
 Record the gap as an environmental note rather than a finding against the regulator.
 
 Phase 1 invocations terminate here when the intent is audit-only — no push, no PR, no monitor.
@@ -156,7 +156,7 @@ Nixbot feedback includes `nixbot/nix-eval` and `nixbot/nix-build` in vanixiets.
 Use the returned links and `ci-log-verification` to investigate failures, then return to targeted local validation before republishing.
 Reported PR checks provide feedback; they do not redefine the ruleset-derived selected-head gate described in `git-stacked-pr-integration` §Queue authorization.
 Lower stack members can provide independent build feedback without each becoming a separate queue gate.
-Repositories still using buildbot can investigate their `buildbot/` links through `buildbot-logs`; that diagnostic does not select this protocol's landing authority.
+Fetch the Nix CI log of a failing check with the repository's log-fetch command, as in `ci-log-verification`; that diagnostic does not select this protocol's landing authority.
 
 ## Phase 6 — prepare authorization
 
@@ -180,9 +180,9 @@ Do not resync a landed stack; the owner defines that upstream override.
 ## Evidence convention
 
 The `logs/` directory at the repo root is the canonical evidence directory and is already gitignored.
-On failure, keep `logs/check-fast-*.log` and `logs/buildbot-*-*.log` for the duration of the investigation so subagents have stable input.
+On failure, keep `logs/check-fast-*.log` and `logs/nix-ci-*.log` for the duration of the investigation so subagents have stable input.
 Retain verification evidence needed for the handoff; an authorization report must not claim that landing has already completed.
-The naming convention uses ISO-8601 timestamps for local check runs and `builder_id`-`build_number` for buildbot fetches so the filename itself answers "which run is this?" without requiring the contents to be opened.
+The naming convention uses ISO-8601 timestamps for local check runs and the CI build identifier for Nix CI fetches so the filename itself answers "which run is this?" without requiring the contents to be opened.
 Subagents tasked with failure analysis should be pointed at the specific log file path rather than at the `logs/` directory in general, both to avoid loading unrelated history into their context and to make the evidence chain explicit for later session checkpoints.
 
 ## NOTICEs at meaningful transitions
@@ -216,7 +216,7 @@ Use the narrowest validation that can falsify the change: targeted Phase 1 probe
 
 - `preferences-compositional-continuous-verification` — theoretical anchor; canonical source for the enumeration commands
 - `preferences-nix-checks-architecture` — flake-side check taxonomy and meta-check derivation patterns; §"Choosing among integration regulators" for the three-way process-compose / nspawn / full VM regulator-kind framing referenced in Phase 1 worker-capability gap diagnosis
-- `preferences-nix-ci-cd-integration` — buildbot-nix as the closure-operator executor in CI; effect system; migration patterns
+- `preferences-nix-ci-cd-integration` — the Nix CI as the closure-operator executor in CI; effect system; migration patterns
 - `preferences-validation-assurance` — severity, evidence quality, confidence promotion chain
 - `preferences-git-version-control` — GitHub PR creation safety, branch workflow, working branch isolation
 - `jj-version-control/diamond-workflow.md` §Phase 4 — local chain linearization and return-by-ref

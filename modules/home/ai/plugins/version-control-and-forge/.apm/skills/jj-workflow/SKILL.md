@@ -1,6 +1,6 @@
 ---
 name: jj-workflow
-description: Jujutsu atomic workflow with full operational reference for jj-based repositories.
+description: Full operational reference for jj commands, covering non-interactive flags for agents, snapshotting, bookmarks, the operation log and undo, conflicts, parallel experiments, workspaces, history refinement and git colocated mode. Use when looking up how to carry out a jj operation.
 ---
 # Jujutsu atomic workflow
 

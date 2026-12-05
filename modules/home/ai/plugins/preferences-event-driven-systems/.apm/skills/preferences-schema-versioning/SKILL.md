@@ -14,7 +14,7 @@ Type-safe code generation enforces contracts between application and database.
 Cross-database compatibility is achieved through dialect-aware transpilation.
 Schema evolution must be explicit, versioned, and reversible.
 
-See `data-modeling.md` for broader principles on type safety, immutability, and functional patterns.
+See `preferences-data-modeling` for broader principles on type safety, immutability, and functional patterns.
 This document focuses on the practical toolchain for schema versioning and code generation.
 
 ## Toolchain roles
@@ -575,36 +575,36 @@ pytest tests/
 
 ## Integration with existing preferences
 
-This workflow aligns with principles from other preference files:
+This workflow aligns with principles from other preference skills:
 
-**From data-modeling.md:**
+**From `preferences-data-modeling`:**
 - Type safety through code generation
 - Schema evolution as transactional changes
 - Immutability of migration files
 
-**From algebraic-data-types.md:**
+**From `preferences-algebraic-data-types`:**
 - ENUMs for sum types (order_status, user_role)
 - DOMAIN types for newtypes (email_address, positive_int)
 - Making illegal states unrepresentable
 - Cross-language discriminated unions
 
-**From railway-oriented-programming.md:**
+**From `preferences-railway-oriented-programming`:**
 - Result types in generated query functions
 - Effect signatures for async database operations
 - bind/apply for composing database operations
 - Two-track model for error propagation
 
-**From git-version-control.md:**
+**From `preferences-git-version-control`:**
 - Migrations are versioned in git
 - Atomic commits of schema changes
 - Test before committing
 
-**From architectural-patterns.md:**
+**From `preferences-architectural-patterns`:**
 - Single source of truth (migrations)
 - Separation of concerns (schema vs queries vs application)
 - Composability through generated interfaces
 
-**From python-development.md:**
+**From `preferences-python-development`:**
 - Pydantic for runtime validation
 - Type hints from generated code
 - Async query functions

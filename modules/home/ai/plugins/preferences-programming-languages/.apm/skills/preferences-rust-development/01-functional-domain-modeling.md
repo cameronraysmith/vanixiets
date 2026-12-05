@@ -1,7 +1,7 @@
 # Functional domain modeling in Rust
 
 This section demonstrates implementing FDM patterns in Rust.
-For pattern descriptions, see domain-modeling.md.
+For pattern descriptions, see `preferences-domain-modeling`.
 For theoretical foundations, see preferences-theoretical-foundations.
 
 ## Pattern 1: Smart constructors with newtype pattern
@@ -100,7 +100,7 @@ let measurement = Measurement::new(10.0, 0.5, 0.95)?;
 // measurement is guaranteed valid - no need to re-check
 ```
 
-**See also**: domain-modeling.md#pattern-2-smart-constructors-for-invariants
+**See also**: `preferences-domain-modeling` §"Pattern 2: Smart constructors for invariants"
 
 **Alternative: Declarative refinement with nutype**
 
@@ -221,7 +221,7 @@ let color = RgbColor::new([255, 128, 0]);
 2. **Complex constraints**: Const generics don't support all expressions yet (e.g., `MIN < MAX` assertion)
 3. **API compatibility**: When interfacing with APIs expecting primitive types, add conversion methods
 
-**See also**: domain-modeling.md#pattern-2-smart-constructors-for-invariants
+**See also**: `preferences-domain-modeling` §"Pattern 2: Smart constructors for invariants"
 
 ## Pattern 2: State machines with enums
 
@@ -375,7 +375,7 @@ pub fn validate_model(
 }
 ```
 
-**See also**: domain-modeling.md#pattern-3-state-machines-for-entity-lifecycles
+**See also**: `preferences-domain-modeling` §"Pattern 3: State machines for entity lifecycles"
 
 ## Pattern 2a: Phantom types for zero-cost state tracking
 
@@ -546,7 +546,7 @@ let acceleration = velocity / time;  // Type: Quantity<MetersPerSecondSquared>
 3. **API ergonomics**: Generic parameters can complicate type signatures
 4. **Error handling complexity**: Harder to return different states based on runtime conditions
 
-**See also**: domain-modeling.md#pattern-3-state-machines-for-entity-lifecycles
+**See also**: `preferences-domain-modeling` §"Pattern 3: State machines for entity lifecycles"
 
 ## Pattern 3: Workflows with dependencies
 
@@ -611,8 +611,8 @@ where
 ```
 
 **See also**:
-- domain-modeling.md#pattern-4-workflows-as-type-safe-pipelines
-- architectural-patterns.md#workflow-pipeline-architecture
+- `preferences-domain-modeling` §"Pattern 4: Workflows as type-safe pipelines"
+- `preferences-architectural-patterns` §"Workflow pipeline architecture"
 
 ## Pattern 4: Aggregates with consistency
 
@@ -620,7 +620,7 @@ Group related entities that must change together atomically.
 
 **Scope: Local consistency boundaries**: Aggregates define consistency boundaries within a single service or process.
 Cross-aggregate operations within the same service can use database transactions; cross-service operations cannot.
-For distributed consistency across services, see distributed-systems.md.
+For distributed consistency across services, see `preferences-distributed-systems`.
 Aggregates in different services communicate via events and accept eventual consistency as a fundamental constraint.
 
 **Example: Dataset aggregate with observations**
@@ -724,7 +724,7 @@ impl Dataset {
 }
 ```
 
-**See also**: domain-modeling.md#pattern-5-aggregates-as-consistency-boundaries
+**See also**: `preferences-domain-modeling` §"Pattern 5: Aggregates as consistency boundaries"
 
 ## Pattern 4a: NonEmpty collections for aggregate invariants
 
@@ -853,7 +853,7 @@ impl<T> NonEmpty<T> {
 - Computation requires at least one value (mean, max, etc.)
 - Business rule explicitly forbids empty state
 
-**See also**: domain-modeling.md#pattern-5-aggregates-as-consistency-boundaries
+**See also**: `preferences-domain-modeling` §"Pattern 5: Aggregates as consistency boundaries"
 
 ## Pattern 5: Error classification
 
@@ -939,7 +939,7 @@ pub enum WorkflowError {
 }
 ```
 
-**See also**: domain-modeling.md#pattern-7-domain-errors-vs-infrastructure-errors
+**See also**: `preferences-domain-modeling` §"Pattern 7: Domain errors vs infrastructure errors"
 
 ## Pattern 6: The Decider pattern (fmodel-rust)
 
@@ -1291,10 +1291,10 @@ fmodel-rust faithfully implements Jérémie Chassaing's Decider pattern, which i
 The `decide` function corresponds to the algebra's signature, `evolve` to the algebra's interpretation, and `combine` to the monoid structure that makes aggregates compositional.
 
 **See also**:
-- event-sourcing.md for event sourcing patterns and the Decider's role in CQRS/ES architectures
+- `preferences-event-sourcing` for event sourcing patterns and the Decider's role in CQRS/ES architectures
 - preferences-theoretical-foundations, its decide-evolve-lens reference, for the coalgebra-algebra interpretation and categorical foundations
 - [12-distributed-systems.md](12-distributed-systems.md) for distributed aggregate coordination and saga patterns
-- domain-modeling.md#pattern-5-aggregates-as-consistency-boundaries for general aggregate design
+- `preferences-domain-modeling` §"Pattern 5: Aggregates as consistency boundaries" for general aggregate design
 
 ## Complete example: Temporal data processing
 
@@ -1308,6 +1308,6 @@ The `decide` function corresponds to the algebra's signature, `evolve` to the al
 6. **Ownership guarantees**: Compile-time memory safety
 
 **See also**:
-- domain-modeling.md for pattern details
-- architectural-patterns.md for application structure
+- `preferences-domain-modeling` for pattern details
+- `preferences-architectural-patterns` for application structure
 - [02-error-handling.md](02-error-handling.md) for Result composition

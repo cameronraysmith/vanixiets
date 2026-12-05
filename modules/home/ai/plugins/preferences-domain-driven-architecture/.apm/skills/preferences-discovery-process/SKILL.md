@@ -19,17 +19,17 @@ The algebraic interpretation provides the conceptual bridge from these informal 
 This document covers the discovery and design phases that produce inputs for several other preference documents.
 After completing discovery, consult these documents for detailed guidance on subsequent phases:
 
-*domain-modeling.md* provides implementation patterns for the domain models discovered through this process, including smart constructors, validation, aggregate design, and module algebra patterns.
+`preferences-domain-modeling` provides implementation patterns for the domain models discovered through this process, including smart constructors, validation, aggregate design, and module algebra patterns.
 
-*event-sourcing.md* describes persistence patterns for the domain events identified during event storming and domain storytelling sessions.
+`preferences-event-sourcing` describes persistence patterns for the domain events identified during event storming and domain storytelling sessions.
 
-*architectural-patterns.md* covers application structure for organizing the bounded contexts and sub-domains discovered through decomposition.
+`preferences-architectural-patterns` covers application structure for organizing the bounded contexts and sub-domains discovered through decomposition.
 
-*collaborative-modeling.md* offers detailed facilitation guidance for EventStorming, Domain Storytelling, and Example Mapping sessions referenced in step 2.
+`preferences-collaborative-modeling` offers detailed facilitation guidance for EventStorming, Domain Storytelling, and Example Mapping sessions referenced in step 2.
 
-*strategic-domain-analysis.md* provides deeper analysis techniques for the Core/Supporting/Generic classification introduced in step 4.
+`preferences-strategic-domain-analysis` provides deeper analysis techniques for the Core/Supporting/Generic classification introduced in step 4.
 
-*bounded-context-design.md* expands on context mapping and Bounded Context Canvas usage from steps 5 and 6.
+`preferences-bounded-context-design` expands on context mapping and Bounded Context Canvas usage from steps 5 and 6.
 
 The discovery process generates artifacts that these documents assume as inputs, creating a coherent workflow from collaborative exploration to formal implementation.
 
@@ -164,7 +164,7 @@ confirmOrder orderId =
 
 Commands discovered through EventStorming become inputs to the `decide` function in the Decider pattern: `decide: Command → State → List<Event>`.
 The validation logic shown above represents the command handling that occurs within `decide`.
-See domain-modeling.md#pattern-5 for translating command/event discoveries to Decider implementations.
+See `preferences-domain-modeling` §"Pattern 5: Aggregates as consistency boundaries" for translating command/event discoveries to Decider implementations.
 
 Policies (purple stickies) become event handlers producing downstream commands:
 
@@ -198,7 +198,7 @@ pub mod order {
 The free monoid structure of events (append-only, associative) emerges naturally from EventStorming outputs even when participants lack category theory background.
 Event streams compose through concatenation, supporting both event sourcing persistence and choreography-style integration.
 
-See `event-sourcing.md#event-discovery` for complete guidance on translating EventStorming artifacts to event types and `domain-modeling.md#smart-constructors-and-validation` for command validation patterns.
+See `preferences-event-sourcing` §"Event discovery" for complete guidance on translating EventStorming artifacts to event types and `preferences-domain-modeling` §"Pattern 2: Smart constructors for invariants" for command validation patterns.
 
 ### Step 3: Decompose into sub-domains
 
@@ -293,7 +293,7 @@ runOrderService :: OrderServiceImpl -> OrderService m => m a -> IO a
 The ability to compose modules through functorial relationships depends on discovering boundaries that respect natural domain structure rather than technical convenience.
 Sub-domains aligned with business capabilities compose cleanly, while technically-motivated boundaries create coupling.
 
-See `domain-modeling.md#module-algebra-for-domain-services` for detailed patterns on implementing module algebra and `architectural-patterns.md#hexagonal-architecture` for organizing sub-domain modules with ports and adapters.
+See `preferences-domain-modeling` §"Module algebra for domain services" for detailed patterns on implementing module algebra and `preferences-architectural-patterns` §"Onion/hexagonal architecture" for organizing sub-domain modules with ports and adapters.
 
 ### Step 4: Strategize domain investment
 
@@ -443,7 +443,7 @@ orchestrateOrder orderData = do
       throwError (PaymentDeclined reason)
 ```
 
-See `bounded-context-design.md#category-theoretic-view-of-context-relationships` for detailed analysis of how Context Map patterns map to categorical structures and `event-sourcing.md#choreography-vs-orchestration` for choosing between choreography and orchestration styles.
+See `preferences-bounded-context-design` §"Category-theoretic view of context relationships" for detailed analysis of how Context Map patterns map to categorical structures and `preferences-event-sourcing` §"Choreography vs orchestration" for choosing between choreography and orchestration styles.
 
 ### Step 6: Organize teams and contexts
 
@@ -489,8 +489,8 @@ This integration is optional enrichment, not a prerequisite.
 Direct algebraic translation applies when teams prefer to move immediately from informal artifacts to type specifications without intermediate tooling.
 Domain events become sum type constructors, commands become validated functions, aggregates become Decider modules, and policies become event handlers.
 
-See `event-modeling.md` for the complete 7-step methodology and Qlerify tooling guidance.
-See `domain-modeling.md` for direct translation patterns from discovery artifacts to algebraic types.
+See `preferences-event-modeling` for the complete 7-step methodology and Qlerify tooling guidance.
+See `preferences-domain-modeling` for direct translation patterns from discovery artifacts to algebraic types.
 
 ## Adaptation patterns
 
@@ -620,18 +620,18 @@ Use spike implementations for validation without committing to production use.
 
 ## See also
 
-*domain-modeling.md* for implementation patterns including smart constructors, validation, aggregate design, and module algebra that realize the structures discovered here.
+`preferences-domain-modeling` for implementation patterns including smart constructors, validation, aggregate design, and module algebra that realize the structures discovered here.
 
-*event-sourcing.md* for persistence patterns that capture the domain events identified during EventStorming as the system of record.
+`preferences-event-sourcing` for persistence patterns that capture the domain events identified during EventStorming as the system of record.
 
-*collaborative-modeling.md* for detailed facilitation techniques for EventStorming, Domain Storytelling, and Example Mapping referenced in step 2.
+`preferences-collaborative-modeling` for detailed facilitation techniques for EventStorming, Domain Storytelling, and Example Mapping referenced in step 2.
 
-*architectural-patterns.md* for application structure organizing the bounded contexts and sub-domains discovered through decomposition.
+`preferences-architectural-patterns` for application structure organizing the bounded contexts and sub-domains discovered through decomposition.
 
-*bounded-context-design.md* for expanded guidance on context mapping patterns and Bounded Context Canvas usage from steps 5 and 6.
+`preferences-bounded-context-design` for expanded guidance on context mapping patterns and Bounded Context Canvas usage from steps 5 and 6.
 
-*strategic-domain-analysis.md* for deeper analysis of core domain identification and investment prioritization from step 4.
+`preferences-strategic-domain-analysis` for deeper analysis of core domain identification and investment prioritization from step 4.
 
-*railway-oriented-programming.md* for validation and error handling patterns that implement the command validation discovered in EventStorming.
+`preferences-railway-oriented-programming` for validation and error handling patterns that implement the command validation discovered in EventStorming.
 
-*algebraic-data-types.md* for type construction techniques that formalize the events, commands, and aggregates discovered collaboratively.
+`preferences-algebraic-data-types` for type construction techniques that formalize the events, commands, and aggregates discovered collaboratively.

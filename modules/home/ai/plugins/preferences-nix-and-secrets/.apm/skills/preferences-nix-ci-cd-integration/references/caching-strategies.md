@@ -16,7 +16,7 @@ Without a fixed name, the store path includes the checkout directory name, causi
 ```nix
 src = builtins.path {
   path = ./.;
-  name = "ironstar-src";
+  name = "myproject-src";
   filter = path: type:
     # include only files relevant to this derivation
     ...;
