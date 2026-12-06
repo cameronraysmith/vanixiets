@@ -3,7 +3,7 @@
 ## Purpose
 
 This capability (stratum: `interface`) states the host lists derived from the registry and the hand-written ones checked against it with controls; the host-onboarding guide's generated steps and their checks; the Hetzner boot loader that follows the server type; `just nix composition` and the `compositionRoutes` obligation over each configuration's `graph`; the priority and order mechanisms for package lists, Homebrew lists, review bindings, overlays and darwin activation snippets; the documented check placement rule and hand-entered secret shape; and the committed reader measure.
-Trust boundary: the checks see names, definition sites, route kinds and evaluated values, not the contents of a list's rows, the provisioned server's firmware, unnamed modules, `checked = false` hosts or homes; profile contents are shown only by the built comparison; the measure is three runs per task of one model (A375, A376, A383, A384, A385, A386).
+Trust boundary: the checks see names, definition sites, route kinds and evaluated values, not the contents of a list's rows, the provisioned server's firmware, unnamed modules or homes; profile contents are shown only by the built comparison; the measure is three runs per task of one model (A375, A376, A383, A384, A385, A386).
 
 ## Requirements
 
@@ -84,7 +84,7 @@ One section of the host-onboarding guide SHALL list, in order, the steps a new h
 
 ### Requirement: A named module arriving by an unknown route kind fails the machine check
 
-The fleet obligation `compositionRoutes` SHALL fail, naming the host, the module and its parent's file, when a named module in the checked NixOS or darwin host configuration's `graph` has a route kind outside the entry point's list; the machine checks SHALL pass each configuration's `graph` to judges that ask for it. This relies on A383 and A386.
+The fleet obligation `compositionRoutes` SHALL fail, naming the host, the module and its parent's file, when a named module in any NixOS or darwin host configuration's `graph` has a route kind outside the entry point's list; the machine checks SHALL pass each configuration's `graph` to judges that ask for it. This relies on A383 and A386.
 
 #### Scenario: A module reaches a host under an unknown parent
 
@@ -93,8 +93,8 @@ The fleet obligation `compositionRoutes` SHALL fail, naming the host, the module
 
 #### Scenario: What the obligation does not judge
 
-- **WHEN** an unnamed module, a host with `checked = false` (scheelite) or a home, integrated or standalone, is composed, or a named module is imported below another named module in any alias form
-- **THEN** the obligation does not judge the unnamed module, the host or the home, and the module below another named module has route kind `include`
+- **WHEN** an unnamed module or a home, integrated or standalone, is composed, or a named module is imported below another named module in any alias form
+- **THEN** the obligation does not judge the unnamed module or the home, and the module below another named module has route kind `include`
 
 #### Scenario: Its cost is measured first
 
@@ -151,14 +151,14 @@ Every darwin `postActivation` and launchd activation snippet written in the flee
 
 ### Requirement: One check placement rule is documented
 
-`modules/README.md`, `modules/checks/README.md` and the checks skill SHALL state one rule: a value fact about one configuration is an assertion or fleet obligation; a fact that must hold on `checked = false` hosts, spans configurations or concerns flake structure is a `modules/checks/` check with `testSizes` and a negative control; runtime behaviour is a runtime test.
+`modules/README.md`, `modules/checks/README.md` and the checks skill SHALL state one rule: a value fact about one configuration is an assertion or fleet obligation, judged by the machine check every NixOS and darwin host has; a fact that spans configurations or concerns flake structure is a `modules/checks/` check with `testSizes` and a negative control; runtime behaviour is a runtime test.
 
 **Trust boundary**: the documents agree; not that every existing check follows the rule.
 
 #### Scenario: The documents are compared
 
 - **WHEN** the three documents' placement rules for checks are read side by side
-- **THEN** they state the same three rungs and the same exception, in the same order
+- **THEN** they state the same three rungs in the same order, and none names a host that has no machine check
 
 ### Requirement: One shape for a hand-entered secret is documented
 

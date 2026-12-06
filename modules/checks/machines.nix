@@ -6,7 +6,7 @@
 }:
 {
   perSystem =
-    { system, ... }:
+    { system, pkgs, ... }:
     let
       inventory = self.clan.inventory.machines;
       hosts = self.lib.hosts;
@@ -23,14 +23,27 @@
         builtins.attrNames (lib.filterAttrs (_: machine: machine.machineClass == machineClass) inventory);
 
       nixosForSystem = lib.filterAttrs (
-        name: machine:
-        machine.machineClass == "nixos" && machineSystems.${name} == system && hosts.${name}.checked
+        name: machine: machine.machineClass == "nixos" && machineSystems.${name} == system
       ) inventory;
 
       darwinForSystem = lib.filterAttrs (
-        name: machine:
-        machine.machineClass == "darwin" && machineSystems.${name} == system && hosts.${name}.checked
+        name: machine: machine.machineClass == "darwin" && machineSystems.${name} == system
       ) inventory;
+
+      # A host whose machineCheck is "evaluate" gets the form of
+      # vm-test-evaluates.nix: a text file holding its toplevel's drvPath with
+      # the string context discarded. Evaluating it evaluates the toplevel,
+      # and so the host's assertions; building it builds nothing of the host.
+      machineCheckOf =
+        checkName: name: toplevel:
+        if hosts.${name}.machineCheck == "build" then
+          toplevel
+        else
+          pkgs.writeText checkName (
+            builtins.addErrorContext "while evaluating ${name}'s toplevel (checks.${system}.${checkName})" (
+              builtins.unsafeDiscardStringContext toplevel.drvPath
+            )
+          );
 
       # The judges registered in fleetObligations, each beside its definition
       # (modules/lib/fleet-obligations.nix). Literal, so that adding or
@@ -65,7 +78,7 @@
       # A judge reads the host's config and, through graphFailures, the
       # configuration's import graph.
       withFleetObligations =
-        class: name: configuration: toplevel:
+        class: name: configuration: check:
         let
           machineConfig = configuration.config;
           unmet = lib.concatLists (
@@ -87,7 +100,7 @@
             "\n${name} assertion failures: ${lib.concatStringsSep "\n" hostFailures}"
           )
         );
-        toplevel;
+        check;
     in
     assert lib.assertMsg (
       inventoryNamesFor "nixos" == builtins.attrNames self.nixosConfigurations
@@ -104,9 +117,11 @@
     assert lib.assertMsg (
       machineDirs "darwin" == inventoryNamesFor "darwin"
     ) "modules/machines/darwin/ directories must match the Darwin inventory machines";
-    assert lib.assertMsg (lib.all (name: inventory ? ${name} && hosts.${name}.checked) (
-      lib.attrNames self.lib.omnigentFleetObligations.expectedOwners
-    )) "every machine carrying Omnigent fleet obligations must have a machine check to assert them";
+    assert lib.assertMsg
+      (lib.all (name: inventory ? ${name} && hosts.${name}.machineCheck == "build") (
+        lib.attrNames self.lib.omnigentFleetObligations.expectedOwners
+      ))
+      "every machine carrying Omnigent fleet obligations must have a machine check that builds its toplevel";
     assert lib.assertMsg (
       self.lib.omnigraphAccess.problems == [ ]
     ) "flake.lib.omnigraphAccess: ${lib.concatStringsSep "; " self.lib.omnigraphAccess.problems}";
@@ -127,6 +142,10 @@
             nixos-galena.class = "small";
             nixos-magnetite.class = "small";
             nixos-pyrite.class = "small";
+            nixos-scheelite = {
+              class = "medium";
+              measured = false;
+            };
           };
           aarch64-darwin = {
             darwin-argentum.class = "medium";
@@ -140,15 +159,17 @@
         (lib.mapAttrs' (
           name: _:
           lib.nameValuePair "nixos-${name}" (
-            withFleetObligations "nixos" name self.nixosConfigurations.${name}
-              self.nixosConfigurations.${name}.config.system.build.toplevel
+            withFleetObligations "nixos" name self.nixosConfigurations.${name} (
+              machineCheckOf "nixos-${name}" name self.nixosConfigurations.${name}.config.system.build.toplevel
+            )
           )
         ) nixosForSystem)
         // (lib.mapAttrs' (
           name: _:
           lib.nameValuePair "darwin-${name}" (
-            withFleetObligations "darwin" name self.darwinConfigurations.${name}
-              self.darwinConfigurations.${name}.system
+            withFleetObligations "darwin" name self.darwinConfigurations.${name} (
+              machineCheckOf "darwin-${name}" name self.darwinConfigurations.${name}.system
+            )
           )
         ) darwinForSystem);
     };

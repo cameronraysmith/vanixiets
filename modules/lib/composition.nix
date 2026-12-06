@@ -3,7 +3,7 @@
 # (a `flake.modules.<class>.<name>` definition) with the route by which it
 # arrives. The route is the kind of its nearest named or host ancestor; a
 # named module reached by none of them is `unknown`, which the
-# compositionRoutes fleet obligation fails on every checked host.
+# compositionRoutes fleet obligation fails in every host's machine check.
 # `just nix composition <host-or-home>` prints flake.lib.renderComposition.
 {
   self,

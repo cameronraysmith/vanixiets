@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This capability (stratum: `behavioral`) states that each fleet host's facts are recorded once and every fact that follows from another is derived; that a member that runs no Nix configuration is never treated as a host that builds one; that lifecycle facts stay independent; that a cloud host's memory follows from its machine type; that role membership is decided by one rule; that the overlay network controller admits exactly the members that do not join through clan; and that a host dropped from every table at once, or whose kind flips, is still caught by an independent record.
+This capability (stratum: `behavioral`) states that each fleet host's facts are recorded once and every fact that follows from another is derived; that a member that runs no Nix configuration is never treated as a host that builds one; that enrolment and cloud server stay independent, every host is a checked host, and a host whose server exists is built before a change merges; that a cloud host's memory follows from its machine type; that role membership is decided by one rule; that the overlay network controller admits exactly the members that do not join through clan; and that a host dropped from every table at once, or whose kind flips, is still caught by an independent record.
 
 ## Requirements
 
@@ -35,19 +35,24 @@ A phone SHALL be a fleet member with no system, and SHALL be left out of every s
 - **WHEN** the externally joined members are read
 - **THEN** both phones are among them
 
-### Requirement: Lifecycle facts about a host are independent of each other
+### Requirement: Enrolment and cloud server are independent, and a host whose server exists is built
 
-Whether a host is a checked host, whether it is an enrolled host, and whether its cloud server exists SHALL be three separate host facts, and changing one SHALL change neither of the others nor anything that depends only on the others.
+Whether a host is an enrolled host and whether its cloud server exists SHALL be separate host facts, and changing one SHALL change neither the other nor anything that depends only on the other. Every host that runs a configuration SHALL be a checked host. Its configuration SHALL be built before a change merges unless it has a cloud server that does not exist, and recording that its server exists while its configuration is not built SHALL stop evaluation, naming the host.
 
 #### Scenario: A cloud server is turned off
 
 - **WHEN** the operator records that a host's cloud server no longer exists
 - **THEN** the host remains a checked host and its per-host check still runs
 
-#### Scenario: A host is deferred from checks
+#### Scenario: A host without a server is evaluated without being built
 
-- **WHEN** the operator records that a host is not a checked host
-- **THEN** its overlay network membership, its deployability and its cloud server are unchanged
+- **WHEN** the operator records that the configuration of a host whose cloud server does not exist is evaluated without being built
+- **THEN** it remains a checked host, and its overlay network membership, its deployability and its cloud server are unchanged
+
+#### Scenario: A server is turned on for a host that is not built
+
+- **WHEN** the operator records that a host's cloud server exists while its configuration is still only evaluated
+- **THEN** evaluation stops with a message naming the host
 
 #### Scenario: A reserved name has no machine
 
