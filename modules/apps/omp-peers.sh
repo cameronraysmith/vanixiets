@@ -7,9 +7,14 @@ usage() {
 Usage: omp-peers [-w | --watch] [-n | --interval <seconds>] [<dir>]
 
 Lists the interactive omp sessions whose working directory is <dir> (default:
-the current directory), one per line: PID, model, context use, account, session
-id, session title. These are the PIDs agent://peers reports from inside a
-session in that directory, with the session each one is on now.
+the current directory), one per line: PID, omp version, model, context use,
+account, session id, session title. These are the PIDs agent://peers reports
+from inside a session in that directory, with the session each one is on now.
+
+The version is the one in the Nix store name of the executable the process
+runs (/nix/store/<hash>-omp-<version>/...), as lsof reports it, so a session
+started before an upgrade shows the version it still runs; a process whose
+executable is not such a store path shows a dash.
 
 The session is the top-level session file the process holds open, directly or
 through a subagent file in that session's directory; with several, the one
@@ -30,7 +35,7 @@ Colour follows Catppuccin Mocha when stdout is a terminal and NO_COLOR is unset.
 
   -w, --watch                 Keep the listing open, redrawing it in place on
                               the terminal's alternate screen; Ctrl-C exits.
-  -n, --interval <seconds>    Seconds between redraws (default 2, fractions
+  -n, --interval <seconds>    Seconds between redraws (default 3, fractions
                               allowed); implies --watch.
 
 Exit status: 0 on a listing, 2 on a usage error.
@@ -43,10 +48,12 @@ omp_main_pids() {
   ps -Ao pid=,args= | awk '$2 ~ /(^|\/)omp$/ && $3 !~ /^__omp_worker/ { print $1 }'
 }
 
-# Prints, for each omp process whose working directory is $1, its pid and the
-# top-level session files it holds open, tab-separated. In-process subagents
-# write <session>/<agent>.jsonl and log under their own session ids, so the
-# open files, not the log, say which session is the main one.
+# Prints, for each omp process whose working directory is $1, its pid, the
+# version its executable's store path names, and the top-level session files
+# it holds open, tab-separated. In-process subagents write
+# <session>/<agent>.jsonl and log under their own session ids, so the open
+# files, not the log, say which session is the main one. The version comes
+# from the running executable, never from the omp on PATH.
 omp_processes() {
   local pids
   pids=$(omp_main_pids | paste -sd , -)
@@ -58,6 +65,7 @@ omp_processes() {
     /^n/ {
       name = substr($0, 2)
       if (fd == "cwd") { cwd[pid] = name; next }
+      if (fd == "txt") { if (!(pid in exe)) exe[pid] = name; next }
       if (substr(name, 1, plen) != prefix) next
       k = split(substr(name, plen + 1), part, "/")
       if (part[2] ~ /^\./) next
@@ -67,7 +75,14 @@ omp_processes() {
       main = prefix part[1] "/" main
       if (!((pid, main) in seen)) { seen[pid, main] = 1; mains[pid] = mains[pid] "\t" main }
     }
-    END { for (i = 1; i <= n; i++) if (cwd[order[i]] == dir) print order[i] mains[order[i]] }
+    END {
+      for (i = 1; i <= n; i++) {
+        p = order[i]
+        if (cwd[p] != dir) continue
+        version = match(exe[p], /^\/nix\/store\/[0-9a-z]{32}-omp-([^\/]+)\//, m) ? m[1] : "-"
+        print p "\t" version mains[p]
+      }
+    }
   '
 }
 
@@ -153,22 +168,22 @@ annotate() {
     FILENAME == ARGV[1] { name[$1 "/" $2] = $3; window[$1 "/" $2] = $4; next }
     FILENAME == ARGV[2] { pooled[$1 "/" $2] = 1; next }
     {
-      model = $3; shown = "-"; ctx = "-"; acct = "-"
+      model = $4; shown = "-"; ctx = "-"; acct = "-"
       if (model != "") {
         shown = (model in name) ? name[model] : substr(model, index(model, "/") + 1)
         sub(/^Claude /, "", shown)
-        if ($4 != "" && window[model] > 0) ctx = sprintf("%.1f%%", 100 * $4 / window[model])
-        acct = (($5 "/" $6) in pooled) ? $6 : ""
+        if ($5 != "" && window[model] > 0) ctx = sprintf("%.1f%%", 100 * $5 / window[model])
+        acct = (($6 "/" $7) in pooled) ? $7 : ""
       }
-      print $1, $2, shown, ctx, acct, $7
+      print $1, $2, $3, shown, ctx, acct, $8
     }
   ' <(model_catalog) <(pooled_accounts) -
 }
 
 describe() {
-  local pid sid file held_line candidate
+  local pid version sid file held_line candidate
   local -a held
-  while IFS=$'\t' read -r pid held_line; do
+  while IFS=$'\t' read -r pid version held_line; do
     IFS=$'\t' read -r -a held <<<"$held_line"
     file=${held[0]-}
     for candidate in "${held[@]:1}"; do
@@ -180,7 +195,7 @@ describe() {
     else
       sid=$(sole_session_in_log "$(newest_log "$pid")")
     fi
-    printf '%s\t%s\t%s\t%s\n' "$pid" "${sid:--}" "$(session_state "$file")" "$(title_in "$file")"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$pid" "$version" "${sid:--}" "$(session_state "$file")" "$(title_in "$file")"
   done | annotate
 }
 
@@ -194,16 +209,16 @@ render() {
     none=$'\e[3;38;2;108;112;134m'
     reset=$'\e[0m'
   fi
-  printf '%s%-7s %-12s %6s %4s %-36s %s%s\n' "${header-}" PID MODEL CTX ACCT SESSION TITLE "${reset-}"
-  local p m c a s t
-  while IFS=$'\037' read -r p s m c a t; do
+  printf '%s%-7s %-7s %-12s %6s %4s %-36s %s%s\n' "${header-}" PID VER MODEL CTX ACCT SESSION TITLE "${reset-}"
+  local p v m c a s t
+  while IFS=$'\037' read -r p v s m c a t; do
     if [[ -n $t ]]; then
       t=${text-}$t
     else
       t="${none-}(untitled or not yet saved)"
     fi
-    printf '%s%-7s %s%-12s %6s %4s %s%-36s %s%s\n' \
-      "${pid-}" "$p" "${text-}" "$m" "$c" "$a" "${sid-}" "$s" "$t" "${reset-}"
+    printf '%s%-7s %s%-7s %-12s %6s %4s %s%-36s %s%s\n' \
+      "${pid-}" "$p" "${text-}" "$v" "$m" "$c" "$a" "${sid-}" "$s" "$t" "${reset-}"
   done
 }
 
@@ -236,7 +251,7 @@ usage_error() {
 }
 
 main() {
-  local watch=false interval=2 dir=
+  local watch=false interval=3 dir=
   while (($#)); do
     case $1 in
       -h | --help) usage; return 0 ;;
