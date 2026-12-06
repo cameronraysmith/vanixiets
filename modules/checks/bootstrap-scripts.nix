@@ -35,7 +35,7 @@ in
           (
             MODE=$1 SRC=$2 OUT=$3 WORK=$4 ONLY=''${5:-}
             mkdir -p "$OUT" "$WORK/base"
-            for t in env dirname cat chmod; do ln -sf ${pkgs.coreutils}/bin/$t "$WORK/base/$t"; done
+            for t in env dirname cat chmod mkdir rm; do ln -sf ${pkgs.coreutils}/bin/$t "$WORK/base/$t"; done
             ln -sf "$SH" "$WORK/base/bash"
             BASE=$WORK/base
             . ${dir}/harness.sh
@@ -105,7 +105,7 @@ in
                   ''
                     export SH=${pkgs.bash}/bin/bash STUB_SH=${pkgs.bash}/bin/bash MAKE_BIN=${pkgs.gnumake}/bin/make
                     export BWRAP=${pkgs.bubblewrap}/bin/bwrap BWRAP_SH=${pkgs.dash}/bin/dash BWRAP_BASH=${pkgs.bash}/bin/bash
-                    export SCOPES="any tmp linux"
+                    export SCOPES="any linux"
                   ''
                 else
                   # Runs the host's /bin/bash, the bash under test, which Nix
@@ -135,6 +135,15 @@ in
                 rows new "$PWD/mutant-src" "$PWD/mutant-url" "$PWD/work-mutant-url" install-nix-darwin-arm64
                 compare "$PWD/mutant-url" >findings-mutant-url
                 expectFailure findings-mutant-url 'row install-nix-darwin-arm64: the recording differs from expected/install-nix-darwin-arm64.rec'
+
+                cp -r ${src} mutant-path-src
+                chmod -R u+w mutant-path-src
+                sed -i 's|^installer=\$installer_dir/nix-installer$|installer=/tmp/nix-installer|' mutant-path-src/scripts/bootstrap/install-nix.sh
+                ! cmp -s ${src}/scripts/bootstrap/install-nix.sh mutant-path-src/scripts/bootstrap/install-nix.sh \
+                  || fail "the fixed-path mutant changed nothing"
+                rows new "$PWD/mutant-path-src" "$PWD/mutant-path" "$PWD/work-mutant-path" install-nix-hostile-tmp
+                compare "$PWD/mutant-path" >findings-mutant-path
+                expectFailure findings-mutant-path 'row install-nix-hostile-tmp: the recording differs from expected/install-nix-hostile-tmp.rec'
               ''
               + ''
                 touch $out

@@ -41,12 +41,23 @@ if [ ! -x "$UNINSTALLER" ]; then
       ;;
   esac
   echo "No installer at /nix/nix-installer; falling back to the pinned $NIX_INSTALLER_VERSION release."
-  {
+  # A fresh directory only this user can write. The installer re-executes
+  # itself under sudo from it, so the directory goes only once that exits.
+  tmp=${TMPDIR:-/tmp}
+  installer_dir=$(mktemp -d "${tmp%/}/nix-installer.XXXXXX")
+  trap 'rm -rf "$installer_dir"' EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  UNINSTALLER=$installer_dir/nix-installer
+  if ! {
     curl --proto '=https' --tlsv1.2 -sSf -L --retry 3 --retry-delay 5 \
       "https://github.com/NixOS/nix-installer/releases/download/$NIX_INSTALLER_VERSION/nix-installer-$PLATFORM" \
-      -o /tmp/nix-installer && chmod +x /tmp/nix-installer
-  } || true
-  UNINSTALLER=/tmp/nix-installer
+      -o "$UNINSTALLER" && chmod +x "$UNINSTALLER"
+  }; then
+    echo "Failed to download the pinned $NIX_INSTALLER_VERSION release; nothing was run."
+    exit 1
+  fi
 fi
 if [ "$CONFIRM" = "1" ]; then
   "$UNINSTALLER" uninstall --no-confirm

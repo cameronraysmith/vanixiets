@@ -2,8 +2,10 @@ status 0
 --- calls
 uname [-s] CONFIRM=1 NIX_INSTALLER_VERSION=2.36.0
 uname [-m] CONFIRM=1 NIX_INSTALLER_VERSION=2.36.0
-curl [--proto] [=https] [--tlsv1.2] [-sSf] [-L] [--retry] [3] [--retry-delay] [5] [https://github.com/NixOS/nix-installer/releases/download/2.36.0/nix-installer-aarch64-darwin] [-o] [/tmp/nix-installer] CONFIRM=1 NIX_INSTALLER_VERSION=2.36.0
-/tmp/nix-installer [uninstall] [--no-confirm] CONFIRM=1 NIX_INSTALLER_VERSION=2.36.0
+mktemp [-d] [/tmp/nix-installer.XXXXXX] CONFIRM=1 NIX_INSTALLER_VERSION=2.36.0
+curl [--proto] [=https] [--tlsv1.2] [-sSf] [-L] [--retry] [3] [--retry-delay] [5] [https://github.com/NixOS/nix-installer/releases/download/2.36.0/nix-installer-aarch64-darwin] [-o] [@WORK@/uninstall-nix-fallback-version-override/tmp/nix-installer.1/nix-installer] CONFIRM=1 NIX_INSTALLER_VERSION=2.36.0
+@WORK@/uninstall-nix-fallback-version-override/tmp/nix-installer.1/nix-installer [uninstall] [--no-confirm] CONFIRM=1 NIX_INSTALLER_VERSION=2.36.0
 --- stdout
 Uninstalling Nix...
 No installer at /nix/nix-installer; falling back to the pinned 2.36.0 release.
+--- tmp

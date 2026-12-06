@@ -80,14 +80,23 @@ esac
 INSTALLER_URL="https://github.com/NixOS/nix-installer/releases/download/$NIX_INSTALLER_VERSION/nix-installer-$PLATFORM"
 echo "Platform: $PLATFORM"
 echo "Downloading from: $INSTALLER_URL"
+# A fresh directory only this user can write. The installer re-executes
+# itself under sudo from it, so the directory goes only once that exits.
+tmp=${TMPDIR:-/tmp}
+installer_dir=$(mktemp -d "${tmp%/}/nix-installer.XXXXXX")
+trap 'rm -rf "$installer_dir"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+installer=$installer_dir/nix-installer
 max_attempts=3
 attempt=1
 while [ "$attempt" -le "$max_attempts" ]; do
   echo "Attempt $attempt of $max_attempts..."
   if curl --proto '=https' --tlsv1.2 -sSf -L --retry 3 --retry-delay 5 \
-    "$INSTALLER_URL" -o /tmp/nix-installer && chmod +x /tmp/nix-installer; then
+    "$INSTALLER_URL" -o "$installer" && chmod +x "$installer"; then
     # ${a[@]+"${a[@]}"}: bash 3.2 under nounset rejects "${a[@]}" when a is empty.
-    /tmp/nix-installer install ${planner_args[@]+"${planner_args[@]}"} --no-confirm \
+    "$installer" install ${planner_args[@]+"${planner_args[@]}"} --no-confirm \
       "$enable_flakes" \
       --extra-conf "trusted-users = $trusted_users" && break
   fi

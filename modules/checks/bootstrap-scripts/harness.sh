@@ -5,7 +5,8 @@
 # tree's Makefile; old: OLD_MAKEFILE), SRC, BASE, STUB_SH, WORK, OUT and
 # SCOPES, and may set ONLY and BWRAP (with BWRAP_SH and BWRAP_BASH), which
 # runs each row in a root of the store, SRC, WORK and its fixtures. Scope
-# linux needs that root; tmp writes /tmp/nix-installer; any needs neither.
+# linux needs that root; any needs neither. A stub mktemp makes its
+# directories in the row's tmp/, whose remains each recording lists.
 
 RECORDED_VARS='CI CONFIRM NIX_INSTALLER_VERSION SYSTEMD_RUNTIME_DIR BOOTSTRAP_PROFILE_SOURCED'
 
@@ -42,6 +43,17 @@ if [ -f "$rules" ]; then
         esac
         case "$action" in
           '') ;;
+          @mktemp)
+            template=${!#}
+            name=${template##*/}
+            name=${name%%.X*}
+            mkdir -p '@DIR@/tmp'
+            n=1
+            while [ -e "@DIR@/tmp/$name.$n" ]; do n=$((n + 1)); done
+            mkdir "@DIR@/tmp/$name.$n"
+            printf '%s\n' "@DIR@/tmp/$name.$n"
+            ;;
+          @interrupt) kill -INT "$PPID" ;;
           @installer)
             prev=
             for a in "$@"; do
@@ -144,6 +156,10 @@ fixture() {
       binds+=(--ro-bind "$rowdir/nix-daemon.sh" /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh)
       ;;
     systemd) binds+=(--dir /run/systemd/system) ;;
+    hostile)
+      recorder "$rowdir/hostile" /tmp/nix-installer
+      binds+=(--ro-bind "$rowdir/hostile" /tmp/nix-installer)
+      ;;
     nixconf)
       echo 'experimental-features = nix-command flakes' >"$rowdir/nix.conf"
       binds+=(--ro-bind "$rowdir/nix.conf" /etc/nix/nix.conf)
@@ -180,5 +196,9 @@ run() {
     cat "$rowdir/calls"
     echo "--- stdout"
     cat "$rowdir/stdout"
+    if [ -d "$rowdir/tmp" ]; then
+      echo "--- tmp"
+      ls -A "$rowdir/tmp"
+    fi
   } | sed "s|$WORK|@WORK@|g" >"$OUT/$name.rec"
 }

@@ -34,6 +34,9 @@ make uninstall-nix CONFIRM=1 && make bootstrap && make verify
 
 The first runs with no make present, the second installs Nix and direnv, and the third, in a new shell, shows uninstall and install compose to the identity.
 
+Both installer scripts download the nix-installer release into a fresh directory from `mktemp -d` under `$TMPDIR` (or `/tmp`), which only the invoking user can write, and remove it on exit, including after a failure or an interrupt.
+The installer re-executes itself under sudo from that directory, so it stays until the installer exits, and no script runs a file from a path another user could have written; `uninstall-nix.sh` stops with a non-zero status when its fallback download fails.
+
 ## Bumping the nix-installer pin
 
 `nix-installer-version` holds the [NixOS/nix-installer release](https://github.com/NixOS/nix-installer/releases) both installer scripts use.

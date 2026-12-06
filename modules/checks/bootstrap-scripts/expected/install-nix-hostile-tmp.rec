@@ -1,0 +1,13 @@
+status 0
+--- calls
+uname [-s]
+uname [-m]
+mktemp [-d] [/tmp/nix-installer.XXXXXX]
+curl [--proto] [=https] [--tlsv1.2] [-sSf] [-L] [--retry] [3] [--retry-delay] [5] [https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-x86_64-linux] [-o] [@WORK@/install-nix-hostile-tmp/tmp/nix-installer.1/nix-installer]
+@WORK@/install-nix-hostile-tmp/tmp/nix-installer.1/nix-installer [install] [--no-confirm] [--enable-flakes] [--extra-conf] [trusted-users = root @admin @wheel @sudo]
+--- stdout
+Installing Nix...
+Platform: x86_64-linux
+Downloading from: https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-x86_64-linux
+Attempt 1 of 3...
+--- tmp
