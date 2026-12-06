@@ -10,10 +10,12 @@
 # rather than a transcription of it. It also pins the facts that span modules
 # or upstream behaviour: the unit's memory/OOM knob set, the binary-cache
 # uploader set, that nixbot serves both GitHub repositories, that every
-# declared effect secret is used, that darwin checks are required like every
-# other check, with their derivations unchanged, and that nixbot's
-# per-attribute timeout ends before gitea-mq's batch check timeout. Values set
-# as literals in modules/nixos/nixbot.nix are not restated here.
+# declared effect secret is used, that nixbot evaluates and builds exactly
+# the systems the flake publishes checks for, that darwin checks are
+# required like every other check, with their derivations unchanged, and
+# that nixbot's per-attribute timeout ends before gitea-mq's batch check
+# timeout. Values set as literals in modules/nixos/nixbot.nix are not
+# restated here.
 #
 # The repository-root config file is nixbot.toml. nixbot prefers that name over
 # the legacy buildbot-nix.toml it also still reads
@@ -134,6 +136,13 @@
             uploaderCommandsNonEmpty = lib.all (uploader: uploader.command != [ ]) nixbot.uploaders;
             legacyPostBuildStepNames = map (step: step.name) nixbot.postBuildSteps;
 
+            # The flake publishes checks for flake.lib.gatedSystems alone
+            # (modules/systems.nix), and nixbot narrows "checks" to its
+            # evalSystems; the two must name the same systems, so that every
+            # published check set is gated and none is left unbuilt.
+            publishedSystemsAreEvaluated = sortedNames self.checks == lib.naturalSort nixbot.evalSystems;
+            publishedSystemsAreBuilt = sortedNames self.checks == lib.naturalSort nixbot.buildSystems;
+
             # Darwin checks are required: none carries hercules-ci's
             # ignoreFailure, which nixbot reads per job to keep a failure out
             # of the build's status (nixbot/nixbot/nix/apply.nix:6). Such a
@@ -178,6 +187,8 @@
             uploaderNames = [ "niks3" ];
             uploaderCommandsNonEmpty = true;
             legacyPostBuildStepNames = [ ];
+            publishedSystemsAreEvaluated = true;
+            publishedSystemsAreBuilt = true;
             darwinCheckNamesUnchanged = true;
             darwinRepresentative = {
               ignoreFailure = false;

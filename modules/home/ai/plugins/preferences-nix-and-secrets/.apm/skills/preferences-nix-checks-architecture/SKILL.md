@@ -218,6 +218,10 @@ Needless duplication evaluates the same expression once per system and buys no e
 Wrongly dropping a platform is worse in kind: a real platform goes unverified, and the gap is invisible because the remaining systems pass.
 The decision is made by asking whether the derivation's inputs differ by system, not by asking where it is convenient to run.
 
+A related question decides which systems carry checks at all.
+A system no gate evaluates or builds should publish no check set, because an unbuilt set goes stale silently: its checks can stop evaluating with nothing reporting it.
+Generate checks only for the gated systems, from one literal list that the gate's own configuration and the size rule also read, rather than filtering checks by package metadata, which would make check names depend on evaluated values.
+
 ### Archetype coverage
 
 Standalone home-manager configurations are checked once per platform archetype, plus any user not already evaluated inside a host of that system.

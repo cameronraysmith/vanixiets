@@ -9,10 +9,8 @@
 # reason.
 checks.x86_64-linux.gitleaks may-change  # modules/checks/security.nix, checks.gitleaks: src = self, the whole flake source
 checks.aarch64-darwin.gitleaks may-change  # modules/checks/security.nix, checks.gitleaks: src = self, the whole flake source
-checks.aarch64-linux.gitleaks may-change  # modules/checks/security.nix, checks.gitleaks: src = self, the whole flake source
 checks.x86_64-linux.treefmt may-change  # modules/formatting.nix, treefmt-nix's checks.treefmt: projectRoot, default self, the whole flake source
 checks.aarch64-darwin.treefmt may-change  # modules/formatting.nix, treefmt-nix's checks.treefmt: projectRoot, default self, the whole flake source
-checks.aarch64-linux.treefmt may-change  # modules/formatting.nix, treefmt-nix's checks.treefmt: projectRoot, default self, the whole flake source
 checks.x86_64-linux.ntfy-tls-verification may-change  # modules/checks/ntfy-tls-verification.nix, tree: every .sh/.bash/.nix/.py/.ts/.js file under modules/ and pkgs/
 checks.x86_64-linux.justfile-references may-change  # modules/checks/justfile-references.nix, source: modules/, pkgs/, packages/docs, .github and openspec/specs whole, every README, the justfiles and the Makefile; the check only scans text, so its drvPath moving says nothing about what a change built
 vmTests.x86_64-linux.fleet-convergence may-change  # modules/vm-tests/fleet-convergence.nix, inputSources: self.outPath, the whole flake source

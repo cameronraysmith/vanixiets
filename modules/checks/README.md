@@ -5,7 +5,7 @@ created: 2026-11-27
 
 ## Flake checks
 
-Every file here defines outputs under `checks.<system>`, which nixbot builds on every pull request for `x86_64-linux` and `aarch64-darwin`.
+Every file here defines outputs under `checks.<system>`, which nixbot builds on every pull request for `x86_64-linux` and `aarch64-darwin`, the systems of `flake.lib.gatedSystems` (`systems.nix`); the flake publishes no `checks` for any other system, so a check a module defines for another system is never seen.
 A fact is checked on the cheapest rung that can observe its failure, and a check that a cheaper rung could replace without losing a failure mode is moved there.
 
 ## The ladder

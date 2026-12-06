@@ -18,6 +18,7 @@
 # `class` and `measured`; fleet-alert's CheckOutgrewItsClass renders its
 # per-check limits from it (design D10).
 {
+  config,
   lib,
   flake-parts-lib,
   withSystem,
@@ -87,23 +88,18 @@ in
         limit = testSizeLimits.${e.class};
       }) config.testSizes.vmTests
     );
-    # The two systems nixbot's gate builds; only the entries are read, so
-    # no check is evaluated.
+    # The systems nixbot's gate builds; only the entries are read, so no
+    # check is evaluated.
     checkSizes = lib.listToAttrs (
-      lib.concatMap
-        (
-          system:
-          withSystem system (
-            { config, ... }:
-            lib.mapAttrsToList (
-              name: e: lib.nameValuePair "checks.${system}.${name}" { inherit (e) class measured; }
-            ) config.testSizes.checks
-          )
+      lib.concatMap (
+        system:
+        withSystem system (
+          { config, ... }:
+          lib.mapAttrsToList (
+            name: e: lib.nameValuePair "checks.${system}.${name}" { inherit (e) class measured; }
+          ) config.testSizes.checks
         )
-        [
-          "x86_64-linux"
-          "aarch64-darwin"
-        ]
+      ) config.flake.lib.gatedSystems
     );
   };
 }

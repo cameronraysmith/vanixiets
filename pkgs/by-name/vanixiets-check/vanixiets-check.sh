@@ -11,9 +11,9 @@ usage: vanixiets-check <subcommand> [arguments]
       nom auto|on|off (default auto), push off|on (default off), system (default
       the native one), remote magnetite|pyrite (default magnetite)
   ifd [systems] [workers] [mem]
-      evaluate every check of the space-separated systems (default "x86_64-linux
-      aarch64-linux aarch64-darwin") with import-from-derivation disallowed;
-      workers default 4, mem (MiB per worker) default 4096
+      evaluate every check of the space-separated systems (default every
+      system the flake publishes checks for) with import-from-derivation
+      disallowed; workers default 4, mem (MiB per worker) default 4096
   uncached <config>
       list what `nix build .#<config>` would build and fetch
   uncached-machine <hostname>
@@ -110,7 +110,8 @@ fast() {
 # evaluation lock.
 out=""
 ifd() {
-  local systems=${1-"x86_64-linux aarch64-linux aarch64-darwin"} workers=${2-4} mem=${3-4096}
+  local systems=${1:-} workers=${2-4} mem=${3-4096}
+  [ -n "$systems" ] || systems=$(nix eval --json .#checks --apply builtins.attrNames | jq -r 'join(" ")')
   local evaluator=nix-eval-jobs kind system status failed=0
   local -a system_list
   read -ra system_list <<<"$systems"

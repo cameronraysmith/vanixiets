@@ -3,23 +3,26 @@
 # check on the gate is enormous, and every large check records its reason
 # (openspec/changes/declare-test-size-classes design D5, regulator G4).
 #
-# The gate evaluates checks.x86_64-linux and checks.aarch64-darwin, so the
-# check exists on those two systems and each compares its own system's check
-# names with its testSizes.checks entries. The x86_64-linux one also compares
-# the vmTests names of x86_64-linux and aarch64-linux with those systems'
+# The gate evaluates the checks of flake.lib.gatedSystems (modules/systems.nix),
+# the only systems the flake publishes checks for, so the check exists on
+# those systems and each compares its own system's check names with its
+# testSizes.checks entries. The x86_64-linux one also compares the vmTests
+# names of x86_64-linux and aarch64-linux with those systems'
 # testSizes.vmTests entries, and the aarch64-darwin one the darwinVmTests
 # names with testSizes.darwinVmTests; runtime tests stay off the gate, so an
-# enormous one is allowed. checks.aarch64-linux is not classed: nothing builds it.
+# enormous one is allowed.
 #
 # The findings are computed at evaluation from key sets and the literal
 # entries only, so evaluating the check forces no other check's or test's
 # derivation; the derivation prints them and fails when there are any.
-{ lib, withSystem, ... }:
+{
+  config,
+  lib,
+  withSystem,
+  ...
+}:
 let
-  gated = [
-    "x86_64-linux"
-    "aarch64-darwin"
-  ];
+  gated = config.flake.lib.gatedSystems;
 
   # The findings for one kind of attribute on one system: names without an
   # entry and entries naming nothing, then, for checks, the classes the gate

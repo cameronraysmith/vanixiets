@@ -33,6 +33,20 @@ Trust boundary: equal derivation paths show the build recipe is unchanged, not t
 - **WHEN** a host exists only at the candidate commit
 - **THEN** its toplevel appears in that commit's map only, and the report lists it as added
 
+### Requirement: A system the flake publishes no checks for is dumped as an empty map
+
+For each `s` in `systems` that is not a name of the flake's `checks` at a commit, `just drv-diff` SHALL dump `checks.<s>` at that commit as an empty map, write a line saying so to the run's header, and not fail for it; the configuration and home maps SHALL be dumped as on any other run.
+
+#### Scenario: aarch64-linux among the systems
+
+- **WHEN** `just drv-diff <before> <after> "" "x86_64-linux aarch64-darwin aarch64-linux"` runs between two commits whose flake publishes no `checks.aarch64-linux`
+- **THEN** the header names `checks.aarch64-linux` as dumped empty at both commits, every home and toplevel is compared, and the run exits by the allow-list
+
+#### Scenario: A comparison across the removal of a check set
+
+- **WHEN** the before commit publishes `checks.aarch64-linux` and the after commit does not, and `aarch64-linux` is among the systems
+- **THEN** each of its attributes is reported as removed and must be declared, as any other removal
+
 ### Requirement: `just drv-diff` reads each side from its commit only
 
 `just drv-diff` SHALL resolve `before` and `after` with `git rev-parse --verify <rev>^{commit}` and evaluate each through the flake reference `git+file://<repo>?rev=<commit>`.

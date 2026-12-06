@@ -86,12 +86,12 @@ check-fast nom="auto" push="off" system="" remote="magnetite":
 
 # The check set covers every nixos, darwin and home configuration; the evaluator is the
 # host's nix-eval-jobs (pkgs/by-name/vanixiets-check/vanixiets-check.sh, ifd).
-# Usage: just check-ifd                    (all three systems)
+# Usage: just check-ifd                    (every system the flake publishes checks for)
 # just check-ifd "aarch64-darwin"
-[doc("Evaluate every check of the given systems with import-from-derivation disallowed, as nixbot's CI does; nothing is built")]
+[doc("Evaluate every check of the given systems, or with systems empty of every system the flake publishes checks for, with import-from-derivation disallowed, as nixbot's CI does; nothing is built")]
 [group('nix')]
 [positional-arguments]
-check-ifd systems="x86_64-linux aarch64-linux aarch64-darwin" workers="4" mem="4096":
+check-ifd systems="" workers="4" mem="4096":
     {{ nix_cmd }} run .#vanixiets-check -- ifd "$@"
 
 # The cross-revision drvPath oracle: every nixos/darwin toplevel, every home activationPackage,
@@ -99,6 +99,8 @@ check-ifd systems="x86_64-linux aarch64-linux aarch64-darwin" workers="4" mem="4
 # eval-identity it holds the evaluator fixed (stock nix) and varies the revision. Differences must
 # be declared in `allow` (a change's drv-delta.txt; format in `nix run .#drv-diff -- --help`);
 # the checks and runtime tests built from the whole flake source, or nearly all of it, are allowed by modules/apps/drv-diff-base-allow.txt.
+# A system in `systems` the flake publishes no checks for at a commit (aarch64-linux, which the gate
+# does not build) is dumped there as an empty map; homes and toplevels are dumped for every system.
 # Each side is read from its commit only, so pass a jj change by commit id:
 #   $(jj log -r <rev> --no-graph -T commit_id)
 # Usage: just drv-diff <before> <after> [openspec/changes/<change>/drv-delta.txt]

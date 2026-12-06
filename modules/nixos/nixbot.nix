@@ -170,18 +170,12 @@ in
         # reachable, nothing lands. In an emergency, `attribute =
         # "checks.x86_64-linux"` in nixbot.toml restricts nixbot to Linux
         # checks without a deploy. The alternative, telling an absent Mac
-        # from a failed check, is analysed in commit 7b4f12bb. evalSystems
-        # matters because nixbot.toml's attribute is "checks": it is what
-        # keeps aarch64-linux, which no builder here serves, unevaluated
-        # (nixbot/nixbot/nix/select.nix:37-50).
-        buildSystems = [
-          "x86_64-linux"
-          "aarch64-darwin"
-        ];
-        evalSystems = [
-          "x86_64-linux"
-          "aarch64-darwin"
-        ];
+        # from a failed check, is analysed in commit 7b4f12bb. Both lists are
+        # flake.lib.gatedSystems, the only systems the flake publishes
+        # checks for; nixbot.toml's attribute "checks" is narrowed to
+        # evalSystems (nixbot/nixbot/nix/select.nix:37-50).
+        buildSystems = flakeLib.gatedSystems;
+        evalSystems = flakeLib.gatedSystems;
 
         # Caps concurrent `nix build` client processes, not CPU: the default
         # (the 16 cores) let darwin attributes, which wait on a remote Mac,

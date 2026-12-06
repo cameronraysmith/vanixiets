@@ -14,7 +14,10 @@ dumps, without building, a map from attribute name to drvPath for:
   darwin    darwinConfigurations.<h>.config.system.build.toplevel
   home      homeConfigurations."<name>".activationPackage
   checks.S  checks.<S> for each S in --systems
-            (default "x86_64-linux aarch64-darwin")
+            (default "x86_64-linux aarch64-darwin"); a system the flake
+            publishes no checks for at a commit (aarch64-linux, which the
+            gate does not build) is dumped there as an empty map, so its
+            homes and toplevels are still compared and nothing fails
   vmTests.S vmTests.<S> for each S in --vm-systems
             (default "x86_64-linux aarch64-linux")
 and compares them. Configurations and homes are evaluated one attribute per
@@ -250,7 +253,18 @@ dump_jobs() {
       nixos) dump_cfg nixos nixosConfigurations config.system.build.toplevel "$side" "$commit" ;;
       darwin) dump_cfg darwin darwinConfigurations config.system.build.toplevel "$side" "$commit" ;;
       home) dump_cfg home homeConfigurations activationPackage "$side" "$commit" ;;
-      checks.*) dump_jobs "$set" "$side" "$commit" --force-recurse ;;
+      checks.*)
+        if present=$("$NIX_STOCK" eval --json --option eval-cache false "git+file://$repo?rev=$commit#checks" \
+          --apply "c: c ? \"${set#checks.}\"" 2>>"$dir/$set.$side.err"); then :; else
+          die "$set at $side: could not read which systems have checks (see $dir/$set.$side.err)"
+        fi
+        if [ "$present" = true ]; then
+          dump_jobs "$set" "$side" "$commit" --force-recurse
+        else
+          : >"$dir/$set.$side.jsonl"
+          echo "no $set at $side: the flake publishes no checks for that system, dumped as empty" | tee -a "$header"
+        fi
+        ;;
       vmTests.*) dump_jobs "$set" "$side" "$commit" ;;
     esac
     echo "dumped $set at $side ($(wc -l <"$dir/$set.$side.jsonl" | tr -d ' ') attributes) in $(seconds $((${EPOCHREALTIME/./} - t)))s" | tee -a "$header"
