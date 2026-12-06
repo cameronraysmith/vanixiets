@@ -24,23 +24,23 @@ Relies on: A616, A617, A622; S: the script, `.agents/environment.json`.
 
 #### Scenario: Nothing can be installed
 
-- **WHEN** Nix is absent and `make install-nix` fails
+- **WHEN** Nix is absent and `scripts/bootstrap/install-nix.sh` fails
 - **THEN** `install.log` holds the installer's output, the script exits with the installer's status without running `sandbox-setup`, and the install command exits 0
 
-#### Scenario: Neither nix nor make
+#### Scenario: An image without make
 
 - **WHEN** Nix is absent and `make` is not on the PATH
-- **THEN** the script prints one line saying Nix cannot be installed and exits non-zero
+- **THEN** the script installs Nix all the same, since it calls no `make`
 
 ### Requirement: Nix is installed only with the repository's pin
 
-(R3) When `nix` is not on the PATH and `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` does not exist, the script SHALL run `make install-nix` from the repository root, and it SHALL source that file, when readable, before running `nix`; it SHALL NOT install Nix any other way.
-Relies on: A611, A612, A613; S: the Makefile's `install-nix` target, whose `trusted-users` includes `@sudo`.
+(R3) When `nix` is not on the PATH and `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` does not exist, the script SHALL run `bash scripts/bootstrap/install-nix.sh` from the repository it belongs to, and it SHALL source that file, when readable, before running `nix`; it SHALL NOT install Nix any other way, and SHALL NOT call `make`.
+Relies on: A611, A612, A613; S: `scripts/bootstrap/install-nix.sh`, whose `trusted-users` includes `@sudo`; the `claude-sandbox-setup-script` check.
 
 #### Scenario: A fresh environment
 
 - **WHEN** a conversation starts with no Nix, as the `antigravity` user with passwordless sudo
-- **THEN** the script installs the Makefile's pinned Nix with the daemon and runs `sandbox-setup` with it
+- **THEN** the script installs the repository's pinned Nix with the daemon and runs `sandbox-setup` with it
 
 ### Requirement: The Nix profiles reach every agent command's PATH
 
@@ -120,7 +120,7 @@ Relies on: S: the `claude-sandbox-setup-script` check.
 
 ### Requirement: The install step streams the setup's output
 
-(R10) The script SHALL print the output of `make install-nix` and of `sandbox-setup` and append it to `~/.local/state/sandbox-bootstrap/install.log` line by line as it is printed, still running when that directory cannot be made.
+(R10) The script SHALL print the output of `scripts/bootstrap/install-nix.sh` and of `sandbox-setup` and append it to `~/.local/state/sandbox-bootstrap/install.log` line by line as it is printed, still running when that directory cannot be made.
 Relies on: A616; S: the script.
 
 #### Scenario: An Antigravity environment

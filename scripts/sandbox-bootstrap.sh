@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The install command of .agents/environment.json and of `make
-# sandbox-bootstrap`, run before Nix exists: installs the pinned Nix when there
-# is none, puts the default Nix profile on an Antigravity PATH line, and runs
+# The install command of .agents/environment.json and of the Makefile's
+# `sandbox-bootstrap` target, run before Nix exists and needing no Makefile:
+# installs the pinned Nix with scripts/bootstrap/install-nix.sh when there is
+# none, puts the default Nix profile on an Antigravity PATH line, and runs
 # the sandbox-setup app from main, which does everything else. Exits with the
 # first failing step's status; the caller's `|| true` keeps the platform's
 # install from failing. The `claude-sandbox-setup-script` check shellchecks
@@ -20,11 +21,7 @@ daemon=/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 # errexit does not apply in here: this runs as the non-final part of an `&&` list in a pipeline, so each step that must stop the run needs `|| return`.
 bootstrap() {
   if ! command -v nix >/dev/null 2>&1 && [ ! -e "$daemon" ]; then
-    if ! command -v make >/dev/null 2>&1; then
-      echo "sandbox-bootstrap: neither nix nor make is on PATH, so Nix cannot be installed"
-      return 127
-    fi
-    make -C "$root" --no-print-directory install-nix || return
+    "$BASH" "$root/scripts/bootstrap/install-nix.sh" || return
   fi
 
   # Puts nix on an agent command's PATH even when sandbox-setup fails before

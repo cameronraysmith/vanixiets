@@ -87,6 +87,13 @@ let
     lib.any (i: lib.sublist i n lines == want) (lib.range 0 (lib.length lines - n));
   installScript = ../../scripts/sandbox-bootstrap.sh;
   installText = builtins.readFile installScript;
+  # The pre-Nix installer the install script runs, by the path it names
+  # relative to the repository root.
+  installer = "scripts/bootstrap/install-nix.sh";
+  callsMake =
+    builtins.match "(.*[^[:alnum:]_.-])?make([^[:alnum:]_.-].*)?" (
+      builtins.replaceStrings [ "\n" ] [ " " ] installText
+    ) != null;
   installRun = nixRun "nix --extra-experimental-features 'nix-command flakes' run" "sandbox-setup";
   defaultBin = "/nix/var/nix/profiles/default/bin";
   escapedBin = builtins.replaceStrings [ "/" ] [ "\\/" ] defaultBin;
@@ -202,6 +209,15 @@ in
             "scripts/sandbox-bootstrap.sh must hold the /etc/environment step and the `nix run` command generated from lib/caches.nix:\n${lib.concatLines installPath}${lib.concatLines installRun}";
           assert lib.assertMsg (lib.hasInfix "\n\t@bash scripts/sandbox-bootstrap.sh" makeTarget)
             "the Makefile's sandbox-bootstrap target must run `bash scripts/sandbox-bootstrap.sh`";
+          assert lib.assertMsg
+            (
+              lib.hasInfix ''"$BASH" "$root/${installer}" || return'' installText
+              && builtins.pathExists (../.. + "/${installer}")
+            )
+            "scripts/sandbox-bootstrap.sh must install Nix with `\"$BASH\" \"$root/${installer}\" || return`, and ${installer} must exist";
+          assert lib.assertMsg (
+            !callsMake
+          ) "scripts/sandbox-bootstrap.sh must not mention make: it runs on images without it";
           assert lib.assertMsg (
             environment == { inherit install; }
           ) ".agents/environment.json must be exactly ${builtins.toJSON { inherit install; }}";
@@ -212,25 +228,28 @@ in
             ${lib.concatMapStrings (package: "test -x ${lib.getExe package}\n") (lib.attrValues packages)}
             shellcheck ${installScript}
 
-            # The unmodified install script, run where nix is absent and the
-            # daemon profile script does not exist; each row's PATH holds only
-            # the tools and stubs it names, so a row without make has none.
+            # The unmodified install script, copied into a fixture tree whose
+            # ${installer} is a stub, so the script finds the stub from its
+            # own location; nix is absent and the daemon profile script does
+            # not exist. Each row's PATH holds only the tools and stubs it
+            # names.
             bash=${pkgs.bash}/bin/bash
-            B=$PWD/base S=$PWD/stubs
-            mkdir -p "$B" "$S"/nix3 "$S"/nix0 "$S"/make7 "$S"/late "$S"/sudo-ok "$S"/sudo-fail
+            B=$PWD/base S=$PWD/stubs T=$PWD/tree
+            mkdir -p "$B" "$S"/nix3 "$S"/nix0 "$S"/late "$S"/sudo-ok "$S"/sudo-fail "$T"/scripts/bootstrap
+            cp ${installScript} "$T"/scripts/sandbox-bootstrap.sh
             ln -s ${pkgs.coreutils}/bin/dirname ${pkgs.coreutils}/bin/mkdir ${pkgs.coreutils}/bin/tee ${pkgs.gawk}/bin/awk ${pkgs.gnused}/bin/sed "$B"/
             stub() { printf '#!%s\n%s\n' "$bash" "$2" >"$1"; chmod +x "$1"; }
             stub "$S"/nix3/nix 'echo stub nix; exit 3'
             stub "$S"/nix0/nix 'echo stub nix; exit 0'
-            stub "$S"/make7/make "echo stub make; ${pkgs.coreutils}/bin/cp $S/nix0/nix $S/late/nix; exit 7"
             stub "$S"/sudo-ok/sudo '[ "$1" = -n ] && shift; exec "$@"'
             ln -s ${pkgs.coreutils}/bin/true "$S"/sudo-ok/
             stub "$S"/sudo-fail/sudo 'exit 1'
+            installer() { stub "$T"/${installer} "echo stub installer; ${pkgs.coreutils}/bin/cp $S/nix0/nix $S/late/nix; exit $1"; }
             fail() { echo "$1"; cat "$2"; exit 1; }
             row() {
               local status=0
-              rm -rf home && mkdir home
-              env -i HOME="$PWD/home" PATH="$4" ETC_ENVIRONMENT="$3" "$bash" ${installScript} >"$1.out" 2>&1 || status=$?
+              rm -rf home "$S"/late/nix && mkdir home
+              env -i HOME="$PWD/home" PATH="$4" ETC_ENVIRONMENT="$3" "$bash" "$T"/scripts/sandbox-bootstrap.sh >"$1.out" 2>&1 || status=$?
               [ "$status" = "$2" ] || fail "$1: status $status, expected $2" "$1.out"
               echo "$1: status $status"
             }
@@ -240,12 +259,15 @@ in
             row nix-exit-3 3 "$PWD/none" "$B:$S/nix3"
             has home/.local/state/sandbox-bootstrap/install.log 'stub nix'
             row nix-exit-0 0 "$PWD/none" "$B:$S/nix0"
-            row no-nix-no-make 127 "$PWD/none" "$B"
-            has no-nix-no-make.out 'sandbox-bootstrap: neither nix nor make is on PATH'
-            row make-exit-7 7 "$PWD/none" "$B:$S/make7:$S/late"
-            has make-exit-7.out 'stub make'
-            [ -x "$S"/late/nix ] || fail 'make-exit-7: the stub make did not put nix on PATH' make-exit-7.out
-            ! grep -q 'stub nix' make-exit-7.out || fail 'make-exit-7: nix ran after the failed install' make-exit-7.out
+            installer 7
+            row installer-exit-7 7 "$PWD/none" "$B:$S/late"
+            has home/.local/state/sandbox-bootstrap/install.log 'stub installer'
+            [ -x "$S"/late/nix ] || fail 'installer-exit-7: the stub installer did not put nix on PATH' installer-exit-7.out
+            ! grep -q 'stub nix' installer-exit-7.out || fail 'installer-exit-7: nix ran after the failed install' installer-exit-7.out
+            installer 0
+            row installer-then-nix 0 "$PWD/none" "$B:$S/late"
+            has installer-then-nix.out 'stub installer'
+            has installer-then-nix.out 'stub nix'
 
             printf 'LANG=C.UTF-8\nPATH=/opt/antigravity/bin:/usr/bin\n' >bare
             printf 'LANG=C.UTF-8\nPATH=/opt/antigravity/bin:/nix/var/nix/profiles/default/bin:/usr/bin\n' >bare.want

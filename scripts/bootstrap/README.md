@@ -21,7 +21,7 @@ make passes a variable given on its command line, or present in its environment,
 ## System-level effects
 
 `install-nix.sh`, `uninstall-nix.sh`, `bootstrap.sh` and `bootstrap-prep-darwin.sh` act beyond the invoking account: they create or remove `/nix`, the build users, the daemon unit and `/etc/nix`, or run `xcode-select --install` and the Homebrew installer.
-No check runs them for real: the check runs every script against stubs that record each command, and the real installer runs only when a hosted sandbox's bootstrap installs Nix on Linux through `make install-nix` (`scripts/sandbox-bootstrap.sh`) and when a person bootstraps a Mac.
+No check runs them for real: the check runs every script against stubs that record each command, and the real installer runs only when a hosted sandbox's bootstrap, `scripts/sandbox-bootstrap.sh`, installs Nix on Linux by running `bash scripts/bootstrap/install-nix.sh`, and when a person bootstraps a Mac.
 `verify.sh`, `check-secrets.sh` and `install-direnv.sh` only read or install into the invoking user's Nix profile.
 
 Before the next real Mac bootstrap after a change to these scripts, run the Mac path once in a throwaway clone of a macOS image without Nix, preferably also without the Command Line Tools:

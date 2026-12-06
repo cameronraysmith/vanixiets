@@ -165,17 +165,18 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** `git config --global` writes to the XDG file although `~/.gitconfig` exists, or `--global --get` reads the XDG file beside an existing `~/.gitconfig`
 - **THEN** this assumption is void, and the profile's seeded `~/.gitconfig` must be re-examined
 
-### Requirement: A622 — The image has make, and the install runs from the repository root
+### Requirement: A622 — The install runs from the repository root under bash
 
-It is true of an Antigravity remote environment, independent of what this fleet builds, that `make` is on the PATH of a fresh conversation, and that the platform runs `.agents/environment.json`'s `install` in the repository root with `bash -e -c`.
+It is true of an Antigravity remote environment, independent of what this fleet builds, that `bash` is on the PATH of a fresh conversation, and that the platform runs `.agents/environment.json`'s `install` in the repository root with `bash -e -c`.
+The install step does not rely on `make`, which the image also had when measured.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
 #### Scenario: Measured on 2026-12-05
 
-- **WHEN** a fresh conversation's agent looked for `make` and the platform's install invocation was read
-- **THEN** `make` was present, and the install ran as `bash -e -c "<install>"` from the repository root
+- **WHEN** the platform's install invocation was read
+- **THEN** the install ran as `bash -e -c "<install>"` from the repository root
 
-#### Scenario: The image drops make
+#### Scenario: The platform changes its install invocation
 
-- **WHEN** a conversation's `install.log` reports that neither nix nor make is on the PATH
-- **THEN** this assumption is void, and the install script's Nix installation loses its discharge
+- **WHEN** a conversation's `install.log` gains no line although the platform reports running the install, or the install runs outside the repository root
+- **THEN** this assumption is void, and the install command loses its discharge

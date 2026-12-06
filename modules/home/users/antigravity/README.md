@@ -9,7 +9,7 @@ The design and the environment's measured facts are in the OpenSpec change `boot
 Antigravity runs a repository's `.agents/environment.json` `install` command from the repository's root before the agent starts.
 This repository's is `bash scripts/sandbox-bootstrap.sh || true` (`make sandbox-bootstrap` runs the same script), which:
 
-- installs Nix with `make install-nix` when `nix` is absent and `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` does not exist, which pins the fleet's Nix, starts its daemon and trusts the `sudo` group, so `antigravity` may pass the fleet's caches (with no `make` on the PATH it prints one line and exits non-zero);
+- installs Nix with `bash scripts/bootstrap/install-nix.sh` when `nix` is absent and `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` does not exist, which pins the fleet's Nix, starts its daemon and trusts the `sudo` group, so `antigravity` may pass the fleet's caches; nothing on this path needs `make`;
 - when a line of `/etc/environment` begins `PATH=/opt/antigravity/bin:`, bare or quoted, without `/nix/var/nix/profiles/default/bin`, inserts that directory directly after `/opt/antigravity/bin:` through `sudo -n` (printing `cannot write … without sudo` and going on when that fails), so an agent command can run `nix` even when `sandbox-setup` fails before its own rewrite;
 - runs the flake app `sandbox-setup` from `git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1`, with `cache.nixos.org` and `cache.scientistexperience.net` and their keys, never from the clone.
 
