@@ -9,9 +9,9 @@ Trust boundary: the check sees definition sites and listing only, not whether a 
 
 ### Requirement: Each aspect is one definition importing its listed parts
 
-`flake.modules.nixos.base`, `flake.modules.darwin.base` and `flake.modules.homeManager.ai` SHALL each have exactly one definition, in its list file, importing the class's modules named by `flake.lib.nixosBaseParts`, `flake.lib.darwinBaseParts` or `flake.lib.homeAiParts`, in list order.
+`flake.modules.nixos.base`, `flake.modules.darwin.base` and `flake.modules.homeManager.ai` SHALL each have exactly one definition, in its list file, importing the class's modules named by `flake.lib.nixosBaseParts`, `flake.lib.darwinBaseParts` or `flake.lib.homeAiParts`, in list order. Each part SHALL be a separately importable module.
 
-Trust boundary: this fixes where membership is written and that each part is a separately importable module. It does not fix the order list options take, which import depth decides (A344, A375).
+**Trust boundary**: this does not fix the order list options take, which import depth decides (A344, A375).
 
 #### Scenario: The aspects' definitions are read
 
@@ -66,9 +66,9 @@ Trust boundary: definition sites and listing only; not whether a part belongs, n
 
 ### Requirement: Each step is accepted on its own derivation comparison
 
-Each step SHALL be one commit accepted by `just drv-diff` against an allow-list naming exactly the attributes it changes, and by `drv-order-trace.py` over every changed toplevel and home.
+Each step SHALL be one commit accepted by `just drv-diff` against an allow-list naming exactly the attributes it changes, and by `drv-order-trace.py` over every changed toplevel and home. What profiles link SHALL be compared on builds before landing (A376).
 
-Trust boundary: no attribute moves undeclared and no other field differs; what profiles link is compared on builds before landing (A376).
+**Trust boundary**: the derivation comparisons do not show what profiles link.
 
 #### Scenario: A leaf differs only in an accepted order
 

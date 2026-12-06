@@ -9,15 +9,9 @@ Trust boundary: the confinement check reads the source text of `.nix` files unde
 
 ### Requirement: vanixiets.secrets is declared on both classes
 
-`flake.modules.nixos.secrets` and `flake.modules.darwin.secrets`, defined in `modules/system/secrets.nix`, SHALL declare `options.vanixiets.secrets`, an attribute set of submodules keyed by generator name with the fields below, and each SHALL carry one `key` and be imported by `nixos.base` and `darwin.base`.
-
-**Self-import**: a module that writes or reads `vanixiets.secrets` imports its class's secrets module itself when some configuration evaluates it without that class's base aspect: every NixOS and darwin module of a clan service, and every feature module that a runtime test or check fixture imports without the base aspect.
+`flake.modules.nixos.secrets` and `flake.modules.darwin.secrets`, defined in `modules/system/secrets.nix`, SHALL declare `options.vanixiets.secrets`, an attribute set of submodules keyed by generator name with the fields the requirements `The writable fields of a vanixiets.secrets entry` and `The read-only fields of a vanixiets.secrets entry` give, and each SHALL carry one `key` and be imported by `nixos.base` and `darwin.base`.
 
 **Trust boundary**: the option fixes the shape of a declaration. It does not check that a declared recipe produces the files it names.
-
-**Writable fields**: `share`, `dependencies`, `validation`, `runtimeInputs`, `script`, `prompts.<p>.{description,type,persist}` and `prompts.<p>.display.{group,label,required,helperText}` on the generator; `files.<f>.{secret,deploy,owner,group,mode,neededFor,restartUnits}` on each file, each defaulting to `null` (`[ ]` for a list); and `provided`, a boolean defaulting to false.
-
-**Read-only fields**: `files.<f>.{path,value,exists,placeholder}` on each file, and `resolved` on the entry: the generator as the backend evaluated it, in the writable fields' names, with the backend's defaults for every field no module set.
 
 **Discharged by**: `nix eval` of `vanixiets.secrets` on every NixOS and darwin host, and of the option's declared fields.
 
@@ -26,10 +20,32 @@ Trust boundary: the confinement check reads the source text of `.nix` files unde
 - **WHEN** `nixosConfigurations.<h>.config.vanixiets.secrets` and `darwinConfigurations.<h>.config.vanixiets.secrets` are evaluated for every fleet host after the first delivery step
 - **THEN** each evaluates, to `{ }` before any feature moves
 
+### Requirement: A module that uses vanixiets.secrets without the base aspect imports the secrets module itself
+
+A module that writes or reads `vanixiets.secrets` SHALL import its class's secrets module itself when some configuration evaluates it without that class's base aspect: every NixOS and darwin module of a clan service, and every feature module that a runtime test or check fixture imports without the base aspect.
+
 #### Scenario: A clan-free fixture imports a secret-owning module
 
 - **WHEN** a fixture that does not import clan-core evaluates a module that writes `vanixiets.secrets`
 - **THEN** it evaluates, because that module imports the secrets module
+
+### Requirement: The writable fields of a vanixiets.secrets entry
+
+The writable fields of a `vanixiets.secrets` entry SHALL be exactly `share`, `dependencies`, `validation`, `runtimeInputs`, `script`, `prompts.<p>.{description,type,persist}` and `prompts.<p>.display.{group,label,required,helperText}` on the generator; `files.<f>.{secret,deploy,owner,group,mode,neededFor,restartUnits}` on each file, each defaulting to `null` (`[ ]` for a list); and `provided`, a boolean defaulting to false.
+
+#### Scenario: The declared writable fields
+
+- **WHEN** the option's declared fields are evaluated
+- **THEN** the generator and each file carry exactly the writable fields above, each defaulting to `null` (`[ ]` for a list), and `provided` defaults to false
+
+### Requirement: The read-only fields of a vanixiets.secrets entry
+
+The read-only fields of a `vanixiets.secrets` entry SHALL be exactly `files.<f>.{path,value,exists,placeholder}` on each file, and `resolved` on the entry: the generator as the backend evaluated it, in the writable fields' names, with the backend's defaults for every field no module set.
+
+#### Scenario: The declared read-only fields
+
+- **WHEN** the option's declared fields are evaluated, and the translation judge's read-back, absent-placeholder and resolved fixtures run
+- **THEN** each file carries exactly the read-only fields `path`, `value`, `exists` and `placeholder`, and the entry `resolved`; `resolved` holds the backend's evaluated generator under the writable fields' names, with the backend's default for every field no module set
 
 ### Requirement: The secrets module writes only defined fields, and only when clan is present
 
@@ -71,7 +87,7 @@ For each entry and each declared file, the secrets module SHALL set the read-onl
 
 A module that reads a generator declared by a clan-core service SHALL declare `vanixiets.secrets.<name>.provided = true` for it and read only the read-only fields of its files, and the secrets module SHALL NOT define that generator.
 
-**Readers**: `lib/host-keys.nix` reads `openssh`, and cinnabar's `zt-dns` feature reads `zerotier-network-zerotier`, in this way.
+`lib/host-keys.nix` reads `openssh`, and cinnabar's `zt-dns` feature reads `zerotier-network-zerotier`, in this way.
 
 **Trust boundary**: a provided entry assumes the clan service declares the generator, as world assumption `A364 — clan-core's own services declare generators the fleet reads` records.
 
@@ -99,15 +115,11 @@ A module that reads a generator declared by a clan-core service SHALL declare `v
 
 ### Requirement: Homes see a view of the secrets they own
 
-`flake.modules.homeManager.secrets` SHALL declare a home option `vanixiets.secrets` of `{ files.<f>.{path,placeholder} }` entries, default `{ }`, imported by every home configuration. The bridge modules SHALL set it for every home-manager user of the host. No home-manager module SHALL read `osConfig.clan.core.vars` or `osConfig.sops`.
-
-**Exception**: `modules/home/ai/omnigent/credentials.nix` lives under `modules/home` but is no home-manager module: it defines `flake.lib.mkOmnigentWorkerCredentials` and the omnigent credential policy, functions a host evaluates with its own configuration as `osConfig`, and it reads that host's `sops.secrets` and `sops.templates` to judge what sops-nix installs for each worker.
-
-**Bridge**: `flake.modules.nixos.hm-sops-bridge` and `flake.modules.darwin.hm-sops-bridge`, each keyed `vanixiets/hm-sops-bridge` through `flake.lib.exportAs` and imported by `nixos.base` and `darwin.base`, add to `home-manager.sharedModules` the home option and a module that sets it, in each home, from that home's `home.username` `u` to the host's `vanixiets.secrets` entries that have a file whose `owner` is `u`, whether or not `u` is in `hm-sops-bridge.users`.
+`flake.modules.homeManager.secrets` SHALL declare a home option `vanixiets.secrets` of `{ files.<f>.{path,placeholder} }` entries, default `{ }`, imported by every home configuration. The bridge modules SHALL set it for every home-manager user of the host.
 
 **Trust boundary**: the view carries delivered locations, not contents, and only for files the home's user owns. It says nothing about `clan.core.settings`, which `vcs-signing.nix` still reads for the machine name.
 
-**Discharged by**: `nix eval` of the view on cameron's home on cinnabar, crs58's home on stibnite, and a standalone `homeConfigurations` entry; the translation judge's home-view fixture, which evaluates a whole view on a stub host without sops placeholders; a source search of `modules/home` for `osConfig.clan.core.vars`, which finds no file, and for `osConfig.sops`, which finds only the exception above.
+**Discharged by**: `nix eval` of the view on cameron's home on cinnabar, crs58's home on stibnite, and a standalone `homeConfigurations` entry; the translation judge's home-view fixture, which evaluates a whole view on a stub host without sops placeholders.
 
 #### Scenario: A darwin home's signing key
 
@@ -119,15 +131,37 @@ A module that reads a generator declared by a clan-core service SHALL declare `v
 - **WHEN** a `homeConfigurations` entry is evaluated
 - **THEN** its `vanixiets.secrets` is `{ }` and its `vcs.signing.keyFile` equals the parent revision's
 
+### Requirement: The bridge modules set each home's view from the files its user owns
+
+`flake.modules.nixos.hm-sops-bridge` and `flake.modules.darwin.hm-sops-bridge`, each keyed `vanixiets/hm-sops-bridge` through `flake.lib.exportAs` and imported by `nixos.base` and `darwin.base`, SHALL add to `home-manager.sharedModules` the home option and a module that sets it, in each home, from that home's `home.username` `u` to the host's `vanixiets.secrets` entries that have a file whose `owner` is `u`, whether or not `u` is in `hm-sops-bridge.users`.
+
+#### Scenario: A user outside the bridge's user list owns a file
+
+- **WHEN** a host imports the bridge module and its `vanixiets.secrets` entry has one file whose `owner` is a home's `home.username` and one owned by another user, neither user in `hm-sops-bridge.users`
+- **THEN** the host's `home-manager.sharedModules` carry the home option and the module that sets it, and that home's `vanixiets.secrets` view holds exactly the file its user owns
+
+#### Scenario: The bridge is part of each class's base
+
+- **WHEN** a NixOS or darwin host's homes are evaluated
+- **THEN** the host imports `hm-sops-bridge` through `nixos.base` or `darwin.base`, under the key `vanixiets/hm-sops-bridge`, and each home's view is set
+
+### Requirement: No home-manager module reads clan's vars or sops options
+
+No home-manager module SHALL read `osConfig.clan.core.vars` or `osConfig.sops`.
+`modules/home/ai/omnigent/credentials.nix` lives under `modules/home` but is no home-manager module: it defines `flake.lib.mkOmnigentWorkerCredentials` and the omnigent credential policy, functions a host evaluates with its own configuration as `osConfig`, and it reads that host's `sops.secrets` and `sops.templates` to judge what sops-nix installs for each worker.
+
+**Discharged by**: a source search of `modules/home` for `osConfig.clan.core.vars`, which finds no file, and for `osConfig.sops`, which finds only `modules/home/ai/omnigent/credentials.nix`.
+
+#### Scenario: The home modules are searched
+
+- **WHEN** `modules/home` is searched for `osConfig.clan.core.vars` and `osConfig.sops`
+- **THEN** no file names the first, and only `modules/home/ai/omnigent/credentials.nix` names the second
+
 ### Requirement: Obligations read the option or the backend function
 
-An obligation SHALL read a secret only through `hostConfig.vanixiets.secrets.<name>` or `flake.lib.secretsBackend.generatorsOf hostConfig`, and no obligation file SHALL name `clan.core.vars`.
+An obligation SHALL read a secret only through `hostConfig.vanixiets.secrets.<name>` or `flake.lib.secretsBackend.generatorsOf hostConfig`, and no obligation file SHALL name `clan.core.vars`. Each obligation's `failures`, evaluated for every NixOS and darwin host after the step that moves it, SHALL equal its value at the step's parent revision.
 
-**By-name readers**: an obligation that reads one host's secret by name reads `hostConfig.vanixiets.secrets.<name>`, a file's location from its read-only fields and its custody from `resolved`. These are `commitSigningObligations`, `hostKeyObligations`, the omnigent fleet obligations and the r2-usage obligation.
-
-**Backend readers**: `sharedVarsObligations` and `flake.lib.fleetDeployer`'s local secrets, which judge every generator on a host, and an obligation that asks whether the backend declares a generator at all, take the generators from `flake.lib.secretsBackend.generatorsOf hostConfig`, defined in `modules/system/secrets.nix`.
-
-**Trust boundary**: the obligations keep their logic and fixtures' meaning; this fixes only where they read. `generatorsOf` is the backend's whole tree, including generators clan's own services declare.
+**Commentary**: `generatorsOf` is the backend's whole tree, including generators clan's own services declare.
 
 **Discharged by**: `checks.x86_64-linux.{host-key-obligations,shared-vars-obligations,fleet-deployer-obligations}` and the commit-signing and omnigent obligation checks building; for every host, each obligation's `failures` equal to its parent-revision value.
 
@@ -138,13 +172,9 @@ An obligation SHALL read a secret only through `hostConfig.vanixiets.secrets.<na
 
 ### Requirement: No module outside the seam names the backend
 
-`checks.x86_64-linux.secrets-seam-confinement` SHALL compare a literal list against the files the confinement search finds, and SHALL fail when they differ. It is its own `runCommand`, built from the two lists alone as `flake.lib.mkStructuralCheck` builds, so that a failure prints each list one file per line. Before the last delivery step the literal list SHALL only shrink; after it, the list SHALL be exactly the final list below.
+`checks.x86_64-linux.secrets-seam-confinement` SHALL compare a literal list against the files the confinement search finds, and SHALL fail when they differ. It is its own `runCommand`, built from the two lists alone as `flake.lib.mkStructuralCheck` builds, so that a failure prints each list one file per line. Before the last delivery step the literal list SHALL only shrink; after it, the list SHALL be exactly the list the requirement `The confinement check's final list` gives.
 
 **Trust boundary**: the check reads source text. It cannot see an attribute path built from strings at evaluation time, and it says nothing about what clan does with what the seam hands it.
-
-**Search**: the sorted `.nix` files under `modules/`, `_`-prefixed path components included, that have a non-comment line naming `clan.core.vars`, `vars/shared/` or `vars/per-machine/`, excluding the two seam files `modules/system/secrets.nix` and `modules/lib/vars.nix`, which neither the search nor the literal list ever includes. The search matches text: it does not see `inherit (config.clan.core) vars;`, a quoted attribute name, a path built from strings, or a file outside `modules/`.
-
-**Final list**: `modules/vm-tests/{fleet-ingress,devloop-ingest,greptimedb-oom-order,greptimedb-pipeline,perses-greptimedb}.nix`, `modules/checks/greptimedb-envelope.nix` and `modules/checks/ntfy-provisioning.nix`, which run a generator's recipe; `modules/vm-tests/clan-test-vars-fixture.nix`; `modules/checks/secrets-seam-translation.nix`, an independent judge of the translation whose literal fixture is a stub of clan's generator option; `modules/checks/host-key-obligations.nix`, whose literal fixtures stub clan's generator tree; and the four files whose vars literals `modules/lib/vars.nix` documents, `modules/checks/{sops-correspondence,fleet-deployer-obligations,langfuse-query}.nix`, which spell the committed layout, and `modules/checks/commit-signing-key.nix`, which spells a delivered key path.
 
 **Discharged by**: the check building at every step; the mutant below.
 
@@ -153,11 +183,49 @@ An obligation SHALL read a secret only through `hostConfig.vanixiets.secrets.<na
 - **WHEN** a throwaway tree adds a line reading `config.clan.core.vars.generators.ntfy-alerter.files.token.path` to `modules/system/ssh-known-hosts.nix`
 - **THEN** the confinement check fails, and its diff names `modules/system/ssh-known-hosts.nix`
 
+### Requirement: The confinement check's final list
+
+The confinement check's final list SHALL be exactly `modules/vm-tests/{fleet-ingress,devloop-ingest,greptimedb-oom-order,greptimedb-pipeline,perses-greptimedb,clan-test-vars-fixture}.nix` and `modules/checks/{greptimedb-envelope,ntfy-provisioning,secrets-seam-translation,host-key-obligations,sops-correspondence,fleet-deployer-obligations,langfuse-query,commit-signing-key}.nix`.
+
+**Reason**: `modules/vm-tests/{fleet-ingress,devloop-ingest,greptimedb-oom-order,greptimedb-pipeline,perses-greptimedb}.nix`, `modules/checks/greptimedb-envelope.nix` and `modules/checks/ntfy-provisioning.nix` run a generator's recipe; `modules/checks/secrets-seam-translation.nix` is an independent judge of the translation whose literal fixture is a stub of clan's generator option; `modules/checks/host-key-obligations.nix`'s literal fixtures stub clan's generator tree; and the four files whose vars literals `modules/lib/vars.nix` documents, `modules/checks/{sops-correspondence,fleet-deployer-obligations,langfuse-query}.nix`, which spell the committed layout, and `modules/checks/commit-signing-key.nix`, which spells a delivered key path.
+
+#### Scenario: The literal list after the last delivery step
+
+- **WHEN** `checks.x86_64-linux.secrets-seam-confinement` is built after the last delivery step
+- **THEN** its literal list equals these 14 files, and the check passes
+
+### Requirement: An obligation that reads one host's secret by name reads the option
+
+An obligation that reads one host's secret by name SHALL read `hostConfig.vanixiets.secrets.<name>`, a file's location from its read-only fields and its custody from `resolved`. These are `commitSigningObligations`, `hostKeyObligations`, the omnigent fleet obligations and the r2-usage obligation.
+
+#### Scenario: A by-name obligation reads a secret
+
+- **WHEN** `commitSigningObligations`, `hostKeyObligations`, an omnigent fleet obligation or the r2-usage obligation reads a host's secret
+- **THEN** it reads `hostConfig.vanixiets.secrets.<name>`, takes a file's location from the read-only fields and its custody from `resolved`
+
+### Requirement: Obligations that judge every generator take them from the backend function
+
+`sharedVarsObligations` and `flake.lib.fleetDeployer`'s local secrets, which judge every generator on a host, and an obligation that asks whether the backend declares a generator at all, SHALL take the generators from `flake.lib.secretsBackend.generatorsOf hostConfig`, defined in `modules/system/secrets.nix`.
+
+#### Scenario: A whole-backend obligation reads the generators
+
+- **WHEN** `sharedVarsObligations`, `flake.lib.fleetDeployer`'s local secrets, or an obligation that asks whether the backend declares a generator reads a host's generators
+- **THEN** it takes them from `flake.lib.secretsBackend.generatorsOf hostConfig`, which `modules/system/secrets.nix` defines
+
+### Requirement: The confinement search lists the modules that name the backend
+
+The confinement search SHALL find the sorted `.nix` files under `modules/`, `_`-prefixed path components included, that have a non-comment line naming `clan.core.vars`, `vars/shared/` or `vars/per-machine/`, excluding the two seam files `modules/system/secrets.nix` and `modules/lib/vars.nix`, which neither the search nor the literal list ever includes.
+
+**Trust boundary**: the search matches text: it does not see `inherit (config.clan.core) vars;`, a quoted attribute name, a path built from strings, or a file outside `modules/`.
+
+#### Scenario: The search over the module tree
+
+- **WHEN** the confinement search runs over the module tree
+- **THEN** it lists, sorted, every `.nix` file under `modules/` with a non-comment line naming `clan.core.vars`, `vars/shared/` or `vars/per-machine/`, `_`-prefixed components included, and never `modules/system/secrets.nix` or `modules/lib/vars.nix`
+
 ### Requirement: Every step's derivations are unchanged except its allow-list
 
 For each delivery step, the drvPath of every NixOS, darwin and home toplevel and of every check and runtime test SHALL be the same at the step's commit as at its parent, except the differences its `drv-delta/<step>.txt` declares and those the refactor oracle's base allow-list covers. Every `may-change` entry SHALL be resolved to `changed` or removed before the step merges.
-
-**Outputs compared**: `nixosConfigurations.<h>.config.system.build.toplevel`, `darwinConfigurations.<h>.config.system.build.toplevel`, `homeConfigurations.<h>.activationPackage`, and every attribute of `checks.x86_64-linux`, `checks.aarch64-darwin`, `vmTests.x86_64-linux` and `vmTests.aarch64-linux`.
 
 **Trust boundary**: drvPath identity shows the evaluated outputs are unchanged. It does not show that clan generates or installs the same file at runtime, which no host deploy is made to observe because no host's configuration changes.
 
@@ -167,6 +235,15 @@ For each delivery step, the drvPath of every NixOS, darwin and home toplevel and
 
 - **WHEN** `just drv-diff` runs over one delivery step with that step's allow-list
 - **THEN** it exits 0, and no NixOS, darwin or home toplevel and no runtime test differs
+
+### Requirement: Each step's comparison covers every toplevel, home, check and runtime test
+
+The outputs each step's comparison covers SHALL be exactly `nixosConfigurations.<h>.config.system.build.toplevel`, `darwinConfigurations.<h>.config.system.build.toplevel`, `homeConfigurations.<h>.activationPackage`, and every attribute of `checks.x86_64-linux`, `checks.aarch64-darwin`, `vmTests.x86_64-linux` and `vmTests.aarch64-linux`.
+
+#### Scenario: The outputs a step's comparison reads
+
+- **WHEN** `just drv-diff` compares a delivery step with its parent
+- **THEN** it compares every NixOS and darwin toplevel, every home activation package, and every attribute of `checks.x86_64-linux`, `checks.aarch64-darwin`, `vmTests.x86_64-linux` and `vmTests.aarch64-linux`
 
 ### Requirement: Trust boundary of the seam interface
 

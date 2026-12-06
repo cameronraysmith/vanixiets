@@ -1908,7 +1908,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: The sshd service changes its generator
 
 - **WHEN** a clan-core update renames the generator or its files, shares it across machines, or makes sshd present a different key
-- **THEN** this assumption is void; `flake.lib.hostKeys` may read a file sshd no longer presents, and the `host-configuration-independence` requirement `A host whose configuration presents a host key other than its pinned one fails before deploy` loses its discharge until the obligation is restated against the new generator
+- **THEN** this assumption is void; `flake.lib.hostKeys` may read a file sshd no longer presents, and the `host-configuration-independence` requirement `A NixOS host whose configuration presents a host key other than its pinned one fails before deploy` loses its discharge until the obligation is restated against the new generator
 
 ### Requirement: A322 — A committed file reads the same through a repository path and through the flake source string
 

@@ -68,9 +68,9 @@ One section of the host-onboarding guide SHALL list, in order, the steps a new h
 
 ### Requirement: A command prints any configuration's composition from its import tree
 
-`just nix composition <name>` SHALL print, for a NixOS or darwin host or a standalone home, each named module in its evaluated `graph` with its route kind and parent file, and for a standalone home the systems it is built for. This relies on A375, A383, A385 and A386.
+`just nix composition <name>` SHALL print, for a NixOS or darwin host or a standalone home, each named module in its evaluated `graph` with its route kind and parent file, and for a standalone home the systems it is built for. Integrated homes are printed as the standalone home plus the attachment's extra imports. This relies on A375, A383, A385 and A386.
 
-Trust boundary: what the fleet description composes at a commit; integrated homes are printed as the standalone home plus the attachment's extra imports.
+**Trust boundary**: what the fleet description composes at a commit.
 
 #### Scenario: magnetite's composition is printed
 
@@ -84,9 +84,7 @@ Trust boundary: what the fleet description composes at a commit; integrated home
 
 ### Requirement: A named module arriving by an unknown route kind fails the machine check
 
-The fleet obligation `compositionRoutes` SHALL fail, naming the host, the module and its parent's file, when a named module in the host configuration's `graph` has a route kind outside the entry point's list; the machine checks SHALL pass each configuration's `graph` to judges that ask for it. This relies on A383 and A386.
-
-Trust boundary: named modules of checked NixOS and darwin hosts only.
+The fleet obligation `compositionRoutes` SHALL fail, naming the host, the module and its parent's file, when a named module in the checked NixOS or darwin host configuration's `graph` has a route kind outside the entry point's list; the machine checks SHALL pass each configuration's `graph` to judges that ask for it. This relies on A383 and A386.
 
 #### Scenario: A module reaches a host under an unknown parent
 
@@ -306,9 +304,9 @@ The root `justfile` SHALL hold entry points, a module table and `import 'justfil
 
 ### Requirement: Every named recipe exists
 
-`checks.x86_64-linux.justfile-references` SHALL extract each `just <name>` and `just <module> <name>` written as a command in `packages/docs`, the READMEs, `modules/`, `pkgs/`, `.github/` and `openspec/specs`, and fail, naming file and line, when one names no recipe, module or alias.
+`checks.x86_64-linux.justfile-references` SHALL extract each `just <name>` and `just <module> <name>` written as a command in `packages/docs`, the READMEs outside `openspec/changes/` and `docs/notes/`, `modules/`, `pkgs/`, `.github/` and `openspec/specs`, and fail, naming file and line, when one names no recipe, module or alias.
 
-Trust boundary: tracked text at the checked commit, excluding `openspec/changes/` and `docs/notes/`; not text hosts receive at activation.
+**Trust boundary**: tracked text at the checked commit; not text hosts receive at activation.
 
 #### Scenario: A recipe is renamed without its references
 
