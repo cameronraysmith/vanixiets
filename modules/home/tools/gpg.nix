@@ -1,14 +1,20 @@
 { ... }:
 {
   flake.modules.homeManager.tools =
-    { lib, pkgs, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     {
       # `services.gpg-agent.enable` launches the agent via `gpg-agent
       # --supervised`, which on launchd (no inherited LISTEN_FDS socket)
       # exits immediately and gets endlessly respawned; systemd's user
-      # instance does supply that socket, so the agent only works on Linux.
+      # instance does supply that socket, so the agent only works on Linux,
+      # and not in a home without a per-user service manager.
       services.gpg-agent = {
-        enable = pkgs.stdenv.hostPlatform.isLinux;
+        enable = pkgs.stdenv.hostPlatform.isLinux && (config.vanixiets.sandbox.userServiceManager or true);
 
         defaultCacheTtl = 43200; # 12 hours for normal cache
         maxCacheTtl = 86400; # 1 day maximum cache lifetime

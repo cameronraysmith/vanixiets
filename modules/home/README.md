@@ -7,6 +7,7 @@ created: 2026-09-04
 
 Every `.nix` file under this directory is a flake-parts module that contributes `deferredModule` values to `flake.modules.homeManager.<aggregate>`.
 A directory is an aggregate: one user-facing capability, named for what a user gets (`shell`, `development`, `herdr`), never for how it is declared.
+A part of an aggregate that some homes cannot take, because it needs a secret, a user service or a display, is its own aggregate named `<aggregate>-<part>`, with its files in the aggregate's directory: `development-radicle`, `development-gui`, `development-vcs-personal`.
 A user is composed by listing aggregates in `flake.users.<name>.aggregates` (`users/<name>/meta.nix`); `configurations.nix` and `mk-home.nix` turn that list into one `homeConfigurations` output per declared system, and a host's attachment (`flake.fleet.hosts.<host>.users.<account>`, `modules/lib/host-users.nix`) gives the account a home on that host through the `home-manager-integration` aspect.
 A standalone home (`homeConfigurations."<user>@<system>"`) is built for each system in its user's `systems` (`users/lib.nix`), which defaults to the flake's `config.systems`: `modules/systems.nix` imports the `systems` input, `github:nix-systems/default`, whose revision locked in `flake.lock` lists `aarch64-darwin`, `aarch64-linux` and `x86_64-linux` (no `x86_64-darwin`).
 `users/claude-sandbox/meta.nix` and `users/antigravity/meta.nix` narrow `systems` to `x86_64-linux`, and `users/runner/meta.nix` narrows it to `aarch64-darwin`; every other user keeps the default, the alias `cameron` takes crs58's systems (`users/aliases.nix`, `users/aliases-fold.nix`), and a user with no aggregates gets no home (`configurations.nix`).
@@ -32,7 +33,8 @@ Nothing goes into a shared package list on the grounds that several aggregates m
 
 Per-user exceptions are overrides, not omissions.
 A user who cannot run one module of an aggregate imports the aggregate and disables that module with `lib.mkForce` in `users/<name>/default.nix`, keeping the rest of the capability; an exception shared by several users is its own aggregate.
-The `sandbox` aggregate does this for `programs.bash.enable` and `services.ssh-agent.enable` in `users/claude-sandbox` and `users/antigravity`, the profiles that run in a hosted agent sandbox.
+The `sandbox` aggregate does this for `programs.bash.enable` in `users/claude-sandbox` and `users/antigravity`, the profiles that run in a hosted agent sandbox.
+A fact about the home that several parts read is an option its owner declares, read with a default: `sandbox` declares `vanixiets.sandbox.userServiceManager`, false there by default, and the parts that start a user service or timer (`ssh-agent` in `core`, `jj-pr-sync` in `development`, and `gpg-agent`, `home-manager-auto-expire` and the rclone remotes' `rclone-config` unit in `tools`) read it as `config.vanixiets.sandbox.userServiceManager or true`, so a home without `sandbox` starts them as before.
 
 Reusable options and shared data are named deferred modules or `flake.lib` values, never `_name.nix` files pulled in through `imports`; `core/catppuccin.nix` shows the pattern.
 Neither Den (`github:denful/den`, an aspect framework over dendritic flake-parts, which drupol's infra uses) nor `flake-file` (generating `flake.nix` from modules) is adopted here; both are evaluated in `github:drupol/infra`.
@@ -119,7 +121,7 @@ Instead, `just nix home-package-names` prints the sorted package names of every 
 The `<aggregate>/tools.nix` files hold raw packages that no home-manager module owns yet; they are split into per-program files as modules are adopted.
 
 `users/claude-sandbox` is activated as root inside a Claude Code cloud session's container, which has no systemd user manager, and `users/antigravity` as the user antigravity inside an Antigravity remote environment, through the same `sandbox` aggregate.
-Modules that start user services or read sops secrets fail there and must be overridable as described above; an activation must also succeed under a user manager with no key present, which is what `base/sops-install-without-systemd.nix` provides.
+Modules that read sops secrets fail there and are their own aggregates, which the sandbox profiles do not take; modules that start user services start none there, through `vanixiets.sandbox.userServiceManager`; an activation must also succeed under a user manager with no key present, which is what `base/sops-install-without-systemd.nix` provides.
 On a Mac a home's sops secrets live on a RAM disk under the account's `DARWIN_USER_TEMP_DIR` (`secrets.d`), so a restart erases them; a system LaunchDaemon `org.nixos.sops-nix-<user>` from `modules/darwin/sops-boot-install.nix` recreates them at boot, and each activation restarts the per-user LaunchAgent, which no longer runs when it is loaded so that it cannot race that daemon at boot.
 A launchd agent of a darwin home sets `launchd.agents.<name>.domain` where it is defined, which `core/launchd-domains.nix` asserts.
 home-manager's default, `gui`, bootstraps into the account's graphical session and fails the whole activation with `Bootstrap failed: 125` when the account has no screen session on that Mac; `user` agents load into `user/<uid>` at activation and, through home-manager's `launchd-primer` daemon, at every boot.
@@ -152,7 +154,8 @@ The fifth builds the `claude-sandbox` profile, which runs in a hosted agent sand
 - `compute/` — cloud, container, and Kubernetes command-line tools (gcloud, kubectl, helm, argo, crane, lima, and others).
 - `core/` — fontconfig, XDG, Catppuccin, session variables, SSH, Bitwarden; imported by every user.
 - `database/` — database engines and clients (PostgreSQL, SQLite, DuckDB, DataFusion, Turso, Supabase).
-- `development/` — editors (LazyVim neovim, helix), version control (git, jujutsu, radicle), terminal emulators (ghostty) and the fonts they render, general and Nix development tools, and their configuration; agent CLIs live in `agents/`.
+- `development/` — editors (LazyVim neovim, helix), version control (git, jujutsu, radicle), terminal emulators (ghostty, wezterm) and the fonts they render, general and Nix development tools, and their configuration; agent CLIs live in `agents/`.
+  Its parts some homes cannot take are their own aggregates: `development-radicle` (radicle and its signing secret), `development-gui` (ghostty, wezterm, Zed's settings, dino and the fonts) and `development-vcs-personal` (the personal git, gh and jujutsu variants and `vcs-signing`).
 - `herdr/` — the herdr terminal multiplexer, `browser-terminal`, its ttyd front end for the sandbox, and the `htab` and `osc52-pane` helpers; secret-free.
 - `languages/` — one file per language toolchain (Rust, TypeScript, Go, Scala, Python, Haskell, OCaml, Elixir, proof assistants) at the latest stable version nixpkgs ships.
   For quick experiments with other versions, use proto as a dynamic version manager or a reproducible language-specific flake instead of editing these files.

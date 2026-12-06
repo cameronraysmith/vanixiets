@@ -175,7 +175,7 @@ in
   flake.modules.homeManager =
     config.flake.lib.exportAs {
       key = "git?full=true";
-      names = [ "development" ];
+      names = [ "development-vcs-personal" ];
       module = content true;
     }
     // config.flake.lib.exportAs {

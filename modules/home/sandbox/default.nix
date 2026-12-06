@@ -24,6 +24,20 @@
     {
       key = "vanixiets/sandbox-home-module";
 
+      options.vanixiets.sandbox.userServiceManager = lib.mkOption {
+        type = lib.types.bool;
+        description = ''
+          Whether the account has any per-user service manager: a systemd
+          user manager on Linux or launchd's per-user domain on a Mac, so it
+          is not a statement about systemd alone. False here by default,
+          because a hosted agent sandbox runs none; a profile whose platform
+          runs one sets it true in its own home. Parts that start a user
+          service, timer or socket read it as
+          `config.vanixiets.sandbox.userServiceManager or true` and start
+          none where it is false, so a home without `sandbox` keeps them.
+        '';
+      };
+
       options.vanixiets.sandbox.sopsDir = lib.mkOption {
         type = lib.types.str;
         example = "/dev/shm/claude-sandbox-sops";
@@ -121,9 +135,7 @@
         # bash configuration is unreachable here and only collides with them.
         programs.bash.enable = lib.mkForce false;
 
-        # `core/ssh-identity.nix` starts ssh-agent wherever Bitwarden's agent is
-        # off, and the sandbox has no systemd user manager to run it.
-        services.ssh-agent.enable = lib.mkForce false;
+        vanixiets.sandbox.userServiceManager = lib.mkDefault false;
 
         # The sandbox image ships only the C.UTF-8 locale, so core's en_US.UTF-8
         # would make every shell warn from hm-session-vars.sh.

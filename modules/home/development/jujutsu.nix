@@ -225,6 +225,6 @@ let
     };
 in
 {
-  flake.modules.homeManager.development = content true;
+  flake.modules.homeManager.development-vcs-personal = content true;
   flake.modules.homeManager.jujutsu = content false;
 }

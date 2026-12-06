@@ -86,7 +86,9 @@
           SSH_AUTH_SOCK = socketPath;
         };
 
-        services.ssh-agent.enable = !cfg.enable;
+        # A sandbox home without a per-user service manager declares so
+        # (modules/home/sandbox), and gets no agent there.
+        services.ssh-agent.enable = !cfg.enable && (config.vanixiets.sandbox.userServiceManager or true);
 
         home.file = lib.mapAttrs' (
           name: pin: lib.nameValuePair (pinFile name) { text = "${pin.publicKey}\n"; }
