@@ -1,0 +1,8 @@
+status 4
+--- calls
+nix [--version]
+--- stdout
+
+Verifying installation...
+
+Checking nix installation: ● nix found at @WORK@/verify-version-fails/stubs/nix

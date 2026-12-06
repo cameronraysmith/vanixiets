@@ -1,0 +1,18 @@
+status 1
+--- calls
+nix [--version]
+nix [flake] [--help]
+nix [flake] [metadata] [.]
+--- stdout
+
+Verifying installation...
+
+Checking nix installation: ● nix found at @WORK@/verify-flake-invalid-direnv-absent/stubs/nix
+nix (Nix) 2.35.4
+
+Checking nix flakes support: ● flakes enabled
+
+Checking direnv installation: ⚠️  direnv not found (optional but recommended)
+Run 'make install-direnv' to install
+
+Checking flake validity: ⊘ flake has errors

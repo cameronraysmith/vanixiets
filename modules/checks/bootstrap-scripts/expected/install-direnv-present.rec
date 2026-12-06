@@ -1,0 +1,7 @@
+status 0
+--- calls
+--- stdout
+Installing direnv...
+direnv is already installed.
+
+See https://direnv.net/docs/hook.html if you would like to add direnv to your shell

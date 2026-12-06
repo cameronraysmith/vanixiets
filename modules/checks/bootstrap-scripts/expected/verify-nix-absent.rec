@@ -1,0 +1,8 @@
+status 1
+--- calls
+--- stdout
+
+Verifying installation...
+
+Checking nix installation: ⊘ nix not found
+Run 'make install-nix' to install nix

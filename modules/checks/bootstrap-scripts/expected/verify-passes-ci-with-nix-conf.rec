@@ -1,0 +1,34 @@
+status 0
+--- calls
+nix [--version] CI=true
+nix [flake] [--help] CI=true
+nix [flake] [metadata] [.] CI=true
+nix [eval] [--raw] [--impure] [--expr] [builtins.currentSystem] CI=true
+nix [eval] [--accept-flake-config] [.#devShells.x86_64-linux.default] [--apply] [x: "ok"] CI=true
+--- stdout
+
+Verifying installation...
+
+Checking nix installation: ● nix found at @WORK@/verify-passes-ci-with-nix-conf/stubs/nix
+nix (Nix) 2.35.4
+
+Checking nix flakes support: ● flakes enabled
+
+Checking direnv installation: ● direnv found
+
+Checking flake validity: ● flake is valid
+
+Checking devShell: ● devShell evaluates (build verified by checks-devshells job)
+
+/etc/nix/nix.conf:
+==================
+experimental-features = nix-command flakes
+==================
+
+/etc/nix/nix.custom.conf:
+==================
+trusted-users = root
+==================
+
+● All verification checks passed!
+
