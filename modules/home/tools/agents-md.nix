@@ -47,7 +47,6 @@ let
           "100-orchestrator-mode.instructions.md"
           "110-long-running-commands.instructions.md"
           "120-subagent-dispatch-contract.instructions.md"
-          "130-orchestrators-do-not-edit-files-inline.instructions.md"
           "140-agent-teams.instructions.md"
         ]
         ++ map (f: instructionsOf "agent-context-vcs" + "/${f}") [

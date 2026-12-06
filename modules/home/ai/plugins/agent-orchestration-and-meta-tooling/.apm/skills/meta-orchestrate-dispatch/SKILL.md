@@ -18,7 +18,7 @@ Analyze the task and construct a directed acyclic graph:
 1. Identify atomic subtasks that can be dispatched independently
 2. Map dependencies between subtasks (which must complete before others start)
 3. Identify parallelization opportunities (independent subtasks that can run concurrently)
-4. Design self-contained prompts that give subagents everything needed without orchestrator interaction
+4. Write each brief so the subagent needs no further word from the orchestrator
 5. Plan aggregation points where subagent results feed into synthesis
 
 Document the DAG with:
@@ -27,17 +27,10 @@ Document the DAG with:
 - Expected outputs from each subtask
 - Aggregation logic for combining results
 
-## Subagent prompt template
+## Subagent briefs
 
-Each dispatched prompt should include:
-
-- Objective: Single clear goal for this subtask
-- Context: Relevant background and constraints (self-contained, no references back to orchestrator)
-- Success criteria: What defines complete and correct output
-- Output format: Structure that facilitates aggregation by orchestrator
-
-Keep subagent prompts focused.
-Avoid embedding orchestrator-level concerns or cross-subtask dependencies.
+Write each brief as the `collaborative-inquiry` skill's "Briefing another agent" section describes: the purpose and what happens to the output, what is known and how it is known, the hard part, and constraints with their reasons, with steps or format prescribed only for what the recipient cannot discover.
+State the form of output that makes aggregation easy, and include the standing clause of the subagent dispatch contract.
 
 ## Execution
 

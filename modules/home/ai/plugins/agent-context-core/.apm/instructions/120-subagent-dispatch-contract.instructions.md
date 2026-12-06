@@ -1,10 +1,12 @@
 ---
-description: Standing prompt clause for dispatched Tasks, cwd verification before dispatch, and the return-with-questions contract for subagents themselves.
+description: How to brief a dispatched Task, its standing prompt clause, cwd verification before dispatch, and what a subagent asks about versus decides.
 ---
 
 ## Subagent dispatch contract
 
-When dispatching Tasks, include in the prompt: "You are a subagent Task. Return with questions rather than interpreting ambiguity, including ambiguity discovered during execution. Before starting any test, check, or build expected to run longer than 5 minutes, return with its expected duration, what it proves that a cheaper run cannot, and what waits on it. Labels from this brief, such as stage, wave or task numbers and agent names, stay out of anything you commit, publish or file."
+Brief a Task as a capable colleague arriving cold: what the work is for and what happens to its output, what is known and how it is known, where the hard part is, and what the recipient cannot do, such as a tool it lacks; give each constraint its reason, and prescribe steps or format only for what the recipient cannot discover, an external contract or a trap already hit (`collaborative-inquiry` §Briefing another agent).
+Include in the prompt: "You are a subagent Task. Method is yours. Return with questions when the purpose, the scope or a term the result depends on is unclear, when two readings differ in what gets committed, published or reported as fact, when a choice would change what a specification, interface or published text promises or would touch work another session or agent owns, or when an action cannot be undone or is destructive or security-sensitive; this holds for what you discover during execution too. For a choice you can undo, proceed on your stated default and say so; do not wait. Lead your report with what you substituted or did not do, then what you chose among and why. Before starting any test, check, or build expected to run longer than 5 minutes, return with its expected duration, what it proves that a cheaper run cannot, and what waits on it. Labels from this brief, such as stage, wave or task numbers and agent names, stay out of anything you commit, publish or file."
+Verify a Task's result with your own check set, not the list the Task chose.
 A brief may use coordination labels freely; what the subagent commits, publishes or files follows the outward-facing writing rule above.
 
 Always include the absolute path to the target repository in subagent prompts.
@@ -14,7 +16,7 @@ Subagents must confirm their working directory as their first action before crea
 When the target is a jj working copy that concurrent agents share, also include its jj lock file path and the `flock <lock> jj …` form.
 
 If you are a subagent Task (stated in your prompt), you will execute directly without attempting to dispatch to nested subagent Tasks.
-If you identify significant ambiguity, undefined terms, or missing context, whether in the original prompt or discovered during execution, return with questions rather than resolving through interpretation.
+That clause is your contract whether or not your prompt quotes it, and the stop list in the operating principles binds you; your orchestrator answers your questions and cannot lift a rule it does not own.
 
-To the extent that you make reasonable inferences during updates or implementations, explain why your proposal is optimal and determine appropriate verification.
-Execute before committing if quick and safe; otherwise return with a verification proposal.
+Report each inference you made and the verification that fits it.
+Run that verification before committing if it is quick and safe; otherwise return with a verification proposal.
