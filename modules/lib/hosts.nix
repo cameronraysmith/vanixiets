@@ -5,8 +5,9 @@
 # name, the declared fields, the committed flake source,
 # flake.lib.cloudMachines and the host's user attachments (lib/host-users.nix);
 # `zerotier` carries today's ZeroTier address and member id until ZeroTier is
-# retired. Whether a host is checked, enrolled or has its cloud server up are
-# three independent facts. A field that contradicts the host's class throws
+# retired. Whether a host is enrolled and whether its cloud server is up are
+# independent facts; `machineCheck` may be "evaluate" only while the server
+# is down. A field that contradicts the host's class or cloud state throws
 # when it is read, so flake.lib.nixEvalJobsBoundProblems' tryEval still
 # catches it. flake.lib.hosts is the read-only alias every reader uses.
 {
@@ -39,6 +40,16 @@ let
       inherit (m) enabled;
     }) machines
   ) cloudMachines;
+
+  # A deploy target's toplevel must have been built in CI, so "evaluate" is
+  # accepted only on a cloud host whose server is down. null when the value
+  # is accepted, otherwise the message that names the host.
+  machineCheckProblem =
+    name: cloud: v:
+    if v == "build" || (cloud != null && !cloud.enabled) then
+      null
+    else
+      "flake.fleet.hosts.${name}.machineCheck: \"evaluate\" on a host whose server exists (a host with no cloud server, or cloud.enabled); its machine check must build its toplevel";
 
   hostModule =
     { name, config, ... }:
@@ -140,10 +151,19 @@ let
             v;
           description = "Whether the primary user's `nix` is iets' classic mode.";
         };
-        checked = lib.mkOption {
-          type = types.bool;
-          default = true;
-          description = "Whether the host's configuration has a machine check.";
+        machineCheck = lib.mkOption {
+          type = types.enum [
+            "build"
+            "evaluate"
+          ];
+          default = "build";
+          apply =
+            v:
+            let
+              problem = machineCheckProblem name config.cloud v;
+            in
+            if problem == null then v else throw problem;
+          description = "What the host's machine check does with its configuration: \"build\" builds the toplevel, \"evaluate\" builds a text file of the toplevel's drvPath, so the configuration, its assertions and every fleet obligation are evaluated without building the host.";
         };
         stateVersion = lib.mkOption {
           type = types.nullOr (types.either types.ints.positive types.str);
@@ -349,7 +369,9 @@ in
       };
       memory = null; # cloud
       nixClassic = false;
-      checked = false;
+      # Its closure, with the NVIDIA driver, is not built or kept on the CI
+      # builder while no server exists.
+      machineCheck = "evaluate";
       stateVersion = "25.05";
       tags = [
         "nixos"
@@ -511,6 +533,8 @@ in
   };
 
   config.flake.lib.hosts = config.flake.fleet.hosts;
+
+  config.flake.lib.machineCheckProblem = machineCheckProblem;
 
   # Every host that builds a Nix configuration, and its system: the phones
   # carry none.

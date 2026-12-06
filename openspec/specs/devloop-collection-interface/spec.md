@@ -341,7 +341,7 @@ Over the same day, the reconcile SHALL exit non-zero when the count of `/var/log
 #### Scenario: The obligation's coverage is reported
 
 - **WHEN** someone asks which machines CI holds to the obligation
-- **THEN** the answer is the five x86_64-linux NixOS machine checks and the four darwin machine checks; `scheelite`'s is deferred, so it is shown carrying the snippet once by evaluation when it is introduced and is not described as held by CI
+- **THEN** the answer is the six x86_64-linux NixOS machine checks and the four darwin machine checks; `scheelite`'s evaluates its configuration, and so the obligation, without building it
 
 ### Requirement: devloop-ingest shows the collection path and the reconcile able to fail
 

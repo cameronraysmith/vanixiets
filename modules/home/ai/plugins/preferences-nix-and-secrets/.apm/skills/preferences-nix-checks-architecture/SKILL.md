@@ -464,11 +464,13 @@ The governing principle is a placement ladder ordered by cost, and every check i
 
 1. A fact about one configuration's values belongs in a module `assertions` entry, or in a fleet obligation judged in the existing machine checks, which evaluate each machine's configuration.
    Such a fact is then checked as a side effect of evaluating the configuration that must be evaluated anyway, against the real values rather than a fixture.
-2. A fact that must also hold on hosts the machine checks skip, a fact across configurations, or a fact about the flake's structure is a standalone check, with a size-class entry beside it and a negative control in the same comparison.
+2. A fact across configurations, or a fact about the flake's structure, is a standalone check, with a size-class entry beside it and a negative control in the same comparison.
    Example: a check that compares one sshd setting on every NixOS machine of the inventory, with a mutant that must differ.
 3. Runtime behaviour, what a built system does when it runs, is a runtime test (a NixOS VM or container test), and only on the platforms where that behaviour actually differs.
 
-The one exception to rung 1: fleet obligations run only in the machine checks, and a host that the host registry marks as unchecked has no machine check, so a fact about one configuration's values that must hold on such a host as well is a standalone check on rung 2.
+Rung 1 has no exception because no machine goes without a machine check.
+A machine whose toplevel is too costly to build in CI still has one, which builds only a text file holding the toplevel's drvPath with its string context discarded: evaluating it evaluates the configuration, its assertions and every fleet obligation, and building it builds nothing of the machine.
+The host registry states which form each machine's check takes, and refuses the evaluate-only form for a machine that is deployed.
 
 A fact about our own pure logic belongs in an in-process unit test of that function, such as a nix-unit suite in a `lib.test.nix` that sits beside the `lib.nix` it tests, or a language-native test runner for non-Nix code.
 

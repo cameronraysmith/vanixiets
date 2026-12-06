@@ -1782,7 +1782,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: clan moves or stops writing machine keys
 
 - **WHEN** a clan-core update stores machine keys elsewhere, or a host gets a key without being enrolled (or the reverse)
-- **THEN** this assumption is void; the `fleet-host-registry` requirement `Lifecycle facts about a host are independent of each other` loses its discharge for the enrolled fact until it is read from clan's new location
+- **THEN** this assumption is void; the `fleet-host-registry` requirement `Enrolment and cloud server are independent, and a host whose server exists is built` loses its discharge for the enrolled fact until it is read from clan's new location
 
 ### Requirement: A305 — A configuration's result depends on its option values, not on which module defines them
 

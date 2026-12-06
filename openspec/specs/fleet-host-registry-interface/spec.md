@@ -10,7 +10,7 @@ Trust boundary: the option types and evaluation-time asserts check only what is 
 ### Requirement: flake.fleet.hosts holds one typed entry per fleet member
 
 The flake SHALL declare `options.flake.fleet.hosts` in `modules/lib/hosts.nix` as `attrsOf (submodule …)`, with one entry for each of the twelve fleet members.
-Each entry SHALL carry the declared fields `system`, `endpoints`, `deployUser`, `services`, `zerotier`, `primaryUser`, `memory`, `nixClassic`, `checked` and `stateVersion`, with the types and default given in this requirement's scenarios.
+Each entry SHALL carry the declared fields `system`, `endpoints`, `deployUser`, `services`, `zerotier`, `primaryUser`, `memory`, `nixClassic`, `machineCheck` and `stateVersion`, with the types and default given in this requirement's scenarios.
 
 #### Scenario: The option's entries are listed
 
@@ -20,7 +20,7 @@ Each entry SHALL carry the declared fields `system`, `endpoints`, `deployUser`, 
 #### Scenario: The declared fields have their types
 
 - **WHEN** the option's submodule is read
-- **THEN** `system` is `nullOr (enum [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ])`, `endpoints` and `services` are `listOf str`, `deployUser` is `nullOr str`, `zerotier` is `{ address : str; memberId : str; }`, `primaryUser` is `nullOr (enum (attrNames flake.users))`, `memory` is `nullOr (either ints.positive (enum [ "unknown" ]))`, `nixClassic` is `bool`, `checked` is `bool` with default `true`, and `stateVersion` is `nullOr (either ints.positive str)`
+- **THEN** `system` is `nullOr (enum [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ])`, `endpoints` and `services` are `listOf str`, `deployUser` is `nullOr str`, `zerotier` is `{ address : str; memberId : str; }`, `primaryUser` is `nullOr (enum (attrNames flake.users))`, `memory` is `nullOr (either ints.positive (enum [ "unknown" ]))`, `nixClassic` is `bool`, `machineCheck` is `enum [ "build" "evaluate" ]` with default `"build"`, and `stateVersion` is `nullOr (either ints.positive str)`
 
 ### Requirement: The submodule sets the read-only fields of each entry
 
@@ -102,14 +102,33 @@ A reader that needs to know whether a host is darwin SHALL read its `class`; no 
 - **WHEN** the network-target obligation's darwin mutant (a darwin inventory entry given `deploy.targetHost`) runs
 - **THEN** it is still reported
 
-### Requirement: Machine checks are selected by checked
+### Requirement: Every NixOS and darwin host has a machine check of the form machineCheck names
 
-`checks.<system>` SHALL select machine checks by `flake.fleet.hosts.<name>.checked`, with no `deferred` list, and no field SHALL read `cloud.enabled` to decide `checked`.
+`checks.<system>` SHALL hold `nixos-<host>` or `darwin-<host>` for every NixOS or darwin host whose system it is, with no `deferred` list. With `flake.fleet.hosts.<name>.machineCheck = "build"` the check's derivation SHALL be the host's toplevel; with `"evaluate"` it SHALL be a text file holding the toplevel's drvPath with its string context discarded, so evaluating it evaluates the toplevel and building it builds nothing of the host.
 
-#### Scenario: The machine checks are unchanged
+#### Scenario: The machine checks are listed
 
-- **WHEN** `checks.x86_64-linux` and `checks.aarch64-darwin` attribute names are listed before and after group 4
-- **THEN** they are equal, with `nixos-electrum` and `nixos-galena` present and no `nixos-scheelite`
+- **WHEN** `checks.x86_64-linux` and `checks.aarch64-darwin` attribute names are listed
+- **THEN** they hold `nixos-cinnabar`, `nixos-electrum`, `nixos-galena`, `nixos-magnetite`, `nixos-pyrite` and `nixos-scheelite`, and `darwin-argentum`, `darwin-blackphos`, `darwin-rosegold` and `darwin-stibnite`
+
+#### Scenario: scheelite's check builds nothing of it
+
+- **WHEN** `checks.x86_64-linux.nixos-scheelite` is built
+- **THEN** its closure is its own text file alone, and that file holds the drvPath of scheelite's toplevel
+
+### Requirement: Only a host whose cloud server does not exist is evaluated without being built
+
+`machineCheck` SHALL be declared in the host's record and never derived from `cloud.enabled`. Reading `machineCheck = "evaluate"` SHALL fail evaluation, naming the host, unless the host has a cloud record whose `enabled` is false.
+
+#### Scenario: A server is turned on while its host is only evaluated
+
+- **WHEN** scheelite's row in `flake.lib.cloudMachines` is given `enabled = true` and its record keeps `machineCheck = "evaluate"`
+- **THEN** reading `flake.lib.hosts.scheelite.machineCheck` fails with a message naming `flake.fleet.hosts.scheelite.machineCheck`
+
+#### Scenario: A host whose server exists is only evaluated
+
+- **WHEN** cinnabar's record, whose server exists, is given `machineCheck = "evaluate"`
+- **THEN** evaluating `checks.x86_64-linux.nixos-cinnabar` fails with a message naming `flake.fleet.hosts.cinnabar.machineCheck`
 
 ### Requirement: tincr peers are selected by class and enrolment
 

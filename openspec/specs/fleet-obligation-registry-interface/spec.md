@@ -3,7 +3,7 @@
 ## Purpose
 
 This capability (stratum: `interface`) states the `fleetObligations` registry and its entry shape, the fold every machine check runs over the entries of its class and the message it fails with, `flake.lib.judgeCases` and `flake.lib.mkJudgeCheck` and what they report for a wrong fixture case, and that a check module states its system condition once.
-Trust boundary: these properties guarantee that every registered judge is evaluated against every machine-checked configuration of the classes it names, and that every judge-over-fixtures check reports its wrong cases. They do not guarantee that a judge is correct beyond its fixtures and mutants. They say nothing about a host with no machine check: a host listed as deferred is covered only by the fleet-wide checks. A judge sees the evaluated configuration, never the deployed host, so a host deployed from another revision or changed by hand is outside them.
+Trust boundary: these properties guarantee that every registered judge is evaluated against every NixOS and darwin host configuration of the classes it names, and that every judge-over-fixtures check reports its wrong cases. They do not guarantee that a judge is correct beyond its fixtures and mutants. A judge sees the evaluated configuration, never the deployed host, so a host deployed from another revision or changed by hand is outside them.
 
 ## Requirements
 
@@ -41,7 +41,7 @@ The keys of `fleetObligations` SHALL be exactly the names in the literal `regist
 
 ### Requirement: Every machine check asserts every judge registered for its class
 
-Each `checks.x86_64-linux.nixos-<host>` and `checks.aarch64-darwin.darwin-<host>` SHALL fail evaluation exactly when, for its host's configuration, some entry whose `classes` contain the host's class returns a non-empty list, or the configuration has a failing `assertions` entry. The class SHALL be taken from the configuration set being checked (`nixos` or `darwin`), never from the host's system string. A passing check's derivation SHALL be the host's toplevel unchanged.
+Each `checks.x86_64-linux.nixos-<host>` and `checks.aarch64-darwin.darwin-<host>` SHALL fail evaluation exactly when, for its host's configuration, some entry whose `classes` contain the host's class returns a non-empty list, or the configuration has a failing `assertions` entry. The class SHALL be taken from the configuration set being checked (`nixos` or `darwin`), never from the host's system string. A passing check's derivation SHALL be the one its host's `machineCheck` selects.
 
 **Discharged by**: the scenarios below, run as `extendModules` mutants of the real configurations; the cross-revision identity oracle showing every machine check's drvPath unchanged.
 

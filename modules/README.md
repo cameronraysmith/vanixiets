@@ -79,7 +79,7 @@ Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix
 | Make a host a remote builder | an entry in `roles.builder.machines` in `clan/inventory/services/nix-builders.nix`, with the settings the existing entries set (`systems`, `maxJobs`, `speedFactor`, `supportedFeatures`, `address`); that role is the only builder path, and it provides `nix-grpc-daemon` on port 50051, its client certificates and the dispatchers' trust, the mesh firewall rule, every dispatcher's `nix.buildMachines` entry, and the daemon's metrics scrape ("Remote builders" below) | magnetite's entry in `clan/inventory/services/nix-builders.nix` |
 | Hand-entered secret | a `vanixiets.secrets.<name>` entry with a hidden prompt, `files.<f>.deploy = false`, and a script rendering the file the service reads (`system/secrets.nix`, "Secrets" below) | the `greptimedb-r2` entry in `nixos/greptimedb-server.nix` |
 | Home tool | a file under `home/<area>/` assigning into that area's aggregate | `home/tools/bottom.nix` into `homeManager.tools` |
-| Check | the cheapest rung of the ladder in `checks/README.md`; the registry's `checked = false` (scheelite) removes a host's machine check, and a fact that must hold on such a host as well is therefore a standalone check on rung 2, even though it is about one configuration's values | `darwin/resolver-reload.nix` (an obligation), `checks/sshd-no-keyboard-interactive.nix` (a standalone check) |
+| Check | the cheapest rung of the ladder in `checks/README.md` | `darwin/resolver-reload.nix` (an obligation), `checks/sshd-no-keyboard-interactive.nix` (a standalone check) |
 | Command people or agents run | its logic in a package under `pkgs/by-name/<name>/`, a `writeShellApplication` listing every command it runs in `runtimeInputs` or a `writers.writePython3Bin`, made an app in `apps/`; its recipe in the justfile is only a name for it: at most three lines, each one command with no shell control, running the app as `.#<app>`, or as `git+file://$PWD?rev=$(git rev-parse origin/main)#<app>` when the package acts on a forge, a remote host, a secret file or the shared jj state or judges the change under review; a command of the dev shell with literal arguments needs no package; `checks/justfile-entry-points.nix` fails on a recipe that holds logic | `pkgs/by-name/clan-update-ask/`, `apps/clan-update-ask.nix` and the `clan-update-ask` recipe |
 | Derivation used by an app, the devshell, a check or a host | a package in `pkgs/by-name/<name>/package.nix`, with any script beside it read by the package, consumed as `config.packages.<name>` in apps (`lib.getExe`) and `self'.packages.<name>` in the devshell; a new package generates the check `checks.<system>.package-<name>` (`checks/packages.nix`), which needs a size-class entry on both gated systems, `x86_64-linux` and `aarch64-darwin`, unless the package file yields null on the systems it does not support (`pkgs/by-name/greptimedb-bin`; `meta.platforms` alone leaves the package and its check on every system); it also enters every host's package set through the overlay (`nixpkgs/compose.nix`) and shadows an upstream package of the same name unless listed in `customPackageExcludes` | `pkgs/by-name/vanixiets-docs/`, consumed by `devshells/docs.nix` and `checks/docs-evidence-cache.nix`, with its size classes in `checks/packages.nix`; `nixos/renovate.nix` lists `renovate` in `customPackageExcludes` |
 
@@ -105,8 +105,8 @@ A named module's node has a `file` ending `, via option flake.modules.<class>.<n
 - `home`: in a standalone home's own list, with no named ancestor.
 
 `just nix composition` prints every route a name arrives by: a name reached by several routes, as `secrets` reaches magnetite by `clan`, `include` and `base`, is printed once with all of them.
-The `compositionRoutes` fleet obligation (`lib/composition.nix`, where these kinds are written) judges route kinds for the named modules of checked NixOS and darwin hosts, in their machine checks: it fails on a named module whose route is none of these kinds.
-It does not judge unnamed modules (inline modules, srvos, nixos-hardware), scheelite or any other host with `checked = false`, or homes, integrated or standalone; and a named module below another named module is `include` whatever alias form imports it.
+The `compositionRoutes` fleet obligation (`lib/composition.nix`, where these kinds are written) judges route kinds for the named modules of every NixOS and darwin host, in their machine checks: it fails on a named module whose route is none of these kinds.
+It does not judge unnamed modules (inline modules, srvos, nixos-hardware) or homes, integrated or standalone; and a named module below another named module is `include` whatever alias form imports it.
 
 A home integrated into a host is a submodule of the host's evaluation and has no graph of its own: its composition is the standalone home of the same account, plus the integration's class home parts, plus the imports its attachment's fields select, plus the attachment's `extraImports` (`lib/host-users.nix`).
 What the commands below report is what the fleet description composes at a commit; what a host runs is that only once it is deployed.
@@ -119,8 +119,11 @@ What the commands below report is what the fleet description composes at a commi
 ## Host registry
 
 Each fleet member is one typed record, `flake.fleet.hosts.<name>` (`lib/hosts.nix`); `flake.lib.hosts` is its read-only alias.
-A record declares `system` (null for a phone), endpoints, deploy user, services, ZeroTier address, memory, `nixClassic`, `checked`, `stateVersion`, the tincr key exchange `meshCrypto` (default `flake.lib.mesh.crypto`, and `"default"` on a phone, where `"pq"` fails evaluation; `clan/services/tincr/README.md`), and inventory `tags` and `description`.
+A record declares `system` (null for a phone), endpoints, deploy user, services, ZeroTier address, memory, `nixClassic`, `machineCheck`, `stateVersion`, the tincr key exchange `meshCrypto` (default `flake.lib.mesh.crypto`, and `"default"` on a phone, where `"pq"` fails evaluation; `clan/services/tincr/README.md`), and inventory `tags` and `description`.
 Derived from it: `class`, `fqdn`, `address`, `targetHost`, `memoryGiB`, `enrolled` (its clan machine key is committed), `cloud` (from `flake.lib.cloudMachines`) and `primaryUser`.
+Every NixOS and darwin host has a machine check, `checks.<system>.nixos-<host>` or `darwin-<host>` (`checks/machines.nix`), which judges every fleet obligation and the host's assertions.
+`machineCheck` says what it does with the toplevel: `"build"` (the default) builds it, and `"evaluate"` builds only a text file of its drvPath, as `checks/vm-test-evaluates.nix` does for a runtime test.
+`"evaluate"` fails evaluation, naming the host, on a host with no cloud server or whose `cloud.enabled` is true, because a deploy target's toplevel must have been built in CI; scheelite is the one host it is set on.
 
 Generated from the registry:
 - `flake.lib.machineSystems`;
@@ -423,8 +426,7 @@ Every machine check asserts that the literal `registeredObligations` list equals
 
 ### Deploy record
 
-Through `flake.lib.deployRecordObligations`, the five x86_64-linux NixOS machine checks (cinnabar, electrum, galena, magnetite, pyrite) and the darwin machine checks require the deploy-record snippet in the activation.
-scheelite, whose record sets `checked = false`, carries the snippet with no machine check.
+Through `flake.lib.deployRecordObligations`, the six x86_64-linux NixOS machine checks (cinnabar, electrum, galena, magnetite, pyrite, scheelite) and the darwin machine checks require the deploy-record snippet in the activation; scheelite's check evaluates its toplevel without building it.
 
 The judge also requires the activation to read the previous system before anything relinks `/run/current-system`; on NixOS the record runs before the relink.
 On darwin `preActivation` reads it before launchd reloads nix-darwin's `activate-system`, which links `/run/current-system` to the already updated profile, so a later read would record the new closure as the previous one.

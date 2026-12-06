@@ -11,19 +11,14 @@ A fact is checked on the cheapest rung that can observe its failure, and a check
 ## The ladder
 
 1. **A fact about one configuration's values** is a module `assertions` entry, or a fleet obligation judged in the existing machine checks.
-   The machine checks (`checks/machines.nix`, `nixos-<host>` and `darwin-<host>`) evaluate every checked host anyway, so the fact is judged against real values at almost no extra cost.
+   The machine checks (`checks/machines.nix`, `nixos-<host>` and `darwin-<host>`) evaluate every NixOS and darwin host anyway, so the fact is judged against real values at almost no extra cost; a host whose registry record sets `machineCheck = "evaluate"` (`lib/hosts.nix`; scheelite) is evaluated without its toplevel being built.
    An obligation is registered beside the judge it runs, as `fleetObligations.<key> = { classes; failures = name: hostConfig: [ message ]; }` (`lib/fleet-obligations.nix`; example `darwin/resolver-reload.nix`), and its key enters the literal `registeredObligations` list in `checks/machines.nix`.
    Its fixtures and mutants are one `flake.lib.mkJudgeCheck` check (`lib/judge-check.nix`; example `checks/mesh-hosts-obligations.nix`).
-2. **A fact that must also hold on hosts the machine checks skip, a fact across configurations, or a fact about the flake's structure** is a check in this directory.
+2. **A fact across configurations, or a fact about the flake's structure** is a check in this directory.
    Example: `sshd-no-keyboard-interactive.nix` compares one sshd setting on every NixOS machine of the inventory, with a mutant that must differ.
 3. **Runtime behaviour**, what a built system does when it runs, is a runtime test under `modules/vm-tests/`, outside pull-request gating.
 
 Pure logic of our own is tested in-process beside the function, as `home/users/lib.test.nix` tests `home/users/lib.nix`.
-
-### The one exception to rung 1
-
-Fleet obligations run only in the machine checks, and the registry's `checked = false` (`flake.fleet.hosts.<name>.checked`, `lib/hosts.nix`; scheelite) removes a host's machine check.
-A fact that must hold on such a host as well is therefore a standalone check on rung 2, even though it is about one configuration's values.
 
 Before adding a setting and a check for "every host", read the option's default: a setting nixpkgs or nix-darwin already turns on needs neither.
 

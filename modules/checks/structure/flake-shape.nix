@@ -6,11 +6,18 @@
 # cannot catch is a machine or user dropped from all of them at once: the
 # per-machine and per-user checks would simply disappear. These pins fail
 # in that case, and the fleet pin also fails when a machine's class flips.
+# structure-fleet also holds the registry's machineCheck refusal to a host
+# whose server exists, reading registry data only, no configuration.
 #
 # The values do not depend on the build system, so the checks exist only on
 # x86_64-linux. Update the literals deliberately when adding or retiring a
 # machine or user (`nix eval .#homeConfigurations --apply builtins.attrNames`).
-{ self, lib, ... }:
+{
+  self,
+  lib,
+  options,
+  ...
+}:
 {
   perSystem =
     { pkgs, system, ... }:
@@ -45,6 +52,30 @@
           ${mutated} = if fleetClasses.${mutated} == "darwin" then "nixos" else "darwin";
         };
       };
+      # A fresh registry record for a host whose server exists, merged with
+      # the registry's own type. "evaluate" must fail its read with the
+      # message naming the host's machineCheck; "build", the control, must
+      # read back.
+      hosts = self.lib.hosts;
+      hostsType = (options.flake.type.getSubOptions [ "flake" ]).fleet.hosts.type;
+      served = lib.findFirst (
+        n: hosts.${n}.cloud != null && hosts.${n}.cloud.enabled
+      ) (throw "structure-fleet: no host has a cloud server that exists") (lib.attrNames hosts);
+      readMachineCheck =
+        v:
+        builtins.tryEval
+          (hostsType.merge
+            [ "flake" "fleet" "hosts" ]
+            [
+              {
+                file = "structure-fleet";
+                value.${served}.machineCheck = v;
+              }
+            ]
+          ).${served}.machineCheck;
+      evaluateRead = readMachineCheck "evaluate";
+      buildRead = readMachineCheck "build";
+      evaluateMessage = self.lib.machineCheckProblem served hosts.${served}.cloud "evaluate";
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -65,6 +96,28 @@
                   fi
                 '') fleetMutants
               )}
+              ${lib.optionalString evaluateRead.success ''
+                echo "structure-fleet: machineCheck = \"evaluate\" on ${served}, whose server exists, did not fail its read"
+                exit 1
+              ''}
+              ${lib.optionalString
+                (
+                  buildRead != {
+                    success = true;
+                    value = "build";
+                  }
+                )
+                ''
+                  echo "structure-fleet: the control, machineCheck = \"build\" on ${served}, did not read back"
+                  exit 1
+                ''
+              }
+              message=${pkgs.writeText "machine-check-mutant" (toString evaluateMessage)}
+              cat "$message"
+              if ! grep -qF 'flake.fleet.hosts.${served}.machineCheck: "evaluate"' "$message"; then
+                echo "structure-fleet: the refusal of \"evaluate\" on ${served} does not name its machineCheck"
+                exit 1
+              fi
               touch $out
             '';
 
