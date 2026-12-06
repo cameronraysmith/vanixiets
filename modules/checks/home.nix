@@ -72,10 +72,7 @@ in
       testSizes.checks =
         {
           x86_64-linux = {
-            home-manager-antigravity = {
-              class = "medium";
-              measured = false;
-            };
+            home-manager-antigravity.class = "small";
             # nixbot: median 7.1 s, slowest 2019 s, 685 runs in 30 days
             home-manager-christophersmith.class = "small";
             # nixbot: median 18 s, slowest 56 s, 20 runs in 30 days
@@ -91,8 +88,8 @@ in
             # nixbot: median 93 s, slowest 533 s, 573 runs in 30 days
             home-manager-crs58.class = "medium";
             home-manager-runner = {
-              class = "large";
-              reason = "builds the runner account's whole home on aarch64-darwin; why it rebuilds on each run is not yet known";
+              class = "medium";
+              reason = "a boundary: rebuilding the home builds its home-manager derivations one after another on stibnite";
             };
             # nixbot: median 42 s, slowest 434 s, 572 runs in 30 days
             home-manager-tara.class = "small";
