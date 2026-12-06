@@ -10,7 +10,9 @@
 # rather than a transcription of it. It also pins the facts that span modules
 # or upstream behaviour: the unit's memory/OOM knob set, the binary-cache
 # uploader set, that nixbot serves both GitHub repositories, that every
-# declared effect secret is used, that nixbot evaluates and builds exactly
+# declared effect secret is read by some trigger unless it is a signing
+# secret whose holder effect is not yet declared, which the check's output
+# names on every build, that nixbot evaluates and builds exactly
 # the systems the flake publishes checks for, that darwin checks are
 # required like every other check, with their derivations unchanged, and
 # that nixbot's per-attribute timeout ends before gitea-mq's batch check
@@ -90,6 +92,66 @@
         in
         if m == null then null else lib.toInt (builtins.head m) * unit.${builtins.elemAt m 1};
       queueCheckTimeout = durationSeconds magnetite.services.gitea-mq.checkTimeout;
+
+      # A declared secret no trigger reads is admitted only while it is a
+      # flake.lib.effectSigningSecrets row whose holder effect is undeclared;
+      # the registry's guard keeps every other effect and trigger from
+      # reading it meanwhile, and declaring the holder ends the exemption.
+      effectSecretUse =
+        { declared, effects }:
+        let
+          signing = self.lib.effectSigningSecrets;
+          read = lib.unique (
+            lib.concatMap (
+              entry:
+              lib.concatMap (trigger: trigger.secrets) (
+                builtins.filter (trigger: trigger != null) (builtins.attrValues entry.triggers)
+              )
+            ) (builtins.attrValues effects)
+          );
+          unread = lib.subtractLists read declared;
+          readUndeclared = lib.subtractLists declared read;
+          awaitingHolder = builtins.filter (
+            name: signing ? ${name} && !(effects ? ${signing.${name}.effect})
+          ) declared;
+        in
+        {
+          actual = {
+            unreadDeclaredSecrets = lib.naturalSort unread;
+            readUndeclaredSecrets = lib.naturalSort readUndeclared;
+          };
+          expected = {
+            unreadDeclaredSecrets = lib.naturalSort awaitingHolder;
+            readUndeclaredSecrets = [ ];
+          };
+          findings =
+            map (
+              name:
+              if signing ? ${name} then
+                "${name} is declared and no trigger reads it, but its holder effect ${signing.${name}.effect} is declared"
+              else
+                "${name} is declared and no trigger reads it, and it is no signing secret awaiting its holder effect"
+            ) (lib.naturalSort (lib.subtractLists awaitingHolder unread))
+            ++ map (name: "${name} is read by a trigger but not declared") (lib.naturalSort readUndeclared);
+        };
+      effectSecrets = effectSecretUse {
+        declared = builtins.attrNames self.lib.vanixietsEffectSecrets;
+        effects = config.vanixiets.effects;
+      };
+      exemptSecrets = effectSecrets.expected.unreadDeclaredSecrets;
+
+      # Negative controls of effectSecretUse, run on fixtures beside the live
+      # registry: each must yield exactly its stated findings and exemptions.
+      readingOnMain = secrets: { triggers.main = { inherit secrets; }; };
+      secretRuleCase =
+        declared: effects:
+        let
+          use = effectSecretUse { inherit declared effects; };
+        in
+        {
+          inherit (use) findings;
+          exempt = use.expected.unreadDeclaredSecrets;
+        };
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -98,23 +160,31 @@
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         nixbot-wiring = mkCheck {
           name = "nixbot-wiring";
+          report = "exempt effect secrets, declared before their holder effect: ${
+            if exemptSecrets == [ ] then "none" else lib.concatStringsSep ", " exemptSecrets
+          }";
           actual = {
             effectsCredentialNames = effectsCredentialNames;
             memoryAndOomKnobs = memoryAndOomKnobs;
 
             # Every declared effect secret is read by some trigger of some
-            # effect and every secret a trigger reads is declared, so the
-            # composed file holds nothing no effect uses.
-            effectSecretsUsed = lib.naturalSort (
-              lib.unique (
-                lib.concatMap (
-                  entry:
-                  lib.concatMap (trigger: trigger.secrets) (
-                    builtins.filter (trigger: trigger != null) (builtins.attrValues entry.triggers)
-                  )
-                ) (builtins.attrValues config.vanixiets.effects)
-              )
-            );
+            # effect, bar the exempt signing secrets, and every secret a
+            # trigger reads is declared, so the composed file holds nothing no
+            # effect uses.
+            inherit (effectSecrets.actual) unreadDeclaredSecrets readUndeclaredSecrets;
+            effectSecretFindings = effectSecrets.findings;
+            effectSecretRuleControls = {
+              unreadOutsideTable = secretRuleCase [ "GITHUB_TOKEN" "UNREAD_TOKEN" ] {
+                release = readingOnMain [ "GITHUB_TOKEN" ];
+              };
+              unreadWithHolderDeclared = secretRuleCase [ "SANDBOX_POINTER_SIGNING_KEY" ] {
+                sandbox-pointer = readingOnMain [ ];
+              };
+              unreadAwaitingHolder = secretRuleCase [ "SANDBOX_POINTER_SIGNING_KEY" ] {
+                release = readingOnMain [ ];
+              };
+              readUndeclared = secretRuleCase [ ] { release = readingOnMain [ "GITHUB_TOKEN" ]; };
+            };
 
             # nixbot serves both repositories.
             nixbotAdmitsVanixiets = nixbotAdmits "cameronraysmith/vanixiets";
@@ -180,7 +250,30 @@
               "effects-secret__github_colon_sciexp_slash_ironstar"
             ];
             memoryAndOomKnobs = [ "MemoryHigh" ];
-            effectSecretsUsed = sortedNames self.lib.vanixietsEffectSecrets;
+            inherit (effectSecrets.expected) unreadDeclaredSecrets readUndeclaredSecrets;
+            effectSecretFindings = [ ];
+            effectSecretRuleControls = {
+              unreadOutsideTable = {
+                findings = [
+                  "UNREAD_TOKEN is declared and no trigger reads it, and it is no signing secret awaiting its holder effect"
+                ];
+                exempt = [ ];
+              };
+              unreadWithHolderDeclared = {
+                findings = [
+                  "SANDBOX_POINTER_SIGNING_KEY is declared and no trigger reads it, but its holder effect sandbox-pointer is declared"
+                ];
+                exempt = [ ];
+              };
+              unreadAwaitingHolder = {
+                findings = [ ];
+                exempt = [ "SANDBOX_POINTER_SIGNING_KEY" ];
+              };
+              readUndeclared = {
+                findings = [ "GITHUB_TOKEN is read by a trigger but not declared" ];
+                exempt = [ ];
+              };
+            };
             nixbotAdmitsVanixiets = true;
             nixbotAdmitsIronstar = true;
             uploadsSomewhere = true;

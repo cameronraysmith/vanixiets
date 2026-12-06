@@ -315,7 +315,7 @@ The order therefore changes one rule, accepted by the session that owns `nixbot-
 - One table as the single source: the guard and the relaxed rule both read `flake.lib.effectSigningSecrets` (D13), whose first row is `DEPLOY_SIGNING_KEY` and second the pointer's.
 - The rule exactly: a declared secret no trigger reads is accepted only if it is a key of that table and its holder effect is not declared. Once the holder effect is declared the ordinary equality applies again, so the exemption ends by itself.
 - In the check's own form: `actual` gains `unreadDeclaredSecrets` (declared names no trigger reads) and `readUndeclaredSecrets` (names some trigger reads that are not declared); `expected` sets the first to the table's keys that are declared and whose holder effect is undeclared, and the second to the empty list. Mutants, each asserting its message: a declared unread secret not in the table fails; a table secret left unread while its holder effect is declared fails; a table secret named by another effect, or by another trigger of its holder, still throws in `registry.nix`.
-- Where a long-lived exemption shows: the check's output lists each exempt secret by name on every run. There is no alert.
+- Where a long-lived exemption shows: the check's output lists each exempt secret by name on every run. There is no alert, so a table secret whose holder effect is never declared stays exempt indefinitely, visible only as that line in the log of a passing check.
 
 The guard already prevents any effect but the holder's row trigger from naming the secret, so nothing can read it before the holder exists. The rule is general, not a one-off for this change.
 

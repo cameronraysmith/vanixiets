@@ -11,7 +11,7 @@
 #
 # Failure mode emits a unified diff, which is far more readable than
 # nix-unit's `expr != expected` dump for set-equality failures.
-{ ... }:
+{ lib, ... }:
 {
   flake.lib.mkStructuralCheck =
     pkgs:
@@ -19,6 +19,7 @@
       name,
       actual,
       expected,
+      report ? null,
     }:
     pkgs.runCommand "structure-${name}"
       {
@@ -36,6 +37,6 @@
           echo "structural check '${name}' failed: actual differs from expected"
           exit 1
         fi
-        touch $out
+        ${if report == null then "touch $out" else "printf '%s\\n' ${lib.escapeShellArg report} | tee $out"}
       '';
 }
