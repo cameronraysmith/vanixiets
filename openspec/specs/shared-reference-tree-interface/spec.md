@@ -316,7 +316,7 @@ The writer SHALL NOT delete, rename or relocate a repository: retiring or reloca
 
 Every working tree beneath the shared root SHALL hold each Git LFS path as the pointer file committed for it.
 Every git invocation the writer's handler and the migration tool make SHALL carry, at command scope, `filter.lfs.process`, `filter.lfs.clean` and `filter.lfs.smudge` set empty and `filter.lfs.required` set to `false`, so that no repository-local setting re-enables an LFS filter for the writer.
-Trust boundary: nothing here covers the content an LFS pointer names.
+**Trust boundary**: nothing here covers the content an LFS pointer names.
 
 #### Scenario: An update changes an LFS path upstream
 
@@ -326,7 +326,7 @@ Trust boundary: nothing here covers the content an LFS pointer names.
 ### Requirement: Participating accounts' git runs no LFS filter beneath the shared root
 
 Each participating account's git configuration SHALL include the writer's four LFS settings under a `gitdir:<form>/` condition for every form the shared root resolves to (`/var/lib/ghq` on NixOS; `/var/lib/ghq` and `/private/var/lib/ghq` on darwin), and the host's configuration SHALL fail evaluation when a participant lacks one.
-Trust boundary: a repository-local `filter.lfs.*` setting outranks the account's global include and is not covered.
+**Trust boundary**: a repository-local `filter.lfs.*` setting outranks the account's global include and is not covered.
 
 #### Scenario: A participating account runs git status in an LFS repository
 
@@ -416,7 +416,7 @@ Witness: `vmTests.x86_64-linux.shared-reference-tree`, subtest "a request takes 
 
 A request that finds its repository's lock held SHALL wait at most 3600 s for it, then fail with exit status 75, naming the repository and the request holding the lock.
 A request MAY be followed by a line `{"accept": ["note"]}`; only to a caller that sent it SHALL the writer send `{"note": TEXT}` before its reply when the request waits, naming the repository, the limit and the holder.
-Trust boundary: the lock orders only the writer's own handlers on one host.
+**Trust boundary**: the lock orders only the writer's own handlers on one host.
 
 #### Scenario: A waiting caller that accepts notes
 
@@ -775,7 +775,7 @@ Witness: `pkgs/by-name/ghq-shared/test_handler_history.py`, case "A first lazy a
 ### Requirement: Participating accounts' git refuses every transport beneath the shared root
 
 Each participating account's git configuration SHALL set `protocol.allow` to `never` under the `gitdir:` conditions carrying the LFS settings, and no `protocol.<name>.allow` key in its settings; evaluation SHALL fail otherwise.
-Trust boundary: `-c` or environment overrides, a hand-written `~/.gitconfig`, includes given only as a path (entries, or `include.path` or `includeIf` settings), and programs reading no git configuration.
+**Trust boundary**: `-c` or environment overrides, a hand-written `~/.gitconfig`, includes given only as a path (entries, or `include.path` or `includeIf` settings), and programs reading no git configuration.
 
 #### Scenario: A participating account reads content the clone lacks
 

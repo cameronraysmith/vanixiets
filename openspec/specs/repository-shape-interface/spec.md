@@ -11,7 +11,7 @@ Trust boundary: the checks see names, definition sites, route kinds and evaluate
 
 Inventory `tags` and `description` SHALL be fields of `flake.fleet.hosts.<host>`; `flake.clan.inventory.machines`, `machineAnchors` in `checks/sops-correspondence.nix` and, where their values equal today's, the ssh `logins` SHALL be computed from the registry; the assert comparing `machineSystems` names with the inventory's SHALL be removed.
 
-Trust boundary: where host facts are written; not that a fact is true of the machine.
+**Trust boundary**: where host facts are written; not that a fact is true of the machine.
 
 #### Scenario: The derived lists are evaluated
 
@@ -27,7 +27,7 @@ Trust boundary: where host facts are written; not that a fact is true of the mac
 
 Fleet checks SHALL fail, naming the host, when `lib/cloud-machines.nix`'s keys differ from the registry's cloud hosts or `observabilityHostsFor`'s keys from the registry's hosts; `structure-fleet` SHALL build its pin over the fleet and over mutants of it, and fail unless the pin fails on each mutant. The machine `testSizes` entries and `.sops.yaml` stay judged as today.
 
-Trust boundary: agreement of names; not the rows' contents.
+**Trust boundary**: agreement of names; not the rows' contents.
 
 #### Scenario: A cloud row names no host
 
@@ -43,7 +43,7 @@ Trust boundary: agreement of names; not the rows' contents.
 
 One section of the host-onboarding guide SHALL list, in order, the steps a new host needs that no registry field can derive: machine key and vars, bridge files re-encrypted for the new recipient, the `sops/secrets/<host>-age.key/groups/fleet-deployers` link for an enabled deploy target, and regenerated topology files; each SHALL name the check that fails until it is done.
 
-Trust boundary: the list and its checks; not the key material itself.
+**Trust boundary**: the list and its checks; not the key material itself.
 
 #### Scenario: A new enabled host lacks its deployer group link
 
@@ -54,7 +54,7 @@ Trust boundary: the list and its checks; not the key material itself.
 
 `nixos.hetzner-cloud` SHALL set UEFI with systemd-boot for `ccx*` and `cax*` server types and leave BIOS with GRUB for `cx*`; `flake.fleet.hosts.<host>.cloud.type` SHALL fail evaluation naming the host when its row has no type; a fleet obligation SHALL fail when a Hetzner host's boot loader differs from its type's.
 
-Trust boundary: the configured loader; not the firmware of the provisioned server.
+**Trust boundary**: the configured loader; not the firmware of the provisioned server.
 
 #### Scenario: A host forces the other loader
 
@@ -107,7 +107,7 @@ Trust boundary: named modules of checked NixOS and darwin hosts only.
 
 For every enabled host, each path that two equal-priority members of the system path provide with differing contents SHALL have today's winner fixed by `lib.hiPrio` or `lib.lowPrio`, in a step before the sort. This relies on A376.
 
-Trust boundary: the measured collisions; not packages added later.
+**Trust boundary**: the measured collisions; not packages added later.
 
 #### Scenario: The collisions are listed
 
@@ -118,7 +118,7 @@ Trust boundary: the measured collisions; not packages added later.
 
 `environment.systemPackages` (NixOS, darwin), `home.packages` and nix-darwin's `homebrew.taps`, `homebrew.brews` and `homebrew.casks` SHALL each be re-declared once with only `apply = lib.sort`; the gh-dash `keybindings.prs` SHALL be attributes keyed by key; the nixpkgs overlays SHALL apply in one named list. This relies on A376 and A384.
 
-Trust boundary: list order in evaluation; profile contents by the built comparison only.
+**Trust boundary**: list order in evaluation; profile contents by the built comparison only.
 
 #### Scenario: The sorted lists' keys are read
 
@@ -144,7 +144,7 @@ Trust boundary: list order in evaluation; profile contents by the built comparis
 
 Every darwin `postActivation` and launchd activation snippet written in the fleet description SHALL take its `lib.mkOrder` priority from `activationOrder` in `modules/system/deploy-record.nix`, and `modules/README.md` SHALL name that table and the overlay list as the places order is written.
 
-Trust boundary: the priorities written; not the upstream snippets' own priorities.
+**Trust boundary**: the priorities written; not the upstream snippets' own priorities.
 
 #### Scenario: A snippet has no slot
 
@@ -155,7 +155,7 @@ Trust boundary: the priorities written; not the upstream snippets' own prioritie
 
 `modules/README.md`, `modules/checks/README.md` and the checks skill SHALL state one rule: a value fact about one configuration is an assertion or fleet obligation; a fact that must hold on `checked = false` hosts, spans configurations or concerns flake structure is a `modules/checks/` check with `testSizes` and a negative control; runtime behaviour is a runtime test.
 
-Trust boundary: the documents agree; not that every existing check follows the rule.
+**Trust boundary**: the documents agree; not that every existing check follows the rule.
 
 #### Scenario: The documents are compared
 
@@ -166,7 +166,7 @@ Trust boundary: the documents agree; not that every existing check follows the r
 
 The header of `modules/system/secrets.nix` and `modules/README.md` SHALL name one shape for a new hand-entered secret: a hidden prompt, `files.<f>.deploy = false`, and a script rendering the file the service reads; they SHALL name the script that exits 1 as superseded.
 
-Trust boundary: the documented shape; not the generators already committed.
+**Trust boundary**: the documented shape; not the generators already committed.
 
 #### Scenario: A reader looks for how to declare a hand-entered token
 
@@ -177,7 +177,7 @@ Trust boundary: the documented shape; not the generators already committed.
 
 `docs/notes/development/reader-measure/` SHALL hold the lookup questions and hard tasks with keys, the protocol with its tree and commands arms, and a grading script reporting each target as a count of runs meeting it, never as a rate.
 
-Trust boundary: three runs per task and one model; not every reader.
+**Trust boundary**: three runs per task and one model; not every reader.
 
 #### Scenario: The re-measure is graded
 
@@ -188,7 +188,7 @@ Trust boundary: three runs per task and one model; not every reader.
 
 `checks.x86_64-linux.justfile-entry-points` SHALL read `just --dump --dump-format json` over the tracked `justfile` and `justfiles/*.just` and fail, naming the module path, on a recipe that dumps `shebang: true`, has more than 3 body lines, or contains shell control, a `{{ if }}` expression or a command substitution other than the two allowed pins, unless it is excepted.
 
-Trust boundary: the form of tracked recipe bodies as `just` 1.59.0 dumps them; not what a recipe does.
+**Trust boundary**: the form of tracked recipe bodies as `just` 1.59.0 dumps them; not what a recipe does.
 
 #### Scenario: A script is added as a recipe
 
@@ -204,7 +204,7 @@ Trust boundary: the form of tracked recipe bodies as `just` 1.59.0 dumps them; n
 
 Each exception entry SHALL name a recipe's module path and the sha256 of its dumped body, and `justfile-entry-points` SHALL fail when an entry's recipe no longer violates, when its body hash differs, or when it names no recipe. The check SHALL carry a `testSizes.checks` entry.
 
-Trust boundary: stale and drifted entries; adding an entry is a reviewable diff, not a failure.
+**Trust boundary**: stale and drifted entries; adding an entry is a reviewable diff, not a failure.
 
 #### Scenario: A family migrates and its exception stays
 
@@ -220,7 +220,7 @@ Trust boundary: stale and drifted entries; adding an entry is a reviewable diff,
 
 `justfile-entry-points` SHALL judge a committed fixture justfile holding one recipe of each violation kind and one of each allowed form, and SHALL fail unless it reports each violating recipe and none of the allowed ones.
 
-Trust boundary: the violation kinds the fixture holds.
+**Trust boundary**: the violation kinds the fixture holds.
 
 #### Scenario: The judge is mutated
 
@@ -231,7 +231,7 @@ Trust boundary: the violation kinds the fixture holds.
 
 Logic removed from a recipe SHALL live in `pkgs/by-name/<name>/` as a `writeShellApplication` whose `runtimeInputs` hold every command it runs, or as a `writers.writePython3Bin`, reached from the recipe as a flake app or package.
 
-Trust boundary: where the logic lives and that its package builds, with shellcheck or flake8 at build; not its behaviour.
+**Trust boundary**: where the logic lives and that its package builds, with shellcheck or flake8 at build; not its behaviour.
 
 #### Scenario: A migrated recipe is read
 
@@ -242,7 +242,7 @@ Trust boundary: where the logic lives and that its package builds, with shellche
 
 A recipe whose package acts on a forge, a remote host, a secret file or the shared jj state, or judges the change under review, SHALL run it as `git+file://$PWD?rev=$(git rev-parse origin/main)#<app>`; a recipe whose subject is the working copy's own outputs SHALL run `.#<app>`.
 
-Trust boundary: the revision named in the recipe; whether a recipe falls in the first class is judged in review.
+**Trust boundary**: the revision named in the recipe; whether a recipe falls in the first class is judged in review.
 
 #### Scenario: A recipe publishes or deploys
 
@@ -253,7 +253,7 @@ Trust boundary: the revision named in the recipe; whether a recipe falls in the 
 
 A recipe package that runs clan, or any tool that writes into the flake it is given, SHALL pass it a `git clone --shared` of the repository checked out at `origin/main` in a temporary directory removed on exit, SHALL set `CLAN_NO_COMMIT=1`, and SHALL warn when the clone's status is non-empty afterwards.
 
-Trust boundary: the flake reference the package passes; not what clan writes inside the clone.
+**Trust boundary**: the flake reference the package passes; not what clan writes inside the clone.
 
 #### Scenario: A vars generator runs during an update
 
@@ -264,7 +264,7 @@ Trust boundary: the flake reference the package passes; not what clan writes ins
 
 A recipe package that runs a command on another host over ssh SHALL test for it there and either run a declared fallback or fail naming the missing command, since `runtimeInputs` do not reach the target.
 
-Trust boundary: the commands the package runs remotely; not the target's PATH.
+**Trust boundary**: the commands the package runs remotely; not the target's PATH.
 
 #### Scenario: The target lacks dix
 
@@ -275,7 +275,7 @@ Trust boundary: the commands the package runs remotely; not the target's PATH.
 
 A recipe package whose behaviour can go wrong in argument mapping, parsing, or the handling of a secret SHALL have a check under `modules/checks/` that runs it against fixtures or stubs, with a negative control and a `testSizes.checks` entry.
 
-Trust boundary: the behaviour the fixtures and stubs exercise.
+**Trust boundary**: the behaviour the fixtures and stubs exercise.
 
 #### Scenario: A secret reaches argv
 
@@ -286,7 +286,7 @@ Trust boundary: the behaviour the fixtures and stubs exercise.
 
 The root `justfile` SHALL hold entry points, a module table and `import 'justfiles/common.just'`; every other recipe SHALL be in a module `mod <name> 'justfiles/<name>.just'` that sets `working-directory` to the repository root, imports `common.just` and has a private default listing the module.
 
-Trust boundary: the layout of the tracked justfile tree; which recipes stay at the root is judged in review.
+**Trust boundary**: the layout of the tracked justfile tree; which recipes stay at the root is judged in review.
 
 #### Scenario: A module is listed
 
@@ -297,7 +297,7 @@ Trust boundary: the layout of the tracked justfile tree; which recipes stay at t
 
 `justfile-entry-points` SHALL fail on a module whose dumped `working_directory` setting is not `..`, and on an `import?` or `mod?` statement in the tracked justfile tree.
 
-Trust boundary: the tracked justfile tree; a user's global justfile is outside it.
+**Trust boundary**: the tracked justfile tree; a user's global justfile is outside it.
 
 #### Scenario: A local justfile is imported
 
@@ -329,7 +329,7 @@ Trust boundary: tracked text at the checked commit, excluding `openspec/changes/
 
 `justfile-references` SHALL excuse a name in a file only through an allowance entry naming the file, the name and a reason, for a generic example in a fleet-wide skill or an illustrative example in a decision record, and SHALL fail on an entry whose file no longer names it.
 
-Trust boundary: the entries in the check module; whether an entry is an example of those two kinds is judged in review.
+**Trust boundary**: the entries in the check module; whether an entry is an example of those two kinds is judged in review.
 
 #### Scenario: An example leaves its skill
 
@@ -340,7 +340,7 @@ Trust boundary: the entries in the check module; whether an entry is an example 
 
 `justfile-references` SHALL fail when a package under `pkgs/by-name/` or a flake app under `modules/apps/` lists `pkgs.just` as a runtime input, unless its exception list names that package for reading the justfile without running a recipe, and SHALL fail on an entry whose package no longer lists `pkgs.just`. The check SHALL carry a `testSizes.checks` entry.
 
-Trust boundary: declared runtime inputs, not an inherited PATH; whether an excepted package runs no recipe is judged in review.
+**Trust boundary**: declared runtime inputs, not an inherited PATH; whether an excepted package runs no recipe is judged in review.
 
 #### Scenario: An app calls a recipe
 
