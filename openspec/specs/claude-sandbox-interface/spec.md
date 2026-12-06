@@ -12,7 +12,10 @@ They do not guarantee that the caches still hold the path, that the platform run
 
 (R2) Given a store path as the argument after `--` in the setup box, the setup app SHALL realise that path from the two caches under their keys and activate it, without evaluating a flake or walking `main`.
 The pin SHALL be an argument, not an environment variable, because the setup step cannot read the environment's variables (A172).
-Relies on: A172, A177; S: the app's argument handling.
+
+**Relies on**: A172, A177.
+
+**Discharged by**: the app's argument handling.
 
 #### Scenario: A pinned bootstrap runs
 
@@ -37,7 +40,10 @@ Relies on: A170, A175, A184, A187, T5; S: the `claude-sandbox-setup-script` chec
 ### Requirement: Cloud sessions run main's newest published closure
 
 (R1) Without a pin, each environment snapshot SHALL hold the `claude-sandbox@x86_64-linux` closure of the newest of `main`'s 5 newest first-parent commits that `cache.scientistexperience.net` serves, with no operator action per update.
-Relies on: A175, A184, A185, T1, T2, T4; S: the app's walk, the fixed bootstrap (R3), substitution (R7).
+
+**Relies on**: A175, A184, A185, T1, T2, T4.
+
+**Discharged by**: the app's walk, the fixed bootstrap (R3), substitution (R7).
 
 #### Scenario: A profile change lands on main
 
@@ -72,7 +78,10 @@ Relies on: A177; S: the app's build, which the `claude-sandbox-setup-script` che
 ### Requirement: Every command the setup logic calls comes from the flake
 
 (R5) Every external command the setup app runs SHALL come from its `runtimeInputs`, Nix included; only bash and the image's Nix come from the image, and only to start the app.
-Relies on: A177; S: the app's `runtimeInputs`, the bootstrap's options.
+
+**Relies on**: A177.
+
+**Discharged by**: the app's `runtimeInputs`, the bootstrap's options.
 
 #### Scenario: The image lacks a tool
 
@@ -82,7 +91,10 @@ Relies on: A177; S: the app's `runtimeInputs`, the bootstrap's options.
 ### Requirement: Setup never fails the session
 
 (R6) The setup box and the setup app SHALL both end in `exit 0`, and every run of the app SHALL append one marker line to `/var/log/claude-sandbox-bootstrap/setup.log`.
-Relies on: A170; S: the app's final `exit 0` and its one marker write, the `claude-sandbox-setup-script` check.
+
+**Relies on**: A170.
+
+**Discharged by**: the app's final `exit 0` and its one marker write, the `claude-sandbox-setup-script` check.
 
 #### Scenario: Nothing can be activated
 
@@ -92,7 +104,10 @@ Relies on: A170; S: the app's final `exit 0` and its one marker write, the `clau
 ### Requirement: The profile's closure is substituted, never built
 
 (R7) The setup app SHALL realise the profile's closure with `--max-jobs 0 --option builders ''` from the two caches, so a missing path fails instead of building; small local builds outside the profile, such as the app's wrapper, are allowed.
-Relies on: A175, T4; S: the realise options, the walk (R1), the `claude-sandbox-setup-script` check.
+
+**Relies on**: A175, T4.
+
+**Discharged by**: the realise options, the walk (R1), the `claude-sandbox-setup-script` check.
 
 #### Scenario: Part of the closure is missing from the caches
 

@@ -1051,7 +1051,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true of macOS 26.7.1, independent of what this fleet builds, that the darwin process scraper's resident size counts mapped shared-cache pages, so ordinary daemons read 65-300 MiB, and that its process name is the kernel's `p_comm`.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
 
-**Source**: the value is `proc_pidinfo`'s `pti_resident_size` (`contrib@v0.155.0:receiver/hostmetricsreceiver/internal/scraper/processscraper/process_scraper.go:321-326`; `gopsutil@v4.26.5:process/process_darwin.go:477-492`), and the name is `p_comm` (`process_darwin.go:65-87`).
+**Evidence**: the value is `proc_pidinfo`'s `pti_resident_size` (`contrib@v0.155.0:receiver/hostmetricsreceiver/internal/scraper/processscraper/process_scraper.go:321-326`; `gopsutil@v4.26.5:process/process_darwin.go:477-492`), and the name is `p_comm` (`process_darwin.go:65-87`).
 
 **Evidence**: stibnite's stored `process_memory_usage_bytes` from 2026-11-06T05:17Z to 21:14Z, as `regulator` (`logs/s5-evidence/cam72-stibnite-names-*.log`, `cam72-hourly-floors-*.log`), held 82 names above the 64 MiB floor, among them `WindowServer` at most 296 MiB, `corespotlightd` 243 MiB, `loginwindow` 193 MiB, `mds_stores` 135 MiB, `logd` 78 MiB and `otelcol-contrib` 230 MiB, the last against a physical footprint `top` printed as 102M and 134M (A70); the hourly distinct-name peak was 70 at 64 MiB, 43 at 128, 31 at 192, 21 at 256, 12 at 384 and 9 at 512 MiB, where pyrite peaked at 15 and magnetite at 37 at 64 MiB, and `otel-envelope` on magnetite failed B3 with `stibnite process_executable_name 63` from 15:00Z; `ps -o comm=` on stibnite showed `nix` for `org.nixos.nix-daemon`, `python3.14` for `org.nixos.omnigent-host-cameron` and `node_exporter` and `dnscrypt-proxy` as the children of their `-start` wrappers; `process.minBytes.darwin` and `process.darwinFleetExecutables` rest on it, and B3 over stibnite's rows is its monitor; a macOS major-version upgrade or a contrib pin that reports another memory figure is the event at which the distribution is read again.
 
@@ -1615,7 +1615,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true of Claude Code 2.1.330 that a marketplace entry with a relative `source`, no `.claude-plugin/plugin.json` in that directory, `strict: false` and `skills: ["./.apm/skills"]` validates, installs, and lists each child of `.apm/skills/` as a skill of the plugin, from a local directory marketplace and offline.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Documentation**: Claude's documentation describes a manifest-free entry as the plugin's manifest (`plugins/marketplace-reference.md:105`) and requires `skills` paths to start with `./` (`plugins-reference.md:392-394`), but neither allows nor forbids a hidden directory there; this assumption is an observation, not a documented promise.
+**Evidence**: Claude's documentation describes a manifest-free entry as the plugin's manifest (`plugins/marketplace-reference.md:105`) and requires `skills` paths to start with `./` (`plugins-reference.md:392-394`), but neither allows nor forbids a hidden directory there; this assumption is an observation, not a documented promise.
 
 **Evidence**: on 2026-11-23, with an isolated configuration directory, all 18 entries of the generated marketplace installed and listed 126 skills, each plugin's names equal to its `.apm/skills` children; the same install-and-count ran inside a Linux build sandbox on magnetite with no network.
 
@@ -1634,7 +1634,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true of the Claude desktop app as the operator used it on 2026-11-23 that its Add marketplace dialog, given a public GitHub repository name, lists, installs and shows every skill of a plugin laid out as in A217, at `modules/home/ai/plugins/<group>` depth.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Documentation**: the desktop documentation names `skills/<name>/SKILL.md` and a `.claude-plugin/plugin.json` manifest for Chat and Cowork (`plugins/build.md:21,39,56`); this assumption is an observation, not a documented promise.
+**Evidence**: the desktop documentation names `skills/<name>/SKILL.md` and a `.claude-plugin/plugin.json` manifest for Chat and Cowork (`plugins/build.md:21,39,56`); this assumption is an observation, not a documented promise.
 
 **Evidence**: the operator's test of `cameronraysmith/skills-marketplace-test` (commit 2542b08) on 2026-11-23: all three layouts tested, including the manifest-free entry with `skills: ["./.apm/skills"]` and `strict: false`, listed, installed and showed five skills. On the real repository with Claude 6.28899.6 (2f5fc5, 2026-11-20T22:01:14Z) on 2026-11-23, the operator added `cameronraysmith/vanixiets` (`main` 43a4ac7d): the dialog listed exactly 18 plugins, none `agent-context-*`, and the installed `nix-build-operations` and `planning-and-development` showed 5 and 16 skills, every skill of their `.apm/skills`. After those installs, on stibnite, `~/.claude/plugins/installed_plugins.json` and `enabledPlugins` in `~/.claude/settings.json` held no vanixiets entry: the desktop installs did not appear in Claude Code's plugin state on that machine (observed, not explained).
 
@@ -1806,7 +1806,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true of Nix, independent of this fleet, that a derivation's path is computed from its builder, arguments, environment and inputs, so the same derivation path describes the same build; and that a build reproduces from it only as far as its sandbox keeps it from reading anything else, which darwin's default does not.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Mechanism**: input-addressed derivations are named by a hash of the derivation's contents; fixed-output derivations also carry their expected output hash; nix-darwin hosts build with the sandbox off unless `sandbox = true` is set.
+**Reason**: input-addressed derivations are named by a hash of the derivation's contents; fixed-output derivations also carry their expected output hash; nix-darwin hosts build with the sandbox off unless `sandbox = true` is set.
 
 **Evidence**: the Nix reference manual's store-path and derivation chapters; `nix config show sandbox` on a darwin host of the fleet, to be read at apply time and recorded in the baselines note.
 
@@ -1908,7 +1908,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: The sshd service changes its generator
 
 - **WHEN** a clan-core update renames the generator or its files, shares it across machines, or makes sshd present a different key
-- **THEN** this assumption is void; `flake.lib.hostKeys` may read a file sshd no longer presents, and the `host-configuration-independence` requirement `A host whose configuration presents a host key other than its pinned one fails before deploy` loses its discharge until the obligation is restated against the new generator
+- **THEN** this assumption is void; `flake.lib.hostKeys` may read a file sshd no longer presents, and the `host-configuration-independence` requirement `A NixOS host whose configuration presents a host key other than its pinned one fails before deploy` loses its discharge until the obligation is restated against the new generator
 
 ### Requirement: A322 — A committed file reads the same through a repository path and through the flake source string
 

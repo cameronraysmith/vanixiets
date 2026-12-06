@@ -9,7 +9,7 @@ The machine-observable properties that discharge `secret-custody`: the reader ru
 
 The properties in this capability SHALL be read as guarantees only about what the repository declares, what evaluation of the flake and the `sops-correspondence` check accept, and what the `.#darwin` app and the `justfile` recipes do when run, and never as an end-to-end guarantee.
 
-**Outside the boundary**: which keys a host or workstation holds outside an activation the `.#darwin` app performs; what the key store holds; what earlier revisions in the repository's history disclose to their former readers; whether a credential value was copied while a former reader could read it.
+**Trust boundary**: which keys a host or workstation holds outside an activation the `.#darwin` app performs; what the key store holds; what earlier revisions in the repository's history disclose to their former readers; whether a credential value was copied while a former reader could read it.
 
 #### Scenario: A former reader keeps an old revision
 - **WHEN** an identity removed from `.sops.yaml` decrypts a revision of `secrets/shared.yaml` from before its removal

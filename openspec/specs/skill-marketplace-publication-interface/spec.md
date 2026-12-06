@@ -35,7 +35,7 @@ Evaluation and the generator's build establish that the authored facts are consi
 
 One derivation SHALL generate `.github/plugin/marketplace.json` (apm's Copilot profile, every published group) and `.claude-plugin/marketplace.json` (every published group that contains skills; each entry with `skills: ["./.apm/skills"]`, `strict: false` and no `version`).
 
-**Mechanism**: the generator runs `apm pack --offline` over a private copy of the root manifest without its `dependencies:` and `compilation:` blocks, then one jq filter for the Claude file, which also gives the marketplace a description.
+**Reason**: the generator runs `apm pack --offline` over a private copy of the root manifest without its `dependencies:` and `compilation:` blocks, then one jq filter for the Claude file, which also gives the marketplace a description.
 
 A check on `x86_64-linux` SHALL fail when either committed file differs from the generated one, and a just recipe SHALL write the generated files into the tree.
 
@@ -83,7 +83,7 @@ The check establishes what the pinned Claude Code does with the committed market
 
 A check on `x86_64-linux` SHALL serve a bare git repository built from the committed marketplace files and group directories, rewrite an `https://` repository URL to it with `url.insteadOf`, register it with `apm marketplace add`, install every published group that declares no remote dependency, and compare each installed first-party skill byte for byte with its source.
 
-**Remote run**: `just agents marketplace-remote` runs the existing flake app, `nix run .#apm-marketplace-validate -- --remote`, against the forge's main branch, outside the sandbox, for the groups with remote dependencies and the real forge route; it is not a gate, and a nixbot effect is its later home.
+**Scope**: `just agents marketplace-remote` runs the existing flake app, `nix run .#apm-marketplace-validate -- --remote`, against the forge's main branch, outside the sandbox, for the groups with remote dependencies and the real forge route; it is not a gate, and a nixbot effect is its later home.
 
 **Relies on**: A213, A216.
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This capability (stratum: `behavioral`) states that one host's configuration is built without another host's configuration, that each host takes other hosts' host keys from the keys the fleet pins, and that a host whose configuration presents a host key other than the pinned one fails before it is deployed.
+This capability (stratum: `behavioral`) states that one host's configuration is built without another host's configuration, that each host takes other hosts' host keys from the keys the fleet pins, and that a NixOS host whose configuration presents a host key other than the pinned one fails before it is deployed.
 
 ## Requirements
 
@@ -33,11 +33,11 @@ Every host that trusts another fleet host's host key SHALL take that key from th
 - **WHEN** pyrite connects to magnetite over SSH
 - **THEN** pyrite checks magnetite's host key against the key the fleet pins for magnetite, which is the same key pyrite trusted before this change
 
-### Requirement: A host whose configuration presents a host key other than its pinned one fails before deploy
+### Requirement: A NixOS host whose configuration presents a host key other than its pinned one fails before deploy
 
-A host whose own configuration would present a host key other than the one the fleet pins for it SHALL fail to build, so that it cannot be deployed with a key the rest of the fleet does not trust.
+A host whose own configuration would present a host key other than the one the fleet pins for it SHALL fail to build, so that it cannot be deployed with a key the rest of the fleet does not trust. Darwin hosts are outside this requirement: macOS manages their host keys, and the fleet pins them by hand.
 
-**Discharged by**: the `host-configuration-independence-interface` requirement `Each NixOS host asserts that its generated host key equals its pinned key`. Darwin hosts are outside this discharge: macOS manages their host keys, and the fleet pins them by hand. Rests on world assumption `A321 — The sshd service's host key generator is per machine and its public half is public`.
+**Discharged by**: the `host-configuration-independence-interface` requirement `Each NixOS host asserts that its generated host key equals its pinned key`. Rests on world assumption `A321 — The sshd service's host key generator is per machine and its public half is public`.
 
 #### Scenario: A host's key is regenerated but not committed
 
