@@ -109,6 +109,30 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** the app offers a terminal or editor font setting, or sets `--editor-font-family`, or draws a private-use glyph from an installed font
 - **THEN** this assumption is void, C7's false setting in the `antigravity` profile loses its discharge, and the profile's line setting `vanixiets.terminal.drawsPrivateUseGlyphs` false is removed
 
+### Requirement: A667 — A person's terminal tab runs the first tmux on the platform's PATH
+
+It is assumed of an Antigravity remote environment that the platform starts each terminal tab a person opens as a tmux session on its own socket (`tmux -L agy`), which the desktop app attaches to in control mode, and calls `tmux` by name, so after setup it runs the interactive home's tmux from `~/.nix-profile/bin` rather than `/usr/bin/tmux`.
+Any requirement whose discharge depends on this assumption SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: measured on 2026-12-06 from an agent command, in one environment, as the first scenario below records. Which binary the running tmux servers execute was not established: reading their `/proc/<pid>/exe` returned nothing. That the platform finds tmux through the PATH the profile rewrites (A623) is inferred from the bare name, not observed.
+**Relies on**: A623, and the profile's PATH rewrite putting `~/.nix-profile/bin` ahead of `/usr/bin` in both platform PATH files.
+**Commentary**: `-f /dev/null` keeps the home's tmux configuration out of these sessions but not its binary, so a change to tmux in the repository's packages changes what the app's terminal transport runs on.
+
+#### Scenario: Measured on 2026-12-06
+
+- **WHEN** an agent command read the running tmux processes' command lines, listed `/opt/antigravity/bin`, and ran `command -v tmux`, `tmux -V` and `/usr/bin/tmux -V`
+- **THEN** it read `tmux -L agy -f /dev/null new-session …` running `timeout --foreground -s HUP 3600 bash -l` and `tmux -C attach-session`, found no `tmux` in `/opt/antigravity/bin`, and printed `/home/antigravity/.nix-profile/bin/tmux`, `tmux 3.8` and `tmux 3.4`
+
+#### Scenario: A tmux update breaks a person's terminal
+
+- **WHEN** after nixpkgs moves tmux, a terminal tab in a fresh conversation fails to open while agent commands keep working
+- **THEN** the home's tmux is the likely cause, and since setup runs from `main` in every conversation the remedy is a commit that keeps the profile's tmux off the platform's PATH for this profile, not a repair inside an environment and not a tmux pin for every home
+
+#### Scenario: The platform stops taking tmux from PATH
+
+- **WHEN** the platform calls tmux by a fixed path, ships its own tmux in `/opt/antigravity/bin`, or the running servers are shown to execute `/usr/bin/tmux`
+- **THEN** this assumption is void, and the check of a terminal tab after each tmux update is no longer needed
+
 ### Requirement: Designations for the interactive sandbox shell
 
 The corpus SHALL provide one designation record for each term the `sandbox-interactive-shell` requirements introduce, recording the term, the phenomenon it denotes and whether that phenomenon is world-only, shared or machine-only, in addition to the records of the requirement `Grounded vocabulary for behavioral requirements`.

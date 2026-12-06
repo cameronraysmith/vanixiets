@@ -219,6 +219,7 @@ In a fresh conversation at the first step of D8, with Neovim in the app's termin
 - The entry file substitutes `NIX_PROFILES` and `XDG_DATA_DIRS` text, so a platform change to those variables can make the substitution a no-op; it never fails the shell.
 - `~/.bashrc` may be rewritten by the platform's agent later in a conversation; the line is re-added at the next activation, which is every conversation (A616).
 - Whether atuin prints anything at a prompt with no key is settled by the acceptance run on the shipped version; it does not block. Its sync gate (`should_sync` returns false unless logged in, upstream `atuinsh/atuin` main at `532e3d46`) was read from source, not from the 18.26.0 release.
+- The platform starts each terminal tab with `tmux` by name, which after setup most likely resolves to the interactive home's tmux (A667), so a tmux update in the repository's packages can stop a person's tabs from opening while agent commands keep working. When nixpkgs moves tmux, open one terminal tab in a fresh conversation; if it fails, the fix is a commit keeping the profile's tmux off the platform's PATH for this profile, not a tmux pin for every home.
 
 ## Migration Plan
 

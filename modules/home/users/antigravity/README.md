@@ -37,6 +37,8 @@ The script exits with the first failing step's status, and `|| true` keeps that 
 - The interactive list makes the closure about 11.6 GB against 5.8 GB for the agent list alone, an estimated 139-183 s of realise in every conversation against 70-92 s, whether or not a terminal is opened.
 - `NIX_PROFILES` and `XDG_DATA_DIRS` in a terminal name `/root/.nix-profile`, inherited from the platform's wrapper shell; the terminal's entry file replaces that entry with `~/.nix-profile`.
   Agent commands keep the inherited values.
+- The platform starts each terminal tab as `tmux -L agy -f /dev/null …` by name, and `~/.nix-profile/bin` precedes `/usr/bin` on its PATH, so the tabs most likely run the home's tmux (3.8 on 2026-12-06, against 3.4 in `/usr/bin`), though which binary the running servers execute was not established.
+  When nixpkgs moves tmux, open one terminal tab in a fresh conversation: a tab that fails to open while agent commands keep working points at the home's tmux, and the fix is a commit to `main` keeping the profile's tmux off the platform's PATH for this profile rather than a tmux pin for every home.
 
 ## What a terminal gets
 
