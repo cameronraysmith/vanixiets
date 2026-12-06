@@ -7,7 +7,7 @@ import 'common.just'
 list:
     @just --list docs
 
-# Install workspace dependencies
+[doc('Install workspace dependencies; outside CI this rewrites bun.lock in place when a package.json no longer matches it')]
 install:
     bun install {{ if env("CI", "") != "" { "--frozen-lockfile" } else { "" } }}
 
@@ -26,19 +26,24 @@ build: diagrams-build
 preview:
     bun run preview
 
-# Format documentation code with Biome
+[doc('Format documentation code with Biome, rewriting files in place; in a checkout shared with other sessions it rewrites their unrouted files too')]
 [working-directory('packages/docs')]
 format:
     bun run format
 
-# Lint documentation code with Biome
+[doc('Lint documentation code with Biome; read-only, writes nothing')]
 [working-directory('packages/docs')]
 lint:
     bun run lint
 
-# Check and fix documentation code with Biome
+[doc('Check documentation code with Biome (lint, formatting and import order); read-only, writes nothing')]
 [working-directory('packages/docs')]
 check:
+    bun run check
+
+[doc("Apply Biome's lint, formatting and import-order fixes to documentation code, rewriting files in place; in a checkout shared with other sessions it rewrites their unrouted files too")]
+[working-directory('packages/docs')]
+check-fix:
     bun run check:fix
 
 # Validate internal and external links in documentation
@@ -59,11 +64,11 @@ diagrams-compile name:
 diagrams-watch:
     typst watch --format svg reading-paths.typ ../public/diagrams/reading-paths.svg
 
-[doc('Regenerate the committed fleet map (packages/docs/diagrams/topology/) from flake.lib.fleetTopology with pkgs/by-name/docs-diagrams; fleet-topology-fresh fails until a placement change has run this')]
+[doc('Regenerate the committed fleet map (packages/docs/diagrams/topology/) from flake.lib.fleetTopology with pkgs/by-name/docs-diagrams, rewriting those files in place; fleet-topology-fresh fails until a placement change has run this')]
 topology-generate:
     {{ nix_cmd }} run .#docs-diagrams -- topology
 
-[doc('Regenerate the committed recipe reference, packages/docs/src/content/docs/reference/justfile-recipes.md, from just --dump with the justfile-reference app as of origin/main; justfile-reference-fresh fails until it is committed')]
+[doc('Regenerate the committed recipe reference, packages/docs/src/content/docs/reference/justfile-recipes.md, from just --dump with the justfile-reference app as of origin/main, rewriting that file in place; justfile-reference-fresh fails until it is committed')]
 reference:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#justfile-reference" -- packages/docs/src/content/docs/reference/justfile-recipes.md
 

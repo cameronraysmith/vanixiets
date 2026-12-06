@@ -123,15 +123,21 @@ The Agent Skills discovery index at `/.well-known/agent-skills/` (`index.json`, 
 
 ## Code quality
 
-```bash
-# Format code
-bun run format
+From the repository root, `just docs check` and `just docs lint` only report; `just docs check-fix` and `just docs format` rewrite files in place, so in a checkout shared with other sessions they also rewrite those sessions' unrouted files.
+The bun scripts they run, from this directory:
 
-# Lint code
+```bash
+# Report lint, formatting and import order (read-only)
+bun run check
+
+# Lint code (read-only)
 bun run lint
 
-# Check and fix
+# Apply the fixes check reports (writes)
 bun run check:fix
+
+# Format code (writes)
+bun run format
 ```
 
 ## Deployment

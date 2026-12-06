@@ -74,7 +74,8 @@ Build, test and deploy the documentation site and its diagrams: build, test, dep
 | Recipe | Parameters | Description |
 |--------|------------|-------------|
 | `just docs build` |  | Build the documentation site |
-| `just docs check` |  | Check and fix documentation code with Biome |
+| `just docs check` |  | Check documentation code with Biome (lint, formatting and import order); read-only, writes nothing |
+| `just docs check-fix` |  | Apply Biome's lint, formatting and import-order fixes to documentation code, rewriting files in place; in a checkout shared with other sessions it rewrites their unrouted files too |
 | `just docs deploy-preview` | `name=$(git branch --show-current)` | Deploy documentation as the Cloudflare Preview &lt;name&gt; (default: the branch) with the deploy-docs app CI runs, credentials from secrets/shared.yaml; CI uploads pull request previews with the deploy-docs-preview effect |
 | `just docs deploy-production` |  | Deploy documentation to Cloudflare Workers (production) with the deploy-docs app CI runs, credentials from secrets/shared.yaml; exits 0 without deploying unless HEAD is main's head on GitHub. CI deploys each push to main with the deploy-docs effect |
 | `just docs deployments` | `limit="10"` | List the most recent Cloudflare deployments of infra-docs |
@@ -82,12 +83,12 @@ Build, test and deploy the documentation site and its diagrams: build, test, dep
 | `just docs diagrams-build` |  | Compile all typst and fleet-topology D2 diagrams to SVG and optimize for web (pkgs/by-name/docs-diagrams) |
 | `just docs diagrams-compile` | `name` | Compile a single typst diagram (without optimization) |
 | `just docs diagrams-watch` |  | Watch typst diagrams for changes and recompile |
-| `just docs format` |  | Format documentation code with Biome |
-| `just docs install` |  | Install workspace dependencies |
+| `just docs format` |  | Format documentation code with Biome, rewriting files in place; in a checkout shared with other sessions it rewrites their unrouted files too |
+| `just docs install` |  | Install workspace dependencies; outside CI this rewrites bun.lock in place when a package.json no longer matches it |
 | `just docs linkcheck` |  | Validate internal and external links in documentation |
-| `just docs lint` |  | Lint documentation code with Biome |
+| `just docs lint` |  | Lint documentation code with Biome; read-only, writes nothing |
 | `just docs preview` |  | Preview the built documentation site |
-| `just docs reference` |  | Regenerate the committed recipe reference, packages/docs/src/content/docs/reference/justfile-recipes.md, from just --dump with the justfile-reference app as of origin/main; justfile-reference-fresh fails until it is committed |
+| `just docs reference` |  | Regenerate the committed recipe reference, packages/docs/src/content/docs/reference/justfile-recipes.md, from just --dump with the justfile-reference app as of origin/main, rewriting that file in place; justfile-reference-fresh fails until it is committed |
 | `just docs tail` |  | Tail live logs from the infra-docs Worker |
 | `just docs test` |  | Run all documentation tests; nixbot builds them as checks.&lt;system&gt;.package-vanixiets-docs-test-\* |
 | `just docs test-coverage` |  | Generate documentation test coverage report |
@@ -95,7 +96,7 @@ Build, test and deploy the documentation site and its diagrams: build, test, dep
 | `just docs test-e2e-report` |  | Open Playwright HTML report from last E2E test run |
 | `just docs test-package` | `package` | Test a workspace package (install, unit tests, coverage, build, e2e) |
 | `just docs test-unit` |  | Run documentation unit tests |
-| `just docs topology-generate` |  | Regenerate the committed fleet map (packages/docs/diagrams/topology/) from flake.lib.fleetTopology with pkgs/by-name/docs-diagrams; fleet-topology-fresh fails until a placement change has run this |
+| `just docs topology-generate` |  | Regenerate the committed fleet map (packages/docs/diagrams/topology/) from flake.lib.fleetTopology with pkgs/by-name/docs-diagrams, rewriting those files in place; fleet-topology-fresh fails until a placement change has run this |
 | `just docs versions` | `limit="10"` | List the most recent Cloudflare versions of infra-docs |
 
 ## host
