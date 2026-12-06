@@ -40,7 +40,10 @@ let
         profile: p:
         [ "  ${lib.escapeShellArg profile})" ]
         ++ map (l: "    ${l}") (
-          assignments profile p ++ lib.optional p.etcEnvironmentPath "update_etc_environment /etc/environment"
+          assignments profile p
+          ++ lib.optional (
+            p.platformPathFiles != [ ]
+          ) "put_profiles_on_paths ${lib.escapeShellArgs p.platformPathFiles}"
         )
         ++ [ "    ;;" ]
       ) profiles
@@ -60,19 +63,26 @@ in
   # the log directory holding setup.log and run.log, which is also the
   # profile's `vanixiets.sandbox.bootstrapReport.directory` (the
   # `claude-sandbox-setup-script` check holds all three to the profile), and
-  # whether sandbox-setup puts the profile on /etc/environment's PATH.
+  # the files its platform takes PATH from, whose PATH= line sandbox-setup
+  # rewrites to name the profile.
   flake.lib.sandboxSetupProfiles = {
     claude-sandbox = {
       user = "root";
       home = "/root";
       logDirectory = "/var/log/claude-sandbox-bootstrap";
-      etcEnvironmentPath = false;
+      platformPathFiles = [ ];
     };
     antigravity = {
       user = "antigravity";
       home = "/home/antigravity";
       logDirectory = "/home/antigravity/.local/state/sandbox-bootstrap";
-      etcEnvironmentPath = true;
+      # /etc/environment for every agent command, and
+      # /etc/antigravity-devbox/environment for a terminal's login shell,
+      # through /etc/profile.d/antigravity-devbox.sh.
+      platformPathFiles = [
+        "/etc/environment"
+        "/etc/antigravity-devbox/environment"
+      ];
     };
   };
 

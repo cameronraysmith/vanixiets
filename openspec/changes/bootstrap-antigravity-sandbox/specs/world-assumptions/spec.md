@@ -180,3 +180,32 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 - **WHEN** a conversation's `install.log` gains no line although the platform reports running the install, or the install runs outside the repository root
 - **THEN** this assumption is void, and the install command loses its discharge
+
+### Requirement: A623 — A terminal's login shell takes PATH from /etc/antigravity-devbox/environment
+
+It is true of an Antigravity remote environment that a terminal's login shell takes PATH from `/etc/antigravity-devbox/environment` through `/etc/profile.d/antigravity-devbox.sh`, which applies that file's PATH only when `/opt/antigravity/bin` is not yet on PATH, and does not read `/etc/environment`.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: `/etc/antigravity-devbox/environment` is root-owned, mode 0644, with one bare `PATH=/opt/antigravity/bin:…` line; `/etc/profile.d/antigravity-devbox.sh` exports each of its `KEY=VALUE` lines only as a default, and for PATH runs `case ":${PATH:-}:" in *:/opt/antigravity/bin:*) return ;; esac` and then exports the file's value; its header says "Caller-supplied variables keep their value. PATH is replaced only when /opt/antigravity/bin is not yet present".
+
+#### Scenario: Measured on 2026-12-05 and 2026-12-06
+
+- **WHEN** a terminal's start was simulated with `env -i HOME=/home/antigravity USER=antigravity __ETC_PROFILE_NIX_SOURCED=1 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin bash -lc 'which nix just sd gh'`
+- **THEN** `nix`, `just` and `sd` were not found while `/etc/antigravity-devbox/environment` held the platform's line alone, and resolved from the profiles once `/home/antigravity/.nix-profile/bin:/nix/var/nix/profiles/default/bin:` followed its leading `/opt/antigravity/bin:`, with `gh` resolving to `/opt/antigravity/bin/gh`
+
+#### Scenario: A terminal lacks the tools that agent commands have
+
+- **WHEN** an agent command finds the profile's tools on PATH but a login shell a person opens in a terminal of the same environment does not, although `/etc/antigravity-devbox/environment` names the two Nix directories
+- **THEN** this assumption is void, and the requirement that a person's terminal finds the profile's tools loses its discharge
+
+### Requirement: A624 — A terminal's login shell inherits the nix-daemon guard from its wrapper
+
+It is assumed, unverified, of an Antigravity remote environment, that a terminal's login shell inherits `__ETC_PROFILE_NIX_SOURCED=1`, and `NIX_PROFILES` and `XDG_DATA_DIRS` naming `/root/.nix-profile`, from a root wrapper shell that sourced `nix-daemon.sh`, so the login shell's own `nix-daemon.sh` returns at its guard without adding Nix to PATH.
+Any requirement whose discharge depends on this assumption SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: reported by the agent inside an environment on 2026-12-06 from reading the image's files, and not verified by this fleet: the terminal is tmux under dropbear, whose root wrapper shell sources `/etc/bash.bashrc`, into which nix-installer put the source of `nix-daemon.sh`, and exports those three variables to its children.
+
+#### Scenario: A terminal's shell adds Nix itself
+
+- **WHEN** a login shell a person opens in a terminal has `/nix/var/nix/profiles/default/bin` on PATH although `/etc/antigravity-devbox/environment` does not name it, or lacks `__ETC_PROFILE_NIX_SOURCED`
+- **THEN** this assumption is void, and the limits the design records for a terminal's environment must be re-examined
