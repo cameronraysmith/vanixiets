@@ -58,6 +58,11 @@ When the check fails the terminal stays in the configured bash with one line say
 Set `SANDBOX_NO_FISH=1` to stay in bash, as in `SANDBOX_NO_FISH=1 bash -l`; fish runs with it set, so a bash started from fish stays bash.
 The hand-over happens where the home's line stands in `~/.bashrc`, so what the platform's agent appends to `~/.bashrc` after that line does not reach the person's fish; `SANDBOX_NO_FISH=1` or a new bash shows it.
 
+The Antigravity app's terminal draws Nerd Font and Powerline glyphs as empty boxes, so the profile sets `vanixiets.terminal.drawsPrivateUseGlyphs = false`.
+The prompt uses starship's `no-nerd-font` preset with plain `git` and `jj` branch symbols, `ls` uses lsd's emoji `unicode` icon theme, nnn is built without icons, yazi shows no file icons and plain separators, and LazyVim's file icons are mini.icons' ASCII letters.
+yazi there keeps its preset colours rather than catppuccin's, because catppuccin's yazi module writes the whole theme file and offers no way to add the plain keys.
+Glyphs that remain boxes: LazyVim's own icon table (diagnostic, git and completion-kind icons in lualine, bufferline, trouble and blink.cmp), its dashboard and lualine clock icons, the icons of snacks.nvim, lazy.nvim and noice, tmux's catppuccin status and window icons, and herdr's own interface.
+
 atuin records history locally and never syncs, because no key exists in the environment.
 Commits made from the terminal use the agent's version-control configuration: they carry the profile's author (`~/.gitconfig`'s `user.name` and `user.email`) and are unsigned.
 

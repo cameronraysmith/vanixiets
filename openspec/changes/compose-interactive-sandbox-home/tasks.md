@@ -22,3 +22,8 @@
 - [ ] 4.2 In the same conversation, an agent command — verify: `command -v gh` prints `/opt/antigravity/bin/gh`; `echo $-` holds no `i`; `ATUIN_SESSION` and `STARSHIP_SHELL` are unset; `env` shows no variable absent before; `git config user.email` is the profile's
 - [ ] 4.3 Keep a terminal tab open in fish for more than an hour — verify: record whether the platform's `timeout --foreground -s HUP 3600` ends fish, the tab, or neither
 - [ ] 4.4 Record setup's select and realise seconds and the closure size from `report.json` beside 58-64 s, 70-92 s and 5.8 GB, and against the estimated 139-183 s and 11.6 GB
+
+## 5. A terminal that draws no private-use glyphs (one commit and pull request)
+
+- [x] 5.1 Declare `vanixiets.terminal.drawsPrivateUseGlyphs` in `terminal`, read it in starship, lsd, the editor, nnn and yazi as D8 states, and set it false in `antigravity`'s default.nix; record A666, C7 and D8 — verify: D8's targeted comparison (`nix-stock eval --raw` at the parent and the change) leaves the `stibnite` and `magnetite` toplevels and the named homes on x86_64-linux and aarch64-darwin equal; the `antigravity` home's built starship, lsd and yazi configuration files hold no private-use character
+- [ ] 5.2 In a fresh conversation, open a terminal and run `ls`, `y`, `n` and `e` in a repository — verify: the prompt's branch symbol and the tools' file icons draw with no empty box, and the boxes D8 lists are the only ones

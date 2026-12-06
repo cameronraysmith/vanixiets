@@ -101,3 +101,29 @@ No profile SHALL restate the lists' members, and no person's home SHALL gain an 
 
 - **WHEN** the check calls `sandboxGraphicalProblems` on a synthetic graph holding `development-gui`
 - **THEN** the function returns one problem naming `development-gui`, and the check passes only because the mutant names exactly that
+
+### Requirement: A home whose terminal draws no private-use glyphs sets one fact, which parts that emit them read
+
+(C7) `terminal` SHALL declare `vanixiets.terminal.drawsPrivateUseGlyphs` (bool, default true), whose description says a tool not wired to it still emits private-use glyphs; a home whose terminal does not draw them SHALL set it false in its own user file, and each part that reads it SHALL read it as `config.vanixiets.terminal.drawsPrivateUseGlyphs or true`.
+
+**Relies on**: A666 for the `antigravity` profile's false setting.
+
+**Discharged by**: `modules/home/terminal/private-use-glyphs.nix` and `users/antigravity/default.nix`.
+
+#### Scenario: A home that does not set the fact
+
+- **WHEN** the activation drvPaths of `crs58`, `christophersmith`, `janettesmith`, `raquel`, `tara` and `claude-sandbox` on x86_64-linux are evaluated before and after the fact and its readers are added
+- **THEN** each is identical
+
+### Requirement: Where the fact is false, readers switch to the tool's own plain mode or plain strings
+
+(C8) Where the fact is false, each reader SHALL switch only to a mode its tool ships, or set a few of its tool's own documented keys, listed from the tool's shipped defaults, to plain strings, and SHALL keep no per-file-type or per-kind glyph map: starship, lsd, the editor's mini.icons, nnn and yazi, as design D8 states.
+
+**Discharged by**: the readers in `development/starship.nix`, `development/neovim/default.nix`, `shell/yazi.nix`, `terminal/lsd.nix` and `terminal/nnn.nix`.
+
+**Scope**: emoji and standard Unicode symbols stay; glyphs a part does not read the fact for stay as boxes, as design D8 lists.
+
+#### Scenario: The Antigravity home's generated configuration
+
+- **WHEN** the `antigravity` home's starship, lsd and yazi configuration files are built
+- **THEN** none holds a private-use character

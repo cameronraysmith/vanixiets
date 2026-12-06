@@ -22,6 +22,11 @@ let
       vanixiets.sandbox.rewriteRootNixProfiles = true;
       vanixiets.sandbox.handOverShell = "fish";
 
+      # The Antigravity app's terminal uses a font list fixed in the app,
+      # with no font setting, and draws private-use glyphs as empty boxes.
+      # Remove this line once the app offers a terminal font setting.
+      vanixiets.terminal.drawsPrivateUseGlyphs = false;
+
       # The setup step (modules/apps/sandbox-setup.sh) activates as antigravity
       # and logs to the same directory, which that user can write.
       vanixiets.sandbox.bootstrapReport = {

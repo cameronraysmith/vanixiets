@@ -92,6 +92,23 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** an agent command's `$-` contains `i`, or the platform starts agent commands with `-i` or under a terminal that makes bash interactive
 - **THEN** this assumption is void, and the requirement that agent commands do not gain the person's environment loses its discharge
 
+### Requirement: A666 — The Antigravity app's terminal draws no private-use glyphs and offers no font setting
+
+It is true of the Google Antigravity desktop app that its terminal renders with a font list fixed in the app, offers no terminal or editor font setting, and draws Unicode private-use characters (U+E000 to U+F8FF and planes 15 and 16) as empty boxes while it draws emoji and standard symbols.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: the list `--sw-mono: var(--editor-font-family, "Google Sans Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace)`, with nothing setting `--editor-font-family`, was read from the app bundle on 2026-12-06; the boxes were seen in a person's terminal on 2026-12-06, for U+E0A0 and U+F07B among others. Nerd Font and Powerline icons are private-use characters.
+
+#### Scenario: A font installed under the name the app asks for, on 2026-12-06
+
+- **WHEN** Symbols Nerd Font Mono 3.5.0, renamed to the family "Liberation Mono", was installed in `~/Library/Fonts` and the app restarted, in one run
+- **THEN** private-use glyphs still drew as empty boxes, and the run did not show why, so it is not repeated without a new idea of the cause
+
+#### Scenario: The app gains a font setting
+
+- **WHEN** the app offers a terminal or editor font setting, or sets `--editor-font-family`, or draws a private-use glyph from an installed font
+- **THEN** this assumption is void, C7's false setting in the `antigravity` profile loses its discharge, and the profile's line setting `vanixiets.terminal.drawsPrivateUseGlyphs` false is removed
+
 ### Requirement: Designations for the interactive sandbox shell
 
 The corpus SHALL provide one designation record for each term the `sandbox-interactive-shell` requirements introduce, recording the term, the phenomenon it denotes and whether that phenomenon is world-only, shared or machine-only, in addition to the records of the requirement `Grounded vocabulary for behavioral requirements`.
