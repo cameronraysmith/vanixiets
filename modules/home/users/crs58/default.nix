@@ -159,7 +159,7 @@ let
       };
 
       # sops-nix configuration for crs58/cameron user
-      # 22 secrets: development + ai + shell aggregates
+      # 22 secrets: development-radicle + development-vcs-personal + ai + shell aggregates
       sops = {
         secrets = {
           github-token = { };

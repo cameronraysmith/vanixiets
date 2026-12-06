@@ -1,7 +1,7 @@
 # public key values should be set in user modules via sops.templates
 { ... }:
 {
-  flake.modules.homeManager.development =
+  flake.modules.homeManager.development-radicle =
     {
       pkgs,
       flake,

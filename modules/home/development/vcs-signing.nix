@@ -84,5 +84,7 @@
       };
     };
 
-  flake.modules.homeManager.development.imports = [ config.flake.modules.homeManager.vcs-signing ];
+  flake.modules.homeManager.development-vcs-personal.imports = [
+    config.flake.modules.homeManager.vcs-signing
+  ];
 }

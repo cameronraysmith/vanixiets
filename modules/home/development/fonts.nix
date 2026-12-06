@@ -1,6 +1,6 @@
 { ... }:
 {
-  flake.modules.homeManager.development =
+  flake.modules.homeManager.development-gui =
     { pkgs, ... }:
     {
       home.packages = with pkgs; [

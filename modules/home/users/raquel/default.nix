@@ -11,7 +11,8 @@
         eza # Modern ls replacement
       ];
 
-      # The development and shell aggregates' secrets; raquel takes no AI tools.
+      # The secrets of development-radicle, development-vcs-personal and
+      # shell; raquel takes no AI tools.
       sops.secrets = {
         github-token = { };
         ssh-signing-key = {

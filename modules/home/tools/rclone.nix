@@ -10,7 +10,10 @@
     {
       programs.rclone = {
         enable = true;
-        remotes = {
+        # home-manager writes rclone.conf from the remotes only through its
+        # `rclone-config` user unit, so a home without a per-user service
+        # manager declares none and keeps the binary for an explicit config.
+        remotes = lib.mkIf (config.vanixiets.sandbox.userServiceManager or true) {
           gcs.config = {
             type = "google cloud storage";
             env_auth = true;

@@ -1,7 +1,7 @@
 # Cross-platform GUI applications (NixOS and nix-darwin)
 { ... }:
 {
-  flake.modules.homeManager.development =
+  flake.modules.homeManager.development-gui =
     {
       pkgs,
       lib,
@@ -10,7 +10,7 @@
     }:
     {
       # Platform-specific GUI applications
-      # Note: Users can disable these by removing the development aggregate
+      # Note: Users can disable these by removing the development-gui aggregate
       home.packages =
         with pkgs;
         # Linux-only GUI apps (GTK apps often don't build on Darwin)

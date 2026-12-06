@@ -117,11 +117,15 @@ in
   # The lists several users take, each named once so that a profile takes a
   # list and appends its own aggregates rather than restating the list.
   # interactiveAggregates gives a person a shell, terminal, editor and tools,
-  # and is a prefix of defaultAggregates, the list most people take.
+  # and is a prefix of defaultAggregates, the list most people take, which
+  # adds the parts of development that need a secret or a display.
   config.flake.lib.interactiveAggregates = interactiveAggregates;
   config.flake.lib.defaultAggregates =
     interactiveAggregates
     ++ (with homeModules; [
+      development-gui
+      development-radicle
+      development-vcs-personal
       base-sops
       agents
       bioinformatics

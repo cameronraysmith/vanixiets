@@ -1,7 +1,12 @@
 { ... }:
 {
   flake.modules.homeManager.tools =
-    { lib, pkgs, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     {
       ## home-manager only
       #
@@ -55,8 +60,10 @@
       # at 8d717e07). Expire them here after 14 days and leave collecting to
       # harmonia-gc, so no second process contends for gc.lock
       # (bound-fleet-garbage-collection D5).
+      # The expiry is a timer, so a home without a per-user service manager
+      # has none.
       services.home-manager.autoExpire = {
-        enable = true;
+        enable = config.vanixiets.sandbox.userServiceManager or true;
         timestamp = "-14 days";
         frequency = "daily";
         store.cleanup = false;

@@ -297,10 +297,14 @@ in
       options.services.jj-pr-sync.enable = lib.mkOption {
         type = lib.types.bool;
         # An account deployed without a screen session runs no gui-domain
-        # agent, and jj-pr-sync's launchd agent is one; `or false` keeps
-        # homes that do not import `core` (which declares the flag) evaluable.
-        default = !(config.deploysWithoutScreenSession or false);
-        defaultText = lib.literalExpression "!(config.deploysWithoutScreenSession or false)";
+        # agent, and jj-pr-sync's launchd agent is one; a home without a
+        # per-user service manager runs neither agent nor timer. `or` keeps
+        # homes that do not import `core` or `sandbox`, which declare the
+        # flags, evaluable.
+        default =
+          (config.vanixiets.sandbox.userServiceManager or true)
+          && !(config.deploysWithoutScreenSession or false);
+        defaultText = lib.literalExpression "(config.vanixiets.sandbox.userServiceManager or true) && !(config.deploysWithoutScreenSession or false)";
         description = ''
           Whether a background job refreshes the jj pull request tags of every
           registered repository: a launchd agent on darwin, a systemd user timer

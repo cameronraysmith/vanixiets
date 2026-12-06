@@ -1,12 +1,12 @@
-# The declared drvPath differences of compose-interactive-sandbox-home's
-# shared-lists step, for
+# The declared drvPath differences of each of compose-interactive-sandbox-home's
+# first two steps, the shared lists and the split of development with the
+# user service manager fact, each run from its parent to its commit:
 # `just drv-diff <parent> <commit> openspec/changes/compose-interactive-sandbox-home/drv-delta.txt "x86_64-linux aarch64-darwin aarch64-linux"`.
-# Only derivations that take the edited source as an input change; no home
-# configuration, toplevel or machine check is declared, because naming the
-# lists changes no home's composition.
-checks.x86_64-linux.eval-users-lib changed  # its test imports ${./lib.nix} (modules/home/users/lib.test.nix:26), the file holding the lists
-checks.x86_64-linux.justfile-references changed  # its source fileset takes all of modules/ (modules/checks/justfile-references.nix:15,118)
-vmTests.x86_64-linux.fleet-convergence changed  # the test takes the whole flake source, self.outPath (modules/vm-tests/fleet-convergence.nix:68,125)
-checks.x86_64-linux.vm-test-evaluates-fleet-convergence changed  # holds vmTests.x86_64-linux.fleet-convergence's drvPath (modules/checks/vm-test-evaluates.nix:80)
-checks.aarch64-linux.gitleaks changed  # src = self: whole flake source (modules/checks/security.nix:20); the base allow-list names it only for x86_64-linux and aarch64-darwin
-checks.aarch64-linux.treefmt changed  # treefmt-nix's checks.treefmt checks the whole flake source (modules/formatting.nix:4); the base allow-list names it only for x86_64-linux and aarch64-darwin
+# Only derivations that take an edited source as an input change; the checks
+# and runtime tests built from the whole flake source, or all of modules/,
+# are allowed by modules/apps/drv-diff-base-allow.txt and are not repeated
+# here. Both steps edit modules/home/users/lib.nix. No home configuration,
+# toplevel or machine check is declared, because naming the lists and moving
+# parts between aggregates every person takes changes no home's composition,
+# and the sandbox homes start none of the units the fact turns off.
+checks.x86_64-linux.eval-users-lib changed  # its test imports ${./lib.nix} (modules/home/users/lib.test.nix:26), the file holding the lists, which this step edits

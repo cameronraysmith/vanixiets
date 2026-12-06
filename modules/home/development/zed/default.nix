@@ -3,7 +3,7 @@
 { ... }:
 {
   flake.modules = {
-    homeManager.development =
+    homeManager.development-gui =
       {
         pkgs,
         config,
