@@ -28,7 +28,7 @@ Until it names a kind, the create command SHALL refuse to run.
 
 ### Requirement: The node profile is a published home configuration on the sandbox seam
 
-`homeConfigurations."burst-node@x86_64-linux"` SHALL import the `sandbox` and `herdr` aggregates, `omp`, `claude-code-hooks` and upstream `programs.claude-code` with the fleet's `claude-code` package, declare no signing key and no secret outside the node secret store, and be built as `checks.x86_64-linux.home-manager-burst-node`; `flake.lib.sandboxSetupProfiles.burst-node` SHALL name its user, home, log directory and `etcEnvironmentPath`.
+`homeConfigurations."burst-node@x86_64-linux"` SHALL import the `sandbox` and `herdr` aggregates, `omp`, `claude-code-hooks` and upstream `programs.claude-code` with the fleet's `claude-code` package, declare no signing key and no secret outside the node secret store, and build as `checks.x86_64-linux.home-manager-burst-node`; `flake.lib.sandboxSetupProfiles.burst-node` SHALL name its user, home, log directory and `platformPathFiles`, the node's files carrying PATH.
 
 **Relies on**: A640 or A641.
 

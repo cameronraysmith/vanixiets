@@ -45,7 +45,7 @@ Unverified and read before use: the devbox CLI's flags (`create`, `stop`, `delet
 | id | measurement | instance | devbox |
 |---|---|---|---|
 | M1 | seconds from the create command to a shell over SSH, cold | | |
-| M2 | account, PID 1, systemd runtime present, `sudo -n true` succeeds, whether a login shell has `nix` on PATH after install | | |
+| M2 | account, PID 1, systemd runtime present, `sudo -n true` succeeds, the files under `/etc` that assign PATH (the probe's `path files:` lines, which the profile's `platformPathFiles` is set from), and whether a login shell has `nix` on PATH after install | | |
 | M3 | seconds for `scripts/bootstrap/install-nix.sh`, and which mode it took (daemon, root-only, refused) | | |
 | M4 | `sandbox-setup`'s marker: `select=`, `realise=`, `activate=` for claude-sandbox's closure, and the store size | | |
 | M5 | seconds from the create command to an attachable `herdr --remote` session, cold | | |

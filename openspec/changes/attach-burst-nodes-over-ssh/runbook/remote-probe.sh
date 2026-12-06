@@ -7,3 +7,7 @@ if sudo -n true 2>/dev/null; then echo "sudo: yes"; else echo "sudo: no"; fi
 k=/etc/ssh/ssh_host_ed25519_key.pub
 if [ -r "$k" ]; then ssh-keygen -lf "$k"; else echo "no readable $k"; fi
 echo "nix: $(command -v nix || echo absent)"
+echo "PATH: $PATH"
+for f in /etc/environment /etc/profile /etc/bash.bashrc /etc/profile.d/*; do
+  if [ -f "$f" ] && grep -qE '^[[:space:]]*(export[[:space:]]+)?PATH=' "$f"; then echo "path files: $f"; fi
+done
