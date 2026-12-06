@@ -105,10 +105,10 @@ Its judge SHALL be one `flake.lib.mkJudgeCheck` check with a fixture host carryi
 `checks.x86_64-linux.secret-rotation-registry` SHALL report one problem for each of the following:
 - every recipient in `.sops.yaml`, `sops/users/*/key.json` or `sops/machines/*/key.json` without exactly one `readerKeys` entry;
 - every `readerKeys` entry whose `recipient` the tree does not name;
-- every `readerKeys` entry whose `type` disagrees with its recipient's prefix;
+- every `readerKeys` entry whose `type` disagrees with its recipient's prefix (next requirement);
 - while a dated batch has `enforced = true`, every recipient so named whose type that batch retires.
 
-**Prefix rule**: `mlkem768-x25519` requires `age1pq1`, `mlkem768-p256-tag` requires `age1tagpq1`, and a classical type allows neither.
+**Reason**: `AGE_PQC_REQUIRED` stops only the age command-line tool and not sops from encrypting to a classical reader (A689), so the `enforced` rule here is the only control that keeps a classical reader out of a sops file.
 
 #### Scenario: A post-quantum recipient typed as classical
 
@@ -119,6 +119,15 @@ Its judge SHALL be one `flake.lib.mkJudgeCheck` check with a fixture host carryi
 
 - **WHEN** `datedBatches.post-quantum-readers.enforced` is true and `.sops.yaml` still names the classical `&admin` key
 - **THEN** the check fails, naming `admin`
+
+### Requirement: A reader key's type agrees with its recipient's prefix
+
+A `readerKeys` entry's `type` SHALL count as agreeing with its recipient's prefix only when `mlkem768-x25519` has `age1pq1`, `mlkem768-p256-tag` has `age1tagpq1`, and a classical type has neither.
+
+#### Scenario: A tagged recipient typed as a native hybrid
+
+- **WHEN** `readerKeys.ci` has an `age1tagpq1…` recipient and `type = "mlkem768-x25519"`
+- **THEN** `secret-rotation-registry` fails, naming `ci`
 
 ### Requirement: The structural check keeps key material post-quantum and the recovery key complete
 
@@ -136,16 +145,27 @@ Its judge SHALL be one `flake.lib.mkJudgeCheck` check with a fixture host carryi
 - **WHEN** a post-quantum reader key with the `recovery` role reads every legacy file but no file under `vars/`
 - **THEN** the check fails, naming each `vars/` file it does not read
 
+### Requirement: The structural check keeps clan's age plugin list empty
+
+`checks.x86_64-linux.secret-rotation-registry` SHALL report one problem for each plugin that `clan.secrets.age.plugins` names.
+
+**Reason**: clan puts a named plugin from its own nixpkgs ahead of the caller's `PATH` and passes no flake-reference plugin to sops (A690), so naming `age-plugin-yubikey` would hide the person's 0.6.0 behind clan's 0.5.1, which has no post-quantum mode.
+
+#### Scenario: A plugin is named for clan
+
+- **WHEN** `clan.secrets.age.plugins` is `[ "age-plugin-yubikey" ]`
+- **THEN** the check fails, naming `age-plugin-yubikey`
+
 ### Requirement: The structural check evaluates without builds and carries mutants
 
-The check SHALL read legacy keys by matching `^<key>: ENC[` in `builtins.readFile` and key files and sops metadata with `builtins.fromJSON`, SHALL import no derivation during evaluation, SHALL carry a `testSizes.checks` entry, and SHALL carry seven mutants, each yielding exactly one problem.
+The check SHALL read legacy keys by matching `^<key>: ENC[` in `builtins.readFile` and key files and sops metadata with `builtins.fromJSON`, SHALL import no derivation during evaluation, SHALL carry a `testSizes.checks` entry, and SHALL carry eight mutants, each yielding exactly one problem.
 
-**Mutants**: a phantom generator directory without an entry; an entry naming a missing file; a recipient without a `readerKeys` entry; a classical recipient typed `mlkem768-x25519`; a classical anchor left while `enforced = true`; a post-quantum machine key's file with a classical recipient; and a post-quantum recovery key missing from one vars file.
+**Mutants**: a phantom generator directory without an entry; an entry naming a missing file; a recipient without a `readerKeys` entry; a classical recipient typed `mlkem768-x25519`; a classical anchor left while `enforced = true`; a post-quantum machine key's file with a classical recipient; a post-quantum recovery key missing from one vars file; and a plugin named in `clan.secrets.age.plugins`.
 
 #### Scenario: The mutants are judged
 
 - **WHEN** the check is built
-- **THEN** each of the seven mutants yields exactly one problem and the real tree yields none
+- **THEN** each of the eight mutants yields exactly one problem and the real tree yields none
 
 ### Requirement: The report dates a key pair by its public half
 

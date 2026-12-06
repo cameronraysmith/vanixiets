@@ -24,7 +24,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 **Evidence**: C2SP age v1, "X25519 recipient stanza": a new ephemeral share per stanza is combined with the recipient's static identity (`X25519(identity, ephemeral share)`), so the identity alone suffices to unwrap the file key; the absence of forward secrecy for stored files is inferred from that construction, which the spec does not state in those words. NIST IR 8547 (final, October 2026) §1 names "harvest now, decrypt later" and Table 4 marks finite-field and elliptic-curve key establishment "Deprecated after 2030 … Disallowed after 2035". The throwaway-key experiment of 2026-11-28 (sops 3.13.3) showed `sops updatekeys` rewriting every recipient stanza while leaving each value's ciphertext unchanged, so a removed reader's old stanza still unwraps the unchanged value in earlier commits.
 
-**Detail**: none of these types is forward-secret. A hybrid identity also unwraps with its static private key alone (age `pq.go`, `HybridIdentity.unwrap`), so a later holder of a post-quantum reader key still decrypts the commits it read; the hybrids differ from X25519 only in resisting a quantum computer (A590). For X25519 this is classical elliptic-curve key establishment, which NIST plans to deprecate after 2030.
+**Commentary**: none of these types is forward-secret. A hybrid identity also unwraps with its static private key alone (age `pq.go`, `HybridIdentity.unwrap`), so a later holder of a post-quantum reader key still decrypts the commits it read; the hybrids differ from X25519 only in resisting a quantum computer (A590). For X25519 this is classical elliptic-curve key establishment, which NIST plans to deprecate after 2030.
 
 #### Scenario: Read and tested on 2026-11-28
 
@@ -41,14 +41,19 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true of sops 3.13.3, the version this fleet locks, independent of what this fleet builds, that it wraps a secret file's data key separately for each reader, accepts classical and post-quantum readers in one file, and keeps the data key when `sops updatekeys` changes the readers.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Detail**: each reader's wrapping is its own age encryption, so any one reader recovers the data key and every value in the file; `age1pq1…` readers and `AGE-SECRET-KEY-PQ-1…` identities are read natively and `age1tagpq1…` readers go to age's plugin protocol; only `sops rotate` renews the data key.
+**Commentary**: each reader's wrapping is its own age encryption, so any one reader recovers the data key and every value in the file; `age1pq1…` readers and `AGE-SECRET-KEY-PQ-1…` identities are read natively and `age1tagpq1…` readers go to age's plugin protocol, whose stanza A688 describes; only `sops rotate` renews the data key.
 
-**Evidence**: sops v3.13.3 `age/keysource.go`: `MasterKey.Encrypt` calls `age.Encrypt` with the one recipient of its master key (lines 163-197), `parseRecipient` maps `age1pq1` to `age.ParseHybridRecipient` (491-492) and any other `age1…` with a second `1` to `plugin.NewRecipient` (498), and `parseIdentity` maps `AGE-SECRET-KEY-PQ-1` to `age.ParseHybridIdentity` (566-567). sops-nix `d797e27` builds against sops v3.13.3. age itself refuses to encrypt one file to both kinds (`age.1.ronn`, "Native keys"). The throwaway-key probe of 2026-12-04 with sops 3.13.3 and age 1.3.2 wrote one file with a post-quantum and a classical reader, decrypted it with each identity alone, and found a value's ciphertext byte-identical before and after `sops updatekeys`.
+**Evidence**: sops v3.13.3 `age/keysource.go`: `MasterKey.Encrypt` calls `age.Encrypt` with the one recipient of its master key (lines 163-197), `parseRecipient` maps `age1pq1` to `age.ParseHybridRecipient` (491-492) and any other `age1…` with a second `1` to `plugin.NewRecipient` (498), and `parseIdentity` maps `AGE-SECRET-KEY-PQ-1` to `age.ParseHybridIdentity` (566-567). sops-nix `d797e27` builds against sops v3.13.3, and nixpkgs `0324824d` carries sops 3.13.3. age itself refuses to encrypt one file to both kinds (`age.1.ronn`, "Native keys"). The throwaway-key probe of 2026-12-04 with sops 3.13.3 and age 1.3.2 wrote one file with a post-quantum and a classical reader, decrypted it with each identity alone, and found a value's ciphertext byte-identical before and after `sops updatekeys`. The probes of 2026-12-06 with sops 3.13.3 and age 1.4.0 (`logs/pq-probes-age14-sops-rotate-20261206-162330.log`, `logs/pq-probes-age14-sops-mixed-20261206-162341.log`, `logs/pq-probes-age14-sops-encrypt-20261206-162316.log`) found the same, and also the data key recovered from the stanza unchanged by `updatekeys` and new after `sops rotate`, and the tagged stanza's version following the `age-plugin-tagpq` first on `PATH`.
 
 #### Scenario: Read and probed on 2026-12-04
 
 - **WHEN** the sops source at v3.13.3 was read and the throwaway-key probe was run on 2026-12-04
 - **THEN** they agree that a mixed file is accepted, that each reader alone recovers it, and that `updatekeys` keeps the data key
+
+#### Scenario: Probed again under age 1.4.0 on 2026-12-06
+
+- **WHEN** the throwaway-key probes were run on 2026-12-06 with sops 3.13.3 and the fleet's age 1.4.0 first on `PATH`
+- **THEN** a mixed file was accepted and each reader alone recovered it, `updatekeys` kept the data key and `rotate` renewed it, and sops wrote `mlkem768p256tagv2` for a tagged reader with age 1.4.0's plugin and `mlkem768p256tag` with age 1.3.2's
 
 #### Scenario: The locked sops moves or changes its wrapping
 
@@ -60,7 +65,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true, independent of what this fleet builds, that a quantum computer would recover every value ever committed to a public repository under a classical reader key, and believed that age's hybrid reader keys keep it from recovering a value encrypted only to them.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Detail**: the recovery holds whatever readers the file has afterwards and whether or not the classical private half was destroyed, because the public half is in every revision; the hybrid combines X25519 with ML-KEM-768.
+**Commentary**: the recovery holds whatever readers the file has afterwards and whether or not the classical private half was destroyed, because the public half is in every revision; the hybrid combines X25519 with ML-KEM-768.
 
 **Evidence**: age README (checkout `27282b6`, v1.4.0), "Legacy non-PQ keys": "If a file encrypted with legacy non-PQ keys is public or anyway recorded by an attacker, you should assume its contents could become compromised in the future regardless of whether it is re-encrypted now"; `age.1.ronn`, "Native keys": "The post-quantum hybrid keys are secure against future quantum computers". Every revision of this repository records its readers' public halves (A393). NSA's press release of 2 December 2026: "Adversaries are already collecting encrypted information to decrypt once the capabilities become available".
 
@@ -79,18 +84,23 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true of clan-core `78d5de2` and ssh-to-age 1.3.0, the versions this fleet locks, independent of what this fleet builds, that both generate only classical keys, and that clan accepts a post-quantum key generated elsewhere.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Detail**: clan generates user and machine keys with plain `age-keygen`, which on age 1.3.2 makes classical keys, while its recipient pattern, key-file parsing, public-key derivation, `key.json` round trip and sops encryption accept a post-quantum key; ssh-to-age converts an Ed25519 key to an X25519 key.
+**Commentary**: clan generates user and machine keys with `age-keygen` and no flag, from the age 1.3.2 its clan-cli wrapper puts ahead of the caller's `PATH`, so they are classical whatever age a host installs, while its recipient pattern, key-file parsing, public-key derivation, `key.json` round trip and sops encryption accept a post-quantum key. How clan's sops reaches age plugins is A690. ssh-to-age converts an Ed25519 key to an X25519 key.
 
-**Evidence**: clan-core `78d5de2`: `clan_cli/secrets/sops.py:380` and `clan_lib/vars/secret_modules/age.py:319` run `age-keygen` without `-pq`, and `clan_lib/vars/secret_modules/sops.py:75` generates a new machine key through the former. The probe of 2026-12-04 exercised clan's recipient pattern, key-file parsing, `age-keygen -y`, the `key.json` round trip (a 1959-character public key) and `sops_run` encryption and `updatekeys` with a post-quantum key, and all accepted it; a full `clan vars generate` with imported keys was not run. ssh-to-age v1.3.0 `convert.go` converts the Ed25519 key to Curve25519 and encodes it as an `age1` recipient.
+**Evidence**: clan-core `78d5de2`: `clan_cli/secrets/sops.py:380` and `clan_lib/vars/secret_modules/age.py:319` run `age-keygen` without `-pq` through `nix_shell(["age"], …)`, and `clan_lib/vars/secret_modules/sops.py:75` generates a new machine key through the former; the clan-cli wrapper's script prepends its age 1.3.2 to `PATH` and sets `CLAN_PROVIDED_PACKAGES=age:git:nix`, so `nix_shell` runs that `age-keygen`. The probe of 2026-12-04 exercised clan's recipient pattern, key-file parsing, `age-keygen -y`, the `key.json` round trip (a 1959-character public key) and `sops_run` encryption and `updatekeys` with a post-quantum key, outside the wrapper's tools, and all accepted it. The probe of 2026-12-06 under the wrapper's `PATH` (`logs/pq-probes-age14-clan-20261206-162539.log`) got a 62-character `age1` key from `generate_private_key`, encrypted through `sops_run` to a post-quantum and a tagged reader, and decrypted with a tagged stand-in identity. A full `clan vars generate` with imported keys was not run. ssh-to-age v1.3.0 `convert.go` converts the Ed25519 key to Curve25519 and encodes it as an `age1` recipient; the probe of 2026-12-06 (`logs/pq-probes-age14-keygen-20261206-162600.log`) got a 62-character `age1` key and an `AGE-SECRET-KEY-1` identity from a throwaway Ed25519 key.
 
 #### Scenario: Read and probed on 2026-12-04
 
 - **WHEN** clan-core `78d5de2` and ssh-to-age v1.3.0 were read and clan's handling of a post-quantum key was probed on 2026-12-04
 - **THEN** key generation was classical and every other step probed accepted the post-quantum key
 
+#### Scenario: Probed under the clan-cli wrapper on 2026-12-06
+
+- **WHEN** clan's key generation and `sops_run` were probed on 2026-12-06 under the clan-cli wrapper's `PATH`, with the fleet's age 1.4.0 behind it
+- **THEN** key generation was classical, and encryption to post-quantum and tagged readers and decryption with a tagged identity succeeded
+
 #### Scenario: clan or ssh-to-age generates post-quantum keys, or clan refuses an imported one
 
-- **WHEN** the locked clan-core generates keys with `-pq` or on an age that generates post-quantum keys by default, a clan command refuses a post-quantum key the repository holds, or the locked ssh-to-age gains a conversion to a post-quantum key
+- **WHEN** the locked clan-core generates keys with `-pq` or on an age that generates post-quantum keys by default, or refuses a post-quantum key the repository holds, or the locked ssh-to-age gains a conversion to a post-quantum key
 - **THEN** this assumption is void, and the post-quantum move's step that generates identities outside clan, and the decision whether to derive reader keys from SSH keys, must be re-decided
 
 ### Requirement: A592 — A reader key's recorded custody is where its private half lives
@@ -109,6 +119,57 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 - **WHEN** a copy of a reader key's private half is found in a place its key custody does not record, such as a backup, another host or a second password-manager item; or, for a key with custody in hardware, a YubiKey identity generated with PIN policy never, or its post-quantum seed found on a disk, for example in a swap or core file, since each decrypt unseals the seed into host memory
 - **THEN** this assumption is void for that reader key, and the `secret-rotation` requirement `The operator can see what one stolen key opens` loses its discharge for it until the record or the copy is corrected
+
+### Requirement: A688 — sops reaches a tagged reader through the first `age-plugin-tagpq` on `PATH`, whose age version decides the stanza
+
+It is true of sops 3.13.3 and of age's `age-plugin-tagpq` at 1.3.2 and 1.4.0, independent of what this fleet builds, that sops encrypts to an `age1tagpq1…` reader through the first `age-plugin-tagpq` on `PATH`, and that age 1.4.0's plugin writes a `mlkem768p256tagv2` stanza and age 1.3.2's a `mlkem768p256tag` stanza.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: sops v3.13.3 `age/keysource.go:498` hands every `age1…` recipient with a second `1` other than `age1pq1…` to `plugin.NewRecipient`, which runs the binary `age-plugin-<name>` found on `PATH`; age v1.4.0's `tag/tag.go` `WrapWithLabels` writes the v2 label and tag (read in `logs/yubikey-root-trial-20261204.md`, "Facts this runbook relies on"). The probe of 2026-12-06 (`logs/pq-probes-age14-sops-encrypt-20261206-162316.log`) encrypted to the same `age1tagpq1…` recipient with age 1.4.0's plugin first on `PATH`, giving `mlkem768p256tagv2` by `age-inspect`, with age 1.3.2's first, giving `mlkem768p256tag`, and with none, failing with `Could not generate data key`.
+
+#### Scenario: Probed on 2026-12-06
+
+- **WHEN** sops 3.13.3 encrypted to one `age1tagpq1…` recipient with age 1.4.0's, then age 1.3.2's, then no `age-plugin-tagpq` first on `PATH`
+- **THEN** it wrote `mlkem768p256tagv2`, then `mlkem768p256tag`, then failed
+
+#### Scenario: The plugin lookup or the stanza changes
+
+- **WHEN** the locked sops wraps tagged readers without a plugin, finds the plugin other than on `PATH`, or the age that supplies the plugin moves to a version that writes another stanza
+- **THEN** this assumption is void, and the dev-shell age of task 7.13 and the tools on `PATH` of D18 must be re-decided
+
+### Requirement: A689 — `AGE_PQC_REQUIRED` stops the age command-line tool, not sops, from encrypting to a classical reader
+
+It is true of age 1.4.0 and sops 3.13.3, independent of what this fleet builds, that `AGE_PQC_REQUIRED` set to `ALLOW_ONLY_DECRYPT` or `YES` makes the age command-line tool refuse to encrypt to a classical recipient, and that sops encrypts to a classical reader whatever the variable holds.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: age v1.4.0 reads the variable only in `cmd/age/pqc.go`, the command-line tool, not in the library sops 3.13.3 links (age v1.3.1). The probe of 2026-12-06 (`logs/pq-probes-age14-sops-mixed-20261206-162341.log`): with `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT`, `age -r` to a classical recipient exited 1 with "refusing to encrypt to recipients that are not post-quantum" and wrote no file; with `AGE_PQC_REQUIRED=YES`, `sops -e --age` to the same recipient exited 0 and wrote a classical stanza.
+
+#### Scenario: Probed on 2026-12-06
+
+- **WHEN** the age command-line tool and sops each encrypted to one classical recipient with `AGE_PQC_REQUIRED` set
+- **THEN** the age tool refused and sops encrypted
+
+#### Scenario: sops starts honouring the variable
+
+- **WHEN** the locked sops, sops-nix or clan reads `AGE_PQC_REQUIRED`, or refuses a classical reader by itself
+- **THEN** this assumption is void, and the `secret-rotation-interface` requirement `The structural check ties every reader key in the tree to an entry` is no longer the only control that keeps a classical reader out of a sops file
+
+### Requirement: A690 — clan runs sops with its own age's tagged-reader plugin and its own nixpkgs' plugins, and drops flake-reference plugins
+
+It is true of clan-core `78d5de2`, independent of what this fleet builds, that clan runs sops with its bundled age 1.3.2's `age-plugin-tagpq` and each plugin named in `clan.secrets.age.plugins` from its own nixpkgs, both ahead of the caller's `PATH`, and passes no flake-reference plugin to sops.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: the clan-cli wrapper's script prepends its age 1.3.2 to `PATH`. `clan_lib/nix/shell.py:219-264` prepends sops and each named plugin, resolved in the wrapper's runtime-deps nixpkgs (age-plugin-yubikey 0.5.1), as a fixed `env PATH=…`; `sops_run` (`clan_cli/secrets/sops.py:296-308`) runs that inside `nix shell <reference>` for a flake reference, and the fixed `PATH` replaces the one `nix shell` built. The probe of 2026-12-06 (`logs/pq-probes-age14-clan-20261206-162539.log`) printed each command and the `PATH` sops ran with: clan wrote `mlkem768p256tag` with no plugin named, with `age-plugin-yubikey` named, which put 0.5.1 first, and with a flake reference to age 1.4.0, whose `age-plugin-tagpq` was not on that `PATH`; with nothing named, sops found age-plugin-yubikey 0.6.0 on the caller's `PATH`.
+
+#### Scenario: Probed under the clan-cli wrapper on 2026-12-06
+
+- **WHEN** clan's `sops_run` encrypted to a tagged reader under the wrapper's `PATH`, with no plugin named, with `age-plugin-yubikey` named, and with a flake reference to age 1.4.0
+- **THEN** each wrote `mlkem768p256tag`, the named plugin resolved to clan's 0.5.1, and the flake-reference plugin did not reach sops
+
+#### Scenario: clan changes how its sops finds plugins
+
+- **WHEN** the locked clan-core bundles another age, resolves named plugins elsewhere than its own nixpkgs, or passes flake-reference plugins through to sops
+- **THEN** this assumption is void, and the plugin wiring of task 7.2, the empty-plugin-list check and open question 2 of the design must be re-decided
 
 ## MODIFIED Requirements
 
