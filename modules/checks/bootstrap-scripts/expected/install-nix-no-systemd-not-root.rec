@@ -1,0 +1,15 @@
+status 1
+--- calls
+uname [-s] SYSTEMD_RUNTIME_DIR=/nonexistent/systemd
+uname [-m] SYSTEMD_RUNTIME_DIR=/nonexistent/systemd
+id [-u] SYSTEMD_RUNTIME_DIR=/nonexistent/systemd
+id [-u] SYSTEMD_RUNTIME_DIR=/nonexistent/systemd
+id [-u] SYSTEMD_RUNTIME_DIR=/nonexistent/systemd
+--- stdout
+Installing Nix...
+Cannot install Nix: no systemd runtime at /nonexistent/systemd, and this process is uid 1000 rather than root.
+
+Without systemd the only mode this installer supports is 'install linux --init none', which creates a system-wide /nix and the build users but no daemon, leaving the store writable only by root. Running it as a non-root user does not fail early: nix-installer re-executes itself under sudo, and the Nix it leaves behind is unusable by uid 1000.
+
+A true single-user installation - /nix owned by the invoking user, no build users, no daemon - is not implemented by this bootstrap. Re-run as root, or install Nix manually:
+  https://nix.dev/manual/nix/stable/installation/installing-binary

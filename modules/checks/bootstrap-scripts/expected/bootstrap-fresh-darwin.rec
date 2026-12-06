@@ -1,0 +1,32 @@
+status 0
+--- calls
+uname [-s]
+uname [-m]
+curl [--proto] [=https] [--tlsv1.2] [-sSf] [-L] [--retry] [3] [--retry-delay] [5] [https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-aarch64-darwin] [-o] [/tmp/nix-installer]
+/tmp/nix-installer [install] [--no-confirm] [--enable-flakes] [--extra-conf] [trusted-users = root @admin @wheel @sudo]
+nix [profile] [install] [nixpkgs#direnv] BOOTSTRAP_PROFILE_SOURCED=1
+--- stdout
+Installing Nix...
+Platform: aarch64-darwin
+Downloading from: https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-aarch64-darwin
+Attempt 1 of 3...
+Installing direnv...
+
+See https://direnv.net/docs/hook.html if you would like to add direnv to your shell
+
+● Bootstrap of nix and direnv complete!
+
+Next steps:
+1. Start a new shell session (to load nix in PATH)
+2. Run 'make verify' to check your installation
+3. Derive your sops age key from your Bitwarden SSH key (first time only):
+   see 'Workstation age key' in packages/docs/src/content/docs/guides/secrets-management.md
+4. Run 'nix develop' to enter the development environment
+
+Optional: Auto-activate development environment with direnv
+  - See https://direnv.net/docs/hook.html to add direnv to your shell
+  - Start a new shell session
+  - cd out and back into the project directory
+  - Run 'direnv allow' to activate
+
+For detailed documentation, see docs/new-user-host.md

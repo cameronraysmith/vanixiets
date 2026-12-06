@@ -129,6 +129,14 @@ in
                 rows new "$PWD/mutant-src" "$PWD/mutant" "$PWD/work-mutant" verify-flake-invalid-direnv-absent
                 compare "$PWD/mutant" >findings-mutant
                 expectFailure findings-mutant 'row verify-flake-invalid-direnv-absent: the recording differs from expected/verify-flake-invalid-direnv-absent.rec'
+              ''
+              + lib.optionalString linux ''
+                sed -i 's|releases/download/|releases/latest/download/|' mutant-src/scripts/bootstrap/install-nix.sh
+                rows new "$PWD/mutant-src" "$PWD/mutant-url" "$PWD/work-mutant-url" install-nix-darwin-arm64
+                compare "$PWD/mutant-url" >findings-mutant-url
+                expectFailure findings-mutant-url 'row install-nix-darwin-arm64: the recording differs from expected/install-nix-darwin-arm64.rec'
+              ''
+              + ''
                 touch $out
               ''
             );

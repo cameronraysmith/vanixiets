@@ -1,0 +1,13 @@
+status 0
+--- calls
+uname [-s] SYSTEMD_RUNTIME_DIR=/nonexistent/systemd
+uname [-m] SYSTEMD_RUNTIME_DIR=/nonexistent/systemd
+id [-u] SYSTEMD_RUNTIME_DIR=/nonexistent/systemd
+curl [--proto] [=https] [--tlsv1.2] [-sSf] [-L] [--retry] [3] [--retry-delay] [5] [https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-x86_64-linux] [-o] [/tmp/nix-installer] SYSTEMD_RUNTIME_DIR=/nonexistent/systemd
+/tmp/nix-installer [install] [linux] [--init] [none] [--no-confirm] [--enable-flakes] [--extra-conf] [trusted-users = root @admin @wheel @sudo] SYSTEMD_RUNTIME_DIR=/nonexistent/systemd
+--- stdout
+Installing Nix...
+No systemd runtime at /nonexistent/systemd; installing root-only Nix with no daemon.
+Platform: x86_64-linux
+Downloading from: https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-x86_64-linux
+Attempt 1 of 3...
