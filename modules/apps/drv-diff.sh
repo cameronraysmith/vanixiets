@@ -33,8 +33,9 @@ of nixos, darwin, home, checks.<S>, vmTests.<S>, and <expect> is one of
 Each entry names one exact attribute; blank lines and `#` lines are ignored.
 Each may-change entry of a change's own allow-list is resolved to
 `changed`, or removed, before that change archives. The base allow-list
-($DRV_DIFF_BASE_ALLOW) names the checks whose derivation takes the whole
-flake source; its entries stay may-change permanently, and a change's
+($DRV_DIFF_BASE_ALLOW) names the checks and runtime tests whose derivation
+takes the whole flake source or a source nearly as broad; its entries stay
+may-change permanently, apply only to the sets a run dumps, and a change's
 allow-list must not repeat them.
 
 An attribute failing to evaluate at both commits is listed and does not
@@ -278,7 +279,9 @@ jq -rn --argjson sets "$(printf '%s\n' "${sets[@]}" | jq -R . | jq -s .)" \
     elif .expect == "changed" then ($k == "changed" or $k == "failing-at-one")
     else .expect == $k end;
   def show: if . == null then "absent" elif .error then "error" else .drvPath end;
-  ($dumps | group_by(.set) | map({key: .[0].set, value:
+  # A base entry of a set this run does not dump is not judged.
+  ($allow | map(select(.origin == "change" or (.set as $s | any($sets[]; . == $s))))) as $allow
+  | ($dumps | group_by(.set) | map({key: .[0].set, value:
       (group_by(.attr) | map({key: .[0].attr, value:
         (map({key: .side, value: .}) | from_entries)}) | from_entries)}) | from_entries) as $m
   | [ $sets[] as $s | ($m[$s] // {}) | to_entries[]

@@ -98,7 +98,7 @@ check-ifd systems="x86_64-linux aarch64-linux aarch64-darwin" workers="4" mem="4
 # checks.<systems> and vmTests.<vm-systems> at two commits, diffed; nothing is built. Unlike
 # eval-identity it holds the evaluator fixed (stock nix) and varies the revision. Differences must
 # be declared in `allow` (a change's drv-delta.txt; format in `nix run .#drv-diff -- --help`);
-# the checks built from the whole flake source are allowed by modules/apps/drv-diff-base-allow.txt.
+# the checks and runtime tests built from the whole flake source, or nearly all of it, are allowed by modules/apps/drv-diff-base-allow.txt.
 # Each side is read from its commit only, so pass a jj change by commit id:
 #   $(jj log -r <rev> --no-graph -T commit_id)
 # Usage: just drv-diff <before> <after> [openspec/changes/<change>/drv-delta.txt]

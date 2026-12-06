@@ -4,8 +4,9 @@
 # built. `just drv-diff` runs it. It holds the evaluator fixed (the fleet's
 # stock nix, and the host's nix-eval-jobs-stock or nix-eval-jobs) and varies
 # the revision, where `just nix eval-identity` holds the revision and varies the
-# evaluator. drv-diff-base-allow.txt holds the checks built from the whole
-# flake source, allowed on every run.
+# evaluator. drv-diff-base-allow.txt holds the checks and runtime tests built
+# from the whole flake source or nearly all of it, allowed on every run that
+# dumps their set.
 { config, ... }:
 let
   flakeLib = config.flake.lib;

@@ -1,11 +1,19 @@
 # The base allow-list of `just drv-diff` (modules/apps/drv-diff.sh): the
-# dumped checks whose derivation takes the whole flake source, or every
-# source file of a kind under modules/ and pkgs/, as an input, so that
-# their drvPath differs between almost any two commits. They are
-# may-change permanently and applied on every run; a change's own
-# drv-delta.txt never names them.
-checks.x86_64-linux.gitleaks may-change  # modules/checks/security.nix:25, src = self: whole flake source
-checks.aarch64-darwin.gitleaks may-change  # modules/checks/security.nix:25, src = self: whole flake source
-checks.x86_64-linux.treefmt may-change  # modules/formatting.nix:4, treefmt-nix's checks.treefmt checks projectRoot, default self: whole flake source
-checks.aarch64-darwin.treefmt may-change  # modules/formatting.nix:4, treefmt-nix's checks.treefmt checks projectRoot, default self: whole flake source
-checks.x86_64-linux.ntfy-tls-verification may-change  # modules/checks/ntfy-tls-verification.nix:45-65: every .sh/.bash/.nix/.py/.ts/.js file under modules/ and pkgs/
+# dumped checks and runtime tests whose derivation takes the whole flake
+# source, or a source so broad that it covers modules/ and pkgs/ whole or
+# every file of a kind under them, as an input, so that their drvPath
+# differs between almost any two commits. They are may-change permanently
+# and applied on every run that dumps their set; a change's own
+# drv-delta.txt never names them. An entry belongs here only when its input
+# is the source itself, never because its drvPath moves often for another
+# reason.
+checks.x86_64-linux.gitleaks may-change  # modules/checks/security.nix, checks.gitleaks: src = self, the whole flake source
+checks.aarch64-darwin.gitleaks may-change  # modules/checks/security.nix, checks.gitleaks: src = self, the whole flake source
+checks.aarch64-linux.gitleaks may-change  # modules/checks/security.nix, checks.gitleaks: src = self, the whole flake source
+checks.x86_64-linux.treefmt may-change  # modules/formatting.nix, treefmt-nix's checks.treefmt: projectRoot, default self, the whole flake source
+checks.aarch64-darwin.treefmt may-change  # modules/formatting.nix, treefmt-nix's checks.treefmt: projectRoot, default self, the whole flake source
+checks.aarch64-linux.treefmt may-change  # modules/formatting.nix, treefmt-nix's checks.treefmt: projectRoot, default self, the whole flake source
+checks.x86_64-linux.ntfy-tls-verification may-change  # modules/checks/ntfy-tls-verification.nix, tree: every .sh/.bash/.nix/.py/.ts/.js file under modules/ and pkgs/
+checks.x86_64-linux.justfile-references may-change  # modules/checks/justfile-references.nix, source: modules/, pkgs/, packages/docs, .github and openspec/specs whole, every README, the justfiles and the Makefile; the check only scans text, so its drvPath moving says nothing about what a change built
+vmTests.x86_64-linux.fleet-convergence may-change  # modules/vm-tests/fleet-convergence.nix, inputSources: self.outPath, the whole flake source
+checks.x86_64-linux.vm-test-evaluates-fleet-convergence may-change  # modules/checks/vm-test-evaluates.nix, vm-test-evaluates-<name>: the drvPath of vmTests.x86_64-linux.fleet-convergence as text
