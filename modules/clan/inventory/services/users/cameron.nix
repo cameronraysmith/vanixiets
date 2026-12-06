@@ -28,4 +28,11 @@
       )
     ];
   };
+
+  flake.secretRotation.secrets."vars:user-password-cameron" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "reissue-prompt";
+    class = "password";
+  };
 }

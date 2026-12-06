@@ -127,21 +127,24 @@ let
           description = "Where the value is rotated.";
         };
         procedure = mkOption {
-          type = types.enum [
-            "regenerate"
-            "reissue-prompt"
-            "reissue-set"
-            "reissue-clan-secret"
-            "reissue-legacy"
-            "reissue-actions"
-            "rekey-reader"
-            "regenerate-and-mirror"
-            "ca-overlap"
-            "signing-overlap"
-            "event-only"
-            "unrecorded"
-          ];
-          description = "The steps that rotate the value; `unrecorded` means the procedure for replacing it has not been established, and names no steps.";
+          type = types.nullOr (
+            types.enum [
+              "regenerate"
+              "reissue-prompt"
+              "reissue-set"
+              "reissue-clan-secret"
+              "reissue-legacy"
+              "reissue-actions"
+              "rekey-reader"
+              "regenerate-and-mirror"
+              "ca-overlap"
+              "signing-overlap"
+              "event-only"
+              "unrecorded"
+            ]
+          );
+          default = null;
+          description = "The steps that rotate the value; null, and only null, for a value of class `identifier`, which is never replaced. `unrecorded` means the procedure for replacing it has not been established, and names no steps.";
         };
         class = mkOption {
           type = types.enum (lib.attrNames cfg.classes);
@@ -254,9 +257,10 @@ let
     };
   };
 
-  # The `store` and `select` an entry carries must agree with its id, which
-  # the report and the checks match against the tree.
-  idProblems =
+  # Store and select must agree with the id, which the report and the checks
+  # match against the tree; an identifier has no procedure and every other
+  # class has one.
+  entryProblems =
     secrets:
     lib.concatLists (
       lib.mapAttrsToList (
@@ -264,12 +268,20 @@ let
         let
           prefix = stores.${s.store};
         in
-        if !lib.hasPrefix "${prefix}:" id then
-          [ "${id}: store ${s.store} takes ids starting ${prefix}:" ]
-        else
-          lib.optional (
-            s.store != "outside" && id != "${prefix}:${s.select}"
-          ) "${id}: select ${s.select} differs from the id"
+        (
+          if !lib.hasPrefix "${prefix}:" id then
+            [ "${id}: store ${s.store} takes ids starting ${prefix}:" ]
+          else
+            lib.optional (
+              s.store != "outside" && id != "${prefix}:${s.select}"
+            ) "${id}: select ${s.select} differs from the id"
+        )
+        ++ lib.optional (
+          s.class == "identifier" && s.procedure != null
+        ) "${id}: class identifier takes procedure null, not ${s.procedure}"
+        ++ lib.optional (
+          s.class != "identifier" && s.procedure == null
+        ) "${id}: class ${s.class} needs a procedure"
       ) secrets
     );
 in
@@ -291,7 +303,7 @@ in
       apply =
         secrets:
         let
-          problems = idProblems secrets;
+          problems = entryProblems secrets;
         in
         if problems == [ ] then
           secrets

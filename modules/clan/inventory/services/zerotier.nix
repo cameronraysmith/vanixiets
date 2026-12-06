@@ -32,4 +32,31 @@
     roles.peer.extraModules = [ config.flake.modules.nixos.zerotier-mss-clamp ];
     roles.peer.tags."peer" = { };
   };
+
+  flake.secretRotation.secrets =
+    let
+      members = [
+        "cinnabar"
+        "electrum"
+        "galena"
+        "magnetite"
+        "pyrite"
+        "scheelite"
+      ];
+      identifier = {
+        origin = "generated";
+        place = "clan";
+        class = "identifier";
+      };
+    in
+    {
+      "vars:zerotier-network-zerotier" = identifier;
+    }
+    // lib.genAttrs (map (m: "vars:zerotier-identity-${m}") members) (_: {
+      origin = "generated";
+      place = "clan";
+      procedure = "unrecorded";
+      class = "host-identity";
+    })
+    // lib.genAttrs (map (m: "vars:zerotier-ip-${m}-zerotier") members) (_: identifier);
 }

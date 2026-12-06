@@ -11,4 +11,11 @@
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINdO9rInDa9HvdtZZxmkgeEdAlTupCy3BgA/sqSGyUH+ camrn86@gmail.com";
     };
   };
+
+  flake.secretRotation.secrets."vars:emergency-access" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "regenerate";
+    class = "service-shared";
+  };
 }

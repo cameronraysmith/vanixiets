@@ -10,4 +10,11 @@
     };
     roles.server.tags."nixos" = { };
   };
+
+  flake.secretRotation.secrets."vars:tor_tor" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "unrecorded";
+    class = "host-identity";
+  };
 }

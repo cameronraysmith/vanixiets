@@ -38,4 +38,18 @@ in
       roles.client.settings.certificate = { inherit searchDomains; };
     };
   };
+
+  flake.secretRotation.secrets = {
+    "vars:openssh" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "unrecorded";
+      class = "host-identity";
+    };
+    "vars:openssh-cert" = {
+      origin = "generated";
+      place = "clan";
+      class = "identifier";
+    };
+  };
 }

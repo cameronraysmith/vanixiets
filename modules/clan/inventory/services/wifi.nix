@@ -28,4 +28,11 @@
           settings.networks.fleet = { };
         });
   };
+
+  flake.secretRotation.secrets."vars:wifi.fleet" = {
+    origin = "issued";
+    place = "wifi";
+    procedure = "unrecorded";
+    class = "password";
+  };
 }

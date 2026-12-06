@@ -9,4 +9,11 @@
     ];
     shellAndKeys = true;
   };
+
+  flake.secretRotation.secrets."vars:user-password-tara" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "reissue-prompt";
+    class = "password";
+  };
 }

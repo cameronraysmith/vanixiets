@@ -62,7 +62,7 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
     - `select` is the generator name, the clan secret name, a legacy `file#key`, or a description for `outside`.
     - `origin` is one of `generated`, `issued`, `imported`.
     - `place` and `class` are enums over the declared names.
-    - `procedure` is one of `regenerate`, `reissue-prompt`, `reissue-set`, `reissue-clan-secret`, `reissue-legacy`, `reissue-actions`, `rekey-reader`, `regenerate-and-mirror`, `ca-overlap`, `signing-overlap`, `event-only`, or `unrecorded`, which says the procedure for replacing the value has not been established and has no step template.
+    - `procedure` is null for class `identifier`, whose value is never replaced, and otherwise one of `regenerate`, `reissue-prompt`, `reissue-set`, `reissue-clan-secret`, `reissue-legacy`, `reissue-actions`, `rekey-reader`, `regenerate-and-mirror`, `ca-overlap`, `signing-overlap`, `event-only`, or `unrecorded`, which says the procedure for replacing the value has not been established and has no step template. Null is the absence of a procedure rather than a value meaning none, so no template can be filled from it.
     - `overlap` is a bool: true asserts it is established that the issuer holds the new and the old value live at once; false asserts nothing and is the safe reading.
     - `mirrors` lists the ids of copies that must change with it.
   - `destroyedReaders = listOf str`: the age public keys of former readers whose private halves the operator has recorded as destroyed (D8).
@@ -73,7 +73,7 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
   The registry is a typed flake option, as `flake.users` and `flake.fleet.hosts` are, so it is read as `nix eval .#secretRotation`; plain derived values stay under `flake.lib`.
 
   Each file under `modules/` is already a flake-parts module, so the file that declares a generator (for example `modules/nixos/niks3.nix`) also sets `flake.secretRotation.secrets."vars:niks3-s3"`.
-  The clan-core service generators get their entries in the inventory files that instance them (`modules/clan/inventory/services/*.nix`), which are first-party. Nothing is added to clan-core, so the vendored-versus-first-party boundary is not crossed.
+  The clan-core service generators get their entries in the inventory files that instance them (`modules/clan/inventory/services/*.nix`), which are first-party; `state-version`, which clan-core's own module declares on every NixOS machine without an instance, has its entry in `modules/lib/secret-rotation/clan-core.nix`. Nothing is added to clan-core, so the vendored-versus-first-party boundary is not crossed.
   The legacy tree's entries sit beside the `sops.secrets` declarations that read them, in `modules/home/users/<user>/default.nix`. `secrets/shared.yaml` and the GitHub Actions secrets go in `modules/lib/secret-rotation/operator.nix`.
 - **Rationale**: one mechanism covers all three stores and the secrets outside them. The entry sits where a reviewer changing the secret sees it, and a host-independent registry costs no host evaluation to read.
 - **Alternatives considered**:

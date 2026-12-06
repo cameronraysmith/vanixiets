@@ -64,6 +64,7 @@ Ids SHALL be `vars:<generator>`, `sops:<name>`, `legacy:<file>#<key>` or `outsid
 
 ### Requirement: Procedure and overlap claim only what is established
 
+An entry of class `identifier` SHALL have `procedure = null` and every other entry SHALL have a procedure; evaluating the flake SHALL fail, naming the entry, on either mismatch.
 `procedure = "unrecorded"` SHALL mean that the procedure for replacing the value has not been established; it names no steps.
 `overlap = true` SHALL mean it is established that the issuer holds the old and the new value live at once; `overlap = false` SHALL assert nothing and is the safe reading.
 
@@ -71,6 +72,11 @@ Ids SHALL be `vars:<generator>`, `sops:<name>`, `legacy:<file>#<key>` or `outsid
 
 - **WHEN** an entry sets `procedure = "regnerate"`
 - **THEN** evaluating the flake fails, naming the entry and the allowed procedures
+
+#### Scenario: An identifier with a procedure
+
+- **WHEN** `secrets."vars:state-version"` sets `procedure = "regenerate"`
+- **THEN** evaluating the flake fails, naming `vars:state-version`
 
 ### Requirement: Reader-key and risk names are closed
 

@@ -26,4 +26,11 @@
       lib.filterAttrs (_: h: h.class == "nixos" && h.cloud == null && h.enrolled) config.flake.fleet.hosts
     )) (_: { });
   };
+
+  flake.secretRotation.secrets."vars:p2p-ssh-iroh-iroh" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "unrecorded";
+    class = "host-identity";
+  };
 }
