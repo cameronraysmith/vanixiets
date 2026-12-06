@@ -29,7 +29,7 @@ Document the DAG with:
 
 ## Subagent briefs
 
-Write each brief as the `collaborative-inquiry` skill's "Briefing another agent" section describes: the purpose and what happens to the output, what is known and how it is known, the hard part, and constraints with their reasons, with method left open unless the work is mechanical.
+Write each brief as the `collaborative-inquiry` skill's "Briefing another agent" section describes: the purpose and what happens to the output, what is known and how it is known, the hard part, and constraints with their reasons, with steps or format prescribed only for what the recipient cannot discover.
 State the form of output that makes aggregation easy, and include the standing clause of the subagent dispatch contract.
 
 ## Execution

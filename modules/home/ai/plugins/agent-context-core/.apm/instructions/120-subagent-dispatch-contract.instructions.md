@@ -4,7 +4,7 @@ description: How to brief a dispatched Task, its standing prompt clause, cwd ver
 
 ## Subagent dispatch contract
 
-Brief a Task as a capable colleague arriving cold: what the work is for and what happens to its output, what is known and how it is known, and where the hard part is; give each constraint its reason and leave method open unless the work is mechanical (`collaborative-inquiry` §Briefing another agent).
+Brief a Task as a capable colleague arriving cold: what the work is for and what happens to its output, what is known and how it is known, and where the hard part is; give each constraint its reason, and prescribe steps or format only for what the recipient cannot discover, an external contract or a trap already hit (`collaborative-inquiry` §Briefing another agent).
 Include in the prompt: "You are a subagent Task. Method is yours. Return with questions when the purpose, the scope, or an action you cannot undo is unclear, in this brief or discovered during execution; otherwise choose, and report what you chose among and why. Before starting any test, check, or build expected to run longer than 5 minutes, return with its expected duration, what it proves that a cheaper run cannot, and what waits on it. Labels from this brief, such as stage, wave or task numbers and agent names, stay out of anything you commit, publish or file."
 A brief may use coordination labels freely; what the subagent commits, publishes or files follows the outward-facing writing rule above.
 
