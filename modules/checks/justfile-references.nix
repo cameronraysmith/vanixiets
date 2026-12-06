@@ -8,15 +8,40 @@
       testSizes.checks.justfile-references.class = "small";
       checks.justfile-references =
         let
-          scanned = [
+          root = ../..;
+          trees = [
             "packages/docs"
             "modules"
             "pkgs"
             ".github"
             "openspec/specs"
+          ];
+          # Every README outside the scanned trees, except under openspec/changes
+          # and docs/notes, whose proposals and working notes the scan leaves out.
+          readmes = lib.fileset.difference (lib.fileset.fileFilter (file: file.name == "README.md") root) (
+            lib.fileset.unions (
+              map (lib.path.append root) (
+                trees
+                ++ [
+                  "openspec/changes"
+                  "docs/notes"
+                ]
+              )
+            )
+          );
+          readmeList = map (path: lib.removePrefix "./" (lib.path.removePrefix root path)) (
+            lib.fileset.toList readmes
+          );
+          scanned = trees ++ readmeList;
+          # The README rule keeps these READMEs in the scan and the two excluded subtrees out of it.
+          readmesMissing = lib.subtractLists readmeList [
             "README.md"
             "docs/README.md"
+            "scripts/bootstrap/README.md"
           ];
+          readmesUnwanted = lib.filter (
+            path: lib.hasPrefix "docs/notes/" path || lib.hasPrefix "openspec/changes/" path
+          ) readmeList;
           secretsSkill = "modules/home/ai/plugins/preferences-nix-and-secrets/.apm/skills/preferences-secrets/SKILL.md";
           genericAdr = "packages/docs/src/content/docs/development/architecture/adrs/0002-use-generic-just-recipes.md";
           fleetSkill = "2026-11-28: generic example in a fleet-wide skill that serves other repositories";
@@ -80,23 +105,24 @@
             "pkgs/by-name/justfile-reference/package.nix"
           ];
           source = lib.fileset.toSource {
-            root = ../..;
-            fileset = lib.fileset.difference (lib.fileset.unions [
-              ../../justfile
-              (lib.fileset.maybeMissing ../../justfiles)
-              ../../packages/docs
-              ../../modules
-              ../../pkgs
-              ../../.github
-              ../../openspec/specs
-              ../../README.md
-              ../../docs/README.md
-            ]) ./justfile-references/fixture;
+            inherit root;
+            fileset = lib.fileset.difference (lib.fileset.unions (
+              [
+                ../../justfile
+                (lib.fileset.maybeMissing ../../justfiles)
+                readmes
+              ]
+              ++ map (lib.path.append root) trees
+            )) ./justfile-references/fixture;
           };
           fixture = ./justfile-references/fixture;
           judge = "${pkgs.python3.interpreter} ${./justfile-references/judge.py}";
           json = name: value: pkgs.writeText "justfile-references-${name}.json" (builtins.toJSON value);
         in
+        assert lib.assertMsg (readmesMissing == [ ])
+          "justfile-references: the README rule no longer scans ${lib.concatStringsSep ", " readmesMissing}";
+        assert lib.assertMsg (readmesUnwanted == [ ])
+          "justfile-references: the README rule scans ${lib.concatStringsSep ", " readmesUnwanted}, under a subtree it excludes";
         pkgs.runCommand "justfile-references"
           {
             nativeBuildInputs = [ pkgs.just ];
