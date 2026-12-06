@@ -86,7 +86,7 @@ Each participating account's git configuration SHALL set `safe.bareRepository` t
 
 **Reason**: with `safe.bareRepository` set to `explicit`, a bare repository inside the shared tree is used only when named explicitly; the setting is global to that account's git use, so any bare repository it uses must be named with `--git-dir` or `GIT_DIR`.
 
-**Relies on**: A34; the discharge of this requirement depends on that assumption.
+**Relies on**: A34, A692 and A693; the discharge of this requirement depends on those assumptions.
 
 #### Scenario: A participating account runs a read-only git command in a reference repository
 

@@ -24,7 +24,7 @@ The discharge of this requirement depends on assumption A35.
 
 On each sharing host, the writer SHALL be the only account that can add, alter or remove anything within the reference tree, including any repository-local setting of any reference repository in it, so that no participating account can act as another participating account by way of the reference tree.
 The writer SHALL be an account no person and no agent works under.
-The discharge of this requirement depends on assumption A34.
+The discharge of this requirement depends on assumptions A34, A692 and A693.
 
 #### Scenario: A participating account tries to change a reference repository
 

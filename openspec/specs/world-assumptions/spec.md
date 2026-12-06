@@ -8,7 +8,7 @@ This capability (stratum: `world`) records the indicative assumptions about the 
 ### Requirement: A1 — No native permission system
 
 It is true of Pi's execution environment, independent of what this fleet builds, that Pi ships no built-in mechanism to gate, approve, or defer a tool call pending human interactive confirmation.
-Any requirement whose discharge depends on this fact SHALL name it explicitly rather than restating it as unattributed justification prose, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Pi gains a native permission system
 
@@ -18,7 +18,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly ra
 ### Requirement: A2 — Unanswerable dialog stalls a session with UI but no human present
 
 It is true of a Pi session that has a UI channel, independent of what this fleet builds, that a dialog left unanswered because no human is present to answer it stalls that session indefinitely, unless some other responder on the event bus answers in the human's place.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Scope**: a session with no UI channel at all is not covered by this claim: no dialog is ever shown to a session without a UI, so the stall this assumption describes cannot arise there. The reachable condition is therefore the inverse of headlessness — a UI channel present, a human absent — not the mere absence of a UI.
 
@@ -30,7 +30,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A3 — Policy failure carries no safety evidence
 
 It is true of the first-party and third-party policy machinery, independent of what this fleet builds, that a parser error, a core or adapter exception, an ambiguous repository state, or a missing or throwing capability establishes nothing about whether the mutation it was evaluating is actually unsafe.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge, for the specific failure mode found to carry evidence, once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: A failure mode is shown to correlate with an unsafe mutation
 
@@ -40,7 +40,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A4 — Refusing on ambiguity has a real cost and prevents nothing
 
 It is true of this fleet's operating history, independent of what is built, that refusing an edit or write on an ambiguous or indeterminate policy state has cost every edit and write in the affected repository while having prevented no unsafe mutation.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: A refusal on ambiguity is found to have prevented an unsafe mutation
 
@@ -50,19 +50,19 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A5 — A tracked target is recoverable from repository history
 
 It is true of a version-controlled repository, independent of what this fleet builds, that a target tracked by that repository's version control can be recovered from its history after an unwanted mutation.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge, for the targets it does not cover, whether or not this assumption's general form is ever violated.
+A requirement relying on this assumption SHALL name it.
 
 **Scope**: this assumption does not extend to a target that is inside a repository's working tree but is both untracked and matched by an ignore rule, because no commit, stash, or reflog entry of that repository covers such a target; the sharp edge is recorded here rather than left implicit.
 
 #### Scenario: A mutation targets an untracked, gitignored file inside a repository
 
 - **WHEN** a proposed mutation's target is inside a repository's working tree, is not tracked by that repository's version control, and is matched by an ignore rule, so no commit, stash, or reflog entry of that repository covers it
-- **THEN** this assumption does not hold for that target, and the `pi-agent-environment` requirements `Non-Bash edit and write policy`, `Git default-branch boundary`, and `Jj diamond boundary` announce-and-allow a mutation their own governing text describes as refusable, because the target is in fact unrecoverable by the repository's history despite being inside the repository
+- **THEN** this assumption does not hold for that target, and the `pi-agent-environment` requirements `Non-Bash edit and write policy`, `Git default-branch boundary`, and `Jj diamond boundary` announce-and-allow a mutation their own governing text describes as refusable, because the target is in fact unrecoverable by the repository's history despite being inside the repository; a requirement relying on this assumption has no discharge for such a target at any time, whether or not this assumption's general form is ever violated
 
 ### Requirement: A6 — Atomic inherits Pi's configuration root unconditionally
 
 It is true of the atomic harness as currently released, independent of what this fleet builds, that atomic inherits Pi's configuration root and loads every extension in Pi's extension directory unconditionally, with no per-extension opt-out atomic itself exposes.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Atomic gains conditional extension-directory loading
 
@@ -72,7 +72,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A7 — Pi's enumerated path forms are exhaustive
 
 It is true of Pi's own path resolution, independent of what this fleet builds, that the forms this fleet's policy enumerates — the `@` prefix, a leading `~`, a `file://` URL, and Unicode space variants — are the complete set of forms Pi itself accepts when opening a tool-call target.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Commentary**: this is a measurement-fidelity assumption in Parnas' sense: the normalized path the policy computes is an input register standing in for the path Pi actually opens, and the two coincide only while this assumption holds.
 
@@ -84,7 +84,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A8 — Jj's outside-repository diagnostic is stable
 
 It is true of the pinned jj release, independent of what this fleet builds, that jj's outside-repository diagnostic has a stable textual form followed by trailing `Hint:` advisory lines, and that this shape is what this fleet's Git-branch fallback and repository-health probes parse.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Jj changes its outside-repository diagnostic shape
 
@@ -518,7 +518,7 @@ A term found to denote two distinct phenomena within this repository's vocabular
 ### Requirement: A13 — Resuming this laptop from a suspended state is unreliable, and recovering a failed resume requires a person at the machine
 
 It is true of pyrite, this fleet's bare-metal Apple laptop, independent of its configuration, that a suspend sometimes never resumes, that only a control on the machine wakes it, and that it no longer suspends in use, falling silent instead by power-off, reboot or leaving the network.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: a host which entered a suspended state sometimes never ran again, measured at 7 failures against 30 successes across 14 boots, with no distinguishing record left behind and no identified mechanism, and the duration of the suspended interval did not predict which outcome occurred; its only remaining wake source is a physical control on the machine itself, so a host that fails to resume and a host that resumes without anyone present to press that control are indistinguishable from anywhere but the machine, an automatic suspend is a cost taken on behalf of a person who is by definition absent, and a deliberate suspend a cost taken by someone standing there; on 2026-10-27 its logind set `HandleLidSwitch=lock` and `HandleLidSwitchExternalPower=lock`, its last `systemd-suspend` entry across 75 journal boots was dated 2026-09-09, and on 2026-10-25 it booted seven times between 23:42 and 23:58 EDT (`journalctl -b all -u systemd-suspend.service` and `journalctl --list-boots` on pyrite; `logs/s4/brainstorm-prep.md` C4).
 
@@ -535,7 +535,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A29 — Cloudflare R2 behaves as S3-compatible object storage for the telemetry store's client
 
 It is true of Cloudflare R2, independent of what this fleet builds, that it serves the S3 operations the telemetry store's client issues, addressed path-style with region `auto` and no instance metadata, under an Object Read & Write token minted for the `sciexp` bucket.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the bucket's durability and the token's scope are set and provided by Cloudflare, and this machine does not assert them; no activation exercises this assumption before magnetite's first with the telemetry store, so that activation's confirmation and the hourly readiness probe are its monitors.
 
@@ -547,7 +547,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A30 — nixpkgs channels lag the telemetry store's vendor releases and omit its dashboard
 
 It is true of nixpkgs, independent of what this fleet builds, that its GreptimeDB package reaches the channels this fleet pins some time after the vendor publishes a release, and omits the web dashboard the vendor's release build embeds.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: on 2026-10-16 `nixpkgs-unstable` and `nixos-unstable` both carried GreptimeDB 1.1.4, while the vendor had published 1.2.1 on 2026-09-16 and nixpkgs master alone carried it; the nixpkgs source build depends on nightly-only Rust features enabled through `RUSTC_BOOTSTRAP`, one reason the channel package trails the vendor's release; and the vendor's release tarball is built with the `servers/dashboard` feature, serving the dashboard at `/dashboard/`, while the nixpkgs build omits that feature.
 
@@ -559,7 +559,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A31 — magnetite's memory is finite and shared with the build service's evaluation work
 
 It is true of magnetite, independent of what this fleet builds, that its memory is finite, that the build service's evaluation draws more of it than any other work there, and that pages moved into its compressed swap occupy memory no per-service ceiling accounts for.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: magnetite is a 16-vCPU cloud guest with 30.6 GiB of usable memory, and overlapping evaluations exhausted that memory and brought the host down on 2026-09-27 and 2026-10-01; a ceiling chosen for the telemetry store or the collector is therefore a share of a pool the evaluation already draws on, and sizing either in isolation establishes nothing about the host.
 
@@ -571,7 +571,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A32 — magnetite has no /dev/kvm, and the kernel's kill order does not depend on the host it runs on
 
 It is true of magnetite, independent of what this fleet builds, that it exposes no `/dev/kvm` while pyrite does, and of the Linux kernel that it picks which process to kill for memory from declared kill preferences the same way in a virtual machine on pyrite as on magnetite.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: magnetite is a cloud guest and pyrite is bare-metal; magnetite can run tests in containers that share its kernel but cannot boot a virtual machine of its own, and a container cannot observe the kill order, because magnetite's own kernel, not one the test controls, kills a container's processes.
 
@@ -583,7 +583,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A33 — The fleet's notification service on cinnabar is reachable over ZeroTier and is the single delivery path
 
 It is true of cinnabar, independent of what this fleet builds on magnetite, that it serves the fleet's notification service at `https://ntfy.zt` to members of the fleet's ZeroTier network, and that it is the only path by which a message posted on any host reaches a person.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the name resolves through cinnabar's own resolver and caddy serves it only on the mesh addresses, so ZeroTier membership bounds who reaches it, and the notification service's access entries, not this assumption, bound who may publish to the fleet topics; while cinnabar or its notification service is down no alert or failure notice reaches a person, and the watch service's email reports that outage, not its content (CAM-76; ADR-009 Q5); the forced failure delivered at first activation, the weekly test alert and the watch service's email are its monitors.
 
@@ -600,7 +600,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A37 — ntfy provisions users, access entries and tokens from its declaration, and refuses to start on an undeclared user
 
 It is true of ntfy 2.31.0, independent of what this fleet builds, that it provisions the users, access entries and tokens its configuration declares, deletes at its next start any entry no longer declared, and refuses to start when an access or token entry names an undeclared user or a token is malformed.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Scope**: cinnabar runs this ntfy release.
 
@@ -614,7 +614,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A38 — One ntfy access entry decides a request, a named user's before the anonymous one's
 
 It is true of ntfy 2.31.0, independent of what this fleet builds, that one access entry decides each request: among the entries whose topic pattern matches, a named user's entry outranks the anonymous `*` entry and a longer pattern outranks a shorter one, and with no matching entry the default access applies.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Scope**: cinnabar runs this ntfy release.
 
@@ -628,7 +628,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A39 — ntfy refuses a request whose token it does not know, even where anonymous access is allowed
 
 It is true of ntfy 2.31.0, independent of what this fleet builds, that a request whose `Authorization` header fails authentication is refused with 401, even on a topic an anonymous client may write.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Scope**: cinnabar runs this ntfy release.
 
@@ -642,7 +642,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A40 — ntfy rate-limits a client by its address masked to a prefix, taken from a trusted proxy's forwarding header
 
 It is true of ntfy 2.31.0, independent of what this fleet builds, that it rate-limits a client without a tier by its address, masked for IPv6 to `visitor-prefix-bits-ipv6` bits, 64 by default, and takes that address from `X-Forwarded-For` only with `behind-proxy` set and the peer in `proxy-trusted-hosts`.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Scope**: cinnabar runs this ntfy release.
 
@@ -656,7 +656,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A41 — caddy reaches ntfy from ::1 and forwards the mesh client's address
 
 It is true of caddy as cinnabar runs it, independent of what this fleet builds, that its reverse proxy for `ntfy.zt` connects to ntfy at `[::1]:2586` from `::1` and sets `X-Forwarded-For` to the address of the mesh client that connected to it.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: cinnabar's caddy serves `ntfy.zt` with `reverse_proxy [::1]:2586` (`modules/machines/nixos/cinnabar/caddy.nix:29-34`), so its upstream connection leaves from loopback, and caddy's `reverse_proxy` sets `X-Forwarded-For` to the client address by default; neither fact has yet been observed on cinnabar, and the two-client visitor observation at the cutover's first cinnabar deploy is its monitor.
 
@@ -668,7 +668,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A42 — ntfy keeps a topic's messages for the cache duration it is given and returns a recent window to a poll
 
 It is true of ntfy 2.31.0, independent of what this fleet builds, that it keeps each published message for the `cache-duration` it is given, in a cache that survives a restart, and answers `GET /<topic>/json?poll=1&since=10m` with that topic's cached messages of the last 10 minutes.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Scope**: cinnabar runs this ntfy release and sets its `cache-duration` to 168 hours.
 
@@ -679,21 +679,40 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** ntfy on cinnabar keeps messages for less than 10 minutes, loses its cache on restart and is polled before a new heartbeat arrives, or answers `poll=1&since=10m` without the messages of that window
 - **THEN** this assumption is void, and the `fleet-alerting` requirement `A silent evaluator is reported from another host` and the `fleet-alerting-interface` requirement `The dead-man on cinnabar polls the heartbeat topic after an anonymous-publish probe` lose the discharge argument that an empty poll means no heartbeat was published
 
-### Requirement: A34 — Git runs repository-local programs as the invoking account, and refuses foreign-owned repositories unless trusted
+### Requirement: A34 — Git runs repository-local programs as the invoking account
 
-It is true of git as this fleet runs it, independent of what this fleet builds, that a repository-local setting such as `core.fsmonitor`, `core.hooksPath`, `core.pager`, `core.sshCommand`, `diff.external`, or a filter or textconv driver names a program that git runs as the account that invoked git in that repository, that such a setting outranks the same key in that account's own global configuration, and that git refuses to read the configuration of a repository owned by a different account unless a `safe.directory` entry in protected configuration admits it, where `*` admits every repository and a value ending in `/*` admits every repository beneath that directory.
-A prompt that shows a repository's status invokes git whenever an account enters that repository, so a repository-local setting takes effect on entry rather than only on an explicit git command.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+It is true of git as this fleet runs it, independent of what this fleet builds, that a repository-local setting such as `core.fsmonitor`, `core.hooksPath`, `core.pager`, `core.sshCommand`, `diff.external`, or a filter or textconv driver names a program that git runs as the account that invoked git in that repository, and that such a setting outranks the same key in that account's own global configuration.
+A requirement relying on this assumption SHALL name it.
 
-#### Scenario: Git stops running repository-local programs or stops refusing foreign-owned repositories
+#### Scenario: Git stops running repository-local programs as the invoking account
 
-- **WHEN** a git release ships that no longer runs programs named by repository-local settings as the invoking account, lets an account's global configuration override them, or reads a foreign-owned repository's configuration without a matching `safe.directory` entry
+- **WHEN** a git release ships that no longer runs programs named by repository-local settings as the invoking account, or lets an account's global configuration override them
 - **THEN** this assumption is void, and the `shared-reference-tree` requirement `Only the writer changes the reference tree` loses the discharge argument that a single writer is what keeps one account from running code as another, and the `shared-reference-tree-interface` requirement `Readers trust the writer's tree and nothing broader` loses its reason for existing in its stated form
+
+### Requirement: A692 — Git refuses foreign-owned repositories unless trusted
+
+It is true of git as this fleet runs it, independent of what this fleet builds, that git refuses to read the configuration of a repository owned by a different account unless a `safe.directory` entry in protected configuration admits it, where `*` admits every repository and a value ending in `/*` admits every repository beneath that directory.
+A requirement relying on this assumption SHALL name it.
+
+#### Scenario: Git stops refusing foreign-owned repositories
+
+- **WHEN** a git release ships that reads a foreign-owned repository's configuration without a matching `safe.directory` entry
+- **THEN** this assumption is void, and the `shared-reference-tree` requirement `Only the writer changes the reference tree` loses the discharge argument that a single writer is what keeps one account from running code as another, and the `shared-reference-tree-interface` requirement `Readers trust the writer's tree and nothing broader` loses its reason for existing in its stated form
+
+### Requirement: A693 — A status prompt runs git on entering a repository
+
+A prompt that shows a repository's status invokes git whenever an account enters that repository, so a repository-local setting takes effect on entry rather than only on an explicit git command.
+A requirement relying on this assumption SHALL name it.
+
+#### Scenario: Entering a repository stops running git
+
+- **WHEN** a prompt shown to an account no longer invokes git when that account enters a repository, so a repository-local setting takes effect only on an explicit git command
+- **THEN** this assumption is void, and the `shared-reference-tree` requirement `Only the writer changes the reference tree` and the `shared-reference-tree-interface` requirement `Readers trust the writer's tree and nothing broader` lose the discharge argument that a repository-local setting takes effect as soon as an account enters the repository
 
 ### Requirement: A35 — ghq resolves its root from the environment, then git configuration, then the home directory, through symlinks
 
 It is true of ghq at the release this fleet pins, independent of what this fleet builds, that a nonempty `GHQ_ROOT` environment variable is its sole root, that otherwise every `ghq.root` value returned by `git config --get-all` is a root with the last one primary, that otherwise its root is `$HOME/ghq`, that a `ghq.<url>.root` value selects a root for matching URLs, and that every root is resolved through symbolic links before use.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: ghq changes its root resolution
 
@@ -703,7 +722,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A36 — A host's administrator can act as any account on that host
 
 It is true of the hosts this fleet runs, independent of what this fleet builds, that an account in a host's administrator group (`wheel` on NixOS, `admin` on darwin) can run any program as any other account on that host, including the writer and every participating account.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Administrators lose the authority to act as other accounts
 
@@ -713,7 +732,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A43 — nixbot's migrations create the build and attribute columns the dev-loop copy reads, and finish times are transaction start times
 
 It is true of nixbot at `Mic92/nixbot@d020013fa`, independent of what this fleet builds, that its migrations create the columns the dev-loop queries read, that a restart overwrites an attribute's finish time, which is its transaction's start time, and that rows are kept 90 days.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: magnetite's deployed migrations `0001_initial.sql` to `0037_effect_when_changed.sql` are byte-identical to `b1f699803`'s, and `schema_migrations` records versions 1 to 37 with matching checksums (`logs/s2/grounding.md` §1.3); `d020013fa`, which PR #3536 pinned on 2026-10-21, adds no migration and changes no file under `nixbot/nixbot/migrations/` or `db_gen/` (`git diff --stat b1f699803 d020013fa`); finish times are written as `now()` (`nixbot/nixbot/db_gen/builds.py:257`, `:303`, `:352`, `:417`, `:436`) and reset to null on restart (`db_gen/events.py:97`); the prune is `retention_days`, 90 by default (`nixbot/nixbot/config.py:427-428`, `db_gen/maintenance.py:232-238`); the `devloop-queries` check at each input bump and `devloop-pg-grants`'s wait for its columns at each nixbot start are its monitors.
 
@@ -725,7 +744,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A44 — gitea-mq announces each batch transition in one of five exact journal messages
 
 It is true of gitea-mq at `Mic92/gitea-mq@02264515b`, independent of what this fleet builds, that it journals each batch transition as one line whose `msg` is one of five exact values with fixed keys, with one `batch formed` and one `batch done` per batch number.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the five messages and their keys are `batch formed` (`batch`, `branch`, `members`), `batch built` (`batch`, `build`, `sha`, `current`, `pending`), `batch landed` (`batch`, `sha`, `prs`), `batch bisecting` (`batch`, `build`, `failed_check`, `left`, `right`) and `batch done` (`batch`, `landed`, `ejected`, `builds`, `flaky`), written by slog's text handler to standard error (`internal/batch/batch.go:143`, `:228`, `:328`, `:391`, `:568`; `cmd/gitea-mq/main.go:52`); every one of the last 7 days' batch lines and the 9 retained `batch bisecting` lines carried exactly those keys, and `batch formed` and `batch done` occurred once per batch in the retained journal (`logs/s2/grounding.md` §2.1-§2.3); the four further messages beginning `batch ` at the pin do not equal any of the five; the reconcile's daily liveness comparison against nixbot's batch-branch builds is its monitor.
 
@@ -737,7 +756,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A45 — PostgreSQL on magnetite admits a local role named after the connecting system user without a password
 
 It is true of PostgreSQL 16 as magnetite runs it, independent of what this fleet builds for the dev-loop copy, that a connection over the local socket is authenticated by peer, admitting the role whose name equals the connecting process's system user name and no other, with no password.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `pg_hba_file_rules` on magnetite lists `local all all peer` after the `niks3` and `postgres` peer lines, and nixbot connects as `nixbot@/nixbot?host=/run/postgresql` (`logs/s2/grounding.md` §1.1); nixpkgs' module renders that default (`NixOS/nixpkgs@ac1faec44836:nixos/modules/services/databases/postgresql.nix:693`); `modules/nixos/gitea-mq.nix` relies on the same rule; the collector's first query after deploy and the reconcile's first run are its monitors.
 
@@ -749,7 +768,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A46 — GreptimeDB 1.2.1 keeps one row per key and time in a pre-created non-append table
 
 It is true of GreptimeDB 1.2.1, independent of what this fleet builds, that a pre-created non-append table keeps one row per key and time, the last written, for OTLP logs through a pipeline, and that `auto_create_table=false` refuses a write to a missing table.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: a spike on magnetite with the deployed `greptimedb-bin` 1.2.1 and `otelcol-contrib` 0.155.0 wrote the same three rows three and four times through SQL and through OTLP with a pipeline, before and after flush and compaction, and kept three rows in every pre-created non-append table and nine to twelve in every append or write-created table; an extra pipeline field added a column; a missing table with the hint answered 400 (`logs/s2/spike-dedup.md`); the reconcile's daily comparison of stored keys with the source's, which fails on an unexplained extra row, is its monitor.
 
@@ -761,7 +780,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A47 — The collector's sqlquery receiver resumes logs queries from the last row's tracking value
 
 It is true of `otelcol-contrib` 0.155.0, independent of what this fleet builds, that its Development-stability `sqlquery` logs receiver resumes from the last row's tracking value, persisted across restarts, as its `journald` and `file_log` receivers persist their positions.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the receiver's documentation at the pin states the body column, the parameterized tracking query and the storage property (`open-telemetry/opentelemetry-collector-contrib@aaf5045a2:receiver/sqlqueryreceiver/README.md:79-83`, `:158`, `:166-173`), and `otelcol-contrib components` on magnetite reports `sqlquery` logs at Development and names the file receiver `file_log` (`logs/s2/grounding.md` §4.2); the Development rating means the behaviour can change without a deprecation period; the on-demand container test at each collector bump and the reconcile's daily comparison are its monitors.
 
@@ -773,7 +792,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A48 — magnetite's journal keeps gitea-mq's lines for longer than the reconcile's window
 
 It is true of magnetite's journal, independent of what this fleet builds for the dev-loop copy, that it keeps gitea-mq's lines for at least two days after they are written.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: on 2026-10-21 the journal held gitea-mq lines from 2026-09-16 onwards in 1.9 GB, with no `SystemMaxUse` or `MaxRetentionSec` set (`logs/s2/grounding.md` §2.1); the reconcile, which counts the previous day's lines, fails if they are gone.
 
@@ -785,7 +804,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A49 — NixOS and nix-darwin run activation snippets before the current system is relinked
 
 It is true of NixOS and nix-darwin as pinned, independent of what this fleet builds, that each activation, including a NixOS boot, runs activation snippets with `$systemConfig` set before relinking `/run/current-system`, which then names the previous system or nothing.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `NixOS/nixpkgs@ac1faec44836:nixos/modules/system/activation/activation-script.nix:55`, `:79`, and `nix-darwin/nix-darwin@4cff07de:modules/system/activation-scripts.nix:102`, `:140`, `:146` (ADR-005 Context); the on-demand container test's switch case and the reconcile's comparison of magnetite's latest record with its current system are its monitors.
 
@@ -797,7 +816,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A50 — electrum, galena and scheelite exist only while provisioned on demand
 
 It is true of the fleet's cloud hosts electrum, galena and scheelite, independent of what their configurations hold, that each exists only while the operator provisions it on demand and is destroyed afterwards, so most of the time it is configured but runs nowhere.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the terranix machine tables set `enabled = false` for electrum (`modules/terranix/hetzner.nix:18`) and for galena and scheelite (`modules/terranix/gcp.nix:32`, `:40`), while cinnabar and magnetite are `enabled = true`; ADR-009's Context records the same split, and their absence from the `fleet` database's `count by (host_name) (system_memory_usage_bytes)` on 2026-10-27 is its monitor.
 
@@ -809,7 +828,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A51 — pyrite's NVMe controller answers the SMART health log at the pinned smartmontools
 
 It is true of pyrite's `APPLE SSD AP0512J` controller at firmware `16.14.01`, independent of what this fleet builds, that it answers smartmontools 7.5's NVMe health log, with its critical warning, spare, wear, media errors and temperature, to a reader allowed to open its controller device.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `smartctl -j -H -A /dev/nvme0` with the store's smartmontools 7.5 exited 0 as root on pyrite on 2026-10-27, reporting `Critical Warning 0x00`, `Available Spare 90%`, `Available Spare Threshold 2%`, `Percentage Used 11%`, `Media and Data Integrity Errors 0` and `Temperature 32 Celsius` (`logs/s4/brainstorm-prep.md` §2); the controller rejects the Error Information log page with `Invalid Log Page (0x109)`, which smartctl_exporter 0.15.0 requests with `--log=error` and on which it dropped the device (`logs/s4-evidence/5.3-smart-20261101T060029Z.log`), so the exporter reads the health log through #3668's `--smartctl.path` wrapper, which removes that one argument; through it the store held pyrite's SMART samples every minute from 2026-11-01T06:28:38Z to 17:32:38Z (`logs/s4-evidence/5.7-pyrite-replay-20261101T173317Z.log`); the exporter's read and `RuleSignalMissing` on `smartctl_device_critical_warning_total` are its monitors.
 
@@ -821,7 +840,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A52 — The collector answers back-pressure with a retryable refusal and keeps its persistent queue across an outage and a restart
 
 It is true of `otelcol-contrib` 0.155.0, independent of what this fleet builds, that a receiver whose queue is full or whose memory limiter refuses answers HTTP 503, which its exporter retries, and that a `file_storage` queue keeps its items across an outage of the receiver and a restart of its collector.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: on magnetite on 2026-10-28 a spike ingress with a two-request queue toward an absent store, and then with a refusing limiter, answered `503` with `{"code":14,...}`, the agent logged `Will retry`, its queue grew from 28 to 59 requests across an outage and its own restart, and every one of the 783 points it scraped arrived once the ingress recovered, while the ingress counted the same points as refused and enqueue-failed (`logs/s4/grounding.md` §2); `vmTests.x86_64-linux.fleet-ingress`'s back-pressure case, run before any collector bump merges, is its monitor.
 
@@ -833,7 +852,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A53 — healthchecks.io counts a ping by its URL and emails when pings stop for longer than a check's period and grace
 
 It is true of healthchecks.io, independent of what this fleet builds, that a ping to `https://hc-ping.com/<uuid>` is answered `OK` only when that check exists and is not rate-limited, and that a check left without a ping for its period plus grace is reported by email, as is its next ping.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the Pinging API documentation (https://healthchecks.io/docs/http_api/, read on 2026-11-01) states that the UUID is assigned by the service and cannot be chosen, that an unknown check is answered `200` with `OK (not found)` and a rate-limited ping `200` with `OK (rate limited)`, and that more than 5 pings a minute to one check may be dropped; the free tier includes email (https://healthchecks.io/pricing/); the ping step's `OK` check at every run, and the acceptance stop of the notification service, which must produce the down and up emails, are its monitors.
 
@@ -845,7 +864,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A54 — healthchecks.io runs outside the fleet, on Hetzner in Germany
 
 It is true of healthchecks.io, independent of what this fleet builds, that it runs on no host of the fleet and depends on none of the fleet's services, and that its hosting provider is Hetzner with servers in Germany, a region that may or may not be `fsn1`, where cinnabar and magnetite run.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the service's privacy page names Hetzner as its host (https://healthchecks.io/privacy/) and its comparison page places its servers in Germany (https://healthchecks.io/docs/healthchecks_sentry_comparison/), both read on 2026-11-01; cinnabar and magnetite are in `fsn1` (`modules/terranix/hetzner.nix`); the operator accepted on 2026-11-01 that an outage of that region may silence the service together with the hosts it watches.
 
@@ -857,7 +876,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A55 — The operator's mailbox is reached without the fleet
 
 It is true of the operator's mailbox, independent of what this fleet builds, that its mail provider receives and delivers mail from healthchecks.io without passing through any host or service of the fleet, and that the operator reads it on a device that does not depend on the fleet's ZeroTier network.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: no host of the fleet runs a mail service, and the address set in the watch service's email integration is chosen at the check's creation to be hosted off the fleet; the acceptance down and up emails, read on the operator's device, are its monitors.
 
@@ -869,7 +888,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A56 — Kanidm refuses an authorization whose scopes no group of the person maps
 
 It is true of Kanidm 1.11.2, independent of what this fleet builds, that when a person asks an OAuth2 client for scopes outside the union of the scope maps of that person's groups, Kanidm answers Access Denied and issues no code.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `kanidm/kanidm@v1.11.2:server/lib/src/idm/oauth2.rs:3473-3502`, called at `:2517-2519`; the same scope maps, with `displayName` and one `originLanding`, put the client's tile in a member's apps portal (`server/lib/src/idm/applinks.rs:6-69`); omnigent's and matrix's clients gate their groups this way (`modules/nixos/kanidm.nix:228-277`); the operator's recorded refusal of `cameron` before he joins `perses_users` is its monitor at deployment.
 
@@ -881,7 +900,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A57 — Dashboard-group membership is kept in the running identity provider
 
 It is true of this fleet, independent of its configuration, that membership of `perses_users` is set by the operator in the running Kanidm with `kanidm group add-members` and `remove-members`, and that provisioning declares the group with no members and does not overwrite them.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the repository provisions no person and declares each `*_users` group as a stub with `overwriteMembers = false` (`modules/nixos/kanidm.nix:196-226`); the runbook adds members by hand and records that a non-member sees Kanidm's Access Denied (`packages/docs/src/content/docs/development/operations/identity/kanidm.md:49`, `:63`).
 
@@ -893,7 +912,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A58 — Perses 0.55.1 removes its write routes in read-only mode, proxies with the stored credential and fixed headers, and refreshes a session without depending on the identity provider's answer
 
 It is true of Perses 0.55.1, independent of what this fleet builds, that read-only mode removes writes and sign-up, its proxy authenticates from a secret file, fixes configured headers, drops unlisted ones, refuses unmatched paths, provisioning never deletes, and a refresh ignores the identity provider's answer.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: read at v0.55.0 (`bfaf3ce2`): `perses/perses@v0.55.0:internal/api/core/server.go:63-93`, `internal/api/impl/v1/user/endpoint.go`, `internal/api/impl/proxy/http/http.go:157-306`, `internal/api/provisioning/service.go:43-120`, `internal/api/crypto/jwt.go:102-110` and `internal/api/impl/auth/auth.go:167-207`, where a refresh issues an access token valid for `access_token_ttl` from the refresh and returns the same refresh token, and calls Kanidm's token endpoint when an OIDC refresh cookie exists but ignores the answer, on failure only clearing the OIDC cookies; `perses/spec@v0.3.0-rc.1:go/datasource/proxy/http/http.go:89-93` for `allowHeaders`; the plan review's stub-upstream probe at 0.55.0 (`logs/cam73-evidence/1.1-runtime-probe-20261104T234415Z.log`), showing a caller's `x-greptime-auth` passed through a datasource without `allowHeaders` and dropped by one with it; 0.55.1 is a patch release, so Task 2's first step re-runs that probe at 0.55.1 before any code lands, and `vmTests.x86_64-linux.perses-greptimedb` is the monitor at 0.55.1 and at every upgrade; at 0.55.1 on magnetite on 2026-11-26, Kanidm refused all but the first of a burst of OIDC token refreshes as reuse of one refresh token, while Perses answered each of its own refreshes with 200 (`internal/api/impl/auth/oidc.go:545-562`).
 
@@ -905,7 +924,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A59 — GreptimeDB 1.2.1 reads x-greptime-auth before Authorization
 
 It is true of GreptimeDB 1.2.1, independent of what this fleet builds, that its HTTP authentication reads the `x-greptime-auth` header before `Authorization`, and that a present but unparsable value fails rather than falling back.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `GreptimeTeam/greptimedb@179ff8e50:src/servers/src/http/authorize.rs:310-319`; the container runtime test's bypass negative control, through a datasource without `allowHeaders`, is its monitor.
 
@@ -917,7 +936,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A60 — magnetite is reachable on public TCP port 80 for HTTP-01
 
 It is true of magnetite, independent of this change, that its public address accepts TCP port 80 from the certificate authority, so nginx's ACME HTTP-01 challenge for a name pointing at it succeeds.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: magnetite opens TCP 80 and 443 publicly and `security.acme.defaults.dnsProvider` evaluates to `null`, and the existing `accounts.`, `omni.` and `auth.` names hold certificates issued this way (`modules/terranix/cloudflare.nix:177-216`).
 
@@ -926,34 +945,70 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** a firewall or proxy change blocks port 80, or issuance for a magnetite name fails
 - **THEN** this assumption is void, and the `fleet-dashboard-interface` requirement `The dashboard hostname resolves to magnetite` no longer yields a certificate a browser accepts until DNS-01 or another route is configured
 
-### Requirement: A67 — Helium identifies an unpacked extension by the resolved path of its folder
+### Requirement: A67 — Helium records an unpacked extension under the resolved path of its folder
 
-It is true of Helium, the Chromium-based browser this fleet installs on its darwin hosts, at release 0.20.3.1 where it was observed, independent of what this fleet builds, that a browser extension loaded unpacked is recorded under the fully resolved path of the folder it was loaded from, symbolic links followed, and that when its manifest carries no `key` its extension identity is derived from that recorded path, so one folder path keeps one extension identity however the folder's contents change, and a symbolic link whose target changes yields a new extension identity.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+It is true of Helium, the Chromium-based browser this fleet installs on its darwin hosts, at release 0.20.3.1 where it was observed, independent of what this fleet builds, that a browser extension loaded unpacked is recorded under the fully resolved path of the folder it was loaded from, symbolic links followed.
+A requirement relying on this assumption SHALL name it.
 
-**Evidence**: on stibnite, loading a symbolic link to a store path unpacked made Helium record the store path, not the link, and assign the extension identity derived from the store path; Chromium derives an unpacked extension's identity from a hash of its absolute path when the manifest has no `key`.
+**Evidence**: on stibnite, loading a symbolic link to a store path unpacked made Helium record the store path, not the link.
 
-#### Scenario: Helium stops identifying an unpacked extension by its resolved folder path
+#### Scenario: Helium stops recording an unpacked extension under its resolved folder path
 
-- **WHEN** a Helium release records an unpacked extension under the path as given rather than resolved, or derives its extension identity from anything other than that path when the manifest has no `key`
+- **WHEN** a Helium release records an unpacked extension under the path as given rather than resolved
 - **THEN** this assumption is void, and the `browser-relay-delivery` requirements `Each browser profile loads the relay extension once` and `The loaded relay extension follows the agent release without being reloaded by hand` lose the discharge argument that a fixed extension folder keeps one extension identity across agent releases
 
-### Requirement: A68 — omp's relay refreshes only its own extension folder, only toward a newer release, and then reloads the extension
+### Requirement: A694 — Helium derives an unpacked extension's identity from its recorded folder path
 
-It is true of omp at the release this fleet deploys, 18.16.0 when this was recorded, independent of what this fleet builds, that when a relay extension reporting an older release than the relay's own is connected to omp's relay and no client is using it, the relay rewrites its extension folder, but only if the extension identity derived from that folder's resolved path equals the connected extension's identity and the folder does not already hold a newer release than the relay's own, deferring the update while a client or an attached tab is using the extension; that the rewrite leaves files whose content is already identical untouched; that after the rewrite the relay tells the extension to reload; that the extension reloads itself on that message; and that no setting disables this.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+It is true of Helium at release 0.20.3.1 where it was observed, independent of what this fleet builds, that when the manifest of a browser extension loaded unpacked carries no `key`, its extension identity is derived from the path A67 says its folder is recorded under, so one folder path keeps one extension identity however the folder's contents change, and a symbolic link whose target changes yields a new extension identity.
+A requirement relying on this assumption SHALL name it.
 
-**Evidence**: omp source at `github.com/can1357/oh-my-pi` (`v18.16.0-620-gb7221d9948`): `packages/coding-agent/src/tools/browser/relay/server.ts:49-62` (identity and folder-version tests before `writeRelayExtension`), `extension-files.ts:50-53` (identical files skipped), `bridge.ts:786-823` (update only for an outdated extension with no client or attached tab, deferred otherwise) and `bridge.ts:816` (reload message), extension `background.ts:283-285` (reload on that message).
+**Evidence**: on stibnite, Helium assigned an extension loaded unpacked through a symbolic link to a store path the extension identity derived from the store path; Chromium derives an unpacked extension's identity from a hash of its absolute path when the manifest has no `key`.
 
-#### Scenario: omp's relay stops refreshing or reloading the loaded extension
+#### Scenario: Helium stops deriving an unpacked extension's identity from its recorded folder path
 
-- **WHEN** an omp release stops rewriting the extension folder for a connected extension of an older release, changes the identity test so the folder a person loaded no longer matches, or stops sending or obeying the reload
+- **WHEN** a Helium release derives the extension identity of an unpacked extension from anything other than its recorded folder path when the manifest has no `key`
+- **THEN** this assumption is void, and the `browser-relay-delivery` requirements `Each browser profile loads the relay extension once` and `The loaded relay extension follows the agent release without being reloaded by hand` lose the discharge argument that a fixed extension folder keeps one extension identity across agent releases
+
+### Requirement: A68 — omp's relay refreshes its extension folder for an older connected extension
+
+It is true of omp at the release this fleet deploys, 18.16.0 when this was recorded, independent of what this fleet builds, that when a relay extension reporting an older release than the relay's own is connected to omp's relay and no client is using it, the relay rewrites its extension folder, deferring the update while a client or an attached tab is using the extension, and that no setting disables this.
+A requirement relying on this assumption SHALL name it.
+
+**Evidence**: omp source at `github.com/can1357/oh-my-pi` (`v18.16.0-620-gb7221d9948`): `packages/coding-agent/src/tools/browser/relay/bridge.ts:786-823` (update only for an outdated extension with no client or attached tab, deferred otherwise).
+
+#### Scenario: omp's relay stops refreshing the extension folder
+
+- **WHEN** an omp release stops rewriting the extension folder for a connected extension of an older release
+- **THEN** this assumption is void, and the `browser-relay-delivery` requirement `The loaded relay extension follows the agent release without being reloaded by hand` loses its discharge, leaving each browser profile on the older relay extension until the person reloads it
+
+### Requirement: A695 — omp's relay refreshes only its own extension folder, only toward a newer release
+
+It is true of omp at the release this fleet deploys, 18.16.0 when this was recorded, independent of what this fleet builds, that the relay rewrites its extension folder for a connected extension only if the extension identity derived from that folder's resolved path equals the connected extension's identity and the folder does not already hold a newer release than the relay's own, and that no setting disables this.
+A requirement relying on this assumption SHALL name it.
+
+**Evidence**: omp source at `github.com/can1357/oh-my-pi` (`v18.16.0-620-gb7221d9948`): `packages/coding-agent/src/tools/browser/relay/server.ts:49-62` (identity and folder-version tests before `writeRelayExtension`).
+
+#### Scenario: omp's relay stops matching the folder a person loaded
+
+- **WHEN** an omp release changes the identity test so the folder a person loaded no longer matches
+- **THEN** this assumption is void, and the `browser-relay-delivery` requirement `The loaded relay extension follows the agent release without being reloaded by hand` loses its discharge, leaving each browser profile on the older relay extension until the person reloads it
+
+### Requirement: A696 — omp's relay reloads the extension after refreshing its folder
+
+It is true of omp at the release this fleet deploys, 18.16.0 when this was recorded, independent of what this fleet builds, that a rewrite of the relay's extension folder leaves files whose content is already identical untouched; that after the rewrite the relay tells the extension to reload; that the extension reloads itself on that message; and that no setting disables this.
+A requirement relying on this assumption SHALL name it.
+
+**Evidence**: omp source at `github.com/can1357/oh-my-pi` (`v18.16.0-620-gb7221d9948`): `packages/coding-agent/src/tools/browser/relay/extension-files.ts:50-53` (identical files skipped) and `bridge.ts:816` (reload message), extension `background.ts:283-285` (reload on that message).
+
+#### Scenario: omp's relay stops reloading the refreshed extension
+
+- **WHEN** an omp release stops sending or obeying the reload
 - **THEN** this assumption is void, and the `browser-relay-delivery` requirement `The loaded relay extension follows the agent release without being reloaded by hand` loses its discharge, leaving each browser profile on the older relay extension until the person reloads it
 
 ### Requirement: A69 — omp's default relay extension folder is `~/.omp/browser-relay/extension` while no XDG data folder or profile for omp exists
 
 It is true of omp at the release this fleet deploys, independent of what this fleet builds, that its relay extension folder is `<getBrowserRelayDir()>/extension` with `getBrowserRelayDir()` resolving `dirs.rootSubdir("browser-relay", "data")`, which for an account whose `$XDG_DATA_HOME/omp` does not exist and which runs omp under no profile is `~/.omp/browser-relay/extension`.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `packages/utils/src/dirs.ts:450` and `:811-812` and `packages/coding-agent/src/tools/browser/relay/extension-files.ts:31` at the same revision; on stibnite for `crs58`, `$XDG_DATA_HOME/omp` did not exist and `~/.omp` was a real directory when this was recorded.
 
@@ -965,7 +1020,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A61 — launchd misses a StartInterval firing during sleep and coalesces missed StartCalendarInterval firings into one run at wake
 
 It is true of launchd on macOS 26.7.1, independent of what this fleet builds, that a `StartInterval` firing due during sleep is skipped, and that `StartCalendarInterval` firings missed during sleep become one run at wake, with no time-zone field.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `launchd.plist(5)` on stibnite at macOS 26.7.1, read on 2026-11-05, states at lines 441-445 that a `StartInterval` firing due while the system is asleep "will be missed due to shortcomings in kqueue(3)", and at lines 455-458 that, unlike cron, launchd starts a `StartCalendarInterval` job at the next wake and coalesces several missed intervals into one event (line numbers of the roff source `/usr/share/man/man5/launchd.plist.5`); its calendar fields are Minute, Hour, Day, Weekday and Month with no zone key, and the manual says nothing of clock or zone changes; stibnite's two calendar jobs, `harmonia-gc` daily at 03:15 and `nix-cleanup-gcroots` on Sunday at 03:30 in `America/New_York`, fall in neither the repeated nor the skipped hour of a daylight-saving change; a macOS major-version upgrade on stibnite is the event at which this manual is read again, and the absence of any `otel-envelope` run in stibnite's logs between a recorded sleep and its wake is its monitor.
 
@@ -977,7 +1032,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A62 — launchctl print reports a system job's state, runs and last exit code as unversioned text, and omits the exit code for some killed jobs
 
 It is true of `launchctl` on macOS 26.7.1, independent of what this fleet builds, that `launchctl print system/<label>` prints a job's `state`, `runs` and `last exit code` as unversioned text, `Could not find service` when not loaded, and for some killed jobs no exit code.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: on stibnite on 2026-11-05, `launchctl print system/org.nixos.nix-daemon` printed `state = running`, `runs = 3`, `pid` and `last exit code = 0`, `launchctl print system/org.nixos.nix-cleanup-gcroots` printed `state = not running` and its calendar, and a label that is not loaded printed `Could not find service`; a read-only survey of the 441 jobs in the system domain found 98, among them the running `com.apple.tzlinkd`, that printed `last exit reason = JETSAM_REASON_MEMORY_IDLE_EXIT` and no `last exit code` line, found exit codes printed as bare integers or `(never exited)`, and found no job printing a signal; of 475 jobs in the operator's per-user domain one printed `last exit reason = JETSAM_REASON_MEMORY_PERPROCESSLIMIT` and no exit-code line; on 2026-11-07, after `kill -KILL` of `org.nixos.otelcol-process`'s pid, launchd relaunched it and `launchctl print` as `nobody` printed `runs = 2`, a new `pid`, `last terminating signal = Killed: 9` and neither a `last exit code` nor a `last exit reason` line, which the probe wrote as -1, and after `launchctl kickstart -k` it printed `last exit code = 0` (`logs/s5-evidence/8.4-signal-20261107T054220Z.log`), so a signal kill omits the exit code without naming a reason; the same text was printed to an unprivileged account as to the operator's; `launchctl(1)` says its print output is not API; the probe's parser fixtures, recorded on stibnite at macOS 26.7.1, among them that signal-killed reply as `org.nixos.signal-killed`, and `RuleSignalMissing` on the launchd selectors are its monitors, and a macOS major-version upgrade on stibnite is the event at which the fixtures are recorded again.
 
@@ -989,7 +1044,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A63 — stibnite's internal SSD answers the SMART health read without privilege at the pinned smartmontools
 
 It is true of stibnite's internal `APPLE SSD AP4096Z`, `disk0`, independent of what this fleet builds, that smartmontools 7.5's `smartctl -j -H -A disk0` returns its NVMe health log, with its overall status, critical warning and wear, to an account without administrative authority.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: on 2026-11-05 at macOS 26.7.1 (25G241) on an Apple M5 Pro, smartctl 7.5 from the root pin (`NixOS/nixpkgs@3a32588c`) with exactly `-j -H -A disk0` exited 0 as `crs58` and as `nobody`, reporting protocol `NVMe`, `smart_status.passed` true, `critical_warning` 0 and `percentage_used` 0 for device `APPLE SSD AP4096Z`; the probe's own account, `_prometheus-node-exporter`, did not yet exist and is read before deploy; a smartmontools version change or a macOS major-version upgrade on stibnite is the event at which this read is repeated, and `RuleSignalMissing` on the disk-health selectors once stibnite is an expected host for them is its monitor.
 
@@ -1001,7 +1056,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A64 — stibnite sleeps and wakes in the dark many times a day
 
 It is true of stibnite, independent of what this fleet builds, that with Power Nap on it sleeps and wakes about 20 to 140 times a day, most of those wakes being dark wakes of seconds in which its kept-alive jobs resume briefly before it sleeps again.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: on 2026-11-05 `pmset -g` on stibnite reported `sleep 1`, `standby 1`, `hibernatemode 3` and `powernap 1`, and its power log held 132 `Sleep`, 137 `Wake` and 124 `DarkWake` entries for 2026-11-03 and 92, 98 and 87 for 2026-11-04; on 2026-11-07 its power log held 37, 22, 69, 132, 92, 38 and 66 `Sleep` entries for the local days 2026-10-31 to 2026-11-06, and `pmset -g` printed `sleep 0 (sleep prevented by omp, …)`, agent sessions' power assertions keeping stibnite awake; the counts of `pmset -g log` across a lid-closed sleep and a natural overnight sleep at acceptance are its monitor, and a macOS major-version upgrade or a change of these power settings is the event at which they are counted again.
 
@@ -1013,7 +1068,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A65 — A store-built binary on stibnite reaches the ingress over ZeroTier
 
 It is true of stibnite at macOS 26.7.1, independent of what this fleet builds, that a program built in the Nix store can open a TCP connection over the ZeroTier network to the ingress on magnetite, which then refuses the connection at the TLS handshake only for want of a collection certificate.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: on 2026-11-05 a store-built curl 8.22.0 on stibnite reached `[fddb:4344:343b:14b9:399:930f:39db:40d2]:4318` and was refused with `tlsv13 alert certificate required`, as `/usr/bin/curl` was, against the note at `pkgs/by-name/ntfy-send/package.nix:5-6` that darwin blocks store binaries from TCP over ZeroTier; stibnite's ZeroTier is the macOS ZeroTier One application, outside nix-darwin; the collector's own first export from stibnite after its activation is its monitor, and a macOS major-version upgrade or an endpoint-security change on stibnite is the event at which it is observed again.
 
@@ -1025,7 +1080,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A66 — ntfy refuses an anonymous post to a fleet topic from stibnite
 
 It is true of ntfy as cinnabar runs it, independent of stibnite's configuration, that a post to a `fleet-*` topic from stibnite over ZeroTier without a token is refused with 403, because cinnabar's access entries let `alerter` alone write the `fleet-*` topics and everyone else only read them.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: on 2026-11-05 an anonymous POST from stibnite over ZeroTier to a `fleet-*` topic was refused with 403, under cinnabar's entries `alerter:fleet-*:rw` and `*:fleet-*:ro`, which A38 orders; so stibnite's senders need the `alerter` token, which stibnite reads as the seventh reader of the existing shared `ntfy-alerter` generator, and a compromised stibnite holding it can post to any `fleet-*` topic, as pyrite can today; the anonymous POST repeated at acceptance is its monitor, and a ntfy version change on cinnabar is the event at which it is repeated.
 
@@ -1037,7 +1092,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A70 — macOS top prints a process's physical footprint as unversioned text to an unprivileged account
 
 It is true of `/usr/bin/top` on macOS 26.7.1, independent of what this fleet builds, that `top -l 1 -pid <pid> -stats pid,mem` prints a process's physical footprint as unversioned text, a MEM field with a `B`, `K`, `M` or `G` suffix, to an unprivileged account for a root-owned process too, as `top` is setuid.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: on stibnite on 2026-11-06, `top(1)` described `mem` as "Physical memory footprint of the process" and `/usr/bin/top` was `-r-sr-xr-x root wheel`; run as `_otelcol` it printed `102M` for the root-owned `otelcol-process` and `134M` for the agent, where `/usr/bin/footprint` as root printed `phys_footprint: 102 MB` and `134 MB` and `ps -o rss=` 183,792 KiB and 223,664 KiB, while `/usr/bin/footprint` as `_otelcol` found no process for the root-owned pid; across all processes it printed values with the suffixes `K`, `M` and `G`, a second sample (`-l 2`) appended `+` or `-` to a changed value, and a pid that does not exist printed the header with no `PID MEM` line (`logs/s5-evidence/c5-top-recording-20261106T052605Z.log`); the recorded texts are `otel-envelope`'s fixtures, every darwin envelope run is its monitor, and a macOS major-version upgrade is the event at which it is recorded again.
 
@@ -1049,7 +1104,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A77 — macOS resident size counts each process's mapped share of the shared cache, so ordinary processes read tens to hundreds of MiB
 
 It is true of macOS 26.7.1, independent of what this fleet builds, that the darwin process scraper's resident size counts mapped shared-cache pages, so ordinary daemons read 65-300 MiB, and that its process name is the kernel's `p_comm`.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the value is `proc_pidinfo`'s `pti_resident_size` (`contrib@v0.155.0:receiver/hostmetricsreceiver/internal/scraper/processscraper/process_scraper.go:321-326`; `gopsutil@v4.26.5:process/process_darwin.go:477-492`), and the name is `p_comm` (`process_darwin.go:65-87`).
 
@@ -1063,7 +1118,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A116 — Only clan's deployment and upload commands install a host's machine key
 
 It is true of clan-core at the pinned revision, independent of what this fleet builds, that `/var/lib/sops-nix/key.txt` is written to a host only by `clan machines update`, `clan machines install` or `clan vars upload <machine>`, never by local activation.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: clan-core `dbae21013aca`, `pkgs/clan-cli/clan_lib/vars/upload.py` (`upload_secret_vars` uploads phases activation, users and services); `pkgs/clan-cli/clan_lib/vars/secret_modules/sops.py:243-260` (`populate_dir` decrypts `<machine>-age.key` as the admin user and writes `key.txt` mode 0600 for the users and services phases) and `:302-315` (`upload`, over SSH as root); `pkgs/clan-cli/clan_lib/machines/update.py:612` (`clan machines update` calls `upload_secret_vars`). This fleet's darwin activation path is `nh darwin switch` (`modules/darwin/app.nix:81`), which calls none of them.
 
@@ -1074,7 +1129,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A117 — clan-core points sops-nix at the uploaded machine key exactly when the repository holds one
 
 It is true of clan-core at the pinned revision, independent of what this fleet builds, that its sops vars backend sets `sops.age.keyFile` to `<secretUploadDirectory>/key.txt`, `/var/lib/sops-nix/key.txt` by default, whenever `sops/secrets/<machine>-age.key/secret` exists in the flake, and leaves it unset otherwise.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: clan-core `dbae21013aca`, `nixosModules/clanCore/vars/secret/sops/default.nix:52-54`; `nix eval --raw .#darwinConfigurations.stibnite.config.sops.age.keyFile` printed `/var/lib/sops-nix/key.txt` on 2026-11-16.
 
@@ -1085,7 +1140,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A118 — sops-nix fails to install secrets when its configured age key file cannot be read
 
 It is true of sops-nix at the pinned revision, independent of what this fleet builds, that `sops-install-secrets` returns an error, installing no secret, when the manifest names an `ageKeyFile` it cannot read.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: sops-nix `fe7b4228405a`, `pkgs/sops-install-secrets/main.go:1434-1440` (`cannot read keyfile '%s'`). The diagnosis of 2026-11-16 traced the consequences on darwin: `omnigent-host.nix:474` exits activation non-zero when it has credential deliveries, and the otelcol job waits in `wait4path` (`otel-collector-agent.nix:140-142`).
 
@@ -1096,7 +1151,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A119 — ssh-to-age maps one ed25519 key to one age key, deterministically
 
 It is true of ssh-to-age 1.3.0, independent of what this fleet builds, that the same ed25519 SSH key always yields the same age key pair, whose private half decrypts for its public half, and that every other key type is rejected.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: ssh-to-age 1.3.0 `convert.go:22-29` (private key: SHA-512 of the seed), `:32-58` (public key: the birational Edwards-to-Montgomery map, `edwards25519.Point.BytesMontgomery`, bech32 `age`), `:19` (`only ed25519 keys are supported`); nixpkgs `6dadaf4375be` ships 1.3.0.
 
@@ -1107,7 +1162,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A120 — sops updatekeys keeps a file's data key, and only sops rotate renews it
 
 It is true of sops 3.13.3, independent of what this fleet builds, that `sops updatekeys` re-wraps a file's existing data key for its rule's recipients without changing it, and that `sops rotate` generates a new data key and re-encrypts every value with it.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: getsops.io, "Key management" (https://getsops.io/docs/usage/key-management/): "When removing keys, it is recommended to rotate the data key using -r, otherwise, owners of the removed key may have add access to the data key in the past", and the compromised-key procedure `sops updatekeys` then `sops rotate --in-place`; "Use updatekeys if you want to add a key without rotating the data key". So a former recipient that held the old data key can read values written after `updatekeys` until `rotate` runs, and earlier ciphertext in git history stays readable by its recipients of that time. sops 3.13.3 is the devshell's version.
 
@@ -1118,7 +1173,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A121 — A Bitwarden SSH key item carries its key pair in the sshKey fields
 
 It is true of Bitwarden's SSH key item type, independent of what this fleet builds, that `bw get item <name>` for such an item returns JSON whose `.sshKey.privateKey` holds the OpenSSH private key and `.sshKey.publicKey` the public key.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `justfile` `provision-bridge-key` reads these fields and produced `secrets/bridge/crs58-age-key.enc` and `secrets/bridge/tara-age-key.enc`, whose decrypted keys the NixOS hosts use; the diagnosis of 2026-11-16 confirmed the field names on the operator's vault. This evidence is observational, not from Bitwarden's source; the client choice is being researched separately and may replace `bw`.
 
@@ -1129,7 +1184,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A136 — apm installs a locked remote dependency from apm_modules without fetching
 
 It is true of apm 0.38.0, independent of what this fleet builds, that `apm install` with a lock recording a remote dependency and that dependency's tree in `apm_modules` installs it without git or network.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: 2026-11-18 spike and magnetite sandbox runs under 0.36.x, 10/10 `(cached)` (`logs/apm-sandboxlinux-compose-*`); on 2026-11-23 the composition, which refuses to run with git on its path, built under apm 0.38.0 on aarch64-darwin and in the x86_64-linux sandbox on magnetite.
 
@@ -1141,7 +1196,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A137 — apm installs a virtual-subdirectory dependency as that directory alone
 
 It is true of apm 0.38.0 that an `owner/repo/<path>#<sha>` dependency installs only `<path>` as the package root, so files outside it, hooks included, are never seen.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: experiments E3, E9 and E10 and the v7.0.2 addendum run f1 under 0.36.x (`logs/apm-superpowersd1-*`); on 2026-11-23 the composition under apm 0.38.0 was byte-identical to 0.36.0's, superpowers' and agency's skills included, and its `.claude/settings.json` was unchanged.
 
@@ -1153,7 +1208,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A138 — apm removes a downloaded package whose content no longer matches its lock
 
 It is true of apm 0.38.0 that an installed package whose tree differs from its lock's content hash is deleted and re-fetched rather than used.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: F6 under 0.36.x, `apm_cli/install/phases/integrate.py:281-300` (`logs/apm-verify-f5f6v-*`). Re-observed under 0.38.0 on 2026-11-23 in the compose's layout (the download's `apm_modules` and lock, an isolated HOME): after one line was appended to `apm_modules/obra/superpowers/skills/brainstorming/SKILL.md`, `apm install` reported "Content hash mismatch ... Re-downloading from the locked source". Offline (no usable git) the re-fetch failed, the install failed and rolled back ("Deployed files restored to their previous state"), and the deployed `brainstorming` stayed unedited; unlike 0.36, which deleted the copy before fetching, the edited copy stayed in `apm_modules` (`logs/apm-verify-f5f6-038-20261123-151020.log`). With git and the network the same install re-fetched it, passed, and left the copy byte-identical to the download (`logs/apm-verify-f6-online-038-20261123-151107.log`). The edited download is never used, so the assumption holds.
 
@@ -1165,7 +1220,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A139 — apm's download bytes change only with apm's version
 
 It is true of apm that, for full-SHA refs, its download is byte-identical across runs and platforms for one apm version, and differs between versions only through apm's own normalization (0.36 carries each repository LICENSE into every skill; 0.37 moved the lock to format v4, which changes its bytes).
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: U1, R2 and R3 (`logs/apm-verify-r3-*`, `logs/apm-sandboxlinux-deps-*`); on 2026-11-23 the download under apm 0.38.0 had the same hash on aarch64-darwin and x86_64-linux, and rebuilt to the same hash with `--rebuild`.
 
@@ -1177,7 +1232,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A140 — apm lock records commits and content hashes but no deployed files
 
 It is true of apm 0.38.0 that `apm lock` writes, per remote dependency, its resolved commit and content hash, with no deployed-files records, so `--frozen` cannot install from it.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: U3 and F5 under 0.36.x (`logs/apm-verify-f5f6v-*`); on 2026-11-23 a frozen install of the composition under apm 0.38.0 (forced by `CI=true`) failed because the lock records no deployed files for the local packages. Re-observed for the remote entries under 0.38.0 on 2026-11-23: the download's lock, written by `apm lock`, has 26 remote entries, each with `resolved_commit` and `content_hash`, none with `deployed_files`; a plain offline install from it deploys 177 skills per tree and records `deployed_files` for all 26; `apm install --frozen` with those 26 entries as `apm lock` wrote them (local entries taken from the plain install) fails with "apm.lock.yaml does not record everything this install deploys" and 102 "deployed by this install but not recorded" lines (`logs/apm-verify-f5f6-038-20261123-151020.log`). The assumption holds.
 
@@ -1189,7 +1244,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A141 — GitHub serves a shallow, blobless fetch of a commit by its SHA
 
 It is true of GitHub that `git fetch --depth 1 --filter=blob:none <url> <sha>` retrieves that commit's tree without a branch or tag naming it.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: to be observed by this change's first task inside the fixed-output sandbox; apm's own full-SHA fetches succeeded there (R1, R2).
 
@@ -1201,7 +1256,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A167 — Context and skills written by the setup step reach a cloud session's first prompt
 
 It is true of a cloud session, independent of what this fleet builds, that a user context file the setup step writes at `/root/.claude/CLAUDE.md` and a skill it writes under `/root/.claude/skills/` are shown and listed in the first prompt.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1216,7 +1271,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A168 — A later cloud session starts from the environment snapshot without running the setup step
 
 It is true of a cloud environment, independent of what this fleet builds, that once its setup step has succeeded, a later cloud session on it starts from the environment snapshot, with that run's files, without running the setup step again.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1231,7 +1286,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A169 — A 360-second setup step completes and is snapshotted
 
 It is true of a cloud environment, independent of what this fleet builds, that a 360-second setup step is neither cut off nor left uncached, contrary to the documented five-minute bound; the actual ceiling is unknown.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1246,7 +1301,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A170 — A setup step that exits non-zero prevents the cloud session from starting
 
 It is true of a cloud environment, independent of what this fleet builds, that a setup step exiting non-zero leaves the cloud session unable to start or recover, whatever `CCR_SETUP_SCRIPT_FAILURE_CONTINUES` holds.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1261,7 +1316,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A171 — The setup step runs twice on a cloud environment's first use
 
 It is true of a cloud environment, independent of what this fleet builds, that the first session after a setup script change runs the setup step twice: in the session's container and in one that builds the environment snapshot.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1276,7 +1331,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A172 — The setup step runs as root after attached repositories are cloned, without the environment's variables or secrets
 
 It is true of a cloud environment, independent of what this fleet builds, that the setup step runs as root in `/home/user` after the attached repositories are cloned there, and cannot read the environment's variables or secrets.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1291,7 +1346,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A173 — The agent's shell inherits neither login profiles nor setup-step exports
 
 It is true of a cloud session, independent of what this fleet builds, that the agent's shell is a non-login bash from a saved shell snapshot that `/etc/profile.d` and `.bashrc` do not reach, with `CLAUDE_ENV_FILE` unset outside hooks.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1306,7 +1361,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A174 — A cloud session's container has one filesystem with about 64 GB free
 
 It is true of a cloud session's container, independent of what this fleet builds, that `/`, `/nix`, `/home` and `/tmp` share one filesystem with about 64 GB free, more than the documented 30 GB.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1321,7 +1376,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A175 — The GitHub gate refuses unattached repositories' archives while channels, allowlisted caches and anonymous git reads are served
 
 It is true of the operator's limited-network cloud environments, independent of what this fleet builds, that the GitHub gate refuses `github:` flake inputs, while anonymous git reads, `channels.nixos.org` and the allowlisted binary caches are served.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1336,7 +1391,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A176 — A pinned remote `git+https` sub-flake runs from the setup step in about 23 seconds
 
 It is true of a cloud environment, independent of what this fleet builds, that its setup step can `nix run` a pinned `git+https` sub-flake of this repository whose only input is a `channels.nixos.org` tarball, in about 23 seconds.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1351,7 +1406,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A177 — Nix is preinstalled single-user, with root trusted and only cache.nixos.org configured
 
 It is true of a cloud session's base image, independent of what this fleet builds, that Nix 2.34.6 is preinstalled without a daemon, on a local store, trusting root, with only `cache.nixos.org` configured and flakes enabled.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1366,7 +1421,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A178 — The platform owns part of `/root/.claude` and leaves setup-written files beside it
 
 It is true of a cloud session, independent of what this fleet builds, that the platform writes and manages its own files under `/root/.claude`, and that files the setup step writes beside them survive into the session.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1381,7 +1436,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A179 — A controller session can start cloud sessions, change the setup step, and read what they push
 
 It is true of a cloud session, independent of what this fleet builds, that it can create cloud sessions on its cloud environment, replace that environment's setup script behind one approval card per change, and read new branches of any name they push.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1396,7 +1451,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A180 — Packages activated as root reach the agent's shell through the image's default Nix profile
 
 It is true of a cloud session's base image, independent of what this fleet builds, that home-manager activated as root installs its packages into `/nix/var/nix/profiles/default`, whose `bin` is on the agent's shell `PATH`, and that the image's Nix, in the same profile, still runs afterwards.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1411,7 +1466,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A181 — The setup step runs when a container is claimed for a session, not when it boots
 
 It is true of a cloud environment, independent of what this fleet builds, that the platform keeps pre-warmed containers and runs the setup step when one is claimed for a session, using the setup script current at that moment.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1426,7 +1481,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A182 — A snapshot can come from a sibling container, not the cold session's own
 
 It is true of a cloud environment, independent of what this fleet builds, that the environment snapshot later sessions start from can be taken from a sibling container that ran the setup step alongside the cold session, rather than from the cold session's own container.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1441,7 +1496,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A183 — The workspace directory is not the session account's home
 
 It is true of a cloud session, independent of what this fleet builds, that `/home/user`, where the setup step starts and attached repositories are cloned, belongs to no account: no passwd entry `user` exists, `/home/user` is `root:root` 755, and the session runs as root with home `/root`.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-21
 
@@ -1456,7 +1511,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A184 — A cloud session evaluates the main branch from the caches without the GitHub gate
 
 It is true of a cloud session on the operator's limited-network cloud environments, independent of what this fleet builds, that it can evaluate this repository's `main` over anonymous git with every input source it needs substituted from the fleet's binary cache or `cache.nixos.org`, in under a minute and about 1 GiB.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-22
 
@@ -1471,7 +1526,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A185 — The platform documents that it rebuilds an environment snapshot after about seven days
 
 It is documented by Anthropic, and assumed here without measurement, that a cloud environment's snapshot is rebuilt when its setup script or allowed hosts change and after about seven days, and otherwise reused.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Documented, not yet measured
 
@@ -1486,7 +1541,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A186 — The harness applies its own git configuration beside the profile's
 
 It is true of a cloud session, independent of what this fleet builds, that the harness writes `/root/.gitconfig` after the setup step and injects `GIT_CONFIG_COUNT` with three `GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` overrides, while the profile's `/root/.config/git/config` still applies for every key the harness does not set.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-22
 
@@ -1501,7 +1556,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A187 — The platform refuses a setup-script line wider than 200 columns
 
 It is true of a cloud environment, independent of what this fleet builds, that the platform refuses a setup script holding any line wider than 200 columns, a tab counting 8, before an approval card is shown, so the script never changes.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Measured on 2026-11-22
 
@@ -1516,7 +1571,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A105 — omnigent refuses a login grant's refresh once its age reaches a lifetime fixed at server start, and later purges it
 
 It is true of omnigent 0.22.0, independent of what this fleet builds, that the server refuses to refresh a login grant once the time since its approval reaches the grant lifetime it read at start, and that a later refresh deletes every redeemed or revoked grant of that age.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `omnigent/server/routes/device_auth.py:522-525` returns `expired_token` once `now - approved_at` reaches the lifetime; `:123-156` make the lifetime `OMNIGENT_GRANT_MAX_LIFETIME_DAYS` whole days when that is a positive integer and 30 days otherwise; `:408` reads it once when the token router is mounted; `:288` and `omnigent/server/device_grant_store.py:586-640` purge aged grants at most every 300 s on a refresh; `device_auth.py:529-545` keeps a login grant's refresh token for its whole life; `:118` makes access tokens last 3,600 s, so workers refresh hourly.
 
@@ -1533,7 +1588,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A106 — A login grant is revocable only by presenting its own token
 
 It is true of omnigent 0.22.0, independent of what this fleet builds, that a login grant can be revoked only by presenting its refresh token or an access token naming it, so a grant whose tokens no holder keeps ends only at its lifetime.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `omnigent/server/routes/device_auth.py:582-610` is the only revocation route; the server has no administrative revocation, and the 0.22.0 CLI never calls `/oauth/revoke`, read on magnetite on 2026-11-14.
 
@@ -1545,7 +1600,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A213 — apm deploys a package's `.apm/skills` children flat whatever plugin manifest sits beside them
 
 It is true of apm 0.38.0 that a package whose `apm.yml` sits beside an `.apm/` directory is typed `apm_package` before any plugin-manifest rule applies, and that at project scope each child of its `.apm/skills/` is deployed flat under each target's skills root, with or without a root `plugin.json`.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: apm `models/format_detection.py:455-497` (an "eligible" `apm.yml` wins, read at the 0.38 checkout); on 2026-11-23 the composition built from a scratch copy of this repository with all 22 root `plugin.json` files removed emitted 177 skill directories in each tree, with `nix hash path` `sha256-YI99ZQcB/QhiCWYZqs1OMcs0yPuNkiLJTKT8ue+B8F0=` for both, equal to the composition with the files; a third-party consumer of the same tree received `nix-build-operations` and `planning-and-development` flat and byte-identical to their sources.
 
@@ -1562,7 +1617,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A214 — apm deploys a Claude-plugin dependency flat when the dependency selects its skills
 
 It is true of apm 0.38.0 that, at project scope with the `claude` target, a dependency typed as a marketplace plugin with a `.claude-plugin/plugin.json` is deployed whole into `.agents/plugins/` unless its entry carries a `skills:` selection, which deploys the selected skills flat; and that the selection `["*"]` matches no skill.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: apm `claude_plugins/admission.py:465-511` (`plan_native_claude_plugin` returns no plan at project scope when a skill subset is set); on 2026-11-23 mattpocock/skills without a selection was deployed to `.agents/plugins/` and `tdd` was missing from `.claude/skills`; with its 25 skills listed the composition was byte-identical to apm 0.36.0's; `skills: ["*"]` failed with "Skill selection matched no available skills".
 
@@ -1579,7 +1634,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A215 — apm requires a version in every package manifest and inherits it into its marketplace files
 
 It is true of apm 0.38.0 that installing a package whose `apm.yml` has no `version` fails ("Missing required field 'version'"), and that `apm pack` fills a local marketplace entry's version and description from the package's own `apm.yml` when the marketplace entry omits them, and omits `version` only when the package has none.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: on 2026-11-23 the composition with every group's `version: 0.0.0` removed failed for `agent-orchestration-and-meta-tooling` with that message; `apm pack --offline` over the root manifest with `packages[].version` removed wrote a file identical (`jq -S`) to the committed one; apm `marketplace/output_mappers.py` (`_apply_field_with_precedence` for local entries).
 
@@ -1596,7 +1651,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A216 — apm's marketplace client reads the first of three marketplace files and accepts Claude-only fields
 
 It is true of apm 0.38.0 and 0.36.0 that `apm marketplace add` reads `marketplace.json`, then `.github/plugin/marketplace.json`, then `.claude-plugin/marketplace.json`, the first present; that it reads both the Claude and the Copilot formats; and that it ignores the entry fields `skills` and `strict` and a missing `version`.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: apm `marketplace/client.py:97-101`; on 2026-11-23 a served copy of this repository holding only the Claude-ready `.claude-plugin/marketplace.json` registered 18 plugins and installed `nix-build-operations` and `planning-and-development` flat and byte-identical, and a copy also holding a Copilot-profile `.github/plugin/marketplace.json` registered 22 and installed those two and `agent-context-core`, under apm 0.38.0 and 0.36.0 (served through a `url.insteadOf` rewrite of an `https://` URL; apm refuses `file://` marketplace sources' relative paths).
 
@@ -1613,7 +1668,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A217 — Claude Code installs a manifest-free marketplace entry whose skills sit in a hidden directory
 
 It is true of Claude Code 2.1.330 that a marketplace entry with a relative `source`, no `.claude-plugin/plugin.json` in that directory, `strict: false` and `skills: ["./.apm/skills"]` validates, installs, and lists each child of `.apm/skills/` as a skill of the plugin, from a local directory marketplace and offline.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: Claude's documentation describes a manifest-free entry as the plugin's manifest (`plugins/marketplace-reference.md:105`) and requires `skills` paths to start with `./` (`plugins-reference.md:392-394`), but neither allows nor forbids a hidden directory there; this assumption is an observation, not a documented promise.
 
@@ -1632,7 +1687,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A218 — The Claude desktop app installs the same entries as Claude Code
 
 It is true of the Claude desktop app as the operator used it on 2026-11-23 that its Add marketplace dialog, given a public GitHub repository name, lists, installs and shows every skill of a plugin laid out as in A217, at `modules/home/ai/plugins/<group>` depth.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the desktop documentation names `skills/<name>/SKILL.md` and a `.claude-plugin/plugin.json` manifest for Chat and Cowork (`plugins/build.md:21,39,56`); this assumption is an observation, not a documented promise.
 
@@ -1651,7 +1706,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A219 — Claude versions a plugin without a declared version by its commit
 
 It is true of Claude Code that a plugin's version comes from its plugin manifest, else its marketplace entry, else the commit of the marketplace's git source (`plugins/marketplace-reference.md`), so a plugin with no version anywhere installs at, and updates to, the marketplace's current commit, while `0.0.0` pins it.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: Claude Code 2.1.330 on 2026-11-23: a git marketplace without versions installed at `6832a512c2fe`, a local git checkout at `9b57e72a448b`, an entry with `0.0.0` at `0.0.0`, and an entry without version beside a root `plugin.json` with `0.0.0` at `0.0.0` (the root manifest was read although the documentation names only `.claude-plugin/plugin.json`). The desktop app, Claude 6.28899.6 (2f5fc5) on 2026-11-23: the `but` rename (#4188) reached `main` after the operator added `cameronraysmith/vanixiets`, and the version-free `version-control-and-forge` entry then offered "v2 · current" and "v1" in its Files tab, v2 holding `/.apm/skills/but/SKILL.md` (21 files): the app took a content change without any version change and numbered the versions itself (screenshot seen by the orchestrator). The "Version 0.0.0" on that page is the `but` skill's own frontmatter, not a marketplace version.
 
@@ -1668,7 +1723,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A220 — The skills CLI finds skills in the directories a root skills.sh.json lists
 
 It is true of the skills CLI 1.9.0 that it walks each directory listed in the `paths` of a repository's root `skills.sh.json` three levels deep and lists every skill found there by its frontmatter `name`.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the vercel-labs/skills 57217cf source (`src/skills.ts:261-319`, `src/constants.ts:6`, `src/skills-sh-config.ts:20-61`: the search root at depth 1, the default containers, and the `skills.sh.json` paths to depth 3) and the 2026-11-23 runs (`logs/s5-npx-skills-proof-*`).
 
@@ -1685,7 +1740,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A243 — Perses 0.55.1 answers whoami only from a stored user record that carries no permission
 
 It is true of Perses 0.55.1, independent of what this fleet builds, that a sign-in writes a user record under `users/`, that `whoami` answers 401 without it, and that a record holds no permission: only guest permissions, role bindings, global role bindings and claim mappings grant one.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: read at v0.55.1: `internal/api/impl/auth/service.go:94-129` writes the record at sign-in; `internal/api/impl/v1/user/endpoint.go:96-104` and `internal/api/authorization/native/native.go:184-196` answer `whoami` from it; `pkg/model/api/v1/user.go:43-48` holds names, a native password hash and provider identities; `internal/api/authorization/native/permissions.go:106-144` grants permissions through role bindings and global role bindings only; the container runtime test's subtest "4: after a restart a planted view is gone and a sign-in record is kept" is its monitor.
 
@@ -1697,7 +1752,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A300 — clan's ZeroTier controller authorises its external members in the order its settings list them
 
 It is true of clan-core's ZeroTier service at the revision this repository locks, independent of what this fleet builds, that the controller writes its `allowedIps` setting, in list order and ahead of the clan-managed members' addresses, into the script that authorises members; the set decides who is admitted, the order only the script's text.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: clan-core `clanServices/zerotier/default.nix:173` declares `allowedIps`; `:241` sets `allHostIPs = settings.allowedIps ++ networkIps`; `:338` maps `allHostIPs` into the script text (read 2026-11-26 in the store copies of clan-core present on stibnite; the locked revision is `78d5de23`, to be re-read at apply).
 
@@ -1714,7 +1769,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A301 — The module system's type errors and lib.assertMsg fail with a catchable throw
 
 It is true of nixpkgs' `lib` at the revision this repository locks, independent of what this fleet builds, that a definition not matching its option's type and a failed `lib.assertMsg` both fail by `builtins.throw`, which `builtins.tryEval` catches, rather than by `abort` or a bare `assert`, which it does not.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nixpkgs `lib/modules.nix` raises "A definition for option … is not of type …" with `throw` (`:1434`, `:1443` at the locked revision `bd5b7d01`, read 2026-11-27); `lib.assertMsg pred msg` is `pred || builtins.throw msg`.
 
@@ -1731,7 +1786,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A302 — clan's inventory makes a machine a member of a service role when it is named in the role or carries one of its tags, and the tag all matches every machine
 
 It is true of clan-core's inventory at the revision this repository locks, independent of what this fleet runs, that an instance's role has as members the machines named under its `machines` and every inventory machine carrying any tag listed under its `tags`, with the tag `all` matching every inventory machine.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: clan-core's own inventory tests declare `roles.peer.tags.all = { }` to place every machine in a role (`lib/inventory/distributed-service/tests/default.nix:267,321`, read 2026-11-26); `modules/lib/fleet-topology.nix:89-98` restates the rule and its committed topology files agree with the deployed roles. clan-core resolves each role with `clanLib.inventory.resolveTags` (`lib/inventory/default.nix:15`), called from `modules/clan/distributed-services.nix:46` at the locked revision `78d5de23`, which unions the role's named machines with the inventory machines carrying each of its tags. `checks.x86_64-linux.inventory-members-agree` compares that resolution with the repository's restatement for every inventory instance and role, and is this assumption's monitor.
 
@@ -1753,7 +1808,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A303 — Each cloud machine type the fleet uses has a fixed memory
 
 It is true of Hetzner Cloud and Google Compute Engine, independent of what this fleet builds, that a server of a given machine type has a fixed amount of memory: `cx43` 16 GiB, `ccx23` 16 GiB, `cx53` 32 GiB, `e2-standard-8` 32 GiB, `n1-standard-8` 30 GiB.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the memory each host's registry entry carried on 2026-11-26 beside its type (`modules/lib/hosts.nix:168-172`), which for cinnabar and magnetite was read on the running server, and the providers' published type tables.
 
@@ -1770,7 +1825,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A304 — A clan machine key exists in the repository exactly for the hosts enrolled with clan
 
 It is true of this repository as clan manages it, independent of what this change builds, that clan writes a host's machine key under `sops/machines/<name>` when the host is enrolled and that no other step writes there, so the directory's presence tells whether a machine has taken the name.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: on 2026-11-26 `sops/machines/` held every NixOS and darwin host except blackphos, plus `gcp-vm`, which is not a fleet host; blackphos's tincr peer and collector rows already treat it as a reserved name with no machine; `modules/lib/commit-signing.nix:183` tests the same directory.
 
@@ -1787,7 +1842,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A305 — A configuration's result depends on its option values, not on which module defines them
 
 It is true of the NixOS and nix-darwin module systems, independent of what this fleet builds, that moving a definition of an option, at the same priority and with the same value, from one module of a configuration to another leaves the evaluated configuration and its derivation unchanged.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the module system merges definitions by priority and value; a definition's file is used only in error messages and `options.<o>.files`, which no system derivation reads. The before/after drvPath diff of this change's commits observes it for `nixpkgs.hostPlatform`.
 
@@ -1804,7 +1859,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A310 — A derivation path names its build recipe, and the same recipe builds the same thing only where builds are sandboxed
 
 It is true of Nix, independent of this fleet, that a derivation's path is computed from its builder, arguments, environment and inputs, so the same derivation path describes the same build; and that a build reproduces from it only as far as its sandbox keeps it from reading anything else, which darwin's default does not.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Reason**: input-addressed derivations are named by a hash of the derivation's contents; fixed-output derivations also carry their expected output hash; nix-darwin hosts build with the sandbox off unless `sandbox = true` is set.
 
@@ -1823,7 +1878,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A311 — A commit-pinned flake reference evaluates exactly the committed tree
 
 It is true of Nix's `git+file` flake fetcher that a reference with `?rev=<commit>` evaluates the tree recorded in that commit, with its `flake.lock`, and nothing from the working copy, and that pure evaluation denies the evaluation access to the environment, the current system and files outside the flake.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the Nix manual's flake reference section (`git` fetcher, `rev` attribute); `modules/apps/nix-eval-jobs-identity.sh:53`, which evaluates `git+file://$repo?rev=$rev`.
 
@@ -1840,7 +1895,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A312 — Stock Nix's work counts are reproducible for one expression and evaluator; its time is not
 
 It is true of stock Nix's evaluation statistics that, for the same expression, commit and evaluator binary, the thunk count is identical between runs and the total allocation nearly so, while CPU and wall time vary with the host's other load, its caches and the store's state.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `logs/cross-host-eval-cost-b-20261126-174313.stats.json` and `-b2-20261126-174337.stats.json`, the stibnite toplevel evaluated twice on 2026-11-26: `nrThunks` 24,376,302 in both, `gc.totalBytes` 3,148,532,208 and 3,148,547,760, `cpuTime` 10.97 s and 10.70 s.
 
@@ -1857,7 +1912,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A313 — The command name `nix` can resolve to an alternative evaluator
 
 It is true of this fleet's hosts that the command a person or agent types as `nix` can be iets' classic mode, which evaluates some subcommands itself and hands the rest to the real Nix, while the real Nix stays reachable as `nix-stock`; and that `nix-eval-jobs` can be iets with the stock tool beside it as `nix-eval-jobs-stock`.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `modules/README.md` (the iets and classic-mode paragraphs, read 2026-11-26); `justfile:4-6` (`nix_stock`); `modules/apps/nix-eval-jobs-identity.sh:38-41`.
 
@@ -1874,7 +1929,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A320 — clan reads a public var's value as the committed file, untrimmed, at a path fixed by machine, generator and file
 
 It is true of clan-core at the locked revision 78d5de23, independent of what this fleet builds, that an `in_repo` public vars file's value is the untrimmed contents of `<directory>/vars/per-machine/<machine>/<generator>/<file>/value`, or of `<directory>/vars/shared/<generator>/<file>/value` for a shared generator.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: clan-core 78d5de23, `nixosModules/clanCore/vars/public/in_repo.nix:14-21` (`flakePath = settings.directory + "/vars/${rel_dir}/${name}/value"`; `value = readFile flakePath` when the file exists). The value of each NixOS host's `openssh` public key, forced on 2026-11-26, ends in `" \n"` (`logs/cross-host-eval-cost-c-20261126-174313.log`), and each committed `vars/per-machine/<h>/openssh/ssh.id_ed25519.pub/value` ends in a newline.
 
@@ -1896,7 +1951,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A321 — The sshd service's host key generator is per machine and its public half is public
 
 It is true of clan-core's sshd service at the locked revision, independent of what this fleet builds, that it declares a vars generator `openssh` with a secret file `ssh.id_ed25519` and a public file `ssh.id_ed25519.pub`, without `share`, produced by `ssh-keygen -t ed25519 -N "" -C ""`, and that the host's sshd presents that key.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: clan-core 78d5de23, `clanServices/sshd/default.nix:29-31` (the host key path) and `:41-51` (the generator).
 
@@ -1913,7 +1968,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A322 — A committed file reads the same through a repository path and through the flake source string
 
 It is true of Nix as this fleet evaluates it that `readFile`, `pathExists` and `hashFile` on a file of this repository give the same result whether it is named by a path relative to a module file or by the string `"${self}/<relative path>"`, and that interpolating such a path into a string copies only that file into the store.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: observed 2026-11-27. The flake source is a store path without references, so neither form carries a string context; `just drv-diff 390f72f0c809 bbb7c5ccc978` (`logs/drv-diff-390f72f0c809-bbb7c5ccc978-20261127T033555Z`, re-judged `report.20261127T035524Z`, exit 0) found every system, home and vm-test drvPath unchanged across six readers that moved from the string form to the path form.
 
@@ -1930,7 +1985,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A323 — The evaluation cost of other hosts' configurations on stibnite, measured 2026-11-26
 
 It is true of the fleet at revision 53c949b30, measured on stibnite on 2026-11-26 with one fresh evaluation per figure, independent of this change, that the four evaluations in the scenario below cost the CPU time, thunks and bytes allocated stated there.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `logs/cross-host-eval-cost-{b,b2,base-host,c,d}-20261126-*.stats.json` (`cpuTime`, `nrThunks`, `gc.totalBytes`). Differences between these figures are upper bounds on any saving, because the parts of the work may overlap.
 
@@ -1951,7 +2006,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A330 — In the locked nixpkgs, allowUnfree and permittedInsecurePackages only decide whether evaluating a marked package throws
 
 It is true of nixpkgs at the locked revision that `allowUnfree` and `permittedInsecurePackages` are read only by the meta check, which throws on a rejected package and returns an accepted one unchanged. Neither enters a derivation's inputs, so instances differing only in them give equal derivations for every package both accept.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nixpkgs `2074cc672349f14240fb7ea90d509e0b643e9dd4`, read 2026-11-26. `pkgs/stdenv/generic/check-meta.nix:78` reads `allowUnfree`; `:211-214` turns `permittedInsecurePackages` into `allowInsecurePredicate`; `:622-650` (`handle`) either throws `Refusing to evaluate package …`, calls `handleEvalIssue`, or passes, and returns nothing that `make-derivation.nix` adds to the derivation's attributes.
 
@@ -1968,7 +2023,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A331 — An attribute nothing reads is never evaluated, so an import of a derivation's output bound to it is never built
 
 It is true of the Nix language, in stock Nix and the alternative evaluator alike, that an attribute's value is computed only when demanded. An `import` of a derivation's output bound to an overlay attribute nothing reads therefore triggers no build during evaluation, and removing that attribute changes no other attribute's derivation.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the Nix reference manual's description of lazy evaluation and of import from derivation, which happens "when the result is needed"; `modules/nixpkgs/overlays/channels.nix:41-45` binds `patched = import (prev.applyPatches { … }) …`, and `rg '\.patched\b' modules pkgs` found no reader on 2026-11-26.
 
@@ -1985,7 +2040,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A332 — An evaluation-time assertion leaves the asserted value's derivation unchanged
 
 It is true of the Nix language that `assert c; e` evaluates to `e` when `c` holds, and fails evaluation otherwise. `lib.assertMsg` returns `true` or throws. A derivation guarded by passing assertions therefore has the same derivation path as the unguarded one.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the Nix reference manual's language section on assertions; `nixpkgs/lib/asserts.nix` (`assertMsg = pred: msg: pred || throw msg`) at the locked revision.
 
@@ -2002,7 +2057,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A231 — OmniGraph admits one writer process per cluster and serves no read replicas
 
 It is true of OmniGraph 0.16.0, independent of what this fleet builds, that one mutation-capable writer process may hold a cluster at a time, that read replicas and overlapping writers are not a supported topology, and that a cluster may live on a local filesystem, on S3-compatible object storage, or on Azure in preview.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: OmniGraph `docs/user/deployment.md` at v0.16.0, "Writer topology" and introduction.
 
@@ -2013,7 +2068,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A232 — A local OmniGraph cluster lock is a file that outlives a crash and that force-unlock removes by id alone
 
 It is true of OmniGraph 0.16.0, independent of what this fleet builds, that a local root's lock file `__cluster/lock.json` records `version`, `lock_id`, `operation`, `created_at` and `pid` and nothing of host or boot, survives a kill, blocks every start and is never taken over, and that `cluster force-unlock <id>` removes it on a matching id without checking its holder.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: Crash probe on stibnite against the packaged 0.16.0 binary (2026-11-26): kill left the lock naming the dead pid, restart refused with `state_lock_held` in about 0.17 s, `force-unlock` with a live server's id removed its lock; leases apply only to S3 roots; the file is created only if absent; source `state_lock.rs:83-90,330`, `store.rs:1303`, `admission.rs:624`; `docs/user/operations/storage-failures.md:120-126`.
 
@@ -2024,7 +2079,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A233 — An OmniGraph commit is whole or absent after a kill
 
 It is true of OmniGraph 0.16.0 on a local root, independent of what this fleet builds, that a server killed during writes leaves each load either wholly committed or absent, and that the next start serves the committed state.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: Crash probe trials 1-5 (2026-11-26): five kills during concurrent loads; counts above baseline were always whole batches; one acknowledged-reply loss counted one extra committed row.
 
@@ -2035,7 +2090,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A234 — A file-by-file copy of a live OmniGraph root may not open, and every copy carries the lock
 
 It is true of OmniGraph 0.16.0, independent of what this fleet builds, that a copy of a local root taken file by file while its server writes may reference files the copy lacks and fail to open, that a copy of a frozen state opens consistently, and that any copy carries the lock of the server it was taken from.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: Crash probe experiment 6 (2026-11-26): `cp -a` under write load opened 2 times of 8; copies with the server stopped by SIGSTOP opened 8 of 8; every copy carried `lock.json`. OmniGraph `docs/user/deployment.md`, "Upgrade and backup": back up the whole root.
 
@@ -2046,7 +2101,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A235 — A ZFS snapshot is an instant read-only image that lives on its pool
 
 It is true of OpenZFS, independent of what this fleet builds, that a snapshot captures a dataset atomically at one instant, is read-only and reachable under the dataset's `.zfs/snapshot/<name>`, and lives on the same pool and disks as the dataset, so it is lost with them.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: zfs-snapshot(8); magnetite's single disk (`modules/machines/nixos/magnetite/disko.nix`).
 
@@ -2057,7 +2112,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A236 — An R2 bucket's location is fixed when its name is first created
 
 It is true of Cloudflare R2, independent of what this fleet builds, that a bucket's location hint applies only when the bucket is first created and cannot be changed later, so `sciexp` stays in eastern North America (`location = "enam"`).
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: https://developers.cloudflare.com/r2/reference/data-location; `modules/terranix/cloudflare.nix`.
 
@@ -2068,7 +2123,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A237 — Hetzner Object Storage does not document conditional writes on unversioned buckets
 
 It is true of Hetzner Object Storage as documented on 2026-11-26, independent of what this fleet builds, that conditional PUT and DELETE on versioned buckets are listed as unsupported, that unversioned buckets are not addressed, that storage is HDD-backed, and that its FAQ advises against many objects under 1 MB, frequent small reads and writes, and latency-sensitive use.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: https://docs.hetzner.com/storage/object-storage/supported-actions/ and …/faq/general/.
 
@@ -2079,7 +2134,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A238 — OmniGraph exposes readiness publicly and per-graph state only to a bearer token, and no metrics
 
 It is true of OmniGraph 0.16.0, independent of what this fleet builds, that it serves no metrics endpoint, that `GET /readyz` needs no token and reports readiness and graph counts by state without graph names, and that `GET /graphs/{id}/snapshot` needs a bearer token and reports a graph's entity counts, manifest version and storage format.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: OmniGraph `crates/omnigraph-server/src/http_operations.rs:196-222`, `handlers.rs:62-226`, `omnigraph-api-types/src/lib.rs:447-468,2396-2440` (read on `main` after v0.16.0); `/readyz` answers 200 also when degraded, so a reader must use the counts; `modules/lib/omnigraph-readiness.nix` parses `/readyz`.
 
@@ -2090,7 +2145,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A239 — OmniGraph's trace exporter trusts only public certificate authorities
 
 It is true of OmniGraph 0.16.0, independent of what this fleet builds, that it exports OpenTelemetry traces only, over OTLP HTTP with `reqwest-rustls-webpki-roots`, so an HTTPS collector signed by a private authority fails verification.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: OmniGraph `crates/omnigraph-server/Cargo.toml:36-40`; `docs/user/operations/observability.md`.
 
@@ -2101,7 +2156,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A240 — omnigraph cleanup runs only directly against storage
 
 It is true of OmniGraph 0.16.0, independent of what this fleet builds, that `omnigraph cleanup` runs only as a direct writer, needs the cluster's lock and so the server stopped, and is destructive.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: OmniGraph `docs/user/operations/maintenance.md`, `docs/user/operations/recorded-operations.md:60-66`.
 
@@ -2112,7 +2167,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A241 — systemd 262 id-maps a DynamicUser state directory and hands a static user's root-owned one to that user
 
 It is true of systemd 262, independent of what this fleet builds, that a `DynamicUser` unit's state directory is moved into `/var/lib/private` behind a symlink and, owned by root or `nobody`, id-mapped, which fails with a mount below it, and that a static-user unit moves it back out and chowns a root-owned one to that user at start.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: systemd.exec(5), `StateDirectory=`; systemd v262 `src/core/exec-invoke.c` `setup_exec_directory` (the private migration, the `nobody` and root-owned id-mapping branch, `path_chown_recursive`) and `src/core/namespace.c`; observed on magnetite 2026-11-26: `/var/lib/omnigraph -> private/omnigraph`; runtime test 2026-11-26: every omnigraph unit failed with `Failed to create an id-mapped mount: Device or resource busy` while a dataset was mounted at `/var/lib/private/omnigraph/clusters`; `vmTests.x86_64-linux.omnigraph-state-directory-transitions` (2026-11-26): the private directory moved back out at the first static-user start and stayed `65534:65534` behind an id-mapped mount, a root-owned dataset at `/var/lib/omnigraph` was chowned to the static user, and a `DynamicUser` start with that dataset mounted failed with status 238/STATE_DIRECTORY.
 
@@ -2123,7 +2178,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A242 — omnigraph optimize run directly against a local root leaves its admission lock behind
 
 It is true of OmniGraph 0.16.0, independent of what this fleet builds, that `omnigraph optimize` run directly against a local root exits with its cluster admission lock still in `__cluster/lock.json`, so that every later writer and server start meets `state_lock_held` until `cluster force-unlock` of that id.
-Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: runtime test of 2026-11-26 against the packaged 0.16.0 binary: `omnigraph optimize --graph <first>` logged `cluster admission retained … use exact-ID cluster force-unlock; command completion alone does not release this lock`, and the next `omnigraph` command on the root failed with `[state_lock_held]`.
 
@@ -2134,7 +2189,7 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 ### Requirement: A340 — home-manager gives every home of a host one shallowly merged set of special arguments
 
 It is true of home-manager at the revision this repository locks, independent of what this fleet builds, that `home-manager.extraSpecialArgs` is typed `attrs`, merged by shallow update with the later definition winning, and passed to every home-manager user of the host.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the `extraSpecialArgs` option in home-manager's `nixos/common.nix`, and `types.attrs`' merge in nixpkgs `lib/types.nix`; both are read at the locked revisions at apply (task 1.4) and cited there with their lines. The two writers on stibnite, blackphos, argentum and rosegold (design Context) are why the value there is order-dependent.
 
@@ -2151,7 +2206,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A341 — A special argument shadows a module argument of the same name, and a module argument cannot feed imports
 
 It is true of the nixpkgs module system at the locked revision, independent of what this fleet builds, that a module given one name both as a special argument and in `_module.args` receives the special argument, and that a `_module.args` value cannot be read while `imports` are collected.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `evalModules` in nixpkgs `lib/modules.nix` applies each module to its special arguments together with `config._module.args`; the precedence and the infinite recursion an `imports` list reading a `_module.args` value causes are read and cited at apply (task 1.4).
 
@@ -2168,7 +2223,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A342 — No vendored module set reads a module argument named flake
 
 It is true of every module set a host or home imports from outside the repository (nixpkgs, nix-darwin, home-manager, clan-core, srvos, sops-nix and the rest) at the locked revisions, independent of what this fleet builds, that none reads a module argument named `flake`.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: a search of the locked inputs' module sources for a `flake` formal, run at apply (task 1.4); and the drvPath diff of this change's commit, which removes the nine host modules' `_module.args.flake` definitions (ten hosts: `darwin/laptop.nix` serves argentum and rosegold) and finds every NixOS and darwin toplevel unchanged.
 
@@ -2185,7 +2240,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A343 — clan's users service creates its account only on the NixOS machines its role names
 
 It is true of clan-core's `users` service at the revision this repository locks, independent of what this fleet builds, that an instance's account is created, with the instance's settings, on each NixOS machine named in its role and on no other machine, and that on a nix-darwin machine only the instance's `extraModules` apply.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the comments at `modules/clan/inventory/services/users/cameron.nix:2` and `crs58.nix:2`, and the darwin bodies, which declare their accounts themselves; clan-core's `clanServices/users` is read and cited at apply (task 4.1).
 
@@ -2202,7 +2257,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A344 — A list option's definitions merge in reverse breadth-first module order
 
 It is true of nixpkgs' module system at the revision the fleet evaluates with that modules are collected breadth-first and equal-priority list definitions merge in reverse of that order: deeper modules' definitions come first, a module's own follow only its direct imports', and only an order priority overrides import depth.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the root flake's nixpkgs input, `bd5b7d01`, the one hosts and homes evaluate with: `lib/modules.nix:600-614` (`filterModules` collects modules with `genericClosure` at `:602`, which works through its list first in, first out: the start set, then their imports, then the imports' imports), `:278` (`merged = mergeModules prefix (reverseList (doCollect { }).modules)`, which reverses that list before merging), `:1652-1668` (`sortProperties` then orders only by `mkOrder` priority, stably) and `lib/types.nix:1034-1046` (`listOf` concatenates the definitions in that order). Observed 2026-11-27, against two earlier statements of this assumption (first with the order the other way round, then as "a module's own definitions after its imports'" in general): at the parent, stibnite's host module defined crs58's home inline, so that definition was one of the home evaluation's top-level modules and the last of the home's 168 `home.packages` definitions. Generated by the integration aspect, the same definitions sit in the pair's `overrides`, a direct import of the generated home module and so one level deeper; without an order priority they came 101st of 168. This change relies on `lib.mkAfter` on those definitions in stibnite's crs58 `overrides` (`modules/lib/host-users.nix`), which puts them last of 168 again, not on where `overrides` is imported. The drvPath diff of this change's commit observes the result for every attached home.
 
@@ -2219,7 +2274,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A345 — nix-darwin's system.primaryUser names the account that runs its per-user activation
 
 It is true of nix-darwin at the revision this repository locks, independent of what this fleet builds, that `system.primaryUser` names the one account under which nix-darwin runs the activation steps that act for a user (Homebrew, user defaults), and that nothing in nix-darwin relates it to who uses the Mac.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the option's declaration and readers in nix-darwin, read and cited at apply (task 1.4); `modules/darwin/laptop.nix:72-73`'s "cameron is the admin user and manages homebrew".
 
@@ -2236,7 +2291,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A346 — nix-darwin skips, with a warning, a managed account whose existing uid differs from the declared one
 
 It is true of nix-darwin at the revision this repository locks, independent of what this fleet builds, that activating a configuration whose `users.users.<name>.uid` differs from an existing managed account's uid warns, skips that account and completes.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nix-darwin `modules/users/default.nix:285-288` and `:197-198` (task 1.4).
 
@@ -2253,7 +2308,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A347 — builtins.tryEval catches a throw but not a missing attribute
 
 It is true of the Nix evaluator this repository uses, independent of what this fleet builds, that `builtins.tryEval` returns `success = false` for an evaluation that fails by `throw` or a failed `assert`, and does not catch other evaluation errors, among them selecting an attribute a set does not have.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the documentation of `builtins.tryEval`, read at apply (task 1.4); `checks.x86_64-linux.omnigent-worker-scope`'s `reachUsers` and `reachContentPrivate` cases observe it for the two `throw` bindings.
 
@@ -2270,7 +2325,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A348 — A flake's self outputs are the flake-parts flake values
 
 It is true of flake-parts and Nix at the locked revisions, independent of what this fleet builds, that a flake's `self` holds the flake-parts `config.flake` values plus the attributes Nix adds (`outPath`, `sourceInfo`, `outputs`, `_type`, revision fields), so the two `flake` values this change unifies agree on every name they share.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: flake-parts' `mkFlake` returns `config.flake` as the flake's outputs, read and cited at apply (task 1.4); the drvPath diff of this change's commit observes it for every home that changes from the first value to the second.
 
@@ -2287,7 +2342,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A350 — nix-darwin concatenates postActivation snippets by order priority, stably within a priority
 
 It is true of nix-darwin at the locked revision, independent of what this fleet builds, that `postActivation.text` definitions are ordered by `mkOrder` priority, keeping merge order within a priority, and that `postActivation` runs after every other snippet and before `/run/current-system` is relinked.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nix-darwin `663d8b962a11` `modules/system/activation-scripts.nix:114-151` (the activate script splices every snippet's `text` in a fixed order, `postActivation` at `:140` after the last of the others at `:138`, then relinks `/run/current-system` at `:146`) and `modules/lib/write-text.nix:25-31` (each snippet's `text` is `types.lines`); nixpkgs `bd5b7d01ccc4` (which nix-darwin follows) `lib/types.nix:794-813` (`lines` joins the merged definitions with `"\n"` in list order) and `lib/modules.nix:1417-1422,1652-1668` (when any definition carries `mkOrder`, definitions are sorted by `builtins.sort` on priority, default `1000`, which keeps merge order among equal priorities).
 
@@ -2304,7 +2359,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A351 — The module system applies a module once per key, and a flake-parts module value carries no key
 
 It is true of the nixpkgs module system and flake-parts at the locked revisions, independent of what this fleet builds, that modules are collected once per `key`, that a module given as a value without one gets a key derived from its importer, and that flake-parts' `flake.modules` values carry no `key`, so one imported from two parents applies twice.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nixpkgs `bd5b7d01ccc4` `lib/modules.nix:543-546` (an imported module gets the fallback key `<importer's key>:anon-<index>`), `:765,783` (a module's own `key` replaces the fallback), `:463-468` (a path import's key is its path) and `:594-614` (`filterModules` keeps one module per key through `builtins.genericClosure`); flake-parts `ea2630b74709` `extras/modules.nix:12-28,72` (every non-`generic` `flake.modules` value is wrapped in a function returning `_class`, `_file` and `imports`, with `# TODO: set key?` at `:24` and no `key`); nixpkgs `lib/types.nix:1992-1998` (a `deferredModule` merges to `{ imports = [ … ]; }`, with no `key`).
 
@@ -2326,7 +2381,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A352 — The module system merges definitions in breadth-first import order
 
 It is true of the nixpkgs module system at the locked revision, independent of what this fleet builds, that a configuration's modules are collected breadth-first over the import tree and that definitions merge in that order, so a definition's place in a list option depends on its import depth as well as on its order among its siblings.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nixpkgs `bd5b7d01ccc4` `lib/modules.nix:594-614` (`filterModules` returns the modules in `builtins.genericClosure` order, starting from the top-level imports and expanding each module's `modules`) and `lib/types.nix:1992-1998` (`deferredModuleWith` merges its definitions into one `imports` list in definition order); the breadth-first order is the evaluator's, not nixpkgs': Nix 2.35.6 returns `a b c d` for `genericClosure` over `a → [b c]`, `b → [d]` (evaluated 2026-11-27).
 
@@ -2348,7 +2403,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A353 — nix-darwin writes a list nix setting as one space-joined line, keeping duplicates
 
 It is true of nix-darwin at the locked revision, independent of what this fleet builds, that `nix.settings.substituters` and `trusted-public-keys` are `listOf str`, that every definition's elements are kept, duplicates included, and that `/etc/nix/nix.conf` renders each list as one line of space-joined values.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nix-darwin `663d8b962a11` `modules/nix/default.nix:38-50` (`mkValueString` renders a list with `toString`), `:622-657` (the two options), `:947-949` (nix-darwin's own cache.nixos.org entries).
 
@@ -2365,7 +2420,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A354 — nix-darwin's activation reloads the Nix daemon when nix.conf changes
 
 It is true of nix-darwin at the locked revision, independent of what this fleet builds, that activation sends `nix-daemon` `HUP` when `/etc/nix/nix.conf` differs from the running system's, so a changed cache list takes effect at the deploy.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nix-darwin `663d8b962a11` `modules/nix/default.nix:935` (the `diff` of `/etc/nix/nix.conf` against the running system's), `:937` (`launchctl kill HUP system/org.nixos.nix-daemon`).
 
@@ -2382,7 +2437,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A355 — Neither srvos nor clan-core forces the darwin documentation options or GRUB's enable
 
 It is true of srvos and clan-core at the locked revisions, independent of what this fleet builds, that neither the srvos modules this fleet imports nor clan-core's `clanCore` defaults sets the darwin documentation options, `programs.{info,man}.enable` or `boot.loader.grub.enable` above `mkDefault` priority, so a plain host value wins.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the srvos modules this fleet imports are `server` (NixOS and darwin), `mixins-nginx`, `hardware-hetzner-cloud` and, in pyrite, the file `shared/common/well-known-hosts.nix` (`rg -n srvos modules lib`, 2026-11-27); of every srvos file those import, at srvos `e151e24ac800`, only these set an option named here: `shared/server.nix:26-29` (`documentation.{enable,doc.enable,info.enable,man.enable}` set with `mkDefault`), `darwin/server/default.nix:14-15` (`programs.{info,man}.enable` set with `mkDefault`); `nixos/hardware/hetzner-cloud/default.nix:16` sets `boot.loader.grub.devices` with `mkDefault`, not `grub.enable`, and `shared/common/well-known-hosts.nix` sets only `programs.ssh.knownHosts`. clan-core `78d5de23bd56` `nixosModules/clanCore/defaults.nix:38-45` (`documentation.{doc,info}.enable = mkDefault false` in a NixOS module, under `enableRecommendedDefaults`).
 
@@ -2404,7 +2459,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A356 — import-tree skips paths with an underscore-prefixed component
 
 It is true of import-tree at the locked revision, independent of what this fleet builds, that a file whose path under the imported directory has a component beginning with `_` is not imported as a module.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: import-tree `eb1b52eaecc5` `default.nix:64-68,83-87` (the default filter keeps `.nix` files whose path relative to the imported directory has no `/_` infix, unless the caller replaces the initial filter); `modules/_disabled/` relies on it today.
 
@@ -2421,7 +2476,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A357 — Setting a ZFS property to its current value changes nothing
 
 It is true of ZFS, independent of what this fleet builds, that `zfs set <property>=<value> <dataset>` succeeds and changes nothing when the dataset already has that value, and that disko applies dataset options only when it creates the dataset.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the comment above magnetite's oneshots (`machines/nixos/magnetite/default.nix:152-161` on main at `31d1365a10c3`; `machines/nixos/magnetite/default.nix:222-228` at `ccc1a8db1932`), the table's header (`lib/zfs-boot-invariants.nix:9-12`), and the oneshots' runs at each boot, which succeed.
 
@@ -2433,7 +2488,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A358 — Each Mac's recorded state version is the one it was first set up with
 
 It is true of argentum, blackphos, rosegold and stibnite, independent of what this repository declares, that each was first activated with nix-darwin state version 4, which fixed defaults (among them the `nixbld` group id) that existing state depends on.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the registry's values (`modules/lib/hosts.nix:396,416,436,456` on main at `31d1365a10c3`), which replaced the three `mkForce 4` lines this change removed; `darwin/base-essentials.nix:44-54`'s note that every host was installed with the 350 `nixbld` gid.
 
@@ -2445,7 +2500,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A359 — The cloud servers run at the providers the registry records
 
 It is true of the fleet, independent of what this repository declares, that cinnabar, electrum and magnetite run on Hetzner Cloud and galena and scheelite on Google Cloud, and that each provider names its servers' uplink interfaces so that `en*` (Hetzner) and `en* eth*` (Google) match them.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: `flake.lib.cloudMachines` (`lib/cloud-machines.nix:19`, galena and scheelite under `gcp` at `:53-70`) and the registry's derived `cloud.provider` (`lib/hosts.nix:28-38`), which `gcp-cloud`'s assertion (`nixos/gcp-cloud.nix:24-31`) and `hetzner-cloud`'s compare with the import; the hosts' working uplinks. The import comments once cited here were removed by `1bc9415a6` (pull request 4453).
 
@@ -2457,7 +2512,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A360 — clan-core is in maintenance mode
 
 It is true, as the operator stated on 2026-11-26 and independent of what this fleet builds, that clan-core receives maintenance but no further feature development, so that the fleet should expect to replace its secret backend or put another composition layer in front of it.
-Any requirement whose motivation depends on this fact SHALL name it explicitly, and SHALL be re-examined once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: the operator's statement on 2026-11-26, recorded in this change's brainstorm. The repository holds no record of it, and nothing in the repository observes it.
 
@@ -2474,7 +2529,7 @@ Any requirement whose motivation depends on this fact SHALL name it explicitly, 
 ### Requirement: A361 — clan's sops backend installs each secret var under the sops name vars/<rel_dir>/<file>, at that sops secret's path
 
 It is true of clan-core at the locked revision 78d5de23, independent of what this fleet builds, that its sops backend installs each secret file as the sops secret `vars/<rel_dir>/<file>`, `rel_dir` being `shared/<generator>` or `per-machine/<machine>/<generator>`, and that the file's evaluated `path` is that secret's path.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: read on 2026-11-27 from a clan-core source in the local Nix store, whose revision was not confirmed against 78d5de23: `nixosModules/clanCore/vars/interface.nix:74-80` (`rel_dir`), `nixosModules/clanCore/vars/secret/sops/default.nix:36` (`path = config.sops.secrets."vars/${rel_dir}/${name}".path`). `modules/home/ai/omnigent/credentials.nix:127,186-195` relies on the same naming. The read is repeated at the locked revision before the first delivery step. Read on 2026-11-28 from sops-nix at the locked revision d5abe5e53200 (`nix-stock eval --raw .#inputs.sops-nix.outPath`): `modules/sops/templates/default.nix:116-127` declares `sops.placeholder` with default `{ }`, and `:130-134` sets `sops.placeholder = mapAttrs (…) config.sops.secrets` under `lib.mkIf (config.sops.templates != { })`; `modules/nix-darwin/templates/default.nix:95-106,109-113` does the same for darwin.
 
@@ -2491,7 +2546,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A362 — Declaring a first-party option changes no system or home derivation
 
 It is true of nixpkgs, nix-darwin and home-manager at their locked revisions, independent of what this fleet builds, that their option manuals document only their own modules, so declaring a first-party option that no other option reads changes no system or home derivation.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: NixOS documents first-party options only when `documentation.nixos.includeAllModules` is set, which a search of `modules/` on main found no module setting; nix-darwin's manual evaluates its own `eval-config.nix` with only its arguments module (`modules/documentation/default.nix:24-45`); home-manager's evaluates its own `modules/modules.nix` (`modules/manual.nix:12-15`, `docs/default.nix:206`). Read on 2026-11-27 from sources in the local Nix store, revisions not confirmed. compose-hosts-from-cohesive-aspects' proposal states the same for the NixOS manual.
 
@@ -2508,7 +2563,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A363 — A clan generator's result depends only on the definitions it receives, merging list fields in definition order
 
 It is true of the nixpkgs module system and clan-core's generator submodule at the locked revisions, independent of what this fleet builds, that a generator's evaluated fields, `finalScript` and file paths included, depend only on the definitions it receives, not on which module wrote them, and that list fields merge in module order.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: clan-core `modules/clan/export-modules/generic-generator.nix:79-325` (the generator's options, `finalScript` at `:304,325`), read on 2026-11-27 from a clan-core source in the local Nix store whose revision was not confirmed; nixpkgs `lib/modules.nix` merges a definition list in module order. The drvPath diff of every delivery step is its monitor.
 
@@ -2525,7 +2580,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A364 — clan-core's own services declare generators the fleet reads
 
 It is true of clan-core at the locked revision 78d5de23, independent of what this fleet builds, that its own services declare generators first-party modules read but do not declare: sshd's `openssh` and, with certificates enabled, its shared `openssh-ca`; and ZeroTier's `zerotier-network-<instance>`.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: read on 2026-11-27 from a clan-core source in the local Nix store whose revision was not confirmed: `clanServices/sshd/default.nix:57` (`openssh-ca`), `clanServices/zerotier/default.nix:222` (`zerotier-network-${instanceName}`, whose public `network-id` the controller sets). The `openssh` generator is the one world assumption `A321 — The sshd service's host key generator is per machine and its public half is public` records. On main, `modules/machines/nixos/cinnabar/zt-dns.nix:99,121` reads `zerotier-network-zerotier` and `modules/lib/host-keys.nix:39-40` reads `openssh`. The read is repeated at the locked revision before the first delivery step.
 
@@ -2542,7 +2597,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A370 — nix-darwin's activation runs its pre-activation step first, and stops at the first failing step
 
 It is true of nix-darwin at the revision this repository locks, independent of what this fleet builds, that `activate` runs `preActivation`, `checks`, then the rest, under `set -e`, and that its own `preActivation` text, removing a leftover `/var/lib/linux-builder`, has the default priority, so a step failing earlier ends it before any change.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nix-darwin `modules/system/activation-scripts.nix:88-89` (`set -e`, `set -o pipefail`) and `:114-140` (the step order), and `modules/nix/linux-builder.nix:163-166` (the removal when the builder is disabled), read at the locked revision; each darwin host's rendered `preActivation`, evaluated at verify, holds nothing else that changes the Mac (a `/run/current-system` read, the uid comparison, the removal, a closure diff).
 
@@ -2559,7 +2614,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A371 — darwin-rebuild sets the system profile before it activates, and clan deploys darwin with it
 
 It is true of nix-darwin and clan-core at the revisions this repository locks, independent of what this fleet builds, that `darwin-rebuild switch` sets `/nix/var/nix/profiles/system` to the new generation and then runs that generation's `activate`, and that clan-core deploys a nix-darwin machine by running `darwin-rebuild switch` on it.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nix-darwin `pkgs/nix-tools/darwin-rebuild.sh:218-224`; clan-core `pkgs/clan-cli/clan_lib/machines/update.py:713-725` (`_build_darwin_rebuild_cmd`), read at the locked revisions.
 
@@ -2576,7 +2631,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A372 — nix-darwin's boot-time activation does not run the pre-activation step
 
 It is true of nix-darwin at the revision this repository locks, independent of what this fleet builds, that the `activate-system` launchd daemon, which runs at load, links `/run/current-system` to the system profile and runs only the `checks`, `etc` and `keyboard` activation steps, not `preActivation`.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nix-darwin `modules/services/activate-system/default.nix:61-70`, read at the locked revision.
 
@@ -2593,7 +2648,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A373 — darwin-rebuild check runs the whole activation without setting the system profile
 
 It is true of nix-darwin at the revision this repository locks, independent of what this fleet builds, that `darwin-rebuild check` runs only as root, builds the configuration, does not set the system profile, and runs `activate`, whose `env -i` line drops the `checkActivation=1` it exports, so every step runs.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nix-darwin `663d8b96` (`nix-darwin_2` in `flake.lock`, the darwin systems' input): `pkgs/nix-tools/darwin-rebuild.sh:149-152` (root only), `:192-202` (the build), `:218-220` (only `switch` sets the profile), `:230-233` (`check` exports `checkActivation=1` and runs `activate`); `modules/system/activation-scripts.nix:84` (`activate` starts `#!/usr/bin/env -i`); `modules/system/checks.nix:320-323` (the exit the variable would select). Observed on stibnite 2026-11-27: after `check` alone, `/run/current-system` pointed at the new closure and a deploy-record entry had been written, with no `ok` line (`logs/stibnite-darwin-rebuild-check-20261127-171145.log`, `logs/stibnite-post-activation-supplement-20261127-171547.log`).
 
@@ -2610,7 +2665,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A374 — macOS reports an account's identifier through id, and fails for an absent account
 
 It is true of macOS on the fleet's nix-darwin hosts, independent of what this fleet builds, that `id -u <name>` prints the numeric uid that Directory Services holds for the local account `<name>` and exits non-zero when no such account exists, and that nix-darwin decides whether an existing account's uid matches by the same lookup.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nix-darwin `modules/users/default.nix:285-288` and `:197-198` use `id -u` for the comparison it warns on (A346); observed on each host at apply with `id -u <account>` against `dscl . -read /Users/<account> UniqueID`.
 
@@ -2627,7 +2682,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A375 — A module assigned into a deferred-module option is imported through two module levels
 
 It is true of the nixpkgs module system and flake-parts at the locked revisions, independent of what this fleet builds, that a `deferredModule` option's value imports each definition through one location wrapper, two levels below the value, and that flake-parts' `modules` output wraps that value in one more function.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nixpkgs `bd5b7d01` `lib/types.nix:1992-1997` (`deferredModuleWith`'s merge: `imports = staticModules ++ map (def: lib.setDefaultModuleLocation "${def.file}, via option ${showOption loc}" def.value) defs`) and `lib/modules.nix:660-663` (`setDefaultModuleLocation = file: m: { _file = file; imports = [ m ]; }`); flake-parts `ea2630b7` `extras/modules.nix:12-27` (`addInfo`). Observed 2026-11-27: the `modules` output's `nixos.base` applied to `{ }` imports one merged value holding 33 location wrappers, one per contributing file (`logs/ntp-0-inventory-20261127-181533.log`).
 
@@ -2644,7 +2699,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A376 — buildEnv keeps the first of two equal-priority members providing one path
 
 It is true of nixpkgs, nix-darwin and home-manager at the locked revisions, independent of what this fleet builds, that `buildEnv` links each path to the first equal-priority member providing it, `system-path` dropping a colliding later member and `home-manager-path` accepting only identical ones.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nixpkgs `bd5b7d01` `pkgs/build-support/buildenv/builder.pl:154-211` (first-in wins at equal priority; `ignoreCollisions` returns without linking; `checkCollisionContents` accepts identical contents; otherwise it dies); nix-darwin `663d8b96` `modules/config/system-path.nix:133-137` (`ignoreCollisions = true`); home-manager `b56bcd04` `modules/home-environment.nix:985-991` (no `ignoreCollisions`). So reordering a profile's members changes what it links only where a moved member shares a path with another member of equal priority. Observed 2026-11-27 on stibnite: no subpath of `mosh` or `dnscrypt-pin-dns` is provided by another of stibnite's or argentum's system packages, and none of the eleven agent packages shares a subpath with another of `crs58@aarch64-darwin`'s 320 home packages (`logs/ntp-4-collisions-20261127-181533.log`).
 
@@ -2661,7 +2716,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A377 — nix-darwin deletes a known account or group that the configuration no longer declares
 
 It is true of nix-darwin at the locked revision, independent of what this fleet builds, that activation creates or updates each account and group named in `users.knownUsers` and `users.knownGroups` that the configuration declares, and deletes each named there that it does not.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: nix-darwin `663d8b96` `modules/users/default.nix:20-26` (`uids`, `gids`, `deletedUsers`, `deletedGroups` computed from the known lists), `:236-276` (groups activation, `deleting group`) and `:278-330` (users activation, `deleting user`), read 2026-11-27.
 
@@ -2678,7 +2733,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A383 — A definition made through flake.modules keeps the option name in its file string
 
 It is true of the nixpkgs module system and flake-parts at the locked revisions, independent of what this fleet builds, that a module assigned into `flake.modules.<class>.<name>` reaches a configuration with the file `"<file>, via option flake.modules.<class>.<name>"`, which `definitionsWithLocations` reports for its definitions.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Read at the source at apply
 
@@ -2693,7 +2748,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A384 — An upstream list option can be re-declared with apply alone
 
 It is true of the nixpkgs module system at the locked revision, independent of what this fleet builds, that a second declaration of an option merges with the first when only one of them sets `apply`, and that `environment.systemPackages` (NixOS, nix-darwin) and `home.packages` (home-manager) set no `apply` upstream.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Read at the source at apply
 
@@ -2708,7 +2763,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A385 — A clan service's per-machine module reaches every machine of any of its instances
 
 It is true of clan-core at the locked revision, independent of what this fleet builds, that a clan service's `perMachine` module is evaluated once for every machine that holds any role in any instance of the service, and that a role's `perInstance` module reaches only the machines of that role.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: clan-core `lib/inventory/distributed-service/service-module.nix:714-745` ("Per-machine configuration of the service … once, if any service-instance is used") and `:830-840` ("'perMachine' maps over all machines of a service"), read from the ghq copy, revision not confirmed against the lock. Observed in this fleet: `modules/clan/services/omnigent/flake-module.nix:20-23` imports `nixos.omnigent` into magnetite, whose host module does not import it.
 
@@ -2725,7 +2780,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A386 — An evaluated configuration records its import tree
 
 It is true of the nixpkgs module system at the locked revision, independent of what this fleet builds, that an evaluation's result carries `graph`, one node per collected module with `key`, `file`, `imports` and `disabled`, and that NixOS, nix-darwin and standalone home-manager configurations keep it.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Read at the source at apply
 
@@ -2778,7 +2833,7 @@ The corpus SHALL provide one designation record for each term the `repository-sh
 ### Requirement: A380 — A depth fetch marks the commits at its new depth as boundaries, held or not
 
 It is true of git at the version the fleet installs (2.56.0), independent of what this fleet builds, that a `--depth` or `--deepen` fetch into a shallow repository lists in `.git/shallow` exactly the commits at the new depth, even those whose parents the repository holds, hiding the history below them, and no commit at a smaller depth.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: git-fetch(1) at 2.56.0: `--depth` deepens or shortens "to the specified number of commits", from the tip of each fetched ref; `--deepen` counts "from the current shallow boundary". Observed on stibnite on 2026-11-27: `logs/cam140-plan-heal-scratch-20261127-190204.log` (`--deepen=3` leaves `master` reaching 1 of its 34 commits and another remote-tracking branch 5 of its 23; `--depth=6` marks two held commits) and the copy of `github.com/nixos/nixos-hardware` (`logs/cam140-stuck-copy-nixos-hardware-20261127-183759/before-restore.txt`, 11 of 2,941 commits hidden after `--deepen 2`); a depth fetch whose depth equals a root commit's distance from the tip marks the root (`verify.md`, the fourth verification).
 
@@ -2795,7 +2850,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A381 — A shallow boundary hides a commit's parents from a fast-forward
 
 It is true of git, independent of what this fleet builds, that a commit listed in `.git/shallow` is read as having no parents by every history walk, merge bases included, so `git pull --ff-only` refuses to fast-forward a branch its upstream reaches only through a boundary, and a fetch with no depth leaves that boundary in place.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: gitrepository-layout(5) at 2.56.0, `shallow` ("similar to info/grafts but is internally used and maintained by shallow clone mechanism"); observed on stibnite on 2026-11-27 in `logs/cam136-shallow-boundary-ff-scratch-20261127-163055.log` (`fatal: Not possible to fast-forward, aborting.`, exit 128, again after one more upstream commit) and in the writer's replies for `github.com/Mic92/sops-nix` and `github.com/nixos/nixos-hardware` (`logs/cam140-stuck-copy-{sops-nix,nixos-hardware}-20261127-183759/reproduce-ghq-sync-u.txt`).
 
@@ -2812,7 +2867,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A382 — No reference repository's history runs 1,000,000 commits below a boundary
 
 It is true of the repositories the shared tree holds, independent of what this fleet builds, that from any commit no path of parents to a root commit is as long as 1,000,000 commits, so a deepen of 1,000,000 below the boundaries of the branches it fetches reaches their roots and leaves no boundary on them.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+A requirement relying on this assumption SHALL name it.
 
 **Evidence**: measured on stibnite on 2026-11-27 in scratch treeless clones (`logs/agent-reports-20261126/Cam140Plan.md`, "Depth to the roots"): a deepen to the roots needs depth 7,237 for home-manager, 3,903 for BAML, 10,240 for dfinity/ic and 7,667 for nixpkgs, whose 1,131,790 commits are the most of any copy measured; `ghq-sync --deepen 793` reached the roots of `nixos-hardware`.
 
