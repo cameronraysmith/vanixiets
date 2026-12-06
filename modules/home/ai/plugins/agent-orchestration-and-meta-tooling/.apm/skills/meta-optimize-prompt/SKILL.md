@@ -36,7 +36,7 @@ When given a prompt draft, systematically apply these techniques:
 
 ### 2. Clarity and specificity
 
-- **Direct instructions**: Make every instruction explicit and unambiguous.
+- **Direct instructions**: For a prompt to an API or an end-user assistant, make every instruction explicit and unambiguous.
   Be specific about desired output format and constraints.
 - **Positive framing**: Tell Claude what to do rather than what not to do.
   Instead of "Do not use markdown," try "Your response should be composed of smoothly flowing prose paragraphs."
@@ -119,7 +119,7 @@ When optimizing prompts for agentic systems or multi-turn workflows, apply these
 ## Complex prompt assembly order
 
 A brief for a capable agent takes the shape in the `collaborative-inquiry` skill's "Briefing another agent" section, where a rules block and a prescribed process work against the recipient's judgement.
-For a prompt that carries documents, examples and a fixed output schema, use this structure:
+For a prompt to an API or an end-user assistant that carries documents, examples and a fixed output schema, use this structure:
 
 1. **Role and goal** - Define persona and overall objective
 2. **Long context data** - Place documents, code, or reference material at the top in XML tags
