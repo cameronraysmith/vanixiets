@@ -117,9 +117,9 @@ No profile SHALL restate the lists' members, and no person's home SHALL gain an 
 
 ### Requirement: Where the fact is false, readers switch to the tool's own plain mode or plain strings
 
-(C8) Where the fact is false, each reader SHALL switch only to a mode its tool ships, or set a few of its tool's own documented keys, listed from the tool's shipped defaults, to plain strings, and SHALL keep no per-file-type or per-kind glyph map: starship, lsd, the editor's mini.icons, nnn and yazi, as design D8 states.
+(C8) Where the fact is false, each reader SHALL switch only to a mode its tool ships, or set a few of its tool's own documented keys, listed from the tool's shipped defaults, to plain strings, or walk a plugin's own default table in its `opts`, and SHALL keep no per-file-type or per-kind glyph map: starship, lsd, the editor's plugins, nnn and yazi, as design D8 states.
 
-**Discharged by**: the readers in `development/starship.nix`, `development/neovim/default.nix`, `shell/yazi.nix`, `terminal/lsd.nix` and `terminal/nnn.nix`.
+**Discharged by**: the readers in `development/starship.nix`, `development/neovim/default.nix` with `development/neovim/plain-glyphs.lua`, `shell/yazi.nix`, `terminal/lsd.nix` and `terminal/nnn.nix`.
 
 **Scope**: emoji and standard Unicode symbols stay; glyphs a part does not read the fact for stay as boxes, as design D8 lists.
 

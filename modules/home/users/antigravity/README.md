@@ -59,9 +59,10 @@ Set `SANDBOX_NO_FISH=1` to stay in bash, as in `SANDBOX_NO_FISH=1 bash -l`; fish
 The hand-over happens where the home's line stands in `~/.bashrc`, so what the platform's agent appends to `~/.bashrc` after that line does not reach the person's fish; `SANDBOX_NO_FISH=1` or a new bash shows it.
 
 The Antigravity app's terminal draws Nerd Font and Powerline glyphs as empty boxes, so the profile sets `vanixiets.terminal.drawsPrivateUseGlyphs = false`.
-The prompt uses starship's `no-nerd-font` preset with plain `git` and `jj` branch symbols, `ls` uses lsd's emoji `unicode` icon theme, nnn is built without icons, yazi shows no file icons and plain separators, and LazyVim's file icons are mini.icons' ASCII letters.
+The prompt uses starship's `no-nerd-font` preset with `🌱` and `🔖` as the branch and bookmark symbols, `ls` uses lsd's emoji `unicode` icon theme, nnn is built without icons, and yazi shows no file icons and plain separators.
 yazi there keeps its preset colours rather than catppuccin's, because catppuccin's yazi module writes the whole theme file and offers no way to add the plain keys.
-Glyphs that remain boxes: LazyVim's own icon table (diagnostic, git and completion-kind icons in lualine, bufferline, trouble and blink.cmp), its dashboard and lualine clock icons, the icons of snacks.nvim, lazy.nvim and noice, tmux's catppuccin status and window icons, and herdr's own interface.
+LazyVim shows letters for file, kind and diagnostic icons (mini.icons' ASCII style and LazyVim's own icons with their glyphs removed), no icons on the dashboard's keys, lualine without branch icon or powerline separators and with `+ ~ -` git counts and a plain clock, completion kinds as text, and Vim's `-` and `+` fold marks.
+Glyphs that remain boxes: lazy.nvim's window and update count, which-key's key names, trouble, render-markdown's headings and callouts, neotest, snacks' terminal, branch and undo marks, its toggles and profiler item, one unidentified box in the status line's middle section on the dashboard view, tmux's catppuccin status and window icons, and herdr's own interface.
 
 atuin records history locally and never syncs, because no key exists in the environment.
 Commits made from the terminal use the agent's version-control configuration: they carry the profile's author (`~/.gitconfig`'s `user.name` and `user.email`) and are unsigned.

@@ -18,8 +18,8 @@
         programs.starship = {
           enable = true;
           # The shipped no-nerd-font preset leaves the Powerline branch glyph
-          # U+E0A0 on the enabled git_branch and jj_bookmark modules; their
-          # symbols are the shipped plain-text-symbols preset's.
+          # U+E0A0 on the enabled git_branch and jj_bookmark modules, so they
+          # get emoji like the preset's other symbols.
           presets = lib.mkIf plain [ "no-nerd-font" ];
           # catppuccin.enable = true;  # Optional: uncomment if using catppuccin theme
           settings = {
@@ -27,8 +27,8 @@
             scan_timeout = 50;
             aws.disabled = true;
             gcloud.disabled = true;
-            git_branch = lib.mkIf plain { symbol = "git "; };
-            jj_bookmark = lib.mkIf plain { symbol = "jj "; };
+            git_branch = lib.mkIf plain { symbol = "🌱 "; };
+            jj_bookmark = lib.mkIf plain { symbol = "🔖 "; };
 
             # starship-jj INTENTIONALLY EXCLUDED
             # Rationale:

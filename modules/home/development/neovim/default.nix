@@ -219,15 +219,11 @@
               }
             '';
 
-            # mini.icons' shipped ASCII style, for a terminal that draws no
-            # private-use glyphs; LazyVim's own icon table and other plugins'
-            # icons are untouched.
-            icons = lib.mkIf (!(config.vanixiets.terminal.drawsPrivateUseGlyphs or true)) ''
-              return {
-                "nvim-mini/mini.icons",
-                opts = { style = "ascii" },
-              }
-            '';
+            # Plain marks for a terminal that draws no private-use glyphs,
+            # each set through a plugin spec's opts.
+            plain-glyphs = lib.mkIf (!(config.vanixiets.terminal.drawsPrivateUseGlyphs or true)) (
+              builtins.readFile ./plain-glyphs.lua
+            );
 
             treesitter = ''
               return {
