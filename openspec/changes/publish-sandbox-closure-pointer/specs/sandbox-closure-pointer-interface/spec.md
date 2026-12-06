@@ -62,7 +62,7 @@
 
 ### Requirement: The effect writes a pointer only when the caches serve everything it names
 
-(R3) On each push to `main`, the `sandbox-pointer` effect SHALL take each manifest path from its own program without evaluating the flake, and SHALL commit a pointer for `--rev` only when `nix-store --realise --dry-run` of every manifest and every path it names, against a scratch store in which none is valid, with the two caches and keys of `lib/caches.nix` and `narinfo-cache-negative-ttl` 0, exits 0 and prints no block under `don't know how to build these paths`.
+(R3) On each push to `main`, the `sandbox-pointer` effect SHALL take each manifest path from nixbot's record of its attached build (R3d, R3j, R3e), and SHALL commit a pointer for `--rev` only when `nix-store --realise --dry-run` of every manifest and every path it names, against a scratch store where none is valid, with the caches and keys of `lib/caches.nix` and `narinfo-cache-negative-ttl` 0, exits 0 and prints no block under `don't know how to build these paths`.
 
 **Relies on**: A184.
 
@@ -115,6 +115,113 @@
 
 - **WHEN** an effect other than `sandbox-pointer` lists `SANDBOX_POINTER_SIGNING_KEY` among a trigger's secrets
 - **THEN** evaluation fails, naming that effect
+
+### Requirement: The effect reads the build it is attached to, checked against its tree
+
+(R3d) The effect SHALL take the build named by the `build_id` claim of its workload id token, found among the three newest pages of nixbot's build list, and SHALL use it only when its `tree_hash` equals `--rev`'s tree, whatever its `commit_sha`, `branch` and `pr_number`; a build not found within those pages, or of another tree, SHALL leave the pointer unchanged and exit non-zero.
+
+**Discharged by**: the effect's rehearsal check, against recorded responses and a fake token endpoint.
+
+#### Scenario: A batch-merge tip whose record carries the pull request's head
+
+- **WHEN** the attached build's `commit_sha` is the pull request's head and its `tree_hash` is `--rev`'s tree
+- **THEN** the effect uses that build's manifest path
+
+#### Scenario: The attached build holds another tree
+
+- **WHEN** the attached build's `tree_hash` is not `--rev`'s tree
+- **THEN** the effect leaves `sandbox-pointer` at its previous head and exits non-zero, naming both trees
+
+#### Scenario: The attached build is beyond the bound
+
+- **WHEN** no item of the three newest pages has the claim's `build_id`
+- **THEN** the effect prints `sandbox-pointer: no matching record for <rev> (tree <tree>)`, a message no other failure prints, leaves `sandbox-pointer` at its previous head and exits non-zero
+
+### Requirement: Without a token the effect searches by tree
+
+(R3j) When the effect receives no id-token variables or its token request fails, it SHALL use the builds in the three newest pages whose `tree_hash` equals `--rev`'s tree and whose `status` is `succeeded`, whatever their commit, and SHALL use a manifest path only when they name exactly one distinct `outputs.out`; differing paths or none SHALL leave the pointer unchanged and exit non-zero.
+
+**Discharged by**: the effect's rehearsal check, against recorded responses with the token endpoint absent.
+
+#### Scenario: A cancelled record beside a succeeded one
+
+- **WHEN** a tree has a cancelled batch record with no attributes and a succeeded record
+- **THEN** the effect ignores the cancelled record and uses the succeeded one's manifest path
+
+#### Scenario: A pull request's merge tree
+
+- **WHEN** a pull-request record under `--rev` has a `tree_hash` that is the head merged with its base
+- **THEN** the effect does not match it
+
+#### Scenario: Two records name different paths
+
+- **WHEN** two succeeded records of `--rev`'s tree name different manifest paths for one system
+- **THEN** the effect leaves `sandbox-pointer` at its previous head and exits non-zero, naming both paths
+
+#### Scenario: No record of the tree
+
+- **WHEN** no succeeded record of `--rev`'s tree is listed
+- **THEN** the effect prints `sandbox-pointer: no matching record for <rev> (tree <tree>)` and exits non-zero
+
+### Requirement: The effect parses the build record exactly and fails closed
+
+(R3e) In each record it uses, the effect SHALL require the build's `status` to be `succeeded` and SHALL take for each published system the one attribute whose `attr` names that system's `sandbox-manifest` and whose `system` is that system, using its `outputs.out` only when its `status` is `succeeded` or `skipped_local`; a missing field, a missing attribute, any other status, or two such attributes SHALL leave the pointer unchanged and exit non-zero.
+
+**Discharged by**: the effect's rehearsal check, with recorded responses in which the attribute was built, skipped as already local, failed, and absent.
+
+#### Scenario: The manifest was not rebuilt
+
+- **WHEN** the attribute has `status` `skipped_local` and `cached` true, with `outputs.out` set
+- **THEN** the effect uses that path
+
+#### Scenario: The manifest's build failed
+
+- **WHEN** the record's manifest attribute has `status` `failed`
+- **THEN** the effect leaves `sandbox-pointer` at its previous head and exits non-zero, naming the status
+
+### Requirement: The effect asks nixbot at the address nixbot gives it
+
+(R3f) The effect SHALL reach nixbot's HTTP interface at `NIXBOT_API_URL` as nixbot sets it in the effect's environment, and SHALL fail closed when the variable is absent or the request fails.
+
+**Discharged by**: the effect's program; its first run on `main`, which records the variable's value and shows the request reaches nixbot.
+
+#### Scenario: The interface does not answer
+
+- **WHEN** the request to `NIXBOT_API_URL` fails
+- **THEN** the effect leaves `sandbox-pointer` at its previous head and exits non-zero
+
+### Requirement: The effect never discloses its tokens
+
+(R3i) The effect SHALL NOT print, log or write the id token or the task token it handles.
+
+**Discharged by**: the effect's rehearsal check, which asserts that the program's output in every case contains neither token.
+
+#### Scenario: A failed run
+
+- **WHEN** the effect fails after obtaining an id token
+- **THEN** its output names the failure and contains neither the id token nor the task token
+
+### Requirement: The effect's program refers to no sandbox build output
+
+(R3g) The derivation closure of the `sandbox-pointer` effect SHALL NOT contain the derivation of any `sandbox-manifest`, sandbox home, setup app, dev shell or `flake-input-sources`.
+
+**Discharged by**: `checks.x86_64-linux.effects-interpreter`'s assertion over the live effect's derivation closure, and its mutant whose program embeds a manifest path.
+
+#### Scenario: A program embeds the manifest
+
+- **WHEN** the effect's program refers to a `sandbox-manifest` output with string context
+- **THEN** `effects-interpreter` fails, naming the manifest's drvPath
+
+### Requirement: The fields the effect reads exist in the pinned nixbot
+
+(R3h) Every response field the effect reads SHALL appear in its recorded responses and as a field of the matching response model (`Build`, `BuildPage`, `BuildDetail`, `Attribute` in `nixbot/web/api_routes.py`) of the nixbot source the flake locks.
+
+**Discharged by**: a check in `modules/checks/` reading the locked nixbot source and the recorded responses.
+
+#### Scenario: A nixbot bump renames a field
+
+- **WHEN** the locked nixbot's `Attribute` model no longer has a field the effect reads
+- **THEN** the check fails, naming the field, before any effect on `main` runs with that nixbot
 
 ### Requirement: The install step starts the setup app from the pointer
 
