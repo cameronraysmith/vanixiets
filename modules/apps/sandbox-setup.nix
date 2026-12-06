@@ -8,14 +8,7 @@
 # and keys from lib/caches.nix explicitly, whatever nix.conf says.
 { config, lib, ... }:
 let
-  caches = import ../../lib/caches.nix;
-  hosts = [
-    "cache.scientistexperience.net"
-    "cache.nixos.org"
-  ];
-  pick = prefix: lib.filter (e: lib.any (h: lib.hasPrefix (prefix h) e) hosts);
-  substituters = pick (h: "https://${h}") caches.substituters;
-  publicKeys = pick (h: "${h}-") caches.publicKeys;
+  inherit (config.flake.lib.sandboxCaches) hosts substituters publicKeys;
 
   profiles = config.flake.lib.sandboxSetupProfiles;
 

@@ -1,0 +1,22 @@
+{
+  "build": {
+    "id": 4176,
+    "number": 4040,
+    "status": "succeeded",
+    "branch": "gitea-mq/batch/1149",
+    "pr_number": null,
+    "commit_sha": "d0c6e23a8227cf7e8eacb0786bb5edc0e38654ea",
+    "tree_hash": "c29e4a7c1f3b7c6d30ffc5f595937faa7f55a199"
+  },
+  "attributes": [
+    {
+      "attr": "checks.x86_64-linux.gitleaks",
+      "system": "x86_64-linux",
+      "status": "succeeded",
+      "cached": false,
+      "outputs": {
+        "out": "/nix/store/qa7im2kyman7blapwca34gyiviqqpm86-gitleaks-check"
+      }
+    }
+  ]
+}

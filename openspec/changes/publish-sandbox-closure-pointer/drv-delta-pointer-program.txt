@@ -1,0 +1,19 @@
+# The declared drvPath differences of publish-sandbox-closure-pointer's
+# third step, the pointer program, its rehearsal and the field check, run
+# from its parent to its commit:
+# `just drv-diff <parent> <commit> openspec/changes/publish-sandbox-closure-pointer/drv-delta-pointer-program.txt`.
+# The step declares no effect and no secret, so no effect, host, home or
+# runtime test changes. modules/apps/sandbox-setup.nix and
+# modules/checks/sandbox-manifest.nix read the caches and the published
+# systems from flake.lib instead of their own copies, to the same values, so
+# the setup apps and the manifest keep their drvPaths.
+checks.x86_64-linux.package-sandbox-pointer added  # new: pkgs/by-name/sandbox-pointer
+checks.aarch64-darwin.package-sandbox-pointer added  # new: pkgs/by-name/sandbox-pointer
+checks.x86_64-linux.sandbox-pointer-rehearsal added  # new: modules/checks/sandbox-pointer-rehearsal.nix
+checks.x86_64-linux.sandbox-pointer-fields added  # new: modules/checks/sandbox-pointer-fields.nix
+checks.x86_64-linux.apps-build changed  # gains the sandbox-pointer-effect app's program (modules/effects/vanixiets/sandbox-pointer.nix)
+checks.x86_64-linux.fleet-alert changed  # the CheckOutgrewItsClass size-rule clause renders every size-classed check, which gains the three x86_64-linux checks above
+checks.x86_64-linux.pin-realized changed  # its `pins` source keeps every top-level directory of pkgs/by-name, which gains sandbox-pointer (modules/checks/pin-realized.nix)
+checks.aarch64-darwin.pin-realized changed  # its `pins` source keeps every top-level directory of pkgs/by-name, which gains sandbox-pointer (modules/checks/pin-realized.nix)
+checks.x86_64-linux.updater-repository-paths changed  # takes the whole pkgs/by-name directory as `updaters`, which gains sandbox-pointer (modules/checks/hooks.nix)
+checks.aarch64-darwin.updater-repository-paths changed  # takes the whole pkgs/by-name directory as `updaters`, which gains sandbox-pointer (modules/checks/hooks.nix)

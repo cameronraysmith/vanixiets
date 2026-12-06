@@ -8,6 +8,7 @@
 { config, lib, ... }:
 let
   profiles = config.flake.lib.sandboxSetupProfiles;
+  published = system: lib.elem system config.flake.lib.sandboxPointer.systems;
   devShells = lib.unique (lib.concatMap (p: p.devShells) (lib.attrValues profiles));
 in
 {
@@ -47,7 +48,7 @@ in
       missing = lib.filter (e: !(config.checks ? ${e.check})) entries;
     in
     {
-      testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
+      testSizes.checks = lib.optionalAttrs (published system) {
         devshell-default-inputs = {
           class = "medium";
           measured = false;
@@ -57,7 +58,7 @@ in
           measured = false;
         };
       };
-      checks = lib.optionalAttrs (system == "x86_64-linux") (
+      checks = lib.optionalAttrs (published system) (
         lib.listToAttrs (
           map (
             shell: lib.nameValuePair "devshell-${shell}-inputs" self'.devShells.${shell}.inputDerivation

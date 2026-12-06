@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "id": 4199,
+      "number": 4063,
+      "status": "succeeded",
+      "branch": "main",
+      "pr_number": null,
+      "commit_sha": "85e7ec1b385d7b6b2344f771772b89c56366f00a",
+      "tree_hash": "6af0a5e3a7c15e4fc0ebb88c281aab5c452e6bd6"
+    },
+    {
+      "id": 4198,
+      "number": 4062,
+      "status": "succeeded",
+      "branch": "main",
+      "pr_number": null,
+      "commit_sha": "d619ba017eecdf0493a01f2a3966341119896b71",
+      "tree_hash": "b4c901a9c8dfdf8301449b68521fdc500346aeb8"
+    }
+  ],
+  "page": 1,
+  "has_next": true
+}

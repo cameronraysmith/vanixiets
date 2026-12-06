@@ -1,0 +1,22 @@
+{
+  "build": {
+    "id": 4151,
+    "number": 4015,
+    "status": "succeeded",
+    "branch": "main",
+    "pr_number": 4879,
+    "commit_sha": "6113941e612dfc087be9f340273c0c8b0b4d2952",
+    "tree_hash": "9b4fc9027e62fa8f32f6879172af231e04d42c15"
+  },
+  "attributes": [
+    {
+      "attr": "checks.x86_64-linux.gitleaks",
+      "system": "x86_64-linux",
+      "status": "succeeded",
+      "cached": false,
+      "outputs": {
+        "out": "/nix/store/xawbavbci5xw7pymyx1q6fggvd0ncrz7-gitleaks-check"
+      }
+    }
+  ]
+}
