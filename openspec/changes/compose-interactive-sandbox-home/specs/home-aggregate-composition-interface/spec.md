@@ -75,7 +75,7 @@ No profile SHALL restate the lists' members, and no person's home SHALL gain an 
 
 ### Requirement: Secret and unit posture are assertions over plain-data functions
 
-(C5) `flake.lib.sandboxSecretProblems` and `flake.lib.sandboxUnitProblems` SHALL map plain data (secret names with their defining files; enabled user unit names) to problems naming each secret defined outside `modules/home/users/` and each unit other than `sops-nix`, and `sandbox`'s assertions SHALL fail evaluation with those problems; a structure check SHALL call both on synthetic data and fail unless each mutant gives exactly the problems it names.
+(C5) `flake.lib.sandboxSecretProblems` and `flake.lib.sandboxUnitProblems` SHALL map plain data (the profile, secrets with their defining files, enabled user units) to problems naming each secret defined outside the profile's own directory `modules/home/users/<profile>/` and each unit other than `sops-nix`, and `sandbox`'s assertions SHALL fail evaluation with those problems; a structure check SHALL call both on synthetic data and fail unless each mutant gives exactly the problems it names.
 
 **Discharged by**: the two functions, `sandbox`'s assertions, the structure check with its size class.
 

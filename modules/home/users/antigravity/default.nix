@@ -16,6 +16,12 @@ let
       vanixiets.sandbox.sopsDir = "/dev/shm/antigravity-sops";
       vanixiets.sandbox.workspaceDirectory = "/home/antigravity/cameronraysmith";
 
+      # The platform owns ~/.bashrc and its agent appends to it, and the
+      # person's terminal inherits NIX_PROFILES naming root's profile.
+      vanixiets.sandbox.startupFile = "platform-append";
+      vanixiets.sandbox.rewriteRootNixProfiles = true;
+      vanixiets.sandbox.handOverShell = "fish";
+
       # The setup step (modules/apps/sandbox-setup.sh) activates as antigravity
       # and logs to the same directory, which that user can write.
       vanixiets.sandbox.bootstrapReport = {

@@ -19,7 +19,8 @@
     systems = [ "x86_64-linux" ];
 
     # The agent sandbox list claude-sandbox also takes, without its hooks: the
-    # user context, the skill corpus and the tools the skills call. `ai` is not
+    # user context, the skill corpus and the tools the skills call; then the
+    # interactive list and herdr for the person's terminal. `ai` is not
     # imported, for claude-sandbox's reasons; the platform owns the agent
     # binary. base-sops stays because the `sandbox` aggregate sets options it
     # declares.
@@ -29,6 +30,8 @@
         base-sops
         sandbox
       ]
-      ++ config.flake.lib.agentSandboxAggregates;
+      ++ config.flake.lib.agentSandboxAggregates
+      ++ config.flake.lib.interactiveAggregates
+      ++ [ herdr ];
   };
 }

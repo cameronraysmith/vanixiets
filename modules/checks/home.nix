@@ -69,7 +69,10 @@ in
       testSizes.checks =
         {
           x86_64-linux = {
-            home-manager-antigravity.class = "small";
+            home-manager-antigravity = {
+              class = "medium";
+              measured = false;
+            };
             home-manager-christophersmith.class = "small";
             home-manager-claude-sandbox.class = "small";
             home-manager-crs58.class = "small";

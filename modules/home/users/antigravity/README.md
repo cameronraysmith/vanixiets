@@ -1,8 +1,8 @@
 # antigravity
 
-The home-manager configuration `antigravity@x86_64-linux` gives an Antigravity remote environment's agent the operator's user context, skill corpus and command-line tools.
-It runs as the unprivileged `antigravity` with home `/home/antigravity`, declares no secrets, and imports the shared `sandbox` aggregate (`modules/home/sandbox/`) that `claude-sandbox` also uses, with the same aggregates less the Claude Code hooks.
-The design and the environment's measured facts are in the OpenSpec change `bootstrap-antigravity-sandbox`.
+The home-manager configuration `antigravity@x86_64-linux` gives an Antigravity remote environment's agent the operator's user context, skill corpus and command-line tools, and gives the terminal a person opens there his interactive environment.
+It runs as the unprivileged `antigravity` with home `/home/antigravity`, declares no secrets, and imports the shared `sandbox` aggregate (`modules/home/sandbox/`) that `claude-sandbox` also uses, with the agent sandbox list less the Claude Code hooks, followed by the interactive list (`core`, `development`, `shell`, `terminal`) and `herdr`.
+The design and the environment's measured facts are in the OpenSpec changes `bootstrap-antigravity-sandbox` and `compose-interactive-sandbox-home`.
 
 ## How an environment gets the profile
 
@@ -34,7 +34,36 @@ The script exits with the first failing step's status, and `|| true` keeps that 
 - A root-running platform, or a user named as no profile, gets a profile only by setting `SANDBOX_PROFILE` to its name; `claude-sandbox` is never selected by being root.
 - `sandbox-setup` rewrites two files: `/etc/environment`, from which the platform takes every agent command's environment, and `/etc/antigravity-devbox/environment`, from which `/etc/profile.d/antigravity-devbox.sh` sets a terminal's PATH when `/opt/antigravity/bin` is not yet on it.
   A file that does not exist is skipped, and one without a `PATH=` line is left alone and named in `install.log`.
-- Two limits remain in a terminal a person opens: `NIX_PROFILES` and `XDG_DATA_DIRS` there still name `/root/.nix-profile`, which the user cannot read and on which no tool lookup depends, and an interactive shell sources neither the home's session variables nor any home-managed shell configuration, so only PATH comes from the profile.
+- The interactive list makes the closure about 11.6 GB against 5.8 GB for the agent list alone, an estimated 139-183 s of realise in every conversation against 70-92 s, whether or not a terminal is opened.
+- `NIX_PROFILES` and `XDG_DATA_DIRS` in a terminal name `/root/.nix-profile`, inherited from the platform's wrapper shell; the terminal's entry file replaces that entry with `~/.nix-profile`.
+  Agent commands keep the inherited values.
+
+## What a terminal gets
+
+The profile sets `vanixiets.sandbox.startupFile = "platform-append"`: the platform owns `~/.bashrc`, so home-manager writes its bash configuration to `~/.config/sandbox-shell/bashrc` with the entry file `~/.config/sandbox-shell/entry.sh` beside it, and owns no `~/.bashrc`, `~/.profile` or `~/.bash_profile`.
+Each activation appends one line to `~/.bashrc` when it is not there already, creating the file only if it is absent:
+
+```bash
+[ -r "$HOME/.config/sandbox-shell/entry.sh" ] && . "$HOME/.config/sandbox-shell/entry.sh"
+```
+
+The skel `~/.profile` sources `~/.bashrc`, so the terminal's interactive login bash reads the line.
+The entry file returns at once in a shell that is not interactive, which is how the platform runs agent commands, so an agent command gains none of the home's variables, prompt hooks or traps, even after the platform's agent deletes `~/.bashrc`'s own non-interactive guard.
+In an interactive shell it corrects `NIX_PROFILES` and `XDG_DATA_DIRS`, sources the home's session variables and the generated bashrc, which carries starship, atuin, zoxide, fzf, direnv, carapace and the shell aliases (`e` is `nvim`, with its LazyVim configuration), and then hands the terminal to fish.
+A nested interactive bash configures itself again; a herdr pane starts fish, the shell the `herdr` aggregate configures for panes.
+`/opt/antigravity/bin` stays first on PATH: the home adds no session PATH entry, and the bashrc only appends.
+
+Fish starts when it passes a start check (`fish -c exit` within 5 seconds) and `SANDBOX_NO_FISH` is unset or empty; leaving fish, with `exit` or Ctrl-D, closes the terminal whatever status fish returns.
+When the check fails the terminal stays in the configured bash with one line saying fish did not start.
+Set `SANDBOX_NO_FISH=1` to stay in bash, as in `SANDBOX_NO_FISH=1 bash -l`; fish runs with it set, so a bash started from fish stays bash.
+The hand-over happens where the home's line stands in `~/.bashrc`, so what the platform's agent appends to `~/.bashrc` after that line does not reach the person's fish; `SANDBOX_NO_FISH=1` or a new bash shows it.
+
+atuin records history locally and never syncs, because no key exists in the environment.
+Commits made from the terminal use the agent's version-control configuration: they carry the profile's author (`~/.gitconfig`'s `user.name` and `user.email`) and are unsigned.
+
+Nothing removes the appended line.
+In a home without the entry file its `-r` test makes it do nothing; delete the line from `~/.bashrc` by hand to remove it.
+The environment is discarded with its conversation, and the next conversation's setup appends it again.
 
 ## What a conversation sees
 

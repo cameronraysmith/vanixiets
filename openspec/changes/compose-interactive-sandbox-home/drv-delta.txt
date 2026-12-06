@@ -1,12 +1,18 @@
-# The declared drvPath differences of each of compose-interactive-sandbox-home's
-# first two steps, the shared lists and the split of development with the
-# user service manager fact, each run from its parent to its commit:
+# The declared drvPath differences of compose-interactive-sandbox-home's
+# third step, the sandbox shell modes, the posture rules and the interactive
+# Antigravity home, run from its parent to its commit:
 # `just drv-diff <parent> <commit> openspec/changes/compose-interactive-sandbox-home/drv-delta.txt "x86_64-linux aarch64-darwin aarch64-linux"`.
-# Only derivations that take an edited source as an input change; the checks
-# and runtime tests built from the whole flake source, or all of modules/,
-# are allowed by modules/apps/drv-diff-base-allow.txt and are not repeated
-# here. Both steps edit modules/home/users/lib.nix. No home configuration,
-# toplevel or machine check is declared, because naming the lists and moving
-# parts between aggregates every person takes changes no home's composition,
-# and the sandbox homes start none of the units the fact turns off.
-checks.x86_64-linux.eval-users-lib changed  # its test imports ${./lib.nix} (modules/home/users/lib.test.nix:26), the file holding the lists, which this step edits
+# Only derivations that take an edited source or a changed value as an input
+# change; the checks and runtime tests built from the whole flake source, or
+# all of modules/, are allowed by modules/apps/drv-diff-base-allow.txt and are
+# not repeated here. No other home changes: claude-sandbox and every person's
+# home keep their activation drvPaths. Magnetite moves only through the size
+# table its deployed CheckOutgrewItsClass rule renders; the comparison of its
+# toplevel derivations at both commits differs only in that rule's text.
+home.antigravity@x86_64-linux changed  # takes the interactive list and herdr, and sets startupFile, rewriteRootNixProfiles and handOverShell (modules/home/users/antigravity/{meta,default}.nix, modules/home/sandbox/default.nix)
+checks.x86_64-linux.home-manager-antigravity changed  # binds that home's activation package (modules/checks/home.nix)
+checks.x86_64-linux.structure-sandbox-posture added  # the secret and unit rules' witness (modules/checks/structure/sandbox-posture.nix)
+checks.x86_64-linux.sandbox-graphical-aggregates added  # the graphical rule over the setup profiles' homes (modules/checks/sandbox-graphical-aggregates.nix)
+nixos.magnetite changed  # the deployed CheckOutgrewItsClass rule renders flake.lib.checkSizes (modules/nixos/fleet-alert.nix:628, modules/nixos/fleet-alert/rules.nix:85), which gains the two new checks and re-declares home-manager-antigravity medium with measured = false
+checks.x86_64-linux.nixos-magnetite changed  # embeds nixos.magnetite's toplevel (modules/checks/machines.nix)
+checks.x86_64-linux.fleet-alert changed  # renders every testSizes.checks entry (flake.lib.checkSizes), which gains the two new checks and re-declares home-manager-antigravity

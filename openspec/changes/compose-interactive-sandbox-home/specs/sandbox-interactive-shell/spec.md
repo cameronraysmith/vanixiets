@@ -56,7 +56,7 @@
 
 ### Requirement: The terminal hands over to fish without risking the terminal
 
-(S4) In the Antigravity profile, a person's terminal SHALL start fish after configuring bash when fish starts, SHALL NOT start it when the opt-out variable is set, SHALL leave the person in the configured bash when fish does not start, and SHALL close when the person leaves fish, whatever status fish returns.
+(S4) In the Antigravity profile, a person's terminal SHALL start fish after configuring bash when fish passes a start probe and SHALL NOT start it when the opt-out variable is set; once fish has passed the probe, the terminal SHALL exit with fish's status, whatever it is, when fish exits, and it SHALL stay in the configured bash only when fish cannot start, its probe failing or timing out.
 
 **Relies on**: A660.
 
@@ -69,7 +69,7 @@
 
 #### Scenario: Fish does not start
 
-- **WHEN** fish fails or hangs at startup
+- **WHEN** fish's start probe fails or does not finish in time
 - **THEN** the person is at a configured bash prompt with one line saying fish did not start
 
 #### Scenario: The person opts out

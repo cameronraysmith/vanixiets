@@ -33,7 +33,7 @@ Nothing goes into a shared package list on the grounds that several aggregates m
 
 Per-user exceptions are overrides, not omissions.
 A user who cannot run one module of an aggregate imports the aggregate and disables that module with `lib.mkForce` in `users/<name>/default.nix`, keeping the rest of the capability; an exception shared by several users is its own aggregate.
-The `sandbox` aggregate does this for `programs.bash.enable` in `users/claude-sandbox` and `users/antigravity`, the profiles that run in a hosted agent sandbox.
+The `sandbox` aggregate does this for `programs.bash.enable` in `users/claude-sandbox` and `users/antigravity`, the profiles that run in a hosted agent sandbox, while the profile leaves `vanixiets.sandbox.startupFile` at `"none"`; under `"platform-append"`, which `users/antigravity` sets, it enables bash and retargets its files instead.
 A fact about the home that several parts read is an option its owner declares, read with a default: `sandbox` declares `vanixiets.sandbox.userServiceManager`, false there by default, and the parts that start a user service or timer (`ssh-agent` in `core`, `jj-pr-sync` in `development`, and `gpg-agent`, `home-manager-auto-expire` and the rclone remotes' `rclone-config` unit in `tools`) read it as `config.vanixiets.sandbox.userServiceManager or true`, so a home without `sandbox` starts them as before.
 
 Reusable options and shared data are named deferred modules or `flake.lib` values, never `_name.nix` files pulled in through `imports`; `core/catppuccin.nix` shows the pattern.
