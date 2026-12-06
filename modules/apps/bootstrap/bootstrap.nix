@@ -1,7 +1,7 @@
 # Flake app: re-run the bootstrap flow from a host where nix is already installed
 #
-# The repo's primary bootstrap entry point is the
-# Makefile (`make bootstrap`), which installs nix itself via the NixOS
+# The repo's primary bootstrap entry point is scripts/bootstrap/bootstrap.sh
+# (`make bootstrap`), which installs nix itself via the NixOS
 # community installer and only then installs direnv. This flake app, by
 # contrast, can only run once nix is already present (since `nix run`
 # requires nix). It exists for reproducibility / scripting on hosts that

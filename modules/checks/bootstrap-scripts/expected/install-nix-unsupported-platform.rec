@@ -1,0 +1,9 @@
+status 1
+--- calls
+uname [-s]
+uname [-m]
+uname [-s]
+uname [-m]
+--- stdout
+Installing Nix...
+Unsupported platform: Darwin-x86_64

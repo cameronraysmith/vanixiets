@@ -1,0 +1,7 @@
+status 0
+--- calls
+nix [profile] [install] [nixpkgs#direnv] BOOTSTRAP_PROFILE_SOURCED=1
+--- stdout
+Installing direnv...
+
+See https://direnv.net/docs/hook.html if you would like to add direnv to your shell

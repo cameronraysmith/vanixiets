@@ -1,0 +1,26 @@
+status 0
+--- calls
+--- stdout
+Installing Nix...
+Nix is already installed.
+Installing direnv...
+direnv is already installed.
+
+See https://direnv.net/docs/hook.html if you would like to add direnv to your shell
+
+● Bootstrap of nix and direnv complete!
+
+Next steps:
+1. Start a new shell session (to load nix in PATH)
+2. Run 'make verify' to check your installation
+3. Derive your sops age key from your Bitwarden SSH key (first time only):
+   see 'Workstation age key' in packages/docs/src/content/docs/guides/secrets-management.md
+4. Run 'nix develop' to enter the development environment
+
+Optional: Auto-activate development environment with direnv
+  - See https://direnv.net/docs/hook.html to add direnv to your shell
+  - Start a new shell session
+  - cd out and back into the project directory
+  - Run 'direnv allow' to activate
+
+For detailed documentation, see docs/new-user-host.md

@@ -1,0 +1,12 @@
+status 1
+--- calls
+nix [--version]
+nix [flake] [--help]
+--- stdout
+
+Verifying installation...
+
+Checking nix installation: ● nix found at @WORK@/verify-flakes-disabled/stubs/nix
+nix (Nix) 2.35.4
+
+Checking nix flakes support: ⊘ flakes not enabled

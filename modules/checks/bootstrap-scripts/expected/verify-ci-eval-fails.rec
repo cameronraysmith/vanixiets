@@ -1,0 +1,21 @@
+status 1
+--- calls
+nix [--version] CI=1
+nix [flake] [--help] CI=1
+nix [flake] [metadata] [.] CI=1
+nix [eval] [--raw] [--impure] [--expr] [builtins.currentSystem] CI=1
+nix [eval] [--accept-flake-config] [.#devShells.x86_64-linux.default] [--apply] [x: "ok"] CI=1
+--- stdout
+
+Verifying installation...
+
+Checking nix installation: ● nix found at @WORK@/verify-ci-eval-fails/stubs/nix
+nix (Nix) 2.35.4
+
+Checking nix flakes support: ● flakes enabled
+
+Checking direnv installation: ● direnv found
+
+Checking flake validity: ● flake is valid
+
+Checking devShell: ⊘ devShell evaluation failed

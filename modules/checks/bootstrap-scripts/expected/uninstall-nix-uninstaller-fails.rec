@@ -1,0 +1,5 @@
+status 3
+--- calls
+/nix/nix-installer [uninstall]
+--- stdout
+Uninstalling Nix...

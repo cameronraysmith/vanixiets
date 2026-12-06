@@ -1,8 +1,8 @@
 # Flake app: verify the host's nix + flakes + direnv + devShell setup.
 #
-# Chicken-and-egg note: Mirrors `make verify` from the repo-root Makefile.
-# The Makefile version is callable from a nix-free shell (it's plain
-# make + shell). This flake-app version assumes nix is already installed
+# Chicken-and-egg note: Mirrors scripts/bootstrap/verify.sh, which
+# `make verify` runs. That script is callable from a nix-free shell (plain
+# bash). This flake-app version assumes nix is already installed
 # (since `nix run` requires nix); it exists so scripted contexts (CI,
 # post-bootstrap sanity checks, nixbot effects) can invoke the audit
 # without depending on GNU make being on PATH.

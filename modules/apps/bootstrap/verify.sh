@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# Mirrors `make verify` minus the devShell build because expensive.
+# Mirrors scripts/bootstrap/verify.sh (`make verify`) minus the devShell build because expensive.
 set -euo pipefail
 
 usage() {

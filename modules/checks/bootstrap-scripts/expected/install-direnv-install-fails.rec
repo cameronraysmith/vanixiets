@@ -1,0 +1,5 @@
+status 1
+--- calls
+nix [profile] [install] [nixpkgs#direnv] BOOTSTRAP_PROFILE_SOURCED=1
+--- stdout
+Installing direnv...

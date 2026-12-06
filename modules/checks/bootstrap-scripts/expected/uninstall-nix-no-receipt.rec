@@ -1,0 +1,5 @@
+status 1
+--- calls
+--- stdout
+Uninstalling Nix...
+No install receipt at /nix/receipt.json, but /nix exists: this Nix was not installed by nix-installer, so refusing to guess at how to remove it.

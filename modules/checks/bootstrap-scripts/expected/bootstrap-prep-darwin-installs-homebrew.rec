@@ -1,0 +1,16 @@
+status 0
+--- calls
+xcode-select [-p]
+curl [-fsSL] [https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh]
+--- stdout
+Installing darwin prerequisites...
+
+Step 1: Xcode Command Line Tools
+  ● Xcode CLI tools already installed
+
+Step 2: Homebrew
+  Installing Homebrew...
+homebrew installer ran
+
+● Darwin prerequisites complete!
+Next: Run 'make bootstrap' to install Nix

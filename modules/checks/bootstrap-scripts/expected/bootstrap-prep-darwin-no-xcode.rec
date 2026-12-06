@@ -1,0 +1,10 @@
+status 1
+--- calls
+xcode-select [-p]
+xcode-select [--install]
+--- stdout
+Installing darwin prerequisites...
+
+Step 1: Xcode Command Line Tools
+  Installing Xcode CLI tools (this will open a dialog)...
+  ⏳ Wait for installation to complete, then re-run this target

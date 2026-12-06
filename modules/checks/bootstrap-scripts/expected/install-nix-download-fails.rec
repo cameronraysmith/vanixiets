@@ -1,0 +1,19 @@
+status 1
+--- calls
+uname [-s]
+uname [-m]
+curl [--proto] [=https] [--tlsv1.2] [-sSf] [-L] [--retry] [3] [--retry-delay] [5] [https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-x86_64-linux] [-o] [/tmp/nix-installer]
+sleep [10]
+curl [--proto] [=https] [--tlsv1.2] [-sSf] [-L] [--retry] [3] [--retry-delay] [5] [https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-x86_64-linux] [-o] [/tmp/nix-installer]
+sleep [10]
+curl [--proto] [=https] [--tlsv1.2] [-sSf] [-L] [--retry] [3] [--retry-delay] [5] [https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-x86_64-linux] [-o] [/tmp/nix-installer]
+--- stdout
+Installing Nix...
+Platform: x86_64-linux
+Downloading from: https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-x86_64-linux
+Attempt 1 of 3...
+Download or install failed, waiting 10 seconds before retry...
+Attempt 2 of 3...
+Download or install failed, waiting 10 seconds before retry...
+Attempt 3 of 3...
+Failed to install nix after 3 attempts

@@ -1,0 +1,28 @@
+status 0
+--- calls
+nix [--version]
+nix [flake] [--help]
+nix [flake] [metadata] [.]
+nix [develop] [--accept-flake-config] [--command] [bash] [-c] [command -v age-keygen && command -v ssh-to-age && command -v sops && command -v just]
+--- stdout
+
+Verifying installation...
+
+Checking nix installation: ● nix found at @WORK@/verify-passes-no-nix-conf/stubs/nix
+nix (Nix) 2.35.4
+
+Checking nix flakes support: ● flakes enabled
+
+Checking direnv installation: ● direnv found
+
+Checking flake validity: ● flake is valid
+
+Checking devShell: ● age-keygen, ssh-to-age, sops, just available
+
+/etc/nix/nix.conf:
+==================
+(file not found)
+==================
+
+● All verification checks passed!
+
