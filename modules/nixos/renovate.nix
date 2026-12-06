@@ -156,4 +156,12 @@ in
         timerConfig.RandomizedDelaySec = "10min";
       };
     };
+
+  flake.secretRotation.secrets."vars:renovate-github-app-secret-key" = {
+    origin = "issued";
+    place = "github-cameron";
+    procedure = "reissue-set";
+    class = "app-key";
+    overlap = true;
+  };
 }

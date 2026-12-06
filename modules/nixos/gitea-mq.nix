@@ -167,4 +167,20 @@
           }
         ];
     };
+
+  flake.secretRotation.secrets = {
+    "vars:gitea-mq-github-app-secret-key" = {
+      origin = "issued";
+      place = "github-cameron";
+      procedure = "reissue-set";
+      class = "app-key";
+      overlap = true;
+    };
+    "vars:gitea-mq-github-webhook-secret" = {
+      origin = "generated";
+      place = "github-cameron";
+      procedure = "regenerate-and-mirror";
+      class = "webhook";
+    };
+  };
 }

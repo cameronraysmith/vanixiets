@@ -401,4 +401,37 @@ in
         };
       };
     };
+
+  flake.secretRotation.secrets = {
+    "vars:kanidm-admin-password" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+    "vars:kanidm-idm-admin-password" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+    "vars:kanidm-oauth2-omnigent" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+    "vars:kanidm-oauth2-perses" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+    "vars:kanidm-oauth2-synapse" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+  };
 }

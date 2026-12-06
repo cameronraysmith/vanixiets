@@ -419,4 +419,20 @@ in
     config.flake.lib.postgresqlBackupObligations.failures;
 
   flake.modules.nixos.postgresql-backup = module;
+
+  flake.secretRotation.secrets = {
+    "vars:${generators.r2}" = {
+      origin = "issued";
+      place = "cloudflare";
+      procedure = "reissue-prompt";
+      class = "cloud-admin";
+      overlap = true;
+    };
+    "vars:${generators.restic}" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "event-only";
+      class = "data-key";
+    };
+  };
 }

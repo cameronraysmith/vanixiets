@@ -65,4 +65,11 @@
         };
       };
     };
+
+  flake.secretRotation.secrets."vars:ntfy-alerter-env" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "regenerate";
+    class = "service-shared";
+  };
 }

@@ -186,4 +186,20 @@ in
         "regulator-password:${config.vanixiets.secrets.greptimedb-users.files.regulator-password.path}"
       ];
     };
+
+  flake.secretRotation.secrets = {
+    "vars:greptimedb-r2" = {
+      origin = "issued";
+      place = "cloudflare";
+      procedure = "reissue-prompt";
+      class = "cloud-admin";
+      overlap = true;
+    };
+    "vars:greptimedb-users" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+  };
 }

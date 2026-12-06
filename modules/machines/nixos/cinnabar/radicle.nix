@@ -58,4 +58,11 @@
         };
       };
     };
+
+  flake.secretRotation.secrets."vars:radicle" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "regenerate";
+    class = "host-identity";
+  };
 }

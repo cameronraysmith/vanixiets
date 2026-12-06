@@ -278,4 +278,32 @@ in
         };
       };
     };
+
+  flake.secretRotation.secrets = {
+    "vars:omnigraph-r2" = {
+      origin = "issued";
+      place = "cloudflare";
+      procedure = "reissue-prompt";
+      class = "cloud-admin";
+      overlap = true;
+    };
+    "vars:omnigraph-bearer-tokens" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+    "vars:omnigraph-monitor-token" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+    "vars:omnigraph-seeder-token" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+  };
 }

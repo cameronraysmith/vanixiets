@@ -440,4 +440,12 @@ in
   fleetObligations.r2UsageObligations.failures = config.flake.lib.r2UsageObligations.failures;
 
   flake.modules.nixos.r2-usage = module;
+
+  flake.secretRotation.secrets."vars:cloudflare-analytics" = {
+    origin = "issued";
+    place = "cloudflare";
+    procedure = "reissue-prompt";
+    class = "third-party-key";
+    overlap = true;
+  };
 }

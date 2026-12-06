@@ -523,4 +523,19 @@
         // lib.mapAttrs' perServiceVhost cfg.services;
       };
     };
+
+  flake.secretRotation.secrets = {
+    "vars:kanidm-oauth2-sso" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+    "vars:sso-cookie-secret" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+  };
 }

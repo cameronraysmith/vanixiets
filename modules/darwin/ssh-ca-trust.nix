@@ -37,4 +37,11 @@
             publicKey = config.vanixiets.secrets.openssh-ca.files."id_ed25519.pub".value;
           };
     };
+
+  flake.secretRotation.secrets."vars:openssh-ca" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "ca-overlap";
+    class = "ca-key";
+  };
 }

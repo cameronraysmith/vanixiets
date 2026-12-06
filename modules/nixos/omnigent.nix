@@ -191,4 +191,11 @@ in
         };
       };
     };
+
+  flake.secretRotation.secrets."vars:omnigent-cookie-secret-omnigent" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "regenerate";
+    class = "service-shared";
+  };
 }

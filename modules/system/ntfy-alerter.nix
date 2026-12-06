@@ -34,4 +34,11 @@ in
 {
   flake.modules.nixos.ntfy-alerter = generator;
   flake.modules.darwin.ntfy-alerter = generator;
+
+  flake.secretRotation.secrets."vars:ntfy-alerter" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "regenerate";
+    class = "service-shared";
+  };
 }

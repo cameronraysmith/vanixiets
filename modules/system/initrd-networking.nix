@@ -35,4 +35,11 @@
         "virtio_net" # Network devices
       ];
     };
+
+  flake.secretRotation.secrets."vars:initrd-ssh" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "regenerate";
+    class = "host-identity";
+  };
 }

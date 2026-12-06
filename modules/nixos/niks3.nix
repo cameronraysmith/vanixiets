@@ -137,4 +137,26 @@ in
         flakeLib.nginxMetricsLocation
           config.services.nginx.virtualHosts.${config.services.niks3.nginx.domain};
     };
+
+  flake.secretRotation.secrets = {
+    "vars:niks3-s3" = {
+      origin = "issued";
+      place = "cloudflare";
+      procedure = "reissue-set";
+      class = "cloud-admin";
+      overlap = true;
+    };
+    "vars:niks3-api-token" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+    "vars:niks3-signing-key" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "signing-overlap";
+      class = "signing-key";
+    };
+  };
 }

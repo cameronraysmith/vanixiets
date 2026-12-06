@@ -163,4 +163,19 @@ in
       systemd.services.gitea.unitConfig.StartLimitIntervalSec = 0;
       systemd.services.gitea.serviceConfig.RestartSec = lib.mkForce "30s";
     };
+
+  flake.secretRotation.secrets = {
+    "vars:gitea-admin-password" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+    "vars:gitea-github-oauth" = {
+      origin = "issued";
+      place = "github-cameron";
+      procedure = "reissue-set";
+      class = "app-key";
+    };
+  };
 }

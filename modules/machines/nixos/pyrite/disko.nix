@@ -163,4 +163,11 @@
         };
       };
     };
+
+  flake.secretRotation.secrets."vars:zfs" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "event-only";
+    class = "data-key";
+  };
 }

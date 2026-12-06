@@ -32,4 +32,11 @@
         "perses-password:${config.vanixiets.secrets.greptimedb-users.files.perses-password.path}"
       ];
     };
+
+  flake.secretRotation.secrets."vars:perses-encryption-key" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "regenerate";
+    class = "service-shared";
+  };
 }

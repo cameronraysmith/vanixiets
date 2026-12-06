@@ -473,4 +473,19 @@ in
           };
       };
     };
+
+  flake.secretRotation.secrets = {
+    "vars:nix-grpc-ca" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "ca-overlap";
+      class = "ca-key";
+    };
+    "vars:nix-grpc-cert" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "leaf-cert";
+    };
+  };
 }

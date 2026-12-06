@@ -37,4 +37,11 @@ in
         '';
       };
     };
+
+  flake.secretRotation.secrets."vars:caddy-root-ca" = {
+    origin = "imported";
+    place = "clan";
+    procedure = "unrecorded";
+    class = "ca-key";
+  };
 }

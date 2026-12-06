@@ -405,4 +405,26 @@ in
           };
       };
     };
+
+  flake.secretRotation.secrets = {
+    "vars:otel-ca" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "ca-overlap";
+      class = "ca-key";
+    };
+    "vars:otel-cert" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "leaf-cert";
+    };
+    "vars:langfuse" = {
+      origin = "issued";
+      place = "langfuse";
+      procedure = "reissue-prompt";
+      class = "third-party-key";
+      overlap = true;
+    };
+  };
 }

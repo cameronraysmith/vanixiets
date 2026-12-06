@@ -317,4 +317,20 @@ in
 
   flake.modules.nixos.omnigraph-backup = module;
   flake.modules.nixos.omnigraph.imports = [ modules.nixos.omnigraph-backup ];
+
+  flake.secretRotation.secrets = {
+    "vars:${generators.r2}" = {
+      origin = "issued";
+      place = "cloudflare";
+      procedure = "reissue-prompt";
+      class = "cloud-admin";
+      overlap = true;
+    };
+    "vars:${generators.restic}" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "event-only";
+      class = "data-key";
+    };
+  };
 }

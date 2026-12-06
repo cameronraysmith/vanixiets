@@ -127,4 +127,19 @@ in
       };
     };
   };
+
+  flake.secretRotation.secrets = {
+    "vars:hermes-openrouter-api-key" = {
+      origin = "issued";
+      place = "openrouter";
+      procedure = "reissue-prompt";
+      class = "third-party-key";
+    };
+    "vars:matrix-password-hermes" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+  };
 }

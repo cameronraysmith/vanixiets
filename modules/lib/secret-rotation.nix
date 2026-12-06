@@ -139,8 +139,9 @@ let
             "ca-overlap"
             "signing-overlap"
             "event-only"
+            "unrecorded"
           ];
-          description = "The steps that rotate the value.";
+          description = "The steps that rotate the value; `unrecorded` means the procedure for replacing it has not been established, and names no steps.";
         };
         class = mkOption {
           type = types.enum (lib.attrNames cfg.classes);
@@ -149,7 +150,7 @@ let
         overlap = mkOption {
           type = types.bool;
           default = false;
-          description = "Whether the issuer keeps the old and the new value live at once.";
+          description = "True asserts it is established that the issuer holds the old and the new value live at once; false asserts nothing and is the safe reading.";
         };
         mirrors = mkOption {
           type = types.listOf (types.enum (lib.remove name (lib.attrNames cfg.secrets)));

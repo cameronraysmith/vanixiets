@@ -62,6 +62,16 @@ Ids SHALL be `vars:<generator>`, `sops:<name>`, `legacy:<file>#<key>` or `outsid
 - **WHEN** `secrets."legacy:secrets/shared.yaml#FLAKE_UPDATER_PRIVATE_KEY".mirrors` names an id that is not declared
 - **THEN** evaluating the flake fails, naming both ids
 
+### Requirement: Procedure and overlap claim only what is established
+
+`procedure = "unrecorded"` SHALL mean that the procedure for replacing the value has not been established; it names no steps.
+`overlap = true` SHALL mean it is established that the issuer holds the old and the new value live at once; `overlap = false` SHALL assert nothing and is the safe reading.
+
+#### Scenario: A misspelt procedure
+
+- **WHEN** an entry sets `procedure = "regnerate"`
+- **THEN** evaluating the flake fails, naming the entry and the allowed procedures
+
 ### Requirement: Reader-key and risk names are closed
 
 A reader key's `type` SHALL be one of `x25519`, `x25519-from-ssh`, `mlkem768-x25519` and `mlkem768-p256-tag`; its `custody` a non-empty list drawn from `file`, `password-manager`, `hardware` and `offline`, or `[ "unrecorded" ]`; its `roles` a non-empty list drawn from `root`, `home`, `machine`, `deployer`, `ci` and `recovery`; `risk` one of `outside`, `trust`, `inside`, `data`, `accepted` and `none`; and each `unlocks` element SHALL name a `readerKeys` entry.

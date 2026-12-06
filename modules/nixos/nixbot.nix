@@ -350,4 +350,26 @@ in
             patches = (old.patches or [ ]) ++ flakeLib.nixbotPatches;
           });
     };
+
+  flake.secretRotation.secrets = {
+    "vars:nixbot-github-app-secret-key" = {
+      origin = "issued";
+      place = "github-cameron";
+      procedure = "reissue-set";
+      class = "app-key";
+      overlap = true;
+    };
+    "vars:nixbot-github-oauth-secret" = {
+      origin = "issued";
+      place = "github-cameron";
+      procedure = "reissue-set";
+      class = "app-key";
+    };
+    "vars:nixbot-github-webhook-secret" = {
+      origin = "generated";
+      place = "github-cameron";
+      procedure = "regenerate-and-mirror";
+      class = "webhook";
+    };
+  };
 }

@@ -77,4 +77,11 @@
         }
       ];
     };
+
+  flake.secretRotation.secrets."vars:fleet-deadman-ping" = {
+    origin = "issued";
+    place = "healthchecks";
+    procedure = "reissue-prompt";
+    class = "third-party-key";
+  };
 }

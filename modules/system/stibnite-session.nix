@@ -92,4 +92,11 @@ in
         users.users.${cfg.user}.openssh.authorizedKeys.keys = map trimKey cfg.keys;
       };
     };
+
+  flake.secretRotation.secrets."vars:stibnite-agent-session" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "regenerate";
+    class = "signing-key";
+  };
 }

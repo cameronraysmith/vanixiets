@@ -278,4 +278,19 @@ in
           '';
       };
     };
+
+  flake.secretRotation.secrets = {
+    "vars:matrix-password-cameron" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+    "vars:tuwunel-registration-token" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+  };
 }

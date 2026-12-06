@@ -75,4 +75,11 @@ in
       };
     }) peers;
   };
+
+  flake.secretRotation.secrets."vars:tincr-vanixiets" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "regenerate";
+    class = "host-identity";
+  };
 }

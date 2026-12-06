@@ -62,8 +62,8 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
     - `select` is the generator name, the clan secret name, a legacy `file#key`, or a description for `outside`.
     - `origin` is one of `generated`, `issued`, `imported`.
     - `place` and `class` are enums over the declared names.
-    - `procedure` is one of `regenerate`, `reissue-prompt`, `reissue-set`, `reissue-clan-secret`, `reissue-legacy`, `reissue-actions`, `rekey-reader`, `regenerate-and-mirror`, `ca-overlap`, `signing-overlap`, `event-only`.
-    - `overlap` is a bool: the issuer can hold the new and the old value live at once.
+    - `procedure` is one of `regenerate`, `reissue-prompt`, `reissue-set`, `reissue-clan-secret`, `reissue-legacy`, `reissue-actions`, `rekey-reader`, `regenerate-and-mirror`, `ca-overlap`, `signing-overlap`, `event-only`, or `unrecorded`, which says the procedure for replacing the value has not been established and has no step template.
+    - `overlap` is a bool: true asserts it is established that the issuer holds the new and the old value live at once; false asserts nothing and is the safe reading.
     - `mirrors` lists the ids of copies that must change with it.
   - `destroyedReaders = listOf str`: the age public keys of former readers whose private halves the operator has recorded as destroyed (D8).
   - `readerKeys.<name> = { recipient; type; custody; holder; role; }`, one per reader key named today (D16).
@@ -330,7 +330,7 @@ References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.
   - `holder` names the person, host or automated runner that holds the key.
   - `roles` is a non-empty list drawn from `root` (re-keying and editing every file, used by a person), `home` (decrypting one home's secrets), `machine`, `deployer`, `ci` and `recovery`. Today the operator key carries `[ "root" "home" ]`; the batch splits it into a `root` key and `home` keys (D21), and a key per role lets the custody view show each role's exposure separately.
   - A secret that holds a reader's private half names it in `unlocks`: each `sops:<host>-age.key` unlocks that host's machine key, and each `legacy:secrets/bridge/<user>-age-key.enc` unlocks that person's home key.
-- **What the report does with it**: it types every reader of every value (D17), and with `--custody` it lists, for each reader key whose custody includes `file` or `password-manager`, every value that one stolen copy of that key opens, following `unlocks` transitively, so the operator key's entry shows the whole tree it opens through the machine keys and the bridge keys. It lists every reader key whose custody is `unrecorded` as a problem, so the operator asks its holder.
+- **What the report does with it**: it types every reader of every value (D17), and with `--custody` it lists, for each reader key whose custody includes `file` or `password-manager`, every value that one stolen copy of that key opens, following `unlocks` transitively, so the operator key's entry shows the whole tree it opens through the machine keys and the bridge keys. It lists every reader key whose custody is `unrecorded` as a problem, so the operator asks its holder, and likewise every secret whose `procedure` is `unrecorded`, for which it prints no steps.
 - **Boundary**: the registry check (D3) compares `recipient` with the tree and `type` with the recipient's prefix: the post-quantum types require `age1pq1` or `age1tagpq1`, the classical types forbid both. Custody and roles are declared, not observed; the report states them as declared (A592). For a historical reader with no entry, the report takes the type from the prefix and treats any other `age1…` recipient as classical.
 - **Alternatives considered**: deriving the type from the prefix alone. Rejected because `x25519-from-ssh` and `x25519` share a prefix, and the SSH derivation is what D18 step 3 has to change.
 

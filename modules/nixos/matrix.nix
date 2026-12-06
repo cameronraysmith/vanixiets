@@ -544,4 +544,19 @@
       };
 
     };
+
+  flake.secretRotation.secrets = {
+    "vars:coturn-static-auth-secret" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+    "vars:livekit-keyfile" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+    };
+  };
 }
