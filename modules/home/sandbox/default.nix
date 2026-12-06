@@ -50,15 +50,36 @@ in
         . "$HOME/${shellDir}/bashrc"
       ''
       + lib.optionalString (handOverShell == "fish") ''
-        if [[ -z ''${SANDBOX_NO_FISH:-} ]] && [[ -t 0 ]] && command -v fish >/dev/null; then
-          if ${pkgs.coreutils}/bin/timeout 5 fish -c exit </dev/null >/dev/null 2>&1; then
-            # Not exec, so a fish that fails after the probe returns to bash.
-            # Its status on leaving is its last command's, which is no
-            # failure to start, so the terminal closes whatever it is.
-            SANDBOX_NO_FISH=1 fish
-            exit $?
+        # Deferred to the first prompt, so the lines after the startup line
+        # in ~/.bashrc have run and their exports reach fish.
+        __sandbox_hand_over() {
+          local entry
+          local -a kept=()
+          for entry in "''${PROMPT_COMMAND[@]}"; do
+            entry=''${entry//__sandbox_hand_over/}
+            [[ -n ''${entry//[[:space:];]/} ]] && kept+=("$entry")
+          done
+          if [[ ''${PROMPT_COMMAND@a} == *a* ]]; then
+            PROMPT_COMMAND=("''${kept[@]}")
+          else
+            PROMPT_COMMAND=''${kept[0]-}
           fi
-          echo "fish did not start; staying in bash (SANDBOX_NO_FISH=1 skips it)" >&2
+          unset -f __sandbox_hand_over
+          if [[ -z ''${SANDBOX_NO_FISH:-} ]] && [[ -t 0 ]] && command -v fish >/dev/null; then
+            if ${pkgs.coreutils}/bin/timeout 5 fish -c exit </dev/null >/dev/null 2>&1; then
+              # Not exec, so a fish that fails after the probe returns to bash.
+              # Its status on leaving is its last command's, which is no
+              # failure to start, so the terminal closes whatever it is.
+              SANDBOX_NO_FISH=1 fish
+              exit $?
+            fi
+            echo "fish did not start; staying in bash (SANDBOX_NO_FISH=1 skips it)" >&2
+          fi
+        }
+        if [[ ''${PROMPT_COMMAND@a} == *a* ]]; then
+          PROMPT_COMMAND=(__sandbox_hand_over "''${PROMPT_COMMAND[@]}")
+        else
+          PROMPT_COMMAND="__sandbox_hand_over''${PROMPT_COMMAND:+$'\n'$PROMPT_COMMAND}"
         fi
       '';
 
@@ -154,17 +175,22 @@ in
         default = null;
         description = ''
           The shell the entry file of `startupFile = "platform-append"` hands
-          an interactive terminal to after configuring bash, or null to stay
-          in bash. With `"fish"`, when `SANDBOX_NO_FISH` is unset or empty,
-          stdin is a terminal and `fish` is on PATH, it checks that
-          `fish -c exit` finishes within 5 seconds, then runs fish with
-          `SANDBOX_NO_FISH=1` in its environment and exits with fish's
-          status, so leaving fish closes the terminal; when the check fails
-          it prints one line and the terminal stays in the configured bash.
-          The hand-over runs where the startup line stands in `~/.bashrc`,
-          so lines appended after it, as a platform's agent appends exports,
-          do not reach the handed-over shell; `SANDBOX_NO_FISH=1` or a bash
-          started from it reads them.
+          an interactive terminal to, or null to stay in bash. With
+          `"fish"`, the entry file puts a one-shot at the front of
+          `PROMPT_COMMAND`, as a string or an array, which removes itself
+          and hands over the first time bash is about to draw a prompt, so
+          after the rest of `~/.bashrc` has run. Then, when
+          `SANDBOX_NO_FISH` is unset or empty, stdin is a terminal and
+          `fish` is on PATH, it checks that `fish -c exit` finishes within
+          5 seconds, then runs fish with `SANDBOX_NO_FISH=1` in its
+          environment and exits with fish's status, so leaving fish closes
+          the terminal; when the check fails it prints one line and the
+          terminal stays in the configured bash. Fish inherits only what
+          bash exports, so a later line's exports and PATH reach it and its
+          aliases, functions and shell options do not; a later line that
+          replaces `PROMPT_COMMAND` outright drops the hand-over, and the
+          terminal stays in bash. A shell that never draws a prompt, as
+          `bash -ic` does, never hands over.
         '';
       };
 

@@ -56,11 +56,11 @@
 
 ### Requirement: The terminal hands over to fish without risking the terminal
 
-(S4) In the Antigravity profile, a person's terminal SHALL start fish after configuring bash when fish passes a start probe and SHALL NOT start it when the opt-out variable is set; once fish has passed the probe, the terminal SHALL exit with fish's status, whatever it is, when fish exits, and it SHALL stay in the configured bash only when fish cannot start, its probe failing or timing out.
+(S4) In the Antigravity profile, a person's terminal SHALL start fish at its first prompt, after the shell startup file has run, when fish passes a start probe, and SHALL NOT start it when the opt-out variable is set; once fish has passed the probe, the terminal SHALL exit with fish's status, whatever it is, when fish exits, and it SHALL stay in the configured bash when the probe fails or times out.
 
-**Relies on**: A660.
+**Relies on**: A660, A662.
 
-**Discharged by**: the entry file's start probe and hand-over, turned on by the profile's `handOverShell`.
+**Discharged by**: the entry file's one-shot prompt hook, which runs the start probe and hand-over at the first prompt, turned on by the profile's `handOverShell`.
 
 #### Scenario: Fish starts
 
@@ -75,4 +75,14 @@
 #### Scenario: The person opts out
 
 - **WHEN** `SANDBOX_NO_FISH=1` is set in the terminal's environment
+- **THEN** fish is not started and the person is at a configured bash prompt
+
+#### Scenario: The platform's agent appends to the startup file
+
+- **WHEN** lines after the home's startup line export a variable and add a directory to the search path, and a person opens a terminal
+- **THEN** fish has the variable and the directory, no bash prompt is drawn before fish's, and leaving fish closes the terminal with fish's status without starting fish again
+
+#### Scenario: A later line replaces the prompt hook
+
+- **WHEN** a line after the home's startup line assigns the prompt hook outright rather than adding to it
 - **THEN** fish is not started and the person is at a configured bash prompt

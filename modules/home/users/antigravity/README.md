@@ -51,14 +51,16 @@ Each activation appends one line to `~/.bashrc` when it is not there already, cr
 
 The skel `~/.profile` sources `~/.bashrc`, so the terminal's interactive login bash reads the line.
 The entry file returns at once in a shell that is not interactive, which is how the platform runs agent commands, so an agent command gains none of the home's variables, prompt hooks or traps, even after the platform's agent deletes `~/.bashrc`'s own non-interactive guard.
-In an interactive shell it corrects `NIX_PROFILES` and `XDG_DATA_DIRS`, sources the home's session variables and the generated bashrc, which carries starship, atuin, zoxide, fzf, direnv, carapace and the shell aliases (`e` is `nvim`, with its LazyVim configuration), and then hands the terminal to fish.
+In an interactive shell it corrects `NIX_PROFILES` and `XDG_DATA_DIRS`, sources the home's session variables and the generated bashrc, which carries starship, atuin, zoxide, fzf, direnv, carapace and the shell aliases (`e` is `nvim`, with its LazyVim configuration), and then, at the first prompt, hands the terminal to fish.
 A nested interactive bash configures itself again; a herdr pane starts fish, the shell the `herdr` aggregate configures for panes.
 `/opt/antigravity/bin` stays first on PATH: the home adds no session PATH entry, and the bashrc only appends.
 
 Fish starts when it passes a start check (`fish -c exit` within 5 seconds) and `SANDBOX_NO_FISH` is unset or empty; leaving fish, with `exit` or Ctrl-D, closes the terminal whatever status fish returns.
 When the check fails the terminal stays in the configured bash with one line saying fish did not start.
 Set `SANDBOX_NO_FISH=1` to stay in bash, as in `SANDBOX_NO_FISH=1 bash -l`; fish runs with it set, so a bash started from fish stays bash.
-The hand-over happens where the home's line stands in `~/.bashrc`, so what the platform's agent appends to `~/.bashrc` after that line does not reach the person's fish; `SANDBOX_NO_FISH=1` or a new bash shows it.
+The hand-over waits for bash's first prompt, after every line of `~/.bashrc` has run, so the exports and PATH additions the platform's agent appends after the home's line reach fish.
+Only what bash exports reaches fish: an alias, function or shell option set in those lines stays in bash, where `SANDBOX_NO_FISH=1` or a new bash shows it.
+A line that replaces `PROMPT_COMMAND` outright, rather than adding to it, removes the hand-over, and the terminal opens at a bash prompt instead of fish.
 
 The Antigravity app's terminal draws Nerd Font and Powerline glyphs as empty boxes, so the profile sets `vanixiets.terminal.drawsPrivateUseGlyphs = false`.
 The prompt uses starship's `no-nerd-font` preset with `🌱` and `🔖` as the branch and bookmark symbols, `ls` uses lsd's emoji `unicode` icon theme, nnn is built without icons, and yazi shows no file icons and plain separators.
