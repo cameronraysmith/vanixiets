@@ -1,0 +1,17 @@
+# The measurement's only ssh configuration: step A1 writes it to $T/ssh_config
+# with @T@ replaced by $T, and the ssh wrapper passes it as the only -F.
+# Options are first-obtained-wins, so these come before the devbox CLI's
+# generated block, which is included last and can add only what is unset here.
+Host *
+  IdentityFile @T@/key
+  IdentitiesOnly yes
+  IdentityAgent none
+  UserKnownHostsFile @T@/kh
+  GlobalKnownHostsFile /dev/null
+  StrictHostKeyChecking accept-new
+  ForwardAgent no
+  ForwardX11 no
+  ClearAllForwardings yes
+  ControlPath @T@/cm-%C
+
+Include @T@/home/.ssh/config
