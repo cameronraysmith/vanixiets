@@ -31,6 +31,12 @@ let
   flakeLib = config.flake.lib;
   people = config.flake.users;
   homeModules = config.flake.modules.homeManager;
+  interactiveAggregates = with homeModules; [
+    core
+    development
+    shell
+    terminal
+  ];
   signingKeyLine = lib.types.strMatching "ssh-ed25519 [A-Za-z0-9+/]+=*( .*)?";
   steeringKeyLine = lib.types.strMatching "sk-ssh-ed25519@openssh\\.com [A-Za-z0-9+/]+=*( .*)?";
 
@@ -108,21 +114,47 @@ in
   config.flake.lib.mkUserIdentity = mkUserIdentity;
   config.flake.lib.mkUserContent = mkUserContent;
   config.flake.lib.userContentDefaultsKey = userContentDefaultsKey;
-  config.flake.lib.defaultAggregates = with homeModules; [
-    base-sops
-    agents
-    bioinformatics
-    compute
-    core
-    database
-    development
-    languages
-    publishing
-    security
-    shell
-    terminal
-    tools
+  # The lists several users take, each named once so that a profile takes a
+  # list and appends its own aggregates rather than restating the list.
+  # interactiveAggregates gives a person a shell, terminal, editor and tools,
+  # and is a prefix of defaultAggregates, the list most people take.
+  config.flake.lib.interactiveAggregates = interactiveAggregates;
+  config.flake.lib.defaultAggregates =
+    interactiveAggregates
+    ++ (with homeModules; [
+      base-sops
+      agents
+      bioinformatics
+      compute
+      database
+      languages
+      publishing
+      security
+      tools
+      agents-md
+    ]);
+  # The user context, skill corpus and agent tools that every agent sandbox
+  # profile takes after `base-sops` and `sandbox`.
+  config.flake.lib.agentSandboxAggregates = with homeModules; [
     agents-md
+    agent-context
+    ai-capabilities
+    engineering-tools
+    fd
+    gh
+    ghq
+    git
+    jq
+    jujutsu
+    linear
+    mergify
+    openspec
+    pandoc
+    ripgrep
+    terminal
+    typst
+    vcs-author
+    worktrunk
   ];
   config.flake.lib.mkUserInstance = mkUserInstance;
   config.flake.lib.vcsAuthor = meta: {

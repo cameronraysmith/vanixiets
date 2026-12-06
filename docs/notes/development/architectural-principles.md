@@ -368,7 +368,7 @@ Its finding on stale documents (ADR-0018/0019/0020, the READMEs and this documen
 
 ### O22 [P1] [LOW] Per-user `aggregates` lists are 90% identical across 5 users but each is restated as a literal
 
-- Status: resolved by shape-the-repository-for-its-readers (first pass). The `aggregates` option defaults to `[ ]` (`modules/home/users/lib.nix`); the shared list is `flake.lib.defaultAggregates`, which the four secondary users name in their `meta.nix` (`aggregates = config.flake.lib.defaultAggregates;`), and crs58 states its own.
+- Status: resolved by shape-the-repository-for-its-readers (first pass) and compose-interactive-sandbox-home. The `aggregates` option defaults to `[ ]` (`modules/home/users/lib.nix`); the shared lists are named values in that file: `flake.lib.defaultAggregates`, which begins with `flake.lib.interactiveAggregates` and which the four secondary users name in their `meta.nix` (`aggregates = config.flake.lib.defaultAggregates;`), and `flake.lib.agentSandboxAggregates`. crs58 takes `defaultAggregates` followed by `ai` and `herdr`, `runner` takes it followed by `mac-defaults`, and claude-sandbox and antigravity take `agentSandboxAggregates` after `base-sops` and `sandbox`, claude-sandbox adding `claude-code-hooks`.
 - Locations:
   - `modules/home/users/christophersmith/meta.nix:14-23`
   - `modules/home/users/janettesmith/meta.nix:14-23`
