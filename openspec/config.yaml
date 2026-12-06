@@ -50,6 +50,7 @@ rules:
     - World requirements are indicative, never optative. Their scenarios are violation or monitoring conditions, in the form WHEN the assumption drifts THEN it is void and the requirements relying on it lose their discharge.
     - Interface requirements mention only shared phenomena and never reference world state the machine cannot observe.
     - This repo's designations are nix-flavored and frequently ambiguous between world and machine. A host, a machine, a module, an interface, and a profile all have both a fleet-world sense and a nix-implementation sense. Disambiguate explicitly rather than relying on context.
+    - "Labelled lines (`**Label**: ...`) beside a requirement say why it holds, what it relies on, or what it covers, and never hold an obligation or any part of a requirement's or an assumption's claim, which stays in the requirement text. Explanation labels: `**Reason**:`, `**Commentary**:`, `**Reconciliation**:`. Reliance and scope labels: `**Discharged by**:`, `**Relies on**:`, `**Evidence**:`, `**Scope**:`, `**Trust boundary**:`."
 
   design:
     - Name which boundary each decision sits on when it touches vendored-versus-first-party or source-versus-delivered. Those two boundaries produce most of the rework in this repo.

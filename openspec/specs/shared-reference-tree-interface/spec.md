@@ -9,7 +9,6 @@ Trust boundary: these properties hold at the boundary of the hosts' declared con
 ### Requirement: Sharing hosts are declared, and only they change
 
 The fleet configuration SHALL declare, per host, whether that host shares a reference tree and which Unix accounts participate, and SHALL declare exactly magnetite, pyrite and stibnite as sharing hosts.
-On magnetite and pyrite the participating accounts SHALL be `cameron`, `omnigent-cameron` and `omnigent-janettesmith`; on stibnite they SHALL be `crs58` and `omnigent-cameron`.
 A host not declared as sharing SHALL evaluate to a configuration with no writer account, no reader group, no shared root, and an unchanged git configuration for every account.
 
 #### Scenario: A non-sharing host is evaluated
@@ -22,12 +21,22 @@ A host not declared as sharing SHALL evaluate to a configuration with no writer 
 - **WHEN** a sharing host's reader group membership differs from that host's declared participating accounts
 - **THEN** that host's configuration fails evaluation, naming the extra or missing account
 
+### Requirement: Each sharing host's participating accounts are fixed
+
+On magnetite and pyrite the participating accounts SHALL be `cameron`, `omnigent-cameron` and `omnigent-janettesmith`; on stibnite they SHALL be `crs58` and `omnigent-cameron`.
+
+#### Scenario: The participating accounts are evaluated
+
+- **WHEN** each sharing host's declared participating accounts are evaluated
+- **THEN** magnetite and pyrite declare `cameron`, `omnigent-cameron` and `omnigent-janettesmith`, and stibnite declares `crs58` and `omnigent-cameron`
+
 ### Requirement: The shared root is owned by the writer and closed to everyone else
 
 Each sharing host SHALL provision its shared root at `/var/lib/ghq`, owned by a dedicated writer system account, `ghq` on NixOS and `_ghq` on darwin, with a same-named primary group, with mode `0750`.
-The writer account SHALL have no password, no interactive login shell, no SSH keys, no administrative group, no sudo grant, no Nix trusted-user standing and no credentials.
-Every entry beneath the shared root other than a symbolic link SHALL carry no group-write bit and no permission bit for others; a symbolic link's own mode bits are exempt, because changing what a link points to requires write permission on its directory, which no participating account has.
+Every entry beneath the shared root other than a symbolic link SHALL carry no group-write bit and no permission bit for others; a symbolic link's own mode bits are exempt.
 No participating account SHALL own any entry beneath the shared root.
+
+**Reason**: a symbolic link's own mode bits are exempt because changing what a link points to requires write permission on its directory, which no participating account has.
 
 #### Scenario: A participating account attempts to write beneath the shared root
 
@@ -43,6 +52,15 @@ No participating account SHALL own any entry beneath the shared root.
 
 - **WHEN** a revision of the configuration provisions the root with a group- or other-write bit, or lets the writer create entries carrying either bit
 - **THEN** the executed NixOS test's write-refusal assertions fail for that revision
+
+### Requirement: The writer account holds no credential or privilege
+
+The writer account SHALL have no password, no interactive login shell, no SSH keys, no administrative group, no sudo grant, no Nix trusted-user standing and no credentials.
+
+#### Scenario: The writer account's declaration is evaluated
+
+- **WHEN** a sharing host's declaration of the writer account is evaluated
+- **THEN** it carries no password, no interactive login shell, no SSH keys, no administrative group, no sudo grant, no Nix trusted-user standing and no credentials
 
 ### Requirement: Each participating account resolves the shared root
 
@@ -64,9 +82,11 @@ The discharge of this requirement depends on assumption A35.
 
 Each participating account's git configuration SHALL contain exactly one `safe.directory` entry introduced by this capability, with the value `<shared root>/*`, and SHALL NOT contain `safe.directory = *`.
 No other account's git configuration SHALL contain `safe.directory = *` or a `<dir>/*` entry whose `<dir>` is a proper prefix of the shared root or of its real path.
-Each participating account's git configuration SHALL set `safe.bareRepository` to `explicit`, so a bare repository inside the shared tree is used only when named explicitly; the setting is global to that account's git use, so any bare repository it uses must be named with `--git-dir` or `GIT_DIR`.
-The writer's own git invocations SHALL run with no system or global configuration, and therefore with no `safe.directory` entry.
-The discharge of this requirement depends on assumption A34.
+Each participating account's git configuration SHALL set `safe.bareRepository` to `explicit`.
+
+**Reason**: with `safe.bareRepository` set to `explicit`, a bare repository inside the shared tree is used only when named explicitly; the setting is global to that account's git use, so any bare repository it uses must be named with `--git-dir` or `GIT_DIR`.
+
+**Relies on**: A34; the discharge of this requirement depends on that assumption.
 
 #### Scenario: A participating account runs a read-only git command in a reference repository
 
@@ -83,11 +103,19 @@ The discharge of this requirement depends on assumption A34.
 - **WHEN** any participating account's evaluated git settings contain `safe.directory = *`, or a `safe.directory` value other than `<shared root>/*` attributable to this capability
 - **THEN** that host's configuration fails evaluation
 
+### Requirement: The writer's own git runs with no system or global configuration
+
+The writer's own git invocations SHALL run with no system or global configuration, and therefore with no `safe.directory` entry.
+
+#### Scenario: The writer runs git
+
+- **WHEN** the writer invokes git
+- **THEN** git reads no system or global configuration and so no `safe.directory` entry
+
 ### Requirement: Acquisition is delegated to the writer through a socket-activated entry point
 
 For each participating account, the `ghq` command on its `PATH` SHALL run `list`, `root`, `help`, `--help` and `--version` directly as that account, SHALL refuse `create`, `rm` and `migrate`, and SHALL hand `get` and `get -u` to the writer, one request per target.
 `ghq-sync` SHALL use that same `ghq` command, its `--deepen`, in-place `--full` and `--hydrate` work SHALL be handed to the writer, and it SHALL register resulting paths with the calling account's own zoxide database.
-Requests SHALL reach the writer only through a socket at `/run/ghq-writer.sock` (NixOS) or `/var/run/ghq-writer.sock` (darwin), owned by the writer's group with mode `0660`, whose service starts one handler per connection as the writer with umask `0027`.
 
 #### Scenario: A participating account clones a missing repository
 
@@ -103,6 +131,10 @@ Requests SHALL reach the writer only through a socket at `/run/ghq-writer.sock` 
 
 - **WHEN** a participating account runs `git fetch` or `git clone` directly against a path beneath the shared root
 - **THEN** the operating system refuses the write with a permission error
+
+### Requirement: Requests reach the writer only through its group-owned socket
+
+Requests SHALL reach the writer only through a socket at `/run/ghq-writer.sock` (NixOS) or `/var/run/ghq-writer.sock` (darwin), owned by the writer's group with mode `0660`, whose service starts one handler per connection as the writer with umask `0027`.
 
 #### Scenario: An account outside the writer's group connects to the socket
 
@@ -136,50 +168,86 @@ It SHALL run git and ghq without a shell, with no system or global git configura
 
 ### Requirement: Migration moves only administrators' trees in place, sets other trees aside, and can be rolled back
 
-Migration SHALL move an account's existing tree into the shared root in place only when that account is a member of the host's administrator group (`wheel` on NixOS, `admin` on darwin) at the time of the move; for any other account, and for a tree holding any entry owned by an account other than that administrator or root, writable by every account, group-writable for a group with other members, a non-directory with a hard link outside the tree, or carrying an ACL, an in-place move SHALL be refused with nothing changed, and the plan SHALL list each such entry.
-While a tree moves, it and the shared root SHALL be reachable by no account but root and the writer SHALL be stopped, until the root is opened to the writer's group at the end.
-An in-place move SHALL be made without re-fetching: by rename when the root is empty and on the same filesystem as the account's home, otherwise by copy followed by renaming the source to `~/ghq.pre-shared-<date>`.
-Where two administrators hold the same repository, the deeper clone SHALL be kept and the other SHALL stay in that account's `~/ghq.pre-shared-<date>/`.
-Every entry moved in SHALL be owned by the writer, SHALL NOT be group-writable or carry any permission for others, and SHALL carry no setuid, setgid or sticky bit.
-After the root is opened to the writer's group and while the writer's socket is still stopped, migration SHALL, as the writer with umask `0027` and the shared tree's LFS settings, set back to its staged pointer file every LFS-tracked path whose file holds exactly the content that pointer names, keeping that content and the prior index in the record directory, and refresh the index of each repository it changed; a file whose content differs from its pointer's object SHALL be left as it is, and nothing else in a moved tree is changed.
-Setting a tree aside SHALL rename that account's `~/ghq` to `~/ghq.pre-shared-<date>`, still owned by the account, and SHALL list each repository's upstream URL with the `ghq-sync` command that reacquires it through the writer as that account.
-Migration SHALL list repositories with uncommitted changes or commits on no remote before applying, SHALL record each step, with prior ownership and modes, in a root-owned `0700` directory outside the shared root before taking it, and SHALL refuse an account whose record has not been rolled back.
-`--rollback` SHALL restore each account's prior tree, ownership, modes and the content of every LFS path set back to its pointer, give the account every entry the writer created in that tree after migration, and read the records of earlier versions of the tool; a rollback that stopped part way SHALL resume when run again.
+Migration SHALL move an account's existing tree into the shared root in place only when that account is a member of the host's administrator group (`wheel` on NixOS, `admin` on darwin) at the time of the move; for any other account an in-place move SHALL be refused with nothing changed.
 
 #### Scenario: A non-administrator's tree is to be moved in place
 
 - **WHEN** `--apply` names an account that is not an administrator of the host
 - **THEN** the tool refuses, and no account's tree, the shared root and the record directory are unchanged
 
+### Requirement: Migration refuses an administrator's tree that another account could have written
+
+For a tree holding any entry owned by an account other than that tree's administrator or root, writable by every account, group-writable for a group with other members, a non-directory with a hard link outside the tree, or carrying an ACL, an in-place move SHALL be refused with nothing changed, and the plan SHALL list each such entry.
+
 #### Scenario: Another account could have written an administrator's tree
 
 - **WHEN** an entry in an administrator's tree carries an ACL, is writable by every account, is owned by another account, or is a hard link to a file outside the tree
 - **THEN** the plan lists that entry, `--apply` refuses, and no tree, the shared root and the record directory are changed
+
+### Requirement: A moving tree is closed to others, and every entry moved in is the writer's
+
+While a tree moves, it and the shared root SHALL be reachable by no account but root and the writer SHALL be stopped, until the root is opened to the writer's group at the end.
+Every entry moved in SHALL be owned by the writer, SHALL NOT be group-writable or carry any permission for others, and SHALL carry no setuid, setgid or sticky bit.
 
 #### Scenario: A tree is moving
 
 - **WHEN** an administrator's tree is being moved into the shared root
 - **THEN** an account without administrative authority cannot read the shared root, and the writer accepts no request
 
-#### Scenario: A non-administrator's tree is set aside
-
-- **WHEN** `--set-aside` names an account
-- **THEN** its tree is at `~/ghq.pre-shared-<date>`, still owned by it, `~/ghq` links to the shared root, and each repository's reacquisition command is printed
-
 #### Scenario: An administrator's tree carries a setuid file
 
 - **WHEN** an administrator's tree holding a setuid file is moved in place
 - **THEN** nothing in the shared root carries a setuid, setgid or sticky bit
+
+### Requirement: An in-place move fetches nothing again and keeps the deeper of two administrators' clones
+
+An in-place move SHALL be made without re-fetching: by rename when the root is empty and on the same filesystem as the account's home, otherwise by copy followed by renaming the source to `~/ghq.pre-shared-<date>`.
+Where two administrators hold the same repository, the deeper clone SHALL be kept and the other SHALL stay in that account's `~/ghq.pre-shared-<date>/`.
+
+#### Scenario: Two administrators' trees hold the same repository
+
+- **WHEN** two administrators' trees holding the same repository are moved in place
+- **THEN** no repository is fetched again, the deeper clone is in the shared root, and the other stays in its account's `~/ghq.pre-shared-<date>/`
+
+### Requirement: Migration sets smudged LFS paths back to their pointer files
+
+After the root is opened to the writer's group and while the writer's socket is still stopped, migration SHALL, as the writer with umask `0027` and the shared tree's LFS settings, set back to its staged pointer file every LFS-tracked path whose file holds exactly the content that pointer names, keeping that content and the prior index in the record directory, and refresh the index of each repository it changed.
 
 #### Scenario: An administrator's tree holds smudged LFS content
 
 - **WHEN** an administrator's tree holding an LFS-tracked path whose file is the content its pointer names is moved in place
 - **THEN** the path holds its pointer file afterwards, the writer's git reports it unchanged, every entry beneath the shared root is owned by the writer, and a rollback restores the content byte for byte
 
+### Requirement: Migration changes nothing else in a moved tree
+
+When migration sets LFS paths back to their pointer files, a file whose content differs from its pointer's object SHALL be left as it is, and nothing else in a moved tree is changed.
+
+#### Scenario: An LFS file differs from its pointer's object
+
+- **WHEN** an administrator's tree holding an LFS-tracked path whose file differs from its pointer's object is moved in place
+- **THEN** that file is left as it is, and nothing else in the moved tree is changed
+
+### Requirement: Setting a tree aside leaves it the account's own and names how to reacquire it
+
+Setting a tree aside SHALL rename that account's `~/ghq` to `~/ghq.pre-shared-<date>`, still owned by the account, and SHALL list each repository's upstream URL with the `ghq-sync` command that reacquires it through the writer as that account.
+
+#### Scenario: A non-administrator's tree is set aside
+
+- **WHEN** `--set-aside` names an account
+- **THEN** its tree is at `~/ghq.pre-shared-<date>`, still owned by it, `~/ghq` links to the shared root, and each repository's reacquisition command is printed
+
+### Requirement: Migration lists unsaved work and records each step before taking it
+
+Migration SHALL list repositories with uncommitted changes or commits on no remote before applying, SHALL record each step, with prior ownership and modes, in a root-owned `0700` directory outside the shared root before taking it, and SHALL refuse an account whose record has not been rolled back.
+
 #### Scenario: A dry run is taken
 
 - **WHEN** migration runs without `--apply` or `--set-aside`
 - **THEN** it lists the planned moves, the repositories with uncommitted changes or local-only commits, and the refusal and reacquisition commands for each non-administrator, and changes nothing on disk
+
+### Requirement: A rollback restores each account's prior tree and resumes when stopped part way
+
+`--rollback` SHALL restore each account's prior tree, ownership, modes and the content of every LFS path set back to its pointer, give the account every entry the writer created in that tree after migration, and read the records of earlier versions of the tool; a rollback that stopped part way SHALL resume when run again.
 
 #### Scenario: Migration is rolled back for one account
 
@@ -195,7 +263,6 @@ Migration SHALL list repositories with uncommitted changes or commits on no remo
 
 The declared properties above SHALL be checked by module assertions in the per-machine checks for magnetite, pyrite and stibnite, and the runtime properties by executed NixOS tests of one node declaring the writer, a human and a worker account, with fixture repositories served inside the test.
 The test holding the write probe SHALL include a control proving the probe can observe a successful write.
-Darwin runtime properties SHALL be observed by post-activation inspection on stibnite, recorded with the exact commands run.
 
 #### Scenario: The write probe is broken
 
@@ -204,11 +271,27 @@ Darwin runtime properties SHALL be observed by post-activation inspection on sti
 
 Witness: `vmTests.x86_64-linux.shared-reference-tree.mutations.broken-control`, built on demand, which fails at subtest "the writer's own write succeeds (control)".
 
+### Requirement: Darwin runtime properties are observed on stibnite with the commands recorded
+
+Darwin runtime properties SHALL be observed by post-activation inspection on stibnite, recorded with the exact commands run.
+
+#### Scenario: A darwin runtime property is reported
+
+- **WHEN** a darwin runtime property of this capability is reported as observed
+- **THEN** the report rests on post-activation inspection on stibnite and records the exact commands run
+
 ### Requirement: This capability states its own trust boundary
 
 The properties above SHALL be read as holding at the boundary of the hosts' declared configuration and Unix discretionary permissions, observed by evaluation, by an executed NixOS test and by post-activation inspection.
-They SHALL NOT be read as covering a participating account that sets `GHQ_ROOT` or passes `-c` overrides on its own command line, root or the `ghq` account acting against the tree, the content of upstream repositories, darwin runtime behaviour beyond what inspection on stibnite observed, or any confinement of code running inside an account.
-The writer SHALL NOT delete, rename or relocate a repository: retiring or relocating the clone of a renamed, transferred or deleted upstream is an administrator's act as the writer, which the audit only prints.
+
+#### Scenario: A property above is cited
+
+- **WHEN** a property above is cited as evidence
+- **THEN** it is cited as holding at the boundary of the hosts' declared configuration and Unix discretionary permissions, as observed by evaluation, by an executed NixOS test or by post-activation inspection
+
+### Requirement: What this capability does not cover
+
+The properties above SHALL NOT be read as covering a participating account that sets `GHQ_ROOT` or passes `-c` overrides on its own command line, root or the `ghq` account acting against the tree, the content of upstream repositories, darwin runtime behaviour beyond what inspection on stibnite observed, or any confinement of code running inside an account.
 
 #### Scenario: A guarantee about upstream content is sought
 
@@ -219,6 +302,10 @@ The writer SHALL NOT delete, rename or relocate a repository: retiring or reloca
 
 - **WHEN** a participating account sets `GHQ_ROOT` to a directory it owns
 - **THEN** ghq uses that directory for that process, and this capability makes no claim about it
+
+### Requirement: The writer never deletes, renames or relocates a repository
+
+The writer SHALL NOT delete, rename or relocate a repository: retiring or relocating the clone of a renamed, transferred or deleted upstream is an administrator's act as the writer, which the audit only prints.
 
 #### Scenario: An upstream repository is renamed
 

@@ -118,7 +118,8 @@ This choice rests on the `world-assumptions` capability's assumption that Pi shi
 ### Requirement: Additional shell policy
 
 Nix-owned permission-gate rules MUST classify dangerous commands, semantic mutating HTTP requests, direct `rm`, worktree creation, and Pi package mutation, with direct `rm` and package mutation blocked and interactive mutating HTTP and worktree requests prompted.
-The prompted decision class for mutating HTTP and worktree requests names the same UI-present-no-human assumption as `Fail-open policy` below (`world-assumptions` A2); the two requirements are reconciled, not in tension, because a session without a UI channel never reaches an interactive prompt at all — the pinned permission-gate engine blocks a prompt-class match immediately when no UI is present, before ever presenting a dialog — so this requirement's Bash prompt class and `Fail-open policy`'s no-interactive-answer clause, scoped to the first-party non-Bash decision core, govern disjoint reachable conditions.
+
+**Relies on**: the prompted decision class for mutating HTTP and worktree requests names the same UI-present-no-human assumption as `The non-Bash policy requires no interactive answer to permit a mutation` below (`world-assumptions` A2); the two requirements are reconciled, not in tension, because a session without a UI channel never reaches an interactive prompt at all — the pinned permission-gate engine blocks a prompt-class match immediately when no UI is present, before ever presenting a dialog — so this requirement's Bash prompt class and that requirement's no-interactive-answer clause, scoped to the first-party non-Bash decision core, govern disjoint reachable conditions.
 
 #### Scenario: Shell mutation reaches custom rules
 
@@ -130,19 +131,26 @@ The prompted decision class for mutating HTTP and worktree requests names the sa
 A compact first-party pure decision core with a thin Pi adapter MUST evaluate non-Bash `edit` and `write` tool calls and classify each outcome as allow, notify-and-allow, or block.
 It MUST refuse only a mutation version control could not recover, and MUST announce rather than refuse every condition whose target is inside a repository.
 The exported adapter factory or handler seam MUST be directly executable as policy evidence.
-The extension is scoped to Pi, and the system MUST declare that scope to atomic rather than relying on either agent's default discovery, under the `world-assumptions` capability's assumption that atomic inherits Pi's configuration root and loads Pi's extension directory unconditionally (`world-assumptions` A6).
-The policy MUST normalize a tool path exactly as Pi resolves it, covering the `@` prefix, a leading `~`, a `file://` URL, and Unicode space variants, so the path the policy judges is the path the tool opens, under the assumption that this enumeration is exhaustive of Pi's own path resolution (`world-assumptions` A7).
-This requirement's announce-rather-than-refuse discharge additionally rests on the assumptions that Pi has no native permission system (A1), that an unanswerable dialog stalls a session with UI but no human present (A2), that policy failure carries no safety evidence (A3), that refusing on ambiguity has a real cost and prevents nothing (A4), and that a target inside a repository is recoverable from its history (A5) — the last of which has a known sharp edge for untracked, gitignored targets, per `world-assumptions` A5's own scenario.
+
+**Relies on**: this requirement's announce-rather-than-refuse discharge rests on the assumptions that Pi has no native permission system (A1), that an unanswerable dialog stalls a session with UI but no human present (A2), that policy failure carries no safety evidence (A3), that refusing on ambiguity has a real cost and prevents nothing (A4), and that a target inside a repository is recoverable from its history (A5) — the last of which has a known sharp edge for untracked, gitignored targets, per `world-assumptions` A5's own scenario.
 
 #### Scenario: Non-Bash mutation reaches policy
 
 - **WHEN** the policy harness runs pure-core rows and directly invokes the exported adapter seam with synthetic edit/write allow, notify, and block calls, an unrelated tool, malformed tool input, atomic's headerless `edit` input shape, and core or capability exceptions
 - **THEN** the core returns the literal decisions, the adapter translates block and passes allow and notify through, passes unrelated tools through, converts malformed input into a diagnostic block, converts exceptions into permission, and starts no Pi process per row
 
+### Requirement: Non-Bash policy scope is declared to atomic
+
+The first-party non-Bash policy extension is scoped to Pi, and the system MUST declare that scope to atomic rather than relying on either agent's default discovery, under the `world-assumptions` capability's assumption that atomic inherits Pi's configuration root and loads Pi's extension directory unconditionally (`world-assumptions` A6).
+
 #### Scenario: Pi-only scope is declared to atomic
 
 - **WHEN** the generated atomic settings are inspected
 - **THEN** every Pi-only extension is named as a force-exclude relative to the inherited Pi configuration root, in the spelling atomic matches against that root
+
+### Requirement: Non-Bash policy paths are normalized as Pi resolves them
+
+The policy MUST normalize a tool path exactly as Pi resolves it, covering the `@` prefix, a leading `~`, a `file://` URL, and Unicode space variants, so the path the policy judges is the path the tool opens, under the assumption that this enumeration is exhaustive of Pi's own path resolution (`world-assumptions` A7).
 
 #### Scenario: Tool path is normalized as Pi resolves it
 
@@ -154,8 +162,8 @@ This requirement's announce-rather-than-refuse discharge additionally rests on t
 The first-party policy extension MUST announce, and allow, a non-Bash edit or write while the target Git repository is on `main` or `master`.
 It MUST block a target the identified Git repository does not contain.
 The Git branch of repository inspection MUST remain reachable when the jj probe reports an outside-repository diagnostic followed by additional advisory lines.
-This requirement's announce-rather-than-refuse discharge for the default-branch case rests on the same failure-carries-no-safety-evidence and recoverable-history assumptions as `Non-Bash edit and write policy` (`world-assumptions` A3, A5), scoped here to Git default-branch history specifically.
-Its fallback to Git branch inspection additionally rests on the assumption that a target's identified containment is measured through Pi's own exhaustively enumerated path forms (A7) and that jj emits a stable outside-repository diagnostic with trailing `Hint:` lines (A8).
+
+**Relies on**: this requirement's announce-rather-than-refuse discharge for the default-branch case rests on the same failure-carries-no-safety-evidence and recoverable-history assumptions as `Non-Bash edit and write policy` (`world-assumptions` A3, A5), scoped here to Git default-branch history specifically. Its fallback to Git branch inspection additionally rests on the assumption that a target's identified containment is measured through Pi's own exhaustively enumerated path forms (A7) and that jj emits a stable outside-repository diagnostic with trailing `Hint:` lines (A8).
 
 #### Scenario: Edit is proposed on a Git branch
 
@@ -170,29 +178,66 @@ Its fallback to Git branch inspection additionally rests on the assumption that 
 ### Requirement: Jj diamond boundary
 
 The first-party policy extension MUST consume typed, discriminated repository state and admit both healthy ordinary and healthy diamond-managed jj repositories before non-Bash edits and writes.
-Every unhealthy jj condition other than target containment MUST be announced and allowed rather than refused, under the `world-assumptions` capability's assumption that its target is inside a repository whose history can recover it (`world-assumptions` A5).
-Common jj health MUST require canonical repository identity and target containment; unambiguous, conflict-free `@`; a non-divergent current `@` change identity; neither `main` nor `master` pointing directly to `@`; and successful, unambiguous parsing of every read-only probe, each invoked with `jj --ignore-working-copy`.
-A separate bookmark-listing classification probe MUST report the `wip` convention, including a divergent `wip` indicator, before the repository is classified as diamond-managed.
-Only a repository already classified as diamond-managed MUST run the unique `wip`-resolution probe and admit absent, moved, or divergent `wip` failure outcomes.
-A repository with no `wip` report MUST remain eligible for ordinary classification and MUST NOT reach a missing-`wip` failure.
-Diamond health MUST additionally require `@` to be the nonconflicted, nondivergent `[wip]` commit with exactly one parent and exactly one non-divergent `wip` bookmark pointing to it.
-It MUST probe `@-` separately as the `[merge]` join, require that join to be nonconflicted with at least two parents, and probe `parents(@-)` separately to require conflict-free immediate parents whose count matches the join report.
-Neither `@` nor `@-` MUST be required to be empty, and diamond health MUST impose no working-copy-cleanliness requirement.
-Ordinary jj health MUST impose no `wip`, diamond-topology, emptiness, or working-copy-cleanliness requirement.
-This requirement's announce-rather-than-refuse discharge additionally rests on the assumption that policy failure carries no safety evidence (A3), and its repository-identity and containment probes rest on the assumptions that Pi's path forms are exhaustively enumerated (A7) and that jj emits a stable outside-repository diagnostic with trailing `Hint:` lines (A8), the latter shared with `Git default-branch boundary`.
+Every unhealthy jj condition other than target containment MUST be announced and allowed rather than refused.
+
+**Relies on**: announcing and allowing every unhealthy jj condition other than target containment rests on the `world-assumptions` capability's assumption that its target is inside a repository whose history can recover it (`world-assumptions` A5), and this requirement's announce-rather-than-refuse discharge also rests on the assumption that policy failure carries no safety evidence (A3).
 
 #### Scenario: Edit is proposed in a jj repository
 
 - **WHEN** the literal policy table evaluates ordinary healthy states, including a nonempty `@`, with no `wip` report; ordinary conflict, divergence, and protected-bookmark states; an actual healthy empty `@` `[wip]` over an empty six-parent `@-` join; healthy nonempty `[wip]` and conflict-resolved nonempty join states; classified-diamond absent, moved, or divergent unique-`wip` resolution; non-single-parent `[wip]`; single-parent or conflicted join; conflicted immediate join parent; join-parent count mismatch; and malformed or failing join probes
 - **THEN** the ordinary healthy rows and all three healthy diamond rows are eligible to continue, the ordinary no-`wip` rows never reach missing-`wip` failure, every unhealthy row is announced diagnostically and eligible to continue, every indeterminate row is eligible to continue while still classifying its diagnostic, a target the repository does not contain blocks, and every recorded read-only jj argv exactly matches the ordered `jj --ignore-working-copy` argv oracle
 
+### Requirement: Common jj health, which ordinary jj health does not extend
+
+Common jj health MUST require canonical repository identity and target containment; unambiguous, conflict-free `@`; a non-divergent current `@` change identity; neither `main` nor `master` pointing directly to `@`; and successful, unambiguous parsing of every read-only probe, each invoked with `jj --ignore-working-copy`.
+Ordinary jj health MUST impose no `wip`, diamond-topology, emptiness, or working-copy-cleanliness requirement.
+
+**Relies on**: the repository-identity and containment probes rest on the assumptions that Pi's path forms are exhaustively enumerated (A7) and that jj emits a stable outside-repository diagnostic with trailing `Hint:` lines (A8), the latter shared with `Git default-branch boundary`.
+
+#### Scenario: Ordinary jj states are judged by common health alone
+
+- **WHEN** the literal policy table evaluates ordinary healthy states, including a nonempty `@`, with no `wip` report, and ordinary conflict, divergence, and protected-bookmark states
+- **THEN** the ordinary healthy rows are eligible to continue, the conflict, divergence, and protected-bookmark rows are announced diagnostically and eligible to continue, and every recorded read-only jj argv exactly matches the ordered `jj --ignore-working-copy` argv oracle
+
+### Requirement: A repository is classified diamond-managed only by its wip report
+
+A separate bookmark-listing classification probe MUST report the `wip` convention, including a divergent `wip` indicator, before the repository is classified as diamond-managed.
+Only a repository already classified as diamond-managed MUST run the unique `wip`-resolution probe and admit absent, moved, or divergent `wip` failure outcomes.
+A repository with no `wip` report MUST remain eligible for ordinary classification and MUST NOT reach a missing-`wip` failure.
+
+#### Scenario: The wip report decides the classification
+
+- **WHEN** the literal policy table evaluates states with no `wip` report and classified-diamond absent, moved, or divergent unique-`wip` resolution
+- **THEN** the no-`wip` rows never reach missing-`wip` failure, and the classified-diamond resolution failures are announced diagnostically and eligible to continue
+
+### Requirement: Diamond health requires a single-parent wip commit over a conflict-free join
+
+Beyond common jj health, diamond health MUST require `@` to be the nonconflicted, nondivergent `[wip]` commit with exactly one parent and exactly one non-divergent `wip` bookmark pointing to it.
+It MUST probe `@-` separately as the `[merge]` join, require that join to be nonconflicted with at least two parents, and probe `parents(@-)` separately to require conflict-free immediate parents whose count matches the join report.
+
+#### Scenario: Diamond topology failures are judged
+
+- **WHEN** the literal policy table evaluates a non-single-parent `[wip]`, a single-parent or conflicted join, a conflicted immediate join parent, a join-parent count mismatch, and malformed or failing join probes
+- **THEN** every unhealthy row is announced diagnostically and eligible to continue, and every indeterminate row is eligible to continue while still classifying its diagnostic
+
+### Requirement: Diamond health requires neither emptiness nor a clean working copy
+
+Neither `@` nor `@-` MUST be required to be empty, and diamond health MUST impose no working-copy-cleanliness requirement.
+
+#### Scenario: Empty and nonempty healthy diamond states are both healthy
+
+- **WHEN** the literal policy table evaluates an actual healthy empty `@` `[wip]` over an empty six-parent `@-` join, and healthy nonempty `[wip]` and conflict-resolved nonempty join states
+- **THEN** all three healthy diamond rows are eligible to continue
+
 ### Requirement: Fail-open policy
 
-Parser errors, core or adapter exceptions, ambiguous repository state, and missing or throwing capabilities MUST permit the affected tool call rather than refuse it, under the `world-assumptions` capability's assumptions that policy failure carries no safety evidence and that refusing on ambiguity has a real cost and prevents nothing (`world-assumptions` A3, A4).
-This requirement, in both clauses, is scoped to the first-party pure decision core and its Pi adapter that `Non-Bash edit and write policy` names, and does not extend to the pinned rytswd permission-gate engine `Permission-gate reuse` names as the Bash enforcement engine: that upstream engine's own rule-evaluation exception handling fails closed rather than open, turning a throwing rule into a block rather than a permit, and its prompt-class behavior is governed by `Additional shell policy`, not this requirement.
+Parser errors, core or adapter exceptions, ambiguous repository state, and missing or throwing capabilities MUST permit the affected tool call rather than refuse it.
 Malformed tool input remains the one refusal drawn from an unreadable request rather than an unrecoverable target.
-The policy MUST NOT require an interactive answer to permit a mutation, under the assumptions that Pi has no native permission system and that an unanswerable dialog stalls a session with UI but no human present (`world-assumptions` A1, A2).
-This clause and `Additional shell policy`'s prompted decision class for mutating HTTP and worktree requests are reconciled: scoped as above, this clause governs only the first-party non-Bash decision core, which never prompts by construction, while `Additional shell policy`'s prompt class governs the separate Bash engine.
+This requirement is scoped to the first-party pure decision core and its Pi adapter that `Non-Bash edit and write policy` names, not to the Bash enforcement engine `Permission-gate reuse` names.
+
+**Relies on**: the `world-assumptions` capability's assumptions that policy failure carries no safety evidence and that refusing on ambiguity has a real cost and prevents nothing (`world-assumptions` A3, A4).
+
+**Reason**: the pinned rytswd permission-gate engine's own rule-evaluation exception handling fails closed rather than open, turning a throwing rule into a block rather than a permit, and its prompt-class behavior is governed by `Additional shell policy`, not this requirement.
 
 #### Scenario: Policy cannot decide safely
 
@@ -203,6 +248,20 @@ This clause and `Additional shell policy`'s prompted decision class for mutating
 
 - **WHEN** the notification capability is absent or throws on a notify-class decision
 - **THEN** the mutation remains permitted rather than becoming refused
+
+### Requirement: The non-Bash policy requires no interactive answer to permit a mutation
+
+The policy MUST NOT require an interactive answer to permit a mutation.
+This requirement is scoped to the first-party pure decision core and its Pi adapter that `Non-Bash edit and write policy` names, not to the Bash enforcement engine `Permission-gate reuse` names.
+
+**Relies on**: the assumptions that Pi has no native permission system and that an unanswerable dialog stalls a session with UI but no human present (`world-assumptions` A1, A2).
+
+**Reconciliation**: this clause and `Additional shell policy`'s prompted decision class for mutating HTTP and worktree requests are reconciled: scoped as above, this clause governs only the first-party non-Bash decision core, which never prompts by construction, while `Additional shell policy`'s prompt class governs the separate Bash engine.
+
+#### Scenario: A mutation is decided without an interactive answer
+
+- **WHEN** the first-party decision core decides an edit or write
+- **THEN** it permits or refuses the mutation without requiring an interactive answer
 
 ### Requirement: Secret-safe direnv
 
@@ -227,19 +286,36 @@ The system MUST load slow-mode while leaving it inactive until the operator invo
 
 The flake MUST expose exactly two custom Pi derivations, `pi-agent-environment-policy` and `pi-agent-environment-smoke`, while the unmodified `modules/checks/packages.nix` automatically maps `pi-agent-extensions` to `package-pi-agent-extensions`.
 The policy regulator exercises system-independent decision code and MUST be defined for `x86_64-linux` only; the smoke regulator observes platform-dependent loading and MUST be defined on every checked system.
-Declaration claims that relate Pi's evaluated settings to atomic's, Pi-only scope, and the absent Pi-specific skill sink belong to `atomic-agent-environment-structural` rather than to a Pi-only structural derivation, and no check restates a literal oracle of the Pi module's own declared values.
 
 #### Scenario: Pi checks are enumerated
 
 - **WHEN** `x86_64-linux` and `aarch64-darwin` checks are enumerated externally
 - **THEN** the `x86_64-linux` custom Pi check set equals the two-name oracle, the `aarch64-darwin` set contains only `pi-agent-environment-smoke`, and ordinary package coverage includes `package-pi-agent-extensions`
 
+### Requirement: Declaration claims belong to the atomic structural check
+
+Declaration claims that relate Pi's evaluated settings to atomic's, Pi-only scope, and the absent Pi-specific skill sink SHALL belong to `atomic-agent-environment-structural` rather than to a Pi-only structural derivation, and no check SHALL restate a literal oracle of the Pi module's own declared values.
+
+#### Scenario: The declaration claims are read
+
+- **WHEN** `atomic-agent-environment-structural` and the custom Pi checks are read
+- **THEN** the claims relating Pi's evaluated settings to atomic's, Pi-only scope, and the absent Pi-specific skill sink are asserted in `atomic-agent-environment-structural`, no custom Pi check asserts them, and no check compares the Pi module's evaluated values with a literal copy of its own declared values
+
 ### Requirement: Offline aggregate smoke
 
 The smoke regulator MUST execute the evaluated deployed Pi wrapper once in a hermetic fresh home with `PI_OFFLINE=1`, test-owned settings and model fixtures, and extension and canonical-skill resources supplied through first-class evaluated derivation paths rather than parsed Home Manager activation shell.
 It MUST use an explicit synthetic model from a deterministic local mock-provider registration and bound both stdin closure and process exit.
-It MUST assert only distinct cross-platform runtime compatibility evidence observable from the Pi process or RPC protocol: startup and successful RPC responses, no `extension_error`, required extension and canonical-skill commands, the explicit synthetic model selection, no reported session file under `--no-session`, and exit status zero after stdin closure.
-Structural declarations, policy behavior, activation, credentials, resource ownership, and fixture contents remain outside this smoke regulator's envelope.
+
+#### Scenario: The smoke runs once, offline and bounded
+
+- **WHEN** the smoke regulator runs
+- **THEN** it executes the evaluated deployed Pi wrapper once in a hermetic fresh home with `PI_OFFLINE=1`, test-owned settings and model fixtures, and evaluated derivation paths for its resources, with an explicit synthetic model, bounding stdin closure and process exit
+
+### Requirement: The offline smoke asserts only distinct runtime compatibility evidence
+
+The smoke regulator MUST assert only distinct cross-platform runtime compatibility evidence observable from the Pi process or RPC protocol: startup and successful RPC responses, no `extension_error`, required extension and canonical-skill commands, the explicit synthetic model selection, no reported session file under `--no-session`, and exit status zero after stdin closure.
+
+**Trust boundary**: structural declarations, policy behavior, activation, credentials, resource ownership, and fixture contents remain outside this smoke regulator's envelope.
 
 #### Scenario: Deployed wrapper reaches bounded RPC readiness
 

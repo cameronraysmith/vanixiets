@@ -253,7 +253,7 @@ When an always-on host, magnetite or cinnabar, has sent no memory signal for 15 
 
 When no heartbeat has reached the notification service for 10 minutes, a person SHALL be told within the next 5 minutes by an alert raised on cinnabar, and told once more when heartbeats resume.
 
-**Discharged by**: `fleet-alerting-interface` requirements `Each completed evaluator run posts a heartbeat` and `The dead-man on cinnabar polls the heartbeat topic after an anonymous-publish probe`, resting on world assumptions `A33 — The fleet's notification service on cinnabar is reachable over ZeroTier and is the single delivery path` and `A42 — ntfy keeps a topic's messages for a week and returns a recent window to a poll`; regulator R9.3's dead-man and its acceptance negative control discharge it.
+**Discharged by**: `fleet-alerting-interface` requirements `Each completed evaluator run posts a heartbeat` and `The dead-man on cinnabar polls the heartbeat topic after an anonymous-publish probe`, resting on world assumptions `A33 — The fleet's notification service on cinnabar is reachable over ZeroTier and is the single delivery path` and `A42 — ntfy keeps a topic's messages for the cache duration it is given and returns a recent window to a poll`; regulator R9.3's dead-man and its acceptance negative control discharge it.
 
 #### Scenario: The evaluator is stopped
 

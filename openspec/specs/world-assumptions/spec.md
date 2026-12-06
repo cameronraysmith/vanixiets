@@ -1,7 +1,7 @@
 # world-assumptions Specification
 
 ## Purpose
-TBD - created by archiving change extract-world-assumptions. Update Purpose after archive.
+This capability (stratum: `world`) records the indicative assumptions about the fleet's environment that its requirements rest on, each with the violation condition under which it stops holding and the requirements that then lose their discharge, together with the designation table that grounds the vocabulary of behavioral requirements.
 
 ## Requirements
 
@@ -13,19 +13,19 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly ra
 #### Scenario: Pi gains a native permission system
 
 - **WHEN** a Pi release ships a built-in mechanism to gate, approve, or defer a tool call pending human interactive confirmation
-- **THEN** this assumption is void, and the `pi-agent-environment` requirements `Permission-gate reuse`, `Non-Bash edit and write policy`, and `Fail-open policy` lose the discharge argument that currently rests on enforcing policy entirely through first-party and third-party extensions rather than a native mechanism
+- **THEN** this assumption is void, and the `pi-agent-environment` requirements `Permission-gate reuse`, `Non-Bash edit and write policy`, and `The non-Bash policy requires no interactive answer to permit a mutation` lose the discharge argument that currently rests on enforcing policy entirely through first-party and third-party extensions rather than a native mechanism
 
 ### Requirement: A2 — Unanswerable dialog stalls a session with UI but no human present
 
 It is true of a Pi session that has a UI channel, independent of what this fleet builds, that a dialog left unanswered because no human is present to answer it stalls that session indefinitely, unless some other responder on the event bus answers in the human's place.
-A session with no UI channel at all is not covered by this claim: no dialog is ever shown to a session without a UI, so the stall this assumption describes cannot arise there.
-The reachable condition is therefore the inverse of headlessness — a UI channel present, a human absent — not the mere absence of a UI.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+
+**Scope**: a session with no UI channel at all is not covered by this claim: no dialog is ever shown to a session without a UI, so the stall this assumption describes cannot arise there. The reachable condition is therefore the inverse of headlessness — a UI channel present, a human absent — not the mere absence of a UI.
 
 #### Scenario: An unanswerable dialog stops stalling a session with UI but no human present
 
 - **WHEN** Pi or its host harness gains a way to hold an unresolved interactive prompt open on a session that has a UI channel but no human present, without blocking that session's progress, such as a default-on-timeout or a standing event-bus responder that answers in the human's place
-- **THEN** this assumption is void, and the `pi-agent-environment` requirements `Additional shell policy`'s prompted decision class, `Non-Bash edit and write policy`'s notify-and-allow class, and `Fail-open policy`'s prohibition on requiring an interactive answer lose the discharge argument that currently rests on prompting being unsafe for a session with UI but no human present
+- **THEN** this assumption is void, and the `pi-agent-environment` requirements `Additional shell policy`'s prompted decision class, `Non-Bash edit and write policy`'s notify-and-allow class, and `The non-Bash policy requires no interactive answer to permit a mutation` lose the discharge argument that currently rests on prompting being unsafe for a session with UI but no human present
 
 ### Requirement: A3 — Policy failure carries no safety evidence
 
@@ -50,8 +50,9 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A5 — A tracked target is recoverable from repository history
 
 It is true of a version-controlled repository, independent of what this fleet builds, that a target tracked by that repository's version control can be recovered from its history after an unwanted mutation.
-This assumption does not extend to a target that is inside a repository's working tree but is both untracked and matched by an ignore rule, because no commit, stash, or reflog entry of that repository covers such a target; the sharp edge is recorded here rather than left implicit.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge, for the targets it does not cover, whether or not this assumption's general form is ever violated.
+
+**Scope**: this assumption does not extend to a target that is inside a repository's working tree but is both untracked and matched by an ignore rule, because no commit, stash, or reflog entry of that repository covers such a target; the sharp edge is recorded here rather than left implicit.
 
 #### Scenario: A mutation targets an untracked, gitignored file inside a repository
 
@@ -66,18 +67,19 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: Atomic gains conditional extension-directory loading
 
 - **WHEN** a future atomic release adds its own configuration root, or makes loading Pi's extension directory conditional or opt-in rather than unconditional
-- **THEN** this assumption is void, and the `pi-agent-environment` requirement `Non-Bash edit and write policy`'s obligation to declare Pi-only extensions as force-excludes to atomic loses the discharge argument for why that declaration is necessary at all
+- **THEN** this assumption is void, and the `pi-agent-environment` requirement `Non-Bash policy scope is declared to atomic`'s obligation to declare Pi-only extensions as force-excludes to atomic loses the discharge argument for why that declaration is necessary at all
 
 ### Requirement: A7 — Pi's enumerated path forms are exhaustive
 
 It is true of Pi's own path resolution, independent of what this fleet builds, that the forms this fleet's policy enumerates — the `@` prefix, a leading `~`, a `file://` URL, and Unicode space variants — are the complete set of forms Pi itself accepts when opening a tool-call target.
-This is a measurement-fidelity assumption in Parnas' sense: the normalized path the policy computes is an input register standing in for the path Pi actually opens, and the two coincide only while this assumption holds.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+
+**Commentary**: this is a measurement-fidelity assumption in Parnas' sense: the normalized path the policy computes is an input register standing in for the path Pi actually opens, and the two coincide only while this assumption holds.
 
 #### Scenario: Pi accepts a path form outside the enumerated set
 
 - **WHEN** Pi's own path resolution accepts a path form not among the `@` prefix, a leading `~`, a `file://` URL, or a Unicode space variant
-- **THEN** the normalized register this assumption backs no longer matches the monitored quantity it stands in for, and the `pi-agent-environment` requirements `Non-Bash edit and write policy`, `Git default-branch boundary`, and `Jj diamond boundary` lose the discharge argument that the path the policy judges is the path the tool opens
+- **THEN** the normalized register this assumption backs no longer matches the monitored quantity it stands in for, and the `pi-agent-environment` requirements `Non-Bash policy paths are normalized as Pi resolves them`, `Git default-branch boundary`, and `Common jj health, which ordinary jj health does not extend` lose the discharge argument that the path the policy judges is the path the tool opens
 
 ### Requirement: A8 — Jj's outside-repository diagnostic is stable
 
@@ -87,7 +89,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: Jj changes its outside-repository diagnostic shape
 
 - **WHEN** a jj release changes the wording, exit code, or trailing `Hint:` line shape of its outside-repository diagnostic
-- **THEN** this assumption is void, and the `pi-agent-environment` requirements `Git default-branch boundary` and `Jj diamond boundary` lose the discharge argument for falling through to the Git branch check or classifying repository health from that probe's output
+- **THEN** this assumption is void, and the `pi-agent-environment` requirements `Git default-branch boundary` and `Common jj health, which ordinary jj health does not extend` lose the discharge argument for falling through to the Git branch check or classifying repository health from that probe's output
 
 ### Requirement: Grounded vocabulary for behavioral requirements
 
@@ -597,8 +599,10 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A37 — ntfy provisions users, access entries and tokens from its declaration, and refuses to start on an undeclared user
 
-It is true of ntfy 2.31.0, which cinnabar runs, independent of what this fleet builds, that it provisions the users, access entries and tokens its configuration declares, deletes at its next start any entry no longer declared, and refuses to start when an access or token entry names an undeclared user or a token is malformed.
+It is true of ntfy 2.31.0, independent of what this fleet builds, that it provisions the users, access entries and tokens its configuration declares, deletes at its next start any entry no longer declared, and refuses to start when an access or token entry names an undeclared user or a token is malformed.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+
+**Scope**: cinnabar runs this ntfy release.
 
 **Evidence**: declarative provisioning arrived in 2.14.0 through `auth-users`, `auth-access` and `auth-tokens`, or `NTFY_AUTH_USERS`, `NTFY_AUTH_ACCESS` and `NTFY_AUTH_TOKENS` (`binwiederhier/ntfy@v2.31.0:cmd/serve.go:61-63`); an entry naming a user missing from `auth-users` stops the server (`cmd/serve.go:714`, `:753`); a token must match `^tk_[-_A-Za-z0-9]{29}$` (`user/util.go:24`); removed entries are deleted at the next start (`docs/config.md:688-689`); these lines were read at the v2.31.0 tag, the source cinnabar's package builds from, on 2026-11-01, and their text is unchanged from 2.28.0, at which this assumption was first read (`logs/s4-evidence/12.4-ntfy-2.31-20261101T183920Z.log`); cinnabar has run 2.31.0 since 2026-10-25T16:09:05Z, its `ntfy serve --help` listed the three flags on 2026-11-01, and ntfy started at 2026-11-01T06:03:17Z under 2.31.0 with its declared access entries `alerter:fleet-*:rw` and `*:fleet-*:ro`; the provisioning check before each deploy and the dead-man's anonymous-publish probe every 5 minutes are its monitors.
 
@@ -609,8 +613,10 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A38 — One ntfy access entry decides a request, a named user's before the anonymous one's
 
-It is true of ntfy 2.31.0, which cinnabar runs, independent of what this fleet builds, that one access entry decides each request: among the entries whose topic pattern matches, a named user's entry outranks the anonymous `*` entry and a longer pattern outranks a shorter one, and with no matching entry the default access applies.
+It is true of ntfy 2.31.0, independent of what this fleet builds, that one access entry decides each request: among the entries whose topic pattern matches, a named user's entry outranks the anonymous `*` entry and a longer pattern outranks a shorter one, and with no matching entry the default access applies.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+
+**Scope**: cinnabar runs this ntfy release.
 
 **Evidence**: the access query orders matching rows `u.user DESC, LENGTH(topic) DESC, write DESC` and takes the first (`binwiederhier/ntfy@v2.31.0:user/manager.go:702-735`, `user/manager_sqlite.go:90-96`), so `alerter:fleet-*:rw` outranks `*:fleet-*:ro`, an anonymous write under `*:fleet-*:ro` is refused with 403, and a topic no entry matches keeps `auth-default-access`; the in-memory access cache keeps the query's order (`user/access_cache.go:55-58`) and is off unless `auth-access-cache` is set, which cinnabar's configuration does not set; these lines were read at the v2.31.0 tag on 2026-11-01, and the query and the cache are unchanged from 2.28.0 (`logs/s4-evidence/12.4-ntfy-2.31-20261101T183920Z.log`); under 2.31.0 the dead-man's anonymous-publish probe was refused with 403 on each of its 1,088 runs from 2026-10-29T00:00Z to 2026-11-01T18:39Z, and it and the acceptance publish to a host-named topic are its monitors.
 
@@ -621,8 +627,10 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A39 — ntfy refuses a request whose token it does not know, even where anonymous access is allowed
 
-It is true of ntfy 2.31.0, which cinnabar runs, independent of what this fleet builds, that a request whose `Authorization` header fails authentication is refused with 401, even on a topic an anonymous client may write.
+It is true of ntfy 2.31.0, independent of what this fleet builds, that a request whose `Authorization` header fails authentication is refused with 401, even on a topic an anonymous client may write.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+
+**Scope**: cinnabar runs this ntfy release.
 
 **Evidence**: the pinned source refuses a failed `Authorization` header before consulting access (`binwiederhier/ntfy@v2.31.0:server/server_auth.go:45-50`, a file identical to 2.28.0's), so a sender may carry the token only once cinnabar has provisioned it, which is why the cutover provisions the user and token before any sender uses them; nothing monitors it at runtime, and a ntfy upgrade on cinnabar is the event at which it is read again; the upgrade to 2.31.0 reached cinnabar on 2026-10-25 through a nixpkgs update, and this reading followed on 2026-11-01 (`logs/s4-evidence/12.4-ntfy-2.31-20261101T183920Z.log`).
 
@@ -633,8 +641,10 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A40 — ntfy rate-limits a client by its address masked to a prefix, taken from a trusted proxy's forwarding header
 
-It is true of ntfy 2.31.0, which cinnabar runs, independent of what this fleet builds, that it rate-limits a client without a tier by its address, masked for IPv6 to `visitor-prefix-bits-ipv6` bits, 64 by default, and takes that address from `X-Forwarded-For` only with `behind-proxy` set and the peer in `proxy-trusted-hosts`.
+It is true of ntfy 2.31.0, independent of what this fleet builds, that it rate-limits a client without a tier by its address, masked for IPv6 to `visitor-prefix-bits-ipv6` bits, 64 by default, and takes that address from `X-Forwarded-For` only with `behind-proxy` set and the peer in `proxy-trusted-hosts`.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+
+**Scope**: cinnabar runs this ntfy release.
 
 **Evidence**: a visitor is keyed by user only when the user has a tier and otherwise by masked address (`binwiederhier/ntfy@v2.31.0:server/visitor.go:592-602`); without `behind-proxy` the address is the TCP peer (`server/util.go:84-92`); the default budget is a burst of 60 requests refilled at one per 5 s (`docs/config.md:1905-1910`); these lines were read at the v2.31.0 tag on 2026-11-01, and `visitorID`, `extractIPAddress` and the rate-limit paragraph are unchanged from 2.28.0 (`logs/s4-evidence/12.4-ntfy-2.31-20261101T183920Z.log`); every ZeroTier member lies in `fddb:4344:343b:14b9::/64`, so at the default prefix the whole mesh is one visitor; the deployed 2.31.0 binary's `ntfy serve --help` listed all three settings on 2026-11-01, the prefix defaulting to 64; the two-client visitor observation at the cutover's first cinnabar deploy, made under 2.28.0 and not repeated under 2.31.0, is its monitor.
 
@@ -655,10 +665,12 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** caddy on cinnabar connects to ntfy from an address other than `::1`, stops setting `X-Forwarded-For`, or sets it to something other than the connecting mesh client's address
 - **THEN** this assumption is void, and the `fleet-alerting` requirement `Each known failure class on a host reaches a person as an alert` and the `fleet-alerting-interface` requirement `ntfy counts each mesh client as its own visitor` lose the discharge argument that ntfy sees each mesh client's own address
 
-### Requirement: A42 — ntfy keeps a topic's messages for a week and returns a recent window to a poll
+### Requirement: A42 — ntfy keeps a topic's messages for the cache duration it is given and returns a recent window to a poll
 
-It is true of ntfy 2.31.0, which cinnabar runs, independent of what this fleet builds, that it keeps each published message for the `cache-duration` it is given, which cinnabar sets to 168 hours, in a cache that survives a restart, and answers `GET /<topic>/json?poll=1&since=10m` with that topic's cached messages of the last 10 minutes.
+It is true of ntfy 2.31.0, independent of what this fleet builds, that it keeps each published message for the `cache-duration` it is given, in a cache that survives a restart, and answers `GET /<topic>/json?poll=1&since=10m` with that topic's cached messages of the last 10 minutes.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+
+**Scope**: cinnabar runs this ntfy release and sets its `cache-duration` to 168 hours.
 
 **Evidence**: cinnabar's running `ntfy serve` is the `ntfy-sh-2.31.0` store path, observed on 2026-11-01; `cache-duration` defaults to 12h (`binwiederhier/ntfy` `docs/config.md:503`, `:2387`, read on `main` rather than the 2.31.0 tag), `modules/machines/nixos/cinnabar/ntfy.nix` sets it to `168h` by the operator's decision of 2026-11-01 (charter v24), and the NixOS module sets a persistent `cache-file`; a poll with `since=<duration>` returns the cached messages of that window (`docs/subscribe/api.md:239-261`); 2.29.0, older than cinnabar's 2.31.0, fixed `poll=1` missing messages for up to 40 s under bursts, and without that fix one heartbeat a minute would still leave the 10-minute window full; the dead-man's own `AlertEvaluatorSilent`, which a cache that stopped answering would raise falsely, and R9.3's acceptance step of stopping and restarting the evaluator are its monitors.
 
