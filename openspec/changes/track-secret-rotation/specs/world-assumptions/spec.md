@@ -171,6 +171,25 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** the locked clan-core bundles another age, resolves named plugins elsewhere than its own nixpkgs, or passes flake-reference plugins through to sops
 - **THEN** this assumption is void, and the plugin wiring of task 7.2, the empty-plugin-list check and open question 2 of the design must be re-decided
 
+### Requirement: A691 — age-plugin-yubikey 0.6.0 decrypts both tagged stanza versions on the key, prompts for the touch only by its LED, and fails closed without the key
+
+It is true of age-plugin-yubikey 0.6.0 on a YubiKey with firmware 5.7.4, called by sops 3.13.3, independent of what this fleet builds, that it decrypts both `mlkem768p256tagv2` and `mlkem768p256tag` stanzas, that under touch policy `always` nothing but the key's LED asks for the touch, and that with the key absent sops fails to decrypt.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: observed in the trial at one key on 2026-12-06 (`logs/yubikey-root-trial-result-20261206-173542.md`, following `logs/yubikey-root-trial-20261204.md`), PIN policy `once`: a `mlkem768p256tagv2` stanza written under age 1.4.0 and a `mlkem768p256tag` stanza written through age 1.3.2's plugin each decrypted with one PIN and one touch; the first decrypt failed after 26 s with no touch given and no on-screen prompt; with the key unplugged sops failed to get the data key and exited 128. Before the trial it was known from source only (`src/native/mlkem768p256tag.rs:196-197`).
+
+**Commentary**: the PIN cache across sops processes was not isolated by the trial and is not part of this assumption (design, open question 3).
+
+#### Scenario: Observed on 2026-12-06
+
+- **WHEN** sops decrypted, on one YubiKey, a file with each tagged stanza version, once without a touch and once with the key unplugged
+- **THEN** both versions decrypted, the untouched decrypt failed after 26 s with no prompt on screen, and the unplugged decrypt failed closed
+
+#### Scenario: The plugin, sops or firmware changes
+
+- **WHEN** a later age-plugin-yubikey, sops or YubiKey firmware stops decrypting either stanza version, shows an on-screen touch prompt, or decrypts with the key absent
+- **THEN** this assumption is void, and the design's acceptance line that every reader of a tagged stanza reads both versions, and the person steps at a key, must be re-checked on the key
+
 ## MODIFIED Requirements
 
 ### Requirement: Grounded vocabulary for behavioral requirements
