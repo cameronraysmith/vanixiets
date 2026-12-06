@@ -81,6 +81,32 @@ let
       lib.length named == 1
     ) "flake.lib.vars.isRecipient: name exactly one of machine, group, user";
     builtins.pathExists (path args + "/${sub.dir}/${sub.name}");
+
+  entries = dir: if builtins.pathExists dir then builtins.attrNames (builtins.readDir dir) else [ ];
+
+  generatorTree =
+    generator:
+    let
+      sharedDir = ../.. + "/vars/shared/${generator}";
+      perMachineDir = ../.. + "/vars/per-machine";
+      shared = builtins.pathExists sharedDir;
+      holders = lib.filter (m: builtins.pathExists (perMachineDir + "/${m}/${generator}")) (
+        entries perMachineDir
+      );
+      generatorDirs =
+        if shared then [ sharedDir ] else map (m: perMachineDir + "/${m}/${generator}") holders;
+      secretDirs = lib.concatMap (
+        d: map (f: d + "/${f}") (lib.filter (f: builtins.pathExists (d + "/${f}/secret")) (entries d))
+      ) generatorDirs;
+      linked =
+        sub: lib.sort lib.lessThan (lib.unique (lib.concatMap (f: entries (f + "/${sub}")) secretDirs));
+    in
+    {
+      inherit shared;
+      machines = if shared then linked "machines" else holders;
+      groups = linked "groups";
+      users = linked "users";
+    };
 in
 {
   flake.lib.vars = {
@@ -90,6 +116,7 @@ in
       public
       exists
       isRecipient
+      generatorTree
       ;
   };
 }

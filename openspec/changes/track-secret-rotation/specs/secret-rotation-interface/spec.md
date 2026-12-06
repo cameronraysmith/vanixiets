@@ -37,6 +37,16 @@ An entry's `risk` SHALL default to null, meaning its class's `risk`, and its `un
 - **WHEN** `flake.secretRotation.datedBatches` is evaluated before the batch's re-encryption lands
 - **THEN** it has exactly `post-quantum-readers`, with `retiresReaderTypes = [ "x25519" "x25519-from-ssh" ]`, `date = null`, `reencryptions = [ ]` and `enforced = false`
 
+### Requirement: Classes and reader keys carry descriptions and an expiry lead
+
+Each `classes.<class>` SHALL declare a `description` and MAY declare `expiryLeadDays`, a positive number of days, null by default; a value of a class with `expiryLeadDays` SHALL be due that many days before its certificate expires, when that comes before its interval.
+Each `readerKeys.<name>` MAY declare a `description`, null by default.
+
+#### Scenario: The certificate classes are evaluated
+
+- **WHEN** `flake.secretRotation.classes` is evaluated
+- **THEN** `ca-key` has `intervalDays = 1095` and `expiryLeadDays = 180`, and `leaf-cert` has `intervalDays = null` and `expiryLeadDays = 30`
+
 ### Requirement: Registry names are closed and ids follow the store
 
 `place`, `class`, `procedure`, `store` and `origin` SHALL be enumerations, so that an undeclared name fails evaluation, and each `mirrors` element SHALL name another entry.

@@ -1,0 +1,335 @@
+# flake.secretRotation: the registry of every managed secret and every age
+# reader key, read as `.#secretRotation`. Entries are written beside the
+# definition of the secret they describe; places, classes, destroyed readers
+# and dated batches are declared once, under modules/lib/secret-rotation/.
+# Nothing here reads a host configuration or the clock: `resolved` reads the
+# committed vars tree through flake.lib.vars only.
+{ config, lib, ... }:
+let
+  inherit (lib) types mkOption;
+  cfg = config.flake.secretRotation;
+
+  stores = {
+    vars = "vars";
+    clan-secret = "sops";
+    legacy = "legacy";
+    outside = "outside";
+  };
+  storeOfPrefix = lib.mapAttrs' (store: prefix: lib.nameValuePair prefix store) stores;
+
+  readerKeyTypes = [
+    "x25519"
+    "x25519-from-ssh"
+    "mlkem768-x25519"
+    "mlkem768-p256-tag"
+  ];
+  classRisks = [
+    "outside"
+    "trust"
+    "inside"
+    "data"
+    "none"
+  ];
+
+  sourcesOption = mkOption {
+    type = types.listOf types.str;
+    default = [ ];
+    description = "References this rests on, each its title and URL.";
+  };
+
+  placeModule = {
+    options = {
+      description = mkOption {
+        type = types.str;
+        description = "Where the operator goes, and what to open there.";
+      };
+      url = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "The console's address; null for a place without one.";
+      };
+      account = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "The account to sign in as; null when the place has none or one only.";
+      };
+    };
+  };
+
+  classModule = {
+    options = {
+      description = mkOption {
+        type = types.str;
+        description = "What the class holds.";
+      };
+      intervalDays = mkOption {
+        type = types.nullOr types.ints.positive;
+        description = "Days between rotations; null for a class due on events only.";
+      };
+      expiryLeadDays = mkOption {
+        type = types.nullOr types.ints.positive;
+        default = null;
+        description = "Days before an issuer-side or certificate expiry at which a value is due, when that comes before its interval.";
+      };
+      triggers = mkOption {
+        type = types.listOf (
+          types.enum [
+            "exposure"
+            "reader-removed"
+            "offboarding"
+            "issuer-expiry"
+            "ca-expiry"
+            "host-reinstall"
+          ]
+        );
+        description = "Events that make a value of this class due at once.";
+      };
+      sources = sourcesOption;
+      risk = mkOption {
+        type = types.enum classRisks;
+        description = "The class's default risk, which orders replacements in a dated batch.";
+      };
+    };
+  };
+
+  secretModule =
+    { name, ... }:
+    let
+      parsed = builtins.match "(${lib.concatStringsSep "|" (lib.attrValues stores)}):(.+)" name;
+      badId = throw "flake.secretRotation.secrets.\"${name}\": an id starts with one of ${
+        lib.concatMapStringsSep ", " (p: "${p}:") (lib.attrValues stores)
+      }";
+    in
+    {
+      options = {
+        store = mkOption {
+          type = types.enum (lib.attrNames stores);
+          default = if parsed == null then badId else storeOfPrefix.${lib.head parsed};
+          defaultText = lib.literalMD "the store the id's prefix names";
+          description = "The store holding the value.";
+        };
+        select = mkOption {
+          type = types.str;
+          default = if parsed == null then badId else lib.elemAt parsed 1;
+          defaultText = lib.literalMD "the id after its prefix";
+          description = "The generator, clan secret name or `<file>#<key>` the entry describes; a description for an `outside` entry.";
+        };
+        origin = mkOption {
+          type = types.enum [
+            "generated"
+            "issued"
+            "imported"
+          ];
+          description = "Whether the fleet generates the value, an issuer issues it, or it is made elsewhere and stored here.";
+        };
+        place = mkOption {
+          type = types.enum (lib.attrNames cfg.places);
+          description = "Where the value is rotated.";
+        };
+        procedure = mkOption {
+          type = types.enum [
+            "regenerate"
+            "reissue-prompt"
+            "reissue-set"
+            "reissue-clan-secret"
+            "reissue-legacy"
+            "reissue-actions"
+            "rekey-reader"
+            "regenerate-and-mirror"
+            "ca-overlap"
+            "signing-overlap"
+            "event-only"
+          ];
+          description = "The steps that rotate the value.";
+        };
+        class = mkOption {
+          type = types.enum (lib.attrNames cfg.classes);
+          description = "The class whose interval and triggers apply.";
+        };
+        overlap = mkOption {
+          type = types.bool;
+          default = false;
+          description = "Whether the issuer keeps the old and the new value live at once.";
+        };
+        mirrors = mkOption {
+          type = types.listOf (types.enum (lib.remove name (lib.attrNames cfg.secrets)));
+          default = [ ];
+          description = "Ids of the copies that rotate with this value.";
+        };
+        retired = mkOption {
+          type = types.bool;
+          default = false;
+          description = "Whether the value has no definition left and waits for deletion.";
+        };
+        risk = mkOption {
+          type = types.nullOr (types.enum (classRisks ++ [ "accepted" ]));
+          default = null;
+          description = "An override of the class's risk; `accepted` marks a value the person treats as disclosed.";
+        };
+        unlocks = mkOption {
+          type = types.listOf (types.enum (lib.attrNames cfg.readerKeys));
+          default = [ ];
+          description = "Names of the reader keys whose private halves the value holds.";
+        };
+      };
+    };
+
+  readerKeyModule = {
+    options = {
+      recipient = mkOption {
+        type = types.str;
+        description = "The age recipient, as the tree names it.";
+      };
+      type = mkOption {
+        type = types.enum readerKeyTypes;
+        description = "The kind of key; `x25519-from-ssh` is computed from an SSH key.";
+      };
+      custody = mkOption {
+        type = types.nonEmptyListOf (
+          types.enum [
+            "file"
+            "password-manager"
+            "hardware"
+            "offline"
+          ]
+        );
+        description = "Where the private half is kept, as declared.";
+      };
+      holder = mkOption {
+        type = types.str;
+        description = "The person, host or runner holding the key.";
+      };
+      roles = mkOption {
+        type = types.nonEmptyListOf (
+          types.enum [
+            "root"
+            "home"
+            "machine"
+            "deployer"
+            "ci"
+            "recovery"
+          ]
+        );
+        description = "What the key is used for.";
+      };
+      description = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "What the custody leaves out, such as a seed the hardware releases with its PIN.";
+      };
+    };
+  };
+
+  datedBatchModule = {
+    options = {
+      date = mkOption {
+        type = types.nullOr (types.strMatching "[0-9]{4}-[0-9]{2}-[0-9]{2}");
+        description = "The day after which every unfinished value of the batch is due; null until set.";
+      };
+      description = mkOption {
+        type = types.str;
+        description = "What the batch moves.";
+      };
+      sources = sourcesOption;
+      retiresReaderTypes = mkOption {
+        type = types.listOf (types.enum readerKeyTypes);
+        description = "Reader key types no file may keep once the batch is done.";
+      };
+      reencryptions = mkOption {
+        type = types.listOf (types.strMatching "[0-9a-f]{40}");
+        default = [ ];
+        description = "Hashes on main of the batch's re-encryption commits, which are not rotations.";
+      };
+      enforced = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Whether a reader of a retired type fails the registry check.";
+      };
+    };
+  };
+
+  # The `store` and `select` an entry carries must agree with its id, which
+  # the report and the checks match against the tree.
+  idProblems =
+    secrets:
+    lib.concatLists (
+      lib.mapAttrsToList (
+        id: s:
+        let
+          prefix = stores.${s.store};
+        in
+        if !lib.hasPrefix "${prefix}:" id then
+          [ "${id}: store ${s.store} takes ids starting ${prefix}:" ]
+        else
+          lib.optional (
+            s.store != "outside" && id != "${prefix}:${s.select}"
+          ) "${id}: select ${s.select} differs from the id"
+      ) secrets
+    );
+in
+{
+  options.flake.secretRotation = {
+    places = mkOption {
+      type = types.attrsOf (types.submodule placeModule);
+      default = { };
+      description = "Places where values are rotated: a console account, clan, or a local procedure.";
+    };
+    classes = mkOption {
+      type = types.attrsOf (types.submodule classModule);
+      default = { };
+      description = "Interval classes with their triggers, sources and default risk.";
+    };
+    secrets = mkOption {
+      type = types.attrsOf (types.submodule secretModule);
+      default = { };
+      apply =
+        secrets:
+        let
+          problems = idProblems secrets;
+        in
+        if problems == [ ] then
+          secrets
+        else
+          throw "flake.secretRotation.secrets:\n${lib.concatLines problems}";
+      description = "One entry per managed secret, keyed `vars:<generator>`, `sops:<name>`, `legacy:<file>#<key>` or `outside:<name>`.";
+    };
+    destroyedReaders = mkOption {
+      type = types.listOf (types.strMatching "age1[0-9a-z]+");
+      default = [ ];
+      description = "Former readers' recipients whose private halves are recorded as destroyed.";
+    };
+    readerKeys = mkOption {
+      type = types.attrsOf (types.submodule readerKeyModule);
+      default = { };
+      description = "Every age reader key the tree names.";
+    };
+    datedBatches = mkOption {
+      type = types.attrsOf (types.submodule datedBatchModule);
+      default = { };
+      description = "Rotations every value of a set is due for by one date.";
+    };
+    resolved = mkOption {
+      type = types.attrsOf (types.attrsOf types.raw);
+      readOnly = true;
+      description = ''
+        Per `vars` entry, read from the committed tree: `hosts`, the machines
+        holding a per-machine generator or linked beside a shared generator's
+        secret files, and `readers`, the `users` and `groups` linked beside
+        them.
+      '';
+    };
+  };
+
+  config.flake.secretRotation.resolved = lib.mapAttrs (
+    _: s:
+    let
+      tree = config.flake.lib.vars.generatorTree s.select;
+    in
+    {
+      hosts = tree.machines;
+      readers = {
+        inherit (tree) users groups;
+      };
+    }
+  ) (lib.filterAttrs (_: s: s.store == "vars") cfg.secrets);
+}
