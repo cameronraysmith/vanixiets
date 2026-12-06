@@ -59,4 +59,20 @@ in
 {
   flake.modules.nixos.base-commit-signing-key = module;
   flake.modules.darwin.base-commit-signing-key = module;
+
+  flake.secretRotation.secrets =
+    lib.genAttrs
+      (map (person: "vars:${person}-commit-signing-key") [
+        "christophersmith"
+        "crs58"
+        "janettesmith"
+        "raquel"
+        "tara"
+      ])
+      (_: {
+        origin = "generated";
+        place = "clan";
+        procedure = "unrecorded";
+        class = "signing-key";
+      });
 }

@@ -32,4 +32,11 @@ in
       settings = { inherit person; };
     };
   };
+
+  flake.secretRotation.secrets."vars:crs58-omnigraph-token" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "regenerate";
+    class = "service-shared";
+  };
 }

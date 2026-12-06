@@ -388,4 +388,70 @@ in
         };
       };
     };
+
+  flake.secretRotation.secrets = {
+    "vars:omnigent-cameron-deploy-request" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "signing-key";
+    };
+    "vars:omnigent-cameron-signing-key" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "signing-key";
+    };
+    "vars:omnigent-cameron-github-token-cameronraysmith" = {
+      origin = "issued";
+      place = "github-cameron";
+      procedure = "reissue-prompt";
+      class = "forge-token";
+    };
+    "vars:omnigent-cameron-github-token-sciexp" = {
+      origin = "issued";
+      place = "github-cameron";
+      procedure = "reissue-prompt";
+      class = "forge-token";
+    };
+    "vars:omnigent-cameron-linear-personal" = {
+      origin = "issued";
+      place = "linear";
+      procedure = "reissue-prompt";
+      class = "third-party-key";
+      overlap = true;
+    };
+    "vars:omnigent-cameron-linear-work" = {
+      origin = "issued";
+      place = "linear";
+      procedure = "reissue-prompt";
+      class = "third-party-key";
+      overlap = true;
+    };
+    "vars:omnigent-janettesmith-deploy-request" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "signing-key";
+    };
+    "vars:omnigent-janettesmith-signing-key" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "signing-key";
+    };
+    "vars:omnigent-janettesmith-github-token-sciexp" = {
+      origin = "issued";
+      place = "github-janettesmith";
+      procedure = "reissue-prompt";
+      class = "forge-token";
+    };
+    "vars:omnigent-janettesmith-linear-personal" = {
+      origin = "issued";
+      place = "linear-janettesmith";
+      procedure = "reissue-prompt";
+      class = "third-party-key";
+      overlap = true;
+    };
+  };
 }

@@ -551,4 +551,11 @@ in
         ))
       ];
     };
+
+  flake.secretRotation.secrets."vars:omnigent-cameron-keychain" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "event-only";
+    class = "data-key";
+  };
 }
