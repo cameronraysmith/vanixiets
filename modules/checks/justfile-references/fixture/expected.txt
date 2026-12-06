@@ -2,6 +2,12 @@ allowance skill.md make: the file no longer names it; remove the entry
 exception pkgs/by-name/stale/package.nix: no longer lists just as a runtime input; remove the entry
 guide.md:17: just docs missing names no recipe or alias of module docs
 guide.md:19: just gone names no recipe, module or alias
+guide.md:22: make no-such-target names no target of the root Makefile
+guide.md:28: make gone-target names no target of the root Makefile
+guide.md:31: just test names no recipe, module or alias
+guide.md:31: make test names no target of the root Makefile
+guide.md:32: make CACHE names no target of the root Makefile
+guide.md:32: make TOOLS names no target of the root Makefile
 guide.md:5: just no-such-recipe names no recipe, module or alias
 modules/apps/caller.nix: lists just as a runtime input
 workflow.yaml:5: just removed names no recipe, module or alias

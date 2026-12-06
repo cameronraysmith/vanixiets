@@ -1,9 +1,11 @@
-"""Judge that every `just <name>` written as a command names a recipe, module or alias.
+"""Judge that every `just <name>` written as a command names a recipe, module or alias,
+and every `make <target>` a target of the root Makefile.
 
 Prints one finding per line, sorted, and nothing when the tree passes:
 
   <file>:<line>: just <name> names no recipe, module or alias
   <file>:<line>: just <module> <name> names no recipe or alias of module <module>
+  <file>:<line>: make <target> names no target of the root Makefile
   allowance <file> <name>: the file no longer names it; remove the entry
   <file>: lists just as a runtime input
   exception <file>: no longer lists just as a runtime input; remove the entry
@@ -12,6 +14,13 @@ A reference is `just` after a backtick, the start of a line, `$ `, `-c `,
 `run:`, `&&`, `;`, `(` or a quote. In Markdown only inline code spans and
 fenced code blocks are read, since a command meant to be run is written as
 code there. A name followed by `*` is a pattern that must match a name.
+
+A `make` reference has the same anchors except a quote, so a quoted phrase
+such as "make sure" is never read as a command. Each word after it up to the
+first other token is a target: `VAR=value` assignments and flags are
+skipped, and `-C`, `-f` and their long forms name another Makefile, so the
+command is not judged. An allowance for a `make` reference is named
+`make <target>`.
 """
 
 import argparse
@@ -25,6 +34,11 @@ REFERENCE = re.compile(
     r"(?:^\s*|`|\$\s*|-c\s+|run:\s*|&&\s*|;\s*|\(|[\"'])"
     rf"just\s+({NAME})(\*?)(?:[ \t]+({NAME}))?"
 )
+MAKE = re.compile(r"(?:^\s*|`|\$\s*|-c\s+|run:\s*|&&\s*|;\s*|\()make(?=[ \t])")
+MAKE_TARGET = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+MAKE_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*[:+?]?=\S*")
+MAKE_OTHER_FILE = re.compile(r"-[Cf]|--(?:directory|file|makefile)(?:=|$)")
+MAKE_ARGUMENT = {"-I", "-o", "-W", "--include-dir", "--old-file", "--what-if"}
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 COMMENT = re.compile(r"(?:^|\s)#")
 INLINE_CODE = re.compile(r"(`+)(.+?)\1")
@@ -100,6 +114,36 @@ def references(scope, relative, text, path):
             yield name, f"{relative}:{number}: {verdict}"
 
 
+def make_targets(region):
+    for match in MAKE.finditer(region):
+        tokens = iter(region[match.end() :].split())
+        targets = []
+        for token in tokens:
+            if token in MAKE_ARGUMENT:
+                next(tokens, None)
+            elif MAKE_OTHER_FILE.match(token):
+                targets = []
+                break
+            elif token.startswith("-") or MAKE_ASSIGNMENT.fullmatch(token):
+                continue
+            elif token.isdigit() and not targets:
+                continue
+            else:
+                target = MAKE_TARGET.match(token)
+                if target:
+                    targets.append(target.group())
+                if not target or target.end() < len(token):
+                    break
+        yield from targets
+
+
+def make_references(targets, relative, text, path):
+    for number, region in code_regions(path, text):
+        for target in make_targets(region):
+            if target not in targets:
+                yield f"make {target}", f"{relative}:{number}: make {target} names no target of the root Makefile"
+
+
 def strip_comments(text):
     return "\n".join(line.split("#", 1)[0] for line in text.splitlines())
 
@@ -120,7 +164,7 @@ def lists_just(text):
     return False
 
 
-def judge(dump, root, scanned, allowances, exceptions):
+def judge(dump, root, scanned, allowances, exceptions, targets):
     scope = Scope(dump)
     findings = []
     allowed = {(entry["file"], entry["name"]) for entry in allowances}
@@ -138,7 +182,10 @@ def judge(dump, root, scanned, allowances, exceptions):
             except UnicodeDecodeError:
                 continue
             relative = path.relative_to(root).as_posix()
-            for name, finding in references(scope, relative, text, path):
+            for name, finding in [
+                *references(scope, relative, text, path),
+                *make_references(targets, relative, text, path),
+            ]:
                 if (relative, name) in allowed:
                     seen.add((relative, name))
                 else:
@@ -164,16 +211,18 @@ def main():
     parser.add_argument("--scan", nargs="+", required=True)
     parser.add_argument("--allowances", required=True)
     parser.add_argument("--exceptions", required=True)
+    parser.add_argument("--make-targets", required=True)
     args = parser.parse_args()
     with open(args.dump) as dump, open(args.allowances) as allowances, open(
         args.exceptions
-    ) as exceptions:
+    ) as exceptions, open(args.make_targets) as targets:
         findings = judge(
             json.load(dump),
             pathlib.Path(args.root),
             args.scan,
             json.load(allowances),
             json.load(exceptions),
+            set(targets.read().split()),
         )
     sys.stdout.write("".join(f"{finding}\n" for finding in findings))
 
