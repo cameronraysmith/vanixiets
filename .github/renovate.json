@@ -1,9 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    "helpers:pinGitHubActionDigests"
-  ],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "rangeStrategy": "bump",
   "nix": {
     "enabled": false
@@ -45,9 +42,7 @@
       "description": "dbt-fusion's vendorJson source: the url of pkgs/by-name/dbt-fusion/pin.json, whose pointer /latest/tag names the latest channel's tag, such as v2.0.13; the transform reads that tag and drops its leading v, so the single release is the bare version the pin holds.",
       "defaultRegistryUrlTemplate": "https://public.cdn.getdbt.com/fs/versions.json",
       "format": "json",
-      "transformTemplates": [
-        "{\"releases\": [{\"version\": $replace(latest.tag, /^v/, \"\")}]}"
-      ]
+      "transformTemplates": ["{\"releases\": [{\"version\": $replace(latest.tag, /^v/, \"\")}]}"]
     },
     "impressive": {
       "description": "impressive's vendorText source: the url of pkgs/by-name/impressive/pin.json, SourceForge's RSS listing of /Impressive, one <link> per line; the pin's regex is applied as extractVersion by the jsonata manager.",
@@ -82,26 +77,18 @@
     },
     {
       "description": "@cloudflare/vite-plugin bundles an exact wrangler and emits config fields that a mismatched wrangler CLI rejects; bumping either alone breaks the docs build. Both are pinned exactly, the root override included: under a range, regenerating bun.lock for any other update re-resolves them, so a nested newer wrangler (as @cloudflare/vitest-plugin brings) can be hoisted into the CLI that deploy-docs runs and an unrelated PR inherits its behaviour changes. Pinned, only this group moves the deploy toolchain, and the deploy-docs rehearsal judges it here.",
-      "matchPackageNames": [
-        "wrangler",
-        "@cloudflare/vite-plugin"
-      ],
+      "matchPackageNames": ["wrangler", "@cloudflare/vite-plugin"],
       "rangeStrategy": "pin",
       "groupName": "cloudflare-workers-tooling"
     },
     {
       "description": "Move astro, its integrations and starlight in one PR. Renovate's built-in monorepo preset already groups astro with @astrojs/* because they share the withastro/astro repository, but @astrojs/starlight lives in withastro/starlight, so it arrives in a PR of its own. That is not a merge-order inconvenience, it is a broken tree: @astrojs/starlight 0.42.2 declares peerDependencies astro ^7.2.10 and @astrojs/markdown-remark ^7.3.0, while this repo pins astro 7.2.9 and @astrojs/markdown-remark ^7.2.4, and the resulting build fails with \"@astrojs/markdown-remark is too old to render .mdx files\". The grouping criterion here is a shared peer-dependency floor, not a shared upstream repository. @astrojs/** deliberately includes @astrojs/cloudflare, which has peers on both astro ^7.2.0 and wrangler ^4.125.0 and so straddles this group and cloudflare-workers-tooling: packageRules are applied in array order and a later match overwrites an earlier one, so placing this rule after the cloudflare rule makes the astro group the deliberate winner. The astro floor is the one that breaks the build on a minor bump; the wrangler floor is a caret range that any 4.x satisfies, and a wrangler major would surface as a docs build failure rather than a silent mismatch.",
-      "matchPackageNames": [
-        "astro",
-        "@astrojs/**"
-      ],
+      "matchPackageNames": ["astro", "@astrojs/**"],
       "groupName": "astro"
     },
     {
       "description": "conventional-changelog-conventionalcommits@10 requires conventional-changelog-writer@9, which semantic-release@25's bundled @semantic-release/release-notes-generator@14 does not resolve; hold on 9.x until semantic-release ships a compatible generator",
-      "matchPackageNames": [
-        "conventional-changelog-conventionalcommits"
-      ],
+      "matchPackageNames": ["conventional-changelog-conventionalcommits"],
       "allowedVersions": "<10"
     },
     {
@@ -158,10 +145,7 @@
     {
       "description": "A playwright-web-flake ref bump re-locks the flake, re-pins npm playwright to the new driver version, reconciles bun.lock and regenerates bun.nix in one commit. Both coordinates are listed so a fork-drop keeps the rule. Must stay after the custom.regex rule: postUpgradeTasks is not mergeable, so this object replaces that one.",
       "matchManagers": ["custom.regex"],
-      "matchPackageNames": [
-        "cameronraysmith/playwright-web-flake",
-        "pietdevries94/playwright-web-flake"
-      ],
+      "matchPackageNames": ["cameronraysmith/playwright-web-flake", "pietdevries94/playwright-web-flake"],
       "groupName": "playwright",
       "postUpgradeTasks": {
         "commands": [
@@ -170,12 +154,7 @@
           "bun install --ignore-scripts",
           "nix run .#regenerate-bun-nix"
         ],
-        "fileFilters": [
-          "flake.lock",
-          "packages/docs/package.json",
-          "bun.lock",
-          "bun.nix"
-        ],
+        "fileFilters": ["flake.lock", "packages/docs/package.json", "bun.lock", "bun.nix"],
         "executionMode": "branch"
       }
     },

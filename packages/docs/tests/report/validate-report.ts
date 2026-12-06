@@ -1,14 +1,14 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FullResult, JSONReport, JSONReportTest, JSONReportTestResult, TestStatus } from "@playwright/test/reporter";
 import type {
-  Completion,
-  CompletionAttempt,
-  CompletionTest,
-  FailureKind,
-  TestOutcome,
-} from "./completion-reporter.ts";
+  FullResult,
+  JSONReport,
+  JSONReportTest,
+  JSONReportTestResult,
+  TestStatus,
+} from "@playwright/test/reporter";
+import type { Completion, CompletionAttempt, CompletionTest, FailureKind, TestOutcome } from "./completion-reporter.ts";
 import { requiredCases, requiredProjects } from "./policy.ts";
 
 /** The evidence violates the artifact contract; the CLI exits 2. */
@@ -19,7 +19,13 @@ type RunStatus = FullResult["status"];
 // Runtime membership lists for the untrusted JSON. Each is tied to its
 // Playwright or reporter type: a value added upstream and missing here fails
 // the type check rather than reaching a CI run.
-const testStatuses = ["passed", "failed", "timedOut", "skipped", "interrupted"] as const satisfies readonly TestStatus[];
+const testStatuses = [
+  "passed",
+  "failed",
+  "timedOut",
+  "skipped",
+  "interrupted",
+] as const satisfies readonly TestStatus[];
 const runStatuses = ["passed", "failed", "timedout", "interrupted"] as const satisfies readonly RunStatus[];
 const outcomes = ["skipped", "expected", "unexpected", "flaky"] as const satisfies readonly TestOutcome[];
 const failureKinds = ["product", "infrastructure"] as const satisfies readonly FailureKind[];
@@ -68,7 +74,10 @@ export type AttemptClass =
   | { kind: "infrastructure"; cause: "failed" | "test deadline" | "interrupted" }
   | { kind: "invalid"; reason: string };
 
-export function classifyAttempt({ status, failureKind }: Pick<CompletionAttempt, "status" | "failureKind">): AttemptClass {
+export function classifyAttempt({
+  status,
+  failureKind,
+}: Pick<CompletionAttempt, "status" | "failureKind">): AttemptClass {
   switch (status) {
     case "passed":
       return failureKind === null
@@ -287,11 +296,7 @@ export type Matrix = "exact" | "superset";
 
 const addedCaseShape = /^[A-Za-z0-9._/-]+\.spec\.ts::[^\n\r]+$/;
 
-export function judge(
-  root: string,
-  { metadata, completion, results }: Evidence,
-  matrix: Matrix = "exact",
-): Verdict {
+export function judge(root: string, { metadata, completion, results }: Evidence, matrix: Matrix = "exact"): Verdict {
   const { provenance } = metadata;
   // An aborted or globally timed-out run never produced a complete matrix.
   check(completion.status === "passed" || completion.status === "failed", `incomplete run: ${completion.status}`);
@@ -356,8 +361,14 @@ export function judge(
           infrastructureRetries++;
           break;
         case "product":
-          check(attempt.attachments.some((name) => name.endsWith("/trace.zip")), "original failure trace missing");
-          check(attempt.attachments.some((name) => name.endsWith(".png")), "failure screenshot missing");
+          check(
+            attempt.attachments.some((name) => name.endsWith("/trace.zip")),
+            "original failure trace missing",
+          );
+          check(
+            attempt.attachments.some((name) => name.endsWith(".png")),
+            "failure screenshot missing",
+          );
           break;
         case "passed":
           break;

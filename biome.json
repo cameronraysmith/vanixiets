@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.2.4/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "files": {
     "ignoreUnknown": false,
     "includes": [
@@ -10,7 +10,10 @@
       "packages/*/*.config.ts",
       "packages/*/package.json",
       "package.json",
-      ".github/**/*.json"
+      ".github/**/*.json",
+      "!**/*.md",
+      "!!vars",
+      "!!sops"
     ]
   },
   "formatter": {
@@ -31,7 +34,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "correctness": {
         "useExhaustiveDependencies": "info"
       },

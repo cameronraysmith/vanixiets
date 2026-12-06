@@ -104,9 +104,7 @@ export function parseRoute(pathname: string): Route {
 
   // Every component was validated above against the closed tables and the
   // segment alphabet, which is what an EvidenceKey asserts.
-  const key = ["projects", collection.project, collection.kind, tierName, "v1", obs, ...path].join(
-    "/",
-  ) as EvidenceKey;
+  const key = ["projects", collection.project, collection.kind, tierName, "v1", obs, ...path].join("/") as EvidenceKey;
   return { kind: "object", key, fileType };
 }
 

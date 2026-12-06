@@ -55,7 +55,8 @@ export const test = base.extend<{ webkitFailureScreenshot: undefined }>({
       const mode = typeof screenshot === "string" ? screenshot : screenshot.mode;
       const failed = testInfo.status !== "skipped" && testInfo.status !== testInfo.expectedStatus;
       const expected =
-        failed && (mode === "on" || mode === "only-on-failure" || (mode === "on-first-failure" && testInfo.retry === 0));
+        failed &&
+        (mode === "on" || mode === "only-on-failure" || (mode === "on-first-failure" && testInfo.retry === 0));
       // Playwright's name for the first failure screenshot of an attempt.
       const missing = expected && screenshots.length === 0 ? testInfo.outputPath("test-failed-1.png") : undefined;
       const repair = missing ? [...empty, missing] : empty;

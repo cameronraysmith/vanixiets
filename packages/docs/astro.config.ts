@@ -1,11 +1,11 @@
 import cloudflare from "@astrojs/cloudflare";
+import { unified } from "@astrojs/markdown-remark";
 import starlight from "@astrojs/starlight";
-import starlightLinksValidator from "starlight-links-validator";
+import { defineConfig } from "astro/config";
 import { starlightKatex } from "starlight-katex";
+import starlightLinksValidator from "starlight-links-validator";
 import starlightLlmsTxt from "starlight-llms-txt";
 import starlightMdTxt from "starlight-md-txt";
-import { unified } from "@astrojs/markdown-remark";
-import { defineConfig } from "astro/config";
 import justGrammar from "./src/grammars/just.tmLanguage.json";
 // ROLLDOWN INTEGRATION (DISABLED) - Uncomment when re-enabling (see ROLLDOWN.md)
 // import * as vite from "vite";
