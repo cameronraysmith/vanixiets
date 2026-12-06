@@ -13,7 +13,6 @@
     { system, pkgs, ... }:
     lib.mkIf (system == "x86_64-linux") {
       testSizes.checks = {
-        # nixbot: 0 runs, too few to class
         kernel-module-source-gate = {
           class = "medium";
           measured = false;

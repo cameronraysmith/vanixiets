@@ -17,7 +17,6 @@
     }:
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        # nixbot: no runs yet, too few to class
         wifi-link-watchdog = {
           class = "medium";
           measured = false;

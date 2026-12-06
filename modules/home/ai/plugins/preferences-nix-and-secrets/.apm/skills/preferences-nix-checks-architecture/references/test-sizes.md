@@ -30,7 +30,7 @@ Growth over many runs, and a spread wider than the margin under the limit, are s
 
 A class is a measured property of one cold run on the runner that executes it, not an estimate from the test's design.
 A cold run is one in which the check's own output is in no store or cache the runner consults; dependencies built only for this check count toward it, because a pull request that changes them pays for them as well.
-A check built by CI takes the class of the median of its recent uncached runs there, with the slowest run reported beside it, because concurrent builds on a shared builder lengthen individual runs.
+A check built by CI takes the class of the median of its recent uncached runs there, with the slowest run reported with it, because concurrent builds on a shared builder lengthen individual runs.
 A run is a build that happened: a record that took under a second built nothing, whatever its status says, and is not counted.
 The median is over the last 30 days when there are at least three runs, otherwise over every recorded run when there are at least three, noted with their number and dates; with fewer, the check has no measured class yet.
 One run is not a class: it may fall on a day when the builder is busy, or on the day a large dependency was rebuilt.
@@ -108,6 +108,7 @@ The attribute that runs the reconciliation case's readiness precondition, then t
 ## Enforcing a class
 
 Declare each check's and each runtime test's class beside its definition, with the reason for a large one.
+Put the measurement behind a class (median, slowest run, run count and where they were read) in the commit message that sets it, not in a comment beside the entry, where it goes stale while the entry still reads as measured.
 Set each runtime test driver's `globalTimeout` to its class limit, so a test script that outlasts its class fails the build.
 A gate check fails on a check or test with no entry, an entry naming no attribute, an enormous check, or a large check with no reason.
 It reads key sets and the literal entries only, so it forces no check's derivation.

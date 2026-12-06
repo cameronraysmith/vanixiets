@@ -27,17 +27,12 @@
       };
     in
     {
-      # Size classes (declare-test-size-classes design D1, D2): the median of
-      # nixbot's uncached runs of at least 1 s, read 2026-11-24
-      # (logs/tsc-4-durations-runs-20261124-141600.log).
       testSizes.checks =
         {
           x86_64-linux = {
-            # nixbot: median 1.7 s, slowest 3.2 s, all 5 runs 2026-10-02..2026-11-11
             docs-evidence-cache.class = "small";
           };
           aarch64-darwin = {
-            # nixbot: median 12 s, slowest 25 s, all 4 runs 2026-10-04..2026-11-11
             docs-evidence-cache.class = "small";
           };
         }

@@ -12,7 +12,6 @@
       ...
     }:
     lib.optionalAttrs (system == "x86_64-linux") {
-      # nixbot: 0 runs, too few to class
       testSizes.checks.zen-profile-guard = {
         class = "medium";
         measured = false;

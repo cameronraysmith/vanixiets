@@ -88,8 +88,6 @@ in
       omnigraph = self.nixosConfigurations.magnetite.config.services.omnigraph;
     in
     {
-      # 4 to 6 s: six builds on magnetite's store, 2026-11-25, evaluation
-      # included.
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
         omnigraph-format-window.class = "small";
       };

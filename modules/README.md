@@ -533,6 +533,8 @@ Because it also compares the `vmTests` names of x86_64-linux and aarch64-linux w
 
 A check's class is the median of its uncached nixbot runs of at least 1 s (`10-repository-overview`).
 The telemetry store's `devloop.ci_attribute` holds nixbot's attribute records with a `project` column, and a query there filters `project = 'cameronraysmith/vanixiets'`, because another project's checks share names such as `treefmt` and `gitleaks`.
+For one check, the median is taken over its rows with `status = 'succeeded'`, `NOT cached` and `finished_at - started_at` of at least 1 s, in the 30 days before the query when there are at least three, otherwise over all its rows when there are at least three; a check with fewer is declared `measured = false`.
+The measurement behind a class goes in the commit message that sets it, not in a comment beside the entry.
 GreptimeDB's `median` over those rows is exact, so a class computed there equals the one from nixbot's database.
 
 `flake.lib.checkSizes` lists every gated check's class and `measured` by its full attribute path, from which fleet-alert's `CheckOutgrewItsClass` (`nixos/fleet-alert/rules.nix`) renders its per-check limits and the IN list its scan filters on, and `checks.x86_64-linux.fleet-alert` pins the rendering to one tuple and one IN-list entry per gated check with its class limit.

@@ -92,7 +92,6 @@
       messagesOf = case: o.failures "fixture" case.host;
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # nixbot: 0 runs, too few to class
       testSizes.checks.per-user-mac-defaults-obligations = {
         class = "medium";
         measured = false;

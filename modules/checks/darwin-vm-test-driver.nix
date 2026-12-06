@@ -22,7 +22,6 @@
       }) config.darwinVmTests;
     in
     {
-      # No nixbot run backs a class.
       testSizes.checks = lib.optionalAttrs onDarwin {
         darwin-vm-test-driver.class = "small";
       };

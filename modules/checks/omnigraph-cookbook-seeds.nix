@@ -470,9 +470,6 @@ in
           '';
     in
     {
-      # 13 s: three --rebuild runs on magnetite's store, 2026-11-25 (12.6 to
-      # 12.8 s each), ten graphs with 3,905 seed rows, 188 stored reads and
-      # 43 featured questions.
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
         omnigraph-cookbook-seeds.class = "small";
       };

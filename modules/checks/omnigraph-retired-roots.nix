@@ -98,7 +98,6 @@
       reports = args: roots.conflicts args != [ ];
     in
     {
-      # 0.2 s: three --rebuild runs on magnetite's store, 2026-11-25.
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
         omnigraph-retired-roots.class = "small";
       };

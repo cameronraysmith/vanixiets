@@ -90,9 +90,6 @@ in
         });
     in
     {
-      # Size class: a leaf whose build prints a list and exits; it built in
-      # under a second on Magnetite's store and on stibnite on 2026-11-24
-      # (logs/tsc-4-build-20261124-142554.log).
       testSizes.checks = lib.optionalAttrs onGate {
         test-size-classes.class = "small";
       };

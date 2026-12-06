@@ -263,8 +263,6 @@
           '';
     in
     {
-      # 11 s: three --rebuild runs on magnetite's store, 2026-11-25 (10.5 to
-      # 10.9 s each), with the ten cookbook graphs.
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
         omnigraph-cluster-actor-policy.class = "small";
       };

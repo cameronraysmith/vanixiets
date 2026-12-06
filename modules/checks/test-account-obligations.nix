@@ -90,7 +90,6 @@
       messagesOf = case: o.failures "stibnite" case.host;
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # nixbot: 0 runs, too few to class
       testSizes.checks.test-account-obligations = {
         class = "medium";
         measured = false;

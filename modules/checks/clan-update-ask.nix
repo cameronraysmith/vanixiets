@@ -128,7 +128,6 @@
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        # nixbot: 0 runs, too few to class
         clan-update-ask = {
           class = "medium";
           measured = false;
