@@ -118,7 +118,8 @@ When optimizing prompts for agentic systems or multi-turn workflows, apply these
 
 ## Complex prompt assembly order
 
-For sophisticated prompts, use this proven structure:
+A brief for a capable agent takes the shape in the `collaborative-inquiry` skill's "Briefing another agent" section, where a rules block and a prescribed process work against the recipient's judgement.
+For a prompt that carries documents, examples and a fixed output schema, use this structure:
 
 1. **Role and goal** - Define persona and overall objective
 2. **Long context data** - Place documents, code, or reference material at the top in XML tags
