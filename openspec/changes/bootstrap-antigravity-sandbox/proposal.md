@@ -1,3 +1,20 @@
+---
+linear_story_id: CAM-156
+linear_story_identifier: CAM-156
+linear_story_title: "Bootstrap Antigravity remote environments from vanixiets"
+linear_story_url: https://linear.app/cameronraysmith/issue/CAM-156/bootstrap-antigravity-remote-environments-from-vanixiets
+linear_story_state: In Progress
+linear_team: CAM
+linear_project: pi-agent-environment
+last_synced_state: In Progress
+last_synced_at: "2026-12-06T19:23:00Z"
+review_round: 0
+max_review_rounds: 3
+attempt_log:
+  - { at: "2026-12-06T19:22:50Z", transition: "Backlog->Todo", outcome: "posted", note: "Bound after the implementation had landed, at the operator's request. Issue CAM-156 created in Todo in project d7d743a19249 (Agent environment), team CAM, assigned to the workspace owner, no labels; description seeded from proposal.md and naming the landed pull requests; binding comment posted; related to CAM-157, the story of compose-interactive-sandbox-home" }
+  - { at: "2026-12-06T19:23:00Z", transition: "Todo->In Progress", outcome: "posted", note: "Catch-up in one transition: tasks.md has checked tasks and the code has landed, no verify.md, not archived; reconciliation comment posted; state, project and assignee confirmed by read-only view" }
+---
+
 ## Why
 
 Claude Code cloud sessions start with the operator's agent environment because a setup step activates the `claude-sandbox` home profile from the fleet's cache.

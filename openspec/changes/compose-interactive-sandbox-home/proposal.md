@@ -1,3 +1,20 @@
+---
+linear_story_id: CAM-157
+linear_story_identifier: CAM-157
+linear_story_title: "Give Antigravity terminals the person's own shell, editor and tools"
+linear_story_url: https://linear.app/cameronraysmith/issue/CAM-157/give-antigravity-terminals-the-persons-own-shell-editor-and-tools
+linear_story_state: In Progress
+linear_team: CAM
+linear_project: pi-agent-environment
+last_synced_state: In Progress
+last_synced_at: "2026-12-06T19:23:01Z"
+review_round: 0
+max_review_rounds: 3
+attempt_log:
+  - { at: "2026-12-06T19:22:51Z", transition: "Backlog->Todo", outcome: "posted", note: "Bound after the implementation had landed, at the operator's request. Issue CAM-157 created in Todo in project d7d743a19249 (Agent environment), team CAM, assigned to the workspace owner, no labels; description seeded from proposal.md and naming the landed pull requests; binding comment posted; related to CAM-156, the story of bootstrap-antigravity-sandbox, which this change builds on" }
+  - { at: "2026-12-06T19:23:01Z", transition: "Todo->In Progress", outcome: "posted", note: "Catch-up in one transition: tasks.md has checked tasks and the code has landed, no verify.md, not archived; reconciliation comment posted; state, project and assignee confirmed by read-only view" }
+---
+
 ## Why
 
 A person opening a terminal in an Antigravity remote environment finds the `antigravity` profile's tools but none of his own environment: no prompt, history, `zoxide`, LazyVim or `e` alias.
