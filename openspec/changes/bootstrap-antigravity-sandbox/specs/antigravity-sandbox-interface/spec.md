@@ -4,7 +4,10 @@
 
 (R1) The repository SHALL hold `.agents/environment.json` as a JSON object whose only key is `install`, with the value `bash scripts/sandbox-bootstrap.sh || true`, so that the same object is also a valid Cursor `environment.json`, whose schema rejects unknown keys.
 `.agents/environment.json` SHALL be tracked while the rest of `.agents/` stays ignored.
-Relies on: A616, A622; S: the file, `.gitignore`, the `claude-sandbox-setup-script` check.
+
+**Relies on**: A616, A622.
+
+**Discharged by**: the file, `.gitignore`, the `claude-sandbox-setup-script` check.
 
 #### Scenario: A conversation starts on the repository
 
@@ -20,7 +23,10 @@ Relies on: A616, A622; S: the file, `.gitignore`, the `claude-sandbox-setup-scri
 
 (R2) `scripts/sandbox-bootstrap.sh` SHALL never prompt, SHALL change nothing on a second run that the first did not, and SHALL exit with the status of its first failing step, which the install command's `|| true` turns into 0.
 Neither the script nor `sandbox-setup` SHALL edit `~/.bashrc` or `~/.profile`.
-Relies on: A616, A617, A622; S: the script, `.agents/environment.json`.
+
+**Relies on**: A616, A617, A622.
+
+**Discharged by**: the script, `.agents/environment.json`.
 
 #### Scenario: Nothing can be installed
 
@@ -35,7 +41,10 @@ Relies on: A616, A617, A622; S: the script, `.agents/environment.json`.
 ### Requirement: Nix is installed only with the repository's pin
 
 (R3) When `nix` is not on the PATH and `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` does not exist, the script SHALL run `bash scripts/bootstrap/install-nix.sh` from the repository it belongs to, and it SHALL source that file, when readable, before running `nix`; it SHALL NOT install Nix any other way, and SHALL NOT call `make`.
-Relies on: A611, A612, A613; S: `scripts/bootstrap/install-nix.sh`, whose `trusted-users` includes `@sudo`; the `claude-sandbox-setup-script` check.
+
+**Relies on**: A611, A612, A613.
+
+**Discharged by**: `scripts/bootstrap/install-nix.sh`, whose `trusted-users` includes `@sudo`; the `claude-sandbox-setup-script` check.
 
 #### Scenario: A fresh environment
 
@@ -46,7 +55,10 @@ Relies on: A611, A612, A613; S: `scripts/bootstrap/install-nix.sh`, whose `trust
 
 (R4) For a profile whose `etcEnvironmentPath` is true (`antigravity`), `sandbox-setup` SHALL put `$H/.nix-profile/bin` and then `/nix/var/nix/profiles/default/bin` in the last `PATH=` line of `/etc/environment`, directly after a leading `/opt/antigravity/bin` and first otherwise, moving any other copy of them there.
 It SHALL keep the value's quoting and change no other line.
-Relies on: A612, A615, A620; S: `update_etc_environment` in `sandbox-setup`.
+
+**Relies on**: A612, A615, A620.
+
+**Discharged by**: `update_etc_environment` in `sandbox-setup`.
 
 #### Scenario: The file is not writable
 
@@ -81,7 +93,10 @@ Relies on: A612, A615, A620; S: `update_etc_environment` in `sandbox-setup`.
 ### Requirement: The install runs sandbox-setup from main against the two caches
 
 (R5) The script SHALL run `nix run` of `git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#sandbox-setup` with the two caches and their keys from `lib/caches.nix` and `accept-flake-config false`, never from the local clone.
-Relies on: A184, A616; S: the `claude-sandbox-setup-script` check, which fails when the script's `nix run` command differs from the lines it generates.
+
+**Relies on**: A184, A616.
+
+**Discharged by**: the `claude-sandbox-setup-script` check, which fails when the script's `nix run` command differs from the lines it generates.
 
 #### Scenario: `lib/caches.nix` changes a key
 
@@ -91,7 +106,10 @@ Relies on: A184, A616; S: the `claude-sandbox-setup-script` check, which fails w
 ### Requirement: sandbox-setup activates the named profile
 
 (R6) `sandbox-setup` SHALL select the profile that `SANDBOX_PROFILE` names, or, when that is unset or empty, `antigravity` where `/opt/antigravity/bin` exists, or else the one named as the invoking user, and set it up exactly as `claude-sandbox-setup` does.
-Relies on: A612, A175, A620; S: `flake.lib.sandboxSetupProfiles`, `modules/apps/sandbox-setup-select.sh`.
+
+**Relies on**: A612, A175, A620.
+
+**Discharged by**: `flake.lib.sandboxSetupProfiles`, `modules/apps/sandbox-setup-select.sh`.
 
 #### Scenario: An Antigravity environment names nothing
 
@@ -101,7 +119,8 @@ Relies on: A612, A175, A620; S: `flake.lib.sandboxSetupProfiles`, `modules/apps/
 ### Requirement: sandbox-setup does nothing without a profile
 
 (R12) When no profile is selected, `sandbox-setup` SHALL write one stderr line beginning `sandbox-setup: no sandbox profile` and listing the known profiles, and exit 0, doing nothing else.
-Relies on: S: the `case` that `modules/apps/sandbox-setup.nix` generates.
+
+**Discharged by**: the `case` that `modules/apps/sandbox-setup.nix` generates.
 
 #### Scenario: An unknown name
 
@@ -111,7 +130,8 @@ Relies on: S: the `case` that `modules/apps/sandbox-setup.nix` generates.
 ### Requirement: Root selects the Claude profile only by name
 
 (R11) No profile SHALL be named `root`, so `sandbox-setup` selects `claude-sandbox` only by `SANDBOX_PROFILE=claude-sandbox`, and `claude-sandbox-setup` SHALL keep its fixed profile, ignore `SANDBOX_PROFILE` and leave `/etc/environment` alone.
-Relies on: S: the `claude-sandbox-setup-script` check.
+
+**Discharged by**: the `claude-sandbox-setup-script` check.
 
 #### Scenario: A root-running platform names nothing
 
@@ -121,7 +141,10 @@ Relies on: S: the `claude-sandbox-setup-script` check.
 ### Requirement: The install step streams the setup's output
 
 (R10) The script SHALL print the output of `scripts/bootstrap/install-nix.sh` and of `sandbox-setup` and append it to `~/.local/state/sandbox-bootstrap/install.log` line by line as it is printed, still running when that directory cannot be made.
-Relies on: A616; S: the script.
+
+**Relies on**: A616.
+
+**Discharged by**: the script.
 
 #### Scenario: An Antigravity environment
 
@@ -136,7 +159,10 @@ Relies on: A616; S: the script.
 ### Requirement: Nix is on an Antigravity PATH before sandbox-setup runs
 
 (R14) Before running `sandbox-setup`, the script SHALL insert `/nix/var/nix/profiles/default/bin` directly after `/opt/antigravity/bin:` in each line of `/etc/environment` (or the file `ETC_ENVIRONMENT` names) that begins `PATH=/opt/antigravity/bin:`, optionally quoted, and lacks it, through `sudo -n`; this step SHALL NOT fail the script.
-Relies on: A612, A615, A620; S: the script; the `claude-sandbox-setup-script` check holds and runs it.
+
+**Relies on**: A612, A615, A620.
+
+**Discharged by**: the script; the `claude-sandbox-setup-script` check holds and runs it.
 
 #### Scenario: sandbox-setup fails before its own rewrite
 
@@ -166,7 +192,8 @@ Relies on: A612, A615, A620; S: the script; the `claude-sandbox-setup-script` ch
 ### Requirement: Each profile's directories match its home configuration
 
 (R7) Each entry of `flake.lib.sandboxSetupProfiles` SHALL name its home configuration's `home.username`, `home.homeDirectory` and `vanixiets.sandbox.bootstrapReport.directory`.
-Relies on: S: the `claude-sandbox-setup-script` check.
+
+**Discharged by**: the `claude-sandbox-setup-script` check.
 
 #### Scenario: A profile's report directory moves
 
@@ -176,7 +203,10 @@ Relies on: S: the `claude-sandbox-setup-script` check.
 ### Requirement: The platform's gh owns GitHub credentials
 
 (R9) The antigravity profile SHALL NOT configure a git credential helper that runs its own `gh`, and `sandbox-setup` SHALL keep `/opt/antigravity/bin` ahead of the Nix directories on PATH, so `gh` and git's GitHub access go through the platform's launcher.
-Relies on: A620; S: `programs.gh.gitCredentialHelper.enable = lib.mkForce false` in the profile, `update_etc_environment` in `sandbox-setup`.
+
+**Relies on**: A620.
+
+**Discharged by**: `programs.gh.gitCredentialHelper.enable = lib.mkForce false` in the profile, `update_etc_environment` in `sandbox-setup`.
 
 #### Scenario: An agent command runs gh
 
@@ -186,7 +216,10 @@ Relies on: A620; S: `programs.gh.gitCredentialHelper.enable = lib.mkForce false`
 ### Requirement: The platform's launcher keeps the profile's git author
 
 (R13) The antigravity profile's activation SHALL make `~/.gitconfig`, when it is absent or a regular file, a regular file whose `user.name` and `user.email` are the profile's own git author, setting only those two keys, and SHALL leave a symlink or any other kind of file alone.
-Relies on: A620, A621; S: `home.activation.gitconfigAuthor` in the profile.
+
+**Relies on**: A620, A621.
+
+**Discharged by**: `home.activation.gitconfigAuthor` in the profile.
 
 #### Scenario: The launcher probes the author
 
@@ -201,7 +234,10 @@ Relies on: A620, A621; S: `home.activation.gitconfigAuthor` in the profile.
 ### Requirement: The antigravity closure is published by CI
 
 (R8) `checks.x86_64-linux.home-manager-antigravity` SHALL be the `antigravity@x86_64-linux` activation package, so nixbot builds it and the fleet's cache serves it.
-Relies on: A175; S: `modules/checks/home.nix`.
+
+**Relies on**: A175.
+
+**Discharged by**: `modules/checks/home.nix`.
 
 #### Scenario: A profile change lands on main
 

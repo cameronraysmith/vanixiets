@@ -3,7 +3,10 @@
 ### Requirement: The setup box holds a fixed bootstrap
 
 (R3) The setup box SHALL hold a fixed bootstrap generated from `lib/caches.nix`: `#!/bin/bash`; one `nix run` command, split by `\` continuations into lines of at most 200 columns, with the two caches, their keys and `accept-flake-config false`, on `git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#claude-sandbox-setup`; and `exit 0`.
-Relies on: A170, A175, A184, A187, T5; S: the `claude-sandbox-setup-script` check.
+
+**Relies on**: A170, A175, A184, A187, T5.
+
+**Discharged by**: the `claude-sandbox-setup-script` check.
 
 #### Scenario: The documented bootstrap drifts
 
@@ -18,7 +21,10 @@ Relies on: A170, A175, A184, A187, T5; S: the `claude-sandbox-setup-script` chec
 ### Requirement: The setup logic is the claude-sandbox-setup app
 
 (R4) The setup logic SHALL be the flake app `claude-sandbox-setup`, declared in `modules/apps/sandbox-setup.nix` with its text in the co-located `sandbox-setup.sh`, built by `writeShellApplication` so that its build shellchecks it.
-Relies on: A177; S: the app's build, which the `claude-sandbox-setup-script` check depends on.
+
+**Relies on**: A177.
+
+**Discharged by**: the app's build, which the `claude-sandbox-setup-script` check depends on.
 
 #### Scenario: The script has a shellcheck finding
 
