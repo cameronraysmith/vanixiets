@@ -1,4 +1,5 @@
-# Fails on a `just` reference that names no recipe, module or alias, and on a
+# Fails on a `just` reference that names no recipe, module or alias, on a
+# `make` reference that names no target of the root Makefile, and on a
 # package or app that lists just as a runtime input (./justfile-references/judge.py).
 { lib, ... }:
 {
@@ -98,6 +99,16 @@
                 name = "test";
                 reason = fleetSkill;
               }
+              {
+                file = "modules/home/ai/plugins/preferences-code-and-collaboration-conventions/.apm/skills/preferences-style-and-conventions/SKILL.md";
+                name = "make test";
+                reason = fleetSkill;
+              }
+              {
+                file = "modules/home/ai/plugins/preferences-data-and-scientific-computing/.apm/skills/preferences-workflow-orchestration-algebra/03-fp-discipline-and-enforcement.md";
+                name = "make test";
+                reason = fleetSkill;
+              }
             ];
           # justfile-reference only reads the justfile with `just --dump` to
           # generate the recipe reference page, and runs no recipe.
@@ -109,6 +120,7 @@
             fileset = lib.fileset.difference (lib.fileset.unions (
               [
                 ../../justfile
+                ../../Makefile
                 (lib.fileset.maybeMissing ../../justfiles)
                 readmes
               ]
@@ -126,22 +138,27 @@
         pkgs.runCommand "justfile-references"
           {
             nativeBuildInputs = [ pkgs.just ];
-            meta.description = "every just reference names a recipe, and no package or app runs just";
+            meta.description = "every just reference names a recipe, every make reference a root Makefile target, and no package or app runs just";
           }
           ''
             export HOME=$TMPDIR
+            # Rule names: a name opening a line, a colon not starting an assignment, no special targets.
+            targets() { grep -E '^[A-Za-z0-9_.-]+(:|::)([^:=]|$)' "$1" | sed 's/:.*//' | grep -v '^\.'; }
+            targets ${fixture}/Makefile > fixture-targets.txt
             just --justfile ${fixture}/justfile --dump --dump-format json > fixture.json
             ${judge} --dump fixture.json --root ${fixture}/_tree --scan . \
               --allowances ${fixture}/allowances.json --exceptions ${fixture}/exceptions.json \
-              > fixture-findings.txt
+              --make-targets fixture-targets.txt > fixture-findings.txt
             if ! diff -u ${fixture}/expected.txt fixture-findings.txt; then
               echo "justfile-references: the judge's findings on its fixture differ from expected.txt" >&2
               exit 1
             fi
             just --justfile ${source}/justfile --dump --dump-format json > tree.json
+            targets ${source}/Makefile > make-targets.txt
             ${judge} --dump tree.json --root ${source} --scan ${lib.escapeShellArgs scanned} \
               --allowances ${json "allowances" allowances} \
-              --exceptions ${json "exceptions" justRuntimeInputs} > findings.txt
+              --exceptions ${json "exceptions" justRuntimeInputs} \
+              --make-targets make-targets.txt > findings.txt
             if [ -s findings.txt ]; then
               cat findings.txt >&2
               exit 1

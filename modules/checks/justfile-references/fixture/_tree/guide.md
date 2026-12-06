@@ -18,3 +18,15 @@ just docs missing
 # Minimal context (just one server)
 just gone  # a comment naming `just lint`
 ```
+
+Make sure the Makefile is there, and make sure of it: `make verify` passes, `make no-such-target` does not.
+Another Makefile is not judged: `make -C other elsewhere`, `make --file=other.mk elsewhere`.
+
+```bash
+make -n VERIFY=1 verify && make bootstrap
+echo "make sure"
+(make gone-target)
+```
+
+An allowance excuses only its own file: `make test` and `just test` fail here.
+An assignment is no target: `make TOOLS` and `make CACHE`.

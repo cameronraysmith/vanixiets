@@ -323,6 +323,22 @@ The root `justfile` SHALL hold entry points, a module table and `import 'justfil
 - **WHEN** the check judges its fixture with one dangling reference and one valid reference of each form
 - **THEN** it reports exactly the dangling one, and fails if it reports any other or none
 
+### Requirement: Every named Makefile target exists
+
+`checks.x86_64-linux.justfile-references` SHALL extract each `make` command written in the text the requirement `Every named recipe exists` scans, skipping flags and `VAR=value` assignments and not judging a command that names another Makefile with `-C`, `-f` or their long forms, and fail, naming file, line and target, when a target is no rule of the root `Makefile`.
+
+**Trust boundary**: tracked text at the checked commit as that requirement reads it; not a command written after a quote, such as a single-quoted message, which is never read as a command, and not files outside the scan, such as the scripts under `scripts/`.
+
+#### Scenario: A Makefile target is renamed without its references
+
+- **WHEN** a change renames a target of the root `Makefile` and leaves a README that still tells a person to run the old name
+- **THEN** `justfile-references` fails, naming the README's file and line and the old target
+
+#### Scenario: The make judge is mutated
+
+- **WHEN** the check judges its fixture, which names a missing target in a code span and in a fenced block, existing targets after a flag and an assignment, "make sure" in prose and in a quoted string, commands naming another Makefile with `-C` and `--file`, and the names of two assignments written without a space as targets
+- **THEN** it reports exactly the missing targets and the assignment names, each with its file, line and target, and fails if it reports any other or none
+
 ### Requirement: Reference allowances cover examples only
 
 `justfile-references` SHALL excuse a name in a file only through an allowance entry naming the file, the name and a reason, for a generic example in a fleet-wide skill or an illustrative example in a decision record, and SHALL fail on an entry whose file no longer names it.
