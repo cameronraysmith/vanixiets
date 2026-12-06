@@ -185,15 +185,20 @@ let
         description = "The kind of key; `x25519-from-ssh` is computed from an SSH key.";
       };
       custody = mkOption {
-        type = types.nonEmptyListOf (
-          types.enum [
-            "file"
-            "password-manager"
-            "hardware"
-            "offline"
-          ]
-        );
-        description = "Where the private half is kept, as declared.";
+        type =
+          types.addCheck (types.nonEmptyListOf (
+            types.enum [
+              "file"
+              "password-manager"
+              "hardware"
+              "offline"
+              "unrecorded"
+            ]
+          )) (custody: !lib.elem "unrecorded" custody || custody == [ "unrecorded" ])
+          // {
+            description = "non-empty list of file, password-manager, hardware or offline, or exactly [ \"unrecorded\" ]";
+          };
+        description = "Where the private half is kept, as declared; `unrecorded` alone means its custody has not been established, never that it is held nowhere.";
       };
       holder = mkOption {
         type = types.str;

@@ -408,6 +408,15 @@ in
 {
   fleetObligations.fleetDeployer.failures = failures;
 
+  flake.secretRotation.readerKeys.fleet-deployer = lib.mkIf (keys != null) {
+    recipient = keys.age;
+    type = "x25519";
+    custody = [ "file" ];
+    holder = "${account} on ${deployerHost}";
+    roles = [ "deployer" ];
+    description = "Generated on ${deployerHost} as /var/lib/${account}/keys/age.key; the clan user ${account} names it.";
+  };
+
   flake.lib.fleetDeployer = {
     inherit
       deployerHost

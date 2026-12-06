@@ -95,10 +95,6 @@
     hindsight = {
       description = "Hindsight server: API token";
     };
-    devin = {
-      description = "Devin: Settings > Outposts tokens";
-      url = "https://app.devin.ai";
-    };
     moshi = {
       description = "Moshi app: pairing";
     };

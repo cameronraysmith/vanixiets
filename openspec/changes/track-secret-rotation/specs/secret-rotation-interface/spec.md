@@ -64,12 +64,21 @@ Ids SHALL be `vars:<generator>`, `sops:<name>`, `legacy:<file>#<key>` or `outsid
 
 ### Requirement: Reader-key and risk names are closed
 
-A reader key's `type` SHALL be one of `x25519`, `x25519-from-ssh`, `mlkem768-x25519` and `mlkem768-p256-tag`; its `custody` a non-empty list drawn from `file`, `password-manager`, `hardware` and `offline`; its `roles` a non-empty list drawn from `root`, `home`, `machine`, `deployer`, `ci` and `recovery`; `risk` one of `outside`, `trust`, `inside`, `data`, `accepted` and `none`; and each `unlocks` element SHALL name a `readerKeys` entry.
+A reader key's `type` SHALL be one of `x25519`, `x25519-from-ssh`, `mlkem768-x25519` and `mlkem768-p256-tag`; its `custody` a non-empty list drawn from `file`, `password-manager`, `hardware` and `offline`, or `[ "unrecorded" ]`; its `roles` a non-empty list drawn from `root`, `home`, `machine`, `deployer`, `ci` and `recovery`; `risk` one of `outside`, `trust`, `inside`, `data`, `accepted` and `none`; and each `unlocks` element SHALL name a `readerKeys` entry.
 
 #### Scenario: A misspelt custody
 
 - **WHEN** a reader key sets `custody = [ "yubikey" ]`
 - **THEN** evaluating the flake fails, naming the reader key and the allowed values
+
+### Requirement: A reader key's custody may be unrecorded
+
+`custody = [ "unrecorded" ]` SHALL mean that where the key's private half is kept has not been established, never that it is held nowhere; `unrecorded` SHALL appear only alone, so that evaluating the flake fails, naming the reader key, when it appears beside another value.
+
+#### Scenario: Unrecorded beside a place
+
+- **WHEN** a reader key sets `custody = [ "unrecorded" "file" ]`
+- **THEN** evaluating the flake fails, naming the reader key
 
 ### Requirement: Hosts and readers are derived from the tree
 
