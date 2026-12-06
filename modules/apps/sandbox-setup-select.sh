@@ -1,19 +1,22 @@
 # The head of `sandbox-setup` alone (sandbox-setup.nix places it before the
 # profile `case`), so `claude-sandbox-setup` stays as it was.
 
-# Puts $H/.nix-profile/bin and the default Nix profile on the last PATH= line
-# of the file named, which an Antigravity environment reads for every agent
-# command, and changes no other line. They go directly after a leading
-# /opt/antigravity/bin, whose gh launcher supplies the platform's GitHub
-# credentials and so must stay first, and first otherwise; an earlier copy of
-# either directory elsewhere in the value moves to that place.
-update_etc_environment() {
+# The order every rewritten PATH value takes: the platform's directory first,
+# when the value begins with it (its gh launcher supplies the platform's
+# GitHub credentials), then $H/.nix-profile/bin, then the default Nix profile,
+# then the rest of the value as it was, less any other copy of the two.
+
+# Puts the two Nix directories in that order on the last PATH= line of one
+# file, keeping its quoting and every other line. A file that does not exist
+# is skipped, and none is ever created; a file without a PATH= line is a
+# shape this does not know, so it is left alone and reported as a failure.
+put_profiles_on_path() {
   local file=$1 line n value quote='' rest entry kept='' new tmp
   local home_bin=$H/.nix-profile/bin default_bin=/nix/var/nix/profiles/default/bin
   local platform_bin=/opt/antigravity/bin
-  [ -f "$file" ] || { echo "sandbox-setup: no $file"; return; }
+  [ -e "$file" ] || { echo "sandbox-setup: no $file; skipped"; return 0; }
   line=$(awk '/^PATH=/ { n = NR; l = $0 } END { if (n) print n ":" l }' "$file")
-  [ -n "$line" ] || { echo "sandbox-setup: no PATH= line in $file"; return; }
+  [ -n "$line" ] || { echo "sandbox-setup: $file has no PATH= line, a shape not recognised; unchanged"; return 1; }
   n=${line%%:*}
   value=${line#*:PATH=}
   case $value in
@@ -42,15 +45,27 @@ update_etc_environment() {
     echo "sandbox-setup: PATH in $file already names the Nix profiles in place"
     return
   fi
-  tmp=$(mktemp) || { echo "sandbox-setup: mktemp failed; $file unchanged"; return; }
+  tmp=$(mktemp) || { echo "sandbox-setup: mktemp failed; $file unchanged"; return 1; }
   # sudo is the system's: a setuid binary cannot come from the store.
   if LINE="PATH=$quote$new$quote" awk -v n="$n" 'NR == n { print ENVIRON["LINE"]; next } { print }' "$file" >"$tmp" &&
     if [ -w "$file" ]; then tee "$file"; else sudo -n tee "$file"; fi <"$tmp" >/dev/null; then
     echo "sandbox-setup: PATH in $file now begins ${new%%"$default_bin"*}$default_bin"
+    rm -f "$tmp"
   else
     echo "sandbox-setup: could not rewrite $file"
+    rm -f "$tmp"
+    return 1
   fi
-  rm -f "$tmp"
+}
+
+# Each file the platform takes PATH from, in turn; one file's failure does not
+# stop the others, and the status says whether any failed.
+put_profiles_on_paths() {
+  local file status=0
+  for file in "$@"; do
+    put_profiles_on_path "$file" || status=1
+  done
+  return "$status"
 }
 
 # An Antigravity environment sets no SANDBOX_PROFILE, and /opt/antigravity/bin

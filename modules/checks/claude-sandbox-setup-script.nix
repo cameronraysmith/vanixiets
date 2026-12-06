@@ -86,6 +86,11 @@ let
     in
     lib.any (i: lib.sublist i n lines == want) (lib.range 0 (lib.length lines - n));
   installScript = ../../scripts/sandbox-bootstrap.sh;
+  selectScript = ../apps/sandbox-setup-select.sh;
+  # The antigravity profile's PATH files, each placed under the fixture root $P.
+  listed = lib.concatMapStringsSep " " (
+    file: ''"$P${file}"''
+  ) config.flake.lib.sandboxSetupProfiles.antigravity.platformPathFiles;
   installText = builtins.readFile installScript;
   # The pre-Nix installer the install script runs, by the path it names
   # relative to the repository root.
@@ -224,6 +229,13 @@ in
           assert lib.assertMsg (
             !(profiles ? root)
           ) "no profile may be named root, since sandbox-setup falls back to the invoking user's name";
+          assert lib.assertMsg (lib.all lib.id (
+            lib.mapAttrsToList (
+              profile: p:
+              p.platformPathFiles == [ ]
+              || lib.hasInfix "put_profiles_on_paths ${lib.escapeShellArgs p.platformPathFiles}\n" packages.sandbox-setup.text
+            ) profiles
+          )) "sandbox-setup must rewrite every file a profile's platformPathFiles lists";
           pkgs.runCommand "claude-sandbox-setup-script" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
             ${lib.concatMapStrings (package: "test -x ${lib.getExe package}\n") (lib.attrValues packages)}
             shellcheck ${installScript}
@@ -293,6 +305,85 @@ in
             has sudo-fails.out "sandbox-bootstrap: cannot write $PWD/nosudo without sudo"
             has sudo-fails.out 'stub nix'
             same nosudo nosudo.want
+
+            # sandbox-setup's PATH rewrite, sourced from its sidecar and run
+            # on fixture copies, under $P, of the files the antigravity
+            # profile lists.
+            P=$PWD/path
+            E=$P/etc/environment D=$P/etc/antigravity-devbox/environment
+            mkdir -p "$P"/etc/antigravity-devbox
+            put() { (H=/home/antigravity; . ${selectScript}; put_profiles_on_paths "$@") >"$P/out" 2>&1; }
+            nixdirs=/home/antigravity/.nix-profile/bin:/nix/var/nix/profiles/default/bin
+            ubuntu='PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"'
+            platform=PATH=/opt/antigravity/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            printf '%s\nLANG=C.UTF-8\n%s\n' "$ubuntu" "$platform" >"$E"
+            printf '%s\nLANG=C.UTF-8\n%s\n' "$ubuntu" "PATH=/opt/antigravity/bin:$nixdirs:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" >"$E.want"
+            printf '%s\n' "$platform" >"$D"
+            cp "$D" "$P/devbox.orig"
+            printf '%s\n' "PATH=/opt/antigravity/bin:$nixdirs:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" >"$P/devbox.want"
+            put ${listed} || fail 'path: the rewrite of the listed files failed' "$P/out"
+            same "$E" "$E.want"
+            same "$D" "$P/devbox.want"
+            put ${listed} || fail 'path-again: the second rewrite failed' "$P/out"
+            same "$E" "$E.want"
+            same "$D" "$P/devbox.want"
+            has "$P/out" "PATH in $D already names the Nix profiles in place"
+            echo 'path: both files rewritten once'
+            printf 'LANG=C.UTF-8\n' >"$P/shapeless"
+            cp "$P/shapeless" "$P/shapeless.want"
+            cp "$P/devbox.orig" "$P/after-shapeless"
+            ! put "$P/shapeless" "$P/after-shapeless" || fail 'path-shapeless: a file without a PATH= line was not reported as a failure' "$P/out"
+            has "$P/out" "sandbox-setup: $P/shapeless has no PATH= line, a shape not recognised; unchanged"
+            same "$P/shapeless" "$P/shapeless.want"
+            same "$P/after-shapeless" "$P/devbox.want"
+            echo 'path-shapeless: reported, left alone, the next file still rewritten'
+            put "$P/absent" || fail 'path-absent: a missing file failed the rewrite' "$P/out"
+            has "$P/out" "sandbox-setup: no $P/absent; skipped"
+            [ ! -e "$P/absent" ] || fail 'path-absent: the rewrite created the file' "$P/out"
+            echo 'path-absent: skipped, not created'
+
+            # A terminal's login shell: the platform's profile.d rule, quoted
+            # from /etc/profile.d/antigravity-devbox.sh, takes PATH from the
+            # second file only when /opt/antigravity/bin is not yet on it. The
+            # sandbox has no /opt or /nix, so the PATH the shell ends with is
+            # resolved after mapping those three directories into fixtures.
+            F=$PWD/terminal
+            mkdir -p "$F"/opt/antigravity/bin "$F"/home/.nix-profile/bin "$F"/default/bin
+            stub "$F"/opt/antigravity/bin/gh 'echo platform gh'
+            stub "$F"/home/.nix-profile/bin/gh 'echo profile gh'
+            stub "$F"/home/.nix-profile/bin/just 'echo just'
+            stub "$F"/home/.nix-profile/bin/sd 'echo sd'
+            stub "$F"/default/bin/nix 'echo nix'
+            cat >"$F"/profile.sh <<'EOF'
+            apply_path() {
+              case ":''${PATH:-}:" in *:/opt/antigravity/bin:*) return ;; esac
+              export PATH="$1"
+            }
+            while IFS= read -r line || [ -n "$line" ]; do
+              case $line in
+                PATH=*) apply_path "''${line#PATH=}" ;;
+                [A-Za-z_]*=*) key=''${line%%=*}; [ -n "''${!key+set}" ] || export "$line" ;;
+              esac
+            done <"$ENVIRONMENT_FILE"
+            EOF
+            terminal() {
+              local login mapped
+              login=$(env -i HOME=/home/antigravity USER=antigravity ENVIRONMENT_FILE="$1" \
+                PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+                "$bash" --noprofile --norc -c ". $F/profile.sh; printf %s \"\$PATH\"")
+              mapped=$(printf %s "$login" | sed -e "s|/opt/antigravity/bin|$F/opt/antigravity/bin|" \
+                -e "s|/home/antigravity/.nix-profile/bin|$F/home/.nix-profile/bin|" \
+                -e "s|/nix/var/nix/profiles/default/bin|$F/default/bin|")
+              found() { (PATH=$mapped && command -v "$1"); }
+              [ "$(found nix)" = "$F/default/bin/nix" ] &&
+                [ "$(found just)" = "$F/home/.nix-profile/bin/just" ] &&
+                [ "$(found sd)" = "$F/home/.nix-profile/bin/sd" ] &&
+                [ "$(found gh)" = "$F/opt/antigravity/bin/gh" ]
+            }
+            terminal "$D" || fail 'terminal: the rewritten file does not put the profile on PATH behind the platform' "$D"
+            echo 'terminal: nix, just and sd from the profiles, gh from the platform'
+            ! terminal "$P/devbox.orig" || fail 'terminal-unrewritten: the assertion passed without the rewrite' "$P/devbox.orig"
+            echo 'terminal-unrewritten: fails as expected'
             touch "$out"
           '';
       };

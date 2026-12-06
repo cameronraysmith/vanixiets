@@ -53,12 +53,22 @@ Neither the script nor `sandbox-setup` SHALL edit `~/.bashrc` or `~/.profile`.
 
 ### Requirement: The Nix profiles reach every agent command's PATH
 
-(R4) For a profile whose `etcEnvironmentPath` is true (`antigravity`), `sandbox-setup` SHALL put `$H/.nix-profile/bin` and then `/nix/var/nix/profiles/default/bin` in the last `PATH=` line of `/etc/environment`, directly after a leading `/opt/antigravity/bin` and first otherwise, moving any other copy of them there.
-It SHALL keep the value's quoting and change no other line.
+(R4) For each file a profile's `platformPathFiles` lists, `sandbox-setup` SHALL put `$H/.nix-profile/bin` and then `/nix/var/nix/profiles/default/bin` in the file's last `PATH=` line, directly after a leading `/opt/antigravity/bin` and first otherwise, moving any other copy of them there.
+It SHALL keep the value's quoting, change no other line, skip a listed file that does not exist with one line naming it, and never create one.
 
-**Relies on**: A612, A615, A620.
+**Relies on**: A612, A615, A620, A623.
 
-**Discharged by**: `update_etc_environment` in `sandbox-setup`.
+**Discharged by**: `put_profiles_on_paths` in `sandbox-setup`, the `claude-sandbox-setup-script` check.
+
+#### Scenario: The files each profile lists
+
+- **WHEN** `sandbox-setup` sets up `antigravity`, or `claude-sandbox`
+- **THEN** it rewrites `/etc/environment` and `/etc/antigravity-devbox/environment` for `antigravity`, and no file for `claude-sandbox`
+
+#### Scenario: A listed file in a shape not recognised
+
+- **WHEN** a listed file exists but has no `PATH=` line
+- **THEN** `sandbox-setup` prints one line naming the file and that its shape is not recognised, leaves it unchanged, still rewrites the other listed files, and continues its setup to exit 0
 
 #### Scenario: The file is not writable
 
@@ -89,6 +99,19 @@ It SHALL keep the value's quoting and change no other line.
 
 - **WHEN** the last `PATH=` line already has that form
 - **THEN** `/etc/environment` is not rewritten
+
+### Requirement: A person's terminal finds the profile's tools
+
+(R15) A login shell a person opens in a terminal of an environment set up by the install step SHALL find the profile's tools on PATH, with `/opt/antigravity/bin` first, then `$H/.nix-profile/bin`, then `/nix/var/nix/profiles/default/bin`.
+
+**Relies on**: A620, A623.
+
+**Discharged by**: `put_profiles_on_paths` on `/etc/antigravity-devbox/environment`; the `claude-sandbox-setup-script` check, which runs the platform's PATH rule on a fixture copy of that file before and after the rewrite.
+
+#### Scenario: A person opens a terminal
+
+- **WHEN** a person opens a new terminal in an environment the install step set up, and runs `which nix just sd gh`
+- **THEN** `nix`, `just` and `sd` resolve from the profile's directories and `gh` from `/opt/antigravity/bin`
 
 ### Requirement: The install runs sandbox-setup from main against the two caches
 
@@ -206,7 +229,7 @@ It SHALL keep the value's quoting and change no other line.
 
 **Relies on**: A620.
 
-**Discharged by**: `programs.gh.gitCredentialHelper.enable = lib.mkForce false` in the profile, `update_etc_environment` in `sandbox-setup`.
+**Discharged by**: `programs.gh.gitCredentialHelper.enable = lib.mkForce false` in the profile, `put_profiles_on_paths` in `sandbox-setup`.
 
 #### Scenario: An agent command runs gh
 

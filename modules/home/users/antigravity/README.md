@@ -16,7 +16,7 @@ This repository's is `bash scripts/sandbox-bootstrap.sh || true` (`make sandbox-
 All three steps' output goes to the install command's output and is appended to `~/.local/state/sandbox-bootstrap/install.log` as it comes.
 
 `sandbox-setup` (`modules/apps/sandbox-setup.{nix,sh}` and `sandbox-setup-select.sh`) selects the profile `SANDBOX_PROFILE` names, else `antigravity` when `/opt/antigravity/bin` exists, else the one named as the invoking user.
-For `antigravity` it then puts `~/.nix-profile/bin` and `/nix/var/nix/profiles/default/bin` on the last `PATH=` line of `/etc/environment`, which the platform reads for every agent command, directly after its leading `/opt/antigravity/bin`, changing no other line and neither `~/.bashrc` nor `~/.profile`.
+For `antigravity` it then puts `~/.nix-profile/bin` and `/nix/var/nix/profiles/default/bin` on the last `PATH=` line of each file the platform takes PATH from, directly after its leading `/opt/antigravity/bin`, changing no other line and neither `~/.bashrc` nor `~/.profile`.
 It then runs the claude-sandbox setup step for that profile: it walks `main`'s 5 newest commits, accepts the first whose activation package `cache.scientistexperience.net` serves, realises it without building, and activates it as `antigravity`.
 CI publishes that closure through `checks.x86_64-linux.home-manager-antigravity`.
 When no profile is selected it prints one line on stderr listing the known profiles and does nothing.
@@ -32,8 +32,11 @@ The script exits with the first failing step's status, and `|| true` keeps that 
   The launcher writes its own credential helper with `git config --global`, and, when `git config --global --get user.name` or `user.email` prints nothing, writes the connected account's name and noreply address there, which would then override the profile's author.
   `~/.config/git/config` is a read-only store link, so the profile's activation keeps `~/.gitconfig` a regular file holding the profile's `user.name` and `user.email` and nothing else: those writes then succeed, and the launcher's probe, which with git 2.56.1 reads only `~/.gitconfig` once it exists, finds the profile's author.
 - A root-running platform, or a user named as no profile, gets a profile only by setting `SANDBOX_PROFILE` to its name; `claude-sandbox` is never selected by being root.
+- `sandbox-setup` rewrites two files: `/etc/environment`, from which the platform takes every agent command's environment, and `/etc/antigravity-devbox/environment`, from which `/etc/profile.d/antigravity-devbox.sh` sets a terminal's PATH when `/opt/antigravity/bin` is not yet on it.
+  A file that does not exist is skipped, and one without a `PATH=` line is left alone and named in `install.log`.
+- Two limits remain in a terminal a person opens: `NIX_PROFILES` and `XDG_DATA_DIRS` there still name `/root/.nix-profile`, which the user cannot read and on which no tool lookup depends, and an interactive shell sources neither the home's session variables nor any home-managed shell configuration, so only PATH comes from the profile.
 
 ## What a conversation sees
 
-`~/.local/state/sandbox-bootstrap/` holds `install.log` (the Nix installer's output and that of every `sandbox-setup` run, including its `/etc/environment` lines), `setup.log` (one marker line per run, as described in `modules/home/users/claude-sandbox/README.md`), `run.log` (the walk, fetch and activation output) and `report.json` (the generation, closure size and tools).
+`~/.local/state/sandbox-bootstrap/` holds `install.log` (the Nix installer's output and that of every `sandbox-setup` run, including its lines for each PATH file), `setup.log` (one marker line per run, as described in `modules/home/users/claude-sandbox/README.md`), `run.log` (the walk, fetch and activation output) and `report.json` (the generation, closure size and tools).
 The profile writes the agent context to `~/.gemini/GEMINI.md` and the skill manifest `~/.gemini/config/skills.json`, which names the skill copies in `~/.agents/skills`; whether the remote environment's agent reads them is not yet observed.
