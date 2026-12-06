@@ -23,29 +23,13 @@
     # same modules the other profiles use. `ai` is not imported: it assumes macOS
     # paths, installs Claude Code, and declares sops secrets for MCP servers and
     # wrappers. The cloud harness owns the claude binary.
-    aggregates = with config.flake.modules.homeManager; [
-      base-sops
-      sandbox
-      agents-md
-      agent-context
-      ai-capabilities
-      claude-code-hooks
-      engineering-tools
-      fd
-      gh
-      ghq
-      git
-      jq
-      jujutsu
-      linear
-      mergify
-      openspec
-      pandoc
-      ripgrep
-      terminal
-      typst
-      vcs-author
-      worktrunk
-    ];
+    aggregates =
+      with config.flake.modules.homeManager;
+      [
+        base-sops
+        sandbox
+      ]
+      ++ config.flake.lib.agentSandboxAggregates
+      ++ [ claude-code-hooks ];
   };
 }

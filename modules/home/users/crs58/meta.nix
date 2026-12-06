@@ -22,23 +22,11 @@
         }
       ];
     };
-    aggregates = with config.flake.modules.homeManager; [
-      base-sops
-      agents
-      ai
-      bioinformatics
-      compute
-      core
-      database
-      development
-      herdr
-      languages
-      publishing
-      security
-      shell
-      terminal
-      tools
-      agents-md
-    ];
+    aggregates =
+      config.flake.lib.defaultAggregates
+      ++ (with config.flake.modules.homeManager; [
+        ai
+        herdr
+      ]);
   };
 }
