@@ -62,15 +62,17 @@ in
   # Each profile the setup step can activate: its activating user and home,
   # the log directory holding setup.log and run.log, which is also the
   # profile's `vanixiets.sandbox.bootstrapReport.directory` (the
-  # `claude-sandbox-setup-script` check holds all three to the profile), and
-  # the files its platform takes PATH from, whose PATH= line sandbox-setup
-  # rewrites to name the profile.
+  # `claude-sandbox-setup-script` check holds all three to the profile), the
+  # files its platform takes PATH from, whose PATH= line sandbox-setup
+  # rewrites to name the profile, and the dev shells whose build inputs the
+  # `sandbox-manifest` check lists for it.
   flake.lib.sandboxSetupProfiles = {
     claude-sandbox = {
       user = "root";
       home = "/root";
       logDirectory = "/var/log/claude-sandbox-bootstrap";
       platformPathFiles = [ ];
+      devShells = [ ];
     };
     antigravity = {
       user = "antigravity";
@@ -83,6 +85,7 @@ in
         "/etc/environment"
         "/etc/antigravity-devbox/environment"
       ];
+      devShells = [ "default" ];
     };
   };
 

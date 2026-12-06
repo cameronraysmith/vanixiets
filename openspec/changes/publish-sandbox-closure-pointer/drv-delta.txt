@@ -1,0 +1,6 @@
+# drv-delta of publish-sandbox-closure-pointer: the attributes whose drvPath
+# this change alters, each in the format of `nix run .#drv-diff -- --help`.
+
+checks.x86_64-linux.devshell-default-inputs added  # new: the default dev shell's inputDerivation (modules/checks/sandbox-manifest.nix)
+checks.x86_64-linux.sandbox-manifest added  # new: modules/checks/sandbox-manifest.nix
+checks.x86_64-linux.fleet-alert changed  # the CheckOutgrewItsClass size-rule clause renders every size-classed check, which gains devshell-default-inputs and sandbox-manifest
