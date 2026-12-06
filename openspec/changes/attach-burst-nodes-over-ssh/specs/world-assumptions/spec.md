@@ -254,6 +254,18 @@ Requirements relying on this SHALL name it, and SHALL lose their discharge once 
 - **WHEN** a devbox starts without running its services, or instances gain a start command
 - **THEN** this assumption is void, and how a node installs its credentials without a client is reconsidered
 
+### Requirement: A659 — herdr starts a new pane with its configured shell, as a non-login shell on Linux
+
+It is true of herdr 0.9.5, independent of what this fleet builds, that a new interactive pane runs the executable `[terminal] default_shell` names in the server's configuration, else `$SHELL`, else `/bin/sh`, and that with the default `shell_mode = "auto"` it starts it as a non-login shell on Linux.
+Requirements relying on this SHALL name it, and SHALL lose their discharge once the violation below is observed.
+
+**Evidence**: herdr's v0.9.5 documentation, section "Terminal defaults", read on 2026-12-06; the fleet's `herdr` aggregate sets `default_shell = "fish"`.
+
+#### Scenario: A pane runs another shell
+
+- **WHEN** a new pane on a node whose herdr configuration names fish runs another shell, or a login shell
+- **THEN** this assumption is void, and the hand-over decision for burst nodes is revisited
+
 ### Requirement: Designations for burst compute nodes
 
 The corpus SHALL provide one designation record for each term the `burst-compute-node` requirements introduce, recording the term, the sense where a term carries more than one, the phenomenon it denotes and whether that phenomenon is world-only, shared or machine-only, in addition to the records of the requirement `Grounded vocabulary for behavioral requirements`.
@@ -287,3 +299,4 @@ The corpus SHALL provide one designation record for each term the `burst-compute
 | rebuild period | — | the age past which a burst node's disk is replaced from the clean image rather than resumed | shared |
 | fleet service | — | a service a fleet host offers only to fleet members (a cache writer, a builder, the telemetry receiver, the deployer) | world-only |
 | fleet mesh | — | the fleet's private overlay network, ZeroTier until the tincr cutover and tincr after it, membership of which lets a machine reach mesh-only names and ports | world-only |
+| interactive environment | burst node | the shell, prompt, tools and session variables a person's terminal has from the node profile | shared |

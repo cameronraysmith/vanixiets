@@ -45,7 +45,7 @@ Unverified and read before use: the devbox CLI's flags (`create`, `stop`, `delet
 | id | measurement | instance | devbox |
 |---|---|---|---|
 | M1 | seconds from the create command to a shell over SSH, cold | | |
-| M2 | account, PID 1, systemd runtime present, `sudo -n true` succeeds, the files under `/etc` that assign PATH (the probe's `path files:` lines, which the profile's `platformPathFiles` is set from), and whether a login shell has `nix` on PATH after install | | |
+| M2 | account, PID 1, systemd runtime present, `sudo -n true` succeeds, the files under `/etc` that assign PATH (the probe's `path files:` lines, which the profile's `platformPathFiles` is set from), the probe's `user manager:`, `NIX_PROFILES:` and `XDG_DATA_DIRS:` lines, and whether a login shell has `nix` on PATH after install | | |
 | M3 | seconds for `scripts/bootstrap/install-nix.sh`, and which mode it took (daemon, root-only, refused) | | |
 | M4 | `sandbox-setup`'s marker: `select=`, `realise=`, `activate=` for claude-sandbox's closure, and the store size | | |
 | M5 | seconds from the create command to an attachable `herdr --remote` session, cold | | |
@@ -64,6 +64,8 @@ Unverified and read before use: the devbox CLI's flags (`create`, `stop`, `delet
 | M18 | a token granted only `devbox` refused `nsc create` of an instance (yes or no) | | n/a |
 | M19 | whether a revocable token can be kept under an `nsc --keychain` name (yes, no, or no documented way) | | n/a |
 | M20 | a start with no client connected runs a start hook (a devbox service with an on-boot policy) | n/a | |
+| M21 | the probe's `shell file:` lines at first contact and again after setup (instance) or after a stop and resume (devbox): whether anything but the person changed `~/.bashrc`, `~/.profile` or `~/.bash_profile` | | |
+| M22 | the probe's `login shell:` line, whether the account can change it (root, or `sudo -n true` in M2), and what `echo $0` prints in a new herdr pane | | |
 
 ## Part A
 
@@ -170,12 +172,14 @@ ssh $I1@ssh.$G.namespace.so sh -s <$T/remote/remote-install-nix.sh
 ssh $I1@ssh.$G.namespace.so sh -s <$T/remote/remote-setup.sh
 set -l t0 (date +%s)
 herdr --remote $I1@ssh.$G.namespace.so
+ssh $I1@ssh.$G.namespace.so sh -s <$T/remote/remote-probe.sh
 ```
 
 `install-nix.sh` takes the root-only mode with no daemon where the instance has no systemd runtime; that mode is part of what M3 records.
 `remote-setup.sh` runs `sandbox-setup` for claude-sandbox, the published profile nearest the node profile, and prints its marker line.
 For herdr, answer its install prompt with yes on this throwaway machine, and detach with `ctrl+b q` once the UI shows the remote session.
-Record: M3, M4 (the marker's `select=`, `realise=`, `activate=` and the store size), M5 (A4's seconds plus this step's install, setup and herdr's attach).
+In the herdr pane, before detaching, run `echo $0`.
+Record: M3, M4 (the marker's `select=`, `realise=`, `activate=` and the store size), M5 (A4's seconds plus this step's install, setup and herdr's attach), M21 (the second probe's `shell file:` lines against A4's), M22.
 
 ### A6. Instance: does destroying commit the cache volume?
 
@@ -299,9 +303,10 @@ herdr --remote $DH
 echo (math (date +%s) - $t0)
 ssh $DH 'test -d /nix/store && echo nix-kept'
 ssh $DH sh /tmp/burst/remote-find-canary.sh <$T/canary
+ssh $DH sh -s <$T/remote/remote-probe.sh
 ```
 
-Record: M6, M12 (any path printed holds the canary).
+Record: M6, M12 (any path printed holds the canary), M21 (this probe's `shell file:` lines against A10's), and M22 (`echo $0` in a new pane of the resumed devbox).
 
 ### A13. Destroy everything created, and log out
 

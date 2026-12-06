@@ -28,14 +28,39 @@ Until it names a kind, the create command SHALL refuse to run.
 
 ### Requirement: The node profile is a published home configuration on the sandbox seam
 
-`homeConfigurations."burst-node@x86_64-linux"` SHALL import the `sandbox` and `herdr` aggregates, `omp`, `claude-code-hooks` and upstream `programs.claude-code` with the fleet's `claude-code` package, declare no signing key and no secret outside the node secret store, and build as `checks.x86_64-linux.home-manager-burst-node`; `flake.lib.sandboxSetupProfiles.burst-node` SHALL name its user, home, log directory and `platformPathFiles`, the node's files carrying PATH.
+`homeConfigurations."burst-node@x86_64-linux"` SHALL take `base-sops`, `sandbox`, `flake.lib.agentSandboxAggregates` and `flake.lib.interactiveAggregates` whole, then `herdr`, `omp`, `claude-code-hooks` and upstream `programs.claude-code` with the fleet's package, declare no signing key, and build as `checks.x86_64-linux.home-manager-burst-node`; its `sandboxSetupProfiles` entry SHALL name its user, home, log directory and `platformPathFiles`.
 
 **Relies on**: A640 or A641.
 
 #### Scenario: The profile is evaluated
 
 - **WHEN** the profile's activation package is evaluated
-- **THEN** it builds, it imports no `ai-claude-code` and declares no sops template outside the node secret store, and `herdr`, `omp` and `claude` are on its PATH
+- **THEN** it builds, it imports no `ai-claude-code`, and `herdr`, `omp`, `claude` and `fish` are on its PATH
+
+### Requirement: The node profile passes the sandbox posture rules
+
+The node profile SHALL define every secret in `modules/home/users/burst-node/` and no user service, timer or socket other than sops-nix's while `vanixiets.sandbox.userServiceManager` is false, and SHALL reach neither `development-gui` nor `linux-workstation`.
+
+#### Scenario: A secret from another directory
+
+- **WHEN** a part the profile takes defines a sops secret outside `modules/home/users/burst-node/`
+- **THEN** the profile's evaluation fails with the sandbox secret rule's message naming the secret and its file
+
+#### Scenario: The graphical check
+
+- **WHEN** `checks.x86_64-linux.sandbox-graphical-aggregates` runs over the setup profiles
+- **THEN** it includes `burst-node` and reports no graphical aggregate for it
+
+### Requirement: The node profile sets the sandbox platform facts for a node
+
+The node profile SHALL set `userServiceManager` false, `handOverShell` null, `rewriteRootNixProfiles` to the value the chosen kind's measurement supports, and `startupFile` to `"none"` unless a direct login is shown to be a surface the person works in and the platform is shown not to rewrite his shell files; any `startupFile` value the `sandbox` aggregate lacks SHALL be added there first.
+
+**Relies on**: A659.
+
+#### Scenario: A new pane
+
+- **WHEN** a person opens a new herdr pane on a started node
+- **THEN** it runs fish with the profile's configuration and no bash hand-over
 
 ### Requirement: Create refuses a node whose profile is not published
 

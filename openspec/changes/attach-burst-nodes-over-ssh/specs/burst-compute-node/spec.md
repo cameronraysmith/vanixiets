@@ -128,6 +128,19 @@ A burst node SHALL NOT be a member of the fleet mesh and SHALL reach no fleet se
 - **WHEN** an agent on a burst node tries to reach a fleet service
 - **THEN** no route or credential the node holds reaches it
 
+### Requirement: The person's panes on a node carry his interactive environment
+
+Every new pane on a burst node SHALL open with the person's interactive environment from the node profile (his shell, prompt, tools and session variables), without the person preparing it by hand.
+
+**Discharged by**: `burst-compute-node-interface` requirements `The node profile is a published home configuration on the sandbox seam` and `The node profile sets the sandbox platform facts for a node`.
+**Relies on**: A659.
+**Scope**: agents run inside these panes and inherit the same environment, so nothing here separates an agent's environment from the person's, and every node credential the profile installs is within an agent's reach.
+
+#### Scenario: A new pane after attach
+
+- **WHEN** a person attaches to a burst node and opens a new pane
+- **THEN** the pane has the person's shell and tools, and an agent started in it has the same
+
 ### Requirement: Attaching lends the node nothing of the person's machine
 
 Attaching to a burst node SHALL give the node no use of the person's keys or display, and no service of the person's machine beyond what the portal shows the person and what the person explicitly acts on.
