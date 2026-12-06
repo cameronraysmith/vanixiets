@@ -136,5 +136,7 @@ export default defineConfig({
     url: serverUrl,
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
+    // Keep the server's own start-up lines in the runner log.
+    stdout: "pipe",
   },
 });

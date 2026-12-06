@@ -115,6 +115,8 @@ stdenv.mkDerivation (finalAttrs: {
   # astro build; the placeholder fallback is sufficient for the prerender pass
   # and avoids a TLS warning in hermetic (no-CA-bundle) sandbox builds.
   env.CLOUDFLARE_CF_FETCH_ENABLED = "false";
+  # Unset, astro build posts a session event to telemetry.astro.build.
+  env.ASTRO_TELEMETRY_DISABLED = "1";
 
   buildPhase = ''
     runHook preBuild
@@ -273,6 +275,11 @@ stdenv.mkDerivation (finalAttrs: {
       # point workerd's loader at the nixpkgs bundle; with no network in the
       # sandbox these roots only satisfy startup.
       SSL_CERT_FILE = "${cacert}/etc/ssl/certs/ca-bundle.crt";
+      # Unset, astro preview's miniflare fetches workers.cloudflare.com/cf.json
+      # at startup; no test reads Request.cf, so its placeholder suffices.
+      CLOUDFLARE_CF_FETCH_ENABLED = "false";
+      # Unset, astro preview posts a session event to telemetry.astro.build.
+      ASTRO_TELEMETRY_DISABLED = "1";
       DOCS_EVIDENCE_EPOCH =
         assert lib.assertMsg (
           builtins.isString evidenceEpoch && builtins.match "(0|[1-9][0-9]*)" evidenceEpoch != null
@@ -403,6 +410,16 @@ stdenv.mkDerivation (finalAttrs: {
       ${nodejs-slim}/bin/node ./node_modules/@playwright/test/cli.js test \
         --config "$PLAYWRIGHT_CONFIG" > runner.log 2>&1 || status=$?
       cat runner.log
+      # The server must start without the Request.cf fetch: a failed fetch
+      # logs this warning, and a successful one writes miniflare's cache.
+      if grep -qF 'Unable to fetch the `Request.cf` object' runner.log; then
+        echo "docs preview server attempted the Request.cf fetch; is CLOUDFLARE_CF_FETCH_ENABLED=false set?" >&2
+        exit 1
+      fi
+      if [ -e node_modules/.mf/cf.json ]; then
+        echo "docs preview server fetched Request.cf (node_modules/.mf/cf.json); is CLOUDFLARE_CF_FETCH_ENABLED=false set?" >&2
+        exit 1
+      fi
       # JSON reporter paths are absolute sandbox paths. Make attachment links
       # portable alongside the HTML reporter's self-contained data directory.
       jq --arg root "$PWD/" \
