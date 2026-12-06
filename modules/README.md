@@ -266,6 +266,9 @@ By default it builds both from the commit's host configuration (`vanixiets.nixEv
 How to run it and the rule for merging an `update-iets` bump are in the agent-context fragment `15-nix-evaluators` (§Evaluators).
 `just drv-diff <before> <after> [allow]` (`apps/drv-diff`) judges a change across commits: with the evaluator fixed, it diffs the drvPath of every host toplevel, home `activationPackage`, `checks.<system>` and `vmTests.<system>` against the change's declared differences.
 A system in its `systems` that the flake publishes no checks for at a commit, as aarch64-linux, is dumped there as an empty map, so `systems="x86_64-linux aarch64-darwin aarch64-linux"` still runs; the flake publishes `checks` only for `flake.lib.gatedSystems` (`systems.nix`).
+A host running the fleet-alert evaluator (magnetite) renders `flake.lib.checkSizes` into `CheckOutgrewItsClass`, so adding or re-classing a check changes its toplevel; the table reaches it only through `services.fleet-alert.evaluator.checkSizes`, and drv-diff evaluates such a host's after toplevel with the before commit's table and lists the host, and its `nixos-<host>` check, as "explained by the size table" when that equals the before drvPath, with no allow-list entry; any other difference, or a failed evaluation, stays undeclared (`nix run .#drv-diff -- --help`, "Size table").
+That evaluation, 13 to 15 s for magnetite on stibnite, runs only for a host whose toplevel differs, so a run in which no host differs pays nothing for it.
+`checks.x86_64-linux.fleet-alert` renders the same table and is declared in the change's allow-list as before, as is a re-classed or added check's own difference.
 
 ### What the checks judge
 

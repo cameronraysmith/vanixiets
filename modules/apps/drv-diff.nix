@@ -6,7 +6,9 @@
 # the revision, where `just nix eval-identity` holds the revision and varies the
 # evaluator. drv-diff-base-allow.txt holds the checks and runtime tests built
 # from the whole flake source or nearly all of it, allowed on every run that
-# dumps their set.
+# dumps their set. A host never is: a NixOS host whose toplevel differs only
+# through services.fleet-alert.evaluator.checkSizes is explained by
+# evaluating it with the before commit's table.
 { config, ... }:
 let
   flakeLib = config.flake.lib;

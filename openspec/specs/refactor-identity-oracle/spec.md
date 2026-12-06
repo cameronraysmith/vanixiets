@@ -8,7 +8,7 @@ This capability (stratum: `behavioral`) states what a refactor of the fleet must
 
 ### Requirement: A refactor changes no derivation it did not declare
 
-A refactor SHALL leave the derivation of every host's configuration, every home configuration, every check and every runtime test of the fleet the same at its candidate commit as at its base commit, except for the declared differences it names before it is accepted.
+A refactor SHALL leave the derivation of every host's configuration, every home configuration, every check and every runtime test of the fleet the same at its candidate commit as at its base commit, except for the declared differences it names before it is accepted, which include any change to a check's declared size class, and the configuration of a host that renders the size classes and differs only through them, as evaluating it with the base commit's size classes shows.
 
 #### Scenario: A neutral refactor
 
@@ -24,6 +24,21 @@ A refactor SHALL leave the derivation of every host's configuration, every home 
 
 - **WHEN** one exists at only one of the two commits and the refactor did not name its addition or removal as a declared difference
 - **THEN** the refactor is not accepted, as for any undeclared difference
+
+#### Scenario: A host's configuration that differs only through the declared size classes
+
+- **WHEN** a refactor adds or re-classes a check, the configuration of a host that renders the size classes differs at the two commits, and that configuration evaluated at the candidate commit with the base commit's size classes has its base derivation
+- **THEN** that host's difference does not prevent acceptance and the refactor need not name it
+
+#### Scenario: A re-classed check is still declared
+
+- **WHEN** a refactor adds a check or changes a check's declared size class
+- **THEN** the refactor names the added check and every check whose derivation renders the size classes as declared differences, and only the configuration of a host that renders them is excused
+
+#### Scenario: A host's configuration that differs in more than the size classes
+
+- **WHEN** that evaluation gives another derivation than the base one, or cannot be computed
+- **THEN** the host's configuration is an undeclared difference unless the refactor names it
 
 #### Scenario: A check built from every file of the repository
 

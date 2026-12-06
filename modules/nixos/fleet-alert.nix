@@ -625,7 +625,10 @@ in
         ];
       };
 
-      rendered = flakeLib.fleetAlertRules { inherit lib; };
+      rendered = flakeLib.fleetAlertRules {
+        inherit lib;
+        inherit (cfg.evaluator) checkSizes;
+      };
       # The run's time budget (design D13), read by R9.5's relation below.
       deadlines = {
         queryTimeoutSec = 10;
@@ -737,6 +740,21 @@ in
           type = lib.types.nullOr lib.types.str;
           default = null;
           description = "Path of the store's `regulator` password, loaded as the credential `regulator-password`.";
+        };
+        # The one route by which the check size table reaches a host, so that
+        # `just drv-diff` can evaluate a host with another revision's table.
+        checkSizes = lib.mkOption {
+          type = lib.types.lazyAttrsOf (
+            lib.types.submodule {
+              options = {
+                class = lib.mkOption { type = lib.types.enum (builtins.attrNames flakeLib.testSizeLimits); };
+                measured = lib.mkOption { type = lib.types.bool; };
+              };
+            }
+          );
+          default = flakeLib.checkSizes;
+          defaultText = lib.literalExpression "config.flake.lib.checkSizes";
+          description = "Every gated check's declared size class and `measured`, keyed by `checks.<system>.<name>`, from which CheckOutgrewItsClass renders its per-check limits.";
         };
         storeUrl = lib.mkOption {
           type = lib.types.str;

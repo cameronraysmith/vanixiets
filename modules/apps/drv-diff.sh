@@ -44,11 +44,24 @@ allow-list must not repeat them.
 An attribute failing to evaluate at both commits is listed and does not
 fail the run; failing at one commit is a difference.
 
+Size table: a NixOS host whose toplevel evaluates at both commits to
+different drvPaths and whose configuration enables the fleet-alert
+evaluator is evaluated once more, at the after commit with
+services.fleet-alert.evaluator.checkSizes set to the before commit's
+lib.checkSizes. When that drvPath equals the before drvPath, the host is
+explained: it changed only through the size table, the report lists it as
+"explained by the size table", and it needs no entry; so is
+checks.<S>.nixos-<host> when that check's drvPath is the host's toplevel
+drvPath at both commits. A failed evaluation, a host without the option or
+a counterfactual drvPath that differs explains nothing. Only a host that
+differs pays this evaluation. The results are written to size-table.jsonl,
+which --reuse reads back; a run that recorded none explains no host.
+
 Exit status: 0 every difference is allowed and every changed/added/removed
 entry occurred; 1 otherwise; 2 on a usage error (a revision that is not a
 commit, a malformed entry, an entry for an attribute absent at both commits,
 an entry repeating a base entry) or a dump that could not be produced.
-Evidence: logs/drv-diff-<before12>-<after12>-<UTC>/{header,<set>.{before,after}.jsonl,report}.
+Evidence: logs/drv-diff-<before12>-<after12>-<UTC>/{header,<set>.{before,after}.jsonl,size-table.jsonl,report}.
 Pass a jj change by commit id: $(jj log -r <rev> --no-graph -T commit_id).
 
 Re-judgement (--reuse DIR): read the revisions, systems and dumps of an
@@ -271,6 +284,49 @@ dump_jobs() {
   done
 done
 
+# size_table_verdicts: for each NixOS host whose toplevel differs and that
+# enables the fleet-alert evaluator, its after toplevel with the before
+# commit's size table. The table is quoted into a Nix '' string, which holds
+# it only while it contains neither '' nor ${.
+size_table_verdicts() {
+  local out=$dir/size-table.jsonl err=$dir/size-table.err hosts h table="" r t
+  : >"$out"
+  hosts=$(jq -rs 'group_by(.attr)[] | select(length == 2 and (map(.error) | any | not) and .[0].drvPath != .[1].drvPath) | .[0].attr' \
+    "$dir/nixos.before.jsonl" "$dir/nixos.after.jsonl")
+  [ -n "$hosts" ] || return 0
+  if table=$("$NIX_STOCK" eval --json --option eval-cache false "git+file://$repo?rev=$before#lib.checkSizes" 2>>"$err"); then
+    case $table in
+      *"''"* | *"\${"*)
+        echo "lib.checkSizes at before holds '' or \${ and cannot be quoted" >>"$err"
+        table=""
+        ;;
+    esac
+  else
+    table=""
+  fi
+  while read -r h; do
+    t=${EPOCHREALTIME/./}
+    if [ -n "$table" ] && r=$("$NIX_STOCK" eval --json --option eval-cache false "git+file://$repo?rev=$after#nixosConfigurations.\"$h\"" \
+      --apply "c: if c.config.services.fleet-alert.evaluator.enable or false then { enabled = true; drvPath = builtins.unsafeDiscardStringContext (c.extendModules { modules = [ { services.fleet-alert.evaluator.checkSizes = builtins.fromJSON ''$table''; } ]; }).config.system.build.toplevel.drvPath; } else { enabled = false; drvPath = null; }" \
+      2>>"$err"); then
+      jq -c --arg a "$h" '{attr: $a, enabled, drvPath, error: false}' <<<"$r"
+    else
+      jq -nc --arg a "$h" '{attr: $a, enabled: null, drvPath: null, error: true}'
+    fi >>"$out"
+    echo "size-table counterfactual of nixos.$h in $(seconds $((${EPOCHREALTIME/./} - t)))s" | tee -a "$header"
+  done <<<"$hosts"
+}
+
+if [ -z "$reuse" ]; then
+  size_table_verdicts
+  cp "$dir/size-table.jsonl" "$tmp/size-table.jsonl"
+elif [ -r "$dir/size-table.jsonl" ]; then
+  cp "$dir/size-table.jsonl" "$tmp/size-table.jsonl"
+else
+  : >"$tmp/size-table.jsonl"
+  echo "no size-table.jsonl in $dir: no host is explained by the size table" | tee -a "$header"
+fi
+
 # Comparison and decision, over every set's two dumps and the allow-list.
 for set in "${sets[@]}"; do
   jq -c --arg s "$set" '{set:$s, side:"before"} + .' "$dir/$set.before.jsonl"
@@ -279,7 +335,7 @@ done >"$tmp/dumps.jsonl"
 
 status=0
 jq -rn --argjson sets "$(printf '%s\n' "${sets[@]}" | jq -R . | jq -s .)" \
-  --slurpfile dumps "$tmp/dumps.jsonl" --slurpfile allow "$tmp/allow.jsonl" \
+  --slurpfile dumps "$tmp/dumps.jsonl" --slurpfile allow "$tmp/allow.jsonl" --slurpfile sizeTable "$tmp/size-table.jsonl" \
   --arg before "${before:0:12}" --arg after "${after:0:12}" '
   def kind:
     if .before == null then "added"
@@ -303,13 +359,26 @@ jq -rn --argjson sets "$(printf '%s\n' "${sets[@]}" | jq -R . | jq -s .)" \
       | . + {kind: kind} ] as $rows
   | ($rows | map({key: .key, value: .}) | from_entries) as $byKey
   | ($allow | map({key: .key, value: .}) | from_entries) as $entries
+  | ($sizeTable | map({key: .attr, value: .}) | from_entries) as $cf
+  # A host changed only through the size table: its counterfactual
+  # evaluated, with the evaluator enabled, to the before drvPath.
+  | [ $rows[] | select(.set == "nixos" and .kind == "changed")
+      | select(($cf[.attr] // {}) as $c | $c.error == false and $c.enabled == true and $c.drvPath == .before.drvPath)
+      | .attr ] as $explainedHosts
   | [ $allow[] | select($byKey[.key] == null) ] as $absent
   | if ($absent | length) > 0 then
       ($absent[] | "drv-diff: \(.where): \(.key) exists at neither commit"), "STATUS 2"
     else
       [ $rows[] | select(.kind != "identical" and .kind != "failing-at-both")
         | . as $r | ($entries[$r.key]) as $e
-        | . + {entry: $e, allowed: ($e != null and ($e | matches($r.kind)))} ] as $diffs
+        | (if $r.set == "nixos" then any($explainedHosts[]; . == $r.attr)
+           elif ($r.set | startswith("checks.")) and ($r.attr | startswith("nixos-")) and $r.kind == "changed" then
+             ($r.attr | ltrimstr("nixos-")) as $h | $byKey["nixos.\($h)"] as $host
+             | any($explainedHosts[]; . == $h)
+               and $r.before.drvPath == $host.before.drvPath and $r.after.drvPath == $host.after.drvPath
+           else false end) as $bySizeTable
+        | ($e != null and ($e | matches($r.kind))) as $declared
+        | . + {entry: $e, declared: $declared, sizeTable: $bySizeTable, allowed: ($declared or $bySizeTable)} ] as $diffs
       | [ $allow[] | . as $e | ($byKey[$e.key].kind) as $k
           | select(($e | matches($k) | not) or $k == "identical" or $k == "failing-at-both")
           | . + {kind: $k, fails: (.expect != "may-change")} ] as $absentEntries
@@ -320,11 +389,15 @@ jq -rn --argjson sets "$(printf '%s\n' "${sets[@]}" | jq -R . | jq -s .)" \
              | [ $ks[] as $k | "\([ $r[] | select(.kind == $k) ] | length) \($k)" ] | join(", ")) ),
         "differences:",
         ( $diffs[]
-          | (if .allowed then (if .entry.origin == "base" then "  allowed by base" else "  declared" end)
+          | (if .declared then (if .entry.origin == "base" then "  allowed by base" else "  declared" end)
+             elif .sizeTable then "  explained by the size table:"
              else "  UNDECLARED" end)
             + " \(.kind) \(.key)\(if .entry then " (\(.entry.expect), \(.entry.where))" else "" end)",
             "    before: \(.before | show)",
-            "    after:  \(.after | show)" ),
+            "    after:  \(.after | show)",
+            ( if .set == "nixos" and $cf[.attr] != null then
+                $cf[.attr] | "    with the before size table: \(if .error then "error" elif (.enabled | not) then "evaluator not enabled" else .drvPath end)"
+              else empty end ) ),
         "failing at both commits:",
         ( $rows[] | select(.kind == "failing-at-both") | "  \(.key)" ),
         "entries that did not occur:",

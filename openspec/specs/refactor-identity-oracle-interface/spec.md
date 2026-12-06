@@ -103,7 +103,7 @@ The base allow-list SHALL name every dumped check whose derivation takes the who
 
 ### Requirement: `just drv-diff` exits by the allow-list
 
-`just drv-diff` SHALL exit 1 when any attribute's drvPath differs, appears or disappears without a matching entry, or when a `changed`, `added` or `removed` entry did not occur; it SHALL exit 0 otherwise; it SHALL exit 2 on a malformed allow-list, an entry naming an attribute absent at both commits, or a dump it could not produce.
+`just drv-diff` SHALL exit 1 when any attribute's drvPath differs, appears or disappears without a matching entry and without the size-table explanation, or when a `changed`, `added` or `removed` entry did not occur; it SHALL exit 0 otherwise; it SHALL exit 2 on a malformed allow-list, an entry naming an attribute absent at both commits, or a dump it could not produce.
 
 #### Scenario: An undeclared difference
 
@@ -129,6 +129,25 @@ The base allow-list SHALL name every dumped check whose derivation takes the who
 
 - **WHEN** the candidate commit changes one value in one host's configuration and nothing else, and no allow-list is given
 - **THEN** the report names that host's toplevel and the checks that build it, besides the base allow-list's whole-source checks, and nothing else
+
+### Requirement: A host moved only by the size table is explained
+
+For each NixOS configuration whose toplevel drvPath differs between the commits and that enables the fleet-alert evaluator, `just drv-diff` SHALL evaluate the after commit's toplevel with `services.fleet-alert.evaluator.checkSizes` set to the before commit's `lib.checkSizes`, and SHALL explain that host, and `checks.<s>.nixos-<host>` whose drvPath is that toplevel's at both commits, exactly when the result equals the before drvPath.
+
+#### Scenario: A check added
+
+- **WHEN** the after commit adds a check and changes nothing else, and no allow-list names `nixos.magnetite`
+- **THEN** the report lists `nixos.magnetite` and `checks.x86_64-linux.nixos-magnetite` as explained by the size table, and neither makes the command exit 1
+
+#### Scenario: A check added beside another rule's change
+
+- **WHEN** the after commit adds a check and also changes another fleet-alert rule
+- **THEN** the evaluation with the before table differs from the before drvPath, and `nixos.magnetite` is reported as undeclared
+
+#### Scenario: The evaluation fails
+
+- **WHEN** the evaluation with the before table fails, or the host has no such option
+- **THEN** the host is not explained and is judged by the allow-list alone
 
 ### Requirement: A recorded run can be re-judged without evaluating
 
