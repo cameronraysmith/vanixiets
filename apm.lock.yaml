@@ -1,5 +1,5 @@
 lockfile_version: '4'
-generated_at: '2026-12-06T08:01:37.934297+00:00'
+generated_at: '2026-12-06T18:34:47.764755+00:00'
 apm_version: 0.39.4
 manifest_targets:
 - agent-skills
@@ -7,13 +7,16 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: agent-orchestration-and-meta-tooling
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/agent-orchestration-and-meta-tooling
   is_virtual: true
   package_type: apm_package
   deployed_files:
+  - .agents/skills/collaborative-inquiry
+  - .agents/skills/collaborative-inquiry/SKILL.md
+  - .agents/skills/collaborative-inquiry/references/lineage.md
   - .agents/skills/guided-runbook-walkthrough
   - .agents/skills/guided-runbook-walkthrough/SKILL.md
   - .agents/skills/herdr
@@ -79,6 +82,8 @@ dependencies:
   - .agents/skills/sandbox-claude-cloud
   - .agents/skills/sandbox-claude-cloud/SKILL.md
   deployed_file_hashes:
+    .agents/skills/collaborative-inquiry/SKILL.md: sha256:dde59259d63dba798e156e585dd9d0b40733336120158a6477a1cc76328893df
+    .agents/skills/collaborative-inquiry/references/lineage.md: sha256:18af0dcc00717c65d3ddf1546cf54ac65db3b48e4354635500a233f777cc80ec
     .agents/skills/guided-runbook-walkthrough/SKILL.md: sha256:e8f53c54b0a5dae44c0ff48fae1c7f26fd6bca6848e84df2230efecf3805e260
     .agents/skills/herdr/SKILL.md: sha256:e8d43576ee2c6f909639b7628ee993da345d363fa05d0a3db7c34f514d6f8d8f
     .agents/skills/meta-agent-teams/SKILL.md: sha256:177b6752524f6d0153e5cabada238e7dd3c83d23dafe489578286dc9483432d5
@@ -89,8 +94,8 @@ dependencies:
     .agents/skills/meta-list-all-tools/SKILL.md: sha256:1f1f86e7e943e5ce5477206f647b77e5217e2f39e4a31daeb32371186506de35
     .agents/skills/meta-load-cc-docs/SKILL.md: sha256:2df186b99685969030fbcd2fcb042a140668c4cde7f0ebe042d69d31c2d02eff
     .agents/skills/meta-load-prompting-docs/SKILL.md: sha256:5e2f3674765d1ae6c37f22fca03e18230bf76f59e262434414ab902d697e40d9
-    .agents/skills/meta-optimize-prompt/SKILL.md: sha256:8234588e1c3586f5a48b7b082b9f0cb0eb67668f3e79a170f6929ed2b3755d99
-    .agents/skills/meta-orchestrate-dispatch/SKILL.md: sha256:408f730486aa9d2214f7da7ec448d5f7a15098b0bc3620d810701e40de9a1e99
+    .agents/skills/meta-optimize-prompt/SKILL.md: sha256:5254ff36ad9ecd6782a3f1cc874960fd29ac504546264a42e2f4ca77996008ef
+    .agents/skills/meta-orchestrate-dispatch/SKILL.md: sha256:baddab503987c9ca09fb47784cad2eec125d161f7c9d7e7bfe8fb9b3d7dde749
     .agents/skills/meta-orchestrator-checkpoint/01-handoff-payload-schema.md: sha256:f0d04ae315ee78f68b4884da8d61b3f9852c3a3d16e15dda6308c1cd75ba0428
     .agents/skills/meta-orchestrator-checkpoint/SKILL.md: sha256:07262588a63db7d541f2e4f1f7c6134dfa61ec782f7b235d0149b67b29b0ecd8
     .agents/skills/meta-orchestrator-initiate/01-discipline-and-cycle-patterns.md: sha256:6673e328c8302a7ea6141bc5babd3795a710f0fc8f10616e46196af1e9547d5c
@@ -122,11 +127,11 @@ dependencies:
     .agents/skills/pr-digest/SKILL.md: sha256:0ea321bf8c2daaeea21a0f428557c21cc04c8af9295c91ba3127ff6b191c3cf6
     .agents/skills/pr-digest/references/inner-prompt.md: sha256:5c8fca8f9ae84311ac30d2c6bbcdfbb8998b2ae59276839213e307d2b3c4211a
     .agents/skills/sandbox-claude-cloud/SKILL.md: sha256:2a65a79e5f6d28323fd8a68cc1c242c0f8eb7acddba6140a783b9e541308d5c3
-  content_hash: sha256:c02854f55695bf0b265f19d69f30de8cffb39c746d2bd9ff58aef4c1a894346b
+  content_hash: sha256:462087cbbac008d6f3b1018f483c15b3c336dc4ade78a33f91616d6d09d76956
 - repo_url: cameronraysmith/vanixiets
   name: beads-issue-tracking-and-session-workflow
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/beads-issue-tracking-and-session-workflow
@@ -153,7 +158,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: document-authoring-and-visualization
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/document-authoring-and-visualization
@@ -186,7 +191,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: event-modeling-workflow
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/event-modeling-workflow
@@ -210,7 +215,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: formal-specification-and-refinement
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/formal-specification-and-refinement
@@ -266,7 +271,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: nix-build-operations
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/nix-build-operations
@@ -299,7 +304,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: planning-and-development
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/planning-and-development
@@ -398,7 +403,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-code-and-collaboration-conventions
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-code-and-collaboration-conventions
@@ -450,7 +455,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-data-and-scientific-computing
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-data-and-scientific-computing
@@ -505,7 +510,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-domain-driven-architecture
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-domain-driven-architecture
@@ -550,7 +555,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-event-driven-systems
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-event-driven-systems
@@ -577,7 +582,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-functional-programming-theory
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-functional-programming-theory
@@ -641,7 +646,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-nix-and-secrets
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-nix-and-secrets
@@ -689,7 +694,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-operations-and-reliability
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-operations-and-reliability
@@ -728,7 +733,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-programming-languages
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-programming-languages
@@ -782,7 +787,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: preferences-web-platform-and-deployment
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/preferences-web-platform-and-deployment
@@ -836,7 +841,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: testing-and-quality
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/testing-and-quality
@@ -903,7 +908,7 @@ dependencies:
 - repo_url: cameronraysmith/vanixiets
   name: version-control-and-forge
   host: github.com
-  resolved_commit: 3a4454b3dbfa230494dc8d705bbf6c5ccdd379aa
+  resolved_commit: 1ee22b48e070af9399e14e23d17a4de558db582f
   resolved_ref: main
   version: 0.0.0
   virtual_path: modules/home/ai/plugins/version-control-and-forge
@@ -5230,6 +5235,33 @@ deployments:
   content_hash: sha256:edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/collaborative-inquiry
+  runtime: null
+  scope: project
+  owners:
+  - cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
+  active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/collaborative-inquiry/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
+  active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
+  content_hash: sha256:dde59259d63dba798e156e585dd9d0b40733336120158a6477a1cc76328893df
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/collaborative-inquiry/references/lineage.md
+  runtime: null
+  scope: project
+  owners:
+  - cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
+  active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
+  content_hash: sha256:18af0dcc00717c65d3ddf1546cf54ac65db3b48e4354635500a233f777cc80ec
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/custom-domains
   runtime: null
   scope: project
@@ -7108,7 +7140,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
-  content_hash: sha256:8234588e1c3586f5a48b7b082b9f0cb0eb67668f3e79a170f6929ed2b3755d99
+  content_hash: sha256:5254ff36ad9ecd6782a3f1cc874960fd29ac504546264a42e2f4ca77996008ef
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/meta-orchestrate-dispatch
@@ -7126,7 +7158,7 @@ deployments:
   owners:
   - cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
   active_owner: cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling
-  content_hash: sha256:408f730486aa9d2214f7da7ec448d5f7a15098b0bc3620d810701e40de9a1e99
+  content_hash: sha256:baddab503987c9ca09fb47784cad2eec125d161f7c9d7e7bfe8fb9b3d7dde749
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/meta-orchestrator-checkpoint
