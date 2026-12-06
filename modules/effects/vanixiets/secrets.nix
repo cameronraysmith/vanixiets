@@ -189,4 +189,59 @@ in
       services.nixbot.effects.perRepoSecretFiles."github:cameronraysmith/vanixiets" =
         config.vanixiets.secrets.vanixiets-effects-secrets.files.secrets.path;
     };
+
+  flake.secretRotation.secrets = {
+    "vars:vanixiets-effects-secrets/cloudflare-api-token" = {
+      origin = "issued";
+      place = "cloudflare";
+      procedure = "reissue-prompt";
+      class = "cloud-admin";
+      overlap = true;
+      mirrors = [ "vars:vanixiets-effects-secrets/secrets" ];
+    };
+    "vars:vanixiets-effects-secrets/cloudflare-account-id" = {
+      origin = "issued";
+      place = "cloudflare";
+      class = "identifier";
+    };
+    "vars:vanixiets-effects-secrets/github-token" = {
+      origin = "issued";
+      place = "unrecorded";
+      procedure = "reissue-prompt";
+      class = "forge-token";
+      mirrors = [ "vars:vanixiets-effects-secrets/secrets" ];
+    };
+    "vars:vanixiets-effects-secrets/r2-evidence-access-key-id" = {
+      origin = "issued";
+      place = "cloudflare";
+      class = "identifier";
+    };
+    "vars:vanixiets-effects-secrets/r2-evidence-secret-access-key" = {
+      origin = "issued";
+      place = "cloudflare";
+      procedure = "reissue-prompt";
+      class = "cloud-admin";
+      overlap = true;
+      mirrors = [ "vars:vanixiets-effects-secrets/secrets" ];
+    };
+    "vars:vanixiets-effects-secrets/flake-updater-app-id" = {
+      origin = "issued";
+      place = "github-cameron";
+      class = "identifier";
+    };
+    "vars:vanixiets-effects-secrets/flake-updater-private-key" = {
+      origin = "issued";
+      place = "github-cameron";
+      procedure = "reissue-prompt";
+      class = "app-key";
+      overlap = true;
+      mirrors = [ "vars:vanixiets-effects-secrets/secrets" ];
+    };
+    "vars:vanixiets-effects-secrets/secrets" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "cloud-admin";
+    };
+  };
 }

@@ -112,7 +112,7 @@ let
           type = types.str;
           default = if parsed == null then badId else lib.elemAt parsed 1;
           defaultText = lib.literalMD "the id after its prefix";
-          description = "The generator, clan secret name or `<file>#<key>` the entry describes; a description for an `outside` entry.";
+          description = "The generator, `<generator>/<file>` for one file of a generator entered file by file, the clan secret name or `<file>#<key>` the entry describes; a description for an `outside` entry.";
         };
         origin = mkOption {
           type = types.enum [
@@ -123,8 +123,8 @@ let
           description = "Whether the fleet generates the value, an issuer issues it, or it is made elsewhere and stored here.";
         };
         place = mkOption {
-          type = types.enum (lib.attrNames cfg.places);
-          description = "Where the value is rotated.";
+          type = types.enum (lib.attrNames cfg.places ++ [ "unrecorded" ]);
+          description = "Where the value is rotated; `unrecorded` means the place has not been established, and names no issuer.";
         };
         procedure = mkOption {
           type = types.nullOr (
@@ -258,8 +258,8 @@ let
   };
 
   # Store and select must agree with the id, which the report and the checks
-  # match against the tree; an identifier has no procedure and every other
-  # class has one.
+  # match against the tree; a generator is entered whole or file by file,
+  # never both; an identifier has no procedure and every other class has one.
   entryProblems =
     secrets:
     lib.concatLists (
@@ -282,6 +282,14 @@ let
         ++ lib.optional (
           s.class != "identifier" && s.procedure == null
         ) "${id}: class ${s.class} needs a procedure"
+        ++ (
+          let
+            whole = "vars:${lib.head (lib.splitString "/" s.select)}";
+          in
+          lib.optional (
+            s.store == "vars" && lib.hasInfix "/" s.select && secrets ? ${whole}
+          ) "${id}: ${whole} is also entered; a generator is entered whole or file by file"
+        )
       ) secrets
     );
 in
@@ -290,6 +298,12 @@ in
     places = mkOption {
       type = types.attrsOf (types.submodule placeModule);
       default = { };
+      apply =
+        places:
+        if places ? unrecorded then
+          throw "flake.secretRotation.places.unrecorded: the name is reserved for a secret whose place has not been established"
+        else
+          places;
       description = "Places where values are rotated: a console account, clan, or a local procedure.";
     };
     classes = mkOption {
@@ -309,7 +323,7 @@ in
           secrets
         else
           throw "flake.secretRotation.secrets:\n${lib.concatLines problems}";
-      description = "One entry per managed secret, keyed `vars:<generator>`, `sops:<name>`, `legacy:<file>#<key>` or `outside:<name>`.";
+      description = "One entry per managed secret, keyed `vars:<generator>` or `vars:<generator>/<file>`, `sops:<name>`, `legacy:<file>#<key>` or `outside:<name>`.";
     };
     destroyedReaders = mkOption {
       type = types.listOf (types.strMatching "age1[0-9a-z]+");
@@ -331,9 +345,9 @@ in
       readOnly = true;
       description = ''
         Per `vars` entry, read from the committed tree: `hosts`, the machines
-        holding a per-machine generator or linked beside a shared generator's
-        secret files, and `readers`, the `users` and `groups` linked beside
-        them.
+        holding a per-machine generator (or its file) or linked beside a
+        shared generator's secret files (or that file), and `readers`, the
+        `users` and `groups` linked beside them.
       '';
     };
   };
@@ -341,7 +355,11 @@ in
   config.flake.secretRotation.resolved = lib.mapAttrs (
     _: s:
     let
-      tree = config.flake.lib.vars.generatorTree s.select;
+      parts = lib.splitString "/" s.select;
+      tree = config.flake.lib.vars.generatorTree {
+        generator = lib.head parts;
+        file = if lib.length parts == 2 then lib.last parts else null;
+      };
     in
     {
       hosts = tree.machines;

@@ -112,4 +112,33 @@
       services.nixbot.effects.perRepoSecretFiles."github:sciexp/ironstar" =
         config.vanixiets.secrets.ironstar-effects-secrets.files.secrets.path;
     };
+
+  flake.secretRotation.secrets = {
+    "vars:ironstar-effects-secrets/cloudflare-api-token" = {
+      origin = "issued";
+      place = "cloudflare";
+      procedure = "reissue-prompt";
+      class = "cloud-admin";
+      overlap = true;
+      mirrors = [ "vars:ironstar-effects-secrets/secrets" ];
+    };
+    "vars:ironstar-effects-secrets/cloudflare-account-id" = {
+      origin = "issued";
+      place = "cloudflare";
+      class = "identifier";
+    };
+    "vars:ironstar-effects-secrets/github-token" = {
+      origin = "issued";
+      place = "unrecorded";
+      procedure = "reissue-prompt";
+      class = "forge-token";
+      mirrors = [ "vars:ironstar-effects-secrets/secrets" ];
+    };
+    "vars:ironstar-effects-secrets/secrets" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "cloud-admin";
+    };
+  };
 }

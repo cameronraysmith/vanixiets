@@ -50,7 +50,7 @@ Each `readerKeys.<name>` MAY declare a `description`, null by default.
 ### Requirement: Registry names are closed and ids follow the store
 
 `place`, `class`, `procedure`, `store` and `origin` SHALL be enumerations, so that an undeclared name fails evaluation, and each `mirrors` element SHALL name another entry.
-Ids SHALL be `vars:<generator>`, `sops:<name>`, `legacy:<file>#<key>` or `outside:<name>` by store; the report SHALL name a per-machine generator's instance on one host `vars:<generator>@<host>`.
+Ids SHALL be `vars:<generator>` or `vars:<generator>/<file>`, `sops:<name>`, `legacy:<file>#<key>` or `outside:<name>` by store, and `select` SHALL be the id after its prefix except for `outside`; the report SHALL name a per-machine generator's instance on one host `vars:<generator>@<host>`.
 
 #### Scenario: A misspelt place
 
@@ -61,6 +61,24 @@ Ids SHALL be `vars:<generator>`, `sops:<name>`, `legacy:<file>#<key>` or `outsid
 
 - **WHEN** `secrets."legacy:secrets/shared.yaml#FLAKE_UPDATER_PRIVATE_KEY".mirrors` names an id that is not declared
 - **THEN** evaluating the flake fails, naming both ids
+
+### Requirement: A generator is entered whole or file by file
+
+A generator SHALL have either one `vars:<generator>` entry or `vars:<generator>/<file>` entries for its files, never both; evaluating the flake SHALL fail, naming both ids, when it has both.
+
+#### Scenario: A bundle entered both ways
+
+- **WHEN** `vars:vanixiets-effects-secrets` and `vars:vanixiets-effects-secrets/secrets` are both declared
+- **THEN** evaluating the flake fails, naming both ids
+
+### Requirement: A secret's place may be unrecorded
+
+`place = "unrecorded"` SHALL mean that where the value is issued has not been established, never that it has no issuer; no `places` record SHALL be named `unrecorded`, so that evaluating the flake fails, naming it, when one is.
+
+#### Scenario: A place record takes the reserved name
+
+- **WHEN** `flake.secretRotation.places.unrecorded` is declared
+- **THEN** evaluating the flake fails, naming `places.unrecorded`
 
 ### Requirement: Procedure and overlap claim only what is established
 
@@ -98,7 +116,7 @@ A reader key's `type` SHALL be one of `x25519`, `x25519-from-ssh`, `mlkem768-x25
 
 ### Requirement: Hosts and readers are derived from the tree
 
-For each `vars` entry, `resolved.hosts` SHALL be the hosts under `vars/per-machine/` that hold the generator, or, for a shared generator, the machines linked under its secret files' `machines/` directories; `resolved.readers` SHALL be the users and groups linked beside them.
+For each `vars` entry, `resolved.hosts` SHALL be the hosts under `vars/per-machine/` that hold the generator, or, for a shared generator, the machines linked under its secret files' `machines/` directories; `resolved.readers` SHALL be the users and groups linked beside them. For a `vars:<generator>/<file>` entry both SHALL be read from that file alone.
 No entry SHALL declare hosts.
 
 #### Scenario: A shared generator deployed to nine hosts

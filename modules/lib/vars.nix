@@ -85,18 +85,24 @@ let
   entries = dir: if builtins.pathExists dir then builtins.attrNames (builtins.readDir dir) else [ ];
 
   generatorTree =
-    generator:
+    {
+      generator,
+      file ? null,
+    }:
     let
       sharedDir = ../.. + "/vars/shared/${generator}";
       perMachineDir = ../.. + "/vars/per-machine";
       shared = builtins.pathExists sharedDir;
-      holders = lib.filter (m: builtins.pathExists (perMachineDir + "/${m}/${generator}")) (
-        entries perMachineDir
-      );
+      inScope =
+        dir: if file == null then builtins.pathExists dir else builtins.pathExists (dir + "/${file}");
+      holders = lib.filter (m: inScope (perMachineDir + "/${m}/${generator}")) (entries perMachineDir);
       generatorDirs =
         if shared then [ sharedDir ] else map (m: perMachineDir + "/${m}/${generator}") holders;
       secretDirs = lib.concatMap (
-        d: map (f: d + "/${f}") (lib.filter (f: builtins.pathExists (d + "/${f}/secret")) (entries d))
+        d:
+        map (f: d + "/${f}") (
+          lib.filter (f: (file == null || f == file) && builtins.pathExists (d + "/${f}/secret")) (entries d)
+        )
       ) generatorDirs;
       linked =
         sub: lib.sort lib.lessThan (lib.unique (lib.concatMap (f: entries (f + "/${sub}")) secretDirs));
