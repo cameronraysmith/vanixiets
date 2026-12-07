@@ -228,6 +228,7 @@ let
     dnscryptProxy = 1503;
     fleetServicesTrust = 1504;
     testAccounts = 1505;
+    nixStoreFseventsd = 1506;
     deployRecord = 1900;
     launchd = {
       omnigentHost = 400;

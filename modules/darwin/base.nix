@@ -15,6 +15,7 @@
     "base-nix-cleanup-gcroots"
     "base-nix-eval-jobs"
     "base-nix-settings"
+    "base-nix-store-fseventsd"
     "base-pmset"
     "base-resolver-reload"
     "base-secure-input-watch"

@@ -38,6 +38,11 @@ in
       networking.hostName = "stibnite";
       services.omnigent-host.workers.cameron.keychainEnable = true;
 
+      # fseventsd ignores the Nix store volume here alone
+      # (modules/darwin/nix-store-fseventsd.nix); the other Macs keep it off
+      # until its effect on Finder has been watched on this one.
+      vanixiets.nixStoreFsevents.ignore = true;
+
       # The darwin clone tests' rows (pkgs/by-name/darwin-vm-test), which only
       # stibnite runs, into devloop.runtime_test_result beside pyrite's.
       vanixiets.otelCollector.devloopRecordFiles.runtime-test-result = {

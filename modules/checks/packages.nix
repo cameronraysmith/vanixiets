@@ -321,6 +321,10 @@
             package-mops-bin.class = "small";
             package-moshi-hook.class = "small";
             package-nix-eval-locked.class = "small";
+            package-nix-store-fseventsd = {
+              class = "medium";
+              measured = false;
+            };
             package-nixidy.class = "medium";
             package-ntfy-send.class = "medium";
             package-omnigent.class = "medium";
