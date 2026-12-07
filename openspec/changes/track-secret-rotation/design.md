@@ -116,12 +116,13 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
 
 - **Choice**: The report derives, per value:
   - For a value whose key pair has a committed public half (`*.pub`, `cert.pem`, `ca.crt`, `.sops.yaml` anchors, `sops/users/*/key.json`, `modules/lib/darwin-host-keys.nix`): the author date of the last commit that changed the public half.
-  - Otherwise: the sops `lastmodified` recorded in the earliest revision (`git log --follow`, author dates) whose value ciphertext (`ENC[…,data:<this>,…]`) equals the current one. A revision is skipped when it changed the recipients and re-encrypted every value of a multi-value file, because that is a data-key renewal (`sops rotate`), not a rotation.
+  - Otherwise: the sops `lastmodified` recorded in the earliest revision (`git log --follow`, author dates) whose value ciphertext (`ENC[…,data:<this>,…]`) equals the current one. A revision is skipped when it re-encrypted every value of a multi-value file, whether or not it changed the recipients, because that is a data-key renewal (`sops rotate`), which changes no value. Counting it would let one bare `sops rotate`, which the post-quantum move has the person run, reset every value of the file and hide what is due, an error in the unsafe direction. The rare true replacement of every value of a file in one commit then reads as still due, which costs a look and hides nothing.
+  - A single-value file cannot tell a replacement from a data-key renewal without decrypting, so a date read from a changed ciphertext there is kept and marked "replaced or only re-encrypted, not distinguishable from history"; the report prints how many values carry the mark.
   - For a generator: the oldest of its secret files' dates.
   - Without git history: the file's current `lastmodified`. The report says so.
   - For GitHub Actions secrets: `updated_at` from `gh secret list --json name,updatedAt`.
   - The OpenTofu deploy keys and the ZeroTier metrics token have no signal and are listed as "unknown".
-  - **Removed readers**: for each value, the union of the recipients over every revision since its current ciphertext appeared, minus today's recipients.
+  - **Removed readers**: for each value, the union of the recipients over every revision since its current ciphertext appeared, minus today's recipients. A value due only through them is due now, and the report names the commit and date at which each left the file, rather than printing the date of the run.
   - **Declared re-encryption for a dated batch**: a revision listed in a dated batch's `reencryptions` (D17) is a re-encryption for every value of a file it changed, never a rotation, whether the file holds one value or several, provided that after it the file has no reader of any type the batch retires and that it changed every value's ciphertext (renewed the data key). The walk for the earliest revision carrying a value continues past it as if the ciphertext had not changed. A revision that is not listed, or that leaves any retired-type reader in the file, keeps the ordinary rules: removing the last SSH-derived reader from a single-value file and renewing its data key while the classical `&admin` still reads it is a rotation, and the removed readers make the value due under D8.
     The exemption is declared rather than inferred from the recipients, because an inferred trigger also fires on partial removals. A merge queue rebases commits, so a revision is listed by its hash on main, in a commit after it lands.
     Without this rule, every clan var's `sops rotate` in D18 step 5 would read as a replacement and the batch would report done with every value still the one written under classical readers.
@@ -142,7 +143,8 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
   - Clan's `.validation-hash`: rejected because it records inputs, not time.
   - A declared `rotatedAt` beside each entry: rejected because a reliable signal exists. The two keys with no signal are listed as unknown rather than given a field.
 - **Failure modes kept** (stated by the report):
-  - A re-encryption of the same value reads as a rotation (a migration between stores, `clan vars set` of an unchanged value).
+  - In a single-value file, a re-encryption of the same value reads as a rotation (a migration between stores, `clan vars set` of an unchanged value, a bare `sops rotate`); such dates are marked.
+  - Every value of a multi-value file replaced in one commit reads as unchanged.
   - `lastmodified` is the encrypting client's clock.
   - A rotation done at the issuer but not in the repository is invisible.
 
@@ -205,10 +207,10 @@ References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.
 
 ### D6: One report app, run from the checkout; no scheduled effect
 
-- **Choice**: `nix run .#secret-rotation-report [--as-of DATE] [--place P] [--batch NAME] [--custody] [--json]`.
-  - The app's derivation embeds the registry as JSON, which is evaluated, so the result is pure.
-  - At run time it reads git history and sops metadata in the working tree (D4) and `gh secret list` when `gh` is authenticated, then prints the batches (D7).
-  - It exits 0 when it prints. A malformed registry fails earlier, at evaluation.
+- **Choice**: `nix run .#secret-rotation-report [--as-of DATE] [--place P] [--batch NAME] [--custody] [--json] [--github]`, a package under `pkgs/by-name/secret-rotation-report/` wrapped by an app.
+  - The app's wrapper evaluates `.#secretRotation` of the checkout it runs in with stock Nix and hands the script that JSON, so the registry reported on is the one in the tree being read; `--registry FILE` hands one in instead.
+  - At run time it reads git history and sops metadata in the working tree (D4), then prints the batches (D7). It reads `gh secret list` only with `--github`, because that needs repository-admin access; without it a person with no access to any secret gets the same answer, and each GitHub Actions secret is listed as of unknown date.
+  - It exits 0 when it prints, whatever is due. A malformed registry fails earlier, at evaluation.
 - **Effect rule**:
   - Fact the report establishes: which secrets are due as of a date. That depends on the clock and on git history, and the flake source a build sees carries neither (`self` has no `.git`). So no evaluation, build or existing check can establish it.
   - Fact a scheduled reminder would add: that the operator learns of a due batch without running the report. That is a runtime fact, but it is only needed if the report is forgotten, and no evidence of that exists yet. So no timer, effect or CI step is added. If a due batch is later found overdue past its interval at a review, a weekly launchd agent on the operator's workstation, which has the checkout, would run the report and post the batch names through the existing `ntfy-alerter` path; that change must name this fact.
@@ -472,7 +474,7 @@ As of 2026-12-06, from D13's evidence of that day. D18 step 1 puts every new ide
 
 ## Risks / Trade-offs
 
-- [Risk] A value re-encrypted unchanged reads as rotated, so a due secret can look fresh. → Mitigation: the report names the commit each date comes from, so a migration commit is visible. Procedures that move values between stores record it in the commit message.
+- [Risk] A single-value file re-encrypted unchanged reads as rotated, so a due secret can look fresh. → Mitigation: the report marks such dates and names the commit each date comes from, so a migration commit is visible. Procedures that move values between stores record it in the commit message. In a multi-value file a data-key renewal never resets a date.
 - [Risk] Ten live values held by removed readers make the first report longer. → Mitigation: they are the operator credential file and the local-cluster CA keys, rotated in two sittings (D8).
 - [Risk] Entries beside definitions are spread across many files and can be copied wrong. → Mitigation: the enums for place, class and procedure fail evaluation on a typo, and D3 fails on a missing or dangling entry.
 - [Trade-off] The report needs git history and a checkout, so it does not run from a store path. Accepted, because the operator runs it where they work, and without history it falls back to file-level dates and says so.

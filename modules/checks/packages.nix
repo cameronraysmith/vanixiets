@@ -184,6 +184,10 @@
               class = "medium";
               measured = false;
             };
+            package-secret-rotation-report = {
+              class = "medium";
+              measured = false;
+            };
             package-seed-age-key.class = "small";
             package-ssh-sk = {
               class = "small";
@@ -352,6 +356,10 @@
               measured = false;
             };
             package-sandbox-setup = {
+              class = "medium";
+              measured = false;
+            };
+            package-secret-rotation-report = {
               class = "medium";
               measured = false;
             };

@@ -293,12 +293,22 @@ For a key pair whose public half is committed, `nix run .#secret-rotation-report
 
 ### Requirement: The report dates a value by the earliest revision carrying its ciphertext
 
-Otherwise the report SHALL take the sops `lastmodified` of the earliest revision, following renames, whose `ENC[…,data:…]` ciphertext of the value equals the current one, skipping a revision that changed the file's recipients and re-encrypted every value of a file holding more than one; for a generator it SHALL take the oldest date of its secret files.
+Otherwise the report SHALL take the sops `lastmodified` of the earliest revision, following renames, whose `ENC[…,data:…]` ciphertext of the value equals the current one, skipping a revision that re-encrypted every value of a file holding more than one, whatever its recipients, because a data-key renewal changes no value; it SHALL mark a date read from a changed value of a single-value file as possibly only re-encrypted; for a generator it SHALL take the oldest date of its secret files.
 
 #### Scenario: A rename
 
 - **WHEN** the report derives `vars:zerotier-identity-electrum`, whose files were moved on 2026-05-29 and 2026-06-07
 - **THEN** its last change predates both moves
+
+#### Scenario: A bare data-key renewal of a multi-value file
+
+- **WHEN** a commit runs `sops rotate` alone on a file holding several values
+- **THEN** no value of that file takes that commit's date
+
+#### Scenario: A changed single-value file
+
+- **WHEN** a commit changes the ciphertext of the one value of a file
+- **THEN** the value takes that commit's `lastmodified`, marked "replaced or only re-encrypted, not distinguishable from history"
 
 #### Scenario: A narrowing with a data-key renewal
 
@@ -345,7 +355,7 @@ The report SHALL warn, naming both commits and the file, when a commit that chan
 
 ### Requirement: The report reads only public data and names its evidence
 
-The report SHALL decrypt nothing, SHALL name the commit each date comes from, SHALL take a GitHub Actions secret's date from `updatedAt` in `gh secret list`, and without git history SHALL fall back to the file's current `lastmodified` and say so.
+The report SHALL decrypt nothing, SHALL name the commit each date comes from, SHALL take a GitHub Actions secret's date from `updatedAt` in `gh secret list` only with `--github` and otherwise list it as of unknown date, and without git history SHALL fall back to the file's current `lastmodified` and say so.
 
 #### Scenario: No git history
 
@@ -365,6 +375,15 @@ For each value, the report SHALL compute the recipients of every revision since 
 
 - **WHEN** the report runs at trunk `0d7a12c3f3c0`, where the retired `&dev` key `age1js028x…` is the only removed reader of `legacy:secrets/home-manager/users/crs58/secrets.yaml#github-token`
 - **THEN** that value is not due on account of removed readers, and no value is listed with `&dev` among its reasons
+
+### Requirement: A value due through a removed reader is due now
+
+When a value is due because of removed readers and not by a date, the report SHALL print its due date as now and name, for each removed reader, the commit and date at which it left the file, because the date of the run changes with every run and says nothing about the value.
+
+#### Scenario: A removed reader and no date passed
+
+- **WHEN** a reader is removed from a file in one commit and the value's interval has not passed
+- **THEN** the value is listed as due now, naming that reader with the commit and its date
 
 ### Requirement: The report types every reader
 

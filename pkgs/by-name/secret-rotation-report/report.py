@@ -1,0 +1,641 @@
+"""Report which managed secrets are due, which questions are open, and why.
+
+The registry comes in as JSON (the evaluated `.#secretRotation`); the tree
+supplies what the registry cannot hold: git history for the date a value was
+last replaced, and sops metadata for its readers. Nothing is decrypted and no
+key is read, so a person with no access to any secret gets the same answer.
+
+The date of a value (D4 of the change track-secret-rotation):
+- with a committed public half, the author date of the commit that put the
+  current public half in the tree;
+- otherwise the sops `lastmodified` of the earliest revision, following
+  renames, whose ciphertext of the value equals the current one, walking past
+  a revision that changed the recipients and re-encrypted every value of a
+  file holding several (a data-key renewal, not a replacement);
+- for a generator, the oldest date of its secret files;
+- without git history, the file's current `lastmodified`, and the report
+  says the dates are file-level.
+"""
+
+import argparse
+import datetime
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+PREFIX_TYPES = (("age1tagpq1", "mlkem768-p256-tag"), ("age1pq1", "mlkem768-x25519"))
+CERT_MARK = "-----BEGIN CERTIFICATE-----"
+
+
+def parse_date(text):
+    return datetime.date.fromisoformat(text[:10])
+
+
+def iso(day):
+    return day.isoformat() if day else None
+
+
+class Tree:
+    def __init__(self, root):
+        self.root = Path(root)
+        self.history = self._git("rev-parse", "--is-inside-work-tree", check=False) == "true"
+        self._docs = {}
+        self._logs = {}
+        self._added = {}
+
+    def _git(self, *args, check=True):
+        result = subprocess.run(
+            ["git", "-C", str(self.root), *args],
+            capture_output=True,
+            text=True,
+        )
+        if check and result.returncode != 0:
+            raise RuntimeError(f"git {' '.join(args)}: {result.stderr.strip()}")
+        return result.stdout.strip()
+
+    def log(self, path):
+        """(sha, author date, path at that revision), newest first, following renames."""
+        if not self.history:
+            return []
+        if path not in self._logs:
+            out = self._git("log", "--follow", "--name-only", "--format=%x00%H %aI", "--", path)
+            revisions = []
+            for block in out.split("\x00")[1:]:
+                lines = [line for line in block.splitlines() if line.strip()]
+                sha, date = lines[0].split(" ", 1)
+                revisions.append((sha, parse_date(date), lines[-1] if len(lines) > 1 else path))
+            self._logs[path] = revisions
+        return self._logs[path]
+
+    def doc(self, sha, path):
+        """The parsed sops file at a revision; sha None is the working tree."""
+        key = (sha, path)
+        if key not in self._docs:
+            if sha is None:
+                file = self.root / path
+                text = file.read_text() if file.is_file() else None
+            else:
+                result = subprocess.run(
+                    ["git", "-C", str(self.root), "show", f"{sha}:{path}"],
+                    capture_output=True,
+                    text=True,
+                )
+                text = result.stdout if result.returncode == 0 else None
+            self._docs[key] = parse_sops(text) if text is not None else None
+        return self._docs[key]
+
+    def first_added(self, needle, *paths):
+        """(sha, author date) of the oldest commit that added `needle` under `paths`."""
+        if not self.history:
+            return None
+        key = (needle, paths)
+        if key not in self._added:
+            args = ["log", "--reverse", "--format=%H %aI", "-S", needle, "--", *paths]
+            out = self._git(*args)
+            if out:
+                sha, date = out.splitlines()[0].split(" ", 1)
+                self._added[key] = (sha, parse_date(date))
+            else:
+                self._added[key] = None
+        return self._added[key]
+
+    def last_change(self, path):
+        if not self.history:
+            return None
+        out = self._git("log", "-1", "--format=%H %aI", "--", path)
+        if not out:
+            return None
+        sha, date = out.split(" ", 1)
+        return sha, parse_date(date)
+
+
+def parse_sops(text):
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError:
+        document = yaml.safe_load(text) or {}
+    if not isinstance(document, dict):
+        return None
+    meta = document.get("sops") or {}
+    values = {}
+
+    def walk(node, prefix):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                walk(v, prefix + (str(k),))
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                walk(v, prefix + (str(i),))
+        elif isinstance(node, str) and node.startswith("ENC["):
+            match = re.search(r"data:([^,]*)", node)
+            values["/".join(prefix)] = match.group(1) if match else node
+
+    walk({k: v for k, v in document.items() if k != "sops"}, ())
+    recipients = frozenset(a["recipient"] for a in meta.get("age") or [] if "recipient" in a)
+    modified = meta.get("lastmodified")
+    return {
+        "values": values,
+        "recipients": recipients,
+        "lastmodified": parse_date(modified) if modified else None,
+    }
+
+
+def leaves_under(doc, path):
+    return {k: v for k, v in doc["values"].items() if k == path or k.startswith(path + "/")}
+
+
+def renewal(newer, older):
+    """A data-key renewal: every value of a file holding several was
+    re-encrypted. A renewal changes no value, while replacing every value of
+    a file in one commit is rare, so the walk takes such a revision as a
+    renewal whether or not its readers changed."""
+    shared = set(newer["values"]) & set(older["values"])
+    if len(shared) < 2:
+        return False
+    return all(newer["values"][k] != older["values"][k] for k in shared)
+
+
+UNCERTAIN = "replaced or only re-encrypted, not distinguishable from history"
+
+
+def date_of_ciphertext(tree, path, leaf):
+    """The walk for one value of one file. Returns a dict with `date`,
+    `commit`, `readers`, `removed`, `removedAt`, `uncertain` and `basis`, or
+    None when the file or the value is missing."""
+    current = tree.doc(None, path)
+    if current is None:
+        return None
+    mine = leaves_under(current, leaf)
+    if not mine:
+        return None
+    if not tree.history:
+        return {
+            "date": current["lastmodified"],
+            "commit": None,
+            "readers": current["recipients"],
+            "removed": frozenset(),
+            "removedAt": {},
+            "uncertain": None,
+            "basis": "file lastmodified, no git history",
+        }
+    log = tree.log(path)
+    dates = {sha: date for sha, date, _ in log}
+    states = [(None, current)] + [(sha, tree.doc(sha, at)) for sha, _, at in log]
+    cipher = mine
+    earliest = 0
+    changed_before = False
+    for i in range(1, len(states)):
+        doc = states[i][1]
+        if doc is None:
+            break
+        theirs = leaves_under(doc, leaf)
+        if not theirs:
+            break
+        if theirs == cipher:
+            earliest = i
+            continue
+        if renewal(states[i - 1][1], doc):
+            cipher = theirs
+            earliest = i
+            continue
+        changed_before = True
+        break
+    sha, doc = states[earliest]
+    held = frozenset().union(*(s[1]["recipients"] for s in states[: earliest + 1]))
+    removed = held - current["recipients"]
+    removed_at = {}
+    for recipient in removed:
+        j = next(i for i in range(1, earliest + 1) if recipient in states[i][1]["recipients"])
+        left = states[j - 1][0]
+        removed_at[recipient] = (left, dates.get(left))
+    return {
+        "date": doc["lastmodified"],
+        "commit": sha,
+        "readers": current["recipients"],
+        "removed": removed,
+        "removedAt": removed_at,
+        "uncertain": UNCERTAIN if changed_before and len(current["values"]) == 1 else None,
+        "basis": "sops lastmodified of the earliest revision carrying this ciphertext"
+        if sha
+        else "sops lastmodified of the uncommitted file",
+    }
+
+
+def instances(tree, select):
+    """(label suffix, hosts, directory) for each copy of a vars generator or
+    generator file: one per machine under per-machine/, one under shared/."""
+    generator, _, file = select.partition("/")
+    found = []
+    per_machine = tree.root / "vars" / "per-machine"
+    if per_machine.is_dir():
+        for host_dir in sorted(per_machine.iterdir()):
+            target = host_dir / generator
+            if target.is_dir():
+                found.append((f"@{host_dir.name}", [host_dir.name], target))
+    shared = tree.root / "vars" / "shared" / generator
+    if shared.is_dir():
+        found.append(("", None, shared))
+    return [(suffix, hosts, directory, file or None) for suffix, hosts, directory in found]
+
+
+def vars_files(directory, file):
+    names = [file] if file else sorted(p.name for p in directory.iterdir() if p.is_dir())
+    secrets, publics, certificates = [], [], []
+    for name in names:
+        d = directory / name
+        if (d / "secret").is_file():
+            secrets.append(d / "secret")
+        if (d / "value").is_file():
+            text = (d / "value").read_text(errors="replace")
+            if CERT_MARK in text:
+                certificates.append(d / "value")
+            if name.endswith(".pub") or CERT_MARK in text:
+                publics.append(d / "value")
+    return secrets, publics, certificates
+
+
+def certificate_expiry(path):
+    result = subprocess.run(
+        ["openssl", "x509", "-noout", "-enddate", "-in", str(path)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        return None
+    stamp = result.stdout.strip().split("=", 1)[1]
+    return datetime.datetime.strptime(stamp, "%b %d %H:%M:%S %Y %Z").date()
+
+
+def oldest(results):
+    dated = [r for r in results if r and r["date"]]
+    return min(dated, key=lambda r: r["date"]) if dated else None
+
+
+def merge(results):
+    real = [r for r in results if r]
+    first = oldest(real)
+    return {
+        "date": first["date"] if first else None,
+        "commit": first["commit"] if first else None,
+        "basis": first["basis"] if first else None,
+        "uncertain": first.get("uncertain") if first else None,
+        "readers": frozenset().union(*(r["readers"] for r in real)) if real else frozenset(),
+        "removed": frozenset().union(*(r["removed"] for r in real)) if real else frozenset(),
+        "removedAt": {k: v for r in real for k, v in r.get("removedAt", {}).items()},
+    }
+
+
+def public_half(tree, rel_paths):
+    """The newest last change among committed public halves."""
+    changes = [c for c in (tree.last_change(p) for p in rel_paths) if c]
+    if not changes:
+        return None
+    sha, date = max(changes, key=lambda c: c[1])
+    return {"date": date, "commit": sha, "uncertain": None, "basis": "last change of the committed public half"}
+
+
+# Where the public half of a reader key is committed.
+PUBLIC_HALVES = (".sops.yaml", "sops/users", "sops/machines", "modules/lib")
+
+
+def recipient_added(tree, recipient):
+    added = tree.first_added(recipient, *PUBLIC_HALVES)
+    if not added:
+        return None
+    sha, date = added
+    return {
+        "date": date,
+        "commit": sha,
+        "uncertain": None,
+        "basis": "commit that put the reader key's public half in the tree",
+    }
+
+
+DARWIN_HOST_KEYS = "modules/lib/darwin-host-keys.nix"
+
+
+def darwin_host_key(tree, host):
+    file = tree.root / DARWIN_HOST_KEYS
+    if not file.is_file():
+        return None
+    match = re.search(rf'\b{re.escape(host)} = "([^"]+)"', file.read_text())
+    if not match:
+        return None
+    added = tree.first_added(match.group(1), DARWIN_HOST_KEYS)
+    if not added:
+        return None
+    sha, date = added
+    return {
+        "date": date,
+        "commit": sha,
+        "uncertain": None,
+        "basis": f"commit that pinned the host key in {DARWIN_HOST_KEYS}",
+    }
+
+
+def values_of(tree, registry, entry_id, entry, github):
+    """Every value an entry describes, each with its date evidence."""
+    rel = lambda p: p.relative_to(tree.root).as_posix()  # noqa: E731
+    store = entry["store"]
+    select = entry["select"]
+    unlocked = [registry["readerKeys"][k]["recipient"] for k in entry.get("unlocks", [])]
+    out = []
+    if store == "vars":
+        for suffix, hosts, directory, file in instances(tree, select):
+            secrets, publics, certificates = vars_files(directory, file)
+            dated = merge([date_of_ciphertext(tree, rel(s), "data") for s in secrets])
+            public = public_half(tree, [rel(p) for p in publics]) if publics else None
+            if public:
+                dated.update(public)
+            if hosts is None:
+                hosts = registry.get("resolved", {}).get(entry_id, {}).get("hosts") or []
+            expiries = [e for e in (certificate_expiry(c) for c in certificates) if e]
+            out.append(
+                {
+                    "id": f"{entry_id}{suffix}",
+                    "hosts": sorted(hosts),
+                    "files": [rel(s) for s in secrets],
+                    "expires": iso(min(expiries)) if expiries else None,
+                    **dated,
+                }
+            )
+        return out
+    if store == "clan-secret":
+        path = f"sops/secrets/{select}/secret"
+        dated = date_of_ciphertext(tree, path, "data") or merge([])
+        if unlocked:
+            dated.update(recipient_added(tree, unlocked[0]) or {})
+        return [{"id": entry_id, "hosts": [], "files": [path], "expires": None, **dated}]
+    if store == "legacy":
+        path, _, leaf = select.partition("#")
+        dated = date_of_ciphertext(tree, path, leaf) or merge([])
+        if unlocked:
+            dated.update(recipient_added(tree, unlocked[0]) or {})
+        return [{"id": entry_id, "hosts": [], "files": [path], "expires": None, **dated}]
+    # outside: no ciphertext here; only a committed public half or GitHub dates it
+    dated = merge([])
+    host_key = re.fullmatch(r"outside:ssh-host-key-(.+)", entry_id)
+    if unlocked:
+        dated.update(recipient_added(tree, unlocked[0]) or {})
+    elif host_key:
+        dated.update(darwin_host_key(tree, host_key.group(1)) or {})
+    action = re.fullmatch(r"outside:actions-(.+)", entry_id)
+    if action:
+        if github is None:
+            dated["unknown"] = "a GitHub Actions secret: its date is not known without --github"
+        elif action.group(1) in github:
+            dated.update({"date": github[action.group(1)], "commit": None, "basis": "updatedAt from gh secret list"})
+    if not dated.get("date") and "unknown" not in dated:
+        dated["unknown"] = "held outside the tree with no committed public half"
+    return [{"id": entry_id, "hosts": [], "files": [], "expires": None, **dated}]
+
+
+def reader_type(registry, recipient):
+    for name, key in registry["readerKeys"].items():
+        if key["recipient"] == recipient:
+            return key["type"]
+    for prefix, kind in PREFIX_TYPES:
+        if recipient.startswith(prefix):
+            return kind
+    return "x25519"
+
+
+def classify(value, entry, cls, destroyed, as_of):
+    """Where a value belongs: never, due, unknown, event-only or later.
+    Returns (section, due date or "now", reasons)."""
+    if cls.get("neverReplaced"):
+        return "never", None, []
+    removed = sorted(set(value.get("removed", ())) - set(destroyed))
+    held_by_removed = bool(removed) and "reader-removed" in cls.get("triggers", [])
+    reasons = []
+    due = None
+    last = value.get("date")
+    if isinstance(last, str):
+        last = parse_date(last)
+    interval = cls.get("intervalDays")
+    if last and interval:
+        by_interval = last + datetime.timedelta(days=interval)
+        due = by_interval
+        if by_interval <= as_of:
+            reasons.append(f"{interval} d since {last.isoformat()}")
+    lead = cls.get("expiryLeadDays")
+    expires = value.get("expires")
+    if lead and expires:
+        by_expiry = parse_date(expires) - datetime.timedelta(days=lead)
+        if due is None or by_expiry < due:
+            due = by_expiry
+        if by_expiry <= as_of:
+            reasons.append(f"certificate expires {expires}, {lead} d lead")
+    if due is not None and due <= as_of:
+        if held_by_removed:
+            reasons.insert(0, "held by a removed reader")
+        return "due", due, reasons
+    if held_by_removed:
+        return "due", "now", ["held by a removed reader"]
+    if last is None and (interval or lead):
+        return "unknown", None, [value.get("unknown") or "no date could be read"]
+    if due is None:
+        return "event", None, []
+    return "later", due, []
+
+
+def removed_names(tree, registry, recipients, removed_at=None):
+    """Today's reader key name, else the .sops.yaml anchor or the clan user or
+    machine that named the key in history, with its key's start, else the key;
+    each with the commit and date at which it left the file."""
+    names = []
+    for recipient in sorted(recipients):
+        name = next(
+            (n for n, k in registry["readerKeys"].items() if k["recipient"] == recipient),
+            None,
+        )
+        if name is None and tree.history:
+            short = f"{recipient[:12]}…"
+            added = tree.first_added(recipient, ".sops.yaml")
+            if added:
+                text = tree._git("show", f"{added[0]}:.sops.yaml", check=False)
+                match = re.search(rf"&([\w-]+)\s+{re.escape(recipient)}", text)
+                if match:
+                    name = f"&{match.group(1)} ({short})"
+            if name is None:
+                added = tree.first_added(recipient, "sops/users", "sops/machines")
+                if added:
+                    files = tree._git("show", "--name-only", "--format=", added[0], "--", "sops/users", "sops/machines")
+                    for match in re.finditer(r"sops/(users|machines)/([^/]+)/key\.json", files):
+                        held = tree._git("show", f"{added[0]}:{match.group(0)}", check=False)
+                        if recipient in held:
+                            kind = "user" if match.group(1) == "users" else "machine"
+                            name = f"former {kind} key of {match.group(2)} ({short})"
+                            break
+        left = (removed_at or {}).get(recipient)
+        if left:
+            sha, date = left
+            where = f"{sha[:12]} on {iso(date)}" if sha else "the uncommitted tree"
+            name = f"{name or recipient} [left in {where}]"
+        names.append(name or recipient)
+    return names
+
+
+def build(registry, tree, as_of, place, github):
+    for name, batch in registry.get("datedBatches", {}).items():
+        if batch.get("reencryptions"):
+            raise SystemExit(
+                f"datedBatches.{name} lists re-encryption commits, and this report "
+                "does not yet implement the declared re-encryption rule (D4, D17): "
+                "it would date the values those commits re-encrypted as replaced. "
+                "Run it before the commits are listed, or with the rule built."
+            )
+    classes = registry["classes"]
+    destroyed = registry.get("destroyedReaders", [])
+    sections = {"due": [], "unknown": [], "never": {}, "event": 0, "later": 0, "uncertain": 0}
+    problems = []
+    for entry_id, entry in sorted(registry["secrets"].items()):
+        if place and entry.get("place") != place:
+            continue
+        cls = classes[entry["class"]]
+        if entry.get("procedure") == "unrecorded":
+            problems.append(("procedure", entry_id, f"How is {entry_id} replaced?"))
+        if entry.get("place") == "unrecorded":
+            problems.append(("place", entry_id, f"Where is {entry_id} issued, and under which account?"))
+        for value in values_of(tree, registry, entry_id, entry, github):
+            section, due, reasons = classify(value, entry, cls, destroyed, as_of)
+            sections["uncertain"] += bool(value.get("uncertain"))
+            row = {
+                "id": value["id"],
+                "class": entry["class"],
+                "place": entry.get("place"),
+                "procedure": entry.get("procedure"),
+                "overlap": entry.get("overlap", False),
+                "mirrors": entry.get("mirrors", []),
+                "hosts": value.get("hosts", []),
+                "last": iso(value.get("date")) if not isinstance(value.get("date"), str) else value["date"],
+                "commit": value.get("commit"),
+                "basis": value.get("basis"),
+                "due": due if due == "now" else iso(due),
+                "uncertain": value.get("uncertain"),
+                "reasons": reasons,
+                "removedReaders": removed_names(
+                    tree, registry, set(value.get("removed", ())) - set(destroyed), value.get("removedAt")
+                )
+                if section == "due"
+                else [],
+                "readerTypes": sorted({reader_type(registry, r) for r in value.get("readers", ())}),
+            }
+            if section == "due":
+                sections["due"].append(row)
+            elif section == "unknown":
+                sections["unknown"].append(row)
+            elif section == "never":
+                sections["never"][entry["class"]] = sections["never"].get(entry["class"], 0) + 1
+            elif section == "event":
+                sections["event"] += 1
+            else:
+                sections["later"] += 1
+    if not place:
+        for name, key in sorted(registry["readerKeys"].items()):
+            if key["custody"] == ["unrecorded"]:
+                problems.append(
+                    ("custody", name, f"Where does {key['holder']} keep the private half of reader key {name}?")
+                )
+    for row in sections["unknown"]:
+        problems.append(("date", row["id"], f"When was {row['id']} last replaced? ({row['reasons'][0]})"))
+    sections["due"].sort(key=lambda r: (as_of.isoformat() if r["due"] == "now" else r["due"], r["place"] or "", r["id"]))
+    return {
+        "asOf": as_of.isoformat(),
+        "history": tree.history,
+        "due": sections["due"],
+        "problems": [{"kind": k, "subject": s, "question": q} for k, s, q in problems],
+        "uncertainDates": sections["uncertain"],
+        "neverDue": sections["never"],
+        "eventOnly": sections["event"],
+        "notYetDue": sections["later"],
+    }
+
+
+PROBLEM_KINDS = {
+    "custody": "Custody of a reader key is unrecorded",
+    "place": "Place is unrecorded",
+    "procedure": "Procedure is unrecorded",
+    "date": "Date of the last replacement is not known",
+}
+
+
+def render(report):
+    out = []
+    never = sum(report["neverDue"].values())
+    out.append(f"Secret rotation report as of {report['asOf']}")
+    if not report["history"]:
+        out.append("No git history: every date is the file's own lastmodified, file-level, not per value.")
+    out.append(
+        f"Due: {len(report['due'])}. Problems: {len(report['problems'])}. "
+        f"Never due: {never}. Due only on an event: {report['eventOnly']}. "
+        f"Not yet due: {report['notYetDue']}."
+    )
+    out.append(
+        "Dates: a commit that re-encrypted every value of a multi-value file is not a replacement; "
+        f"in a single-value file history cannot tell a replacement from a re-encryption ({report['uncertainDates']} "
+        "values are marked so); lastmodified is the encrypting client's clock; "
+        "a rotation done only at the issuer is not seen."
+    )
+    if report["due"]:
+        out.append("")
+        out.append(f"== Due ({len(report['due'])}), soonest first")
+        for row in report["due"]:
+            last = row["last"] or "unknown"
+            evidence = f" ({row['commit'][:12]})" if row["commit"] else ""
+            out.append(f"{row['due']}  {row['id']}")
+            out.append(
+                f"    {row['class']}; place {row['place']}; procedure {row['procedure']}; "
+                f"last replaced {last}{evidence}"
+            )
+            if row["uncertain"]:
+                out.append(f"    that date: {row['uncertain']}")
+            out.append(f"    because: {'; '.join(row['reasons'])}")
+            if row["removedReaders"]:
+                out.append(f"    removed readers: {', '.join(row['removedReaders'])}")
+    if report["problems"]:
+        out.append("")
+        out.append(f"== Problems ({len(report['problems'])}): questions to ask")
+        for kind, title in PROBLEM_KINDS.items():
+            rows = [p for p in report["problems"] if p["kind"] == kind]
+            if rows:
+                out.append(f"-- {title} ({len(rows)})")
+                out.extend(f"    {p['question']}" for p in rows)
+    out.append("")
+    detail = ", ".join(f"{n} {c}" for c, n in sorted(report["neverDue"].items()))
+    out.append(f"== Never due: {never}" + (f" ({detail})" if detail else ""))
+    return "\n".join(out) + "\n"
+
+
+def github_dates():
+    result = subprocess.run(
+        ["gh", "secret", "list", "--json", "name,updatedAt"],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise SystemExit(f"--github: gh secret list failed: {result.stderr.strip()}")
+    return {s["name"]: parse_date(s["updatedAt"]) for s in json.loads(result.stdout)}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="secret-rotation-report")
+    parser.add_argument("--registry", required=True, help="the evaluated .#secretRotation as JSON")
+    parser.add_argument("--tree", default=".", help="the checkout to read (default: the current directory)")
+    parser.add_argument("--as-of", type=datetime.date.fromisoformat, default=datetime.date.today())
+    parser.add_argument("--place", help="only entries rotated at this place")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--github", action="store_true", help="date GitHub Actions secrets with gh secret list")
+    args = parser.parse_args(argv)
+    registry = json.loads(Path(args.registry).read_text())
+    report = build(registry, Tree(args.tree), args.as_of, args.place, github_dates() if args.github else None)
+    sys.stdout.write(json.dumps(report, indent=2) + "\n" if args.json else render(report))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

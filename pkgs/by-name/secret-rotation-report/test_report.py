@@ -1,0 +1,276 @@
+"""Tests of secret-rotation-report on scratch repositories made here.
+
+Every age key is generated inside the test and every encrypted file is
+encrypted here; nothing committed is ciphertext or a real key.
+"""
+
+import datetime
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import report  # noqa: E402
+
+DAY = datetime.date(2026, 1, 1)
+
+
+def run(*args, cwd, env=None):
+    result = subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"{' '.join(args)}: {result.stderr}")
+    return result.stdout.strip()
+
+
+class Scratch:
+    """A git repository with two throwaway age keys and one sops file."""
+
+    def __init__(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.root = self.dir / "repo"
+        self.root.mkdir()
+        self.keys = {}
+        for name in ("alpha", "beta"):
+            key = self.dir / f"{name}.txt"
+            run("age-keygen", "-o", str(key), cwd=self.dir)
+            self.keys[name] = run("age-keygen", "-y", str(key), cwd=self.dir)
+        identities = self.dir / "identities.txt"
+        identities.write_text("".join((self.dir / f"{n}.txt").read_text() for n in self.keys))
+        self.env = {
+            **os.environ,
+            "HOME": str(self.dir),
+            "SOPS_AGE_KEY_FILE": str(identities),
+            "GIT_AUTHOR_NAME": "test",
+            "GIT_AUTHOR_EMAIL": "test@example.invalid",
+            "GIT_COMMITTER_NAME": "test",
+            "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        }
+        self.git("init", "-q")
+        self.commits = 0
+
+    def git(self, *args):
+        return run("git", *args, cwd=self.root, env=self.env)
+
+    def sops(self, *args):
+        return run("sops", "--config", ".sops.yaml", *args, cwd=self.root, env=self.env)
+
+    def readers(self, *names):
+        recipients = ",".join(self.keys[n] for n in names)
+        (self.root / ".sops.yaml").write_text(
+            f"creation_rules:\n  - path_regex: secrets/.*\n    age: {recipients}\n"
+        )
+
+    def create(self, path, values, *names):
+        self.readers(*names)
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("".join(f"{k}: {v}\n" for k, v in values.items()))
+        self.sops("-e", "-i", path)
+
+    def commit(self, message):
+        self.commits += 1
+        stamp = f"2025-01-{self.commits:02d}T12:00:00+00:00"
+        self.git("add", "-A")
+        env = {**self.env, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp}
+        run("git", "commit", "-q", "-m", message, cwd=self.root, env=env)
+        return self.git("rev-parse", "HEAD")
+
+    def close(self):
+        shutil.rmtree(self.dir)
+
+
+def registry(secrets, keys=None, destroyed=()):
+    return {
+        "places": {"console": {"description": "a console"}},
+        "classes": {
+            "token": {
+                "intervalDays": 90,
+                "expiryLeadDays": None,
+                "triggers": ["exposure", "reader-removed"],
+                "neverReplaced": False,
+            },
+            "certificate": {
+                "intervalDays": None,
+                "expiryLeadDays": 30,
+                "triggers": ["exposure", "reader-removed"],
+                "neverReplaced": False,
+            },
+            "fixture": {"intervalDays": None, "triggers": [], "neverReplaced": True},
+        },
+        "readerKeys": {
+            name: {"recipient": recipient, "type": "x25519", "custody": ["file"], "holder": "test"}
+            for name, recipient in (keys or {}).items()
+        },
+        "destroyedReaders": list(destroyed),
+        "datedBatches": {},
+        "secrets": secrets,
+        "resolved": {},
+    }
+
+
+def legacy(path, key, **fields):
+    return {
+        f"legacy:{path}#{key}": {
+            "store": "legacy",
+            "select": f"{path}#{key}",
+            "class": "token",
+            "place": "console",
+            "procedure": "reissue-legacy",
+            "mirrors": [],
+            "unlocks": [],
+            **fields,
+        }
+    }
+
+
+def commit_of(scratch, path, key, secrets=None):
+    entry_id = f"legacy:{path}#{key}"
+    secrets = secrets or legacy(path, key)
+    tree = report.Tree(scratch.root)
+    [value] = report.values_of(tree, registry(secrets), entry_id, secrets[entry_id], None)
+    return value["commit"]
+
+
+class Dates(unittest.TestCase):
+    def setUp(self):
+        self.s = Scratch()
+
+    def tearDown(self):
+        self.s.close()
+
+    def multi(self, *names):
+        self.s.create("secrets/multi.yaml", {"one": "1", "two": "2", "three": "3"}, *names)
+        return self.s.commit("create")
+
+    def test_updatekeys_keeps_the_date(self):
+        created = self.multi("alpha")
+        self.s.readers("alpha", "beta")
+        self.s.sops("updatekeys", "-y", "secrets/multi.yaml")
+        self.s.commit("updatekeys")
+        self.assertEqual(commit_of(self.s, "secrets/multi.yaml", "one"), created)
+
+    def test_a_data_key_renewal_with_new_readers_keeps_the_date(self):
+        created = self.multi("alpha", "beta")
+        self.s.readers("alpha")
+        self.s.sops("updatekeys", "-y", "secrets/multi.yaml")
+        self.s.sops("-r", "-i", "secrets/multi.yaml")
+        self.s.commit("updatekeys and rotate")
+        self.assertEqual(commit_of(self.s, "secrets/multi.yaml", "one"), created)
+
+    def test_a_bare_rotate_across_a_multi_value_file_keeps_the_date(self):
+        created = self.multi("alpha")
+        self.s.sops("-r", "-i", "secrets/multi.yaml")
+        self.s.commit("rotate")
+        self.assertEqual(commit_of(self.s, "secrets/multi.yaml", "one"), created)
+
+    def test_a_changed_single_value_is_marked_as_not_distinguishable(self):
+        self.s.create("secrets/single.yaml", {"only": "1"}, "alpha")
+        self.s.commit("create")
+        entry_id = "legacy:secrets/single.yaml#only"
+        secrets = legacy("secrets/single.yaml", "only")
+        [first] = report.values_of(report.Tree(self.s.root), registry(secrets), entry_id, secrets[entry_id], None)
+        self.assertIsNone(first["uncertain"])
+        self.s.sops("-r", "-i", "secrets/single.yaml")
+        self.s.commit("rotate or replace")
+        [later] = report.values_of(report.Tree(self.s.root), registry(secrets), entry_id, secrets[entry_id], None)
+        self.assertEqual(later["uncertain"], report.UNCERTAIN)
+
+    def test_a_new_value_takes_a_new_date(self):
+        created = self.multi("alpha")
+        self.s.sops("set", "secrets/multi.yaml", '["two"]', '"22"')
+        replaced = self.s.commit("set two")
+        self.assertEqual(commit_of(self.s, "secrets/multi.yaml", "two"), replaced)
+        self.assertEqual(commit_of(self.s, "secrets/multi.yaml", "one"), created)
+
+    def test_deleting_a_key_leaves_the_others(self):
+        created = self.multi("alpha")
+        self.s.sops("unset", "secrets/multi.yaml", '["three"]')
+        self.s.commit("unset three")
+        self.assertEqual(commit_of(self.s, "secrets/multi.yaml", "one"), created)
+
+    def test_a_rename_keeps_the_date(self):
+        created = self.multi("alpha")
+        self.s.git("mv", "secrets/multi.yaml", "secrets/renamed.yaml")
+        self.s.commit("rename")
+        self.assertEqual(commit_of(self.s, "secrets/renamed.yaml", "one"), created)
+
+    def test_a_removed_reader_makes_a_value_due_unless_destroyed(self):
+        self.multi("alpha", "beta")
+        self.s.readers("alpha")
+        self.s.sops("updatekeys", "-y", "secrets/multi.yaml")
+        removed = self.s.commit("remove beta")
+        secrets = legacy("secrets/multi.yaml", "one")
+        keys = {"alpha": self.s.keys["alpha"]}
+        due = report.build(registry(secrets, keys), report.Tree(self.s.root), DAY, None, None)["due"]
+        self.assertEqual([row["id"] for row in due], ["legacy:secrets/multi.yaml#one"])
+        self.assertEqual(due[0]["due"], "now")
+        self.assertEqual(due[0]["removedReaders"], [f"{self.s.keys['beta']} [left in {removed[:12]} on 2025-01-02]"])
+        destroyed = registry(secrets, keys, destroyed=[self.s.keys["beta"]])
+        self.assertEqual(report.build(destroyed, report.Tree(self.s.root), DAY, None, None)["due"], [])
+
+    def test_without_history_dates_are_file_level(self):
+        self.multi("alpha")
+        copy = self.s.dir / "copy"
+        shutil.copytree(self.s.root, copy, ignore=shutil.ignore_patterns(".git"))
+        built = report.build(registry(legacy("secrets/multi.yaml", "one")), report.Tree(copy), DAY, None, None)
+        self.assertFalse(built["history"])
+        self.assertIn("No git history", report.render(built))
+
+
+class Sections(unittest.TestCase):
+    """The rules that decide where a value is listed, on values given as data."""
+
+    token = {"intervalDays": 90, "triggers": ["reader-removed"], "neverReplaced": False}
+    certificate = {"intervalDays": None, "expiryLeadDays": 30, "triggers": [], "neverReplaced": False}
+    fixture = {"intervalDays": None, "triggers": [], "neverReplaced": True}
+
+    def test_a_value_is_due_on_the_last_day_of_its_interval(self):
+        value = {"date": datetime.date(2026, 1, 1), "removed": []}
+        self.assertEqual(report.classify(value, {}, self.token, [], datetime.date(2026, 4, 1))[0], "due")
+        self.assertEqual(report.classify(value, {}, self.token, [], datetime.date(2026, 3, 31))[0], "later")
+
+    def test_a_certificate_is_due_its_lead_before_it_expires(self):
+        value = {"date": datetime.date(2026, 1, 1), "removed": [], "expires": "2026-05-01"}
+        self.assertEqual(report.classify(value, {}, self.certificate, [], datetime.date(2026, 4, 1))[0], "due")
+        self.assertEqual(report.classify(value, {}, self.certificate, [], datetime.date(2026, 3, 31))[0], "later")
+
+    def test_a_fixture_is_never_due_even_with_a_removed_reader(self):
+        value = {"date": datetime.date(2020, 1, 1), "removed": ["age1someone"]}
+        self.assertEqual(report.classify(value, {}, self.fixture, [], DAY)[0], "never")
+
+    def test_an_unrecorded_procedure_is_a_question_not_a_step(self):
+        s = Scratch()
+        try:
+            s.create("secrets/multi.yaml", {"one": "1"}, "alpha")
+            s.commit("create")
+            secrets = legacy("secrets/multi.yaml", "one", procedure="unrecorded", place="unrecorded")
+            built = report.build(registry(secrets), report.Tree(s.root), DAY, None, None)
+            kinds = sorted(p["kind"] for p in built["problems"])
+            self.assertEqual(kinds, ["place", "procedure"])
+        finally:
+            s.close()
+
+    def test_a_fixture_is_counted_and_never_listed(self):
+        s = Scratch()
+        try:
+            s.create("secrets/test.yaml", {"canary": "x"}, "alpha", "beta")
+            s.commit("create")
+            s.readers("alpha")
+            s.sops("updatekeys", "-y", "secrets/test.yaml")
+            s.commit("remove beta")
+            secrets = legacy("secrets/test.yaml", "canary", **{"class": "fixture", "procedure": None, "place": None})
+            built = report.build(registry(secrets), report.Tree(s.root), DAY, None, None)
+            self.assertEqual(built["due"], [])
+            self.assertEqual(built["problems"], [])
+            self.assertEqual(built["neverDue"], {"fixture": 1})
+            self.assertNotIn("canary", report.render(built))
+        finally:
+            s.close()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -35,6 +35,7 @@
         pi-acp = [ "initialize" ];
         playwright-cli = [ "smoke" ];
         pull-request-notes = [ "integration" ];
+        secret-rotation-report = [ "unit" ];
         stack-land = [ "integration" ];
         vanixiets-docs = [
           "e2e"
@@ -104,6 +105,10 @@
             package-playwright-cli-test-smoke.class = "small";
             package-pull-request-notes-test-integration.class = "small";
             package-renovate-test-version.class = "small";
+            package-secret-rotation-report-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-stack-land-test-integration.class = "small";
             package-vanixiets-docs-test-e2e.class = "small";
             package-vanixiets-docs-test-e2e-action-negative-control.class = "small";
@@ -131,6 +136,10 @@
             package-pi-acp-test-initialize.class = "small";
             package-playwright-cli-test-smoke.class = "medium";
             package-pull-request-notes-test-integration.class = "small";
+            package-secret-rotation-report-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-stack-land-test-integration.class = "medium";
             package-tart-guest-agent-test-closure = {
               class = "small";
