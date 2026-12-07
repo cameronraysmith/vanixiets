@@ -150,12 +150,14 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
 
 ### D5: Intervals by class, sourced, adjusted for a public repository
 
+Each interval is this fleet's own choice: it follows a source only where the basis quotes an interval from it, and otherwise the sources support the need to rotate and the events that make a value due; where a source argues against fixed schedules, as OWASP §2.4 does, the two disagree, pending a decision.
+
 | class | interval | basis |
 |---|---|---|
 | `cloud-admin` (Cloudflare account and R2 tokens, Hetzner, GCP service-account key, AWS access key) | 90 d | Google: "at least every 90 days" [R16]; AWS Security Hub IAM.3, CIS AWS 1.13: ≤ 90 d [R19]; Cloudflare and Hetzner give none [R9][R13] |
 | `forge-token` (GitHub PATs, git credentials, Google OAuth refresh token) | 90 d | GitHub: set an expiry, default 30 d, organisation cap 366 d [R38][R39]; NIST private authentication key 1–2 y [R1 Table 1] |
 | `app-key` (GitHub App private keys, OAuth client secrets) | 365 d | GitHub gives none and allows up to 25 live keys [R35]; NIST symmetric authentication key < 2 y [R1]; RFC 9700 gives none [R42] |
-| `third-party-key` (Langfuse, Linear, OpenRouter, Z.AI, Cachix, healthchecks.io, …) | 365 d | OWASP "regularly rotate", expire "where possible" [R4 §2.7.2, §2.7.4]; NIST < 2 y [R1] |
+| `third-party-key` (Langfuse, Linear, OpenRouter, Z.AI, Cachix, healthchecks.io, …) | 365 d | OWASP "Regularly rotate machine credentials and API keys", enforce validity bounds "where supported" [R4 §2.7]; NIST < 2 y [R1] |
 | `service-shared` (fleet-generated bearer tokens, OIDC client secrets, cookie keys, generated admin and break-glass passwords) | 365 d | NIST symmetric authentication/authorization key < 2 y [R1 Table 1 #3, #17]; PCI DSS 8.6.3 sets system-account passwords by risk analysis [R6] |
 | `webhook` | 365 d | GitHub gives none [R33][R34]; NIST MAC key < 2 y [R1] |
 | `signing-key` (commit signing, cache signing, deploy-request, session keys) | 730 d | NIST private signature key 1–3 y [R1]; Nix: a new suffix per revocation [R23] |
@@ -163,7 +165,7 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
 | `recipient-key` (age reader keys: operator, people, machines, CI) | 730 d | NIST private static key-agreement key 1–2 y [R1 Table 1 #13] |
 | `ca-key` | 1095 d, or the CA certificate's expiry minus 180 d if sooner | NIST signature key 1–3 y, ending at the last certificate's notAfter [R1 §5.3.6] |
 | `leaf-cert` | the certificate's expiry minus 30 d | CA/B Forum SC-081 caps public validity at 200/100/47 d [R31][R32] (fleet-internal CAs are not bound) |
-| `password` (memorized login passwords, Wi-Fi) | events only | NIST SP 800-63B-4 §3.1.1.2: "SHALL NOT require … periodically" [R2]; OWASP excludes user credentials [R4] |
+| `password` (memorized login passwords, Wi-Fi) | events only | NIST SP 800-63B-4 §3.1.1.2: "SHALL NOT require … periodically" [R2]; OWASP: "do not require periodic password changes" for memorized passwords [R4 §2.7] |
 | `data-key` (restic, ZFS, OpenTofu state passphrase, Atuin, keychain) | events only | NIST 800-57 §5.3.3.1: longer for stored data because re-encryption is burdensome [R1] |
 
 Events that make any class due now: suspected exposure; a removed reader that still holds the value (D4); the offboarding of a person whose key was a reader; an issuer-side expiry; a CA rotation, for its leaves.
@@ -183,7 +185,7 @@ CIS Controls v8.1 give no key or secret rotation interval in any safeguard (3.10
 References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.3) carries the title and URL of each reference it rests on, not the ids below:
 - [R1] NIST SP 800-57 Part 1 Rev. 5 (May 2020), §5.3, §5.3.1, §5.3.3.1, §5.3.6, Table 1. https://doi.org/10.6028/NIST.SP.800-57pt1r5
 - [R2] NIST SP 800-63B-4 (July 2025), §3.1.1.2 item 6. https://doi.org/10.6028/NIST.SP.800-63B-4
-- [R4] OWASP Secrets Management Cheat Sheet, §2.4, §2.7.2, §2.7.4. https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+- [R4] OWASP Secrets Management Cheat Sheet, §2.4, §2.7 (Rotation, Expiration), as revised on 2026-12-01 and fetched on 2026-12-07; the earlier subsections §2.7.2 and §2.7.4 were removed in that revision. https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#27-secret-lifecycle
 - [R5] CIS Controls Assessment Specification for v8.1. https://cas.docs.cisecurity.org/en/latest/source/Controls3/ (the v8.1 PDF is registration-gated and was not read)
 - [R6] PCI DSS v4.0.1 (June 2024), 3.7.4, 3.7.5, 8.3.9, 8.6.3. https://www.pcisecuritystandards.org (read from a third-party-hosted copy of the PCI SSC PDF; byte-equivalence unverified)
 - [R9] Cloudflare, "Restrict tokens" (TTL, IP filtering). https://developers.cloudflare.com/fundamentals/api/how-to/restrict-tokens/
@@ -195,7 +197,7 @@ References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.
 - [R24] Nix, `trusted-public-keys`. https://nix.dev/manual/nix/latest/command-ref/conf-file.html
 - [R29] NIST IR 8547 (final, October 2026), §1, Table 4. https://csrc.nist.gov/pubs/ir/8547/final
 - [R31] CA/Browser Forum Ballot SC081v3. https://cabforum.org/2025/04/11/ballot-sc081v3-introduce-schedule-of-reducing-validity-and-data-reuse-periods/
-- [R32] CA/Browser Forum TLS Baseline Requirements v2.3.1, §6.3.2. https://github.com/cabforum/servercert/blob/main/docs/BR.md
+- [R32] CA/Browser Forum TLS Baseline Requirements v2.3.1, §6.3.2. https://cabforum.org/working-groups/server/baseline-requirements/documents/CA-Browser-Forum-TLS-BR-2.3.1.pdf (fetched on 2026-12-07)
 - [R33] GitHub, "Validating webhook deliveries". https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
 - [R34] GitHub, "Best practices for using webhooks". https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks
 - [R35] GitHub, "Managing private keys for GitHub Apps". https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps
@@ -261,7 +263,7 @@ References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.
 ### D9: Issuer-side expiry for forge tokens and Cloudflare tokens
 
 - **Choice**: When a `forge-token` or a Cloudflare token is issued, its expiry at the issuer is set to the class interval plus 30 days (GitHub PAT expiry; Cloudflare `expires_on`). GCP service-account keys get no expiry. The step templates for those places print the expiry date to enter.
-- **Rationale**: a forgotten rotation then fails closed, as GitHub [R39] and OWASP §2.7.4 [R4] advise; Google warns that expiring keys cause outages [R16].
+- **Rationale**: a forgotten rotation then fails closed, as GitHub [R39] and OWASP §2.7, Expiration [R4] advise; Google warns that expiring keys cause outages [R16].
 - **Alternatives considered**: expiry everywhere it is offered (rejected for GCP, above); no expiry (rejected because the report alone does not stop a forgotten token from staying live).
 
 ### D10: Retired material is deleted by a separate change, and revoked where it was ever valid outside

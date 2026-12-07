@@ -2,7 +2,7 @@ let
   nistKeyManagement = "NIST SP 800-57 Part 1 Rev. 5, Recommendation for Key Management: Part 1 - General (May 2020), §5.3, Table 1: https://doi.org/10.6028/NIST.SP.800-57pt1r5";
   nistDigitalIdentity = "NIST SP 800-63B-4, Digital Identity Guidelines: Authentication and Authenticator Management (July 2025), §3.1.1.2: https://doi.org/10.6028/NIST.SP.800-63B-4";
   nistIr7966 = "NIST IR 7966, Security of Interactive and Automated Access Management Using Secure Shell (SSH) (October 2015), Appendix A SC-12: https://doi.org/10.6028/NIST.IR.7966";
-  owaspSecrets = "OWASP Secrets Management Cheat Sheet, §2.7.2, §2.7.4: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html";
+  owaspSecrets = "OWASP Secrets Management Cheat Sheet, §2.7 Secret Lifecycle: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#27-secret-lifecycle";
   pciDss = "PCI DSS v4.0.1 (June 2024), 8.6.3: https://www.pcisecuritystandards.org";
   cloudflareRestrictTokens = "Cloudflare, Restrict tokens: https://developers.cloudflare.com/fundamentals/api/how-to/restrict-tokens/";
   hetznerApiToken = "Hetzner, Generating an API token: https://docs.hetzner.com/cloud/api/getting-started/generating-api-token";
@@ -10,7 +10,7 @@ let
   awsIamControls = "AWS Security Hub, IAM controls, IAM.3: https://docs.aws.amazon.com/securityhub/latest/userguide/iam-controls.html";
   nixCacheKey = "Nix, nix-store --generate-binary-cache-key: https://nix.dev/manual/nix/latest/command-ref/nix-store/generate-binary-cache-key.html";
   cabSc081 = "CA/Browser Forum Ballot SC081v3, Introduce Schedule of Reducing Validity and Data Reuse Periods: https://cabforum.org/2025/04/11/ballot-sc081v3-introduce-schedule-of-reducing-validity-and-data-reuse-periods/";
-  cabBaselineRequirements = "CA/Browser Forum TLS Baseline Requirements v2.3.1, §6.3.2: https://github.com/cabforum/servercert/blob/main/docs/BR.md";
+  cabBaselineRequirements = "CA/Browser Forum TLS Baseline Requirements v2.3.1, §6.3.2: https://cabforum.org/working-groups/server/baseline-requirements/documents/CA-Browser-Forum-TLS-BR-2.3.1.pdf";
   githubValidatingWebhooks = "GitHub, Validating webhook deliveries: https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries";
   githubWebhookPractices = "GitHub, Best practices for using webhooks: https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks";
   githubAppKeys = "GitHub, Managing private keys for GitHub Apps: https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps";

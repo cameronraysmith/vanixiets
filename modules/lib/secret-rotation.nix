@@ -64,7 +64,7 @@ let
       };
       intervalDays = mkOption {
         type = types.nullOr types.ints.positive;
-        description = "Days between rotations; null for a class due on events only.";
+        description = "Days between rotations; null for a class due on events only. The interval is this fleet's own choice, following a source only where that source names an interval; a class's sources otherwise support the need to rotate and its triggers, and where one argues against fixed schedules the two disagree, pending a decision.";
       };
       expiryLeadDays = mkOption {
         type = types.nullOr types.ints.positive;
