@@ -24,22 +24,26 @@ in
     {
       options.vanixiets.nixStoreFsevents.ignore = lib.mkOption {
         type = lib.types.bool;
-        default = false;
+        default = true;
         description = ''
-          Whether fseventsd ignores the Nix store volume; off by default, so a
-          host sets it. When true and /nix is the root of its own volume,
-          activation makes /nix/.fseventsd/ignore and removes
-          /nix/.fseventsd/no_log, which fseventsd checks first and which leaves
-          events delivered. fseventsd then delivers no event on the volume, so
-          Finder stops resynchronising /nix/store on every store change. The
-          cost: no FSEvents watcher (Finder, editors, fswatch or watchexec on
-          their FSEvents backend) sees changes under /nix; kqueue and polling
-          watchers are unaffected. fseventsd reads the marker when the volume
-          is mounted, so a change takes effect after the next restart. When
-          false, activation removes the marker if it is there and otherwise
-          writes nothing. To undo it, set this to false, activate and restart;
-          removing this module alone leaves the marker in place.
-          `nix-store-fseventsd status` reports whether the marker is in effect.
+          Whether fseventsd ignores the Nix store volume; on by default, so
+          every Mac takes it from the darwin base. When true and /nix is the
+          root of its own volume, activation makes /nix/.fseventsd/ignore and
+          removes /nix/.fseventsd/no_log, which fseventsd checks first and
+          which leaves events delivered. fseventsd then delivers no event on
+          the volume, so Finder stops resynchronising /nix/store on every
+          store change. The cost: no FSEvents watcher (Finder, editors,
+          fswatch or watchexec on their FSEvents backend) sees changes under
+          /nix; kqueue and polling watchers are unaffected. fseventsd reads the
+          marker when the volume is mounted, so a change takes effect at the
+          Mac's next restart. To turn it off on one host, set this to false in
+          that host's file, activate and restart: activation then removes the
+          marker if it is there and otherwise writes nothing; removing this
+          module alone leaves the marker in place.
+          `nix-store-fseventsd status` reports whether the marker is in
+          effect, and `nix-store-fseventsd status --probe` whether an FSEvents
+          event still reaches a watcher. The marker is undocumented by Apple,
+          so run the probe after a macOS update.
         '';
       };
 

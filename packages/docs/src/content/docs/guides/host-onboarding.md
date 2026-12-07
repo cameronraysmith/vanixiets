@@ -265,10 +265,9 @@ ls ~/.config/sops-nix/secrets/
 ### Finder and the Nix store volume
 
 Once Finder has shown a symlink into `/nix/store` (a `result` link, a linked configuration file), it relists the whole store on every store change, and a build, substitution or garbage collection keeps it at up to one CPU core.
-The option `vanixiets.nixStoreFsevents.ignore` (`modules/darwin/nix-store-fseventsd.nix`, off by default) makes activation create `/nix/.fseventsd/ignore`, a marker that stops fseventsd from delivering events on the Nix store volume, and remove `/nix/.fseventsd/no_log`, which fseventsd checks first and which leaves events delivered.
-It is on for stibnite, in `modules/machines/darwin/stibnite/default.nix`.
-The other Macs follow by setting it in their own host file once its effect on Finder has been watched on stibnite; with it off, activation writes nothing on a Mac that has no marker.
-fseventsd reads the marker when the volume is mounted, so it takes effect after the first restart that follows the activation.
+The option `vanixiets.nixStoreFsevents.ignore` (`modules/darwin/nix-store-fseventsd.nix`) makes activation create `/nix/.fseventsd/ignore`, a marker that stops fseventsd from delivering events on the Nix store volume, and remove `/nix/.fseventsd/no_log`, which fseventsd checks first and which leaves events delivered.
+It is on by default and comes from the darwin base, so every Mac takes it with nothing in its host file.
+fseventsd reads the marker when the volume is mounted, so on each Mac it takes effect at the first restart that follows the activation.
 The marker is undocumented by Apple: a macOS update could stop honouring it or change its meaning, so run `nix-store-fseventsd status --probe` after one.
 
 Check it:
@@ -286,7 +285,7 @@ nix-store-fseventsd status --probe
 In Activity Monitor, watch Finder's CPU while Nix builds; fseventsd itself is not the process that burns the core.
 
 What it costs: no FSEvents watcher sees changes under `/nix`, Finder windows and tools such as `fswatch` or `watchexec` on their FSEvents backend included; kqueue and polling watchers are unaffected.
-To undo it on a host, set `vanixiets.nixStoreFsevents.ignore = false;`, activate and restart: activation removes the marker.
+To turn it off on one host, set `vanixiets.nixStoreFsevents.ignore = false;` in that host's file, activate and restart: activation removes the marker, and with the option off it writes nothing on a Mac that has no marker.
 Removing the module alone leaves the marker in place.
 
 What it does not cure: Finder relisting another large directory it has shown, which is not on the Nix store volume; Nix build directories under `/private/tmp`, which are on the system's data volume; and fseventsd problems of its own, such as a runaway in memory.
