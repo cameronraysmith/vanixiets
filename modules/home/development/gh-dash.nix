@@ -72,6 +72,30 @@ in
 
         programs.gh-dash.enable = lib.mkDefault true;
 
+        # A list here replaces gh-dash's compiled-in sections, so the three it
+        # ships follow the first. gh-dash prepends `repo:<owner>/<name>` of the
+        # checkout it is started in to a filter that names no repo
+        # (smartFilteringAtLaunch), so the first section's empty filter lists
+        # every pull request of that repository, in any state, by any author.
+        programs.gh-dash.settings.prSections = lib.mkDefault [
+          {
+            title = "All Pull Requests";
+            filters = "";
+          }
+          {
+            title = "My Pull Requests";
+            filters = "is:open author:@me";
+          }
+          {
+            title = "Needs My Review";
+            filters = "is:open review-requested:@me";
+          }
+          {
+            title = "Involved";
+            filters = "is:open involves:@me -author:@me";
+          }
+        ];
+
         programs.gh-dash.settings.keybindings.prs = lib.mkDefault {
           m = {
             name = "enqueue";
