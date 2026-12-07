@@ -14,10 +14,20 @@
   # other than the option default's 1500 (<catppuccin>/modules/global.nix:20,
   # 92). mkDefault is priority 1000, so it silences the warning while `core`'s
   # normal-priority `true` below still wins.
+  #
+  # The module is imported by path, the form upstream documents for use
+  # without flakes. The flake's homeModules.catppuccin wraps the same path in
+  # a module that sets a mkDefault catppuccin.sources from the input's own
+  # nixpkgs, and applying it forces that nixpkgs source on every evaluation of
+  # a home. The two forms build the same ports only because `core` below
+  # defines `sources` at normal priority, which discards the wrapper's
+  # mkDefault, and the option's `apply` merges that definition over a default
+  # built from the home's own pkgs. Without that definition the wrapper would
+  # take every port from the input's nixpkgs and this path form from ours.
   flake.lib.catppuccinHomeModule = {
     key = "vanixiets/catppuccin-home-module";
     imports = [
-      inputs.catppuccin.homeModules.catppuccin
+      "${inputs.catppuccin}/modules/home-manager"
       (
         { config, lib, ... }:
         {
