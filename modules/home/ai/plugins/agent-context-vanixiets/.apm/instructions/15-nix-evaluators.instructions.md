@@ -30,7 +30,9 @@ It runs one build at a time and starts none while the host's memory is under pre
 On magnetite the older `exec 9</tmp/cam124-build.lock; flock 9` still serialises with it but checks no memory pressure, so do not use it in new work.
 
 Plan memory from these peaks, measured on 2026-11-23 with nixbot's arguments: on argentum (8 GiB) at 1 worker, `checks.aarch64-darwin` reached a 4.8 GiB footprint and both systems 12.8 GiB with 5.3 GiB in swap; on stibnite (64 GiB) at 5 workers, 10.2-10.5 GiB and 17.1 GiB, with 2.2-3.8 GiB per worker; on magnetite, user evaluations stop at the 10.1 GiB `MemoryHigh` of `user.slice` and are throttled there.
-The Macs have no evaluation lock, and several agents run at once on them, so their evaluations add up: before starting a many-attribute evaluation on a Mac, check `pgrep -fl 'nix-eval-jobs|iets'` and wait for a running one rather than start a second.
+The Macs have no evaluation lock, and several agents run at once on them, so their evaluations add up: before starting a many-attribute evaluation on a Mac, check `pgrep -fl '(^|/)(nix-eval-jobs(-stock)?|iets)( |$)'` and wait for a running one rather than start a second.
+The pattern is anchored to the program name because `pgrep -f` matches a regular expression against whole command lines, and a bare `iets` matches `vanixiets` in the command line of every agent session started in this repository.
+Never stop a process by name or pattern (`pkill`, `killall`, `kill $(pgrep …)`): end only a process whose pid you started yourself, and never an evaluation you did not start.
 
 `just nix eval-identity [systems] [rev] [workers] [evaluators]` is the oracle that keeps iets honest: it runs a host's `nix-eval-jobs-stock` and `nix-eval-jobs` over `checks.<system>` of one commit and fails unless every attribute has the same drvPath, system and outputs.
 By default both are the evaluators the host's configuration has at that commit, built with stock Nix, so an `iets` bump is tested with the iets the commit's lock pins rather than the one deployed; `evaluators=path` runs the deployed names on PATH, to check a host as it is.
