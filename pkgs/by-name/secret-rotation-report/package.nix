@@ -99,6 +99,36 @@ let
           "removed = sorted(set(value.get(\"removed\", ())))";
       test = "Dates.test_a_removed_reader_makes_a_value_due_unless_destroyed";
     };
+    mirrors-not-pulled = {
+      program =
+        mutant "mirrors-not-pulled" "for other in row[\"mirrors\"] + derived:"
+          "for other in derived:";
+      test = "Batches.test_a_copy_joins_the_batch_of_its_value";
+    };
+    dependents-not-pulled = {
+      program =
+        mutant "dependents-not-pulled" "for other in row[\"mirrors\"] + derived:"
+          "for other in row[\"mirrors\"]:";
+      test = "Batches.test_a_certificate_authority_comes_before_its_certificates";
+    };
+    overlap-ignored = {
+      program =
+        mutant "overlap-ignored" "(not r[\"overlap\"], dependency_rank(r),"
+          "(dependency_rank(r),";
+      test = "Batches.test_overlapping_values_come_first";
+    };
+    dependency-ignored = {
+      program =
+        mutant "dependency-ignored" "(not r[\"overlap\"], dependency_rank(r), r[\"pulledBy\"]"
+          "(not r[\"overlap\"], r[\"pulledBy\"]";
+      test = "Batches.test_a_due_certificate_authority_precedes_a_certificate_due_sooner";
+    };
+    batch-per-value = {
+      program =
+        mutant "batch-per-value" "key = (row[\"place\"] or \"unrecorded\", hosts)"
+          "key = (row[\"place\"] or \"unrecorded\", hosts, row[\"id\"])";
+      test = "Batches.test_two_generators_on_one_host_share_a_batch_and_one_update";
+    };
   };
   testInputs = [
     python

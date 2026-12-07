@@ -272,5 +272,80 @@ class Sections(unittest.TestCase):
             s.close()
 
 
+def row(value_id, place="clan", procedure="regenerate", overlap=False, mirrors=(), hosts=("magnetite",)):
+    entry, _, host = value_id.partition("@")
+    store = entry.split(":", 1)[0]
+    return {
+        "id": value_id,
+        "entry": entry,
+        "store": {"sops": "clan-secret"}.get(store, store),
+        "select": entry.split(":", 1)[1],
+        "intervalDays": 365,
+        "class": "service-shared",
+        "origin": "generated",
+        "place": place,
+        "procedure": procedure,
+        "overlap": overlap,
+        "mirrors": list(mirrors),
+        "hosts": [host] if host else list(hosts),
+        "due": "2026-01-01",
+    }
+
+
+class Batches(unittest.TestCase):
+    """Grouping, ordering and steps of the due values, on rows given as data."""
+
+    places = {"places": {"clan": {"description": "clan"}, "cloudflare": {"description": "Cloudflare"}}}
+
+    def plan(self, due, others=()):
+        rows = {}
+        for r in list(due) + list(others):
+            rows.setdefault(r["entry"], []).append(r)
+        return report.plan_batches(due, rows, self.places)
+
+    def test_two_generators_on_one_host_share_a_batch_and_one_update(self):
+        batches = self.plan([row("vars:greptimedb-users@magnetite"), row("vars:perses-encryption-key@magnetite")])
+        self.assertEqual(len(batches), 1)
+        [batch] = batches
+        self.assertEqual(batch["hosts"], ["magnetite"])
+        self.assertEqual(batch["update"], "clan machines update magnetite")
+        commands = [s for e in batch["entries"] for s in e["steps"]]
+        self.assertIn("$ clan vars generate magnetite --regenerate --generator greptimedb-users", commands)
+        self.assertIn("$ clan vars generate magnetite --regenerate --generator perses-encryption-key", commands)
+
+    def test_a_certificate_authority_comes_before_its_certificates(self):
+        ca = row("vars:otel-ca", procedure="ca-overlap", hosts=("cinnabar", "magnetite"))
+        certs = [row("vars:otel-cert@cinnabar"), row("vars:otel-cert@magnetite")]
+        [batch] = self.plan([ca], certs)
+        self.assertEqual([e["id"] for e in batch["entries"]], ["vars:otel-ca", "vars:otel-cert@cinnabar", "vars:otel-cert@magnetite"])
+        self.assertIn("beside the old one", batch["entries"][0]["steps"][0])
+
+    def test_a_due_certificate_authority_precedes_a_certificate_due_sooner(self):
+        ca = row("vars:otel-ca@magnetite", procedure="ca-overlap")
+        cert = row("vars:otel-cert@magnetite")
+        cert["due"] = "2025-12-01"
+        [batch] = self.plan([cert, ca])
+        self.assertEqual([e["id"] for e in batch["entries"]], ["vars:otel-ca@magnetite", "vars:otel-cert@magnetite"])
+
+    def test_a_copy_joins_the_batch_of_its_value(self):
+        due = row("legacy:secrets/shared.yaml#KEY", place="cloudflare", procedure="reissue-legacy", mirrors=["vars:bundle/key"], hosts=())
+        copy = row("vars:bundle/key", place="clan", hosts=("magnetite",))
+        [batch] = self.plan([due], [copy])
+        self.assertEqual([e["id"] for e in batch["entries"]], ["legacy:secrets/shared.yaml#KEY", "vars:bundle/key"])
+        self.assertTrue(batch["entries"][1]["steps"][0].startswith("Put the new value of legacy:secrets/shared.yaml#KEY"))
+        self.assertEqual(batch["update"], "clan machines update magnetite")
+
+    def test_overlapping_values_come_first(self):
+        late = row("sops:b-token", place="cloudflare", procedure="reissue-clan-secret", hosts=())
+        early = row("sops:a-token", place="cloudflare", procedure="reissue-clan-secret", overlap=True, hosts=())
+        late["select"], early["select"] = "z-token", "a-token"
+        [batch] = self.plan([late, early])
+        self.assertEqual(batch["entries"][0]["id"], "sops:a-token")
+        late_first = row("sops:a-token", place="cloudflare", procedure="reissue-clan-secret", hosts=())
+        overlapping = row("sops:b-token", place="cloudflare", procedure="reissue-clan-secret", overlap=True, hosts=())
+        [batch] = self.plan([late_first, overlapping])
+        self.assertEqual(batch["entries"][0]["id"], "sops:b-token")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

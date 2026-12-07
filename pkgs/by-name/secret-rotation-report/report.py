@@ -480,6 +480,129 @@ def removed_names(tree, registry, recipients, removed_at=None):
     return names
 
 
+# A generator others are derived from comes before them in its batch.
+DEPENDS_ON = {
+    "otel-cert": "otel-ca",
+    "nix-grpc-cert": "nix-grpc-ca",
+    "openssh-cert": "openssh-ca",
+    "ntfy-alerter-env": "ntfy-alerter",
+}
+
+
+def generator_of(row):
+    return row["select"].split("/", 1)[0] if row["store"] == "vars" else None
+
+
+def dependency_rank(row):
+    generator = generator_of(row)
+    if generator in DEPENDS_ON.values():
+        return 0
+    return 2 if generator in DEPENDS_ON else 1
+
+
+def sops_path(key):
+    return json.dumps([int(p) if p.isdigit() else p for p in key.split("/")])
+
+
+def steps(row):
+    """The step template of the row's procedure, filled from the row."""
+    procedure = row["procedure"]
+    place = row["place"]
+    host = row["hosts"][0] if row["hosts"] else "<machine>"
+    regenerate = f"clan vars generate {host} --regenerate --generator {generator_of(row)}"
+    issue = "Choose a new value." if place == "clan" else f"Issue a new value at {place}."
+    if procedure == "regenerate":
+        out = [f"$ {regenerate}"]
+    elif procedure == "reissue-prompt":
+        out = [issue, f"$ {regenerate}   (enter the new value at its prompt)"]
+    elif procedure == "reissue-set":
+        out = [issue, f"$ clan vars set {host} {row['select']}"]
+    elif procedure == "reissue-clan-secret":
+        out = [issue, f"$ clan secrets set {row['select']}"]
+    elif procedure == "reissue-legacy":
+        file, _, key = row["select"].partition("#")
+        out = [issue, f"$ sops set {file} '{sops_path(key)}' '\"<new value>\"'"]
+    elif procedure == "reissue-actions":
+        out = [issue, f"$ gh secret set {row['id'].split('actions-', 1)[-1]}"]
+    elif procedure == "rekey-reader":
+        out = [
+            "Make a new key in the key store and name it in .sops.yaml or sops/users; "
+            "run sops updatekeys and sops rotate on its files; then rotate what the old key held."
+        ]
+    elif procedure == "regenerate-and-mirror":
+        out = [f"$ {regenerate}", "Then put the new value into each copy in this batch."]
+    elif procedure in ("ca-overlap", "signing-overlap"):
+        out = ["Trust the new key beside the old one fleet-wide, then switch the signer, then drop the old key."]
+        if row["store"] == "vars":
+            out.append(f"$ {regenerate}")
+    elif procedure == "event-only":
+        out = ["Replace it now: an event made it due."]
+    else:
+        out = ["No steps: its procedure is unrecorded (see Problems)."]
+    interval = row.get("intervalDays")
+    if interval and (row["class"] == "forge-token" or (place == "cloudflare" and row["origin"] == "issued")):
+        out.append(f"Set its expiry at the issuer to {interval + 30} days from issue.")
+    if row["origin"] == "issued":
+        out.append("If it is no longer used, revoke it at the issuer and delete it and its entry instead.")
+    return out
+
+
+def due_order(due):
+    """A sort key that puts values due now first and undated ones last."""
+    return "0000-00-00" if due == "now" else due or "9999-99-99"
+
+
+def plan_batches(due, rows, registry):
+    """Due values grouped by place, clan by host set, with each due value's
+    copies and derived values pulled in; ordered overlap first, then dependencies."""
+    batches = {}
+    listed = set()
+
+    def batch_of(row):
+        hosts = tuple(row["hosts"]) if row["place"] == "clan" else ()
+        key = (row["place"] or "unrecorded", hosts)
+        if key not in batches:
+            place = registry["places"].get(row["place"] or "", {})
+            batches[key] = {
+                "place": key[0],
+                "description": place.get("description"),
+                "url": place.get("url"),
+                "account": place.get("account"),
+                "hosts": list(hosts),
+                "entries": [],
+            }
+        return batches[key]
+
+    for row in due:
+        batch_of(row)["entries"].append({**row, "pulledBy": None})
+        listed.add(row["id"])
+    for row in due:
+        derived = [f"vars:{d}" for d, source in DEPENDS_ON.items() if source == generator_of(row)]
+        for other in row["mirrors"] + derived:
+            for pulled in rows.get(other, []):
+                if pulled["id"] not in listed:
+                    why = "copy of" if other in row["mirrors"] else "derived from"
+                    batch_of(row)["entries"].append({**pulled, "pulledBy": f"{why} {row['id']}"})
+                    listed.add(pulled["id"])
+    out = []
+    for batch in batches.values():
+        batch["entries"].sort(
+            key=lambda r: (not r["overlap"], dependency_rank(r), r["pulledBy"] is not None, due_order(r["due"]), r["id"])
+        )
+        for entry in batch["entries"]:
+            entry["steps"] = steps(entry)
+            if entry["pulledBy"] and entry["pulledBy"].startswith("copy of"):
+                source = entry["pulledBy"].removeprefix("copy of ")
+                entry["steps"] = [f"Put the new value of {source} here; do not issue another."] + [
+                    s for s in entry["steps"] if s.startswith("$")
+                ]
+        deploy = sorted(set(batch["hosts"]) | {h for e in batch["entries"] if e["store"] == "vars" for h in e["hosts"]})
+        batch["update"] = f"clan machines update {' '.join(deploy)}" if deploy else None
+        out.append(batch)
+    out.sort(key=lambda b: (min(due_order(e["due"]) for e in b["entries"]), b["place"], b["hosts"]))
+    return out
+
+
 def build(registry, tree, as_of, place, github):
     for name, batch in registry.get("datedBatches", {}).items():
         if batch.get("reencryptions"):
@@ -493,6 +616,7 @@ def build(registry, tree, as_of, place, github):
     destroyed = registry.get("destroyedReaders", [])
     sections = {"due": [], "unknown": [], "never": {}, "event": 0, "later": 0, "uncertain": 0}
     problems = []
+    rows = {}
     for entry_id, entry in sorted(registry["secrets"].items()):
         if place and entry.get("place") != place:
             continue
@@ -506,7 +630,12 @@ def build(registry, tree, as_of, place, github):
             sections["uncertain"] += bool(value.get("uncertain"))
             row = {
                 "id": value["id"],
+                "entry": entry_id,
+                "store": entry["store"],
+                "select": entry["select"],
+                "intervalDays": cls.get("intervalDays"),
                 "class": entry["class"],
+                "origin": entry.get("origin"),
                 "place": entry.get("place"),
                 "procedure": entry.get("procedure"),
                 "overlap": entry.get("overlap", False),
@@ -525,6 +654,7 @@ def build(registry, tree, as_of, place, github):
                 else [],
                 "readerTypes": sorted({reader_type(registry, r) for r in value.get("readers", ())}),
             }
+            rows.setdefault(entry_id, []).append(row)
             if section == "due":
                 sections["due"].append(row)
             elif section == "unknown":
@@ -553,6 +683,7 @@ def build(registry, tree, as_of, place, github):
         "neverDue": sections["never"],
         "eventOnly": sections["event"],
         "notYetDue": sections["later"],
+        "batches": plan_batches(sections["due"], rows, registry),
     }
 
 
@@ -597,6 +728,23 @@ def render(report):
             out.append(f"    because: {'; '.join(row['reasons'])}")
             if row["removedReaders"]:
                 out.append(f"    removed readers: {', '.join(row['removedReaders'])}")
+    if report["batches"]:
+        out.append("")
+        out.append(f"== Batches ({len(report['batches'])}): one sitting per place, soonest first")
+        for batch in report["batches"]:
+            where = batch["place"] + (f" on {', '.join(batch['hosts'])}" if batch["hosts"] else "")
+            out.append(f"-- {where}")
+            details = [d for d in (batch["description"], batch["url"]) if d]
+            if batch["account"]:
+                details.append(f"account {batch['account']}")
+            if details:
+                out.append(f"   {'; '.join(details)}")
+            for entry in batch["entries"]:
+                note = f"  ({entry['pulledBy']})" if entry["pulledBy"] else f"  (due {entry['due']})"
+                out.append(f"   {entry['id']}{note}")
+                out.extend(f"       {step}" for step in entry["steps"])
+            if batch["update"]:
+                out.append(f"   then: $ {batch['update']}")
     if report["problems"]:
         out.append("")
         out.append(f"== Problems ({len(report['problems'])}): questions to ask")

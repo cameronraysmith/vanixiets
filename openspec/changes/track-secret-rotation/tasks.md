@@ -28,7 +28,7 @@
 
 ## 4. Report app
 
-- [ ] 4.1 Add the package `pkgs/by-name/secret-rotation-report/` (`report.py`, `package.nix`) and the app `modules/apps/secret-rotation-report.nix` that wraps it.
+- [x] 4.1 Add the package `pkgs/by-name/secret-rotation-report/` (`report.py`, `package.nix`) and the app `modules/apps/secret-rotation-report.nix` that wraps it.
   - The app's wrapper evaluates `.#secretRotation` of the checkout it runs in with stock Nix and passes it as JSON (`--registry FILE` passes one instead). At run time the script reads git and sops metadata in the working tree, and calls `gh secret list` only with `--github`, so by default a person with no access gets the same answer and each GitHub Actions secret is listed as of unknown date.
   - It implements D4: the public-half rule, the earliest-revision `lastmodified` rule with the data-key-renewal skip, and removed readers. It refuses to run, naming the batch, while a dated batch lists a re-encryption, because the declared re-encryption rule of 4.4 is not yet built.
   - It implements D7: batches, host sets, mirrors, ordering and the per-procedure step templates.
