@@ -17,6 +17,14 @@
 # that instance builds the pkgs-by-name packages which flake.overlays.default
 # re-exports, so it cannot itself carry flake.overlays.default.
 #
+# The llm-agents packages are the one exception: pkgs.llm-agents
+# (overlays/llm-agents.nix) builds them on the input's own nixpkgs instance,
+# which the input's derivations and cache require. The input also forces its
+# private instance wherever a package built with bun is used; bun2nix's
+# instance, which the input's `packages` filter forces, is not forced through
+# the overlay. So pkgs.llm-agents costs one or two instances of the input's
+# nixpkgs per system, never more than reading the input's `packages` output.
+#
 # Configuration:
 #   - config.allowUnfree: required for proprietary packages
 #     (copilot-language-server, NVIDIA drivers, casks, etc.)

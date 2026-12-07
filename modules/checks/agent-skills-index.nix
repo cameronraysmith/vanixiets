@@ -22,7 +22,7 @@
 # index's digests in skills-lock.json. llms.txt and robots.txt name the index.
 #
 # One system: the index does not depend on the platform.
-{ inputs, lib, ... }:
+{ lib, ... }:
 {
   perSystem =
     {
@@ -44,7 +44,7 @@
           pkgs.runCommand "agent-skills-index-check"
             {
               nativeBuildInputs = [
-                inputs.llm-agents.packages.${system}.skills
+                pkgs.llm-agents.skills
                 index.python
                 pkgs.jq
                 pkgs.unzip

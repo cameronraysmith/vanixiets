@@ -15,7 +15,6 @@
       config,
       pkgs,
       lib,
-      flake,
       ...
     }:
     let
@@ -26,7 +25,7 @@
         enable = lib.mkDefault true;
         # The upstream default is pkgs.tuicr; llm-agents tracks upstream tuicr
         # releases more closely than nixpkgs.
-        package = lib.mkDefault flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.tuicr;
+        package = lib.mkDefault pkgs.llm-agents.tuicr;
         settings = {
           theme = lib.mkDefault "catppuccin-mocha";
           wrap = lib.mkDefault true;

@@ -55,7 +55,6 @@ let
       pkgs,
       lib,
       config,
-      flake,
       ...
     }:
     let
@@ -102,9 +101,7 @@ let
             shift
           done
           export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1
-          exec ${
-            lib.getExe flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.antigravity-cli
-          } "''${args[@]}"
+          exec ${lib.getExe pkgs.llm-agents.antigravity-cli} "''${args[@]}"
         '';
       };
       # PI_AGY_PATH also stops omp installing and updating its own agy, so agy
@@ -145,8 +142,8 @@ let
 
         package = lib.mkOption {
           type = lib.types.package;
-          default = flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.omp;
-          defaultText = lib.literalExpression "inputs.llm-agents.packages.\${pkgs.stdenv.hostPlatform.system}.omp";
+          default = pkgs.llm-agents.omp;
+          defaultText = lib.literalExpression "pkgs.llm-agents.omp";
           description = ''
             The omp package to install. Sourced from the llm-agents input rather
             than oh-my-pi's own flake, whose module defaults its package option to

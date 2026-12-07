@@ -1,14 +1,13 @@
 {
-  inputs,
+  llm-agents,
   lib,
-  stdenv,
   runCommand,
   jq,
   # Not named `omp`: callPackage would fill that from nixpkgs' own omp, a
   # different version from the one the omp home module installs. The home
   # module overrides this with programs.omp.package so the extension's stamp
   # always matches the omp that runs the relay.
-  ompPackage ? inputs.llm-agents.packages.${stdenv.hostPlatform.system}.omp,
+  ompPackage ? llm-agents.omp,
 }:
 runCommand "omp-browser-relay-extension-${ompPackage.version}"
   {

@@ -3,14 +3,12 @@
   flake.modules.homeManager.agents =
     {
       pkgs,
-      flake,
       ...
     }:
     let
-      antigravity-cli =
-        flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.antigravity-cli;
-      cursor-agent = flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.cursor-agent;
-      droid = flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.droid;
+      antigravity-cli = pkgs.llm-agents.antigravity-cli;
+      cursor-agent = pkgs.llm-agents.cursor-agent;
+      droid = pkgs.llm-agents.droid;
     in
     {
       # backlog-md is absent: its build failed in auto-patchelf (2025-11)

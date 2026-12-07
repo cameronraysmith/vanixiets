@@ -8,7 +8,6 @@
       config,
       pkgs,
       lib,
-      flake,
       ...
     }:
     let
@@ -25,8 +24,8 @@
 
         package = lib.mkOption {
           type = lib.types.nullOr lib.types.package;
-          default = flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.openspec;
-          defaultText = lib.literalExpression "inputs.llm-agents.packages.\${pkgs.stdenv.hostPlatform.system}.openspec";
+          default = pkgs.llm-agents.openspec;
+          defaultText = lib.literalExpression "pkgs.llm-agents.openspec";
           description = ''
             The OpenSpec CLI package to install, or null to install none (e.g. when
             another aggregate provides it). Sourced from the llm-agents input, which

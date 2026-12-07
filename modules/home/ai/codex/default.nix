@@ -8,7 +8,6 @@ in
       pkgs,
       config,
       lib,
-      flake,
       ...
     }:
     let
@@ -25,7 +24,7 @@ in
       config = {
         programs.codex = {
           enable = true;
-          package = flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.codex;
+          package = pkgs.llm-agents.codex;
 
           # https://developers.openai.com/codex/config-reference
           # https://github.com/openai/codex/blob/main/codex-rs/config.md

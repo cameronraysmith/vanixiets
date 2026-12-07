@@ -4,10 +4,9 @@
 { ... }:
 {
   flake.modules.homeManager.linux-workstation =
-    { pkgs, flake, ... }:
+    { pkgs, ... }:
     let
-      inherit (pkgs.stdenv.hostPlatform) system;
-      antigravity-hub = flake.inputs.llm-agents.packages.${system}.antigravity-hub;
+      antigravity-hub = pkgs.llm-agents.antigravity-hub;
     in
     {
       # The development aggregate leaves the package null for headless homes
