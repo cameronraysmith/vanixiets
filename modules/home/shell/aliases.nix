@@ -26,6 +26,7 @@
         gmach = "git machete";
         gu = "git machete traverse --fetch --start-from=first-root";
         gts = "check_github_token_scopes";
+        h = "herdr";
         i = "macchina";
         j = "jjui";
         jg = "jj git";
@@ -39,6 +40,7 @@
         lsdir = "ls -d1 */";
         nr = "nix run";
         npmoc = "bunx -p opencode-ai@latest opencode";
+        o = "omp";
         oc = "opencode";
         p = "procs --tree";
         py = "poetry run python";
