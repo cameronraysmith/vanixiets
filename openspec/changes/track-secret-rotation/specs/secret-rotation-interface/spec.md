@@ -175,11 +175,10 @@ Its judge SHALL be one `flake.lib.mkJudgeCheck` check whose accepting fixture re
 ### Requirement: A structural check ties every encrypted item in the tree to an entry
 
 `checks.x86_64-linux.secret-rotation-registry` SHALL report one problem for each of the following:
-- every directory `vars/{per-machine/*,shared}/<generator>` whose generator has no entry;
+- every `vars/{per-machine/*,shared}/<generator>` with no entry;
+- for a generator entered file by file, every file directory holding a `secret` with no `vars:<generator>/<file>` entry;
 - every `sops/secrets/<name>` with no entry;
-- every top-level key of a flat legacy YAML file with no entry;
-- every file under `secrets/clusters/` or `secrets/bridge/` with no file-level entry;
-- every entry whose `select` names nothing in the tree.
+- every encrypted leaf of a file under `secrets/` that no entry covers at or above its key path.
 
 #### Scenario: A key added to a home secret file
 
@@ -190,6 +189,24 @@ Its judge SHALL be one `flake.lib.mkJudgeCheck` check whose accepting fixture re
 
 - **WHEN** `vars/per-machine/gcp-vm/tor_tor` exists and its entry sets `retired = true`
 - **THEN** the check reports no problem for it
+
+### Requirement: A structural check ties every entry to something in the tree
+
+`checks.x86_64-linux.secret-rotation-registry` SHALL report one problem for each `vars:`, `sops:` or `legacy:` entry that names no directory, file directory or encrypted leaf in the tree.
+
+#### Scenario: A list element inserted before an indexed one
+
+- **WHEN** an element is inserted at the start of `spec.secretTemplates` in `secrets/clusters/local/argocd-repo-credentials.enc.yaml`
+- **THEN** the check fails, naming each `…#spec/secretTemplates/0/…` entry that no longer names a leaf and each leaf now at index 1 that no entry covers
+
+### Requirement: The structural check holds the registry's relations
+
+`checks.x86_64-linux.secret-rotation-registry` SHALL report one problem for each `mirrors` element naming no entry or an entry that does not mirror back, each `unlocks` element naming no `readerKeys` entry, and each `readerKeys` entry that no entry unlocks.
+
+#### Scenario: A one-way mirror
+
+- **WHEN** `secrets."sops:cloudflare-api-token".mirrors` names an entry whose `mirrors` does not name it back
+- **THEN** the check fails, naming both ids
 
 ### Requirement: The structural check ties every reader key in the tree to an entry
 
@@ -247,16 +264,23 @@ A `readerKeys` entry's `type` SHALL count as agreeing with its recipient's prefi
 - **WHEN** `clan.secrets.age.plugins` is `[ "age-plugin-yubikey" ]`
 - **THEN** the check fails, naming `age-plugin-yubikey`
 
-### Requirement: The structural check evaluates without builds and carries mutants
+### Requirement: The structural check reads the tree without import-from-derivation and carries mutants
 
-The check SHALL read legacy keys by matching `^<key>: ENC[` in `builtins.readFile` and key files and sops metadata with `builtins.fromJSON`, SHALL import no derivation during evaluation, SHALL carry a `testSizes.checks` entry, and SHALL carry eight mutants, each yielding exactly one problem.
-
-**Mutants**: a phantom generator directory without an entry; an entry naming a missing file; a recipient without a `readerKeys` entry; a classical recipient typed `mlkem768-x25519`; a classical anchor left while `enforced = true`; a post-quantum machine key's file with a classical recipient; a post-quantum recovery key missing from one vars file; and a plugin named in `clan.secrets.age.plugins`.
+The check SHALL read directory names at evaluation with `builtins.readDir`, SHALL parse the files under `secrets/` at build time inside its own derivation with the registry's legacy ids passed in as data, SHALL import no derivation and read no derivation's output during evaluation, SHALL carry a `testSizes.checks` entry, and SHALL carry a mutant for each rule it holds and for each refusal of the registry's options.
 
 #### Scenario: The mutants are judged
 
-- **WHEN** the check is built
-- **THEN** each of the eight mutants yields exactly one problem and the real tree yields none
+- **WHEN** the check is evaluated and built
+- **THEN** each mutant yields the problems it expects, a mutant of a rule the registry implements itself yielding that rule's exact problem; the live registry and tree yield none; and a case that does not names itself and what it expected
+
+### Requirement: The structural check fails on every problem it reports
+
+`checks.x86_64-linux.secret-rotation-registry` SHALL fail whenever it reports a problem, and SHALL report every problem it finds in one run, the findings of evaluation and of the legacy parse together in its build log, rather than stopping at the first.
+
+#### Scenario: Two problems at once
+
+- **WHEN** a generator directory without an entry and a legacy key without an entry are added in one commit
+- **THEN** the check's build fails, and its log names both
 
 ### Requirement: The report dates a key pair by its public half
 

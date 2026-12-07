@@ -101,21 +101,18 @@ let
     { name, ... }:
     let
       parsed = builtins.match "(${lib.concatStringsSep "|" (lib.attrValues stores)}):(.+)" name;
-      badId = throw "flake.secretRotation.secrets.\"${name}\": an id starts with one of ${
-        lib.concatMapStringsSep ", " (p: "${p}:") (lib.attrValues stores)
-      }";
     in
     {
       options = {
         store = mkOption {
-          type = types.enum (lib.attrNames stores);
-          default = if parsed == null then badId else storeOfPrefix.${lib.head parsed};
+          type = types.nullOr (types.enum (lib.attrNames stores));
+          default = if parsed == null then null else storeOfPrefix.${lib.head parsed};
           defaultText = lib.literalMD "the store the id's prefix names";
-          description = "The store holding the value.";
+          description = "The store holding the value; null only for an id with no store's prefix, which the registry refuses.";
         };
         select = mkOption {
           type = types.str;
-          default = if parsed == null then badId else lib.elemAt parsed 1;
+          default = if parsed == null then name else lib.elemAt parsed 1;
           defaultText = lib.literalMD "the id after its prefix";
           description = "The generator, `<generator>/<file>` for one file of a generator entered file by file, the clan secret name or `<file>#<key>` the entry describes; a description for an `outside` entry.";
         };
@@ -266,21 +263,26 @@ let
   # Store and select must agree with the id, which the report and the checks
   # match against the tree; a generator is entered whole or file by file,
   # never both; a value of a class whose values are never replaced has no
-  # procedure and may have no place, and every other value has both.
+  # procedure and may have no place, and every other value has both. Each
+  # rule returns its problems as data, and `refuse` is the one place that
+  # throws them.
   entryProblems =
     classes: secrets:
     lib.concatLists (
       lib.mapAttrsToList (
         id: s:
-        let
-          prefix = stores.${s.store};
-        in
         (
-          if !lib.hasPrefix "${prefix}:" id then
-            [ "${id}: store ${s.store} takes ids starting ${prefix}:" ]
+          if s.store == null then
+            [
+              "${id}: an id starts with one of ${
+                lib.concatMapStringsSep ", " (p: "${p}:") (lib.attrValues stores)
+              }"
+            ]
+          else if !lib.hasPrefix "${stores.${s.store}}:" id then
+            [ "${id}: store ${s.store} takes ids starting ${stores.${s.store}}:" ]
           else
             lib.optional (
-              s.store != "outside" && id != "${prefix}:${s.select}"
+              s.store != "outside" && id != "${stores.${s.store}}:${s.select}"
             ) "${id}: select ${s.select} differs from the id"
         )
         ++ lib.optional (
@@ -302,18 +304,23 @@ let
         )
       ) secrets
     );
+
+  placeProblems =
+    places:
+    lib.optional (
+      places ? unrecorded
+    ) "places.unrecorded: the name is reserved for a secret whose place has not been established";
+
+  refuse =
+    what: problems: value:
+    if problems == [ ] then value else throw "${what}:\n${lib.concatLines problems}";
 in
 {
   options.flake.secretRotation = {
     places = mkOption {
       type = types.attrsOf (types.submodule placeModule);
       default = { };
-      apply =
-        places:
-        if places ? unrecorded then
-          throw "flake.secretRotation.places.unrecorded: the name is reserved for a secret whose place has not been established"
-        else
-          places;
+      apply = places: refuse "flake.secretRotation.places" (placeProblems places) places;
       description = "Places where values are rotated: a console account, clan, or a local procedure.";
     };
     classes = mkOption {
@@ -324,15 +331,7 @@ in
     secrets = mkOption {
       type = types.attrsOf (types.submodule secretModule);
       default = { };
-      apply =
-        secrets:
-        let
-          problems = entryProblems cfg.classes secrets;
-        in
-        if problems == [ ] then
-          secrets
-        else
-          throw "flake.secretRotation.secrets:\n${lib.concatLines problems}";
+      apply = secrets: refuse "flake.secretRotation.secrets" (entryProblems cfg.classes secrets) secrets;
       description = "One entry per managed secret, keyed `vars:<generator>` or `vars:<generator>/<file>`, `sops:<name>`, `legacy:<file>#<key>` or `outside:<name>`.";
     };
     destroyedReaders = mkOption {
@@ -360,6 +359,11 @@ in
         `users` and `groups` linked beside them.
       '';
     };
+  };
+
+  config.flake.lib.secretRotationProblems = {
+    places = placeProblems;
+    entries = entryProblems;
   };
 
   config.flake.secretRotation.resolved = lib.mapAttrs (
