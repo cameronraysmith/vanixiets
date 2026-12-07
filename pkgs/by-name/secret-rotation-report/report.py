@@ -603,7 +603,52 @@ def plan_batches(due, rows, registry):
     return out
 
 
-def build(registry, tree, as_of, place, github):
+def custody(registry, rows):
+    """For each reader key held in a file or a password manager, every entry
+    one stolen copy opens, following `unlocks` transitively."""
+    keys = registry["readerKeys"]
+    values = [r for entry_rows in rows.values() for r in entry_rows]
+    out = []
+    for name, key in sorted(keys.items()):
+        if not set(key["custody"]) & {"file", "password-manager"}:
+            continue
+        reached = {name}
+        frontier = [name]
+        opened = set()
+        while frontier:
+            recipient = keys[frontier.pop()]["recipient"]
+            for value in values:
+                if recipient in value["readers"] and value["entry"] not in opened:
+                    opened.add(value["entry"])
+                    for unlocked in registry["secrets"][value["entry"]].get("unlocks", []):
+                        if unlocked not in reached:
+                            reached.add(unlocked)
+                            frontier.append(unlocked)
+        out.append(
+            {
+                "key": name,
+                "custody": key["custody"],
+                "holder": key["holder"],
+                "through": sorted(reached - {name}),
+                "opens": sorted(opened),
+            }
+        )
+    return out
+
+
+def reader_types(registry, tree, rows):
+    """The encrypted files grouped by the types of their current readers."""
+    files = sorted({f for entry_rows in rows.values() for r in entry_rows for f in r["files"]})
+    grouped = {}
+    for file in files:
+        doc = tree.doc(None, file)
+        if doc is not None:
+            types = tuple(sorted({reader_type(registry, r) for r in doc["recipients"]}))
+            grouped.setdefault(types, []).append(file)
+    return [{"types": list(types), "files": names} for types, names in sorted(grouped.items())]
+
+
+def build(registry, tree, as_of, place, github, with_custody=False):
     for name, batch in registry.get("datedBatches", {}).items():
         if batch.get("reencryptions"):
             raise SystemExit(
@@ -653,6 +698,8 @@ def build(registry, tree, as_of, place, github):
                 if section == "due"
                 else [],
                 "readerTypes": sorted({reader_type(registry, r) for r in value.get("readers", ())}),
+                "readers": sorted(value.get("readers", ())),
+                "files": value.get("files", []),
             }
             rows.setdefault(entry_id, []).append(row)
             if section == "due":
@@ -684,6 +731,11 @@ def build(registry, tree, as_of, place, github):
         "eventOnly": sections["event"],
         "notYetDue": sections["later"],
         "batches": plan_batches(sections["due"], rows, registry),
+        **(
+            {"custody": custody(registry, rows), "readerTypes": reader_types(registry, tree, rows)}
+            if with_custody
+            else {}
+        ),
     }
 
 
@@ -756,6 +808,20 @@ def render(report):
     out.append("")
     detail = ", ".join(f"{n} {c}" for c, n in sorted(report["neverDue"].items()))
     out.append(f"== Never due: {never}" + (f" ({detail})" if detail else ""))
+    if "custody" in report:
+        out.append("")
+        out.append("== Custody, as declared: what one stolen copy of each key opens")
+        for key in report["custody"]:
+            through = f", and through {', '.join(key['through'])}" if key["through"] else ""
+            out.append(
+                f"-- {key['key']} ({' and '.join(key['custody'])}, held by {key['holder']}): "
+                f"{len(key['opens'])} entries{through}"
+            )
+            out.extend(f"    {entry}" for entry in key["opens"])
+        out.append("")
+        out.append("== Reader types of the encrypted files")
+        for group in report["readerTypes"]:
+            out.append(f"-- {', '.join(group['types']) or 'no readers'}: {len(group['files'])} files")
     return "\n".join(out) + "\n"
 
 
@@ -778,9 +844,11 @@ def main(argv=None):
     parser.add_argument("--place", help="only entries rotated at this place")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--github", action="store_true", help="date GitHub Actions secrets with gh secret list")
+    parser.add_argument("--custody", action="store_true", help="list what one stolen copy of each reader key opens")
     args = parser.parse_args(argv)
     registry = json.loads(Path(args.registry).read_text())
-    report = build(registry, Tree(args.tree), args.as_of, args.place, github_dates() if args.github else None)
+    github = github_dates() if args.github else None
+    report = build(registry, Tree(args.tree), args.as_of, args.place, github, args.custody)
     sys.stdout.write(json.dumps(report, indent=2) + "\n" if args.json else render(report))
     return 0
 

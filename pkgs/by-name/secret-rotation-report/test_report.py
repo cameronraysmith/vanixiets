@@ -347,5 +347,28 @@ class Batches(unittest.TestCase):
         self.assertEqual(batch["entries"][0]["id"], "sops:b-token")
 
 
+class Custody(unittest.TestCase):
+    def test_a_stolen_key_opens_what_the_keys_it_unlocks_read(self):
+        keys = {"operator": "age1operator", "machine": "age1machine", "offline": "age1offline"}
+        registry_ = registry(
+            {
+                "sops:machine-age.key": {"unlocks": ["machine"]},
+                "vars:service-token": {"unlocks": []},
+                "vars:backup-key": {"unlocks": []},
+            },
+            keys,
+        )
+        registry_["readerKeys"]["offline"]["custody"] = ["offline"]
+        rows = {
+            "sops:machine-age.key": [{"entry": "sops:machine-age.key", "readers": ["age1operator"]}],
+            "vars:service-token": [{"entry": "vars:service-token", "readers": ["age1machine"]}],
+            "vars:backup-key": [{"entry": "vars:backup-key", "readers": ["age1offline"]}],
+        }
+        listed = {k["key"]: k for k in report.custody(registry_, rows)}
+        self.assertNotIn("offline", listed)
+        self.assertEqual(listed["operator"]["opens"], ["sops:machine-age.key", "vars:service-token"])
+        self.assertEqual(listed["operator"]["through"], ["machine"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

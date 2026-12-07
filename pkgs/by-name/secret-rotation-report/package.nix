@@ -129,6 +129,16 @@ let
           "key = (row[\"place\"] or \"unrecorded\", hosts, row[\"id\"])";
       test = "Batches.test_two_generators_on_one_host_share_a_batch_and_one_update";
     };
+    custody-not-transitive = {
+      program = mutant "custody-not-transitive" "frontier.append(unlocked)" "pass";
+      test = "Custody.test_a_stolen_key_opens_what_the_keys_it_unlocks_read";
+    };
+    custody-of-every-key = {
+      program =
+        mutant "custody-of-every-key" "if not set(key[\"custody\"]) & {\"file\", \"password-manager\"}:"
+          "if False:";
+      test = "Custody.test_a_stolen_key_opens_what_the_keys_it_unlocks_read";
+    };
   };
   testInputs = [
     python
