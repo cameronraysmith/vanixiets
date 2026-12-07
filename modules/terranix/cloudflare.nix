@@ -271,4 +271,12 @@
       };
 
     };
+
+  flake.secretRotation.secrets."sops:cloudflare-api-token" = {
+    origin = "issued";
+    place = "cloudflare";
+    procedure = "reissue-clan-secret";
+    class = "cloud-admin";
+    overlap = true;
+  };
 }

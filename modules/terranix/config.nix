@@ -81,4 +81,12 @@
         })
       );
     };
+
+  # Replacing the passphrase re-encrypts the OpenTofu state.
+  flake.secretRotation.secrets."sops:tf-passphrase" = {
+    origin = "imported";
+    place = "terraform";
+    procedure = "event-only";
+    class = "data-key";
+  };
 }

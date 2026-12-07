@@ -1,8 +1,7 @@
-# The fleet obligation secret-rotation-entries: every generator a host's
-# configuration declares has a registry entry, `vars:<generator>` or a
-# `vars:<generator>/<file>` entry for each of its files. The entry goes
-# beside the module that declares the generator; for a generator a clan
-# service declares, in the inventory file that instances that service
+# Every generator a host declares needs an entry, `vars:<generator>` or
+# `vars:<generator>/<file>` for each of its files. The entry goes beside
+# the module declaring the generator; for a generator a clan service
+# declares, in the inventory file that instances that service
 # (modules/clan/inventory/services/); for one clan-core itself declares on
 # every NixOS machine, in modules/lib/secret-rotation/clan-core.nix. The
 # judge reads the registry's keys only, never `resolved`, and the host's

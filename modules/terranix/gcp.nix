@@ -187,4 +187,12 @@ in
         }
       ) enabledMachines;
     };
+
+  flake.secretRotation.secrets."sops:gcp-service-account-json" = {
+    origin = "issued";
+    place = "gcp";
+    procedure = "reissue-clan-secret";
+    class = "cloud-admin";
+    overlap = true;
+  };
 }

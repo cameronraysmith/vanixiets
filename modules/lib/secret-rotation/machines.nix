@@ -1,3 +1,4 @@
+{ lib, ... }:
 {
   # Each recipient is sops/machines/<host>/key.json; the private half is
   # sops/secrets/<host>-age.key, installed as /var/lib/sops-nix/key.txt.
@@ -66,4 +67,29 @@
       roles = [ "machine" ];
     };
   };
+
+  flake.secretRotation.secrets = lib.listToAttrs (
+    map
+      (host: {
+        name = "sops:${host}-age.key";
+        value = {
+          origin = "generated";
+          place = "clan";
+          procedure = "rekey-reader";
+          class = "recipient-key";
+          unlocks = [ host ];
+        };
+      })
+      [
+        "argentum"
+        "cinnabar"
+        "electrum"
+        "galena"
+        "magnetite"
+        "pyrite"
+        "rosegold"
+        "scheelite"
+        "stibnite"
+      ]
+  );
 }

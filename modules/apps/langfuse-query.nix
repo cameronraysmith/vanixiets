@@ -49,4 +49,19 @@
         meta.description = "Read agent traces from Langfuse Cloud, read-only";
       };
     };
+
+  flake.secretRotation.secrets = {
+    "sops:langfuse-viewer-public-key" = {
+      origin = "issued";
+      place = "langfuse";
+      class = "identifier";
+    };
+    "sops:langfuse-viewer-secret-key" = {
+      origin = "issued";
+      place = "langfuse";
+      procedure = "reissue-clan-secret";
+      class = "third-party-key";
+      overlap = true;
+    };
+  };
 }

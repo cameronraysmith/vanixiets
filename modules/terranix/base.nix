@@ -31,4 +31,12 @@
       # Configure Hetzner Cloud provider with secret
       provider.hcloud.token = config.data.external.hetzner-api-token "result.secret";
     };
+
+  flake.secretRotation.secrets."sops:hetzner-api-token" = {
+    origin = "issued";
+    place = "hetzner";
+    procedure = "reissue-clan-secret";
+    class = "cloud-admin";
+    overlap = true;
+  };
 }
