@@ -126,8 +126,8 @@ No entry SHALL declare hosts.
 
 ### Requirement: A fleet obligation fails a host whose generators lack an entry
 
-The fleet obligation `secret-rotation-entries` SHALL report one problem per generator in `flake.lib.secretsBackend.generatorsOf hostConfig` with no `vars:<generator>` entry, and SHALL be registered in `checks/machines.nix`.
-Its judge SHALL be one `flake.lib.mkJudgeCheck` check with a fixture host carrying an entry for every generator, which must report no problem, and a mutant with one generator removed from the registry, which must report exactly one.
+The fleet obligation `secret-rotation-entries` SHALL report one problem per generator in `flake.lib.secretsBackend.generatorsOf hostConfig` with neither a `vars:<generator>` entry nor a `vars:<generator>/<file>` entry, and SHALL be registered in `checks/machines.nix`.
+Its judge SHALL be one `flake.lib.mkJudgeCheck` check whose accepting fixture reports no problem and whose mutant, one generator without an entry, reports exactly one.
 
 #### Scenario: A new generator without an entry
 

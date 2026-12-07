@@ -66,6 +66,7 @@
         "postgresqlBackupObligations"
         "r2UsageObligations"
         "resolverReloadObligations"
+        "secret-rotation-entries"
         "sopsBootInstallObligations"
         "testAccounts"
         "zenBrowserObligations"
