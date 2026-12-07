@@ -122,6 +122,17 @@
                 vim.opt_local.spell = false
               end,
             })
+            -- When Neovim starts on the dashboard, open the explorer
+            -- <leader>e opens beside it. A start with no file argument can
+            -- still show content (piped text, -c, a session), so the test is
+            -- the dashboard's own buffer; a headless start has no UI.
+            if vim.fn.argc(-1) == 0 and #vim.api.nvim_list_uis() > 0 then
+              vim.schedule(function()
+                if vim.bo.filetype == "snacks_dashboard" then
+                  Snacks.explorer({ cwd = LazyVim.root() })
+                end
+              end)
+            end
           '';
 
           plugins = {
