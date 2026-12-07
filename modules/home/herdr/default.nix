@@ -5,7 +5,6 @@
       pkgs,
       lib,
       config,
-      flake,
       ...
     }:
     let
@@ -56,7 +55,7 @@
       home.packages = [ htab ] ++ lib.optional pkgs.stdenv.hostPlatform.isLinux osc52Pane;
       programs.herdr = {
         enable = true;
-        package = flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.herdr;
+        package = pkgs.llm-agents.herdr;
         # https://herdr.dev/docs/configuration/ — ported from modules/home/shell/tmux.nix
         settings = {
           # herdr persists onboarding dismissal by rewriting config.toml

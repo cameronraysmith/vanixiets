@@ -230,7 +230,7 @@ in
           self'.packages.linear-cli
           self'.packages.mergify-cli-bin
           self'.packages.playwright-cli
-          inputs'.llm-agents.packages.openspec
+          pkgs.llm-agents.openspec
           # Supplies both `renovate` and `renovate-config-validator`. The
           # validator is what `checks.renovate-config` runs in the sandbox;
           # having it on PATH lets an edit to .github/renovate.json be checked

@@ -20,7 +20,6 @@
 {
   perSystem =
     {
-      inputs',
       pkgs,
       lib,
       ...
@@ -38,7 +37,7 @@
               # Drives the same omp build the home configuration installs, so a
               # pass here is a statement about the packaged agent rather than
               # about whatever omp happens to be on the caller's PATH.
-              inputs'.llm-agents.packages.omp
+              pkgs.llm-agents.omp
             ];
             runtimeEnv = {
               SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";

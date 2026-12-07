@@ -14,7 +14,7 @@
 # offered.
 #
 # One system: the repository tree does not depend on the platform.
-{ inputs, lib, ... }:
+{ lib, ... }:
 {
   perSystem =
     {
@@ -40,7 +40,7 @@
         skills-cli-discovery =
           pkgs.runCommand "skills-cli-discovery"
             {
-              nativeBuildInputs = [ inputs.llm-agents.packages.${system}.skills ];
+              nativeBuildInputs = [ pkgs.llm-agents.skills ];
               passthru.meta.description = "The skills CLI lists exactly the first-party skills and installs one with --skill";
             }
             ''

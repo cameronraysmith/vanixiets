@@ -6,7 +6,7 @@
 # registry refuses. Three mutants (a link at another key, the unpatched
 # install, an edited package.json) must each fail with their own message.
 # x86_64-linux only, as is the package.
-{ inputs, lib, ... }:
+{ lib, ... }:
 {
   perSystem =
     {
@@ -22,7 +22,7 @@
       };
       checks.omp-fastembed-runtime =
         let
-          omp = inputs.llm-agents.packages.${system}.omp;
+          omp = pkgs.llm-agents.omp;
           runtime = self'.packages.omp-fastembed-runtime;
           refused = "ConnectionRefused downloading package manifest";
         in

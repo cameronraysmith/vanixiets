@@ -23,7 +23,7 @@ in
         config = {
           programs.claude-code = {
             enable = true;
-            # package = flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
+            # package = pkgs.llm-agents.claude-code;
             package = flake.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
 
             # symlink agents directory tree (skills managed by skills/default.nix)
@@ -34,9 +34,7 @@ in
               # Enable ccstatusline (from llm-agents flake input)
               statusLine = {
                 type = "command";
-                command = "${
-                  flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.ccstatusline
-                }/bin/ccstatusline";
+                command = "${pkgs.llm-agents.ccstatusline}/bin/ccstatusline";
                 padding = 0;
               };
 

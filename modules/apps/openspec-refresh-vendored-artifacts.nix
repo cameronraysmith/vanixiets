@@ -6,7 +6,6 @@
 {
   perSystem =
     {
-      inputs',
       pkgs,
       lib,
       ...
@@ -18,7 +17,7 @@
           pkgs.writeShellApplication {
             name = "openspec-refresh-vendored-artifacts";
             runtimeInputs = [
-              inputs'.llm-agents.packages.openspec # the package programs.openspec installs
+              pkgs.llm-agents.openspec # the package programs.openspec installs
               pkgs.nodejs # runs generate-skills.mjs against that package
               pkgs.findutils
               pkgs.coreutils

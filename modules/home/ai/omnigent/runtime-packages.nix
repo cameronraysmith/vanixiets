@@ -13,10 +13,10 @@
     [
       inputs.self.packages.${system}.claude-code
       inputs.self.packages.${system}.atomic
-      inputs.llm-agents.packages.${system}.codex
-      inputs.llm-agents.packages.${system}.pi
-      inputs.llm-agents.packages.${system}.omp
-      inputs.llm-agents.packages.${system}.antigravity-cli
+      pkgs.llm-agents.codex
+      pkgs.llm-agents.pi
+      pkgs.llm-agents.omp
+      pkgs.llm-agents.antigravity-cli
       pkgs.bun
       pkgs.nodejs_22
       pkgs.python3

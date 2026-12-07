@@ -18,7 +18,7 @@
 # `author: openspec`, the marker that distinguishes generated skills from the
 # hand-authored ones beside them; the comparison covers names and every file's
 # contents in both directions.
-{ inputs, lib, ... }:
+{ lib, ... }:
 {
   perSystem =
     { pkgs, system, ... }:
@@ -31,7 +31,7 @@
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         openspec-vendored-skills =
           let
-            openspec = inputs.llm-agents.packages.${system}.openspec;
+            openspec = pkgs.llm-agents.openspec;
             skills = lib.fileset.toSource {
               root = ../home/ai/plugins/planning-and-development/.apm/skills;
               fileset = ../home/ai/plugins/planning-and-development/.apm/skills;

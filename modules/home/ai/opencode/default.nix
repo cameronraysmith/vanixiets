@@ -18,11 +18,10 @@
       pkgs,
       config,
       lib,
-      flake,
       ...
     }:
     let
-      opencodePackage = flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.opencode;
+      opencodePackage = pkgs.llm-agents.opencode;
 
       glmKeyPath = config.sops.secrets.glm-api-key.path;
       cerebrasKeyPath = config.sops.secrets.cerebras-api-key.path;

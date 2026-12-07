@@ -29,6 +29,7 @@ let
     "bitwarden-cli"
     "apm"
     "aeneas"
+    "llm-agents"
   ];
   named = config.nixpkgsOverlaysByName;
   unordered = lib.subtractLists overlayOrder (lib.attrNames named);

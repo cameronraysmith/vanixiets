@@ -16,7 +16,6 @@ let
       pkgs,
       config,
       lib,
-      flake,
       ...
     }:
     let
@@ -28,7 +27,7 @@ let
       config = {
         programs.pi-coding-agent = {
           enable = true;
-          package = flake.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.pi;
+          package = pkgs.llm-agents.pi;
 
           context = config.programs.agents-md.settings.text;
           extraPackages = [
