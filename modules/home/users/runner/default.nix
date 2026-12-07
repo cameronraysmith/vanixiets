@@ -16,4 +16,19 @@
     # runs no gui-domain launchd agent.
     deploysWithoutScreenSession = true;
   };
+
+  flake.secretRotation.secrets =
+    let
+      file = "legacy:secrets/home-manager/users/runner/secrets.yaml";
+      fixture = {
+        origin = "generated";
+        class = "fixture";
+      };
+    in
+    {
+      "${file}#github-token" = fixture;
+      "${file}#ssh-signing-key" = fixture;
+      "${file}#bitwarden-email" = fixture;
+      "${file}#atuin-key" = fixture;
+    };
 }

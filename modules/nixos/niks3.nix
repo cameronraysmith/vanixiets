@@ -149,8 +149,9 @@ in
     "vars:niks3-api-token" = {
       origin = "generated";
       place = "clan";
-      procedure = "regenerate";
+      procedure = "regenerate-and-mirror";
       class = "service-shared";
+      mirrors = [ "legacy:secrets/home-manager/users/crs58/secrets.yaml#niks3-auth-token" ];
     };
     "vars:niks3-signing-key" = {
       origin = "generated";

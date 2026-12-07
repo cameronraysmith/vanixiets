@@ -89,6 +89,11 @@ let
         type = types.enum classRisks;
         description = "The class's default risk, which orders replacements in a dated batch.";
       };
+      neverReplaced = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Whether the class's values are never replaced; such a value takes no procedure.";
+      };
     };
   };
 
@@ -123,8 +128,9 @@ let
           description = "Whether the fleet generates the value, an issuer issues it, or it is made elsewhere and stored here.";
         };
         place = mkOption {
-          type = types.enum (lib.attrNames cfg.places ++ [ "unrecorded" ]);
-          description = "Where the value is rotated; `unrecorded` means the place has not been established, and names no issuer.";
+          type = types.nullOr (types.enum (lib.attrNames cfg.places ++ [ "unrecorded" ]));
+          default = null;
+          description = "Where the value is rotated; `unrecorded` means the place has not been established, and names no issuer. Null only for a value of a class with `neverReplaced`.";
         };
         procedure = mkOption {
           type = types.nullOr (
@@ -144,7 +150,7 @@ let
             ]
           );
           default = null;
-          description = "The steps that rotate the value; null, and only null, for a value of class `identifier`, which is never replaced. `unrecorded` means the procedure for replacing it has not been established, and names no steps.";
+          description = "The steps that rotate the value; null, and only null, for a value of a class with `neverReplaced`. `unrecorded` means the procedure for replacing it has not been established, and names no steps.";
         };
         class = mkOption {
           type = types.enum (lib.attrNames cfg.classes);
@@ -259,9 +265,10 @@ let
 
   # Store and select must agree with the id, which the report and the checks
   # match against the tree; a generator is entered whole or file by file,
-  # never both; an identifier has no procedure and every other class has one.
+  # never both; a value of a class whose values are never replaced has no
+  # procedure and may have no place, and every other value has both.
   entryProblems =
-    secrets:
+    classes: secrets:
     lib.concatLists (
       lib.mapAttrsToList (
         id: s:
@@ -277,11 +284,14 @@ let
             ) "${id}: select ${s.select} differs from the id"
         )
         ++ lib.optional (
-          s.class == "identifier" && s.procedure != null
-        ) "${id}: class identifier takes procedure null, not ${s.procedure}"
+          classes.${s.class}.neverReplaced && s.procedure != null
+        ) "${id}: class ${s.class} is never replaced and takes procedure null, not ${s.procedure}"
         ++ lib.optional (
-          s.class != "identifier" && s.procedure == null
+          !classes.${s.class}.neverReplaced && s.procedure == null
         ) "${id}: class ${s.class} needs a procedure"
+        ++ lib.optional (
+          !classes.${s.class}.neverReplaced && s.place == null
+        ) "${id}: class ${s.class} needs a place, or place unrecorded"
         ++ (
           let
             whole = "vars:${lib.head (lib.splitString "/" s.select)}";
@@ -317,7 +327,7 @@ in
       apply =
         secrets:
         let
-          problems = entryProblems secrets;
+          problems = entryProblems cfg.classes secrets;
         in
         if problems == [ ] then
           secrets

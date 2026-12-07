@@ -101,4 +101,92 @@
       description = "Derived from blackphos's SSH host key, also the Bitwarden item sops-blackphos-ssh. The anchor reads no encrypted file today.";
     };
   };
+
+  flake.secretRotation.secrets =
+    let
+      shared = "legacy:secrets/shared.yaml";
+      argocd = "legacy:secrets/clusters/local/argocd-repo-credentials.enc.yaml#spec/secretTemplates/0";
+      stepCaKeys = "legacy:secrets/clusters/local/step-ca-keys.enc.yaml";
+      stepCaSecret = "legacy:secrets/clusters/local/step-ca-sopssecret.enc.yaml#spec/secretTemplates";
+      issued = place: class: {
+        origin = "issued";
+        inherit place class;
+        procedure = "reissue-legacy";
+      };
+      identifier = place: {
+        origin = "issued";
+        inherit place;
+        class = "identifier";
+      };
+      fixture = {
+        origin = "generated";
+        class = "fixture";
+      };
+      caKey = key: {
+        origin = "generated";
+        place = "k3d";
+        procedure = "ca-overlap";
+        class = "ca-key";
+        mirrors = [ "${stepCaSecret}/1/stringData/${key}" ];
+      };
+      caKeyCopy = key: {
+        origin = "generated";
+        place = "k3d";
+        procedure = "ca-overlap";
+        class = "ca-key";
+        mirrors = [ "${stepCaKeys}#${key}" ];
+      };
+    in
+    {
+      "${shared}#CACHIX_AUTH_TOKEN" = issued "cachix" "third-party-key";
+      "${shared}#CACHIX_CACHE_NAME" = identifier "cachix";
+      "${shared}#GITHUB_TOKEN" = issued "github-cameron" "forge-token";
+      "${shared}#BITWARDEN_EMAIL" = identifier "keystore";
+      "${shared}#CLOUDFLARE_API_TOKEN" = issued "cloudflare" "cloud-admin" // {
+        overlap = true;
+      };
+      "${shared}#CLOUDFLARE_ACCOUNT_ID" = identifier "cloudflare";
+      "${shared}#FAST_FORWARD_PAT" = issued "github-cameron" "forge-token";
+      "${shared}#FLAKE_UPDATER_APP_ID" = identifier "github-cameron";
+      "${shared}#FLAKE_UPDATER_PRIVATE_KEY" = issued "github-cameron" "app-key" // {
+        overlap = true;
+        mirrors = [ "vars:vanixiets-effects-secrets/flake-updater-private-key" ];
+      };
+
+      "legacy:secrets/bridge/crs58-age-key.enc#data" = {
+        origin = "imported";
+        place = "keystore";
+        procedure = "rekey-reader";
+        class = "recipient-key";
+        unlocks = [ "admin-user" ];
+      };
+      "legacy:secrets/bridge/tara-age-key.enc#data" = {
+        origin = "imported";
+        place = "keystore";
+        procedure = "rekey-reader";
+        class = "recipient-key";
+        unlocks = [ "tara-user" ];
+      };
+
+      "${argocd}/name" = identifier "k3d";
+      # The one label's key contains `/`, so the mapping is entered whole.
+      "${argocd}/labels" = identifier "k3d";
+      "${argocd}/type" = identifier "k3d";
+      "${argocd}/stringData/type" = identifier "k3d";
+      "${argocd}/stringData/url" = identifier "k3d";
+      "${argocd}/stringData/username" = identifier "k3d";
+      "${argocd}/stringData/password" = issued "github-cameron" "forge-token";
+
+      "${stepCaKeys}#root_ca_key" = caKey "root_ca_key";
+      "${stepCaKeys}#intermediate_ca_key" = caKey "intermediate_ca_key";
+      "${stepCaSecret}/0/name" = identifier "k3d";
+      "${stepCaSecret}/0/type" = identifier "k3d";
+      "${stepCaSecret}/1/name" = identifier "k3d";
+      "${stepCaSecret}/1/type" = identifier "k3d";
+      "${stepCaSecret}/1/stringData/root_ca_key" = caKeyCopy "root_ca_key";
+      "${stepCaSecret}/1/stringData/intermediate_ca_key" = caKeyCopy "intermediate_ca_key";
+
+      "legacy:secrets/test.yaml#test_key" = fixture;
+      "legacy:secrets/test.yaml#another_key" = fixture;
+    };
 }

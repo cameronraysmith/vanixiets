@@ -47,6 +47,16 @@ Each `readerKeys.<name>` MAY declare a `description`, null by default.
 - **WHEN** `flake.secretRotation.classes` is evaluated
 - **THEN** `ca-key` has `intervalDays = 1095` and `expiryLeadDays = 180`, and `leaf-cert` has `intervalDays = null` and `expiryLeadDays = 30`
 
+### Requirement: Identifiers and fixtures are never replaced
+
+Each `classes.<class>` MAY declare `neverReplaced`, false by default, and exactly `identifier` and `fixture` SHALL set it.
+A value of class `fixture` protects nothing and is entered so that every encrypted value has an entry; the report SHALL never list it as due, as a problem, or as a value a reader exposes.
+
+#### Scenario: The never-replaced classes are evaluated
+
+- **WHEN** `flake.secretRotation.classes` is evaluated
+- **THEN** `identifier` and `fixture` have `neverReplaced = true` and every other class has `neverReplaced = false`
+
 ### Requirement: Registry names are closed and ids follow the store
 
 `place`, `class`, `procedure`, `store` and `origin` SHALL be enumerations, so that an undeclared name fails evaluation, and each `mirrors` element SHALL name another entry.
@@ -61,6 +71,15 @@ Ids SHALL be `vars:<generator>` or `vars:<generator>/<file>`, `sops:<name>`, `le
 
 - **WHEN** `secrets."legacy:secrets/shared.yaml#FLAKE_UPDATER_PRIVATE_KEY".mirrors` names an id that is not declared
 - **THEN** evaluating the flake fails, naming both ids
+
+### Requirement: A legacy key is a path through the file
+
+In `legacy:<file>#<key>`, `<key>` SHALL be the path from the file's top level to an encrypted value, mapping keys and list indices joined by `/`; an entry SHALL cover every encrypted leaf at or below its path, so a mapping whose own keys contain `/` is entered whole, and only when its leaves are identifiers or one value together.
+
+#### Scenario: A value inside a list
+
+- **WHEN** `legacy:secrets/clusters/local/argocd-repo-credentials.enc.yaml#spec/secretTemplates/0/stringData/password` is declared
+- **THEN** it names the `password` under `stringData` of the first element of `spec.secretTemplates`, and covers no other leaf
 
 ### Requirement: A generator is entered whole or file by file
 
@@ -80,9 +99,23 @@ A generator SHALL have either one `vars:<generator>` entry or `vars:<generator>/
 - **WHEN** `flake.secretRotation.places.unrecorded` is declared
 - **THEN** evaluating the flake fails, naming `places.unrecorded`
 
+### Requirement: Only a value never replaced may have no place
+
+An entry whose class sets `neverReplaced` MAY have `place = null`, and an identifier MAY still name the place that issued it; every other entry SHALL name a declared place or `unrecorded`, and evaluating the flake SHALL fail, naming the entry, when it has none.
+
+#### Scenario: A token without a place
+
+- **WHEN** `secrets."sops:hetzner-api-token"` sets `place = null`
+- **THEN** evaluating the flake fails, naming `sops:hetzner-api-token`
+
+#### Scenario: A fixture without a place
+
+- **WHEN** `secrets."legacy:secrets/test.yaml#test_key"` has class `fixture` and no place
+- **THEN** the flake evaluates
+
 ### Requirement: Procedure and overlap claim only what is established
 
-An entry of class `identifier` SHALL have `procedure = null` and every other entry SHALL have a procedure; evaluating the flake SHALL fail, naming the entry, on either mismatch.
+An entry whose class sets `neverReplaced` SHALL have `procedure = null` and every other entry SHALL have a procedure; evaluating the flake SHALL fail, naming the entry, on either mismatch.
 `procedure = "unrecorded"` SHALL mean that the procedure for replacing the value has not been established; it names no steps.
 `overlap = true` SHALL mean it is established that the issuer holds the old and the new value live at once; `overlap = false` SHALL assert nothing and is the safe reading.
 
@@ -95,6 +128,11 @@ An entry of class `identifier` SHALL have `procedure = null` and every other ent
 
 - **WHEN** `secrets."vars:state-version"` sets `procedure = "regenerate"`
 - **THEN** evaluating the flake fails, naming `vars:state-version`
+
+#### Scenario: A secret without a procedure
+
+- **WHEN** `secrets."sops:hetzner-api-token"` sets `procedure = null`
+- **THEN** evaluating the flake fails, naming `sops:hetzner-api-token`
 
 ### Requirement: Reader-key and risk names are closed
 

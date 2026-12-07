@@ -298,4 +298,81 @@ let
 in
 {
   flake.users.crs58.contentPrivate = config.flake.lib.mkUserContent "crs58" content;
+
+  flake.secretRotation.secrets =
+    let
+      file = "legacy:secrets/home-manager/users/crs58/secrets.yaml";
+      issued = place: class: {
+        origin = "issued";
+        inherit place class;
+        procedure = "reissue-legacy";
+      };
+      identifier = place: {
+        origin = "issued";
+        inherit place;
+        class = "identifier";
+      };
+    in
+    {
+      "${file}#niks3-auth-token" = {
+        origin = "generated";
+        place = "clan";
+        procedure = "reissue-legacy";
+        class = "service-shared";
+        mirrors = [ "vars:niks3-api-token" ];
+      };
+      "${file}#hindsight-api-token" = issued "hindsight" "third-party-key";
+      "${file}#linear-workspace-personal" = identifier "linear";
+      "${file}#linear-api-key-personal" = issued "linear" "third-party-key" // {
+        overlap = true;
+      };
+      "${file}#linear-workspace-work" = identifier "linear";
+      "${file}#linear-api-key-work" = issued "linear" "third-party-key" // {
+        overlap = true;
+      };
+      "${file}#honcho-api-key" = issued "honcho" "third-party-key";
+      "${file}#github-token" = issued "github-cameron" "forge-token";
+      "${file}#buzz-nsec" = {
+        origin = "generated";
+        place = "nostr";
+        procedure = "reissue-legacy";
+        class = "signing-key";
+      };
+      "${file}#rclone-gdrive-client-secret" = issued "google-oauth" "app-key";
+      "${file}#rclone-gdrive-token" = issued "google-oauth" "forge-token";
+      "${file}#ssh-signing-key" = {
+        origin = "imported";
+        place = "keystore";
+        procedure = "reissue-legacy";
+        class = "signing-key";
+      };
+      "${file}#ssh-public-key" = {
+        origin = "imported";
+        place = "keystore";
+        class = "identifier";
+      };
+      "${file}#glm-api-key" = issued "zai" "third-party-key";
+      "${file}#cerebras-api-key" = issued "cerebras" "third-party-key";
+      "${file}#firecrawl-api-key" = issued "firecrawl" "third-party-key";
+      "${file}#huggingface-token" = issued "huggingface" "third-party-key";
+      "${file}#bitwarden-email" = identifier "keystore";
+      "${file}#atuin-key" = {
+        origin = "generated";
+        place = "atuin";
+        procedure = "event-only";
+        class = "data-key";
+      };
+      "${file}#mcp-agent-mail-bearer-token" = {
+        origin = "generated";
+        place = "mcp-agent-mail";
+        procedure = "reissue-legacy";
+        class = "service-shared";
+      };
+      "${file}#git-credentials" = issued "github-cameron" "forge-token";
+      "${file}#context7-api-key" = issued "context7" "third-party-key";
+      "${file}#aws-credentials" = issued "aws" "cloud-admin";
+      "${file}#tm-source-drive-data-root" = identifier "keystore";
+      "${file}#moshi-pairing-token" = issued "moshi" "third-party-key";
+      "${file}#nsc-token" = issued "namespace" "third-party-key";
+    };
 }

@@ -162,6 +162,14 @@ in
       intervalDays = null;
       triggers = [ ];
       risk = "none";
+      neverReplaced = true;
+    };
+    fixture = {
+      description = "Not a secret: a canary or test value that protects nothing and exists so tooling has something to encrypt and decrypt";
+      intervalDays = null;
+      triggers = [ ];
+      risk = "none";
+      neverReplaced = true;
     };
   };
 }

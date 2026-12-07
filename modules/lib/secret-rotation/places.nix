@@ -125,5 +125,9 @@
     k3d = {
       description = "The local k3d cluster: the step CLI and ArgoCD";
     };
+    namespace = {
+      description = "Namespace: the workspace's API tokens";
+      url = "https://cloud.namespace.so";
+    };
   };
 }

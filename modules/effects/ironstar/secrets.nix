@@ -139,6 +139,10 @@
       place = "clan";
       procedure = "regenerate";
       class = "cloud-admin";
+      mirrors = [
+        "vars:ironstar-effects-secrets/cloudflare-api-token"
+        "vars:ironstar-effects-secrets/github-token"
+      ];
     };
   };
 }

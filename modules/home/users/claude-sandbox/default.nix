@@ -257,4 +257,35 @@ let
 in
 {
   flake.users.claude-sandbox.contentPrivate = content;
+
+  flake.secretRotation.secrets =
+    let
+      file = "legacy:secrets/home-manager/users/claude-sandbox/secrets.yaml";
+    in
+    {
+      "${file}#linear-api-key-personal" = {
+        origin = "issued";
+        place = "linear";
+        procedure = "reissue-legacy";
+        class = "third-party-key";
+        overlap = true;
+      };
+      "${file}#linear-api-key-work" = {
+        origin = "issued";
+        place = "linear";
+        procedure = "reissue-legacy";
+        class = "third-party-key";
+        overlap = true;
+      };
+      "${file}#linear-workspace-personal" = {
+        origin = "issued";
+        place = "linear";
+        class = "identifier";
+      };
+      "${file}#linear-workspace-work" = {
+        origin = "issued";
+        place = "linear";
+        class = "identifier";
+      };
+    };
 }

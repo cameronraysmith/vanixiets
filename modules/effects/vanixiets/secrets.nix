@@ -235,13 +235,22 @@ in
       procedure = "reissue-prompt";
       class = "app-key";
       overlap = true;
-      mirrors = [ "vars:vanixiets-effects-secrets/secrets" ];
+      mirrors = [
+        "vars:vanixiets-effects-secrets/secrets"
+        "legacy:secrets/shared.yaml#FLAKE_UPDATER_PRIVATE_KEY"
+      ];
     };
     "vars:vanixiets-effects-secrets/secrets" = {
       origin = "generated";
       place = "clan";
       procedure = "regenerate";
       class = "cloud-admin";
+      mirrors = [
+        "vars:vanixiets-effects-secrets/cloudflare-api-token"
+        "vars:vanixiets-effects-secrets/github-token"
+        "vars:vanixiets-effects-secrets/r2-evidence-secret-access-key"
+        "vars:vanixiets-effects-secrets/flake-updater-private-key"
+      ];
     };
   };
 }
