@@ -131,6 +131,10 @@
             package-git-xet.class = "small";
             package-golem-binary.class = "small";
             package-greptimedb-bin.class = "small";
+            package-herdr-path-picker = {
+              class = "medium";
+              measured = false;
+            };
             package-hindsight.class = "small";
             package-home-package-names.class = "small";
             package-ic-wasm-bin.class = "small";
@@ -313,6 +317,10 @@
             package-golem-binary = {
               class = "large";
               reason = packageBuild;
+            };
+            package-herdr-path-picker = {
+              class = "medium";
+              measured = false;
             };
             package-hindsight.class = "medium";
             package-home-package-names.class = "small";

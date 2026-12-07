@@ -9,6 +9,7 @@
     }:
     let
       herdr = lib.getExe config.programs.herdr.package;
+      pathPicker = lib.getExe pkgs.herdr-path-picker;
       # Open a new focused herdr tab and run the given command in it, labelled
       # after the command unless `--label NAME` overrides it. herdr has no
       # single-shot "new tab running X", so this creates the tab then runs the
@@ -150,6 +151,30 @@
                 type = "shell";
                 command = ''"$HERDR_BIN_PATH" pane move "$HERDR_ACTIVE_PANE_ID" --new-tab --focus'';
                 description = "break pane out to new tab";
+              }
+              {
+                key = "prefix+i";
+                type = "popup";
+                width = "80%";
+                height = "80%";
+                command = "${pathPicker} relative";
+                description = "insert paths relative to the pane's directory";
+              }
+              {
+                key = "prefix+shift+i";
+                type = "popup";
+                width = "80%";
+                height = "80%";
+                command = "${pathPicker} absolute";
+                description = "insert absolute paths under the pane's directory";
+              }
+              {
+                key = "prefix+shift+e";
+                type = "popup";
+                width = "80%";
+                height = "80%";
+                command = "${pathPicker} absolute ${config.home.homeDirectory}/projects";
+                description = "insert absolute paths under ~/projects";
               }
             ];
           };
