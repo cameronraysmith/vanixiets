@@ -83,6 +83,10 @@
             package-buzz-git-credential-nostr.class = "medium";
             package-buzz-git-sign-nostr.class = "medium";
             package-buzz-source.class = "small";
+            package-clan-cli = {
+              class = "medium";
+              measured = false;
+            };
             package-clan-update-ask.class = "small";
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "small";
@@ -265,6 +269,10 @@
               reason = packageBuild;
             };
             package-buzz-source.class = "small";
+            package-clan-cli = {
+              class = "medium";
+              measured = false;
+            };
             package-clan-update-ask.class = "small";
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "small";

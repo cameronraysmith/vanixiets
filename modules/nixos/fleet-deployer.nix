@@ -18,7 +18,7 @@
 # flake.lib.fleetDeployer.failures, asserted by modules/checks/machines.nix,
 # holds the account's authorized keys to the requesters' forced-command
 # lines and the key directory to its declared mode.
-{ config, inputs, ... }:
+{ config, ... }:
 let
   d = config.flake.lib.fleetDeployer;
   secretsModule = config.flake.modules.nixos.secrets;
@@ -36,7 +36,7 @@ in
       inherit (d) account;
       stateDir = cfg.requestConfig.stateDir;
       keyDir = "${stateDir}/keys";
-      clan = inputs.clan-core.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      clan = pkgs.clan-cli;
       requestConfig = pkgs.writeText "fleet-deploy-config.json" (builtins.toJSON cfg.requestConfig);
       request = pkgs.symlinkJoin {
         name = "fleet-deploy-request-${account}";

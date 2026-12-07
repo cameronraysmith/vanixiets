@@ -1,7 +1,5 @@
 {
   lib,
-  inputs,
-  stdenv,
   writeShellApplication,
   coreutils,
   git,
@@ -10,11 +8,12 @@
   dix,
   openssh,
   comin-idle-wait,
+  clan-cli,
 }:
 writeShellApplication {
   name = "clan-update-ask";
   runtimeInputs = [
-    inputs.clan-core.packages.${stdenv.hostPlatform.system}.default
+    clan-cli
     coreutils
     git
     jq

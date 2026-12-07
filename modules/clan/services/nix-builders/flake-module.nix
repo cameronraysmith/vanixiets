@@ -286,8 +286,7 @@ in
           # clan-cli runs its own nix, which loads the system nix.conf and so
           # this plugin; the loader finds no build for that nix unless the
           # dispatcher carries one built against it.
-          clanNix =
-            inputs.clan-core.packages.${pkgs.stdenv.hostPlatform.system}.clan-cli.runtimeDependenciesMap.nix;
+          clanNix = pkgs.clan-cli.runtimeDependenciesMap.nix;
         in
         {
           # The flake exports the client only under nixosModules; it sets

@@ -243,6 +243,8 @@ A `readerKeys` entry's `type` SHALL count as agreeing with its recipient's prefi
 - every file of an entry whose `unlocks` names a post-quantum reader key, when that file has a recipient of a classical type;
 - every encrypted file under `secrets/`, `sops/secrets/` or `vars/` that a post-quantum reader key with the `recovery` role does not read.
 
+**Reason**: the fleet's clan generates post-quantum machine keys through the override `pkgs/by-name/clan-cli`, held by `checks.x86_64-linux.clan-cli-age`, and stores each private half to the readers it already has, so a post-quantum key can be stored to a classical reader by clan itself.
+
 #### Scenario: A new machine key stored with a classical reader
 
 - **WHEN** `sops/secrets/cinnabar-age.key/secret` holds a post-quantum machine key and lists the classical `fleet-deployers` member among its recipients

@@ -2,7 +2,6 @@
 {
   perSystem =
     {
-      inputs',
       pkgs,
       lib,
       config,
@@ -31,7 +30,7 @@
             self.modules.terranix.cloudflare
           ];
           terraformWrapper.package = package;
-          terraformWrapper.extraRuntimeInputs = [ inputs'.clan-core.packages.default ];
+          terraformWrapper.extraRuntimeInputs = [ config.packages.clan-cli ];
           terraformWrapper.prefixText = ''
             # Fetch passphrase from clan secrets
             TF_VAR_passphrase=$(clan secrets get tf-passphrase)

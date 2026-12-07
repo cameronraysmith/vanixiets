@@ -178,7 +178,7 @@ in
           # (nixClassic.enable); everywhere else it execs the fleet's nix.
           (flakeLib.nixClassic pkgs)
           python
-          inputs'.clan-core.packages.default
+          self'.packages.clan-cli
           inputs'.nix2container.packages.skopeo-nix2container
           pkgs.just
           (flakeLib.withFleetNix pkgs "nh" pkgs.nh)

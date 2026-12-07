@@ -79,12 +79,12 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** a practical attack on ML-KEM-768, or on age's hybrid construction, is published, or age withdraws its claim for the hybrid keys
 - **THEN** this assumption is void for post-quantum reader keys, and the `secret-rotation` requirement `The post-quantum move is a dated batch whose progress the operator can see` loses the argument that a replaced value is protected
 
-### Requirement: A591 — clan and ssh-to-age generate only classical keys, and clan accepts imported post-quantum keys
+### Requirement: A591 — clan-core's clan-cli and ssh-to-age generate only classical keys, and clan accepts imported post-quantum keys
 
-It is true of clan-core `78d5de2` and ssh-to-age 1.3.0, the versions this fleet locks, independent of what this fleet builds, that both generate only classical keys, and that clan accepts a post-quantum key generated elsewhere.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+It is true of clan-core `78d5de2`'s own clan-cli package, with the age 1.3.2 it bundles, and of ssh-to-age 1.3.0, the versions this fleet locks, independent of what this fleet builds, that both generate only classical keys, and that clan accepts a post-quantum key generated elsewhere.
+A requirement relying on this assumption SHALL name it.
 
-**Commentary**: clan generates user and machine keys with `age-keygen` and no flag, from the age 1.3.2 its clan-cli wrapper puts ahead of the caller's `PATH`, so they are classical whatever age a host installs, while its recipient pattern, key-file parsing, public-key derivation, `key.json` round trip and sops encryption accept a post-quantum key. How clan's sops reaches age plugins is A690. ssh-to-age converts an Ed25519 key to an X25519 key.
+**Commentary**: clan-core's clan-cli generates user and machine keys with `age-keygen` and no flag, from the age 1.3.2 its wrapper puts ahead of the caller's `PATH`, so they are classical whatever age a host installs, while its recipient pattern, key-file parsing, public-key derivation, `key.json` round trip and sops encryption accept a post-quantum key. The fleet does not run that package as clan-core builds it: `pkgs/by-name/clan-cli` overrides its age with the fleet's 1.4.0, whose `age-keygen` makes post-quantum keys by default, and `checks.x86_64-linux.clan-cli-age` holds every consumer to that package, so whatever relies on the keys the fleet's clan generates relies on that override and its check, not on this assumption. How clan's sops reaches age plugins is A690. ssh-to-age converts an Ed25519 key to an X25519 key.
 
 **Evidence**: clan-core `78d5de2`: `clan_cli/secrets/sops.py:380` and `clan_lib/vars/secret_modules/age.py:319` run `age-keygen` without `-pq` through `nix_shell(["age"], …)`, and `clan_lib/vars/secret_modules/sops.py:75` generates a new machine key through the former; the clan-cli wrapper's script prepends its age 1.3.2 to `PATH` and sets `CLAN_PROVIDED_PACKAGES=age:git:nix`, so `nix_shell` runs that `age-keygen`. The probe of 2026-12-04 exercised clan's recipient pattern, key-file parsing, `age-keygen -y`, the `key.json` round trip (a 1959-character public key) and `sops_run` encryption and `updatekeys` with a post-quantum key, outside the wrapper's tools, and all accepted it. The probe of 2026-12-06 under the wrapper's `PATH` (`logs/pq-probes-age14-clan-20261206-162539.log`) got a 62-character `age1` key from `generate_private_key`, encrypted through `sops_run` to a post-quantum and a tagged reader, and decrypted with a tagged stand-in identity. A full `clan vars generate` with imported keys was not run. ssh-to-age v1.3.0 `convert.go` converts the Ed25519 key to Curve25519 and encodes it as an `age1` recipient; the probe of 2026-12-06 (`logs/pq-probes-age14-keygen-20261206-162600.log`) got a 62-character `age1` key and an `AGE-SECRET-KEY-1` identity from a throwaway Ed25519 key.
 
@@ -98,10 +98,10 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** clan's key generation and `sops_run` were probed on 2026-12-06 under the clan-cli wrapper's `PATH`, with the fleet's age 1.4.0 behind it
 - **THEN** key generation was classical, and encryption to post-quantum and tagged readers and decryption with a tagged identity succeeded
 
-#### Scenario: clan or ssh-to-age generates post-quantum keys, or clan refuses an imported one
+#### Scenario: clan-core's clan-cli or ssh-to-age generates post-quantum keys, or clan refuses an imported one
 
-- **WHEN** the locked clan-core generates keys with `-pq` or on an age that generates post-quantum keys by default, or refuses a post-quantum key the repository holds, or the locked ssh-to-age gains a conversion to a post-quantum key
-- **THEN** this assumption is void, and the post-quantum move's step that generates identities outside clan, and the decision whether to derive reader keys from SSH keys, must be re-decided
+- **WHEN** the locked clan-core's own clan-cli package generates keys with `-pq` or bundles an age that generates post-quantum keys by default, or clan refuses a post-quantum key the repository holds, or the locked ssh-to-age gains a conversion to a post-quantum key
+- **THEN** this assumption is void, and the post-quantum move's step that generates identities outside clan and imports them, and the decision whether to derive reader keys from SSH keys, must be re-decided
 
 ### Requirement: A592 — A reader key's recorded custody is where its private half lives
 
@@ -154,10 +154,12 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** the locked sops, sops-nix or clan reads `AGE_PQC_REQUIRED`, or refuses a classical reader by itself
 - **THEN** this assumption is void, and the `secret-rotation-interface` requirement `The structural check ties every reader key in the tree to an entry` is no longer the only control that keeps a classical reader out of a sops file
 
-### Requirement: A690 — clan runs sops with its own age's tagged-reader plugin and its own nixpkgs' plugins, and drops flake-reference plugins
+### Requirement: A690 — clan-core's clan-cli runs sops with its bundled age's tagged-reader plugin and its own nixpkgs' plugins, and drops flake-reference plugins
 
-It is true of clan-core `78d5de2`, independent of what this fleet builds, that clan runs sops with its bundled age 1.3.2's `age-plugin-tagpq` and each plugin named in `clan.secrets.age.plugins` from its own nixpkgs, both ahead of the caller's `PATH`, and passes no flake-reference plugin to sops.
-Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+It is true of clan-core `78d5de2`'s own clan-cli package, independent of what this fleet builds, that it runs sops with the `age-plugin-tagpq` of the age it bundles, 1.3.2, and each plugin named in `clan.secrets.age.plugins` from clan-core's nixpkgs, both ahead of the caller's `PATH`, and passes no flake-reference plugin to sops.
+A requirement relying on this assumption SHALL name it.
+
+**Commentary**: the fleet's clan is that package with the fleet's age 1.4.0 in place of 1.3.2 (`pkgs/by-name/clan-cli`, held by `checks.x86_64-linux.clan-cli-age`), so its sops finds age 1.4.0's `age-plugin-tagpq` and writes `mlkem768p256tagv2`; whatever relies on the stanza the fleet's clan writes relies on that override and its check, not on this assumption. Named plugins still resolve in clan-core's nixpkgs and flake-reference plugins still do not reach sops, which the empty plugin list relies on.
 
 **Evidence**: the clan-cli wrapper's script prepends its age 1.3.2 to `PATH`. `clan_lib/nix/shell.py:219-264` prepends sops and each named plugin, resolved in the wrapper's runtime-deps nixpkgs (age-plugin-yubikey 0.5.1), as a fixed `env PATH=…`; `sops_run` (`clan_cli/secrets/sops.py:296-308`) runs that inside `nix shell <reference>` for a flake reference, and the fixed `PATH` replaces the one `nix shell` built. The probe of 2026-12-06 (`logs/pq-probes-age14-clan-20261206-162539.log`) printed each command and the `PATH` sops ran with: clan wrote `mlkem768p256tag` with no plugin named, with `age-plugin-yubikey` named, which put 0.5.1 first, and with a flake reference to age 1.4.0, whose `age-plugin-tagpq` was not on that `PATH`; with nothing named, sops found age-plugin-yubikey 0.6.0 on the caller's `PATH`.
 
@@ -168,8 +170,8 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 #### Scenario: clan changes how its sops finds plugins
 
-- **WHEN** the locked clan-core bundles another age, resolves named plugins elsewhere than its own nixpkgs, or passes flake-reference plugins through to sops
-- **THEN** this assumption is void, and the plugin wiring of task 7.2, the empty-plugin-list check and open question 2 of the design must be re-decided
+- **WHEN** the locked clan-core's own clan-cli package bundles another age, resolves named plugins elsewhere than clan-core's nixpkgs, or passes flake-reference plugins through to sops
+- **THEN** this assumption is void, and the plugin wiring of task 7.2 and the empty-plugin-list check must be re-decided
 
 ### Requirement: A691 — age-plugin-yubikey 0.6.0 decrypts both tagged stanza versions on the key, prompts for the touch only by its LED, and fails closed without the key
 
