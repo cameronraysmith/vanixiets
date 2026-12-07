@@ -3,7 +3,8 @@
 # `sandbox-bootstrap` target, run before Nix exists and needing no Makefile:
 # installs the pinned Nix with scripts/bootstrap/install-nix.sh when there is
 # none, puts the default Nix profile on an Antigravity PATH line, and runs
-# the sandbox-setup app from main, which does everything else. Exits with the
+# the sandbox-setup app from main, which does everything else, naming this
+# checkout in SANDBOX_CLONE for its dev shell warm-up. Exits with the
 # first failing step's status; the caller's `|| true` keeps the platform's
 # install from failing. The `claude-sandbox-setup-script` check shellchecks
 # this file and holds its /etc/environment step and `nix run` command.
@@ -43,6 +44,7 @@ bootstrap() {
     set -u
   fi
 
+  export SANDBOX_CLONE=$root
   nix --extra-experimental-features 'nix-command flakes' run \
     --option substituters 'https://cache.nixos.org https://cache.scientistexperience.net?priority=45' \
     --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= cache.scientistexperience.net-1:N9ZeWasooJLXEwaN+rd4MMyBuGpAtcUAXrEUPBT5cXI=' \

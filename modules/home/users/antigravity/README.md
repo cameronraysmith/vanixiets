@@ -11,7 +11,7 @@ This repository's is `bash scripts/sandbox-bootstrap.sh || true` (`make sandbox-
 
 - installs Nix with `bash scripts/bootstrap/install-nix.sh` when `nix` is absent and `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` does not exist, which pins the fleet's Nix, starts its daemon and trusts the `sudo` group, so `antigravity` may pass the fleet's caches; nothing on this path needs `make`;
 - when a line of `/etc/environment` begins `PATH=/opt/antigravity/bin:`, bare or quoted, without `/nix/var/nix/profiles/default/bin`, inserts that directory directly after `/opt/antigravity/bin:` through `sudo -n` (printing `cannot write … without sudo` and going on when that fails), so an agent command can run `nix` even when `sandbox-setup` fails before its own rewrite;
-- runs the flake app `sandbox-setup` from `git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1`, with `cache.nixos.org` and `cache.scientistexperience.net` and their keys, never from the clone.
+- runs the flake app `sandbox-setup` from `git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1`, with `cache.nixos.org` and `cache.scientistexperience.net` and their keys, never from the clone, naming the clone's directory in `SANDBOX_CLONE`.
 
 All three steps' output goes to the install command's output and is appended to `~/.local/state/sandbox-bootstrap/install.log` as it comes.
 
@@ -21,12 +21,19 @@ It then runs the claude-sandbox setup step for that profile: it walks `main`'s 5
 CI publishes that closure through `checks.x86_64-linux.home-manager-antigravity`.
 When no profile is selected it prints one line on stderr listing the known profiles and does nothing.
 
+After its marker line, for a profile whose `devShells` in `flake.lib.sandboxSetupProfiles` is not empty (`antigravity` lists `default`) and when `SANDBOX_CLONE` names a directory, `sandbox-setup` starts one job in a new session, with stdin from `/dev/null`, and returns without waiting for it.
+In the clone, the job runs `nix develop --accept-flake-config --no-write-lock-file .#<name> --command true` for each listed dev shell under `timeout 600`, then `nix flake archive --accept-flake-config --no-write-lock-file` under `timeout 900`, with the `nix` a terminal finds first (`~/.nix-profile/bin`, then `/nix/var/nix/profiles/default/bin`).
+That is what the person's first `direnv allow` would do: the evaluation fills Nix's evaluation cache and builds the environment, the dev shell's hook runs once and writes what a first entry writes (`AGENTS.md`, `CLAUDE.md`, the prek and mergify hooks in `.git`, `core.hooksPath`), and the archive fetches every locked input that nix-direnv archives after its evaluation, so that first entry then takes seconds and fetches nothing.
+Setup's own activation trusts only `main` and the two named cache keys, with `accept-flake-config false`; the job accepts the clone's flake configuration, as `.envrc` does, because it does in the clone the person was given what his own entry would do there.
+Setup itself writes no file into the clone and never runs `direnv allow`; a failed or timed-out part changes nothing setup reported for the home and shows only in the job's line.
+The `claude-sandbox` profile lists no dev shells, and its setup box passes no clone, so a Claude Code environment starts no job.
+
 The script exits with the first failing step's status, and `|| true` keeps that from failing the platform's setup; the agent then starts without the profile.
 
 ## Operator notes
 
 - The setup runs at the start of every conversation, since each conversation starts a fresh environment: the Nix install, an evaluation of about a minute and the closure's fetch each time.
-- If the environment restricts the network, allow `github.com` and `*.githubusercontent.com` (the clone, the Nix installer's release and the shallow fetch of `main`), `*.nixos.org` and `*.scientistexperience.net` (input sources, the app's wrapper inputs and the closure).
+- If the environment restricts the network, allow `github.com` and `*.githubusercontent.com` (the clone, the Nix installer's release and the shallow fetch of `main`), `*.nixos.org` and `*.scientistexperience.net` (input sources, the app's wrapper inputs and the closure), and, for the dev shell warm-up, the hosts of the flake's locked inputs (`github.com` tarballs and `git.clan.lol` among them) and the caches its `nixConfig` lists.
 - Nothing is secret: the profile declares no sops secrets and the environment needs no variables.
 - `/opt/antigravity/bin/gh` is the platform's launcher holding its GitHub plugin's credentials, so it stays first on PATH ahead of the profile's `gh`, and the profile sets no git credential helper naming its own `gh`, which would bypass the launcher.
   The launcher writes its own credential helper with `git config --global`, and, when `git config --global --get user.name` or `user.email` prints nothing, writes the connected account's name and noreply address there, which would then override the profile's author.
@@ -77,5 +84,7 @@ The environment is discarded with its conversation, and the next conversation's 
 
 ## What a conversation sees
 
-`~/.local/state/sandbox-bootstrap/` holds `install.log` (the Nix installer's output and that of every `sandbox-setup` run, including its lines for each PATH file), `setup.log` (one marker line per run, as described in `modules/home/users/claude-sandbox/README.md`), `run.log` (the walk, fetch and activation output) and `report.json` (the generation, closure size and tools).
+`~/.local/state/sandbox-bootstrap/` holds `install.log` (the Nix installer's output and that of every `sandbox-setup` run, including its lines for each PATH file), `setup.log` (one marker line per run, as described in `modules/home/users/claude-sandbox/README.md`), `run.log` (the walk, fetch and activation output), `report.json` (the generation, closure size and tools), and, once the dev shell warm-up has run, `devshell.log` (its output) and `warm-up.log`.
+`warm-up.log` gets one line per job when it ends, `<time> clone=<dir> head=<commit> nix=<version> develop.<name>=<status>/<seconds>s archive=<status>/<seconds>s`, where status 124 is a timeout; a line ending `cd=failed` means no part ran, and no line means the job is still running, was ended before it finished or did not start, which `devshell.log` then says.
+Until the job's hook run, some minutes after setup's marker (5 min 22 s measured), the clone has no `core.hooksPath` and no repository hooks, so a commit the agent makes in that window runs no treefmt, staged gitleaks scan or comment gate and gets no `Change-Id` trailer; that is the window's expected result, not a fault, and `AGENTS.md` appearing in the clone marks its end.
 The profile writes the agent context to `~/.gemini/GEMINI.md` and the skill manifest `~/.gemini/config/skills.json`, which names the skill copies in `~/.agents/skills`; whether the remote environment's agent reads them is not yet observed.

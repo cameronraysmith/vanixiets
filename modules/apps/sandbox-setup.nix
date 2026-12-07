@@ -4,20 +4,23 @@
 # `flake.lib.sandboxSetupProfiles` that SANDBOX_PROFILE names, else antigravity
 # in an Antigravity environment, else the one named as the invoking user,
 # doing nothing when none is named. Every command the apps call comes from
-# runtimeInputs, except the system's sudo, and the preamble passes the caches
-# and keys from lib/caches.nix explicitly, whatever nix.conf says.
+# runtimeInputs, except the system's sudo and the dev shell warm-up's nix,
+# which is the environment's own, and the preamble passes the caches and keys
+# from lib/caches.nix explicitly, whatever nix.conf says; the warm-up instead
+# accepts the clone's flake configuration, as the person's own entry would.
 { config, lib, ... }:
 let
   inherit (config.flake.lib.sandboxCaches) hosts substituters publicKeys;
 
   profiles = config.flake.lib.sandboxSetupProfiles;
 
-  # The profile's A, L, U and H, one assignment per line.
+  # The profile's A, L, U, H and W, one assignment per line.
   assignments = profile: p: [
     "A=${lib.escapeShellArg ''homeConfigurations."${profile}@x86_64-linux".activationPackage.outPath''}"
     "L=${lib.escapeShellArg p.logDirectory}"
     "U=${lib.escapeShellArg p.user}"
     "H=${lib.escapeShellArg p.home}"
+    "W=(${lib.escapeShellArgs p.devShells})"
   ];
 
   # Selects the profile sandbox-setup-select.sh names; no profile is named
@@ -58,7 +61,8 @@ in
   # `claude-sandbox-setup-script` check holds all three to the profile), the
   # files its platform takes PATH from, whose PATH= line sandbox-setup
   # rewrites to name the profile, and the dev shells whose build inputs the
-  # `sandbox-manifest` check lists for it.
+  # `sandbox-manifest` check lists for it and which setup warms in the clone
+  # the install step names.
   flake.lib.sandboxSetupProfiles = {
     claude-sandbox = {
       user = "root";
@@ -109,6 +113,7 @@ in
             pkgs.gawk
             pkgs.git
             pkgs.nix
+            pkgs.util-linuxMinimal
           ];
           # Never abort before `exit 0`: a failing setup step stops the session.
           bashOptions = [ ];
@@ -117,7 +122,7 @@ in
             C=${lib.escapeShellArg (lib.head (lib.filter (lib.hasPrefix "https://${lib.head hosts}") substituters))}
             S=(${lib.escapeShellArgs substituters})
             K=(${lib.escapeShellArgs publicKeys})
-            ${selection}${builtins.readFile ./sandbox-setup.sh}
+            ${selection}${builtins.readFile ./sandbox-setup-warm.sh}${builtins.readFile ./sandbox-setup.sh}
           '';
 
           # Build locally; never ask a remote cache for this path (see

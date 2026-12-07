@@ -1,0 +1,16 @@
+# The declared drvPath differences of publish-sandbox-closure-pointer's
+# dev shell warm-up, delivered first without the pointer, run from its
+# parent to its commit:
+# `just drv-diff <parent> <commit> openspec/changes/publish-sandbox-closure-pointer/drv-delta-warm-up.txt`.
+# Both setup apps gain the warm-up's text and util-linux's setsid; no home,
+# host or runtime test changes. The checks built from the whole flake
+# source are allowed by modules/apps/drv-diff-base-allow.txt and are not
+# repeated here.
+checks.x86_64-linux.package-sandbox-setup changed  # the sandbox-setup package: the warm-up sidecar, W, and util-linuxMinimal in runtimeInputs (modules/apps/sandbox-setup.nix, sandbox-setup.sh, sandbox-setup-warm.sh)
+checks.x86_64-linux.package-claude-sandbox-setup changed  # the same text with W=(), so it starts no job (modules/apps/sandbox-setup.nix)
+checks.aarch64-darwin.package-sandbox-setup changed  # as on x86_64-linux
+checks.aarch64-darwin.package-claude-sandbox-setup changed  # as on x86_64-linux
+checks.x86_64-linux.apps-build changed  # takes both setup apps' programs
+checks.aarch64-darwin.apps-build changed  # takes both setup apps' programs
+checks.x86_64-linux.sandbox-manifest changed  # lists both setup apps
+checks.x86_64-linux.claude-sandbox-setup-script changed  # depends on both setup apps and gains the warm-up rows (modules/checks/claude-sandbox-setup-script.nix, scripts/sandbox-bootstrap.sh)

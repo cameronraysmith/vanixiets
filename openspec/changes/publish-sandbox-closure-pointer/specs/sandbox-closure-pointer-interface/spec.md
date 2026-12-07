@@ -321,7 +321,7 @@
 
 ### Requirement: Setup fetches the profile's dev shells after activation
 
-(R7) After activating from a pointer, `sandbox-setup` SHALL start one detached job and return without waiting for it; for each name in its profile's `devShells`, the job SHALL run `nix-store --realise --max-jobs 0` of the manifest's `devshell <name>` and `inputs` paths and then evaluate the clone's dev shell with the installable and flags `.envrc` passes, writing to `devshell.log`; a profile with no dev shells, or a setup that walked, SHALL start none.
+(R7) After activating from a pointer, `sandbox-setup` SHALL start one detached job and return without waiting for it; for each name in its profile's `devShells`, the job SHALL run `nix-store --realise --max-jobs 0` of the manifest's `devshell <name>` and `inputs` paths and then evaluate the clone's dev shell with the installable and flags `.envrc` passes, writing to `devshell.log`; a profile with no dev shells SHALL start none, and a setup that walked SHALL start only the warm-up of R7d.
 
 **Relies on**: A670, A673, A674.
 
@@ -371,6 +371,32 @@
 
 - **WHEN** the dev shell evaluation runs past 300 s
 - **THEN** it is stopped, the marker records the timeout, the home stays activated, and the person's first entry evaluates as it would without the job
+
+### Requirement: Without a pointer, setup warms the clone's dev shells
+
+(R7d) When the install step names the clone in `SANDBOX_CLONE` and the selected profile's `devShells` is not empty, `sandbox-setup` SHALL, after its marker, start one job in a new session with stdin from `/dev/null` and return without waiting for it; in the clone, the job SHALL run `nix develop --accept-flake-config --no-write-lock-file .#<name> --command true` for each name, then `nix flake archive --accept-flake-config --no-write-lock-file`; otherwise setup SHALL start none.
+
+**Relies on**: A673, A674.
+
+**Discharged by**: `sandbox-setup-warm.sh` and `sandbox-setup.sh`; the `claude-sandbox-setup-script` check's rows `warm-no-clone`, `warm-no-shells` and `warm-detached`.
+
+**Commentary**: delivered first, without the pointer (design D14): the job evaluates in the environment and fetches each input from its origin or from a cache the flake's configuration names. R7, R7a and R7c, the realise from the manifest, are paused pending the measurement of task 5.5; R7b holds for this job as written.
+
+#### Scenario: An Antigravity setup with no pointer
+
+- **WHEN** the install step runs `sandbox-setup` for `antigravity` from its checkout
+- **THEN** setup returns before the job ends, the job's line reaches `warm-up.log`, and once it ends `AGENTS.md` exists in the clone and the person's first `direnv allow` fetches nothing
+
+### Requirement: The warm-up is bounded and recorded, and never fails setup
+
+(R7e) The warm-up job SHALL use the `nix` found first in the home's `.nix-profile/bin` and then in `/nix/var/nix/profiles/default/bin`, SHALL bound its evaluation by 600 s and its archive by 900 s, and SHALL append one line to `warm-up.log` in the log directory with each part's status and seconds; a part's failure or timeout, or a failure to start the job, SHALL change nothing setup reported for the home.
+
+**Discharged by**: `sandbox-setup-warm.sh`; the `claude-sandbox-setup-script` check's rows `warm-detached`, `warm-failing`, `warm-timeout` and `warm-launch-fails`, and the mutants that must fail them.
+
+#### Scenario: A part fails or times out
+
+- **WHEN** the archive fails, or the evaluation runs past its timeout
+- **THEN** the job's line records that part's status, 124 for the timeout, `setup.log`'s marker is unchanged, and the home stays activated
 
 ### Requirement: The repository's direnv file is unchanged
 

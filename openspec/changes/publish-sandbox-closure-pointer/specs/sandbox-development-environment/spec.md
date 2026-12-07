@@ -6,6 +6,8 @@ When setup ran from a published commit and the checkout is at that commit, a per
 
 **Relies on**: A670, A673, A674.
 
+**Commentary**: the warm-up is delivered first, without the pointer (design D14, interface R7d): it evaluates the checkout's own development environment and fetches every input from its origin or from a cache the flake's configuration names, so once its job has ended with both parts at status 0 this requirement holds for a checkout at whatever commit the platform cloned, with no published commit involved. The other three requirements of this capability hold without the pointer too: the environment the warm-up prepares is the checkout's own, setup approves nothing and loads nothing for the person, and setup still walks when nothing is published. The pointer's remaining steps are paused pending the measurement of task 5.5, which decides whether taking the inputs from the published manifest is still worth its machinery.
+
 #### Scenario: A person enters the repository after setup
 
 - **WHEN** setup has finished in a sandbox environment whose checkout is at the published commit, and the person gives his approval to the checkout's directory

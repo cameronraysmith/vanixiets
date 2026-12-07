@@ -1,10 +1,13 @@
 # One sandbox profile's setup step. sandbox-setup.nix defines R, C, S and K
-# from lib/caches.nix above this text, and the profile's A (activation package
-# attribute), L (log directory), U (activating user) and H (its home).
+# from lib/caches.nix above this text, the profile's A (activation package
+# attribute), L (log directory), U (activating user), H (its home) and W (its
+# dev shells), and warm_dev_shells from sandbox-setup-warm.sh.
 # Three stages, composed at the bottom: choose the closure (the pinned path, or
 # main's newest published one), realise it without building, and activate it
 # unless it is already current. One marker in setup.log records their results,
-# and the script always exits 0: a failing setup step stops the session.
+# and is setup.log's last line, which the session hooks read. Then the dev shell
+# warm-up starts in the clone SANDBOX_CLONE names, if any, and the script
+# always exits 0: a failing setup step stops the session.
 
 # One word each: the Q97 probe saw an unquoted list split into arguments.
 O=(--option substituters "${S[*]}" --option trusted-public-keys "${K[*]}" --option accept-flake-config false)
@@ -82,4 +85,5 @@ ar=$(activate "$ready")
 t3=$(date +%s)
 echo "$(date -u +%FT%TZ) mode=$mode tip=$tip rev=$rev dist=$dist skip=${skips#,} select=$((t1 - t0))s" \
   "realise=$rr/$((t2 - t1))s activate=$ar/$((t3 - t2))s nix=$(nix-store --version | awk '{print $NF}') P=${path:-none}" >>"$L/setup.log"
+warm_dev_shells "${SANDBOX_CLONE:-}" "${W[@]}"
 exit 0

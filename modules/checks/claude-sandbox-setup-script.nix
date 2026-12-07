@@ -7,7 +7,8 @@
 # evaluated, over each package's script text; its build depends on both
 # packages, whose writeShellApplication builds shellcheck them, shellchecks
 # the install script, and runs it unmodified against stubs and fixtures,
-# failing on any row whose status, log line or file differs.
+# failing on any row whose status, log line or file differs; the dev shell
+# warm-up's rows source its sidecar against a fixture clone and a stub nix.
 #
 # - the bootstrap is at most 200 columns per line, a tab counting 8, since the
 #   platform refuses a wider setup-script line (A187);
@@ -87,6 +88,8 @@ let
     lib.any (i: lib.sublist i n lines == want) (lib.range 0 (lib.length lines - n));
   installScript = ../../scripts/sandbox-bootstrap.sh;
   selectScript = ../apps/sandbox-setup-select.sh;
+  warmScript = ../apps/sandbox-setup-warm.sh;
+  warmCall = "\nwarm_dev_shells \"\${SANDBOX_CLONE:-}\" \"\${W[@]}\"\nexit 0";
   # The antigravity profile's PATH files, each placed under the fixture root $P.
   listed = lib.concatMapStringsSep " " (
     file: ''"$P${file}"''
@@ -194,6 +197,37 @@ in
       packages = {
         inherit (config.packages) claude-sandbox-setup sandbox-setup;
       };
+      # The warm-up sidecar with each [from to] pair replaced, every `from`
+      # still required to occur in the source.
+      warmSource = builtins.readFile warmScript;
+      warmMutant =
+        name: pairs:
+        let
+          missing = lib.filter (pair: !lib.hasInfix (lib.head pair) warmSource) pairs;
+        in
+        assert lib.assertMsg (missing == [ ])
+          "the warm-up mutant ${name} no longer applies to modules/apps/sandbox-setup-warm.sh: ${toString (map lib.head missing)}";
+        pkgs.writeText "sandbox-setup-warm-${name}.sh" (
+          builtins.replaceStrings (map lib.head pairs) (map lib.last pairs) warmSource
+        );
+      foreground = [
+        ''setsid -f "$BASH"''
+        ''"$BASH"''
+      ];
+      foregroundMutant = warmMutant "foreground" [ foreground ];
+      dropReturn = [
+        "2>&1\n  return 0\n}"
+        "2>&1\n}"
+      ];
+      propagatingMutant = warmMutant "propagating" [
+        foreground
+        [
+          ''archive=$rc/$(($(date +%s) - t))s" >>"$log"''
+          ''archive=$rc/$(($(date +%s) - t))s" >>"$log"; return "$rc"''
+        ]
+        dropReturn
+      ];
+      launchMutant = warmMutant "launch-propagating" [ dropReturn ];
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -236,6 +270,9 @@ in
               || lib.hasInfix "put_profiles_on_paths ${lib.escapeShellArgs p.platformPathFiles}\n" packages.sandbox-setup.text
             ) profiles
           )) "sandbox-setup must rewrite every file a profile's platformPathFiles lists";
+          assert lib.assertMsg
+            (lib.all (package: lib.hasInfix warmCall package.text) (lib.attrValues packages))
+            "each setup app must start the dev shell warm-up after its marker and just before `exit 0`:${warmCall}";
           pkgs.runCommand "claude-sandbox-setup-script" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
             ${lib.concatMapStrings (package: "test -x ${lib.getExe package}\n") (lib.attrValues packages)}
             shellcheck ${installScript}
@@ -252,7 +289,7 @@ in
             ln -s ${pkgs.coreutils}/bin/dirname ${pkgs.coreutils}/bin/mkdir ${pkgs.coreutils}/bin/tee ${pkgs.gawk}/bin/awk ${pkgs.gnused}/bin/sed "$B"/
             stub() { printf '#!%s\n%s\n' "$bash" "$2" >"$1"; chmod +x "$1"; }
             stub "$S"/nix3/nix 'echo stub nix; exit 3'
-            stub "$S"/nix0/nix 'echo stub nix; exit 0'
+            stub "$S"/nix0/nix 'echo stub nix clone=''${SANDBOX_CLONE:-}; exit 0'
             stub "$S"/sudo-ok/sudo '[ "$1" = -n ] && shift; exec "$@"'
             ln -s ${pkgs.coreutils}/bin/true "$S"/sudo-ok/
             stub "$S"/sudo-fail/sudo 'exit 1'
@@ -271,6 +308,7 @@ in
             row nix-exit-3 3 "$PWD/none" "$B:$S/nix3"
             has home/.local/state/sandbox-bootstrap/install.log 'stub nix'
             row nix-exit-0 0 "$PWD/none" "$B:$S/nix0"
+            has nix-exit-0.out "stub nix clone=$T"
             installer 7
             row installer-exit-7 7 "$PWD/none" "$B:$S/late"
             has home/.local/state/sandbox-bootstrap/install.log 'stub installer'
@@ -384,6 +422,129 @@ in
             echo 'terminal: nix, just and sd from the profiles, gh from the platform'
             ! terminal "$P/devbox.orig" || fail 'terminal-unrewritten: the assertion passed without the rewrite' "$P/devbox.orig"
             echo 'terminal-unrewritten: fails as expected'
+
+            # The dev shell warm-up: warm_dev_shells sourced from $script, the
+            # sidecar or a mutant of it, with a fixture home whose profile
+            # holds a stub nix, a fixture clone, util-linux's setsid behind a
+            # stub that counts starts and refuses while $W/setsid-fails
+            # exists, and a timeout stub that records its limits and allows
+            # 2 s. The stub nix records its session, stdin, directory and
+            # arguments; its develop waits for $W/go for at most 5 s, then
+            # exits with $W/develop-rc, and its archive exits with
+            # $W/archive-rc. Each row starts from an empty state directory.
+            W=$PWD/warm
+            mkdir -p "$W"/home/.nix-profile/bin "$W"/bin "$W"/clone
+            ${pkgs.git}/bin/git -C "$W"/clone init -q
+            ${pkgs.git}/bin/git -C "$W"/clone -c user.name=t -c user.email=t@t commit -q --allow-empty -m t
+            head=$(${pkgs.git}/bin/git -C "$W"/clone rev-parse --short=12 HEAD)
+            stub "$W"/bin/setsid "echo started >>$W/starts; [ ! -e $W/setsid-fails ] || { echo setsid refused >&2; exit 1; }; exec ${pkgs.util-linuxMinimal}/bin/setsid \"\$@\""
+            stub "$W"/bin/timeout "echo \"\$1 \$2 \$3\" >>$W/limits; shift 3; exec ${pkgs.coreutils}/bin/timeout 2 \"\$@\""
+            cat >"$W"/home/.nix-profile/bin/nix <<EOF
+            #!$bash
+            [ "\$*" = --version ] && { echo 'nix (Nix) 2.35.4'; exit 0; }
+            echo "\$(awk '{print \$6}' /proc/\$\$/stat) \$(readlink /proc/\$\$/fd/0) \$PWD \$*" >>$W/calls
+            case "\$*" in
+              *' develop '*) for i in \$(seq 50); do [ -e $W/go ] && exit "\$(cat $W/develop-rc)"; sleep 0.1; done; exit 9 ;;
+              *) exit "\$(cat $W/archive-rc)" ;;
+            esac
+            EOF
+            chmod +x "$W"/home/.nix-profile/bin/nix
+            reset() {
+              rm -rf "$W"/state "$W"/starts "$W"/calls "$W"/limits "$W"/go "$W"/setsid-fails
+              mkdir "$W"/state
+              echo "$1" >"$W"/develop-rc
+              echo "$2" >"$W"/archive-rc
+            }
+            warm() {
+              (L=$W/state H=$W/home PATH=$W/bin:${pkgs.coreutils}/bin:${pkgs.gawk}/bin:${pkgs.git}/bin
+                . "$script"
+                warm_dev_shells "$@") >"$W/out" 2>&1 || fail "$row: warm_dev_shells returned non-zero" "$W/out"
+            }
+            settled() {
+              for _ in $(seq 100); do
+                [ -s "$W"/state/warm-up.log ] && return
+                sleep 0.1
+              done
+              fail "$row: no line in warm-up.log" "$W"/state/devshell.log
+            }
+            line() { cat "$W"/state/warm-up.log; }
+            ours=$(awk '{print $6}' /proc/self/stat)
+
+            none() {
+              row=$1
+              shift
+              reset 0 0
+              warm "$@"
+              [ ! -e "$W"/starts ] && [ -z "$(ls -A "$W"/state)" ] || fail "$row: a job started" "$W/out"
+              echo "$row: nothing started"
+            }
+            detached() {
+              row=warm-detached
+              reset 0 0
+              warm "$W"/clone default
+              [ ! -e "$W"/state/warm-up.log ] || fail "$row: warm_dev_shells waited for the job" "$W"/state/warm-up.log
+              touch "$W"/go
+              settled
+              [ "$(wc -l <"$W"/starts)" = 1 ] || fail "$row: not one start" "$W"/starts
+              printf '%s\n' \
+                "/dev/null $W/clone --extra-experimental-features nix-command flakes develop --accept-flake-config --no-write-lock-file .#default --command true" \
+                "/dev/null $W/clone --extra-experimental-features nix-command flakes flake archive --accept-flake-config --no-write-lock-file" >"$W"/calls.want
+              cut -d' ' -f2- "$W"/calls >"$W"/calls.got
+              same "$W"/calls.got "$W"/calls.want
+              ! grep -q "^$ours " "$W"/calls || fail "$row: the job ran in setup's session" "$W"/calls
+              printf '%s\n' '-k 30 600' '-k 30 900' >"$W"/limits.want
+              same "$W"/limits "$W"/limits.want
+              line | grep -qE "^[0-9TZ:-]+ clone=$W/clone head=$head nix=2\.35\.4 develop\.default=0/[0-9]+s archive=0/[0-9]+s$" ||
+                fail "$row: unexpected line" "$W"/state/warm-up.log
+              [ "$(ls -A "$W"/clone)" = .git ] && [ -z "$(${pkgs.git}/bin/git -C "$W"/clone status --porcelain)" ] ||
+                fail "$row: the clone changed" "$W"/calls
+              echo "$row: one detached job in the clone, develop then archive, both recorded"
+            }
+            failing() {
+              row=warm-failing
+              reset 0 7
+              touch "$W"/go
+              warm "$W"/clone default
+              settled
+              line | grep -qE " develop\.default=0/[0-9]+s archive=7/[0-9]+s$" || fail "$row: unexpected line" "$W"/state/warm-up.log
+              echo "$row: setup returned 0, the archive's failure only in the line"
+            }
+            timedout() {
+              row=warm-timeout
+              reset 0 0
+              warm "$W"/clone default
+              settled
+              line | grep -qE " develop\.default=124/[0-9]+s archive=0/[0-9]+s$" || fail "$row: unexpected line" "$W"/state/warm-up.log
+              echo "$row: setup returned 0, the timeout only in the line, the archive still ran"
+            }
+            launchfails() {
+              row=warm-launch-fails
+              reset 0 0
+              touch "$W"/setsid-fails
+              warm "$W"/clone default
+              [ ! -e "$W"/calls ] && [ ! -e "$W"/state/warm-up.log ] || fail "$row: a part ran" "$W/out"
+              has "$W"/state/devshell.log 'setsid refused'
+              echo "$row: setup returned 0, the refusal only in devshell.log"
+            }
+            # A mutant passes when its row fails with the expected message.
+            mutant() {
+              if (script=$2 && $3) >"$W/$1.out" 2>&1; then
+                fail "$1: the $3 row passed against the mutant" "$W/$1.out"
+              fi
+              has "$W/$1.out" "$4"
+              echo "$1: the $3 row fails as expected"
+            }
+
+            script=${warmScript}
+            none warm-no-clone "" default
+            none warm-no-shells "$W"/clone
+            detached
+            failing
+            timedout
+            launchfails
+            mutant warm-foreground ${foregroundMutant} detached 'warm-detached: warm_dev_shells waited for the job'
+            mutant warm-propagating ${propagatingMutant} failing 'warm-failing: warm_dev_shells returned non-zero'
+            mutant warm-launch-propagating ${launchMutant} launchfails 'warm-launch-fails: warm_dev_shells returned non-zero'
             touch "$out"
           '';
       };
