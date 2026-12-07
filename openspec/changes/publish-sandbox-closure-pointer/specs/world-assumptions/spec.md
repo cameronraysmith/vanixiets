@@ -50,13 +50,15 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A674 — A process the install step detaches outlives the install
 
-It is assumed, unverified, of an Antigravity remote environment, that a process the install command starts in a new session and does not wait for keeps running after the install command returns, until it ends by itself.
-Any requirement whose discharge depends on this assumption SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+It is true of an Antigravity remote environment, independent of what this fleet builds, that a process the install command starts in a new session and does not wait for keeps running after the install command returns, until it ends by itself.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: observed once, on 2026-12-07 in a fresh conversation at `main` `7045d3292fd4` (`logs/agy-devshell-warmup-acceptance-20261207-054645.md`): the dev shell warm-up the install step started was still running when the agent's first command ran, after the install had returned, and wrote its closing line with status 0 for both parts; its parent was then the platform's command listener, not init. A detached `sleep 900` started by an agent command was not killed by 16 minutes of idleness, though the platform froze it for about 323 s of them (`logs/agy-devshell-warmup-nopointer-20261207-042400.md`).
 
 #### Scenario: The platform ends the install's processes
 
-- **WHEN** the dev shell prefetch's marker line never reaches `setup.log`, and `devshell.log` stops short of the realise's end, in an environment whose install returned
-- **THEN** this assumption is void, and the prefetch must run before the install returns
+- **WHEN** a detached job the install step starts, the dev shell warm-up's or the prefetch's, never writes its closing line, and `devshell.log` stops short of the job's end, in an environment whose install returned
+- **THEN** this assumption is void, and that job must run before the install returns
 
 ### Requirement: A675 — An Antigravity environment's link is capped at about 21 MB/s
 

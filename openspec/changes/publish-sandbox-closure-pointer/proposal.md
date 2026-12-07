@@ -5,6 +5,11 @@ CI has already evaluated and built every one of those artifacts and published th
 After setup, the repository's development environment is not ready either: measured in a fresh environment, the person's first `direnv allow` costs about 360 s in all, of which about 230 s is nix-direnv fetching 43 flake inputs the dev shell never uses, one GitHub tarball at a time, 62 s is a cold evaluation and 57.5 s is 925 MB of build inputs.
 The person steering this work asked for both to be solved together, with the dev shell given the same care as the home: the most performant download and no repetition of evaluation CI already did, done right the first time.
 
+The signed pointer is shelved (design D15).
+The dev shell warm-up was delivered without it and accepted in a fresh conversation, and with the warm-up in place the pointer no longer improves the person's entry into the dev shell.
+What it would still save, setup's selection phase at the start of each conversation and about half the background work, does not pay for a signing key, an effect, a branch, a ruleset pair and a second route by which sandboxes are told what to run.
+The checks and the pointer program that have landed are inert, and the sections below describe the whole plan, kept so it can be resumed.
+
 ## What Changes
 
 **CI publishes a manifest of what it built, and a pointer to it**

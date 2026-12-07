@@ -355,6 +355,7 @@
 **Discharged by**: `sandbox-setup.sh`, which names no direnv command and no path in the checkout.
 
 **Commentary**: with the evaluation in form 1 of the design's D9 nothing is written there; with form 2, recommended pending the person, the hook writes what a person's first entry would.
+Superseded: "recommended pending the person" is the state before the design's D14, where form 2 is recorded as adopted and delivered.
 
 #### Scenario: After setup
 
