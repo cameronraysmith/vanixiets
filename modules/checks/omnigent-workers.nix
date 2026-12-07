@@ -925,7 +925,6 @@
       ];
       workerInputNames = [
         "contentPrivate"
-        "llm-agents"
       ];
       evaluates = h: (builtins.tryEval h.activationPackage.drvPath).success;
       reachHome =

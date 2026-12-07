@@ -1,6 +1,5 @@
 {
   config,
-  inputs,
   lib,
   ...
 }:
@@ -8,14 +7,13 @@ let
   modules = config.flake.modules.homeManager;
   runtimePackages = config.flake.lib.omnigentRuntimePackages;
   # The only `flake` a worker home receives: the names its modules read
-  # (llm-agents through omp, pi and openspec; the packages for claude-code).
+  # (the packages for claude-code).
   # A person's private content and whole home configurations are bindings to
   # `throw` rather than absent, so a reach fails catchably under tryEval
   # (checks.x86_64-linux.omnigent-worker-scope). A name is added only when a
   # worker home needs it and it is no route to a person's settings.
   workerFlake = {
     inputs = {
-      inherit (inputs) llm-agents;
       contentPrivate = throw "omnigent worker home: contentPrivate is outside the worker's inputs";
     };
     inherit (config.flake) packages;
