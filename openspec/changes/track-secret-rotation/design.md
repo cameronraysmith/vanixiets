@@ -49,6 +49,7 @@ No rotation date is recorded anywhere today. `secret-custody` records that narro
 - Moving transit or signatures to post-quantum algorithms ("Transit and signatures").
 - Deleting the retired vars and secrets, which a separate cleanup change does (D10).
 - A scheduled reminder (D6).
+- Entering every secret that exists anywhere. The registry covers the values the tree holds and the outside secrets the repository or the inventory records. It has no entries for console logins, recovery codes or hardware-key PINs, because nothing records which exist, and none for values that survive only in history, which the cleanup revokes at their issuers rather than enters (D10). Its completeness checks are complete over that scope and no wider.
 
 ## Decisions
 

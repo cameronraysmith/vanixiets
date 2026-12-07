@@ -151,6 +151,7 @@ in
       place = "clan";
       procedure = "regenerate-and-mirror";
       class = "service-shared";
+      risk = "outside";
       mirrors = [ "legacy:secrets/home-manager/users/crs58/secrets.yaml#niks3-auth-token" ];
     };
     "vars:niks3-signing-key" = {

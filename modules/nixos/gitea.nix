@@ -170,6 +170,7 @@ in
       place = "clan";
       procedure = "regenerate";
       class = "service-shared";
+      risk = "outside";
     };
     "vars:gitea-github-oauth" = {
       origin = "issued";

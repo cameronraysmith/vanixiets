@@ -122,6 +122,10 @@
     host-local = {
       description = "Generated on the host: delete it and deploy again";
     };
+    claude-cloud = {
+      description = "Claude Code cloud environments: the environment's variables";
+      url = "https://claude.ai/code";
+    };
     k3d = {
       description = "The local k3d cluster: the step CLI and ArgoCD";
     };

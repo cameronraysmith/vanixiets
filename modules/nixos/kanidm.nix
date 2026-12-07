@@ -402,36 +402,43 @@ in
       };
     };
 
+  # accounts.scientistexperience.net is public, and each value below is
+  # accepted there: the admin logins and the OAuth2 client secrets.
   flake.secretRotation.secrets = {
     "vars:kanidm-admin-password" = {
       origin = "generated";
       place = "clan";
       procedure = "regenerate";
       class = "service-shared";
+      risk = "outside";
     };
     "vars:kanidm-idm-admin-password" = {
       origin = "generated";
       place = "clan";
       procedure = "regenerate";
       class = "service-shared";
+      risk = "outside";
     };
     "vars:kanidm-oauth2-omnigent" = {
       origin = "generated";
       place = "clan";
       procedure = "regenerate";
       class = "service-shared";
+      risk = "outside";
     };
     "vars:kanidm-oauth2-perses" = {
       origin = "generated";
       place = "clan";
       procedure = "regenerate";
       class = "service-shared";
+      risk = "outside";
     };
     "vars:kanidm-oauth2-synapse" = {
       origin = "generated";
       place = "clan";
       procedure = "regenerate";
       class = "service-shared";
+      risk = "outside";
     };
   };
 }

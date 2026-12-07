@@ -319,6 +319,7 @@ in
         place = "clan";
         procedure = "reissue-legacy";
         class = "service-shared";
+        risk = "outside";
         mirrors = [ "vars:niks3-api-token" ];
       };
       "${file}#hindsight-api-token" = issued "hindsight" "third-party-key";
@@ -362,11 +363,14 @@ in
         procedure = "event-only";
         class = "data-key";
       };
+      # Whether a holder outside the fleet can use this token has not been
+      # established either way, so its risk takes the higher reading.
       "${file}#mcp-agent-mail-bearer-token" = {
         origin = "generated";
         place = "mcp-agent-mail";
         procedure = "reissue-legacy";
         class = "service-shared";
+        risk = "outside";
       };
       "${file}#git-credentials" = issued "github-cameron" "forge-token";
       "${file}#context7-api-key" = issued "context7" "third-party-key";

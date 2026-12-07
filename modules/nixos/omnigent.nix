@@ -192,10 +192,13 @@ in
       };
     };
 
+  # Whether a holder outside the fleet can use this value has not been
+  # established either way, so its risk takes the higher reading.
   flake.secretRotation.secrets."vars:omnigent-cookie-secret-omnigent" = {
     origin = "generated";
     place = "clan";
     procedure = "regenerate";
     class = "service-shared";
+    risk = "outside";
   };
 }

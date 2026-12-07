@@ -545,18 +545,22 @@
 
     };
 
+  # Whether a holder outside the fleet can use either value has not been
+  # established either way, so their risk takes the higher reading.
   flake.secretRotation.secrets = {
     "vars:coturn-static-auth-secret" = {
       origin = "generated";
       place = "clan";
       procedure = "regenerate";
       class = "service-shared";
+      risk = "outside";
     };
     "vars:livekit-keyfile" = {
       origin = "generated";
       place = "clan";
       procedure = "regenerate";
       class = "service-shared";
+      risk = "outside";
     };
   };
 }
