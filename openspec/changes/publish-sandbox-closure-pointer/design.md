@@ -333,7 +333,7 @@ The rest of this design is kept unchanged, as the record from which the pointer 
 - **Reason**: with the warm-up in place, the pointer no longer improves the person's entry into the dev shell.
   What it would still remove is setup's selection phase at the start of every conversation, 113 s of the 297 s setup took in the accepted run (`select=113s realise=0/177s activate=0/7s`), and roughly half the background job's work (D14's estimate: about 161 s against E12's 354.9 s).
   That does not pay for a signing key to keep and rotate, an effect, a branch, a ruleset pair, and a second route by which sandboxes are told what to run.
-  The selection phase is examined on its own, outside this change.
+  The selection phase was examined on its own, outside this change's tasks; D16 records what it costs, what was removed and its floor.
 - **What continues while the code is inert (open, not decided here)**: nixbot evaluates `sandbox-manifest` and `devshell-default-inputs` on every pull request, an addition measured at about 2.6 % of `checks.x86_64-linux`'s summed allocation (0.75 GiB on the means; D2, task 2.0).
   The rehearsal and the field check are built on every pull request.
   A change that moves a sandbox home, a setup app, the dev shell or the input sources also moves `sandbox-manifest`'s drvPath, and declares it in its own `just drv-diff` allow-list (Risks / Trade-offs).
@@ -356,6 +356,51 @@ The rest of this design is kept unchanged, as the record from which the pointer 
 - **Declaration and value in one pull request**: a declared prompt with no stored value makes `clan vars check` fail, which blocks deploys.
   So the declaration of `SANDBOX_POINTER_SIGNING_KEY` (task 3.0d) and its stored value (tasks 3.0b, 3.0b1) land in one pull request, prepared in a separate working tree.
   This replaces the order that delivery steps 4 and 5, D13's "Key generation" bullet and tasks 3.0d and 3.0b state, in which the declaration lands alone first.
+
+### D16: What the phase before the download costs, and its floor
+
+Recorded on 2026-12-08 from measurements of 2026-12-07; it answers D15's examination of the selection phase on its own.
+The phase runs from the install step's `nix run` of the setup app to the start of the home's realise, and nothing in it was changed by this design.
+
+- **The split, measured before the changes below**: one fresh Antigravity conversation at `main` `83a645a59281` (2 vCPU, 7,958 MiB, the bootstrap's Nix 2.35.4 and the app's 2.35.6).
+  The phase took 191 s: 84 s for the bootstrap's `nix run` of the setup app, from `install.log`'s creation to the app's start, which the marker's `select` does not count, and 107 s of `select`.
+  This replaces the split in Context (about 65 s fetching the flake and its inputs, about 32 s evaluating the home): most of that fetching lies in the `nix run` phase, and `select` fetches no repository source when its candidate is the commit `nix run` already fetched.
+- **Where the time goes**: four nixpkgs source trees of about 220 MB each (215 to 239 MB of NAR, about 55,000 files each) are substituted and unpacked to disk: the root's (22 s) and clan-core's (25 s) during `nix run`, catppuccin's (26 s) and llm-agents' (25 s) during `select`.
+  Two evaluations, the app's in `nix run` and the home's in `select`, write about 11,500 `.drv` files between them (about 2,100 and 9,400); the home's evaluation alone takes about 20 s on one core, since Nix 2.35.6 evaluates single-threaded.
+  About 24 small locked sources take about 14 s.
+  The phase is bound by disk and CPU, not by the link: each tree is mostly system time spent creating its files, and two trees substituted in parallel took 54.1 s against 55.7 s one after the other.
+- **Landed: catppuccin's home module imported by path**: `modules/home/core/catppuccin.nix` imports catppuccin's `modules/home-manager` directly instead of `inputs.catppuccin.homeModules.catppuccin`, whose wrapper takes `lib.mkDefault` from catppuccin's own nixpkgs and so forced that tree; the wrapper's default is overridden at normal priority, and every home's and host's output is unchanged.
+  In a fresh conversation at `main` `5ef5f7f67655`, `select` took 89 s and the phase 179 s (90 s and 89 s), and catppuccin's nixpkgs tree was not in the store before the marker; the dev shell warm-up's archive substituted it 4 min later.
+  The other parts moved by a few seconds either way between the two conversations, which one run per side cannot separate from varying disk speed [inference].
+- **Landed: llm-agents packages read through one lazy overlay**: `pkgs.llm-agents` (`modules/nixpkgs/overlays/llm-agents.nix`) applies the input's overlay to the input's own nixpkgs, so a configuration evaluates only the llm-agents packages it uses; the input's `packages` output filters the whole set by platform, which evaluated every package's metadata, among them autolith's, whose source is fetched from GitHub at evaluation time outside `flake.lock`.
+  No evaluation-time fetch outside the lock remains: every home and host, 31 of 31 (21 homes, 6 NixOS and 4 darwin toplevels), evaluates with `restrict-eval` and `allowed-uris` limited to the lock's sources.
+  It is not visible in the timings: `select`'s tail after its last source took 45 s after the change against 43 s before.
+- **What cannot be removed here**: three trees remain.
+  The root's builds the app and the home.
+  clan-core's is forced by reading any attribute of the clan-core input, because that forces the input's outputs, which build their module list with `filter`, `optional` and `pathExists` from clan-core's own nixpkgs; importing clan-core's flake module by path forces it too, since interpolating the input forces its outputs.
+  Removing it would need `follows`, which forfeits clan-core's binary cache, `flake = false`, which drops the locked inputs clan-core needs, or a change in clan-core.
+  llm-agents' builds the packages the home installs, and redirecting it with `follows` would forfeit that input's binary cache.
+- **Considered, not built: a read-only `select` evaluation**: `nix eval --read-only` would not write the home's `.drv` files, an estimated 17 to 35 s from local-store replicas, not measured in a real setup.
+  What was established, so the option can be taken up later:
+  the lock's narHash is enforced identically in read-only mode, by source at Nix 2.35.4 and 2.35.6 (`EvalState::mountInput` hashes every fetched input and throws on a mismatch whatever the mode) and by an experiment in which a scratch flake with a wrong narHash failed with the same error in both modes;
+  nothing downstream needs the `.drv` files, since `choose` passes the output path to `nix path-info` as a string, `realise` substitutes the output path with `--max-jobs 0`, and `activate` runs `$path/activate`;
+  both sandbox homes' output paths are identical in both modes;
+  and each locked source's store path follows from `flake.lock` alone (`nix-store --print-fixed-path --recursive sha256 <narHash> source` reproduced all 78).
+  Why not: in read-only mode Nix does not substitute a missing locked source but fetches it from its origin, so the evaluation needs a substitute-only prefetch of the sources the home forces beyond `nix run`'s.
+  The lock cannot name those (it lists all 78 nodes, and prefetching all of them took 230 s cold), so the prefetch needs a hand-kept list of input paths, nine at `5ef5f7f67655`.
+  Where the origin cannot be reached, as in a Claude Code cloud environment, whose GitHub proxy refuses archives of repositories not attached to the session, a list that has fallen behind turns into a setup that selects nothing.
+  The only guard that would show the list had fallen behind is an evaluation of the home restricted to the listed sources, which needs the network to obtain them and so cannot be a gated check [inference].
+  It becomes worth building if Nix ever substitutes locked sources in read-only mode, when no list is needed.
+- **The two evaluations, and whether one process could make both**: the bootstrap's `nix run 'git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#sandbox-setup'` (`scripts/sandbox-bootstrap.sh`) evaluates `main`'s tip as of that fetch.
+  The app's `choose` (`modules/apps/sandbox-setup.sh`) then clones `main`'s 5 newest commits and evaluates `git+$R?rev=$c&shallow=1#$A` for each candidate `c`, newest first, where `R` is the same repository and `A` the profile's activation package.
+  So the two evaluate the same flake at the same commit when `main` has not moved between the two fetches and the fleet cache serves the tip's home (`dist=0`), as in the measured run, where `select` fetched no repository source.
+  When the walk steps back to an older candidate, or `main` moved in between, they evaluate different commits and nothing merges.
+  For the common case, one process evaluating both attributes, the app and the home, would save part of the second evaluation's start, an inferred 5 to 10 s; it changes the bootstrap's and the app's interface and is not built.
+- **Considered, not built: a smaller entry point for the app**: the app's derivation as a plain package under `pkgs/by-name/`, run from a sub-flake whose lock holds only the root's nixpkgs, would skip the app's pass over the module set and its about 2,100 `.drv` files, about 10 s [inference]; clan-core's tree and the small sources would move into `select`, which forces them anyway.
+  Its cost is a second lock file to keep in step with the root's.
+- **The floor**: about 179 s before the download with what has landed, made of the three trees (24, 26 and 30 s in the later conversation), the two evaluations with their `.drv` writes (about 11 s of `nix run`'s tail and 45 s of `select`'s), the small sources, Nix's start and the app's closure.
+  The largest part of setup is then the download itself, about 180 s to realise the home's closure, 11.6 GB unpacked, over a link of about 21 MB/s.
+  Below about 179 s the phase goes only with an upstream change to clan-core, with a read-only evaluation once Nix substitutes locked sources in that mode, or with no evaluation at all, which is the shelved pointer.
 
 ## Inputs from the dev shell measurement
 

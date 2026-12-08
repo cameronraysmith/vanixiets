@@ -32,7 +32,9 @@ The script exits with the first failing step's status, and `|| true` keeps that 
 
 ## Operator notes
 
-- The setup runs at the start of every conversation, since each conversation starts a fresh environment: the Nix install, an evaluation of about a minute and the closure's fetch each time.
+- The setup runs at the start of every conversation, since each conversation starts a fresh environment: the Nix install, then about 179 s before the home's download starts, then the closure's fetch, each time.
+  On 2 vCPU in December 2026 those 179 s were about 90 s of `nix run` of the setup app and about 89 s of its selection, mostly unpacking three nixpkgs source trees of about 220 MB each and two evaluations, and the fetch of the 11.6 GB closure took about 180 s.
+  D16 of `openspec/changes/publish-sandbox-closure-pointer/design.md` records where the time goes and why it cannot be lowered within this repository.
 - If the environment restricts the network, allow `github.com` and `*.githubusercontent.com` (the clone, the Nix installer's release and the shallow fetch of `main`), `*.nixos.org` and `*.scientistexperience.net` (input sources, the app's wrapper inputs and the closure), and, for the dev shell warm-up, the hosts of the flake's locked inputs (`github.com` tarballs and `git.clan.lol` among them) and the caches its `nixConfig` lists.
 - Nothing is secret: the profile declares no sops secrets and the environment needs no variables.
 - `/opt/antigravity/bin/gh` is the platform's launcher holding its GitHub plugin's credentials, so it stays first on PATH ahead of the profile's `gh`, and the profile sets no git credential helper naming its own `gh`, which would bypass the launcher.
