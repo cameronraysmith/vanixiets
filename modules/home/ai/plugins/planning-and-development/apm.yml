@@ -46,7 +46,7 @@ dependencies:
     # (structure-release-alignment-linear-cli); realize-pin keeps this ref and
     # the pin's rev in step through the pin's apmRef companion.
     - git: schpet/linear-cli
-      ref: 5267916c528479f9e9f980940fca789b36bd0abb
+      ref: da42f569a842b7cba29198d544dfc5349f6e48df
       skills: [linear-cli]
     # The commit is pinned here only; Nix downloads it in apm-deps. It must equal
     # pkgs.playwright-cli.src.rev (structure-release-alignment-playwright-cli).
