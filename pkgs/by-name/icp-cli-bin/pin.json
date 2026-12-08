@@ -1,7 +1,7 @@
 {
   "name": "icp-cli-bin",
-  "version": "1.9.0",
-  "realizedVersion": "1.9.0",
+  "version": "1.10.0",
+  "realizedVersion": "1.10.0",
   "source": {
     "githubRelease": {
       "owner": "dfinity",
@@ -27,9 +27,9 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-2Wogkd5nOUgOp/gvELIreYmNn+imgr3tyn4e7r+Wni4=",
-          "aarch64-linux": "sha256-OKijqzfx8avh8V0yEcr5yrMud8fq2sztrynGxNgQ9aY=",
-          "aarch64-darwin": "sha256-Bp70RkNBiBqw3cobvVVwqbeiyB2wAaWuC25WOAOXgCk="
+          "x86_64-linux": "sha256-ePD5JQxJM9NxXuXUseAQWVRqqxqazNMxFUCLDXa0Siw=",
+          "aarch64-linux": "sha256-3FUGg4VjGYHkxs2MbRkkXdXkZ8f4BDDuZeFQeancdWo=",
+          "aarch64-darwin": "sha256-X0RJn9UFR4jDQHDjCx+ROXzTQkHhU+79hi4Wv0EPjRw="
         }
       }
     }
