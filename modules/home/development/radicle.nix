@@ -16,6 +16,11 @@
         "--force"
       ];
       nodeEnv.RAD_HOME = radHome;
+      # radicle-node 1.10.3 spins a core on any peer that resets or half-closes
+      # its connection, until the stale-peer reaper drops that peer about two
+      # minutes later (fixed by heartwood commit 2f930e3561, in no release yet),
+      # so the node runs on every other version only.
+      nodeRuns = pkgs.radicle-node.version != "1.10.3";
     in
     {
       sops.secrets.ssh-signing-key.path = "${radHome}/keys/radicle";
@@ -41,9 +46,9 @@
 
           preferredSeeds = [
             "z6MkjAoHXtb7qQdVn1fDhiaQ4UGk1CmGNApYXKPP9dDSy68E@cinnabar.zt:8776"
-            "z6MksmpU5b1dS7oaqF2bHXhQi1DWy2hB7Mh9CuN7y1DN6QSz@seed.radicle.xyz:8776"
-            "z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7@iris.radicle.xyz:8776"
-            "z6Mkmqogy2qEM2ummccUthFEaaHvyYmYBYh3dbe9W4ebScxo@rosa.radicle.xyz:8776"
+            "z6MksmpU5b1dS7oaqF2bHXhQi1DWy2hB7Mh9CuN7y1DN6QSz@seed.radicle.dev:8776"
+            "z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7@iris.radicle.network:8776"
+            "z6Mkmqogy2qEM2ummccUthFEaaHvyYmYBYh3dbe9W4ebScxo@rosa.radicle.network:8776"
           ];
         };
       };
@@ -64,7 +69,7 @@
       # clean `rad node stop` exits zero and stays stopped. --force clears a
       # control socket left by a node that did not shut down cleanly, which
       # the supervisor's single instance makes safe.
-      launchd.agents.radicle-node = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+      launchd.agents.radicle-node = lib.mkIf (pkgs.stdenv.hostPlatform.isDarwin && nodeRuns) {
         enable = true;
         domain = "user";
         config = {
@@ -79,7 +84,7 @@
         };
       };
 
-      systemd.user.services.radicle-node = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+      systemd.user.services.radicle-node = lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && nodeRuns) {
         Unit = {
           Description = "Radicle node";
           After = [ "sops-nix.service" ];

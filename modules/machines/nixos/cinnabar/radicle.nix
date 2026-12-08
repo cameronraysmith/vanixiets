@@ -1,7 +1,19 @@
 { ... }:
 {
   flake.modules.nixos.radicle-node =
-    { config, pkgs, ... }:
+    {
+      config,
+      pkgs,
+      ...
+    }:
+    let
+      # radicle-node 1.10.3 spins a core on any peer that resets or half-closes
+      # its connection, until the stale-peer reaper drops that peer about two
+      # minutes later (fixed by heartwood commit 2f930e3561, in no release yet).
+      # Only the units are dropped: services.radicle stays enabled because it
+      # creates the radicle user that owns the vars key below.
+      nodeRuns = config.services.radicle.package.version != "1.10.3";
+    in
     {
       # Key for radicle node identity
       vanixiets.secrets.radicle = {
@@ -57,6 +69,9 @@
           listenPort = 8080;
         };
       };
+
+      systemd.services.radicle-node.enable = nodeRuns;
+      systemd.services.radicle-httpd.enable = nodeRuns;
     };
 
   flake.secretRotation.secrets."vars:radicle" = {
