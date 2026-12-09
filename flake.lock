@@ -375,11 +375,11 @@
     "easykubenix": {
       "flake": false,
       "locked": {
-        "lastModified": 1796372451,
-        "narHash": "sha256-ORlhsyyXD2Jhq1exLuiOtrfilZzhmVubFuISLIt0pZU=",
+        "lastModified": 1796720881,
+        "narHash": "sha256-tBr9xf5Sqxp3vPqHl4YJDS6ooK6YkwxSTN+ZMXAsFqk=",
         "owner": "nixidae",
         "repo": "easykubenix",
-        "rev": "b55e446a87bf4ba350137812c0671418431a6da8",
+        "rev": "3d153161b028653a62b772caf7315846f7b7cb5f",
         "type": "github"
       },
       "original": {
