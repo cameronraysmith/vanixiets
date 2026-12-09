@@ -1,7 +1,7 @@
 {
   "name": "worktrunk-bin",
-  "version": "0.83.0",
-  "realizedVersion": "0.83.0",
+  "version": "0.84.0",
+  "realizedVersion": "0.84.0",
   "source": {
     "githubRelease": {
       "owner": "max-sixty",
@@ -28,15 +28,15 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-4N1eXrNliQ3ceyVRg8In5EH7t9oEyrW3LlT6gP0hgYs=",
-          "aarch64-linux": "sha256-ksaIJ6GLA3xgi3covPfOHVlHcayBS+x0EqNRKfJ21K4=",
-          "x86_64-darwin": "sha256-nn+SoDe33IyyFqDzI+zhHX7oE1cqd2LWL7NsiPM7qRc=",
-          "aarch64-darwin": "sha256-XkiQiWcrVTtid1lYde80ed8BF1UVMCHITe+Q7dru97g="
+          "x86_64-linux": "sha256-amsv4fxjD5RAK5MbcSDI/uzW0QdhxvNrOqkTwEHGH9U=",
+          "aarch64-linux": "sha256-pkNcw5X+WsJG2/mShcfa6VTwwmfLLYubNAfKiCOISYo=",
+          "x86_64-darwin": "sha256-vwJebynv7RGGglgp94wC+3dF2I3KY2iIb7UD3te5EQ0=",
+          "aarch64-darwin": "sha256-q5liFvEsV4A6eRzdlLGbRrwxEMmuCRSVEr6Cusn4vtY="
         }
       }
     }
   },
-  "rev": "da19a7ac8fc58b33e49ae840e5bb24f4de0661cc",
+  "rev": "b2768bdda533a4c8ceeb5c57af53dcbc723e8cba",
   "companions": [
     {
       "path": "modules/home/ai/plugins/version-control-and-forge/apm.yml",
