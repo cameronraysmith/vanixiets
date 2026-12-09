@@ -1,7 +1,7 @@
 {
   "name": "ovnfs",
-  "version": "0.13.0",
-  "realizedVersion": "0.13.0",
+  "version": "0.13.1",
+  "realizedVersion": "0.13.1",
   "source": {
     "githubRelease": {
       "owner": "stencil-hq",
@@ -18,10 +18,10 @@
             "repo": "ovnfs"
           }
         },
-        "hash": "sha256-rWPSpFTl5TG/YkIqQA0nG7bW3Z/jiLRJbYTiE8drsaY=",
+        "hash": "sha256-NUrCbzRrm8v/utUrm8Vn5f1JEE7lZyBboo6cokwokJ0=",
         "depsHash": {
           "go": {
-            "hash": "sha256-ShqWmuWZ1jdiLCox+HRxc/VC8FuG3xNRN+HumC9PIUw="
+            "hash": "sha256-WtbC6l/5Y7Nle1eOlNndpG6F/maxNmXvHXNUL9O0FRY="
           }
         }
       }
