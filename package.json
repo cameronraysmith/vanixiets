@@ -11,7 +11,7 @@
   "workspaces": [
     "packages/*"
   ],
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "scripts": {
     "reinstall": "rm -rf node_modules packages/docs/node_modules && bun install",
     "test-release": "semantic-release --dry-run --no-ci"

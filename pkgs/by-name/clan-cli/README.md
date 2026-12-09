@@ -1,13 +1,13 @@
 # clan-cli
 
-clan-core's clan command-line tool with the fleet's age (`pkgs/by-name/age`) in place of the age clan-core bundles, so clan generates post-quantum keys and writes `mlkem768p256tagv2` stanzas for tagged readers.
+clan-core's clan command-line tool with this flake's nixpkgs' age in place of the age clan-core bundles from its own nixpkgs, which does not follow this flake's and carries an older age, so clan generates post-quantum keys and writes `mlkem768p256tagv2` stanzas for tagged readers.
 It is not nixpkgs' `clan-cli`, which this package shadows in the fleet's package set.
-Every place in this repository that takes the clan CLI takes this package; `checks.x86_64-linux.clan-cli-age` holds that and the bundled age.
+Every place in this repository that takes the clan CLI takes this package; `checks.x86_64-linux.clan-cli-age` holds that and the bundled age, and fails once the age of clan-core's own nixpkgs is no longer older than this flake's, when this override, that check and this README are re-examined.
 
 ## clan's own test suite
 
 clan-core's `passthru.tests` are dropped from this package: their offline fixture pins the `narHash` of each input from clan-core's own `flake.lock`, and this flake makes clan-core follow its own `flake-parts`, `disko`, `nix-darwin`, `sops-nix` and `treefmt-nix`, so from this flake every test that evaluates a clan flake fails with a NAR hash mismatch.
-`suite.nix` builds `clan-pytest-with-core` from clan-core's own flake at the revision this flake locks, with no input followed, and the fleet's age; `--arg plain true` builds clan-core's unoverridden suite for comparison.
+`suite.nix` builds `clan-pytest-with-core` from clan-core's own flake at the revision this flake locks, with no input followed, and this flake's nixpkgs' age; `--arg plain true` builds clan-core's unoverridden suite for comparison.
 It is not a check, because it needs about 25 minutes on pyrite.
 
 On every pull request that moves the `clan-core` input (branch `update-clan-core` from the scheduled flake-update effect, or by hand), run the suite at the pull request's head commit and post the result on the pull request before it is enqueued; announce the run first, since it holds pyrite for about 25 minutes.
