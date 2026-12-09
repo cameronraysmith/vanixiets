@@ -20,16 +20,16 @@
     "argocd-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1796842768,
-        "narHash": "sha256-vfPbik8jAKeG7OqSm1puLTsEvaMIvlA8nF4BsULCV9Q=",
+        "lastModified": 1796857696,
+        "narHash": "sha256-CKJWGHlF/rGRIyb8ZVulz4MFTv+61RiuN5zKDwoKRXM=",
         "owner": "argoproj",
         "repo": "argo-cd",
-        "rev": "f9d2e0dbcc788c026e5cdfd30501e5499dabc1b2",
+        "rev": "3d73af9026d331c8f939192cf76d7114dd39d8b7",
         "type": "github"
       },
       "original": {
         "owner": "argoproj",
-        "ref": "v3.6.5",
+        "ref": "v3.6.6",
         "repo": "argo-cd",
         "type": "github"
       }
