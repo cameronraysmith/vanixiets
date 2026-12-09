@@ -39,8 +39,10 @@ By default both are the evaluators the host's configuration has at that commit, 
 The run prints the evaluator store paths and the pinned iets revision.
 It needs a host with iets and queues on the lock where there is one.
 Run it on any change to how a host chooses, bounds, locks or wraps its evaluator, and name the result in the change description.
-A bump of the `iets` flake input is merged only after `just nix eval-identity` passes on it, with its result named in the bump's pull request.
-That pull request is the one on branch `update-iets`, opened by the scheduled flake-update effect (`modules/effects/vanixiets/flake-update.nix`): fetch the branch, run `just nix eval-identity` at its head commit (the `rev` argument), and post the result as a comment on the pull request; it is never enqueued into gitea-mq before that comment is on it.
+A bump of the `iets` flake input is merged on nixbot's checks like any other input: nixbot evaluates a pull request with the iets in magnetite's deployed configuration, not the one the pull request brings, so the merge changes no host's evaluator.
+The new iets starts evaluating by three routes: a host's `nix-eval-jobs` at that host's deploy; the primary user's `nix` at a home activation on a host where classic mode is on; and `nix` inside this repository's dev shell, on such a host, at the first entry on a commit that has the bump.
+Before the first two, that is before deploying a host that has iets or activating a home on a host where classic mode is on, from a commit whose `iets` input differs from the one running there, `just nix eval-identity` passes at that commit, and its result is posted as a comment on the bump's pull request (branch `update-iets`), merged or not.
+The third route has no gate: between the merge and that run, `nix` in the dev shell on such a host is an iets the oracle has not judged, which can affect drvPaths computed there and never what a host runs, since every deploy path evaluates with stock Nix.
 A difference is a finding: report the attribute and both drvPaths to the operator, and do not pin, exclude or rewrite anything to make the two agree.
 
 An evaluation-cost number is evidence only with its conditions, so every one you record or compare names the evaluator (iets or stock, and its version or input revision), the host, the worker count and memory limit, the attribute scope, and whether another evaluation was running at the time.
