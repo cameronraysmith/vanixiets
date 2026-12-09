@@ -58,10 +58,6 @@
               class = "medium";
               measured = false;
             };
-            package-age = {
-              class = "medium";
-              measured = false;
-            };
             package-agent-plugins-cloudflare.class = "small";
             package-agent-plugins-dagster-skills.class = "small";
             package-agent-plugins-duckdb-skills.class = "small";
@@ -240,10 +236,6 @@
               measured = false;
             };
             package-advance-waves = {
-              class = "medium";
-              measured = false;
-            };
-            package-age = {
               class = "medium";
               measured = false;
             };

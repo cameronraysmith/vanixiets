@@ -13,6 +13,6 @@ let
   locked = (builtins.fromJSON (builtins.readFile "${fleet}/flake.lock")).nodes.clan-core.locked;
   clanCore = builtins.getFlake "${locked.url}?narHash=${locked.narHash}";
   own = clanCore.packages.${system}.clan-cli;
-  cli = if plain then own else own.override { inherit (fleet.packages.${system}) age; };
+  cli = if plain then own else own.override { inherit (fleet.legacyPackages.${system}) age; };
 in
 cli.tests.clan-pytest-with-core

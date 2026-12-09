@@ -1,12 +1,20 @@
-# checks.x86_64-linux.clan-cli-age: the clan CLI carries the fleet's age and
+# checks.x86_64-linux.clan-cli-age: the clan CLI carries this flake's
+# nixpkgs' age, not the older one clan-core bundles from its own nixpkgs, and
 # every consumer takes it. Evaluation holds the CLI's wrapper to exactly the
-# fleet's age derivation, and clan-update-ask's and the terranix wrapper's
-# scripts to exactly the clan-cli package's derivation. The dev shell,
-# fleet-deployer and the nix-builders dispatcher are held only by a scan of
-# lib/, modules/ and pkgs/ for an uncommented line naming clan-core's
-# packages outside pkgs/by-name/clan-cli; the scan matches text, so a
-# spelling such as `inherit (inputs.clan-core) packages;` escapes it.
-{ self, lib, ... }:
+# age derivation of `pkgs`, and clan-update-ask's and the terranix wrapper's
+# scripts to exactly the clan-cli package's derivation. It also holds the age
+# of clan-core's own nixpkgs to an older version than `pkgs.age`, so that the
+# override in pkgs/by-name/clan-cli is re-examined once clan-core catches up.
+# The dev shell, fleet-deployer and the nix-builders dispatcher are held only
+# by a scan of lib/, modules/ and pkgs/ for an uncommented line naming
+# clan-core's packages outside pkgs/by-name/clan-cli; the scan matches text,
+# so a spelling such as `inherit (inputs.clan-core) packages;` escapes it.
+{
+  inputs,
+  self,
+  lib,
+  ...
+}:
 let
   root = ../..;
   allowed = [ "pkgs/by-name/clan-cli/package.nix" ];
@@ -51,7 +59,11 @@ let
     in
     lib.optional (
       found != [ age.drvPath ]
-    ) "clan-cli's wrapper takes ${builtins.toJSON found}, not the fleet's age ${age.drvPath}";
+    ) "clan-cli's wrapper takes ${builtins.toJSON found}, not nixpkgs' age ${age.drvPath}";
+  versionProblems =
+    { clanCoreAge, age }:
+    lib.optional (!lib.versionOlder clanCoreAge.version age.version)
+      "clan-core's nixpkgs has caught up: its age ${clanCoreAge.version} is not older than nixpkgs' age ${age.version}; re-examine the override in pkgs/by-name/clan-cli, this check and that package's README.md";
   consumerProblems =
     {
       name,
@@ -75,7 +87,7 @@ in
     }:
     let
       cli = config.packages.clan-cli;
-      mutantCli = cli.override { age = config.packages.age.overrideAttrs { clanCliAgeMutant = true; }; };
+      mutantCli = cli.override { age = pkgs.age.overrideAttrs { clanCliAgeMutant = true; }; };
       terraformWrapper = config.terranix.terranixConfigurations.terraform.result.terraformWrapper;
       consumer = name: script: {
         judge = case: consumerProblems case.args;
@@ -91,17 +103,33 @@ in
         name = "clan-cli-age";
         judge = case: ageProblems case.args;
         cases = {
-          fleetAge = {
+          nixpkgsAge = {
             args = {
               inherit cli;
-              inherit (config.packages) age;
+              inherit (pkgs) age;
             };
             problems = 0;
           };
           otherAge = {
             args = {
               cli = mutantCli;
-              inherit (config.packages) age;
+              inherit (pkgs) age;
+            };
+            problems = 1;
+          };
+          clanCoreAgeOlder = {
+            judge = case: versionProblems case.args;
+            args = {
+              clanCoreAge = inputs.clan-core.inputs.nixpkgs.legacyPackages.${system}.age;
+              inherit (pkgs) age;
+            };
+            problems = 0;
+          };
+          clanCoreAgeCaughtUp = {
+            judge = case: versionProblems case.args;
+            args = {
+              clanCoreAge = pkgs.age;
+              inherit (pkgs) age;
             };
             problems = 1;
           };

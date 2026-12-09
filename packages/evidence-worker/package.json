@@ -9,7 +9,7 @@
     "url": "https://github.com/cameronraysmith/vanixiets.git"
   },
   "license": "MIT",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
