@@ -1107,11 +1107,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1794911146,
-        "narHash": "sha256-qnFVHpOYgZ59nhCs32VCIAYt2zdbnVWdc+N/7CEclNA=",
+        "lastModified": 1796426071,
+        "narHash": "sha256-n+ghDem3IJcCZGNT7x5xDwI2DuVZaZtDZzxeng1HMwY=",
         "owner": "arnarg",
         "repo": "nixidy",
-        "rev": "2745f55873909a4ee2cc1ab87594a5909f14da49",
+        "rev": "f54e74f1e1426f8a28f2377cbe5bb4ba743156cf",
         "type": "github"
       },
       "original": {
