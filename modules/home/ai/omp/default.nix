@@ -378,6 +378,16 @@ let
             # src/session/settings-stream-fn.ts). Off upstream; kept for
             # sessions where Fable is picked by hand.
             providers.anthropic.serverSideFallback = lib.mkDefault true;
+
+            # Entries must be strings: a bare number is read as a base window
+            # in tokens, not a percentage (src/config/compaction-threshold.ts
+            # parseThresholdEntry). The background summary has no setting of
+            # its own and starts 32K tokens below the trigger
+            # (src/session/speculation-lead.ts).
+            compaction.modelThresholds = {
+              "anthropic/claude-opus-5-5" = lib.mkDefault "54%";
+              "anthropic/claude-fable-5-2" = lib.mkDefault "54%";
+            };
             ovnfs = lib.mkIf cfg.ovnfs.enable {
               path = lib.getExe cfg.ovnfs.package;
             };
