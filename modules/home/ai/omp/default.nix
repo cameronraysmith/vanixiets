@@ -383,10 +383,14 @@ let
             # in tokens, not a percentage (src/config/compaction-threshold.ts
             # parseThresholdEntry). The background summary has no setting of
             # its own and starts 32K tokens below the trigger
-            # (src/session/speculation-lead.ts).
+            # (src/session/speculation-lead.ts). An exact key outranks a `*`
+            # prefix, so the prefixes cover later models of each line until
+            # one gets an exact key of its own.
             compaction.modelThresholds = {
               "anthropic/claude-opus-5-5" = lib.mkDefault "54%";
               "anthropic/claude-fable-5-2" = lib.mkDefault "54%";
+              "anthropic/claude-opus-*" = lib.mkDefault "54%";
+              "anthropic/claude-fable-*" = lib.mkDefault "54%";
             };
             ovnfs = lib.mkIf cfg.ovnfs.enable {
               path = lib.getExe cfg.ovnfs.package;
