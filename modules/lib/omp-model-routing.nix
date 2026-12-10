@@ -1,11 +1,11 @@
 # flake.lib.ompModelRouting.problems { settings, watchdog, models, terms,
 # requiredRoles }: the problems in an omp home's declared routing, empty when
 # no role, list, override, advisor or per-call entry reaches a training
-# provider beyond the two permittedExceptions, a zero-retention model carries
-# its terms' routing block in models, a training entry is reached only after
-# a usage limit and never alone in default's list, every required role has a
-# list of its own, unusable providers are disabled and generate_image is off.
-# It judges the declaration only, not a repository's config or a /model.
+# provider except at the last entry of default's list (never alone there),
+# such an entry is reached only after a usage limit and its model keys an
+# empty list, a zero-retention model carries its terms' routing block, every
+# required role has a list of its own, unusable providers are disabled and
+# generate_image is off. It judges the declaration, not a repository's config.
 { lib, ... }:
 let
   inherit (lib)
@@ -25,13 +25,9 @@ let
     unique
     ;
 
-  # The two declared exceptions: the last entry of default's list, and the
-  # neonreview role, which is accepted only where a home declares it. A
-  # training provider's acceptedUses beyond these is a third exception.
-  permittedExceptions = [
-    "retry.fallbackChains.default[last]"
-    "modelRoles.neonreview"
-  ];
+  # The one declared exception: the last entry of default's list. A training
+  # provider's acceptedUses beyond it is an undeclared exception.
+  permittedExceptions = [ "retry.fallbackChains.default[last]" ];
 
   # omp's KIND_ROLE_IDS (modes/view-model/overlays/model-browser.ts): these
   # never inherit default's list and need none of their own.
@@ -280,12 +276,28 @@ let
         ) chains
       );
 
-      thirdExceptionProblems = concatLists (
+      # A training model a fallback list reaches keys a list of its own, which
+      # the rule above holds empty: that empty list is what stops a session
+      # on the model from falling back further.
+      trainingTargets = unique (
+        concatMap (
+          s:
+          map (r: "${r.provider}/${r.model}") (
+            filter (r: !(r ? error) && classOf r.provider r.model == "training") (resolve [ ] s.selector)
+          )
+        ) chainSites
+      );
+      missingKeyProblems = map (
+        key:
+        "retry.fallbackChains.\"${key}\": must be declared empty while a fallback list holds an entry on ${key}, so a session on it falls back no further"
+      ) (filter (key: !(chains ? ${key})) trainingTargets);
+
+      extraExceptionProblems = concatLists (
         mapAttrsToList (
           provider: entry:
           map (
             use:
-            "terms.${provider}.acceptedUses: ${use} is a third exception; only ${lib.concatStringsSep " and " permittedExceptions} are declared"
+            "terms.${provider}.acceptedUses: ${use} is an exception beyond the declared ${lib.concatStringsSep " and " permittedExceptions}"
           ) (subtractLists permittedExceptions (entry.acceptedUses or [ ]))
         ) terms
       );
@@ -353,7 +365,8 @@ let
     unique (
       siteProblems
       ++ trainingKeyProblems
-      ++ thirdExceptionProblems
+      ++ missingKeyProblems
+      ++ extraExceptionProblems
       ++ unsetRoleProblems
       ++ ownListProblems
       ++ perCallProblems

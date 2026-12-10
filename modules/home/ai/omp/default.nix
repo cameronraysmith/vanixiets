@@ -391,9 +391,13 @@ let
             task.perCallModel = lib.mkDefault "off";
 
             # Each chat role has its own list. default ends on Neon through
-            # google-ai-ultra, one of the two declared exceptions of the terms
-            # table (modules/lib/provider-terms.nix); the list keyed by the
-            # Neon model is empty, so a session on Neon goes no further.
+            # google-ai-ultra, the one declared exception of the terms table
+            # (modules/lib/provider-terms.nix); the list keyed by the Neon
+            # model is empty, so a session on Neon goes no further. Fable has
+            # its own weekly cap, so the list keyed by Fable sends any session
+            # on Fable, however it got there, to Opus at the same thinking
+            # level. omp drops a list entry equal to the role's own model, so
+            # the role lists end on Fable and rely on that key.
             retry.fallbackChains = {
               default = lib.mkDefault [
                 "anthropic/claude-fable-5-2:medium"
@@ -411,7 +415,10 @@ let
               widget = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
               scout = lib.mkDefault [ "anthropic/claude-fable-5-2:medium" ];
               # A list keyed by model is matched before any role
-              # (src/session/retry-fallback-chains.ts).
+              # (src/session/retry-fallback-chains.ts); a key without a
+              # thinking level matches the model at any level, and an entry
+              # without one keeps the session's level.
+              "anthropic/claude-fable-5-2" = lib.mkDefault [ "anthropic/claude-opus-5-5" ];
               "google-ai-ultra/gemini-4-neon" = lib.mkDefault [ ];
               judge = lib.mkDefault [ ];
             };
@@ -726,7 +733,7 @@ in
       class = "third-party-key";
     };
     "outside:omp-google-ai-ultra-grant-stibnite" = {
-      select = "omp's Google AI Ultra OAuth grant on stibnite, from /login and kept in ~/.omp/agent/agent.db: its refresh token is bound to a DPoP key, and Google ends the grant 7 days after sign-in, so each new /login replaces it. It serves the last entry of default's fallback list and the neonreview role, the two uses flake.lib.providerTerms.google-ai-ultra accepts, whose revisit note says when they are reconsidered";
+      select = "omp's Google AI Ultra OAuth grant on stibnite, from /login and kept in ~/.omp/agent/agent.db: its refresh token is bound to a DPoP key, and Google ends the grant 7 days after sign-in, so each new /login replaces it. It serves the last entry of default's fallback list, the one use flake.lib.providerTerms.google-ai-ultra accepts, whose revisit note says when it is reconsidered";
       origin = "issued";
       place = "google-account";
       procedure = "relogin";

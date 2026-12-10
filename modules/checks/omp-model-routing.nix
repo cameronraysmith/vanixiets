@@ -1,10 +1,10 @@
 # checks.x86_64-linux.omp-model-routing: flake.lib.ompModelRouting.problems
-# finds no problem in literal declarations of a workstation home, a worker
-# home and a home with the neonreview role, and exactly the problems each
-# mutant targets. An expected problem the judge does not raise is added to
-# its messages, so a mutant that raises another problem fails its count.
-# The fixtures are literals and the terms table is the real one; they do not
-# depend on the build system, so the check runs on x86_64-linux only.
+# finds no problem in literal declarations of a workstation home and a worker
+# home, and exactly the problems each mutant targets. An expected problem the
+# judge does not raise is added to its messages, so a mutant that raises
+# another problem fails its count. The fixtures are literals and the terms
+# table is the real one; they do not depend on the build system, so the check
+# runs on x86_64-linux only.
 { self, lib, ... }:
 {
   perSystem =
@@ -102,10 +102,6 @@
         settings.retry.fallbackOn = "any";
         settings.retry.fallbackChains.default = [ "${fable}:medium" ];
       };
-      withNeonreview = lib.recursiveUpdate workstation {
-        settings.modelRoles.neonreview = neon;
-        settings.retry.fallbackChains.neonreview = [ ];
-      };
 
       setIn =
         path: value: data:
@@ -142,7 +138,6 @@
       cases = lib.mapAttrs (_: c: c // { problems = lib.length c.expect; }) {
         control-workstation = control workstation;
         control-worker = control worker;
-        control-neonreview = control withNeonreview;
 
         plan-list-reaches-neon =
           mutant workstation (setIn [ "settings" "retry" "fallbackChains" "plan" ] [ neon ])
@@ -163,7 +158,10 @@
                 "antigravity-cli/gemini-4-neon:high"
               ]
             )
-            "retry.fallbackChains.default[1]: antigravity-cli/gemini-4-neon:high reaches the training provider antigravity-cli";
+            [
+              "retry.fallbackChains.default[1]: antigravity-cli/gemini-4-neon:high reaches the training provider antigravity-cli"
+              "retry.fallbackChains.\"antigravity-cli/gemini-4-neon\": must be declared empty"
+            ];
         judge-pin-missing = mutant workstation (d: d // { models = { }; }) judgePin;
         judge-pin-zdr-off = mutant workstation (setIn (pinPath ++ [ "zdr" ]) false) judgePin;
         judge-role-unset = mutant workstation (dropIn [
@@ -189,29 +187,28 @@
           mutant workstation
             (setIn [ "settings" "retry" "fallbackChains" "google-ai-ultra/gemini-4-neon" ] [ "${opus}:medium" ])
             "retry.fallbackChains.google-ai-ultra/gemini-4-neon: the list of a training provider's model or role must be empty";
-        second-agent-role-on-neon = mutant withNeonreview (setIn [
+        neon-model-list-missing =
+          mutant workstation (dropIn [ "settings" "retry" "fallbackChains" ] "google-ai-ultra/gemini-4-neon")
+            "retry.fallbackChains.\"google-ai-ultra/gemini-4-neon\": must be declared empty while a fallback list holds an entry on google-ai-ultra/gemini-4-neon";
+        agent-override-on-neon = mutant workstation (setIn [
           "settings"
           "task"
           "agentModelOverrides"
           "reviewer"
-        ] "@neonreview") "task.agentModelOverrides.reviewer: ${neon} reaches the training provider";
-        second-role-via-neonreview-alias =
-          mutant withNeonreview (setIn [ "settings" "modelRoles" "slow" ] "@neonreview")
-            [
-              "modelRoles.slow: ${neon} reaches the training provider"
-              "retry.fallbackChains.slow: the list of a training provider's model or role must be empty"
-            ];
-        neonreview-list-gains-entry = mutant withNeonreview (setIn
-          [ "settings" "retry" "fallbackChains" "neonreview" ]
-          [ "${opus}:high" ]
-        ) "retry.fallbackChains.neonreview: the list of a training provider's model or role must be empty";
-        neonreview-use-withdrawn =
-          mutant withNeonreview
-            (setIn [ "terms" "google-ai-ultra" "acceptedUses" ] [ "retry.fallbackChains.default[last]" ])
+        ] neon) "task.agentModelOverrides.reviewer: ${neon} reaches the training provider";
+        neonreview-role-on-neon =
+          mutant workstation
+            (
+              d:
+              lib.recursiveUpdate d {
+                settings.modelRoles.neonreview = neon;
+                settings.retry.fallbackChains.neonreview = [ ];
+              }
+            )
             "modelRoles.neonreview: ${neon} reaches the training provider google-ai-ultra outside the declared exceptions";
-        third-exception = mutant workstation (setIn [ "terms" "google-ai-ultra" "acceptedUses" ] (
+        undeclared-exception = mutant workstation (setIn [ "terms" "google-ai-ultra" "acceptedUses" ] (
           terms.google-ai-ultra.acceptedUses ++ [ "modelRoles.slow" ]
-        )) "terms.google-ai-ultra.acceptedUses: modelRoles.slow is a third exception";
+        )) "terms.google-ai-ultra.acceptedUses: modelRoles.slow is an exception beyond the declared";
         table-role-unset = mutant workstation (dropIn [
           "settings"
           "modelRoles"

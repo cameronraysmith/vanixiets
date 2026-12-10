@@ -38,13 +38,10 @@
         "'Human reviewers may read, annotate, and process your API input and output.'"
         "The page counts the Gemini API as paid only through a Cloud Project with an active billing account; the Ultra login does not reach it that way."
       ];
-      acceptedUses = [
-        "retry.fallbackChains.default[last]"
-        "modelRoles.neonreview"
-      ];
+      acceptedUses = [ "retry.fallbackChains.default[last]" ];
       revisit = {
         decided = "2026-12-10";
-        note = "Accepted for exactly two uses, the last entry of retry.fallbackChains.default and modelRoles.neonreview, until the privacy work revisits it.";
+        note = "Accepted for exactly one use, the last entry of retry.fallbackChains.default, until the privacy work revisits it.";
       };
     };
 
