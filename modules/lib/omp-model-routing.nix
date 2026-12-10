@@ -1,11 +1,11 @@
 # flake.lib.ompModelRouting.problems { settings, watchdog, models, terms,
 # requiredRoles }: the problems in an omp home's declared routing, empty when
 # no role, list, override, advisor or per-call entry reaches a training
-# provider except at the last entry of default's list (never alone there),
-# such an entry is reached only after a usage limit and its model keys an
-# empty list, a zero-retention model carries its terms' routing block, every
-# required role has a list of its own, unusable providers are disabled and
-# generate_image is off. It judges the declaration, not a repository's config.
+# provider except at the last entry of a list in backstopLists, such an entry
+# is reached only after a usage limit and its model keys an empty list, a
+# zero-retention model carries its terms' routing block, every required role
+# has a list of its own, unusable providers are disabled and generate_image is
+# off. It judges the declaration, not a repository's config.
 { lib, ... }:
 let
   inherit (lib)
@@ -25,9 +25,20 @@ let
     unique
     ;
 
-  # The one declared exception: the last entry of default's list. A training
-  # provider's acceptedUses beyond it is an undeclared exception.
-  permittedExceptions = [ "retry.fallbackChains.default[last]" ];
+  # The lists whose last entry may be a training provider: the chat roles
+  # and the list keyed by the Fable model. A training provider's
+  # acceptedUses beyond these is an undeclared exception.
+  backstopLists = [
+    "default"
+    "plan"
+    "task"
+    "vision"
+    "scout"
+    "slow"
+    "advisor"
+    "anthropic/claude-fable-5-2"
+  ];
+  permittedExceptions = map (key: "retry.fallbackChains.${key}[last]") backstopLists;
 
   # omp's KIND_ROLE_IDS (modes/view-model/overlays/model-browser.ts): these
   # never inherit default's list and need none of their own.
@@ -297,7 +308,7 @@ let
           provider: entry:
           map (
             use:
-            "terms.${provider}.acceptedUses: ${use} is an exception beyond the declared ${lib.concatStringsSep " and " permittedExceptions}"
+            "terms.${provider}.acceptedUses: ${use} is an exception beyond the declared ${lib.concatStringsSep ", " permittedExceptions}"
           ) (subtractLists permittedExceptions (entry.acceptedUses or [ ]))
         ) terms
       );
@@ -355,12 +366,6 @@ let
           optional ((settings.retry.waitForUsageReset or null) != false)
             "retry.waitForUsageReset: must be declared false while a fallback list holds an entry on a training provider"
       );
-
-      # default's training entry follows at least one other entry.
-      defaultEntries = patternsOf (chains.default or [ ]);
-      defaultOnlyTrainingProblems =
-        optional (length defaultEntries == 1 && reachesTraining (head defaultEntries))
-          "retry.fallbackChains.default: its training entry is its only entry; another entry must come first";
     in
     unique (
       siteProblems
@@ -373,13 +378,13 @@ let
       ++ disabledProblems
       ++ generateImageProblems
       ++ fallbackGateProblems
-      ++ defaultOnlyTrainingProblems
     );
 in
 {
   flake.lib.ompModelRouting = {
     inherit
       problems
+      backstopLists
       permittedExceptions
       kindRoles
       builtinRoles

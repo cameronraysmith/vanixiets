@@ -22,7 +22,7 @@
       settings = {
         modelRoles = {
           default = "${opus}:medium";
-          plan = "${opus}:medium";
+          plan = "${fable}:medium";
           task = "${opus}:medium";
           vision = "${opus}:medium";
           slow = "${fable}:high";
@@ -44,21 +44,31 @@
           rateLimitWalksChain = true;
           waitForUsageReset = false;
           fallbackChains = {
-            default = [
-              "${fable}:medium"
+            default = [ neon ];
+            plan = [
+              "${opus}:medium"
               neon
             ];
-            plan = [ "${fable}:medium" ];
-            task = [ "${fable}:medium" ];
-            vision = [ "${fable}:medium" ];
-            slow = [ "${opus}:high" ];
-            advisor = [ "${opus}:high" ];
+            task = [ neon ];
+            vision = [ neon ];
+            slow = [
+              "${opus}:high"
+              neon
+            ];
+            advisor = [
+              "${opus}:high"
+              neon
+            ];
             smol = [ "${opus}:medium" ];
             commit = [ "${haiku}:medium" ];
             tiny = [ "${sonnet}:medium" ];
             memory = [ "${sonnet}:medium" ];
             widget = [ "${haiku}:medium" ];
-            scout = [ "${fable}:medium" ];
+            scout = [ neon ];
+            ${fable} = [
+              opus
+              "google-ai-ultra/gemini-4-neon"
+            ];
             "google-ai-ultra/gemini-4-neon" = [ ];
             judge = [ ];
           };
@@ -100,7 +110,16 @@
       };
       worker = lib.recursiveUpdate workstation {
         settings.retry.fallbackOn = "any";
-        settings.retry.fallbackChains.default = [ "${fable}:medium" ];
+        settings.retry.fallbackChains = {
+          default = [ "${fable}:medium" ];
+          plan = [ "${opus}:medium" ];
+          task = [ "${fable}:medium" ];
+          vision = [ "${fable}:medium" ];
+          slow = [ "${opus}:high" ];
+          advisor = [ "${opus}:high" ];
+          scout = [ "${fable}:medium" ];
+          ${fable} = [ opus ];
+        };
       };
 
       setIn =
@@ -139,27 +158,38 @@
         control-workstation = control workstation;
         control-worker = control worker;
 
-        plan-list-reaches-neon =
-          mutant workstation (setIn [ "settings" "retry" "fallbackChains" "plan" ] [ neon ])
-            "retry.fallbackChains.plan[0]: ${neon} reaches the training provider google-ai-ultra outside the declared exceptions";
-        neon-not-last-in-default = mutant workstation (setIn
-          [ "settings" "retry" "fallbackChains" "default" ]
-          [
-            neon
-            "${fable}:medium"
-          ]
-        ) "retry.fallbackChains.default[0]: ${neon} reaches the training provider";
-        default-last-on-unaccepted-training-provider =
+        smol-list-reaches-neon =
+          mutant workstation (setIn [ "settings" "retry" "fallbackChains" "smol" ] [ neon ])
+            "retry.fallbackChains.smol[0]: ${neon} reaches the training provider google-ai-ultra outside the declared exceptions";
+        commit-list-reaches-neon =
           mutant workstation
             (setIn
-              [ "settings" "retry" "fallbackChains" "default" ]
+              [ "settings" "retry" "fallbackChains" "commit" ]
               [
-                "${fable}:medium"
-                "antigravity-cli/gemini-4-neon:high"
+                "${haiku}:medium"
+                neon
               ]
             )
+            "retry.fallbackChains.commit[1]: ${neon} reaches the training provider google-ai-ultra outside the declared exceptions";
+        neon-not-last-in-plan = mutant workstation (setIn
+          [ "settings" "retry" "fallbackChains" "plan" ]
+          [
+            neon
+            "${opus}:medium"
+          ]
+        ) "retry.fallbackChains.plan[0]: ${neon} reaches the training provider";
+        neon-not-last-in-fable-list = mutant workstation (setIn
+          [ "settings" "retry" "fallbackChains" fable ]
+          [
+            "google-ai-ultra/gemini-4-neon"
+            opus
+          ]
+        ) "retry.fallbackChains.${fable}[0]: google-ai-ultra/gemini-4-neon reaches the training provider";
+        default-last-on-unaccepted-training-provider =
+          mutant workstation
+            (setIn [ "settings" "retry" "fallbackChains" "default" ] [ "antigravity-cli/gemini-4-neon:high" ])
             [
-              "retry.fallbackChains.default[1]: antigravity-cli/gemini-4-neon:high reaches the training provider antigravity-cli"
+              "retry.fallbackChains.default[0]: antigravity-cli/gemini-4-neon:high reaches the training provider antigravity-cli"
               "retry.fallbackChains.\"antigravity-cli/gemini-4-neon\": must be declared empty"
             ];
         judge-pin-missing = mutant workstation (d: d // { models = { }; }) judgePin;
@@ -173,10 +203,6 @@
           "retry"
           "fallbackChains"
         ] "judge") "retry.fallbackChains.judge: the kind role judge has no list of its own";
-        default-only-training-entry = mutant workstation (setIn
-          [ "settings" "retry" "fallbackChains" "default" ]
-          [ neon ]
-        ) "retry.fallbackChains.default: its training entry is its only entry";
         fallback-on-any-with-training-entry =
           mutant workstation (setIn [ "settings" "retry" "fallbackOn" ] "any")
             "retry.fallbackOn: must be usage-limit while a fallback list holds an entry on a training provider";

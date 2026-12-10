@@ -314,8 +314,10 @@ let
             modelRoles = {
               # The session model.
               default = lib.mkDefault "anthropic/claude-opus-5-5:medium";
-              # Plan mode (src/modes/interactive-mode.ts resolveRoleModelWithThinking).
-              plan = lib.mkDefault "anthropic/claude-opus-5-5:medium";
+              # Plan mode (src/modes/interactive-mode.ts resolveRoleModelWithThinking),
+              # on Fable with slow and advisor: low-volume roles, since Fable
+              # has a small weekly cap of its own.
+              plan = lib.mkDefault "anthropic/claude-fable-5-2:medium";
               # The bundled `task` subagent carries model "@task"
               # (src/task/agents.ts), so this is the delegated-worker model.
               task = lib.mkDefault "anthropic/claude-opus-5-5:medium";
@@ -355,35 +357,43 @@ let
             # no agent picks a subagent's model per call.
             task.perCallModel = lib.mkDefault "off";
 
-            # Each chat role has its own list. default ends on Neon through
-            # google-ai-ultra, the one declared exception of the terms table
-            # (modules/lib/provider-terms.nix); the list keyed by the Neon
-            # model is empty, so a session on Neon goes no further. Fable has
-            # its own weekly cap, so the list keyed by Fable sends any session
-            # on Fable, however it got there, to Opus at the same thinking
-            # level. omp drops a list entry equal to the role's own model, so
-            # the role lists end on Fable and rely on that key.
+            # Each chat role has its own list. Neon through google-ai-ultra,
+            # a training provider the terms table (modules/lib/provider-terms.nix)
+            # accepts only as the last entry of the lists named there, is the
+            # cross-provider backstop; the list keyed by the Neon model is
+            # empty, so a session on Neon goes no further. High-volume roles
+            # never fall back to Fable.
             retry.fallbackChains = {
-              default = lib.mkDefault [
-                "anthropic/claude-fable-5-2:medium"
+              default = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
+              plan = lib.mkDefault [
+                "anthropic/claude-opus-5-5:medium"
                 "google-ai-ultra/gemini-4-neon:high"
               ];
-              plan = lib.mkDefault [ "anthropic/claude-fable-5-2:medium" ];
-              task = lib.mkDefault [ "anthropic/claude-fable-5-2:medium" ];
-              vision = lib.mkDefault [ "anthropic/claude-fable-5-2:medium" ];
-              slow = lib.mkDefault [ "anthropic/claude-opus-5-5:high" ];
-              advisor = lib.mkDefault [ "anthropic/claude-opus-5-5:high" ];
+              task = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
+              vision = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
+              slow = lib.mkDefault [
+                "anthropic/claude-opus-5-5:high"
+                "google-ai-ultra/gemini-4-neon:high"
+              ];
+              advisor = lib.mkDefault [
+                "anthropic/claude-opus-5-5:high"
+                "google-ai-ultra/gemini-4-neon:high"
+              ];
               smol = lib.mkDefault [ "anthropic/claude-opus-5-5:medium" ];
               commit = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
               tiny = lib.mkDefault [ "anthropic/claude-sonnet-5-5:medium" ];
               memory = lib.mkDefault [ "anthropic/claude-sonnet-5-5:medium" ];
               widget = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
-              scout = lib.mkDefault [ "anthropic/claude-fable-5-2:medium" ];
+              scout = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
               # A list keyed by model is matched before any role
-              # (src/session/retry-fallback-chains.ts); a key without a
-              # thinking level matches the model at any level, and an entry
-              # without one keeps the session's level.
-              "anthropic/claude-fable-5-2" = lib.mkDefault [ "anthropic/claude-opus-5-5" ];
+              # (src/session/retry-fallback-chains.ts), so this list, not
+              # plan's, slow's or advisor's, applies to every session on Fable.
+              # A key without a thinking level matches the model at any level,
+              # and an entry without one keeps the session's level.
+              "anthropic/claude-fable-5-2" = lib.mkDefault [
+                "anthropic/claude-opus-5-5"
+                "google-ai-ultra/gemini-4-neon"
+              ];
               "google-ai-ultra/gemini-4-neon" = lib.mkDefault [ ];
               judge = lib.mkDefault [ ];
             };

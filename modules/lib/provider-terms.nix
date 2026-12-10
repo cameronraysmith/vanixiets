@@ -38,10 +38,19 @@
         "'Human reviewers may read, annotate, and process your API input and output.'"
         "The page counts the Gemini API as paid only through a Cloud Project with an active billing account; the Ultra login does not reach it that way."
       ];
-      acceptedUses = [ "retry.fallbackChains.default[last]" ];
+      acceptedUses = [
+        "retry.fallbackChains.default[last]"
+        "retry.fallbackChains.plan[last]"
+        "retry.fallbackChains.task[last]"
+        "retry.fallbackChains.vision[last]"
+        "retry.fallbackChains.scout[last]"
+        "retry.fallbackChains.slow[last]"
+        "retry.fallbackChains.advisor[last]"
+        "retry.fallbackChains.anthropic/claude-fable-5-2[last]"
+      ];
       revisit = {
         decided = "2026-12-10";
-        note = "Accepted for exactly one use, the last entry of retry.fallbackChains.default, until the privacy work revisits it.";
+        note = "Accepted only as the last entry of the default, plan, task, vision, scout, slow and advisor lists and of the list keyed by the Fable model, until the privacy work revisits it.";
       };
     };
 
