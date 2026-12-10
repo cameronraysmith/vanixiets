@@ -177,6 +177,10 @@ in
       # A worker resumes sessions with no one present, so nothing should trim
       # a resumed session before its next prompt.
       programs.omp.settings.compaction.idleEnabled = false;
+      # The workers have no Google login, so their default list has no Neon
+      # entry and fallback on transient errors stays on.
+      programs.omp.settings.retry.fallbackOn = "any";
+      programs.omp.settings.retry.fallbackChains.default = [ "anthropic/claude-fable-5-2:medium" ];
 
       # As for a human (claude-code/default.nix): Claude rewrites settings.json
       # at runtime, so once settings are declared (the agent-telemetry gates)

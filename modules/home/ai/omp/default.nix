@@ -50,6 +50,8 @@
 { config, ... }:
 let
   managedConfigsModule = config.flake.modules.homeManager.managedConfigs;
+  routing = config.flake.lib.ompModelRouting;
+  inherit (config.flake.lib) providerTerms;
   content =
     {
       pkgs,
@@ -59,6 +61,11 @@ let
     }:
     let
       cfg = config.programs.omp;
+      routingProblems = routing.problems {
+        inherit (cfg) settings watchdog;
+        terms = providerTerms;
+        inherit (routing) requiredRoles;
+      };
       relayExtension = cfg.browserRelay.extension;
       relayNativeHost = cfg.browserRelay.nativeHost;
       # omp's fastembed runtime, built on x86_64-linux (null elsewhere). omp
@@ -323,9 +330,10 @@ let
             # splits without pretending the three agents share a role vocabulary.
             #
             # Opus 5.5 runs the session, planning and delegated work, and
-            # Gemini reviews, so a review never shares a family with the
-            # session that produced the work. The Anthropic roles run at
-            # medium for the same reason they do in atomic and claude-code.
+            # Fable 5.2 reviews and advises. Every chat role names its model
+            # and a fallback list of its own, so none inherits `default`'s.
+            # The Anthropic roles run at medium for the same reason they do
+            # in atomic and claude-code.
             modelRoles = {
               # The session model.
               default = lib.mkDefault "anthropic/claude-opus-5-5:medium";
@@ -336,42 +344,76 @@ let
               task = lib.mkDefault "anthropic/claude-opus-5-5:medium";
               # The `reviewer` agent carries model "@slow"
               # (src/prompts/agents/reviewer.md), and advisor reuses the slow
-              # chain without inheriting the primary. Neon has the highest
-              # intelligence score of the Gemini 4 rows the Antigravity CLI
-              # offers, and agy opens it at high.
-              slow = lib.mkDefault "antigravity-cli/gemini-4-neon:high";
-              advisor = lib.mkDefault "antigravity-cli/gemini-4-neon:high";
-              # smol drives both `scout` and `sonic`, one exploratory and one
-              # strictly mechanical; scout is raised on its own through
-              # task.agentModelOverrides below.
+              # chain without inheriting the primary.
+              slow = lib.mkDefault "anthropic/claude-fable-5-2:high";
+              advisor = lib.mkDefault "anthropic/claude-fable-5-2:high";
+              # smol drives `sonic`; `scout` has a role of its own below.
               smol = lib.mkDefault "anthropic/claude-sonnet-5-5:medium";
               vision = lib.mkDefault "anthropic/claude-opus-5-5:medium";
-              commit = lib.mkDefault "openai-codex/gpt-5.6-luna:medium";
-              # Titles, the unexpected-stop classifier, and mnemopi fact
-              # extraction, which resolve ["tiny", "smol"] in that order.
-              tiny = lib.mkDefault "openai-codex/gpt-5.6-luna:medium";
-            };
-
-            # The per-agent analog of atomic's subagents.agentOverrides. `scout`
-            # is omp's read-only research agent, so it takes the Opus tier of
-            # atomic's codebase-* agents rather than sonic's mechanical tier.
-            task.agentModelOverrides = {
+              commit = lib.mkDefault "anthropic/claude-sonnet-5-5:medium";
+              # Titles and the unexpected-stop classifier.
+              tiny = lib.mkDefault "anthropic/claude-haiku-5-5:medium";
+              # mnemopi fact extraction (src/mnemopi/backend.ts
+              # resolveMnemopiProviderOptions resolves the memory role chain).
+              memory = lib.mkDefault "anthropic/claude-haiku-5-5:medium";
+              widget = lib.mkDefault "anthropic/claude-sonnet-5-5:medium";
+              # A custom role, so scout's fallback list is its own and never
+              # default's.
               scout = lib.mkDefault "anthropic/claude-opus-5-5:medium";
             };
 
-            # State the next hop for the four roles this file pins. The session
-            # falls back across families to Neon rather than to another Opus, so
-            # a provider outage does not take the fallback with it. slow and
-            # advisor fall back to Carbon, because omp drops a chain entry that
-            # resolves to the primary's model. smol steps up to Opus rather than
-            # down to omp's implicit Haiku, keeping sonic and the other smol
-            # consumers on Anthropic.
-            retry.fallbackChains = {
-              default = lib.mkDefault [ "antigravity-cli/gemini-4-neon:high" ];
-              slow = lib.mkDefault [ "antigravity-cli/gemini-4-carbon:high" ];
-              advisor = lib.mkDefault [ "antigravity-cli/gemini-4-carbon:high" ];
-              smol = lib.mkDefault [ "anthropic/claude-opus-5-5" ];
+            # The per-agent analog of atomic's subagents.agentOverrides.
+            # `scout`, omp's read-only research agent, runs through the scout
+            # role above, at the Opus tier of atomic's codebase-* agents
+            # rather than sonic's mechanical tier.
+            task.agentModelOverrides = {
+              scout = lib.mkDefault "@scout";
             };
+            # omp's default, declared so flake.lib.ompModelRouting reads it:
+            # no agent picks a subagent's model per call.
+            task.perCallModel = lib.mkDefault "off";
+
+            # Each chat role has its own list. default ends on Neon through
+            # google-ai-ultra, one of the two declared exceptions of the terms
+            # table (modules/lib/provider-terms.nix); the list keyed by the
+            # Neon model is empty, so a session on Neon goes no further.
+            retry.fallbackChains = {
+              default = lib.mkDefault [
+                "anthropic/claude-fable-5-2:medium"
+                "google-ai-ultra/gemini-4-neon:high"
+              ];
+              plan = lib.mkDefault [ "anthropic/claude-fable-5-2:medium" ];
+              task = lib.mkDefault [ "anthropic/claude-fable-5-2:medium" ];
+              vision = lib.mkDefault [ "anthropic/claude-fable-5-2:medium" ];
+              slow = lib.mkDefault [ "anthropic/claude-opus-5-5:high" ];
+              advisor = lib.mkDefault [ "anthropic/claude-opus-5-5:high" ];
+              smol = lib.mkDefault [ "anthropic/claude-opus-5-5:medium" ];
+              commit = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
+              tiny = lib.mkDefault [ "anthropic/claude-sonnet-5-5:medium" ];
+              memory = lib.mkDefault [ "anthropic/claude-sonnet-5-5:medium" ];
+              widget = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
+              scout = lib.mkDefault [ "anthropic/claude-fable-5-2:medium" ];
+              # A list keyed by model is matched before any role
+              # (src/session/retry-fallback-chains.ts).
+              "google-ai-ultra/gemini-4-neon" = lib.mkDefault [ ];
+            };
+            # Only an error omp classes as a usage limit walks a list; rate
+            # limits, 5xx, network and auth errors retry on the same model.
+            # Omnigent worker homes set "any".
+            retry.fallbackOn = lib.mkDefault "usage-limit";
+            # A same-provider candidate (Fable after Opus) is not skipped on a
+            # rate limit for a turn whose thinking Opus signed.
+            retry.rateLimitWalksChain = lib.mkDefault true;
+            # omp's default, declared so a change shows as a diff: on, a usage
+            # limit waits for its reset and never walks the list.
+            retry.waitForUsageReset = lib.mkDefault false;
+            # Providers no declared role may reach, so a selector naming one
+            # is refused rather than resolved.
+            disabledProviders = lib.mkDefault [
+              "antigravity-cli"
+              "openai-codex"
+            ];
+            generate_image.enabled = lib.mkDefault false;
 
             # Fable requests blocked by Anthropic's safety classifier retry on
             # claude-opus-5-5 server-side (omp 18.2.10
@@ -465,17 +507,14 @@ let
               # The model question, settled here rather than inherited.
               #
               # Fact extraction is the only mnemopi operation that reaches a
-              # model at 18.0.3: consolidation is deterministic and says so
+              # model: consolidation is deterministic and says so
               # (beam/consolidate.ts returns llm_used: 0), and recall, linking
               # and entity extraction are index and regex work. `smol` mode
-              # resolves the first role that has a model out of the ordered pair
-              # ["tiny", "smol"] (src/mnemopi/backend.ts
-              # resolveMnemopiProviderOptions), so on this host it lands on
-              # tiny, gpt-5.6-luna above, and the backend keeps only the model
-              # and drops the :medium thinking suffix. That is one small
-              # completion per four user turns against the openai-codex
-              # subscription, and it fails open: with no role resolved or no
-              # credential, extraction degrades to a heuristic and the
+              # resolves the memory role and its fallback list
+              # (src/mnemopi/backend.ts resolveMnemopiProviderOptions), Haiku
+              # 5.5 then Sonnet 5.5 above. That is one small completion per
+              # four user turns, and it fails open: with no model resolved or
+              # no credential, extraction degrades to a heuristic and the
               # transcript is retained regardless.
               llmMode = lib.mkDefault "smol";
 
@@ -498,7 +537,7 @@ let
             advisors = lib.mkDefault [
               {
                 name = "Watchdog";
-                model = "openai-codex/gpt-6-astra:xhigh";
+                model = "anthropic/claude-fable-5-2:xhigh";
                 instructions = "Continuous duty: wrong-direction detection, missing constraints, hallucinated APIs, plan/todo drift. Prefer concern over nit.";
               }
               {
@@ -515,6 +554,11 @@ let
           {
             assertion = lib.hasPrefix "/" relayExtension.directory;
             message = "programs.omp.browserRelay.extension.directory must be an absolute path, got '${relayExtension.directory}'.";
+          }
+          {
+            assertion = !cfg.enable || routingProblems == [ ];
+            message =
+              "programs.omp model routing (flake.lib.ompModelRouting):\n" + lib.concatLines routingProblems;
           }
         ];
 

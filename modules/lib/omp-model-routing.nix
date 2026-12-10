@@ -1,0 +1,356 @@
+# flake.lib.ompModelRouting.problems { settings, watchdog, terms,
+# requiredRoles }: the problems in an omp home's declared routing, empty when
+# no role, list, agent override, watchdog advisor or per-call allow entry
+# reaches a training provider of flake.lib.providerTerms beyond the two
+# permittedExceptions, a list entry on one is reached only after a usage
+# limit and never alone in default's list, every required role has a list of
+# its own, unusable providers are disabled and generate_image is off. It
+# judges the declaration only, not a repository's config or a runtime /model.
+{ lib, ... }:
+let
+  inherit (lib)
+    concatLists
+    concatMap
+    elem
+    filter
+    hasPrefix
+    head
+    imap0
+    length
+    mapAttrsToList
+    optional
+    optionals
+    splitString
+    subtractLists
+    unique
+    ;
+
+  # The two declared exceptions: the last entry of default's list, and the
+  # neonreview role, which is accepted only where a home declares it. A
+  # training provider's acceptedUses beyond these is a third exception.
+  permittedExceptions = [
+    "retry.fallbackChains.default[last]"
+    "modelRoles.neonreview"
+  ];
+
+  # omp's KIND_ROLE_IDS (modes/view-model/overlays/model-browser.ts): these
+  # never inherit default's list and need none of their own.
+  kindRoles = [
+    "image"
+    "web"
+    "speech"
+    "dictation"
+    "judge"
+  ];
+  # omp's MODEL_ROLE_IDS: an unset built-in role takes a catalog default.
+  builtinRoles = [
+    "default"
+    "smol"
+    "slow"
+    "vision"
+    "plan"
+    "commit"
+    "tiny"
+    "memory"
+    "task"
+    "advisor"
+    "widget"
+  ]
+  ++ kindRoles;
+
+  # The chat roles every omp home sets, scout being a custom role.
+  requiredRoles = [
+    "default"
+    "plan"
+    "task"
+    "vision"
+    "slow"
+    "advisor"
+    "smol"
+    "commit"
+    "tiny"
+    "memory"
+    "widget"
+    "scout"
+  ];
+
+  # A setting holds one selector, a comma-separated list, or a list of them.
+  patternsOf =
+    value:
+    filter (p: p != "") (
+      map lib.trim (concatMap (splitString ",") (if builtins.isList value then value else [ value ]))
+    );
+
+  # "@role", "@role:level" or the legacy "pi/role"; null for anything else.
+  roleOf =
+    selector:
+    if hasPrefix "@" selector then
+      head (splitString ":" (lib.removePrefix "@" selector))
+    else if hasPrefix "pi/" selector then
+      head (splitString ":" (lib.removePrefix "pi/" selector))
+    else
+      null;
+
+  problems =
+    {
+      settings,
+      watchdog ? { },
+      terms,
+      requiredRoles,
+    }:
+    let
+      roles = settings.modelRoles or { };
+      chains = settings.retry.fallbackChains or { };
+      disabled = settings.disabledProviders or [ ];
+      overrides = settings.task.agentModelOverrides or { };
+      perCallModel = settings.task.perCallModel or "off";
+      perCallAllow = settings.task.perCallModelAllow or [ ];
+
+      classOf =
+        provider: model:
+        let
+          entry = terms.${provider} or null;
+        in
+        if entry == null then
+          null
+        else if entry ? models && !(elem model entry.models) then
+          null
+        else
+          entry.class;
+
+      # The literal provider/model selectors one selector reaches, following
+      # @role through modelRoles. Each result is { selector, provider, model }
+      # or { error }.
+      resolve =
+        visited: selector:
+        let
+          role = roleOf selector;
+          parts = splitString "/" (head (splitString ":" selector));
+        in
+        if role != null then
+          if elem role visited then
+            [ { error = "${selector} is a cycle of role references"; } ]
+          else if roles ? ${role} then
+            concatMap (resolve (visited ++ [ role ])) (patternsOf roles.${role})
+          else
+            [
+              {
+                error =
+                  if elem role builtinRoles then
+                    "${selector} names the unset role ${role}, which takes a catalog default this check cannot see"
+                  else
+                    "${selector} names no role, so omp reads it as a literal model id";
+              }
+            ]
+        else if length parts < 2 then
+          [ { error = "${selector} is not a provider/model selector"; } ]
+        else
+          [
+            {
+              inherit selector;
+              provider = head parts;
+              model = lib.concatStringsSep "/" (lib.tail parts);
+            }
+          ];
+
+      # A site is where a selector is declared; its tag names the exception
+      # that site would be, so an exception is judged by where the selector
+      # is written, not by the role it goes through.
+      judgeSite =
+        {
+          site,
+          selector,
+          tag ? null,
+        }:
+        concatMap (
+          r:
+          if r ? error then
+            [ "${site}: ${r.error}" ]
+          else
+            let
+              class = classOf r.provider r.model;
+              accepted =
+                tag != null && elem tag permittedExceptions && elem tag (terms.${r.provider}.acceptedUses or [ ]);
+            in
+            if class == null then
+              [ "${site}: ${r.selector} is on a provider or model the terms table does not class" ]
+            else if class == "not-used" then
+              [ "${site}: ${r.selector} is on ${r.provider}, which is classed not-used" ]
+            else if class == "training" && !accepted then
+              [
+                "${site}: ${r.selector} reaches the training provider ${r.provider} outside the declared exceptions"
+              ]
+            else
+              [ ]
+        ) (resolve [ ] selector);
+
+      roleSites = concatLists (
+        mapAttrsToList (
+          role: value:
+          map (selector: {
+            site = "modelRoles.${role}";
+            inherit selector;
+            tag = "modelRoles.${role}";
+          }) (patternsOf value)
+        ) roles
+      );
+
+      chainSites = concatLists (
+        mapAttrsToList (
+          key: list:
+          let
+            entries = patternsOf list;
+            last = length entries - 1;
+          in
+          imap0 (i: selector: {
+            site = "retry.fallbackChains.${key}[${toString i}]";
+            inherit selector;
+            tag = if i == last then "retry.fallbackChains.${key}[last]" else null;
+          }) entries
+        ) chains
+      );
+
+      overrideSites = concatLists (
+        mapAttrsToList (
+          agent: value:
+          map (selector: {
+            site = "task.agentModelOverrides.${agent}";
+            inherit selector;
+          }) (patternsOf value)
+        ) overrides
+      );
+
+      advisorSites = concatLists (
+        imap0 (
+          i: advisor:
+          map (selector: {
+            site = "watchdog.advisors[${toString i}](${advisor.name or "unnamed"}).model";
+            inherit selector;
+          }) (patternsOf (advisor.model or [ ]))
+        ) (watchdog.advisors or [ ])
+      );
+
+      perCallOn = perCallModel != "off";
+      perCallSites = optionals perCallOn (
+        map (selector: {
+          site = "task.perCallModelAllow";
+          inherit selector;
+        }) perCallAllow
+      );
+
+      siteProblems = concatMap judgeSite (
+        roleSites ++ chainSites ++ overrideSites ++ advisorSites ++ perCallSites
+      );
+
+      # A list keyed by a model or provider wildcard (`provider/model`,
+      # `provider/*`) whose provider is training, or the list of a role that
+      # resolves to a training provider, must be empty: once a session is on
+      # that provider it goes no further.
+      trainingKeyProblems = concatLists (
+        mapAttrsToList (
+          key: list:
+          let
+            isModelKey = lib.hasInfix "/" key;
+            keyProvider = head (splitString "/" key);
+            keyModel = lib.concatStringsSep "/" (lib.tail (splitString "/" key));
+            roleReachesTraining =
+              !isModelKey
+              && roles ? ${key}
+              && lib.any (r: !(r ? error) && classOf r.provider r.model == "training") (resolve [ ] "@${key}");
+            keyIsTraining = isModelKey && classOf keyProvider (lib.removeSuffix "/*" keyModel) == "training";
+            keyProviderIsTraining = isModelKey && (terms.${keyProvider}.class or null) == "training";
+          in
+          optional (
+            (keyIsTraining || keyProviderIsTraining || roleReachesTraining) && patternsOf list != [ ]
+          ) "retry.fallbackChains.${key}: the list of a training provider's model or role must be empty"
+        ) chains
+      );
+
+      thirdExceptionProblems = concatLists (
+        mapAttrsToList (
+          provider: entry:
+          map (
+            use:
+            "terms.${provider}.acceptedUses: ${use} is a third exception; only ${lib.concatStringsSep " and " permittedExceptions} are declared"
+          ) (subtractLists permittedExceptions (entry.acceptedUses or [ ]))
+        ) terms
+      );
+
+      unsetRoleProblems = map (role: "modelRoles.${role}: a role of the table is unset") (
+        filter (role: !(roles ? ${role})) requiredRoles
+      );
+
+      # omp gives a chat role with no list of its own a copy of default's.
+      chatRoles = filter (role: role != "default" && !(elem role kindRoles)) (
+        unique (requiredRoles ++ lib.attrNames roles)
+      );
+      ownListProblems = map (
+        role:
+        "retry.fallbackChains.${role}: the chat role ${role} has no list of its own, so it inherits default's"
+      ) (filter (role: !(chains ? ${role})) chatRoles);
+
+      perCallProblems =
+        optional (perCallOn && perCallAllow == [ ])
+          "task.perCallModel: ${perCallModel} with an empty task.perCallModelAllow admits every routed model, a training one included";
+
+      # A provider no declared use may reach is disabled, so a selector that
+      # names it is refused instead of resolving.
+      mustBeDisabled = lib.attrNames (
+        lib.filterAttrs (
+          _: entry:
+          entry.class == "not-used" || (entry.class == "training" && (entry.acceptedUses or [ ]) == [ ])
+        ) terms
+      );
+      disabledProblems = map (p: "disabledProviders: ${p} is missing") (
+        filter (p: !(elem p disabled)) mustBeDisabled
+      );
+
+      generateImageProblems = optional (
+        (settings.generate_image.enabled or null) != false
+      ) "generate_image.enabled: must be declared false";
+
+      reachesTraining =
+        selector:
+        lib.any (r: !(r ? error) && classOf r.provider r.model == "training") (resolve [ ] selector);
+
+      # A list entry on a training provider is reached only after a usage
+      # limit: other errors retry on the same model, and a usage limit walks
+      # the list instead of waiting for its reset.
+      fallbackGateProblems = optionals (lib.any (s: reachesTraining s.selector) chainSites) (
+        optional ((settings.retry.fallbackOn or null) != "usage-limit")
+          "retry.fallbackOn: must be usage-limit while a fallback list holds an entry on a training provider"
+        ++
+          optional ((settings.retry.waitForUsageReset or null) != false)
+            "retry.waitForUsageReset: must be declared false while a fallback list holds an entry on a training provider"
+      );
+
+      # default's training entry follows at least one other entry.
+      defaultEntries = patternsOf (chains.default or [ ]);
+      defaultOnlyTrainingProblems =
+        optional (length defaultEntries == 1 && reachesTraining (head defaultEntries))
+          "retry.fallbackChains.default: its training entry is its only entry; another entry must come first";
+    in
+    unique (
+      siteProblems
+      ++ trainingKeyProblems
+      ++ thirdExceptionProblems
+      ++ unsetRoleProblems
+      ++ ownListProblems
+      ++ perCallProblems
+      ++ disabledProblems
+      ++ generateImageProblems
+      ++ fallbackGateProblems
+      ++ defaultOnlyTrainingProblems
+    );
+in
+{
+  flake.lib.ompModelRouting = {
+    inherit
+      problems
+      permittedExceptions
+      kindRoles
+      builtinRoles
+      requiredRoles
+      ;
+  };
+}

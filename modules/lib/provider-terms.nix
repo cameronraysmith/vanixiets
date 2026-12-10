@@ -1,0 +1,104 @@
+# flake.lib.providerTerms: each provider a harness module may route a model
+# role to, classed by its data terms, with its sources and their read dates.
+# Classes: "training" (may train on, or let people review, what it is sent),
+# "not-training-unverified" (training unless an unread account setting is
+# off), "not-training-zdr-pinned" (zero retention only with the routing
+# block), "not-used" (disabled; no role may name it). `models` limits a class
+# to those model ids; `acceptedUses` lists the settings that may name a
+# training provider, judged by flake.lib.ompModelRouting.
+{
+  flake.lib.providerTerms = {
+    anthropic = {
+      class = "not-training-unverified";
+      sources = [
+        {
+          title = "Anthropic Consumer Terms of Service, §4 'Our use of Materials' (effective 2025-10-08)";
+          url = "https://www.anthropic.com/legal/consumer-terms";
+          read = "2026-12-10";
+        }
+      ];
+      notes = [
+        "Claude Max is a consumer subscription, so the Consumer Terms apply, not the Commercial Terms."
+        "§4 reads: 'We may use Materials to provide, maintain, and improve the Services and to develop other products and services, including training our models, unless you opt out of training through your account settings. Even if you opt out, we will use Materials for model training when: (1) you provide Feedback to us regarding any Materials, or (2) your Materials are flagged for safety review'."
+        "The class rests on the training setting being off on every logged-in account, which nobody has read."
+      ];
+    };
+
+    google-ai-ultra = {
+      class = "training";
+      sources = [
+        {
+          title = "Gemini API Additional Terms of Service, 'Unpaid Services' (effective 2026-03-23)";
+          url = "https://ai.google.dev/gemini-api/terms";
+          read = "2026-12-10";
+        }
+      ];
+      notes = [
+        "'Google uses the content you submit to the Services and any generated responses to provide, improve, and develop Google products and services and machine learning technologies.'"
+        "'Human reviewers may read, annotate, and process your API input and output.'"
+        "The page counts the Gemini API as paid only through a Cloud Project with an active billing account; the Ultra login does not reach it that way."
+      ];
+      acceptedUses = [
+        "retry.fallbackChains.default[last]"
+        "modelRoles.neonreview"
+      ];
+      revisit = {
+        decided = "2026-12-10";
+        note = "Accepted for exactly two uses, the last entry of retry.fallbackChains.default and modelRoles.neonreview, until the privacy work revisits it.";
+      };
+    };
+
+    antigravity-cli = {
+      class = "training";
+      sources = [
+        {
+          title = "Google Antigravity Additional Terms, §5";
+          url = "https://antigravity.google/terms";
+          read = "2026-12-10";
+        }
+        {
+          title = "Antigravity settings, CLI tab (telemetry opt-out)";
+          url = "https://antigravity.google/docs/settings/?tab=cli";
+          read = "2026-12-10";
+        }
+      ];
+      notes = [
+        "'We use Interactions to evaluate, develop, and improve Google and Alphabet research, products, services and machine learning technologies.'"
+        "'Google employees and contractors may access, view, review and use Interactions.'"
+        "The opt-out is the telemetry setting, saved with the account; omp neither sets nor reads it."
+        "Disabled in omp through disabledProviders."
+      ];
+    };
+
+    openai-codex = {
+      class = "not-used";
+      sources = [ ];
+      notes = [
+        "Disabled in omp through disabledProviders; no declared role, list or advisor names it."
+        "Its terms were not read for this table. Other harnesses (atomic, codex, hermes) still name it; this table does not judge them."
+      ];
+    };
+
+    openrouter = {
+      class = "not-training-zdr-pinned";
+      models = [ "typesafe/jev-1.14" ];
+      sources = [
+        {
+          title = "TypeSafe privacy policy (last updated 2025-11-19)";
+          url = "https://typesafe.ai/legal/privacy-policy";
+          read = "2026-12-10";
+        }
+        {
+          title = "OpenRouter zero data retention guide";
+          url = "https://openrouter.ai/docs/guides/features/zdr";
+          read = "2026-12-10";
+        }
+      ];
+      notes = [
+        "The Jev judge only. TypeSafe: 'We will not train or fine tune any artificial intelligence or machine learning models on your prompts or other Input.' Its retention clause is open-ended."
+        "Zero retention holds only on the endpoint OpenRouter lists under typesafe/zdr, reached with the provider block { only = [ \"typesafe\" ]; allow_fallbacks = false; data_collection = \"deny\"; zdr = true; }. Without that block requests reach the standard endpoint."
+        "Any other OpenRouter model is unclassified."
+      ];
+    };
+  };
+}
