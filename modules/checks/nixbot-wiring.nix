@@ -177,10 +177,10 @@
               unreadOutsideTable = secretRuleCase [ "GITHUB_TOKEN" "UNREAD_TOKEN" ] {
                 release = readingOnMain [ "GITHUB_TOKEN" ];
               };
-              unreadWithHolderDeclared = secretRuleCase [ "SANDBOX_POINTER_SIGNING_KEY" ] {
-                sandbox-pointer = readingOnMain [ ];
+              unreadWithHolderDeclared = secretRuleCase [ "DEPLOY_SIGNING_KEY" ] {
+                advance-deploy = readingOnMain [ ];
               };
-              unreadAwaitingHolder = secretRuleCase [ "SANDBOX_POINTER_SIGNING_KEY" ] {
+              unreadAwaitingHolder = secretRuleCase [ "DEPLOY_SIGNING_KEY" ] {
                 release = readingOnMain [ ];
               };
               readUndeclared = secretRuleCase [ ] { release = readingOnMain [ "GITHUB_TOKEN" ]; };
@@ -261,13 +261,13 @@
               };
               unreadWithHolderDeclared = {
                 findings = [
-                  "SANDBOX_POINTER_SIGNING_KEY is declared and no trigger reads it, but its holder effect sandbox-pointer is declared"
+                  "DEPLOY_SIGNING_KEY is declared and no trigger reads it, but its holder effect advance-deploy is declared"
                 ];
                 exempt = [ ];
               };
               unreadAwaitingHolder = {
                 findings = [ ];
-                exempt = [ "SANDBOX_POINTER_SIGNING_KEY" ];
+                exempt = [ "DEPLOY_SIGNING_KEY" ];
               };
               readUndeclared = {
                 findings = [ "GITHUB_TOKEN is read by a trigger but not declared" ];

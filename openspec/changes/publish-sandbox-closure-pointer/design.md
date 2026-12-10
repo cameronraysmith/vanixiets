@@ -319,6 +319,8 @@ A2 evaluates the dev shell in setup; the remaining question is which command doe
 
 ### D15: The pointer is shelved
 
+The inert code this section lists as landed, apart from the signing-secret holder table and `nixbot-wiring`'s relaxed rule, which the deploy key's row keeps, is removed in the commit that adds this paragraph; if the work resumes, it is rebuilt from that commit's parent.
+
 Decided on 2026-12-07: the signed pointer is shelved, and the dev shell warm-up stays as D14 delivered it.
 The rest of this design is kept unchanged, as the record from which the pointer can be resumed.
 

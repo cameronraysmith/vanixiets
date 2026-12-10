@@ -187,10 +187,6 @@
             package-renovate.class = "medium";
             package-renovate-preview.class = "small";
             package-repo-sync.class = "small";
-            package-sandbox-pointer = {
-              class = "medium";
-              measured = false;
-            };
             package-sandbox-setup = {
               class = "medium";
               measured = false;
@@ -378,10 +374,6 @@
             };
             package-renovate-preview.class = "small";
             package-repo-sync.class = "small";
-            package-sandbox-pointer = {
-              class = "medium";
-              measured = false;
-            };
             package-sandbox-setup = {
               class = "medium";
               measured = false;

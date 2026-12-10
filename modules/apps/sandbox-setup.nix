@@ -60,8 +60,7 @@ in
   # profile's `vanixiets.sandbox.bootstrapReport.directory` (the
   # `claude-sandbox-setup-script` check holds all three to the profile), the
   # files its platform takes PATH from, whose PATH= line sandbox-setup
-  # rewrites to name the profile, and the dev shells whose build inputs the
-  # `sandbox-manifest` check lists for it and which setup warms in the clone
+  # rewrites to name the profile, and the dev shells setup warms in the clone
   # the install step names.
   flake.lib.sandboxSetupProfiles = {
     claude-sandbox = {
