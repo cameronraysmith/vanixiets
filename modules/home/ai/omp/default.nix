@@ -719,6 +719,11 @@ in
       programs.omp.settings.spelling.autocomplete = lib.mkDefault "smollm";
       programs.omp.settings.tui.screen = lib.mkDefault "fullscreen";
       programs.omp.settings.tui.exitTranscript = lib.mkDefault false;
+      # The judge's planners only suggest here: prewalk and parallel splits
+      # are proposed, never applied, and act never clicks on its own.
+      programs.omp.settings.prewalk.auto = lib.mkDefault "suggest";
+      programs.omp.settings.task.autoParallel = lib.mkDefault "suggest";
+      programs.omp.settings.act.enabled = lib.mkDefault "off";
     };
   flake.modules.homeManager.omp = content;
 
