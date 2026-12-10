@@ -240,12 +240,12 @@ The implication for any consumer that adds both Charon and Aeneas as separate in
 When they drift, the `charon_version` equality gate described above fires and Aeneas aborts the lift with 'Incompatible version of charon'.
 The conservative default is to add *only* Aeneas as an input and rely on its transitively pinned, version-matched Charon.
 
-The intended vanixiets import follows the established repository pattern and is not yet wired; this is future work, documented as intent.
-vanixiets is a flake-parts plus `import-tree ./modules` flake, so a tool flake is added to the top-level `inputs` block and its per-system package reaches a devShell through `inputs'.<flake>.packages.<name>` inside a `perSystem` module.
+A consuming flake wires the lift as it wires any tool flake; the wiring below is an example, not a tested harness.
+In a flake-parts flake that discovers its modules with `import-tree ./modules`, a tool flake is added to the top-level `inputs` block and its per-system package reaches a devShell through `inputs'.<flake>.packages.<name>` inside a `perSystem` module.
 The conservative input edit adds Aeneas alone:
 
 ```nix
-# intended/future — the inputs block of flake.nix (modules cannot edit inputs)
+# the inputs block of flake.nix (modules cannot edit inputs)
 aeneas.url = "github:aeneasverif/aeneas";
 aeneas.inputs.nixpkgs.follows = "nixpkgs";
 ```
@@ -253,7 +253,7 @@ aeneas.inputs.nixpkgs.follows = "nixpkgs";
 A `perSystem` module under `modules/` (auto-discovered by import-tree) then exposes the binaries:
 
 ```nix
-# intended/future — e.g. modules/devshells/aeneas.nix
+# e.g. modules/devshells/aeneas.nix
 {
   perSystem = { pkgs, inputs', ... }: {
     devShells.refinement = pkgs.mkShell {
