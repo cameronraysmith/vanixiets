@@ -112,6 +112,7 @@ Activate and bootstrap hosts: darwin, os, home, update-ask, upgrade-cask, bootst
 | `just host darwin-vm-test-bake` | `*FLAGS` | Make vanixiets-darwin-base, the suspended base darwin clone tests clone; --disk-size GB, --flake PATH |
 | `just host home` | `username *FLAGS` | Activate home-manager configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
 | `just host os` | `hostname *FLAGS` | Activate NixOS configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
+| `just host tern-install` | `host archive` | Realise the pinned Tern on one host from a hand-downloaded archive, building there with no remote builder, and point /nix/var/nix/profiles/tern at it |
 | `just host test-account-reset-app` | `app` | Reset one application state on a logged-out test account, by flake.testAccountAppResets name |
 | `just host test-account-reset-home` |  | Empty the home of a logged-out test account except its key, and recreate the stock folders |
 | `just host test-account-shell` | `*ARGS` | Start a shell for a test account without the host shell contributions; --report prints what the host still gives it, -c runs one command |

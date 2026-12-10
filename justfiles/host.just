@@ -34,6 +34,13 @@ upgrade-cask cask:
 update-ask host *FLAGS:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#clan-update-ask" -- "$@"
 
+# pkgs/by-name/tern-install holds the program.
+# Usage: just host tern-install pyrite ~/Tern-0.9.44-linux-x86_64.tar.gz
+[doc('Realise the pinned Tern on one host from a hand-downloaded archive, building there with no remote builder, and point /nix/var/nix/profiles/tern at it')]
+[positional-arguments]
+tern-install host archive:
+    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#tern-install" -- "$@"
+
 # pkgs/by-name/test-account-shell holds the program; run it as the test account.
 [doc('Start a shell for a test account without the host shell contributions; --report prints what the host still gives it, -c runs one command')]
 [positional-arguments]

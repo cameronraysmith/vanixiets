@@ -37,6 +37,9 @@
         "rgManifest-x86_64"
         # thin upstream re-package, fully cache-resident on cache.nixos.org
         "nix-fast-build"
+        # closed-beta binary from a hand-added archive: CI holds no archive,
+        # and a built output would reach the public cache
+        "stencil-tern"
       ];
 
       filtered = lib.filterAttrs (n: _v: !(builtins.elem n blacklist)) self'.packages;
@@ -198,6 +201,10 @@
               measured = false;
             };
             package-stack-land.class = "small";
+            package-tern-install = {
+              class = "medium";
+              measured = false;
+            };
             package-terraform.class = "small";
             package-test-account-reset = {
               class = "small";
@@ -382,6 +389,10 @@
             };
             package-stack-land.class = "small";
             package-tart-guest-agent.class = "medium";
+            package-tern-install = {
+              class = "medium";
+              measured = false;
+            };
             package-terraform.class = "small";
             package-test-account-reset.class = "small";
             package-test-account-reset-gate = {
