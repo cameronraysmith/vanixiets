@@ -366,6 +366,15 @@ class Steps(unittest.TestCase):
             "Revoke it at google-account, then sign in again in the application that holds it, which stores the new value.",
         )
 
+    def test_a_device_bound_grant_only_signs_in_again(self):
+        r = self.issued("relogin", "google-account")
+        r.update({"class": "device-bound-grant", "intervalDays": 7})
+        self.assertEqual(
+            report.steps(r)[0],
+            "Sign in again in the application that holds it, which stores the new value; "
+            "the old grant ends by itself, so there is nothing to revoke.",
+        )
+
     def test_a_relogin_forge_token_gets_no_issuer_expiry(self):
         self.assertNotIn(self.expiry, report.steps(self.issued("relogin", "google-account")))
 

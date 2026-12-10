@@ -77,6 +77,13 @@ let
       program = mutant "relogin-without-steps" "elif procedure == \"relogin\":" "elif False:";
       test = "Steps.test_a_relogin_revokes_at_its_place_then_signs_in_again";
     };
+    device-bound-grant-told-to-revoke = {
+      program =
+        mutant "device-bound-grant-told-to-revoke"
+          "elif procedure == \"relogin\" and row[\"class\"] == \"device-bound-grant\":"
+          "elif False:";
+      test = "Steps.test_a_device_bound_grant_only_signs_in_again";
+    };
     relogin-gets-issuer-expiry = {
       program = mutant "relogin-gets-issuer-expiry" "and procedure != \"relogin\"" "and True";
       test = "Steps.test_a_relogin_forge_token_gets_no_issuer_expiry";

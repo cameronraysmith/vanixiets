@@ -681,6 +681,11 @@ def steps(row):
             out.append(f"$ {regenerate}")
     elif procedure == "event-only":
         out = ["Replace it now: an event made it due."]
+    elif procedure == "relogin" and row["class"] == "device-bound-grant":
+        out = [
+            "Sign in again in the application that holds it, which stores the new value; "
+            "the old grant ends by itself, so there is nothing to revoke."
+        ]
     elif procedure == "relogin":
         out = [f"Revoke it at {place}, then sign in again in the application that holds it, which stores the new value."]
     else:
