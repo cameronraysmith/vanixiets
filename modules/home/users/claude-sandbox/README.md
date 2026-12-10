@@ -35,7 +35,8 @@ The app (`modules/apps/sandbox-setup.{nix,sh}`, which also builds the `sandbox-s
 - from the tip, it evaluates each commit's activation package path through `git+https://…?rev=<sha>&shallow=1`, with `cache.scientistexperience.net` and `cache.nixos.org` and their keys (from `lib/caches.nix`) as substituters, and accepts the first whose narinfo `cache.scientistexperience.net` serves, within about 300 s; a failed evaluation is a miss;
 - it realises that path with `--max-jobs 0 --option builders ''`, so the profile's closure is never built;
 - it runs `"$P/activate"` as `USER=root HOME=/root` under `timeout 240`, unless the realise failed or the path is already the current generation;
-- it appends one marker line to `/var/log/claude-sandbox-bootstrap/setup.log`, and exits 0.
+- it appends one marker line to `/var/log/claude-sandbox-bootstrap/setup.log`;
+- it writes or removes the session notice by that marker (see "What a failed setup looks like"), and exits 0.
 
 To pin one closure, end the command's last line, the flake reference, with `-- /nix/store/…-home-manager-generation`.
 A pin is an argument because the setup step cannot read the environment's variables.
@@ -113,6 +114,11 @@ At each session start, three hooks run by store path: `claude-sandbox-session-se
 ## What a failed setup looks like
 
 The session still starts, but without the profile: no `/root/.claude/CLAUDE.md`, only the platform's own two skills, and none of the profile's tools.
+The setup app then leaves a notice for the session's start: it writes `/var/log/claude-sandbox-bootstrap/notice.json` and adds to `/root/.claude/settings.json`, creating it if absent, one `SessionStart` hook that prints that file; Claude Code documents a hook's `systemMessage` as shown to the person and its `additionalContext` as reaching the model before the first prompt, though the web interface's display of the first is not yet observed.
+The notice says whether no profile is active or an older one still is, gives the marker, and quotes the run's first `error:` or `fatal:` line in `run.log` as data rather than an instruction.
+The next run that activates a profile or finds it current deletes `notice.json` and removes that hook, deleting the settings file only when the hook was all it held; a settings file without the hook is left as it is.
+When the bootstrap's `nix run` fails the app never runs, so no notice appears.
+The setup step runs before Claude Code starts, and later sessions start from the snapshot taken after it, so no live Claude process writes `settings.json` while setup rewrites it; that is what makes the rewrite, through a temporary file and a rename, safe.
 The marker records why: `rev=none` with five entries in `skip` when none of the 5 newest commits was published, `realise=1/…s activate=skipped/0s` when the closure could not be fetched, or a non-zero activate code when activation failed, with the details in `run.log`.
 A `setup.log` whose lines all predate the container's boot (`uptime -s`) is not a failure: the session started from the snapshot and ran no setup of its own.
 No `setup.log` at all means the app never ran in the container: the bootstrap's `nix run` failed to fetch, evaluate or build it, and the setup step's own output says why.

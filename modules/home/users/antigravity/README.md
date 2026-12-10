@@ -25,10 +25,15 @@ After its marker line, for a profile whose `devShells` in `flake.lib.sandboxSetu
 In the clone, the job runs `nix develop --accept-flake-config --no-write-lock-file .#<name> --command true` for each listed dev shell under `timeout 600`, then `nix flake archive --accept-flake-config --no-write-lock-file` under `timeout 900`, with the `nix` a terminal finds first (`~/.nix-profile/bin`, then `/nix/var/nix/profiles/default/bin`).
 That is what the person's first `direnv allow` would do: the evaluation fills Nix's evaluation cache and builds the environment, the dev shell's hook runs once and writes what a first entry writes (`AGENTS.md`, `CLAUDE.md`, the prek and mergify hooks in `.git`, `core.hooksPath`), and the archive fetches every locked input that nix-direnv archives after its evaluation, so that first entry then takes seconds and fetches nothing.
 Setup's own activation trusts only `main` and the two named cache keys, with `accept-flake-config false`; the job accepts the clone's flake configuration, as `.envrc` does, because it does in the clone the person was given what his own entry would do there.
-Setup itself writes no file into the clone and never runs `direnv allow`; a failed or timed-out part changes nothing setup reported for the home and shows only in the job's line.
+Apart from the git-ignored notice `GEMINI.md` described below, setup writes no file into the clone and never runs `direnv allow`; a failed or timed-out part changes nothing setup reported for the home and shows only in the job's line.
 The `claude-sandbox` profile lists no dev shells, and its setup box passes no clone, so a Claude Code environment starts no job.
 
 The script exits with the first failing step's status, and `|| true` keeps that from failing the platform's setup; the agent then starts without the profile.
+When `/opt/antigravity/bin` exists, the script then tells the agent, which reads the clone's `GEMINI.md` before every turn: it writes that file, which `.gitignore` already ignores, when this run's marker in `setup.log` shows neither `activate=0` nor `activate=current`, or when the run wrote no marker because the Nix install or the setup app failed, and removes it after a run that activated a profile or found it current.
+The file's first line is `<!-- vanixiets sandbox setup notice -->`, and the script never writes over or removes a `GEMINI.md` without it.
+The notice may own the repository-root `GEMINI.md` only while nothing composes one, which nothing does: `modules/apps/apm-context-compile.sh` runs `apm compile --target codex`, which writes only the root `AGENTS.md` and the one-line `CLAUDE.md` pointer.
+If a composer ever writes that path, the notice moves to another name.
+The notice says whether no profile is active or an older one still is, gives the marker, and quotes the run's first `error:` or `fatal:` line, from `run.log` or, without a marker, from `install.log`, as data rather than an instruction.
 
 ## Operator notes
 
