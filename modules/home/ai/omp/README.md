@@ -34,7 +34,7 @@ This has not yet been observed on a real bump.
 The extension package is built with `HOME` pointing into the build directory, so that command registers nothing in the real home either.
 `programs.omp.browserRelay.nativeHost`, on wherever the extension option is on, therefore links `sh.omp.browser.json` into `~/Library/Application Support/net.imput.helium/NativeMessagingHosts/`, the directory Helium reads for the current user.
 Its fields are those omp writes (`src/tools/browser/relay/native-host-manifest.ts`): `type` is `stdio`, and `allowed_origins` holds `chrome-extension://<id>/` for the ID that `programs.omp.browserRelay.nativeHost.extensionId` computes from the extension directory, `oijoeegnoohbebikmcjkffchcokmdndn` for `/Users/crs58/.omp/browser-relay/extension`.
-Its `path` is a store script that runs the installed, wrapped `omp browser-relay native-host`, so the wrapper's settings such as `PI_AGY_PATH` reach the relay and the panel sessions it starts.
+Its `path` is a store script that runs the installed `omp browser-relay native-host`.
 
 The module does not write omp's own launcher, `~/.omp/browser-relay/native-host`.
 While that file exists, omp's start-up sync rewrites it to run the unwrapped binary and rewrites the manifests of the browsers it knows; without it, the sync leaves every manifest alone (`refreshRelayNativeHost`), so omp and home-manager never write the same file.
@@ -54,15 +54,11 @@ Bitwarden is installed by hand in each Helium profile.
 Force-installing it would need a macOS configuration profile that has to be approved manually.
 Helium also ignores extension update URLs that do not go through its proxy on Macs not enrolled in MDM.
 
-## Antigravity CLI sign-in
+## Antigravity CLI provider
 
-omp signs in to the `antigravity-cli` provider by running agy, the Antigravity CLI, and reading the token agy writes into a private directory.
-omp 19.2.0 asks agy for file storage only by setting `SSH_TTY`, which agy 1.5.13 and later ignore on macOS: `/login` fails with "Antigravity CLI did not write its isolated credential file" and agy overwrites the user's own keychain entry (`security find-generic-password -s gemini -a antigravity`) instead ([can1357/oh-my-pi#20363](https://github.com/can1357/oh-my-pi/issues/20363)).
-
-The installed `omp` is therefore wrapped to set `PI_AGY_PATH` to a script that runs the llm-agents `antigravity-cli` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` and without omp's `--app-data-dir` argument.
-With that variable agy 1.5.17 writes `antigravity-cli/antigravity-oauth-token`, the file omp reads; agy's default app-data directory is the one omp names, while omp's absolute path is nested under `--gemini-dir` by agy.
-`PI_AGY_PATH` also stops omp installing and updating its own agy under `~/.omp/antigravity-cli/bin`, so agy changes only with the llm-agents input.
-Remove the wrapper once an omp release sets the variable itself.
+omp's `antigravity-cli` provider is disabled (`disabledProviders` in the shared settings), and `flake.lib.providerTerms` classes it as a provider whose terms allow training and human review, so omp is installed unwrapped and does not run agy.
+The agy CLI itself stays installed in homes for direct use.
+Do not sign in to that provider through omp: omp's own sign-in for it overwrites the person's agy keychain entry, which signs out the agy CLI used directly ([can1357/oh-my-pi#20363](https://github.com/can1357/oh-my-pi/issues/20363)), and omp then installs its own agy under `~/.omp/antigravity-cli/bin`.
 
 ## Cross-instance agent messaging
 

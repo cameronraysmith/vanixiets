@@ -89,41 +89,6 @@ let
           (lib.stringToCharacters "abcdefghijklmnop")
           (builtins.substring 0 32 (builtins.hashString "sha256" path));
       yamlFormat = pkgs.formats.yaml { };
-      # omp's agyCredentialEnv sets only SSH_TTY to keep agy off the OS keychain,
-      # which agy 1.5.13 and later ignore on macOS: /login then fails with "did
-      # not write its isolated credential file" and overwrites the user's own agy
-      # keychain entry (can1357/oh-my-pi#20363). AGY_CLI_FORCE_FILE_TOKEN_STORAGE
-      # makes agy 1.5.17 write antigravity-cli/antigravity-oauth-token, the file
-      # omp reads. omp passes --app-data-dir as an absolute path, which agy nests
-      # under --gemini-dir; its default is the directory omp names, so it is
-      # dropped. Remove this once an omp release sets the variable itself.
-      agyFileTokenStorage = pkgs.writeShellApplication {
-        name = "agy";
-        text = ''
-          args=()
-          while (($#)); do
-            if [[ $1 == --app-data-dir ]]; then
-              shift 2
-              continue
-            fi
-            args+=("$1")
-            shift
-          done
-          export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1
-          exec ${lib.getExe pkgs.llm-agents.antigravity-cli} "''${args[@]}"
-        '';
-      };
-      # PI_AGY_PATH also stops omp installing and updating its own agy, so agy
-      # moves only with the llm-agents input.
-      ompWithAgyFileTokenStorage = pkgs.symlinkJoin {
-        name = "omp-${cfg.package.version}";
-        paths = [ cfg.package ];
-        nativeBuildInputs = [ pkgs.makeWrapper ];
-        postBuild = ''
-          wrapProgram $out/bin/omp --set-default PI_AGY_PATH ${lib.getExe agyFileTokenStorage}
-        '';
-        inherit (cfg.package) meta;
-      };
       # A store script rather than omp's own ~/.omp/browser-relay/native-host:
       # while that file exists, omp's start-up sync rewrites it to exec the
       # unwrapped binary and rewrites the manifests of the browsers omp knows
@@ -131,7 +96,7 @@ let
       # The browser passes the caller's origin as arguments, which omp's own
       # launcher drops as well.
       nativeHostLauncher = pkgs.writeShellScript "omp-browser-relay-native-host" ''
-        exec ${ompWithAgyFileTokenStorage}/bin/omp browser-relay native-host
+        exec ${lib.getExe cfg.package} browser-relay native-host
       '';
       nativeHostManifest = pkgs.writeText "sh.omp.browser.json" (
         builtins.toJSON {
@@ -601,7 +566,7 @@ let
           }
         ];
 
-        home.packages = lib.mkIf cfg.enable [ ompWithAgyFileTokenStorage ];
+        home.packages = lib.mkIf cfg.enable [ cfg.package ];
 
         home.activation.ompBrowserRelayExtension = lib.mkIf (cfg.enable && relayExtension.enable) (
           lib.hm.dag.entryAfter [ "writeBoundary" ] ''
