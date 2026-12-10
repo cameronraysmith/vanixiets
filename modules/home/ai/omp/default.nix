@@ -723,6 +723,10 @@ in
       place = "google-account";
       procedure = "relogin";
       class = "device-bound-grant";
+      probe = {
+        host = "stibnite";
+        database = "/Users/crs58/.omp/agent/agent.db";
+      };
     };
     "outside:omp-google-ai-ultra-grant-magnetite-omnigent-cameron" = {
       select = "omp's Google AI Ultra OAuth grant of the omnigent-cameron worker account on magnetite, from /login run through nix run .#omnigent-worker-login -- magnetite cameron omp and kept in /home/omnigent-cameron/.omp/agent/agent.db: device-bound, it ends 7 days after sign-in. It serves the last entry of the worker's fallback lists; while it is missing or lapsed, omp skips that entry";
@@ -730,6 +734,12 @@ in
       place = "google-account";
       procedure = "relogin";
       class = "device-bound-grant";
+      probe = {
+        host = "magnetite";
+        database = "/home/omnigent-cameron/.omp/agent/agent.db";
+        python = "/etc/profiles/per-user/omnigent-cameron/bin/python3";
+        user = "omnigent-cameron";
+      };
     };
   };
 }

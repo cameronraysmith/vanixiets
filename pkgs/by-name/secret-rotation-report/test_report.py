@@ -5,8 +5,10 @@ encrypted here; nothing committed is ciphertext or a real key.
 """
 
 import datetime
+import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -392,6 +394,164 @@ class Custody(unittest.TestCase):
         self.assertNotIn("offline", listed)
         self.assertEqual(listed["operator"]["opens"], ["sops:machine-age.key", "vars:service-token"])
         self.assertEqual(listed["operator"]["through"], ["machine"])
+
+
+def millis(day):
+    return int(datetime.datetime(day.year, day.month, day.day, 12, tzinfo=datetime.timezone.utc).timestamp() * 1000)
+
+
+def grant(signed_in, updated=None, cause=None):
+    updated = updated or signed_in
+    return {
+        "sealed": False,
+        "authorizedAt": millis(signed_in),
+        "refreshExpires": None,
+        "disabledCause": cause,
+        "updatedAt": millis(updated) // 1000,
+    }
+
+
+class Grants(unittest.TestCase):
+    """Dating a device-bound grant from its sign-in time, with the reader injected."""
+
+    entry_id = "outside:omp-grant"
+    probe = {"host": "elsewhere", "database": "/home/worker/.omp/agent/agent.db", "python": "/bin/python3"}
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def built(self, grants, **fields):
+        reg = registry({})
+        reg["classes"]["device-bound-grant"] = {
+            "intervalDays": 7,
+            "expiryLeadDays": 1,
+            "triggers": ["exposure", "issuer-expiry"],
+            "neverReplaced": False,
+        }
+        reg["secrets"] = {
+            self.entry_id: {
+                "store": "outside",
+                "select": "a grant",
+                "class": "device-bound-grant",
+                "place": "console",
+                "procedure": "relogin",
+                "mirrors": [],
+                "unlocks": [],
+                "probe": self.probe,
+                **fields,
+            }
+        }
+        return report.build(reg, report.Tree(self.dir), DAY, None, None, grants=grants)
+
+    def unknown(self, built):
+        self.assertEqual(built["due"], [])
+        [problem] = [p for p in built["problems"] if p["subject"] == self.entry_id]
+        return problem["question"]
+
+    def test_a_grant_signed_in_within_its_week_is_not_due(self):
+        signed_in = DAY - datetime.timedelta(days=2)
+        built = self.built(lambda probe: [{"sealed": False, "authorizedAt": millis(signed_in), "refreshExpires": None}])
+        self.assertEqual(built["due"], [])
+        self.assertEqual(built["problems"], [])
+        self.assertEqual(built["notYetDue"], 1)
+
+    def test_a_grant_past_its_expiry_is_due(self):
+        signed_in = datetime.date(2025, 12, 20)
+        rows = [
+            {"sealed": False, "authorizedAt": millis(signed_in - datetime.timedelta(days=30)), "refreshExpires": None},
+            {"sealed": False, "authorizedAt": millis(signed_in), "refreshExpires": None},
+        ]
+        [row] = self.built(lambda probe: rows)["due"]
+        self.assertEqual(row["last"], "2025-12-20")
+        self.assertEqual(row["due"], "2025-12-26")
+        self.assertIn("expires 2025-12-27, 1 d lead", row["reasons"])
+
+    def test_refresh_expires_sets_the_expiry_when_present(self):
+        signed_in = DAY - datetime.timedelta(days=2)
+        rows = [{"sealed": False, "authorizedAt": millis(signed_in), "refreshExpires": millis(DAY)}]
+        [row] = self.built(lambda probe: rows)["due"]
+        self.assertEqual(row["due"], "2025-12-31")
+
+    def test_a_sealed_row_stays_unknown_with_its_reason(self):
+        question = self.unknown(self.built(lambda probe: [{"sealed": True}]))
+        self.assertIn("is sealed", question)
+
+    def test_an_unreachable_host_stays_unknown_with_its_reason(self):
+        def unreachable(probe):
+            raise report.GrantUnreadable(f"ssh to {probe['host']}: Connection refused")
+
+        question = self.unknown(self.built(unreachable))
+        self.assertIn("ssh to elsewhere: Connection refused", question)
+
+    def test_without_the_flag_the_grant_stays_unknown(self):
+        question = self.unknown(self.built(None))
+        self.assertIn("not known without --omp-grants", question)
+
+    def test_a_grant_omp_disabled_last_is_due_with_its_cause(self):
+        rows = [grant(datetime.date(2025, 12, 28), datetime.date(2025, 12, 30), "invalid_grant")]
+        due = self.built(lambda probe: rows)["due"]
+        self.assertEqual([r["id"] for r in due], [self.entry_id])
+        self.assertEqual(due[0]["due"], "2025-12-29")
+        self.assertIn("omp disabled the grant on 2025-12-30: invalid_grant", due[0]["reasons"])
+
+    def test_an_older_disabled_row_leaves_the_newer_live_grant_dated(self):
+        rows = [
+            grant(datetime.date(2025, 12, 10), datetime.date(2025, 12, 17), "invalid_grant"),
+            grant(datetime.date(2025, 12, 30), datetime.date(2025, 12, 31)),
+        ]
+        built = self.built(lambda probe: rows)
+        self.assertEqual(built["due"], [])
+        self.assertEqual(built["problems"], [])
+        self.assertEqual(built["notYetDue"], 1)
+
+    def test_another_host_is_not_read_without_a_user(self):
+        with self.assertRaisesRegex(report.GrantUnreadable, "no user"):
+            report.read_grants(self.probe)
+
+    def test_the_host_script_prints_only_sign_in_and_disable_fields(self):
+        database = Path(self.dir) / "agent.db"
+        db = sqlite3.connect(database)
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute(
+            "CREATE TABLE auth_credentials (provider TEXT, credential_type TEXT, data TEXT,"
+            " salt TEXT, disabled_cause TEXT, identity_key TEXT, created_at INTEGER, updated_at INTEGER)"
+        )
+        secret = {"refresh": "SECRET-TOKEN", "authorizedAt": 1000, "refreshExpires": 2000}
+        db.executemany(
+            "INSERT INTO auth_credentials (provider, credential_type, data, salt, disabled_cause, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                ("google-ai-ultra", "oauth", json.dumps(secret), None, None, 10),
+                ("google-ai-ultra", "oauth", "c2VhbGVk", "salt", None, 20),
+                ("google-ai-ultra", "oauth", json.dumps({**secret, "authorizedAt": 3000}), None, "invalid_grant", 30),
+                ("openrouter", "api_key", json.dumps({**secret, "authorizedAt": 4000}), None, None, 40),
+            ],
+        )
+        db.commit()
+        result = subprocess.run(
+            [sys.executable, "-", str(database), report.GRANT_PROVIDER],
+            input=report.grant_script(),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        db.close()
+        self.assertNotIn("SECRET", result.stdout)
+        self.assertEqual(
+            json.loads(result.stdout),
+            [
+                {"sealed": False, "disabledCause": None, "updatedAt": 10, "authorizedAt": 1000, "refreshExpires": 2000},
+                {"sealed": True, "disabledCause": None, "updatedAt": 20},
+                {
+                    "sealed": False,
+                    "disabledCause": "invalid_grant",
+                    "updatedAt": 30,
+                    "authorizedAt": 3000,
+                    "refreshExpires": 2000,
+                },
+            ],
+        )
 
 
 if __name__ == "__main__":

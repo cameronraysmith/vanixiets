@@ -151,6 +151,14 @@ let
           "if False:";
       test = "Custody.test_a_stolen_key_opens_what_the_keys_it_unlocks_read";
     };
+    sealed-row-unexplained = {
+      program = mutant "sealed-row-unexplained" "if any(r[\"sealed\"] for r in live):" "if False:";
+      test = "Grants.test_a_sealed_row_stays_unknown_with_its_reason";
+    };
+    disabled-grant-unread = {
+      program = mutant "disabled-grant-unread" "if latest.get(\"disabledCause\"):" "if False:";
+      test = "Grants.test_a_grant_omp_disabled_last_is_due_with_its_cause";
+    };
   };
   testInputs = [
     python

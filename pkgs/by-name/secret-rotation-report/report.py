@@ -19,8 +19,12 @@ The date of a value (D4 of the change track-secret-rotation):
 
 import argparse
 import datetime
+import inspect
 import json
 import re
+import shlex
+import socket
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -337,7 +341,7 @@ def darwin_host_key(tree, host):
     }
 
 
-def values_of(tree, registry, entry_id, entry, github):
+def values_of(tree, registry, entry_id, entry, github, grants=None):
     """Every value an entry describes, each with its date evidence."""
     rel = lambda p: p.relative_to(tree.root).as_posix()  # noqa: E731
     store = entry["store"]
@@ -376,7 +380,8 @@ def values_of(tree, registry, entry_id, entry, github):
         if unlocked:
             dated.update(recipient_added(tree, unlocked[0]) or {})
         return [{"id": entry_id, "hosts": [], "files": [path], "expires": None, **dated}]
-    # outside: no ciphertext here; only a committed public half or GitHub dates it
+    # outside: no ciphertext here; a committed public half, GitHub or the
+    # grant's own database dates it
     dated = merge([])
     host_key = re.fullmatch(r"outside:ssh-host-key-(.+)", entry_id)
     if unlocked:
@@ -389,9 +394,148 @@ def values_of(tree, registry, entry_id, entry, github):
             dated["unknown"] = "a GitHub Actions secret: its date is not known without --github"
         elif action.group(1) in github:
             dated.update({"date": github[action.group(1)], "commit": None, "basis": "updatedAt from gh secret list"})
+    probe = entry.get("probe")
+    if probe:
+        if grants is None:
+            dated["unknown"] = "an omp grant: its sign-in time is not known without --omp-grants"
+        else:
+            interval = registry["classes"][entry["class"]].get("intervalDays")
+            dated.update(grant_date(grants, probe, interval))
     if not dated.get("date") and "unknown" not in dated:
         dated["unknown"] = "held outside the tree with no committed public half"
     return [{"id": entry_id, "hosts": [], "files": [], "expires": None, **dated}]
+
+
+class GrantUnreadable(Exception):
+    """The grant's host or database could not be read; the message says what failed."""
+
+
+GRANT_PROVIDER = "google-ai-ultra"
+SSH_DOMAIN = "vanixiets.internal"
+
+
+def grant_fields(database, provider):
+    """The sign-in and disable fields of each row of `provider` in an omp
+    agent.db, never its tokens or keys. Runs in the report and, sent as
+    source, on the database's host, so it uses only the standard library."""
+    import json
+    import sqlite3
+    import urllib.parse
+
+    db = sqlite3.connect("file:" + urllib.parse.quote(database) + "?mode=ro", uri=True)
+    try:
+        rows = db.execute(
+            "SELECT data, salt, disabled_cause, updated_at FROM auth_credentials WHERE provider = ?",
+            (provider,),
+        ).fetchall()
+    finally:
+        db.close()
+    out = []
+    for data, salt, disabled_cause, updated_at in rows:
+        row = {"sealed": salt is not None, "disabledCause": disabled_cause, "updatedAt": updated_at}
+        if salt is None:
+            try:
+                fields = json.loads(data)
+            except ValueError:
+                fields = {}
+            row["authorizedAt"] = fields.get("authorizedAt")
+            row["refreshExpires"] = fields.get("refreshExpires")
+        out.append(row)
+    return out
+
+
+def grant_script():
+    """What the probe's python runs on another host: grant_fields, printed as JSON."""
+    return inspect.getsource(grant_fields) + (
+        "\nimport json, sys\nprint(json.dumps(grant_fields(sys.argv[1], sys.argv[2])))\n"
+    )
+
+
+def read_grants(probe):
+    """grant_fields of the probe's database: in process on this host, else
+    over ssh as root, with the probe's python run as the database's owner so
+    that no file sqlite creates beside the database belongs to root."""
+    host, database = probe["host"], probe["database"]
+    if host == socket.gethostname().split(".")[0]:
+        try:
+            return grant_fields(database, GRANT_PROVIDER)
+        except (sqlite3.Error, OSError) as error:
+            raise GrantUnreadable(f"reading {database}: {error}") from error
+    if not probe.get("python"):
+        raise GrantUnreadable(f"{host} is another host and the probe names no python there")
+    if not probe.get("user"):
+        raise GrantUnreadable(f"{host} is another host and the probe names no user to read the database as")
+    script = grant_script()
+    command = shlex.join(
+        ["/run/current-system/sw/bin/runuser", "-u", probe["user"], "--", probe["python"], "-", database, GRANT_PROVIDER]
+    )
+    try:
+        result = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", f"root@{host}.{SSH_DOMAIN}", command],
+            input=script,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise GrantUnreadable(f"ssh to {host}: {error}") from error
+    if result.returncode != 0:
+        lines = result.stderr.strip().splitlines()
+        raise GrantUnreadable(f"ssh to {host}: {lines[-1] if lines else f'exit {result.returncode}'}")
+    try:
+        return json.loads(result.stdout)
+    except ValueError as error:
+        raise GrantUnreadable(f"{probe['python']} on {host} printed no JSON: {error}") from error
+
+
+def from_millis(ms):
+    return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).date()
+
+
+def grant_date(grants, probe, interval):
+    """The date and expiry of the probe's grant from its latest sign-in, or
+    why they are not known. A grant whose latest row omp disabled has ended:
+    it expires when it was disabled, or a sign-in's interval after it began
+    if that is sooner."""
+    where = f"{probe['database']} on {probe['host']}"
+    try:
+        rows = grants(probe)
+    except GrantUnreadable as error:
+        return {"unknown": f"the grant could not be read: {error}"}
+    if not rows:
+        return {"unknown": f"no {GRANT_PROVIDER} row in {where}"}
+    latest = max(rows, key=lambda r: (r.get("updatedAt") or 0, r.get("authorizedAt") or 0))
+    if latest.get("disabledCause"):
+        disabled = datetime.datetime.fromtimestamp(latest["updatedAt"], datetime.timezone.utc).date()
+        signed_in = from_millis(latest["authorizedAt"]) if latest.get("authorizedAt") else None
+        expires = disabled
+        if signed_in and signed_in + datetime.timedelta(days=interval) < expires:
+            expires = signed_in + datetime.timedelta(days=interval)
+        return {
+            "date": signed_in,
+            "commit": None,
+            "basis": f"authorizedAt in {where}" if signed_in else None,
+            "expires": iso(expires),
+            "ended": f"omp disabled the grant on {disabled.isoformat()}: {latest['disabledCause']}",
+        }
+    live = [r for r in rows if not r.get("disabledCause")]
+    readable = [r for r in live if not r["sealed"] and r.get("authorizedAt")]
+    if not readable:
+        if any(r["sealed"] for r in live):
+            return {"unknown": f"the grant's row in {where} is sealed, so its sign-in time cannot be read"}
+        return {"unknown": f"no live {GRANT_PROVIDER} row with authorizedAt in {where}"}
+    latest = max(readable, key=lambda r: r["authorizedAt"])
+    signed_in = from_millis(latest["authorizedAt"])
+    if latest.get("refreshExpires"):
+        expires = from_millis(latest["refreshExpires"])
+    else:
+        expires = signed_in + datetime.timedelta(days=interval)
+    return {
+        "date": signed_in,
+        "commit": None,
+        "basis": f"authorizedAt in {where}",
+        "expires": iso(expires),
+    }
 
 
 def reader_type(registry, recipient):
@@ -429,7 +573,7 @@ def classify(value, entry, cls, destroyed, as_of):
         if due is None or by_expiry < due:
             due = by_expiry
         if by_expiry <= as_of:
-            reasons.append(f"certificate expires {expires}, {lead} d lead")
+            reasons.append(value.get("ended") or f"expires {expires}, {lead} d lead")
     if due is not None and due <= as_of:
         if held_by_removed:
             reasons.insert(0, "held by a removed reader")
@@ -654,7 +798,7 @@ def reader_types(registry, tree, rows):
     return [{"types": list(types), "files": names} for types, names in sorted(grouped.items())]
 
 
-def build(registry, tree, as_of, place, github, with_custody=False):
+def build(registry, tree, as_of, place, github, with_custody=False, grants=None):
     for name, batch in registry.get("datedBatches", {}).items():
         if batch.get("reencryptions"):
             raise SystemExit(
@@ -676,7 +820,7 @@ def build(registry, tree, as_of, place, github, with_custody=False):
             problems.append(("procedure", entry_id, f"How is {entry_id} replaced?"))
         if entry.get("place") == "unrecorded":
             problems.append(("place", entry_id, f"Where is {entry_id} issued, and under which account?"))
-        for value in values_of(tree, registry, entry_id, entry, github):
+        for value in values_of(tree, registry, entry_id, entry, github, grants):
             section, due, reasons = classify(value, entry, cls, destroyed, as_of)
             sections["uncertain"] += bool(value.get("uncertain"))
             row = {
@@ -850,11 +994,18 @@ def main(argv=None):
     parser.add_argument("--place", help="only entries rotated at this place")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--github", action="store_true", help="date GitHub Actions secrets with gh secret list")
+    parser.add_argument(
+        "--omp-grants",
+        action="store_true",
+        help="date omp grants from the sign-in time in their agent.db, over ssh for another host",
+    )
     parser.add_argument("--custody", action="store_true", help="list what one stolen copy of each reader key opens")
     args = parser.parse_args(argv)
     registry = json.loads(Path(args.registry).read_text())
     github = github_dates() if args.github else None
-    report = build(registry, Tree(args.tree), args.as_of, args.place, github, args.custody)
+    report = build(
+        registry, Tree(args.tree), args.as_of, args.place, github, args.custody, read_grants if args.omp_grants else None
+    )
     sys.stdout.write(json.dumps(report, indent=2) + "\n" if args.json else render(report))
     return 0
 
