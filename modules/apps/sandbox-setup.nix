@@ -14,13 +14,14 @@ let
 
   profiles = config.flake.lib.sandboxSetupProfiles;
 
-  # The profile's A, L, U, H and W, one assignment per line.
+  # The profile's A, L, U, H, W and N, one assignment per line.
   assignments = profile: p: [
     "A=${lib.escapeShellArg ''homeConfigurations."${profile}@x86_64-linux".activationPackage.outPath''}"
     "L=${lib.escapeShellArg p.logDirectory}"
     "U=${lib.escapeShellArg p.user}"
     "H=${lib.escapeShellArg p.home}"
     "W=(${lib.escapeShellArgs p.devShells})"
+    "N=${lib.escapeShellArg (if p.sessionStartSettings == null then "" else p.sessionStartSettings)}"
   ];
 
   # Selects the profile sandbox-setup-select.sh names; no profile is named
@@ -60,8 +61,10 @@ in
   # profile's `vanixiets.sandbox.bootstrapReport.directory` (the
   # `claude-sandbox-setup-script` check holds all three to the profile), the
   # files its platform takes PATH from, whose PATH= line sandbox-setup
-  # rewrites to name the profile, and the dev shells setup warms in the clone
-  # the install step names.
+  # rewrites to name the profile, the dev shells setup warms in the clone the
+  # install step names, and the Claude Code settings file whose SessionStart
+  # hook setup points at its notice when it activates nothing, null where the
+  # install step tells the session instead.
   flake.lib.sandboxSetupProfiles = {
     claude-sandbox = {
       user = "root";
@@ -69,6 +72,7 @@ in
       logDirectory = "/var/log/claude-sandbox-bootstrap";
       platformPathFiles = [ ];
       devShells = [ ];
+      sessionStartSettings = "/root/.claude/settings.json";
     };
     antigravity = {
       user = "antigravity";
@@ -82,6 +86,7 @@ in
         "/etc/antigravity-devbox/environment"
       ];
       devShells = [ "default" ];
+      sessionStartSettings = null;
     };
   };
 
@@ -111,6 +116,7 @@ in
             pkgs.coreutils
             pkgs.gawk
             pkgs.git
+            pkgs.jq
             pkgs.nix
             pkgs.util-linuxMinimal
           ];
@@ -121,7 +127,7 @@ in
             C=${lib.escapeShellArg (lib.head (lib.filter (lib.hasPrefix "https://${lib.head hosts}") substituters))}
             S=(${lib.escapeShellArgs substituters})
             K=(${lib.escapeShellArgs publicKeys})
-            ${selection}${builtins.readFile ./sandbox-setup-warm.sh}${builtins.readFile ./sandbox-setup.sh}
+            ${selection}${builtins.readFile ./sandbox-setup-warm.sh}${builtins.readFile ./sandbox-setup-notice.sh}${builtins.readFile ./sandbox-setup.sh}
           '';
 
           # Build locally; never ask a remote cache for this path (see
