@@ -121,33 +121,50 @@ in
       # integration aspect asserts against.
       _module.args.flake = workerFlake;
 
-      imports = map (name: modules.${name}) [
-        "omnigent"
-        "omnigent-worker-credentials"
-        "ai-capabilities"
-        "atomic"
-        "omp"
-        "pi"
-        "agents-md"
-        "agent-context"
-        "cli-tools"
-        "ripgrep"
-        "fd"
-        "direnv"
-        "gh"
-        "git"
-        "jujutsu"
-        "vcs-author"
-        "neovim"
-        "linear"
-        "repository-acquisition"
-        "engineering-tools"
-        "nix-development"
-        "openspec"
-        "mergify"
-        "secret-file-modes"
-        "agent-telemetry"
-      ];
+      imports =
+        map (name: modules.${name}) [
+          "omnigent"
+          "omnigent-worker-credentials"
+          "ai-capabilities"
+          "atomic"
+          "omp"
+          "pi"
+          "agents-md"
+          "agent-context"
+          "cli-tools"
+          "ripgrep"
+          "fd"
+          "direnv"
+          "gh"
+          "git"
+          "jujutsu"
+          "vcs-author"
+          "neovim"
+          "linear"
+          "repository-acquisition"
+          "engineering-tools"
+          "nix-development"
+          "openspec"
+          "mergify"
+          "secret-file-modes"
+          "agent-telemetry"
+        ]
+        ++ [
+          {
+            # Declared only in worker homes, so no other home can lift the rule.
+            options.programs.omp.routing.allowTrainingFallbackOnAnyError = lib.mkOption {
+              type = lib.types.bool;
+              default = true;
+              readOnly = true;
+              description = ''
+                Lifts flake.lib.ompModelRouting's rule that retry.fallbackOn is
+                "usage-limit" while a fallback list holds a training entry. A
+                worker walks its lists on any error and its lists end on Neon,
+                which it reaches only once signed in to google-ai-ultra.
+              '';
+            };
+          }
+        ];
 
       agentTelemetry.person = lib.mkDefault (
         if lib.length workerOwners == 1 then
@@ -177,20 +194,49 @@ in
       # A worker resumes sessions with no one present, so nothing should trim
       # a resumed session before its next prompt.
       programs.omp.settings.compaction.idleEnabled = false;
-      # The workers have no Google login, so their lists carry no Neon entry
-      # and fallback on transient errors stays on; each keeps the Anthropic
-      # list it had before the shared lists gained Neon, except plan, whose
-      # primary is now Fable.
+      # Each list ends on Neon like the workstation's, with Sonnet before it:
+      # until the worker account is signed in to google-ai-ultra, or once its
+      # 7-day grant lapses, omp has no key for Neon and skips it, so the walk
+      # ends on Sonnet. A worker walks its lists on any error, so a training
+      # entry is reached on any failure that also fails Sonnet.
       programs.omp.settings.retry.fallbackOn = "any";
       programs.omp.settings.retry.fallbackChains = {
-        default = [ "anthropic/claude-fable-5-2:medium" ];
-        plan = [ "anthropic/claude-opus-5-5:medium" ];
-        task = [ "anthropic/claude-fable-5-2:medium" ];
-        vision = [ "anthropic/claude-fable-5-2:medium" ];
-        slow = [ "anthropic/claude-opus-5-5:high" ];
-        advisor = [ "anthropic/claude-opus-5-5:high" ];
-        scout = [ "anthropic/claude-fable-5-2:medium" ];
-        "anthropic/claude-fable-5-2" = [ "anthropic/claude-opus-5-5" ];
+        default = [
+          "anthropic/claude-sonnet-5-5:medium"
+          "google-ai-ultra/gemini-4-neon:high"
+        ];
+        plan = [
+          "anthropic/claude-opus-5-5:medium"
+          "anthropic/claude-sonnet-5-5:medium"
+          "google-ai-ultra/gemini-4-neon:high"
+        ];
+        task = [
+          "anthropic/claude-sonnet-5-5:medium"
+          "google-ai-ultra/gemini-4-neon:high"
+        ];
+        vision = [
+          "anthropic/claude-sonnet-5-5:medium"
+          "google-ai-ultra/gemini-4-neon:high"
+        ];
+        slow = [
+          "anthropic/claude-opus-5-5:high"
+          "anthropic/claude-sonnet-5-5:high"
+          "google-ai-ultra/gemini-4-neon:high"
+        ];
+        advisor = [
+          "anthropic/claude-opus-5-5:high"
+          "anthropic/claude-sonnet-5-5:high"
+          "google-ai-ultra/gemini-4-neon:high"
+        ];
+        scout = [
+          "anthropic/claude-sonnet-5-5:medium"
+          "google-ai-ultra/gemini-4-neon:high"
+        ];
+        "anthropic/claude-fable-5-2" = [
+          "anthropic/claude-opus-5-5"
+          "anthropic/claude-sonnet-5-5"
+          "google-ai-ultra/gemini-4-neon"
+        ];
       };
 
       # As for a human (claude-code/default.nix): Claude rewrites settings.json

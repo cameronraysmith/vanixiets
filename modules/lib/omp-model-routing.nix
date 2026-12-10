@@ -107,6 +107,10 @@ let
       models,
       terms,
       requiredRoles,
+      # Set by a home that walks its lists on any error (the Omnigent
+      # workers): retry.fallbackOn may then be "any" while a list holds a
+      # training entry.
+      allowTrainingFallbackOnAnyError ? false,
     }:
     let
       roles = settings.modelRoles or { };
@@ -360,7 +364,7 @@ let
       # limit: other errors retry on the same model, and a usage limit walks
       # the list instead of waiting for its reset.
       fallbackGateProblems = optionals (lib.any (s: reachesTraining s.selector) chainSites) (
-        optional ((settings.retry.fallbackOn or null) != "usage-limit")
+        optional (!allowTrainingFallbackOnAnyError && (settings.retry.fallbackOn or null) != "usage-limit")
           "retry.fallbackOn: must be usage-limit while a fallback list holds an entry on a training provider"
         ++
           optional ((settings.retry.waitForUsageReset or null) != false)

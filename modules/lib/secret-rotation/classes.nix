@@ -70,6 +70,17 @@ in
       ];
       risk = "outside";
     };
+    device-bound-grant = {
+      description = "OAuth grants the issuer ends a fixed time after sign-in, replaced by signing in again: Google AI Ultra in omp";
+      intervalDays = 7;
+      expiryLeadDays = 1;
+      triggers = everyClass ++ [ "issuer-expiry" ];
+      sources = [
+        "oh-my-pi, packages/ai/src/registry/oauth/google-ai-ultra.ts (the grant ends 7 days after sign-in, when Google refuses the refresh with invalid_grant): https://github.com/can1357/oh-my-pi/blob/v19.4.11/packages/ai/src/registry/oauth/google-ai-ultra.ts"
+        rfc9700
+      ];
+      risk = "outside";
+    };
     service-shared = {
       description = "Fleet-generated bearer tokens, OIDC client secrets, cookie keys, generated admin and break-glass passwords";
       intervalDays = 365;

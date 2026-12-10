@@ -108,17 +108,38 @@
           ;
         inherit (routing) requiredRoles;
       };
+      sonnet-neon = [
+        "${sonnet}:medium"
+        neon
+      ];
       worker = lib.recursiveUpdate workstation {
+        allowTrainingFallbackOnAnyError = true;
         settings.retry.fallbackOn = "any";
         settings.retry.fallbackChains = {
-          default = [ "${fable}:medium" ];
-          plan = [ "${opus}:medium" ];
-          task = [ "${fable}:medium" ];
-          vision = [ "${fable}:medium" ];
-          slow = [ "${opus}:high" ];
-          advisor = [ "${opus}:high" ];
-          scout = [ "${fable}:medium" ];
-          ${fable} = [ opus ];
+          default = sonnet-neon;
+          plan = [
+            "${opus}:medium"
+            "${sonnet}:medium"
+            neon
+          ];
+          task = sonnet-neon;
+          vision = sonnet-neon;
+          slow = [
+            "${opus}:high"
+            "${sonnet}:high"
+            neon
+          ];
+          advisor = [
+            "${opus}:high"
+            "${sonnet}:high"
+            neon
+          ];
+          scout = sonnet-neon;
+          ${fable} = [
+            opus
+            sonnet
+            "google-ai-ultra/gemini-4-neon"
+          ];
         };
       };
 
@@ -206,6 +227,19 @@
         fallback-on-any-with-training-entry =
           mutant workstation (setIn [ "settings" "retry" "fallbackOn" ] "any")
             "retry.fallbackOn: must be usage-limit while a fallback list holds an entry on a training provider";
+        worker-without-any-error-permit =
+          mutant worker (d: d // { allowTrainingFallbackOnAnyError = false; })
+            "retry.fallbackOn: must be usage-limit while a fallback list holds an entry on a training provider";
+        worker-neon-not-last-in-default = mutant worker (setIn
+          [ "settings" "retry" "fallbackChains" "default" ]
+          [
+            neon
+            "${sonnet}:medium"
+          ]
+        ) "retry.fallbackChains.default[0]: ${neon} reaches the training provider";
+        worker-smol-list-reaches-neon =
+          mutant worker (setIn [ "settings" "retry" "fallbackChains" "smol" ] sonnet-neon)
+            "retry.fallbackChains.smol[1]: ${neon} reaches the training provider google-ai-ultra outside the declared exceptions";
         wait-for-usage-reset-with-training-entry =
           mutant workstation (setIn [ "settings" "retry" "waitForUsageReset" ] true)
             "retry.waitForUsageReset: must be declared false while a fallback list holds an entry on a training provider";

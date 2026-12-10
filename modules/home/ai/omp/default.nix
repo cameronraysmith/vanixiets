@@ -67,6 +67,11 @@ let
         inherit (cfg) settings watchdog models;
         terms = providerTerms;
         inherit (routing) requiredRoles;
+        # Declared only by the Omnigent worker module.
+        allowTrainingFallbackOnAnyError = lib.attrByPath [
+          "routing"
+          "allowTrainingFallbackOnAnyError"
+        ] false cfg;
       };
       relayExtension = cfg.browserRelay.extension;
       relayNativeHost = cfg.browserRelay.nativeHost;
@@ -702,8 +707,8 @@ in
     };
   flake.modules.homeManager.omp = content;
 
-  # The credentials omp holds on stibnite from interactive /login runs, in
-  # auth_credentials of ~/.omp/agent/agent.db; Nix delivers neither.
+  # The credentials omp holds from interactive /login runs, in
+  # auth_credentials of ~/.omp/agent/agent.db; Nix delivers none of them.
   flake.secretRotation.secrets = {
     "outside:omp-openrouter-key-stibnite" = {
       select = "omp's OpenRouter API key on stibnite, issued by OpenRouter's OAuth key exchange at /login and kept in ~/.omp/agent/agent.db; the judge role uses it";
@@ -713,11 +718,18 @@ in
       class = "third-party-key";
     };
     "outside:omp-google-ai-ultra-grant-stibnite" = {
-      select = "omp's Google AI Ultra OAuth grant on stibnite, from /login and kept in ~/.omp/agent/agent.db: its refresh token is bound to a DPoP key, and Google ends the grant 7 days after sign-in, so each new /login replaces it. It serves the last entry of default's fallback list, the one use flake.lib.providerTerms.google-ai-ultra accepts, whose revisit note says when it is reconsidered";
+      select = "omp's Google AI Ultra OAuth grant on stibnite, from /login and kept in ~/.omp/agent/agent.db: its refresh token is bound to a DPoP key, and Google ends the grant 7 days after sign-in, so each new /login replaces it. It serves the last entry of the fallback lists flake.lib.providerTerms.google-ai-ultra accepts, whose revisit note says when they are reconsidered";
       origin = "issued";
       place = "google-account";
       procedure = "relogin";
-      class = "forge-token";
+      class = "device-bound-grant";
+    };
+    "outside:omp-google-ai-ultra-grant-magnetite-omnigent-cameron" = {
+      select = "omp's Google AI Ultra OAuth grant of the omnigent-cameron worker account on magnetite, from /login run through nix run .#omnigent-worker-login -- magnetite cameron omp and kept in /home/omnigent-cameron/.omp/agent/agent.db: device-bound, it ends 7 days after sign-in. It serves the last entry of the worker's fallback lists; while it is missing or lapsed, omp skips that entry";
+      origin = "issued";
+      place = "google-account";
+      procedure = "relogin";
+      class = "device-bound-grant";
     };
   };
 }
