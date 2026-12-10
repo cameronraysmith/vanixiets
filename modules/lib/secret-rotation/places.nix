@@ -51,6 +51,10 @@
       description = "Google Cloud console: APIs & Services > Credentials, the rclone OAuth client";
       url = "https://console.cloud.google.com/apis/credentials";
     };
+    google-account = {
+      description = "Google Account: Security > Your connections to third-party apps & services, where a grant is revoked";
+      url = "https://myaccount.google.com/connections";
+    };
     aws = {
       description = "AWS console: IAM > Users > Security credentials";
       url = "https://console.aws.amazon.com/iam/";

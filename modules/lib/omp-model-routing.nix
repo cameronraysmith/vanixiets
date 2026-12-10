@@ -1,11 +1,11 @@
-# flake.lib.ompModelRouting.problems { settings, watchdog, terms,
+# flake.lib.ompModelRouting.problems { settings, watchdog, models, terms,
 # requiredRoles }: the problems in an omp home's declared routing, empty when
-# no role, list, agent override, watchdog advisor or per-call allow entry
-# reaches a training provider of flake.lib.providerTerms beyond the two
-# permittedExceptions, a list entry on one is reached only after a usage
-# limit and never alone in default's list, every required role has a list of
-# its own, unusable providers are disabled and generate_image is off. It
-# judges the declaration only, not a repository's config or a runtime /model.
+# no role, list, override, advisor or per-call entry reaches a training
+# provider beyond the two permittedExceptions, a zero-retention model carries
+# its terms' routing block in models, a training entry is reached only after
+# a usage limit and never alone in default's list, every required role has a
+# list of its own, unusable providers are disabled and generate_image is off.
+# It judges the declaration only, not a repository's config or a /model.
 { lib, ... }:
 let
   inherit (lib)
@@ -58,7 +58,8 @@ let
   ]
   ++ kindRoles;
 
-  # The chat roles every omp home sets, scout being a custom role.
+  # The roles every omp home sets, scout being a custom role and judge a kind
+  # role.
   requiredRoles = [
     "default"
     "plan"
@@ -72,6 +73,7 @@ let
     "memory"
     "widget"
     "scout"
+    "judge"
   ];
 
   # A setting holds one selector, a comma-separated list, or a list of them.
@@ -95,6 +97,7 @@ let
     {
       settings,
       watchdog ? { },
+      models,
       terms,
       requiredRoles,
     }:
@@ -179,6 +182,17 @@ let
             else if class == "training" && !accepted then
               [
                 "${site}: ${r.selector} reaches the training provider ${r.provider} outside the declared exceptions"
+              ]
+            else if
+              class == "not-training-zdr-pinned"
+              &&
+                (models.providers.${r.provider}.modelOverrides.${r.model}.compat.extraBody.provider or null)
+                != terms.${r.provider}.routing
+            then
+              [
+                "${site}: ${r.selector} needs models.providers.${r.provider}.modelOverrides.\"${r.model}\".compat.extraBody.provider = ${
+                  builtins.toJSON terms.${r.provider}.routing
+                } exactly"
               ]
             else
               [ ]
@@ -280,14 +294,20 @@ let
         filter (role: !(roles ? ${role})) requiredRoles
       );
 
-      # omp gives a chat role with no list of its own a copy of default's.
+      # omp gives a chat role with no list of its own a copy of default's,
+      # and a kind role with none the catalog's list.
       chatRoles = filter (role: role != "default" && !(elem role kindRoles)) (
         unique (requiredRoles ++ lib.attrNames roles)
       );
-      ownListProblems = map (
-        role:
-        "retry.fallbackChains.${role}: the chat role ${role} has no list of its own, so it inherits default's"
-      ) (filter (role: !(chains ? ${role})) chatRoles);
+      ownListProblems =
+        map (
+          role:
+          "retry.fallbackChains.${role}: the chat role ${role} has no list of its own, so it inherits default's"
+        ) (filter (role: !(chains ? ${role})) chatRoles)
+        ++ map (
+          role:
+          "retry.fallbackChains.${role}: the kind role ${role} has no list of its own, so omp takes the catalog's"
+        ) (filter (role: elem role kindRoles && !(chains ? ${role})) requiredRoles);
 
       perCallProblems =
         optional (perCallOn && perCallAllow == [ ])

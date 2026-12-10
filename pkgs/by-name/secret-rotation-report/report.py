@@ -537,10 +537,16 @@ def steps(row):
             out.append(f"$ {regenerate}")
     elif procedure == "event-only":
         out = ["Replace it now: an event made it due."]
+    elif procedure == "relogin":
+        out = [f"Revoke it at {place}, then sign in again in the application that holds it, which stores the new value."]
     else:
         out = ["No steps: its procedure is unrecorded (see Problems)."]
     interval = row.get("intervalDays")
-    if interval and (row["class"] == "forge-token" or (place == "cloudflare" and row["origin"] == "issued")):
+    if (
+        interval
+        and procedure != "relogin"
+        and (row["class"] == "forge-token" or (place == "cloudflare" and row["origin"] == "issued"))
+    ):
         out.append(f"Set its expiry at the issuer to {interval + 30} days from issue.")
     if row["origin"] == "issued":
         out.append("If it is no longer used, revoke it at the issuer and delete it and its entry instead.")

@@ -33,6 +33,7 @@
           memory = "${haiku}:medium";
           widget = "${sonnet}:medium";
           scout = "${opus}:medium";
+          judge = "openrouter/typesafe/jev-1.14";
         };
         task = {
           agentModelOverrides.scout = "@scout";
@@ -59,6 +60,7 @@
             widget = [ "${haiku}:medium" ];
             scout = [ "${fable}:medium" ];
             "google-ai-ultra/gemini-4-neon" = [ ];
+            judge = [ ];
           };
         };
         disabledProviders = [
@@ -80,8 +82,20 @@
         }
       ];
 
+      models.providers.openrouter.modelOverrides."typesafe/jev-1.14".compat.extraBody.provider = {
+        only = [ "typesafe" ];
+        allow_fallbacks = false;
+        data_collection = "deny";
+        zdr = true;
+      };
+
       workstation = {
-        inherit settings watchdog terms;
+        inherit
+          settings
+          watchdog
+          models
+          terms
+          ;
         inherit (routing) requiredRoles;
       };
       worker = lib.recursiveUpdate workstation {
@@ -96,6 +110,17 @@
       setIn =
         path: value: data:
         lib.recursiveUpdate data (lib.setAttrByPath path value);
+      pinPath = [
+        "models"
+        "providers"
+        "openrouter"
+        "modelOverrides"
+        "typesafe/jev-1.14"
+        "compat"
+        "extraBody"
+        "provider"
+      ];
+      judgePin = "modelRoles.judge: openrouter/typesafe/jev-1.14 needs models.providers.openrouter.modelOverrides";
       dropIn =
         path: name:
         lib.updateManyAttrsByPath [
@@ -139,6 +164,17 @@
               ]
             )
             "retry.fallbackChains.default[1]: antigravity-cli/gemini-4-neon:high reaches the training provider antigravity-cli";
+        judge-pin-missing = mutant workstation (d: d // { models = { }; }) judgePin;
+        judge-pin-zdr-off = mutant workstation (setIn (pinPath ++ [ "zdr" ]) false) judgePin;
+        judge-role-unset = mutant workstation (dropIn [
+          "settings"
+          "modelRoles"
+        ] "judge") "modelRoles.judge: a role of the table is unset";
+        judge-list-dropped = mutant workstation (dropIn [
+          "settings"
+          "retry"
+          "fallbackChains"
+        ] "judge") "retry.fallbackChains.judge: the kind role judge has no list of its own";
         default-only-training-entry = mutant workstation (setIn
           [ "settings" "retry" "fallbackChains" "default" ]
           [ neon ]

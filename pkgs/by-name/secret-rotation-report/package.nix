@@ -73,6 +73,18 @@ let
           "pass";
       test = "Sections.test_an_unrecorded_procedure_is_a_question_not_a_step";
     };
+    relogin-without-steps = {
+      program = mutant "relogin-without-steps" "elif procedure == \"relogin\":" "elif False:";
+      test = "Steps.test_a_relogin_revokes_at_its_place_then_signs_in_again";
+    };
+    relogin-gets-issuer-expiry = {
+      program = mutant "relogin-gets-issuer-expiry" "and procedure != \"relogin\"" "and True";
+      test = "Steps.test_a_relogin_forge_token_gets_no_issuer_expiry";
+    };
+    issuer-expiry-dropped = {
+      program = mutant "issuer-expiry-dropped" "and procedure != \"relogin\"" "and False";
+      test = "Steps.test_another_forge_token_gets_the_issuer_expiry";
+    };
     renewal-not-skipped = {
       program = mutant "renewal-not-skipped" "if renewal(states[i - 1][1], doc):" "if False:";
       test = "Dates.test_a_data_key_renewal_with_new_readers_keeps_the_date";

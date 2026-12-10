@@ -4,17 +4,19 @@
 # its own flake as homeManagerModules.omp. This file deliberately does not
 # import it: its `settings` writes ~/.omp/agent/config.yml as a read-only store
 # symlink, while omp's settings singleton persists to that same file
-# (packages/coding-agent/src/config/settings.ts). Both files below are rendered
+# (packages/coding-agent/src/config/settings.ts). The files below are rendered
 # by managedConfigs instead, which rewrites them from the declaration on every
 # activation and keeps only the keys listed as appOwned.
 #
 # If upstream's module later grows options worth having, adopting it is
 # deleting these declarations and adding one imports line.
 #
-# Two files omp writes at runtime are nix-owned, both at user scope:
-# config.yml from the /settings, /model, and /theme screens, and WATCHDOG.yml
-# whole from the /advisor editor (src/modes/components/advisor-config.ts). A
-# runtime change to a key not listed in appOwned lasts until the next activation.
+# Three files omp writes at runtime are nix-owned, all at user scope:
+# config.yml from the /settings, /model, and /theme screens, WATCHDOG.yml
+# whole from the /advisor editor (src/modes/components/advisor-config.ts), and
+# models.yml, whose providerIcons the provider-icon picker writes
+# (src/config/provider-icons.ts). A runtime change to a key not listed in
+# appOwned lasts until the next activation.
 # WATCHDOG.yml is discovered at ${configDir}/WATCHDOG.yml and combined with any
 # project-level roster rather than overridden by it (src/advisor/watchdog.ts
 # collectConfigCandidates), so what is declared here is the fleet-wide baseline.
@@ -62,7 +64,7 @@ let
     let
       cfg = config.programs.omp;
       routingProblems = routing.problems {
-        inherit (cfg) settings watchdog;
+        inherit (cfg) settings watchdog models;
         terms = providerTerms;
         inherit (routing) requiredRoles;
       };
@@ -183,6 +185,16 @@ let
             Content of {file}`WATCHDOG.yml`, the advisor roster the
             {command}`/advisor` editor reads and rewrites, replaced wholesale
             on every activation.
+          '';
+        };
+
+        models = lib.mkOption {
+          type = yamlFormat.type;
+          default = { };
+          description = ''
+            Content of {file}`models.yml`, the provider and model overrides,
+            rewritten on every activation. providerIcons is kept from the
+            existing file.
           '';
         };
 
@@ -360,6 +372,11 @@ let
               # A custom role, so scout's fallback list is its own and never
               # default's.
               scout = lib.mkDefault "anthropic/claude-opus-5-5:medium";
+              # find, auto-graph and eval judge() only, on the zero-retention
+              # endpoint that models.yml below pins; the empty list keeps
+              # omp's catalog judge list, which names providers outside the
+              # terms table, from being tried after it.
+              judge = lib.mkDefault "openrouter/typesafe/jev-1.14";
             };
 
             # The per-agent analog of atomic's subagents.agentOverrides.
@@ -396,6 +413,7 @@ let
               # A list keyed by model is matched before any role
               # (src/session/retry-fallback-chains.ts).
               "google-ai-ultra/gemini-4-neon" = lib.mkDefault [ ];
+              judge = lib.mkDefault [ ];
             };
             # Only an error omp classes as a usage limit walks a list; rate
             # limits, 5xx, network and auth errors retry on the same model.
@@ -548,6 +566,20 @@ let
               }
             ];
           };
+
+          # The judge's OpenRouter request body (packages/ai/src/judgment/native.ts
+          # applies compat.extraBody): only TypeSafe's endpoint OpenRouter lists as
+          # zero retention serves it, with no fallback to another provider.
+          # When OpenRouter cannot route under it, the judge is skipped rather
+          # than sent to the standard endpoint.
+          models.providers.openrouter.modelOverrides."typesafe/jev-1.14".compat.extraBody.provider =
+            lib.mkDefault
+              {
+                only = [ "typesafe" ];
+                allow_fallbacks = false;
+                data_collection = "deny";
+                zdr = true;
+              };
         };
 
         assertions = [
@@ -656,6 +688,12 @@ let
             format = "yaml";
             settings = cfg.watchdog;
           };
+          omp-models = {
+            target = "${cfg.configDir}/models.yml";
+            format = "yaml";
+            settings = cfg.models;
+            appOwned = [ "providerIcons" ];
+          };
         };
       };
     };
@@ -676,4 +714,23 @@ in
       programs.omp.settings.tui.exitTranscript = lib.mkDefault false;
     };
   flake.modules.homeManager.omp = content;
+
+  # The credentials omp holds on stibnite from interactive /login runs, in
+  # auth_credentials of ~/.omp/agent/agent.db; Nix delivers neither.
+  flake.secretRotation.secrets = {
+    "outside:omp-openrouter-key-stibnite" = {
+      select = "omp's OpenRouter API key on stibnite, issued by OpenRouter's OAuth key exchange at /login and kept in ~/.omp/agent/agent.db; the judge role uses it";
+      origin = "issued";
+      place = "openrouter";
+      procedure = "relogin";
+      class = "third-party-key";
+    };
+    "outside:omp-google-ai-ultra-grant-stibnite" = {
+      select = "omp's Google AI Ultra OAuth grant on stibnite, from /login and kept in ~/.omp/agent/agent.db: its refresh token is bound to a DPoP key, and Google ends the grant 7 days after sign-in, so each new /login replaces it. It serves the last entry of default's fallback list and the neonreview role, the two uses flake.lib.providerTerms.google-ai-ultra accepts, whose revisit note says when they are reconsidered";
+      origin = "issued";
+      place = "google-account";
+      procedure = "relogin";
+      class = "forge-token";
+    };
+  };
 }

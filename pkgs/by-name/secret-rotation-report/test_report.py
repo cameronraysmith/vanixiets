@@ -347,6 +347,30 @@ class Batches(unittest.TestCase):
         self.assertEqual(batch["entries"][0]["id"], "sops:b-token")
 
 
+class Steps(unittest.TestCase):
+    """The steps a row's procedure gives it, on rows given as data."""
+
+    expiry = "Set its expiry at the issuer to 120 days from issue."
+
+    def issued(self, procedure, place):
+        r = row("outside:grant", place=place, procedure=procedure, hosts=())
+        r.update({"class": "forge-token", "origin": "issued", "intervalDays": 90})
+        return r
+
+    def test_a_relogin_revokes_at_its_place_then_signs_in_again(self):
+        steps = report.steps(self.issued("relogin", "google-account"))
+        self.assertEqual(
+            steps[0],
+            "Revoke it at google-account, then sign in again in the application that holds it, which stores the new value.",
+        )
+
+    def test_a_relogin_forge_token_gets_no_issuer_expiry(self):
+        self.assertNotIn(self.expiry, report.steps(self.issued("relogin", "google-account")))
+
+    def test_another_forge_token_gets_the_issuer_expiry(self):
+        self.assertIn(self.expiry, report.steps(self.issued("reissue-legacy", "github-cameron")))
+
+
 class Custody(unittest.TestCase):
     def test_a_stolen_key_opens_what_the_keys_it_unlocks_read(self):
         keys = {"operator": "age1operator", "machine": "age1machine", "offline": "age1offline"}

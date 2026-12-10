@@ -82,6 +82,15 @@
     openrouter = {
       class = "not-training-zdr-pinned";
       models = [ "typesafe/jev-1.14" ];
+      # The OpenRouter provider-routing block each pinned model's
+      # programs.omp.models entry carries exactly, as
+      # providers.openrouter.modelOverrides.<model>.compat.extraBody.provider.
+      routing = {
+        only = [ "typesafe" ];
+        allow_fallbacks = false;
+        data_collection = "deny";
+        zdr = true;
+      };
       sources = [
         {
           title = "TypeSafe privacy policy (last updated 2025-11-19)";
@@ -96,7 +105,7 @@
       ];
       notes = [
         "The Jev judge only. TypeSafe: 'We will not train or fine tune any artificial intelligence or machine learning models on your prompts or other Input.' Its retention clause is open-ended."
-        "Zero retention holds only on the endpoint OpenRouter lists under typesafe/zdr, reached with the provider block { only = [ \"typesafe\" ]; allow_fallbacks = false; data_collection = \"deny\"; zdr = true; }. Without that block requests reach the standard endpoint."
+        "Zero retention holds only on the endpoint OpenRouter lists under typesafe/zdr, reached with the routing block above. Without it requests reach the standard endpoint."
         "Any other OpenRouter model is unclassified."
       ];
     };

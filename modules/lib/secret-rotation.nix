@@ -143,11 +143,12 @@ let
               "ca-overlap"
               "signing-overlap"
               "event-only"
+              "relogin"
               "unrecorded"
             ]
           );
           default = null;
-          description = "The steps that rotate the value; null, and only null, for a value of a class with `neverReplaced`. `unrecorded` means the procedure for replacing it has not been established, and names no steps.";
+          description = "The steps that rotate the value; null, and only null, for a value of a class with `neverReplaced`. `relogin` is a sign-in again through the application that holds the value, which stores the new one itself. `unrecorded` means the procedure for replacing it has not been established, and names no steps.";
         };
         class = mkOption {
           type = types.enum (lib.attrNames cfg.classes);
