@@ -82,6 +82,10 @@
             package-buzz-git-credential-nostr.class = "medium";
             package-buzz-git-sign-nostr.class = "medium";
             package-buzz-source.class = "small";
+            package-carly-memory-sync = {
+              class = "medium";
+              measured = false;
+            };
             package-clan-cli = {
               class = "medium";
               measured = false;
@@ -272,6 +276,10 @@
               reason = packageBuild;
             };
             package-buzz-source.class = "small";
+            package-carly-memory-sync = {
+              class = "medium";
+              measured = false;
+            };
             package-clan-cli = {
               class = "medium";
               measured = false;

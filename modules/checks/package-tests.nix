@@ -20,6 +20,7 @@
     let
       declared = {
         atomic = [ "help" ];
+        carly-memory-sync = [ "integration" ];
         comment-gate = [ "self-test" ];
         ghq-shared = [
           "acl"
@@ -92,6 +93,10 @@
         {
           x86_64-linux = {
             package-atomic-test-help.class = "small";
+            package-carly-memory-sync-test-integration = {
+              class = "medium";
+              measured = false;
+            };
             package-comment-gate-test-self-test.class = "small";
             package-ghq-shared-test-acl.class = "small";
             package-ghq-shared-test-handler.class = "small";
@@ -124,6 +129,10 @@
           };
           aarch64-darwin = {
             package-atomic-test-help.class = "small";
+            package-carly-memory-sync-test-integration = {
+              class = "medium";
+              measured = false;
+            };
             package-comment-gate-test-self-test.class = "small";
             package-ghq-shared-test-acl.class = "medium";
             package-ghq-shared-test-handler.class = "medium";
