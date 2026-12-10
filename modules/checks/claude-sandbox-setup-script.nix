@@ -8,7 +8,9 @@
 # packages, whose writeShellApplication builds shellcheck them, shellchecks
 # the install script, and runs it unmodified against stubs and fixtures,
 # failing on any row whose status, log line or file differs; the dev shell
-# warm-up's rows source its sidecar against a fixture clone and a stub nix.
+# warm-up's rows source its sidecar against a fixture clone and a stub nix,
+# and the session notice's rows source its sidecar against fixture logs and
+# Claude Code settings files.
 #
 # - the bootstrap is at most 200 columns per line, a tab counting 8, since the
 #   platform refuses a wider setup-script line (A187);
@@ -89,7 +91,12 @@ let
   installScript = ../../scripts/sandbox-bootstrap.sh;
   selectScript = ../apps/sandbox-setup-select.sh;
   warmScript = ../apps/sandbox-setup-warm.sh;
-  warmCall = "\nwarm_dev_shells \"\${SANDBOX_CLONE:-}\" \"\${W[@]}\"\nexit 0";
+  noticeScript = ../apps/sandbox-setup-notice.sh;
+  setupTail = ''
+
+    [ -z "$N" ] || session_start_notice "$N" "$marker" "$(notice_kind "$H")" "$(notice_error "$L/run.log" "$b0")" "$L"
+    warm_dev_shells "''${SANDBOX_CLONE:-}" "''${W[@]}"
+    exit 0'';
   # The antigravity profile's PATH files, each placed under the fixture root $P.
   listed = lib.concatMapStringsSep " " (
     file: ''"$P${file}"''
@@ -271,8 +278,8 @@ in
             ) profiles
           )) "sandbox-setup must rewrite every file a profile's platformPathFiles lists";
           assert lib.assertMsg
-            (lib.all (package: lib.hasInfix warmCall package.text) (lib.attrValues packages))
-            "each setup app must start the dev shell warm-up after its marker and just before `exit 0`:${warmCall}";
+            (lib.all (package: lib.hasInfix setupTail package.text) (lib.attrValues packages))
+            "each setup app must write or remove the session notice after its marker, then start the dev shell warm-up just before `exit 0`:${setupTail}";
           pkgs.runCommand "claude-sandbox-setup-script" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
             ${lib.concatMapStrings (package: "test -x ${lib.getExe package}\n") (lib.attrValues packages)}
             shellcheck ${installScript}
@@ -284,21 +291,30 @@ in
             # names.
             bash=${pkgs.bash}/bin/bash
             B=$PWD/base S=$PWD/stubs T=$PWD/tree
-            mkdir -p "$B" "$S"/nix3 "$S"/nix0 "$S"/late "$S"/sudo-ok "$S"/sudo-fail "$T"/scripts/bootstrap
+            mkdir -p "$B" "$S"/nix3 "$S"/nix0 "$S"/late "$S"/sudo-ok "$S"/sudo-fail "$S"/nix-none "$S"/nix-ok "$S"/nix-fails "$T"/scripts/bootstrap "$T"/modules/apps
             cp ${installScript} "$T"/scripts/sandbox-bootstrap.sh
-            ln -s ${pkgs.coreutils}/bin/dirname ${pkgs.coreutils}/bin/mkdir ${pkgs.coreutils}/bin/tee ${pkgs.gawk}/bin/awk ${pkgs.gnused}/bin/sed "$B"/
+            cp ${noticeScript} "$T"/modules/apps/sandbox-setup-notice.sh
+            ln -s ${pkgs.coreutils}/bin/dirname ${pkgs.coreutils}/bin/mkdir ${pkgs.coreutils}/bin/tee ${pkgs.coreutils}/bin/tail ${pkgs.coreutils}/bin/wc ${pkgs.coreutils}/bin/rm ${pkgs.gawk}/bin/awk ${pkgs.gnused}/bin/sed "$B"/
             stub() { printf '#!%s\n%s\n' "$bash" "$2" >"$1"; chmod +x "$1"; }
             stub "$S"/nix3/nix 'echo stub nix; exit 3'
             stub "$S"/nix0/nix 'echo stub nix clone=''${SANDBOX_CLONE:-}; exit 0'
+            failed='2026-12-10T00:00:00Z mode=none tip=abc rev=none dist=none skip=abc:eval/1 select=1s realise=skipped/0s activate=skipped/0s nix=2.35.6 P=none'
+            ok='2026-12-10T00:00:00Z mode=tracked tip=abc rev=abc dist=0 skip= select=1s realise=0/1s activate=0/1s nix=2.35.6 P=/nix/store/x'
+            # A setup app's marker and run.log line, written where the antigravity profile's are.
+            stub "$S"/nix-none/nix "d=\$HOME/.local/state/sandbox-bootstrap; printf '\\033[31;1merror:\\033[0m GitHub access is not enabled for this session\\n' >>\"\$d\"/run.log; echo '$failed' >>\"\$d\"/setup.log"
+            stub "$S"/nix-ok/nix "echo '$ok' >>\"\$HOME\"/.local/state/sandbox-bootstrap/setup.log"
+            stub "$S"/nix-fails/nix 'echo "error: cannot fetch the setup app"; exit 3'
             stub "$S"/sudo-ok/sudo '[ "$1" = -n ] && shift; exec "$@"'
             ln -s ${pkgs.coreutils}/bin/true "$S"/sudo-ok/
             stub "$S"/sudo-fail/sudo 'exit 1'
             installer() { stub "$T"/${installer} "echo stub installer; ${pkgs.coreutils}/bin/cp $S/nix0/nix $S/late/nix; exit $1"; }
             fail() { echo "$1"; cat "$2"; exit 1; }
+            # ANTIGRAVITY_BIN is $mark, a directory only in the notice rows.
+            mark=$PWD/mark
             row() {
               local status=0
               rm -rf home "$S"/late/nix && mkdir home
-              env -i HOME="$PWD/home" PATH="$4" ETC_ENVIRONMENT="$3" "$bash" "$T"/scripts/sandbox-bootstrap.sh >"$1.out" 2>&1 || status=$?
+              env -i HOME="$PWD/home" PATH="$4" ETC_ENVIRONMENT="$3" ANTIGRAVITY_BIN="$mark" "$bash" "$T"/scripts/sandbox-bootstrap.sh >"$1.out" 2>&1 || status=$?
               [ "$status" = "$2" ] || fail "$1: status $status, expected $2" "$1.out"
               echo "$1: status $status"
             }
@@ -307,6 +323,7 @@ in
 
             row nix-exit-3 3 "$PWD/none" "$B:$S/nix3"
             has home/.local/state/sandbox-bootstrap/install.log 'stub nix'
+            [ ! -e "$T"/GEMINI.md ] || fail 'nix-exit-3: a notice was written off Antigravity' "$T"/GEMINI.md
             row nix-exit-0 0 "$PWD/none" "$B:$S/nix0"
             has nix-exit-0.out "stub nix clone=$T"
             installer 7
@@ -343,6 +360,83 @@ in
             has sudo-fails.out "sandbox-bootstrap: cannot write $PWD/nosudo without sudo"
             has sudo-fails.out 'stub nix'
             same nosudo nosudo.want
+
+            # On Antigravity, the clone's GEMINI.md: written with its kind and
+            # the run's first error line quoted when setup activates nothing or
+            # never runs, and removed when setup activates a profile.
+            mkdir "$mark"
+            row notice-none 0 "$PWD/none" "$B:$S/nix-none"
+            read -r first <"$T"/GEMINI.md
+            [ "$first" = '<!-- vanixiets sandbox setup notice -->' ] || fail 'notice-none: no sentinel line' "$T"/GEMINI.md
+            has "$T"/GEMINI.md 'Sandbox setup activated no vanixiets profile; this session has none'
+            has "$T"/GEMINI.md "Setup's marker: $failed"
+            has "$T"/GEMINI.md '    error: GitHub access is not enabled for this session'
+            row notice-never-ran 3 "$PWD/none" "$B:$S/nix-fails"
+            has "$T"/GEMINI.md "Setup's marker: none, so the setup app never ran"
+            has "$T"/GEMINI.md '    error: cannot fetch the setup app'
+            row notice-ok 0 "$PWD/none" "$B:$S/nix-ok"
+            [ ! -e "$T"/GEMINI.md ] || fail 'notice-ok: the notice outlived a successful setup' "$T"/GEMINI.md
+
+            # Claude Code's notice: session_start_notice sourced from its
+            # sidecar, with a fixture log directory, home and settings file.
+            C=$PWD/claude
+            mkdir -p "$C"/log "$C"/home/.claude
+            settings=$C/home/.claude/settings.json
+            hook="cat $(printf %q "$C/log/notice.json") 2>/dev/null; exit 0"
+            jq=${pkgs.jq}/bin/jq
+            notice() {
+              (PATH=${pkgs.coreutils}/bin:${pkgs.gawk}/bin:${pkgs.jq}/bin
+                . ${noticeScript}
+                session_start_notice "$settings" "$1" "$(notice_kind "$C/home")" "$(notice_error "$C/log/run.log" "$2")" "$C/log") >"$C/out" 2>&1 ||
+                fail "$row: session_start_notice returned non-zero" "$C/out"
+            }
+            hooks() { "$jq" --arg c "$hook" '[.hooks.SessionStart[].hooks[] | select(.command == $c)] | length' "$settings"; }
+
+            row=notice-claude-none
+            printf 'error: an earlier run\n' >"$C"/log/run.log
+            from=$(wc -c <"$C"/log/run.log)
+            printf 'fetching\n\033[31;1merror:\033[0m GitHub `access` is not enabled for this session\nerror: a later line\n' >>"$C"/log/run.log
+            notice "$failed" "$from"
+            notice "$failed" "$from"
+            "$jq" -r .hookSpecificOutput.additionalContext "$C"/log/notice.json >"$C"/context
+            has "$C"/context 'Sandbox setup activated no vanixiets profile; this session has none'
+            has "$C"/context "Setup's marker: $failed"
+            has "$C"/context "    error: GitHub 'access' is not enabled for this session"
+            ! grep -q -e 'an earlier run' -e 'a later line' "$C"/context || fail "$row: a line other than the run's first error" "$C"/context
+            [ "$(hooks)" = 1 ] || fail "$row: not one notice hook" "$settings"
+            "$bash" -c "$hook" | cmp -s - "$C"/log/notice.json || fail "$row: the hook does not print the notice" "$settings"
+            echo "$row: the marker and the run's first error line quoted, one hook printing them"
+
+            row=notice-claude-cleared
+            notice "$ok" 0
+            [ ! -e "$C"/log/notice.json ] && [ ! -e "$settings" ] || fail "$row: the notice or the settings file it made remains" "$C/out"
+            echo "$row: the notice and the settings file only it made removed"
+
+            row=notice-claude-older
+            mkdir -p "$C"/home/.local/state/home-manager/gcroots
+            ln -s "$C" "$C"/home/.local/state/home-manager/gcroots/current-home
+            "$jq" -n '{model: "opus", hooks: {SessionStart: [{hooks: [{type: "command", command: "profile-hook"}]}]}}' >"$settings"
+            cp "$settings" "$C"/settings.orig
+            notice "''${failed/activate=skipped/activate=3}" 0
+            "$jq" -r .systemMessage "$C"/log/notice.json >"$C"/message
+            has "$C"/message 'Sandbox setup activated no new vanixiets profile; an older profile is still active'
+            "$jq" -e '.model == "opus" and any(.hooks.SessionStart[].hooks[]; .command == "profile-hook")' "$settings" >/dev/null ||
+              fail "$row: the settings file lost its own entries" "$settings"
+            [ "$(hooks)" = 1 ] || fail "$row: not one notice hook" "$settings"
+            echo "$row: an older profile named, the notice hook beside the settings file's own"
+
+            row=notice-claude-restored
+            notice "$ok" 0
+            [ ! -e "$C"/log/notice.json ] || fail "$row: the notice remains" "$C/out"
+            same "$settings" "$C"/settings.orig
+            echo "$row: the settings file as it was before the failure"
+
+            row=notice-claude-untouched
+            printf '{"model":"opus"}\n' >"$settings"
+            cp "$settings" "$C"/settings.orig
+            notice "''${ok/activate=0/activate=current}" 0
+            same "$settings" "$C"/settings.orig
+            echo "$row: a settings file without the hook left byte for byte"
 
             # sandbox-setup's PATH rewrite, sourced from its sidecar and run
             # on fixture copies, under $P, of the files the antigravity
