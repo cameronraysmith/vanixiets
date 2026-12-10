@@ -1,7 +1,7 @@
 {
   "name": "dbt-fusion",
-  "version": "2.0.17",
-  "realizedVersion": "2.0.17",
+  "version": "2.0.19",
+  "realizedVersion": "2.0.19",
   "source": {
     "vendorJson": {
       "url": "https://public.cdn.getdbt.com/fs/versions.json",
@@ -27,10 +27,10 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-8Y3HUBpvf4ME8zZOhpMTphRp4HziKu01YfGNbdAdkLM=",
-          "aarch64-linux": "sha256-7HXUvYAGD3kWsFBPDGqK7o6KNGz3H1q5FUxE0vtL5ZQ=",
-          "x86_64-darwin": "sha256-cwGBbGwDXqL5atI3nhHwZuyO3/8+mw38jVa7vmrAq8E=",
-          "aarch64-darwin": "sha256-7jwxfhYLHuTq+6zY7ciw4TidkKHx4bd8lZekNGa5V2U="
+          "x86_64-linux": "sha256-pLXvL0xHQFS1v5muRUGu29E8OyYQYXd8grZsgjfoTpw=",
+          "aarch64-linux": "sha256-5BRHyO1ZwYda/U3umt3gI93KbRpurgFJJ9IccJJKam0=",
+          "x86_64-darwin": "sha256-A6GB/xvJSRB3jswqioHG44MR59E++lMKRTAFabKJ3rs=",
+          "aarch64-darwin": "sha256-dMmxj0dX/HreRUAFRRYKg61FglmACllmkCIkIy7aZwA="
         }
       }
     }
