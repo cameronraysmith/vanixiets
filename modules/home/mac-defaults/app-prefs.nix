@@ -12,7 +12,6 @@
       targets.darwin.defaults = {
         "net.imput.helium".SUAutomaticallyUpdate = lib.mkDefault false;
         "com.openai.codex".SUAutomaticallyUpdate = lib.mkDefault false;
-        "com.steipete.codexbar".SUAutomaticallyUpdate = lib.mkDefault false;
         "com.prakashjoshipax.VoiceInk" = lib.mapAttrs (_: lib.mkDefault) {
           SUAutomaticallyUpdate = false;
           selectedStartSoundSelection = "none";

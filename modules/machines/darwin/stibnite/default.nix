@@ -65,7 +65,6 @@ in
       # Base casks from modules/darwin/homebrew.nix; machine-specific additions below
       custom.homebrew = {
         additionalCasks = [
-          "steipete/tap/codexbar"
           "antigravity"
           "dbeaver-community"
           "gpg-suite"

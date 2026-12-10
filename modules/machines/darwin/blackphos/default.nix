@@ -39,7 +39,6 @@ in
         "keycastr"
         "meld"
         "postgres-app"
-        "steipete/tap/codexbar"
         "zerotier-one"
       ];
 

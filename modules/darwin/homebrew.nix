@@ -148,7 +148,6 @@
 
             taps = [
               "humanlayer/humanlayer"
-              "steipete/tap"
             ];
 
             brews = [
