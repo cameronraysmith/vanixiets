@@ -210,7 +210,10 @@ in
       uid = 501;
       omnigraphClient = true;
       zenBrowser.profilePath = "3vrjsd9j.Default (release)";
-      extraImports = [ homeModules.bitwarden-key-pins ];
+      extraImports = [
+        homeModules.bitwarden-key-pins
+        homeModules.live-voice
+      ];
       overrides =
         { pkgs, lib, ... }:
         {

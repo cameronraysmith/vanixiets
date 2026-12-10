@@ -78,6 +78,7 @@
           "openai-codex"
         ];
         generate_image.enabled = false;
+        live.endpoint = "http://127.0.0.1:0/v1";
       };
 
       watchdog.advisors = [
@@ -327,6 +328,49 @@
           mutant workstation
             (setIn [ "settings" "modelRoles" "tiny" ] "openrouter/google/gemini-3.5-flash-lite")
             "modelRoles.tiny: openrouter/google/gemini-3.5-flash-lite is on a provider or model the terms table does not class";
+        control-live-voice = control (
+          setIn [ "settings" "live" "endpoint" ] "http://127.0.0.1:9932/v1" workstation
+        );
+        control-live-voice-ipv6 = control (
+          setIn [ "settings" "live" "endpoint" ] "http://[::1]:9932/v1" workstation
+        );
+        live-endpoint-unset = mutant workstation (dropIn [
+          "settings"
+          "live"
+        ] "endpoint") "live.endpoint: unset, so /live signals Codex";
+        live-endpoint-openai = mutant workstation (setIn [ "settings" "live" "endpoint" ]
+          "https://api.openai.com/v1"
+        ) "live.endpoint: https://api.openai.com/v1 is on api.openai.com, which no local entry";
+        live-endpoint-mesh = mutant workstation (setIn [
+          "settings"
+          "live"
+          "endpoint"
+        ] "http://[fddb:4344:343b:14b9::1]:9932/v1") "is on [fddb:4344:343b:14b9::1], which no local entry";
+        live-endpoint-look-alike = mutant workstation (setIn [
+          "settings"
+          "live"
+          "endpoint"
+        ] "http://127.0.0.1.example.com:9932/v1") "is on 127.0.0.1.example.com, which no local entry";
+        live-endpoint-https-loopback = mutant workstation (setIn [
+          "settings"
+          "live"
+          "endpoint"
+        ] "https://127.0.0.1:9932/v1") "live.endpoint: https://127.0.0.1:9932/v1 is not http";
+        live-api-key = mutant workstation (setIn [
+          "settings"
+          "live"
+          "apiKey"
+        ] "OPENAI_API_KEY") "live.apiKey: declared";
+        role-on-loopback = mutant workstation (setIn [
+          "settings"
+          "modelRoles"
+          "tiny"
+        ] "loopback/x") "modelRoles.tiny: loopback/x is on loopback, which is classed local";
+        worker-live-endpoint-openai = mutant worker (setIn [
+          "settings"
+          "live"
+          "endpoint"
+        ] "https://api.openai.com/v1") "live.endpoint: https://api.openai.com/v1 is on api.openai.com";
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {

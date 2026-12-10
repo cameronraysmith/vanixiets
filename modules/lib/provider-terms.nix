@@ -3,9 +3,11 @@
 # Classes: "training" (may train on, or let people review, what it is sent),
 # "not-training-unverified" (training unless an unread account setting is
 # off), "not-training-zdr-pinned" (zero retention only with the routing
-# block), "not-used" (disabled; no role may name it). `models` limits a class
-# to those model ids; `acceptedUses` lists the settings that may name a
-# training provider, judged by flake.lib.ompModelRouting.
+# block), "not-used" (disabled; no role may name it), "local" (a place on
+# the host itself that omp's live.endpoint may point at, listed in `hosts`;
+# no model selector may name it). `models` limits a class to those model
+# ids; `acceptedUses` lists the settings that may name a training provider,
+# judged by flake.lib.ompModelRouting.
 {
   flake.lib.providerTerms = {
     anthropic = {
@@ -73,6 +75,19 @@
         "'Google employees and contractors may access, view, review and use Interactions.'"
         "The opt-out is the telemetry setting, saved with the account; omp neither sets nor reads it."
         "Disabled in omp through disabledProviders."
+      ];
+    };
+
+    loopback = {
+      class = "local";
+      hosts = [
+        "127.0.0.1"
+        "[::1]"
+      ];
+      sources = [ ];
+      notes = [
+        "Not a provider: the hosts a live.endpoint URL may name, which reach only the machine the call starts on."
+        "On a multi-account host the loopback port is shared by every account, so the local class says where the traffic goes, not who answers it."
       ];
     };
 

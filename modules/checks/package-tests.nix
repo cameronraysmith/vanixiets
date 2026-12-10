@@ -29,6 +29,7 @@
           "handler-history"
           "wrapper"
         ];
+        live-voice-bridge = [ "unit" ];
         ntfy-send = [
           "tls-verification"
           "token-transport"
@@ -104,6 +105,10 @@
             package-ghq-shared-test-handler-boundary.class = "small";
             package-ghq-shared-test-handler-history.class = "small";
             package-ghq-shared-test-wrapper.class = "small";
+            package-live-voice-bridge-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-ntfy-send-test-tls-verification.class = "small";
             package-ntfy-send-test-token-transport.class = "small";
             package-pi-acp-test-initialize.class = "small";
@@ -140,6 +145,10 @@
             package-ghq-shared-test-handler-boundary.class = "medium";
             package-ghq-shared-test-handler-history.class = "medium";
             package-ghq-shared-test-wrapper.class = "small";
+            package-live-voice-bridge-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-ntfy-send-test-tls-verification.class = "small";
             package-ntfy-send-test-token-transport.class = "medium";
             package-pi-acp-test-initialize.class = "small";

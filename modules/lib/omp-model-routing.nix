@@ -4,8 +4,9 @@
 # provider except at the last entry of a list in backstopLists, such an entry
 # is reached only after a usage limit and its model keys an empty list, a
 # zero-retention model carries its terms' routing block, every required role
-# has a list of its own, unusable providers are disabled and generate_image is
-# off. It judges the declaration, not a repository's config.
+# has a list of its own, unusable providers are disabled, generate_image is
+# off, and live.endpoint names a host a local terms entry lists, with no
+# live.apiKey. It judges the declaration, not a repository's config.
 { lib, ... }:
 let
   inherit (lib)
@@ -190,6 +191,10 @@ let
               [ "${site}: ${r.selector} is on a provider or model the terms table does not class" ]
             else if class == "not-used" then
               [ "${site}: ${r.selector} is on ${r.provider}, which is classed not-used" ]
+            else if class == "local" then
+              [
+                "${site}: ${r.selector} is on ${r.provider}, which is classed local and serves only live.endpoint"
+              ]
             else if class == "training" && !accepted then
               [
                 "${site}: ${r.selector} reaches the training provider ${r.provider} outside the declared exceptions"
@@ -370,6 +375,33 @@ let
           optional ((settings.retry.waitForUsageReset or null) != false)
             "retry.waitForUsageReset: must be declared false while a fallback list holds an entry on a training provider"
       );
+
+      # /live signals Codex with any stored sign-in unless live.endpoint is
+      # set, and omp has no setting that turns /live off, so every home
+      # points it at a host a local entry of the terms table lists.
+      live = settings.live or { };
+      localHosts = concatLists (
+        mapAttrsToList (_: entry: optionals ((entry.class or null) == "local") (entry.hosts or [ ])) terms
+      );
+      endpoint = live.endpoint or "";
+      endpointParts = builtins.match "([a-z]+)://(\\[[^]]*]|[^/:?#]*)(:[0-9]+)?([/?#].*)?" endpoint;
+      endpointHost = builtins.elemAt endpointParts 1;
+      liveProblems =
+        (
+          if endpoint == "" then
+            [ "live.endpoint: unset, so /live signals Codex with any stored sign-in" ]
+          else if endpointParts == null then
+            [ "live.endpoint: ${endpoint} is not a URL" ]
+          else if !(elem endpointHost localHosts) then
+            [
+              "live.endpoint: ${endpoint} is on ${endpointHost}, which no local entry of the terms table lists"
+            ]
+          else
+            optional (head endpointParts != "http") "live.endpoint: ${endpoint} is not http"
+        )
+        ++ optional (
+          live ? apiKey
+        ) "live.apiKey: declared, but /live reaches only a local endpoint, which takes no key";
     in
     unique (
       siteProblems
@@ -382,6 +414,7 @@ let
       ++ disabledProblems
       ++ generateImageProblems
       ++ fallbackGateProblems
+      ++ liveProblems
     );
 in
 {

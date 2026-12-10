@@ -1,0 +1,290 @@
+import asyncio
+import hashlib
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import bridge  # noqa: E402
+
+
+def omp(actions):
+    return [m for t, m in actions if t == "omp"]
+
+
+def conv(actions):
+    return [m for t, m in actions if t == "conv"]
+
+
+class Mapping(unittest.TestCase):
+    def setUp(self):
+        self.m = bridge.Mapper("rtc_test")
+
+    def test_session_started_once(self):
+        first = self.m.from_conv({"type": "session.updated", "session": {}})
+        again = self.m.from_conv({"type": "session.updated", "session": {}})
+        self.assertEqual(omp(first), [{"type": "session.started", "session": {"id": "rtc_test"}}])
+        self.assertEqual(again, [])
+
+    def test_a_reply_streams_then_finishes(self):
+        added = self.m.from_conv({"type": "response.output_text.delta", "delta": "Paris"})
+        done = self.m.from_conv({"type": "response.done"})
+        self.assertEqual(omp(added), [{"type": "output_transcript.added", "item": {"text": "Paris"}}])
+        self.assertEqual(omp(done), [{"type": "turn.done", "turn": {"role": "assistant", "transcript": "Paris"}}])
+
+    def test_reply_audio_goes_to_the_speaker(self):
+        self.assertEqual(self.m.from_conv({"type": "response.output_audio.delta", "delta": "AAA="}), [("audio", "AAA=")])
+
+    def test_a_transcribed_turn_reaches_omp(self):
+        self.m.turn_committed()
+        out = self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed",
+                               "transcript": " what is the capital of France "})
+        self.assertEqual(omp(out), [
+            {"type": "input_transcript.added", "item": {"text": "what is the capital of France"}},
+            {"type": "turn.done", "turn": {"role": "user", "transcript": "what is the capital of France"}},
+        ])
+        self.assertEqual([m for t, m in out if t == "decide"], [(0, "what is the capital of France")])
+
+    def test_a_committed_turn_waits_to_be_routed(self):
+        turn, actions = self.m.turn_committed()
+        self.assertEqual(turn, 0)
+        self.assertEqual(actions, [
+            ("conv", {"type": "input_audio_buffer.commit"}),
+            ("asr", {"type": "input_audio_buffer.commit"}),
+        ])
+
+    def test_a_turn_the_router_keeps_is_answered_once(self):
+        self.m.turn_committed()
+        self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed", "transcript": "hi"})
+        self.assertEqual(self.m.decided(0, None), [("conv", {"type": "response.create"})])
+        self.assertEqual(self.m.answer(0), [])
+
+    def test_an_untranscribed_turn_is_answered(self):
+        self.m.turn_committed()
+        out = self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed", "transcript": " "})
+        self.assertEqual(out, [("conv", {"type": "response.create"})])
+
+    def test_an_upstream_error_reaches_omp(self):
+        out = self.m.from_conv({"type": "error", "error": {"message": "boom"}})
+        self.assertEqual(omp(out), [{"type": "error", "message": "boom"}])
+
+    def test_session_context_becomes_a_user_message(self):
+        out = self.m.from_omp({"type": "session.context.append", "content": [{"type": "input_text", "text": "hi"}]})
+        self.assertEqual(conv(out)[0]["item"]["content"], [{"type": "input_text", "text": "hi"}])
+
+    def test_session_close_closes(self):
+        self.assertEqual(self.m.from_omp({"type": "session.close"}), [("close", None)])
+
+
+class HandOff(unittest.TestCase):
+    WORDS = "refactor the payment module and run its tests"
+
+    def setUp(self):
+        self.m = bridge.Mapper("rtc_test")
+        self.m.turn_committed()
+
+    def transcribe(self):
+        return self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed",
+                                "transcript": self.WORDS})
+
+    def created(self, actions):
+        return [m for m in omp(actions) if m["type"] == "delegation.created"]
+
+    def test_the_hand_off_carries_the_persons_words(self):
+        self.transcribe()
+        out = self.m.decided(0, "find the payment module")
+        [created] = self.created(out)
+        self.assertEqual(created["item"], {"type": "delegation", "target": "client", "id": "del_rtc_test_0",
+                                           "content": [{"type": "input_text", "text": self.WORDS}]})
+        self.assertEqual(conv(out), [bridge._user_message(bridge.HANDED_ON), {"type": "response.create"}])
+
+    def test_a_late_router_does_not_hand_off_an_answered_turn(self):
+        self.transcribe()
+        self.m.answer(0)
+        self.assertEqual(self.created(self.m.decided(0, "refactor")), [])
+
+    def test_the_router_reply_is_read(self):
+        call = {"choices": [{"message": {"tool_calls": [{"type": "function", "function": {
+            "name": "delegate", "arguments": json.dumps({"request": "refactor it"})}}]}}]}
+        self.assertEqual(bridge.hand_off_from(call), "refactor it")
+        self.assertIsNone(bridge.hand_off_from({"choices": [{"message": {"content": "answer"}}]}))
+        request = bridge.hand_off_request(self.WORDS)
+        self.assertEqual(request["messages"][-1], {"role": "user", "content": self.WORDS})
+        self.assertEqual(request["tools"][0]["function"]["name"], "delegate")
+
+    def test_the_final_answer_is_spoken(self):
+        self.m.from_omp({"type": "delegation.context.append", "delegation_item_id": "call_1",
+                         "content": [{"type": "input_text", "text": "Done: 3 tests "}]})
+        self.m.from_omp({"type": "delegation.context.append", "delegation_item_id": "call_1",
+                         "content": [{"type": "input_text", "text": "pass."}]})
+        out = self.m.flush_final()
+        self.assertEqual(conv(out)[0]["item"]["content"][0]["text"], "Done: 3 tests pass.")
+        self.assertEqual(conv(out)[1], {"type": "response.create"})
+
+    def test_commentary_is_not_spoken(self):
+        self.m.from_omp({"type": "delegation.context.append", "delegation_item_id": "call_1", "channel": "commentary",
+                         "content": [{"type": "input_text", "text": "reading files"}]})
+        self.assertEqual(self.m.flush_final(), [])
+
+
+class Answer(unittest.TestCase):
+    def test_the_answer_is_passive_with_one_loopback_candidate(self):
+        from aiortc import RTCPeerConnection
+
+        async def run():
+            bridge.restrict_to_loopback()
+            offerer = RTCPeerConnection()
+            offerer.addTransceiver("audio", direction="sendrecv")
+            offerer.createDataChannel("oai-events")
+            await offerer.setLocalDescription(await offerer.createOffer())
+            pc = await bridge.answer_offer(offerer.localDescription.sdp, bridge.make_output_track())
+            sdp = pc.localDescription.sdp
+            await pc.close()
+            await offerer.close()
+            return sdp
+
+        sdp = asyncio.run(run())
+        lines = sdp.splitlines()
+        setups = [line for line in lines if line.startswith("a=setup:")]
+        candidates = {(line.split()[4], line.split()[7]) for line in lines if line.startswith("a=candidate:")}
+        self.assertTrue(setups)
+        self.assertEqual(set(setups), {"a=setup:passive"})
+        self.assertEqual(candidates, {("127.0.0.1", "host")})
+        audio = sdp.split("m=audio", 1)[1].split("\nm=", 1)[0]
+        self.assertIn("a=sendrecv", audio)
+
+
+class Refusal(unittest.TestCase):
+    def test_a_non_loopback_listen_address_is_refused(self):
+        for value in ("0.0.0.0:9932", "192.168.1.2:9932", "[fddb::1]:9932", "localhost:9932"):
+            with self.assertRaises(ValueError, msg=value):
+                bridge.parse_listen(value)
+        self.assertEqual(bridge.parse_listen("[::1]:9932"), ("::1", 9932))
+        self.assertEqual(bridge.parse_listen("127.0.0.1:9932"), ("127.0.0.1", 9932))
+
+    def test_llama_is_reached_only_on_a_unix_socket(self):
+        for value in ("http://127.0.0.1:9931", "127.0.0.1:9931", "relative/llama.sock"):
+            with self.assertRaises(ValueError, msg=value):
+                bridge.check_llama_socket(value)
+
+    def test_main_exits_before_binding(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as manifest:
+            json.dump({"files": []}, manifest)
+            manifest.flush()
+            code = bridge.main(["--listen", "0.0.0.0:9932", "--llama-server", "/bin/true",
+                                "--weights", manifest.name])
+        self.assertEqual(code, 2)
+
+    def test_llama_runs_offline_on_its_socket(self):
+        argv = bridge.llama_arguments("llama-server", "/c", {"model": "m.gguf", "projector": "p.gguf"},
+                                      "/run/live-voice/llama.sock")
+        for flag in ("--offline", "--no-webui"):
+            self.assertIn(flag, argv)
+        self.assertEqual(argv[argv.index("--reasoning") + 1], "off")
+        self.assertTrue(argv[argv.index("--host") + 1].endswith(".sock"))
+
+
+class OrphanedLlama(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.lock = os.path.join(self.dir.name, "llama.lock")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def sleeper(self, **kwargs):
+        import subprocess
+
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        return proc
+
+    def orphan(self):
+        """A child that inherited the lock from a bridge that then died."""
+        fd = bridge.take_llama_lock(self.lock)
+        proc = self.sleeper(pass_fds=(fd,))
+        os.pwrite(fd, str(proc.pid).encode(), 0)
+        os.close(fd)
+        return proc
+
+    def test_a_recorded_live_llama_server_is_stopped_before_a_new_start(self):
+        import signal
+        import threading
+
+        proc = self.orphan()
+        taken = []
+        taker = threading.Thread(target=lambda: taken.append(bridge.take_llama_lock(self.lock)))
+        taker.start()
+        self.assertEqual(proc.wait(timeout=5), -signal.SIGTERM)
+        taker.join(5)
+        self.assertEqual(len(taken), 1)
+        os.close(taken[0])
+
+    def test_a_pid_left_in_an_unlocked_file_is_not_signalled(self):
+        other = self.sleeper()
+        with open(self.lock, "w") as f:
+            f.write(str(other.pid))
+        os.close(bridge.take_llama_lock(self.lock))
+        self.assertIsNone(other.poll())
+
+
+class Weights(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.source = os.path.join(self.dir.name, "source.bin")
+        with open(self.source, "wb") as f:
+            f.write(b"weights")
+        self.cache = os.path.join(self.dir.name, "cache")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def manifest(self, digest):
+        return {"files": [{"name": "m.gguf", "url": "file://" + self.source, "size": 7, "sha256": digest}]}
+
+    def test_a_matching_file_is_fetched_into_place(self):
+        w = bridge.Weights(self.manifest(hashlib.sha256(b"weights").hexdigest()), self.cache)
+        w._fetch()
+        self.assertIsNone(w.error)
+        self.assertTrue(w.ready())
+
+    def test_a_mismatching_file_is_not_used(self):
+        w = bridge.Weights(self.manifest("0" * 64), self.cache)
+        w._fetch()
+        self.assertIn("does not match", w.error)
+        self.assertFalse(os.path.exists(os.path.join(self.cache, "m.gguf")))
+        self.assertFalse(w.ready())
+
+
+class Turns(unittest.TestCase):
+    def test_speech_then_silence_ends_a_turn(self):
+        import numpy as np
+
+        loud = (np.ones(320) * 3000).astype(np.int16).tobytes()
+        quiet = bytes(640)
+        d = bridge.TurnDetector()
+        sent, ended = [], False
+        for chunk in [quiet] * 5 + [loud] * 20 + [quiet] * 40:
+            audio, end = d.feed(chunk)
+            sent += audio
+            ended = ended or end
+        self.assertTrue(ended)
+        self.assertGreaterEqual(len(sent), 20)
+
+    def test_a_click_is_not_a_turn(self):
+        import numpy as np
+
+        loud = (np.ones(320) * 3000).astype(np.int16).tobytes()
+        d = bridge.TurnDetector()
+        ended = False
+        for chunk in [loud] * 3 + [bytes(640)] * 40:
+            ended = d.feed(chunk)[1] or ended
+        self.assertFalse(ended)
+
+
+if __name__ == "__main__":
+    unittest.main()

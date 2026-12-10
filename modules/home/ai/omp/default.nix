@@ -419,6 +419,10 @@ let
               "openai-codex"
             ];
             generate_image.enabled = lib.mkDefault false;
+            # Unset, /live signals OpenAI's Codex with any stored sign-in and
+            # omp has no setting that turns /live off. Nothing can listen on
+            # port 0, so a home without the live-voice module fails the call.
+            live.endpoint = lib.mkDefault "http://127.0.0.1:0/v1";
 
             # Fable requests blocked by Anthropic's safety classifier retry on
             # claude-opus-5-5 server-side (omp 18.2.10

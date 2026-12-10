@@ -1,0 +1,141 @@
+## ADDED Requirements
+
+### Requirement: Trust boundary of the local live-voice interface
+
+These properties SHALL be read as guaranteeing only what the repository evaluates and builds, what the bridge does and what the home module declares.
+
+**Trust boundary**: not what omp, its peer or llama-server do beyond A713–A715, not that pinned weights are what Liquid AI meant to publish, not that no other program on the Mac reads the account's loopback traffic or cache, and not that every request is handed on (A716).
+
+#### Scenario: A guarantee is claimed end to end
+
+- **WHEN** a document states that every voice request reaches the session's model, or that no program on the Mac can hear a call
+- **THEN** it contradicts this boundary and is corrected
+
+### Requirement: The bridge listens and connects on loopback only
+
+`live-voice-bridge` SHALL:
+- accept omp's signalling only on a listening socket bound to 127.0.0.1;
+- answer each SDP offer with `a=setup:passive` and exactly one ICE candidate, a host candidate on 127.0.0.1;
+- reach llama-server only through a Unix socket;
+- refuse to start when given a listening address other than 127.0.0.1 or `[::1]`, or a llama-server address that is not a Unix socket path.
+
+#### Scenario: An offer is answered
+
+- **WHEN** the bridge answers an aiortc offer in its unit test
+- **THEN** the answer's only candidate is `127.0.0.1` with `typ host`, and every media section carries `a=setup:passive`
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`
+
+#### Scenario: A non-loopback address is given
+
+- **WHEN** the bridge is started with `--listen 0.0.0.0:9932` or `--llama http://127.0.0.1:9931`
+- **THEN** it exits non-zero before binding or connecting
+
+### Requirement: The bridge reports the call's turns to omp
+
+The bridge SHALL send omp `session.started` once the conversation session is configured, `output_transcript.added` for each text delta of a reply, `turn.done` with role `assistant` when a reply is done, `input_transcript.added` and `turn.done` with role `user` when a user turn is transcribed, and `error` for an upstream error.
+
+#### Scenario: A transcribed turn
+
+- **WHEN** the transcription session completes "what is the capital of France"
+- **THEN** omp receives `input_transcript.added` and `turn.done` with role `user` carrying that text
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`
+
+#### Scenario: A reply streams
+
+- **WHEN** llama-server sends `response.output_text.delta` "Paris" and then `response.done`
+- **THEN** omp receives `output_transcript.added` with text "Paris" and then `turn.done` with role `assistant` and transcript "Paris"
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`
+
+### Requirement: The bridge passes omp's context and close to llama-server
+
+The bridge SHALL forward omp's `session.context.append` text as a user message, drop `delegation.context.append` messages whose channel is `commentary`, and close both upstream sessions on `session.close`.
+
+#### Scenario: Commentary arrives
+
+- **WHEN** omp appends delegation context with channel `commentary`
+- **THEN** nothing is sent to the conversation session
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`, with a mutant that speaks commentary failing it
+
+### Requirement: A hand-off carries the transcription of the person's turn
+
+Each transcribed user turn SHALL be routed once, by one text request to llama-server whose context holds only a routing prompt, the turn's transcription and the function `delegate`.
+When it calls `delegate`, the bridge SHALL send omp `delegation.created` with type `delegation`, target `client`, an id naming the call and turn, and one `input_text` holding the transcription; otherwise the voice answers the turn.
+
+#### Scenario: The function argument differs from the transcription
+
+- **WHEN** the person's transcribed turn is "refactor the payment module and run its tests" and the routing request's `delegate` argument is "find the payment module"
+- **THEN** `delegation.created` carries "refactor the payment module and run its tests"
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`, with a mutant that forwards the argument failing it
+
+#### Scenario: A turn answered by the voice is not handed on later
+
+- **WHEN** a turn's transcription is late and the voice has answered the turn when the routing request returns `delegate`
+- **THEN** no `delegation.created` is sent for that turn
+
+### Requirement: The delegation's final answer is spoken
+
+When omp appends a delegation's final answer without a channel, the bridge SHALL give it to the conversation session as a user message, unchanged, and request a spoken reply.
+
+#### Scenario: The final answer arrives in chunks
+
+- **WHEN** omp appends "Done: 3 tests " and then "pass." to a delegation
+- **THEN** the conversation session receives one user message "Done: 3 tests pass." and then `response.create`
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`
+
+### Requirement: The voice server runs offline on a Unix socket
+
+The bridge SHALL start llama-server from the `llama-cpp` package of the flake's nixpkgs with `--offline`, `--no-webui`, `--reasoning off` and `--host` set to a socket path inside a directory only the account can read, and with the model files from `~/.cache/voice-local`.
+
+#### Scenario: The command line is built
+
+- **WHEN** the bridge builds llama-server's argument list in its unit test
+- **THEN** it holds `--offline`, `--no-webui`, `--reasoning off`, and a `--host` ending in `.sock`
+
+### Requirement: The weights are pinned and fetched outside the store
+
+`pkgs/by-name/live-voice-bridge/weights.json` SHALL list, for each model file, its download URL, size and sha256, and no derivation of this repository SHALL fetch or contain those files.
+The bridge SHALL use a file in `~/.cache/voice-local` only if its sha256 matches, and SHALL fetch a missing or mismatching file to a temporary name, check it, and only then rename it into place.
+
+#### Scenario: A cached file is corrupt
+
+- **WHEN** `~/.cache/voice-local/LFM3-Omni-2B-Q4_K_M.gguf` does not match its pinned sha256 at bridge start
+- **THEN** the bridge fetches it again and starts llama-server only once the fetched file matches
+
+### Requirement: The bridge starts on a connection and exits when idle
+
+The `live-voice` home module SHALL declare a launchd user agent whose only socket listens on 127.0.0.1:9932, with neither `RunAtLoad` nor `KeepAlive`.
+The bridge SHALL stop llama-server and exit once no call has been open for five minutes.
+Before starting llama-server, the bridge SHALL stop the llama-server recorded in `$TMPDIR/live-voice/llama.lock` while an earlier bridge's server still holds that file's lock, and SHALL signal no recorded pid once the lock is free.
+
+#### Scenario: The agent is evaluated
+
+- **WHEN** stibnite's crs58 home is evaluated
+- **THEN** `launchd.agents.live-voice-bridge.config` has `Sockets.Listeners` with `SockNodeName` `127.0.0.1` and `SockServiceName` `9932`, and neither `RunAtLoad` nor `KeepAlive` is true
+
+#### Scenario: An earlier bridge was killed
+
+- **WHEN** a process holding the lock is recorded in `llama.lock`
+- **THEN** it is stopped before a new llama-server starts, and a pid left in an unlocked file is not signalled
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`
+
+### Requirement: Each omp home points live voice at loopback
+
+Every home that enables omp SHALL declare `live.endpoint`, and no home SHALL declare `live.apiKey`:
+- a home importing the `live-voice` module declares `http://127.0.0.1:9932/v1`;
+- every other home declares `http://127.0.0.1:0/v1`.
+
+#### Scenario: A home without the module is evaluated
+
+- **WHEN** the Omnigent worker home on magnetite is evaluated
+- **THEN** its omp `live.endpoint` is `http://127.0.0.1:0/v1`
+
+### Requirement: The routing judgement holds live voice to loopback
+
+`flake.lib.ompModelRouting.problems` SHALL report a problem for a home whose `live.endpoint` is unset, is not an `http` URL, or names a host absent from the `hosts` of every provider-terms entry of class `local`. It SHALL also report a problem for any declared `live.apiKey`, and for any model selector on a provider of class `local`.
+`checks.x86_64-linux.omp-model-routing` SHALL hold a mutant for each of these.
+
+#### Scenario: A remote endpoint is declared
+
+- **WHEN** a fixture declares `live.endpoint = "https://api.openai.com/v1"`
+- **THEN** the judge reports exactly one problem naming `live.endpoint` and the host `api.openai.com`
+- Witness: `checks.x86_64-linux.omp-model-routing`
