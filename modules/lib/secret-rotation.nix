@@ -179,6 +179,34 @@ let
           default = [ ];
           description = "Names of the reader keys whose private halves the value holds.";
         };
+        probe = mkOption {
+          type = types.nullOr (
+            types.submodule {
+              options = {
+                host = mkOption {
+                  type = types.str;
+                  description = "The fleet host holding the database; on any other host the report reaches it as root@<host>.vanixiets.internal.";
+                };
+                database = mkOption {
+                  type = types.str;
+                  description = "Absolute path of the omp agent.db holding the grant.";
+                };
+                python = mkOption {
+                  type = types.nullOr types.str;
+                  default = null;
+                  description = "Absolute path of a python3 on the host that can read the database, which reads it there and prints only the sign-in and disable fields; needed when the report runs elsewhere.";
+                };
+                user = mkOption {
+                  type = types.nullOr types.str;
+                  default = null;
+                  description = "The account owning the database, as which the python runs on another host, so that no file sqlite creates beside the database belongs to root; needed when the report runs elsewhere.";
+                };
+              };
+            }
+          );
+          default = null;
+          description = "Where `secret-rotation-report --omp-grants` reads the sign-in time of an omp grant of a class the issuer ends a fixed time after sign-in; null leaves its date unknown.";
+        };
       };
     };
 
