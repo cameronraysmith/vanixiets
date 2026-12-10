@@ -151,7 +151,7 @@
         "value" : "long.text.page.and.pencil.fill"
       },
       "customCommand" : {
-        "command" : "printf \"%s\" \"$VOICEINK_TRANSCRIPT\" | pbcopy\ncase \"$(lsappinfo info -only bundleid \"$(lsappinfo front)\")\" in\n  *'\"com.github.wez.wezterm\"'*|*'\"com.apple.Terminal\"'*|*'\"com.googlecode.iterm2\"'*|*'\"com.mitchellh.ghostty\"'*|*'\"net.kovidgoyal.kitty\"'*|*'\"org.alacritty\"'*) ;;\n  *) osascript -e 'tell application \"System Events\" to keystroke \"v\" using command down' ;;\nesac"
+        "command" : "printf \"%s\" \"$VOICEINK_TRANSCRIPT\" | pbcopy\ncase \"$(lsappinfo info -only bundleid \"$(lsappinfo front)\")\" in\n  *'\"com.github.wez.wezterm\"'*|*'\"com.apple.Terminal\"'*|*'\"com.googlecode.iterm2\"'*|*'\"com.mitchellh.ghostty\"'*|*'\"net.kovidgoyal.kitty\"'*|*'\"org.alacritty\"'*|*'\"so.stencil.tern\"'*) ;;\n  *) osascript -e 'tell application \"System Events\" to keystroke \"v\" using command down' ;;\nesac"
       },
       "id" : "9CED7FF3-7959-4569-9CF5-A4B1D917B56C",
       "selectedLanguage" : "auto",
