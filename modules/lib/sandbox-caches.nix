@@ -1,8 +1,6 @@
-# The two caches of lib/caches.nix a sandbox setup substitutes from, and
-# their keys, in lib/caches.nix's order: the setup apps
-# (modules/apps/sandbox-setup.nix) and the sandbox-pointer effect's dry run
-# (modules/effects/vanixiets/sandbox-pointer.nix) ask the same caches.
-# `hosts` is ordered, the fleet cache first.
+# The two caches of lib/caches.nix the sandbox setup apps
+# (modules/apps/sandbox-setup.nix) substitute from, and their keys, in
+# lib/caches.nix's order. `hosts` is ordered, the fleet cache first.
 { lib, ... }:
 let
   caches = import ../../lib/caches.nix;

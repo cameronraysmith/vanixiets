@@ -604,7 +604,6 @@ in
                       effectRunContext = { };
                       vanixietsEffectSecrets = {
                         DEPLOY_SIGNING_KEY = { };
-                        SANDBOX_POINTER_SIGNING_KEY = { };
                         GITHUB_TOKEN = { };
                       };
                     };
@@ -617,10 +616,6 @@ in
               lock = "advance-deploy";
               secrets = [ "DEPLOY_SIGNING_KEY" ];
             };
-            sandbox-pointer.triggers.main = {
-              lock = "sandbox-pointer";
-              secrets = [ "SANDBOX_POINTER_SIGNING_KEY" ];
-            };
             release.triggers.main = {
               lock = "release";
               secrets = [ "GITHUB_TOKEN" ];
@@ -630,7 +625,7 @@ in
         {
           testHolderMainEvaluates = {
             expr = onPush holder;
-            expected = [ "advance-deploy" "release" "sandbox-pointer" ];
+            expected = [ "advance-deploy" "release" ];
           };
           testOtherEntryFailsNamingIt = {
             expr = onPush (lib.recursiveUpdate holder { release.triggers.main.secrets = [ "GITHUB_TOKEN" "DEPLOY_SIGNING_KEY" ]; });
@@ -641,21 +636,6 @@ in
             expr = onPush (lib.recursiveUpdate holder { advance-deploy.triggers.pullRequest = { lock = "x"; secrets = [ "DEPLOY_SIGNING_KEY" ]; }; });
             expectedError.type = "ThrownError";
             expectedError.msg = "vanixiets\\.effects\\.advance-deploy: DEPLOY_SIGNING_KEY is declared by its triggers main, pullRequest, but only advance-deploy's main trigger may hold it";
-          };
-          testOtherEntryPointerKeyFailsNamingIt = {
-            expr = onPush (lib.recursiveUpdate holder { release.triggers.main.secrets = [ "GITHUB_TOKEN" "SANDBOX_POINTER_SIGNING_KEY" ]; });
-            expectedError.type = "ThrownError";
-            expectedError.msg = "vanixiets\\.effects\\.release: SANDBOX_POINTER_SIGNING_KEY is declared by its triggers main, but only sandbox-pointer's main trigger may hold it";
-          };
-          testPointerHolderPullRequestFails = {
-            expr = onPush (lib.recursiveUpdate holder { sandbox-pointer.triggers.pullRequest = { lock = "x"; secrets = [ "SANDBOX_POINTER_SIGNING_KEY" ]; }; });
-            expectedError.type = "ThrownError";
-            expectedError.msg = "vanixiets\\.effects\\.sandbox-pointer: SANDBOX_POINTER_SIGNING_KEY is declared by its triggers main, pullRequest, but only sandbox-pointer's main trigger may hold it";
-          };
-          testHoldersSwappedFail = {
-            expr = onPush (lib.recursiveUpdate holder { sandbox-pointer.triggers.main.secrets = [ "DEPLOY_SIGNING_KEY" ]; });
-            expectedError.type = "ThrownError";
-            expectedError.msg = "vanixiets\\.effects\\.sandbox-pointer: DEPLOY_SIGNING_KEY is declared by its triggers main, but only advance-deploy's main trigger may hold it";
           };
         }
       '';

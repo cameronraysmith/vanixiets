@@ -332,10 +332,6 @@ let
       effect = "advance-deploy";
       trigger = "main";
     };
-    SANDBOX_POINTER_SIGNING_KEY = {
-      effect = "sandbox-pointer";
-      trigger = "main";
-    };
   };
   requireSigningSecretHolders =
     name: entry:
