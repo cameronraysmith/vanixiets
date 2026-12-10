@@ -392,6 +392,17 @@ let
               "anthropic/claude-opus-*" = lib.mkDefault "54%";
               "anthropic/claude-fable-*" = lib.mkDefault "54%";
             };
+
+            # Idle shake runs only before the first prompt to a session left
+            # idle past compaction.idleTimeoutSeconds or with an expired cache,
+            # trimming it toward compaction.spotlightTargetTokens and spilling
+            # what it cuts to local:// files. methodOrder stays at omp's
+            # default: shake ahead of remote switches off the background
+            # summary (src/session/compaction/registry.ts
+            # resolveSpeculationMethod). Omnigent worker homes turn it off.
+            compaction.idleEnabled = lib.mkDefault true;
+            compaction.idleMethodOrder = lib.mkDefault [ "shake" ];
+            compaction.idleThresholdTokens = lib.mkDefault 500000;
             ovnfs = lib.mkIf cfg.ovnfs.enable {
               path = lib.getExe cfg.ovnfs.package;
             };

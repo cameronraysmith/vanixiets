@@ -174,6 +174,10 @@ in
         package = lib.mkDefault flake.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
       };
 
+      # A worker resumes sessions with no one present, so nothing should trim
+      # a resumed session before its next prompt.
+      programs.omp.settings.compaction.idleEnabled = false;
+
       # As for a human (claude-code/default.nix): Claude rewrites settings.json
       # at runtime, so once settings are declared (the agent-telemetry gates)
       # it is a managed copy, not a read-only store symlink. With no declared
