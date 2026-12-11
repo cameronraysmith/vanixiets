@@ -35,7 +35,7 @@ update-ask host *FLAGS:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#clan-update-ask" -- "$@"
 
 # pkgs/by-name/tern-install holds the program.
-# Usage: just host tern-install pyrite ~/Downloads/installers/tern/Tern-0.9.52-linux-x86_64.tar.gz
+# Usage: just host tern-install pyrite ~/Downloads/installers/tern/Tern-0.9.53-linux-x86_64.tar.gz
 [doc('Realise the pinned Tern on one host from a hand-downloaded archive, building there with no remote builder, and point /nix/var/nix/profiles/tern at it')]
 [positional-arguments]
 tern-install host archive:
