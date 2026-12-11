@@ -157,6 +157,17 @@ class Answer(unittest.TestCase):
         self.assertIn("a=sendrecv", audio)
 
 
+class RuntimeDir(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "darwin", "the per-user temporary directory is a Darwin confstr")
+    def test_without_tmpdir_the_account_temp_dir_is_used(self):
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {}, clear=True):
+            path = bridge.user_temp_dir()
+        self.assertTrue(path.startswith("/var/folders/") or path.startswith("/private/var/folders/"), path)
+        self.assertEqual(os.stat(path).st_uid, os.getuid())
+
+
 class Refusal(unittest.TestCase):
     def test_a_non_loopback_listen_address_is_refused(self):
         for value in ("0.0.0.0:9932", "192.168.1.2:9932", "[fddb::1]:9932", "localhost:9932"):

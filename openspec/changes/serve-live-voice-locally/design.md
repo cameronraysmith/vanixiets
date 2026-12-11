@@ -64,20 +64,24 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
 
 ### D2: launchd socket activation; the bridge owns llama-server
 
-- **Choice:** the home module declares `launchd.agents.live-voice-bridge` with `Sockets.Listeners` on 127.0.0.1:9932 (stream, IPv4), no `RunAtLoad` and no `KeepAlive`.
+- **Choice:** the home module declares `launchd.agents.live-voice-bridge` in the `user` domain with `Sockets.Listeners` on 127.0.0.1:9932 (stream, IPv4), no `RunAtLoad` and no `KeepAlive`.
   - The bridge takes the descriptor through `launch_activate_socket("Listeners")`.
-  - On a call it starts `llama-server` as its child, on a Unix socket `$TMPDIR/live-voice/llama.sock` in a 0700 directory.
+  - On a call it starts `llama-server` as its child, on a Unix socket `<temp>/live-voice/llama.sock` in a 0700 directory. `<temp>` is `$TMPDIR`, or the account's own temporary directory from `confstr(_CS_DARWIN_USER_TEMP_DIR)` when launchd leaves `TMPDIR` unset.
   - It stops the child when no call has been open for 5 minutes, then exits. launchd starts it again on the next connection.
   - **A bridge that dies first:** macOS sends a child no signal when its parent dies. Two things stop a llama-server whose bridge was killed, crashed or ran out of memory.
     - launchd kills the processes left in an agent's process group when the agent exits, unless `AbandonProcessGroup` is set (launchd.plist(5)). The module leaves it unset, and llama-server stays in the bridge's group.
-    - For a bridge not run by launchd, the bridge takes an exclusive `flock` on `$TMPDIR/live-voice/llama.lock`, writes the child's pid into it, and hands the locked descriptor to llama-server. The lock is held for as long as the bridge or its server lives. If a new bridge finds the file locked, it stops the recorded pid until the lock is free, and only then starts its own server. A pid left in an unlocked file is never signalled, so a reused pid is safe. `ps` is not needed, and it is unavailable in the build sandbox.
+    - For a bridge not run by launchd, the bridge takes an exclusive `flock` on `<temp>/live-voice/llama.lock`, writes the child's pid into it, and hands the locked descriptor to llama-server. The lock is held for as long as the bridge or its server lives. If a new bridge finds the file locked, it stops the recorded pid until the lock is free, and only then starts its own server. A pid left in an unlocked file is never signalled, so a reused pid is safe. `ps` is not needed, and it is unavailable in the build sandbox.
     - A hand run on stibnite started a real llama-server holding the lock, then called the bridge's start. The bridge sent SIGTERM to the recorded server, which exited with status 0, then took the lock and started its own.
 - **Rationale:** omp has no start hook (Context). Activation by socket means nothing is resident at login.
-- **When the port is held:** home-manager loads the agent into crs58's `gui/501` launchd domain, which exists only while crs58 has a GUI login. While the agent is loaded, launchd holds 127.0.0.1:9932, and no other process can bind it.
-  - From boot until crs58's GUI login, and after the agent is unloaded, the port is free. Any account on the Mac could then bind 127.0.0.1:9932 and receive a call: the person's audio, omp's instructions and the coding agent's answers. On stibnite those accounts are `runner` (502) and `omnigent-cameron` (551), besides system accounts.
-  - omp cannot authenticate the server it calls. A session started over ssh or Tern without a GUI login has no loaded agent, so its `/live` reaches whatever holds the port, or fails.
-  - This window is accepted. Narrowing it needs a system-level LaunchDaemon, which would need a darwin clone test, or an authenticated endpoint, which omp lacks.
+- **Domain:** `user`, which `modules/home/core/launchd-domains.nix` asks of every agent that does not need the graphical session.
+  - The bridge reads no keychain and holds no window. Its microphone and speaker are omp's.
+  - llama-server's Metal backend needs no session. A build on stibnite ran the pinned `llama-server --list-devices` as `_nixbld1` under the Nix daemon, with no login session, and it listed `MTL0: Apple M5 Pro`.
+  - launchd's `Sockets` key is not limited to the graphical domain: `modules/darwin/shared-reference-tree.nix` declares a socket-activated daemon in the system domain.
+- **When the port is held:** home-manager's `launchd-primer` daemon bootstraps the account's `user` domain agents at boot, and activation loads it again. So launchd holds 127.0.0.1:9932 from boot, before any login, and no other process can bind it.
+  - The port is free only while the agent is unloaded, for instance during an activation that replaces it. Any account on the Mac could then bind it and receive a call: the person's audio, omp's instructions and the coding agent's answers. On stibnite those accounts are `runner` (502) and `omnigent-cameron` (551), besides system accounts.
+  - omp cannot authenticate the server it calls. This window is accepted. In the `gui` domain the port would be free from boot until the account's GUI login; the `user` domain narrows that to the moments the agent is unloaded. Closing it needs an authenticated endpoint, which omp lacks.
   - The reverse, another account calling the bridge, costs only a model start: the bridge serves the call with the same model and hands delegations to whichever omp session made the call.
+- **Environment:** the agent sets `HOME`, so the weights cache `~/.cache/voice-local` never rests on the password-entry fallback of a process started at boot.
 - **Alternatives considered:**
   - `RunAtLoad`: always resident.
   - A wrapper around `omp`: omp is started by Tern and others, so a wrapper would miss calls.

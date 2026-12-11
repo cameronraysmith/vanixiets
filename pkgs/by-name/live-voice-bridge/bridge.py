@@ -137,6 +137,16 @@ def llama_arguments(server: str, cache: str, manifest: dict, sock: str) -> list[
     ]
 
 
+def user_temp_dir() -> str:
+    """The account's own temporary directory, which launchd may leave out of TMPDIR."""
+    if os.environ.get("TMPDIR"):
+        return os.environ["TMPDIR"]
+    buf = ctypes.create_string_buffer(1024)
+    if ctypes.CDLL(None).confstr(65537, buf, len(buf)) == 0:  # _CS_DARWIN_USER_TEMP_DIR
+        raise RuntimeError("no per-user temporary directory")
+    return buf.value.decode()
+
+
 def launchd_socket(name: str) -> socket.socket:
     """The listening socket launchd holds for this agent under `name`."""
     libc = ctypes.CDLL(None)
@@ -849,7 +859,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--llama-server", required=True, help="path of the llama-server program")
     parser.add_argument("--weights", required=True, help="the pinned weights manifest")
     parser.add_argument("--cache", default=os.path.expanduser("~/.cache/voice-local"))
-    parser.add_argument("--runtime-dir", default=os.path.join(os.environ.get("TMPDIR", "/tmp"), "live-voice"))
+    parser.add_argument("--runtime-dir", default=os.path.join(user_temp_dir(), "live-voice"))
     parser.add_argument("--idle-seconds", type=int, default=300)
     parser.add_argument("--verbose", action="store_true", help="log every upstream event except audio and text deltas")
     args = parser.parse_args(argv)

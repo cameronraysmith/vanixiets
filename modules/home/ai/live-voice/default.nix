@@ -3,8 +3,9 @@
 # launchd holds 127.0.0.1:9932 while this agent is loaded and starts the
 # bridge on the first connection; the bridge runs llama-server as its child
 # and both exit after five idle minutes, so nothing is resident between calls.
-# omp cannot authenticate the endpoint it calls, so while the agent is not
-# loaded (before the account's GUI login) another account could take the port.
+# The agent is in the `user` domain, loaded from boot: omp cannot authenticate
+# the endpoint it calls, so while the agent is unloaded another account could
+# take the port.
 { ... }:
 {
   flake.modules.homeManager.live-voice =
@@ -28,6 +29,7 @@
 
       launchd.agents.live-voice-bridge = {
         enable = true;
+        domain = "user";
         config = {
           ProgramArguments = [
             (lib.getExe pkgs.live-voice-bridge)
@@ -40,6 +42,7 @@
             SockType = "stream";
             SockFamily = "IPv4";
           };
+          EnvironmentVariables.HOME = config.home.homeDirectory;
           StandardOutPath = logFile;
           StandardErrorPath = logFile;
         };

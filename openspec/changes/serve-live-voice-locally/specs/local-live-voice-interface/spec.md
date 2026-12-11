@@ -103,14 +103,18 @@ The bridge SHALL use a file in `~/.cache/voice-local` only if its sha256 matches
 
 ### Requirement: The bridge starts on a connection and exits when idle
 
-The `live-voice` home module SHALL declare a launchd user agent whose only socket listens on 127.0.0.1:9932, with neither `RunAtLoad` nor `KeepAlive`.
+The `live-voice` home module SHALL declare a launchd user agent in the `user` domain whose only socket listens on 127.0.0.1:9932, with neither `RunAtLoad` nor `KeepAlive`.
 The bridge SHALL stop llama-server and exit once no call has been open for five minutes.
-Before starting llama-server, the bridge SHALL stop the llama-server recorded in `$TMPDIR/live-voice/llama.lock` while an earlier bridge's server still holds that file's lock, and SHALL signal no recorded pid once the lock is free.
 
 #### Scenario: The agent is evaluated
 
-- **WHEN** stibnite's crs58 home is evaluated
-- **THEN** `launchd.agents.live-voice-bridge.config` has `Sockets.Listeners` with `SockNodeName` `127.0.0.1` and `SockServiceName` `9932`, and neither `RunAtLoad` nor `KeepAlive` is true
+- **WHEN** stibnite's system and crs58's home are evaluated
+- **THEN** `launchd.agents.live-voice-bridge` has `domain` `user`, and its config has `Sockets.Listeners` with `SockNodeName` `127.0.0.1` and `SockServiceName` `9932`, and neither `RunAtLoad` nor `KeepAlive` is true
+- Witness: `checks.aarch64-darwin.darwin-stibnite`
+
+### Requirement: A llama-server left by an earlier bridge is stopped
+
+Before starting llama-server, the bridge SHALL stop the llama-server recorded in `live-voice/llama.lock` under the account's temporary directory while an earlier bridge's server still holds that file's lock, and SHALL signal no recorded pid once the lock is free.
 
 #### Scenario: An earlier bridge was killed
 
