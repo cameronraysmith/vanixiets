@@ -4,7 +4,7 @@
 # against <bundle>, the public value of cinnabar's clan vars caddy-root-ca,
 # and when the bundle's first certificate, the root caddy is configured with,
 # expires within minRemainingSec (180 days). A chain that stops verifying
-# means every ntfy-send refuses ntfy.zt too, so this unit's notice is not
+# means every ntfy-send refuses ntfy too, so this unit's notice is not
 # delivered then and its value is the cause it names in the journal; an
 # approaching expiry is posted while the root still verifies.
 # checks.x86_64-linux.ntfy-tls-verification runs it against openssl s_server
