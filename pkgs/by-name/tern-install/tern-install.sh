@@ -74,3 +74,4 @@ else
 fi
 
 echo "tern-install: /nix/var/nix/profiles/tern on $host -> $out"
+echo "tern-install: a running Tern keeps its old version until its session daemon restarts (Tern's tray, Restart session daemon, or quit and reopen Tern)"
