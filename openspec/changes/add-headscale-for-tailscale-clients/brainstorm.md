@@ -79,6 +79,27 @@ O1 is the lead.
 17. The behavioral spec designates the tailnet server, tailnet client and the fleet's root certificate and keeps host names in scenarios; one-sided properties moved from the interface spec into the design's obligation.
 18. This change archives only after `migrate-mesh-to-tincr`, whose A128 and overlay designations it relies on.
 
+## Revision: every fleet host on the tailnet
+
+The operator chose the whole fleet: every NixOS and nix-darwin host joins the tailnet as well as tincr, tincr stays primary, and phones and tablets that cannot run tincr join too.
+He asked for a better architecture than that if one exists.
+
+19. Alternatives weighed: the first revision's gateway-only scope (replaced by his choice); one or two subnet routers carrying the mesh /64 into the tailnet (no per-host join, but forwarding, translation and no host identity on the tailnet; rejected); the tailnet replacing tincr (rejected, tincr stays primary). Every host on the tailnet with tincr primary is kept.
+20. Packaging moves to a clan service with roles `server` and `peer`, membership by tincr's inventory filter, because the service now has roles on many hosts.
+21. Joining: headscale issues keys only itself, and every fleet that runs it pastes a server-issued key into a secret. Here the operator registers each host once instead, with no stored key, so hosts can join before the standing-credentials decision; a fleet key and per-host keys stay as options.
+22. tailscaled's configuration file (`--config`) sets the login server and every preference declaratively without a key, which `extraUpFlags` cannot; on darwin it is added by overriding nix-darwin's launchd arguments, with `--tun=utun20` so tailscaled never takes tincr's `utun10` (mesh owner).
+23. tincr stays primary by no accepted routes on any host, cinnabar included, no other advertised route, no exit node (mesh owner), no forwarding or translation; on Linux an accepted route would otherwise win through table 52, on macOS by longest prefix.
+24. NixOS hosts keep netfilter off with their own firewall as the boundary; on darwin there is no such firewall and the policy is the only boundary, stated as such (mesh owner); each host's tailnet ports come from the inventory and generate both its firewall and the policy.
+25. Names: MagicDNS with no default resolver; the base domain is the operator's choice between `ts.vanixiets.internal` (the mesh owner accepts it with a `ts` label reservation) and `vanixiets-tailnet.internal` (the mesh owner's preference); macOS picks the most specific resolver file, which removes the risk the mesh owner raised for the subdomain.
+26. Macs join only after a darwin clone test; nobody types a secret on a Mac.
+27. Prior art read: sini/nix-config (operator-side generator creating a reusable key, darwin `tailscale up` in activation, `/etc/resolver/ts.<domain>`), SBEE-Lab/infra, onixcomputer/onix-core, mulatta/dots (`ts.<domain>` base domain), T0PSH31F/NFP.
+28. Review of the whole-fleet design: `uplinks` moves to the host registry, accepted by the mesh owner as a field added in its own change once this change is approved, with an assertion that a NixOS member has uplinks exactly when it has endpoints; `tailnetPorts` and the server role's machine are checked against the registry by `host-list-keys`; the server's tag is derived from the role's member.
+29. `AcceptDNS` follows the host's resolver capability, `services.resolved.enable` on NixOS, which evaluated true on cinnabar and magnetite, because tailscaled keeps its resolver to its own domains only with systemd-resolved, NetworkManager or macOS.
+30. Registration is the pinned version's register command under the user `fleet`, then `headscale nodes tag`; no expiry comes from the server's `node.expiry = "0s"`, checked, not from tagging.
+31. Each peer's `Hostname` is its registry name, and the base domain is derived from the fleet domain.
+32. nix-darwin wraps the launchd `command` in `/bin/sh -c`, so the override replaces `command`; a fixed tun number is unconfirmed on macOS, with the bare `utun` as the fallback.
+33. The runtime test is medium and unmeasured; the darwin policy grants a Mac exactly its ports, `RunSSHServer` is off on Macs, and the clone test shows an undeclared port refused.
+
 ## Facts that shaped the decisions
 
 - headscale with no policy, or a policy with neither `acls` nor `grants`, allows all traffic; once either key is present, unmatched traffic is denied (`hscontrol/policy/v2/filter.go`, `docs/ref/policy.md`).
