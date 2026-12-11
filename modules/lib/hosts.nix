@@ -216,12 +216,13 @@ let
         # The one address every deploy path names for this machine: clan's
         # own targetHost (darwin machine modules), the inventory's
         # deploy.targetHost where a NixOS machine sets one, and the fleet
-        # deployer's reachability probe. The ZeroTier name until the tincr
-        # cutover (CAM-109) changes it here.
+        # deployer's reachability probe. A NixOS host's clan default,
+        # root@<networking.fqdn>, equals it only while clan's meta.domain is
+        # the fleet domain (clan/meta.nix).
         targetHost = lib.mkOption {
           readOnly = true;
           type = types.nullOr types.str;
-          description = "`<deployUser>@<name>.zt`, or null without a deployUser.";
+          description = "`<deployUser>@<fqdn>`, or null without a deployUser.";
         };
         # It alone decides the machine's nix-eval-jobs: iets or stock, and
         # iets' bound, by flake.lib.nixEvalJobsBoundRules
@@ -270,7 +271,7 @@ let
           assert lib.assertMsg (lib.length primaries <= 1)
             "flake.fleet.hosts.${name}.users: at most one attachment has primary = true, found ${lib.concatStringsSep ", " primaries}";
           if primaries == [ ] then null else lib.head primaries;
-        targetHost = if config.deployUser == null then null else "${config.deployUser}@${name}.zt";
+        targetHost = if config.deployUser == null then null else "${config.deployUser}@${config.fqdn}";
         memoryGiB =
           let
             runsNix = config.class != "android";

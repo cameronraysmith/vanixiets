@@ -118,7 +118,7 @@
             run fast-magnetite 0 fast off off aarch64-darwin magnetite
             expect fast-magnetite log <<EOF
             nix eval --impure --raw --expr builtins.currentSystem
-            nix-fast-build --no-nom --remote magnetite.zt --eval-workers 4 --no-download --retries 2 ${tail} .#checks.aarch64-darwin
+            nix-fast-build --no-nom --remote magnetite.vanixiets.internal --eval-workers 4 --no-download --retries 2 ${tail} .#checks.aarch64-darwin
             EOF
             expect fast-magnetite err <<EOF
             check-fast: evaluating on magnetite with its nix-eval-jobs
@@ -127,7 +127,7 @@
             run fast-pyrite-push 0 fast on on aarch64-darwin pyrite
             expect fast-pyrite-push log <<EOF
             nix eval --impure --raw --expr builtins.currentSystem
-            nix-fast-build --niks3-server https://niks3.scientistexperience.net --remote pyrite.zt --eval-workers 2 --eval-max-memory-size 2048 --no-download --retries 2 ${tail} .#checks.aarch64-darwin
+            nix-fast-build --niks3-server https://niks3.scientistexperience.net --remote pyrite.vanixiets.internal --eval-workers 2 --eval-max-memory-size 2048 --no-download --retries 2 ${tail} .#checks.aarch64-darwin
             EOF
 
             run fast-bad-remote 1 fast auto off "" magnetit

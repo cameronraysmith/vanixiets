@@ -54,8 +54,8 @@
         "stibnite"
       ];
 
-      # The builders' ZeroTier IPv6 addresses, from the registry.
-      address = lib.genAttrs builders (machine: self.lib.hosts.${machine}.zerotier.address);
+      # The builders' mesh addresses, from the registry.
+      address = lib.genAttrs builders (machine: self.lib.hosts.${machine}.address);
 
       vars = machine: (configOf machine).vanixiets.secrets;
       caPath = machine: plain (vars machine).nix-grpc-ca.files."ca.crt".path;

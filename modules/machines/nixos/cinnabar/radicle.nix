@@ -1,4 +1,7 @@
-{ ... }:
+{ config, ... }:
+let
+  inherit (config.flake.lib.fleet) domain;
+in
 {
   flake.modules.nixos.radicle-node =
     {
@@ -47,7 +50,7 @@
         settings = {
           node = {
             alias = "cinnabar";
-            externalAddresses = [ "radicle.zt:8776" ];
+            externalAddresses = [ "radicle.${domain}:8776" ];
             seedingPolicy.default = "block";
           };
           # Public seeds from modules/home/development/radicle.nix, minus

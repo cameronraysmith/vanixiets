@@ -566,7 +566,7 @@ in
                   && lib.all (
                     e:
                     lib.elem e.endpoint [
-                      "https://[${flakeLib.hosts.magnetite.zerotier.address}]:4318"
+                      "https://[${flakeLib.hosts.magnetite.address}]:4318"
                       schema.agentSession.langfuse.endpoint
                     ]
                   ) (builtins.attrValues agentSessionSettings.exporters);

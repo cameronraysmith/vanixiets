@@ -1,11 +1,12 @@
-{ inputs, ... }:
+{ config, inputs, ... }:
 {
   flake.clan = {
     meta.name = "test-clan";
     meta.description = "Phase 0: Architectural validation + infrastructure deployment";
 
-    # Internal domain for clan service discovery (resolves via zerotier DNS + SSH config)
-    meta.domain = "zt";
+    # The fleet domain: a machine's clan default target and its sshd host
+    # certificate name derive from it.
+    meta.domain = config.flake.lib.fleet.domain;
 
     # Pass inputs to all machines via specialArgs
     specialArgs = { inherit inputs; };

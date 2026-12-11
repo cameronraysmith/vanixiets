@@ -1,4 +1,7 @@
-{ ... }:
+{ config, ... }:
+let
+  inherit (config.flake.lib.fleet) domain;
+in
 {
   flake.modules.nixos.ntfy-server =
     { config, pkgs, ... }:
@@ -34,7 +37,7 @@
         environmentFile = config.vanixiets.secrets.ntfy-alerter-env.files.ntfy-env.path;
         settings = {
           listen-http = "[::1]:2586";
-          base-url = "https://ntfy.zt";
+          base-url = "https://ntfy.${domain}";
 
           # A week, so a phone off ZeroTier for days still receives fleet
           # alerts; nixpkgs' default cache-file already keeps them on disk

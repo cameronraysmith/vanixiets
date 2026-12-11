@@ -207,7 +207,7 @@ in
               }
             else
               {
-                endpoint = "https://[${flakeLib.hosts.magnetite.zerotier.address}]:4318";
+                endpoint = "https://[${flakeLib.hosts.magnetite.address}]:4318";
                 consumers = if name == spanExporter then 1 else null;
               }
           )

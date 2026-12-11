@@ -112,8 +112,13 @@ in
             "DNS:${machine.name}.zt"
             "DNS:${host.fqdn}"
           ]
+          # A builder's ZeroTier address stays first until ZeroTier's
+          # retirement, so the SAN string, which is the generator's validation,
+          # does not change when the builder addresses move to the mesh.
           ++ map (address: "IP:${address}") (
-            builderAddresses ++ lib.optional (builderAddresses != [ ]) host.address
+            lib.optionals (builderAddresses != [ ]) (
+              lib.unique ([ host.zerotier.address ] ++ builderAddresses ++ [ host.address ])
+            )
           );
         in
         {
@@ -404,10 +409,10 @@ in
                   # before the listening port is added and allows binding only
                   # the listening ports, never port 0, so gRPC's IPv6 probe (a
                   # bind to [::1]:0) fails and gRPC treats IPv6, the only kind
-                  # of address a darwin builder listens on (its ZeroTier
-                  # address), as unsupported: with --sandbox the daemon exits
-                  # with "Address family not supported by protocol family" on
-                  # [::1] as on the ZeroTier address, and binds without it.
+                  # of address a darwin builder listens on (its mesh address),
+                  # as unsupported: with --sandbox the daemon exits with
+                  # "Address family not supported by protocol family" on [::1]
+                  # as on the mesh address, and binds without it.
                   sandbox.enable = false;
                   # Loopback only; the host's fleet collector scrapes it
                   # (flake.lib.otelCollectorDarwin's nixGrpcDaemonMetrics).

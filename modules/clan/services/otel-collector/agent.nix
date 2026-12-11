@@ -60,7 +60,7 @@ in
             metrics = [ "otlp_http/ingress" ];
             logs = [ "otlp_http/ingress-logs" ];
           };
-      ingressEndpoint = "https://[${flakeLib.hosts.magnetite.zerotier.address}]:4318";
+      ingressEndpoint = "https://[${flakeLib.hosts.magnetite.address}]:4318";
       ingressExporter = flakeLib.otelMtlsExporter {
         endpoint = ingressEndpoint;
         caFile = config.vanixiets.otelCollector.caFile;

@@ -1,0 +1,79 @@
+# Attributes whose derivation the flip changes (tasks.md 11.1), judged by
+# `just drv-diff <before> <after> openspec/changes/migrate-mesh-to-tincr/drv-delta.txt`.
+# Every reason traces to design D13 and the flip's site list: clan meta.domain,
+# targetHost, ntfy-send's URL, the otel endpoints, builder addresses, the ssh
+# CA trust on darwin, the radicle seed, and the apps that dial mesh names.
+checks.aarch64-darwin.apps-build changed  # obs-query and vanixiets-check dial magnetite and pyrite by their mesh names
+checks.aarch64-darwin.darwin-argentum changed  # the argentum toplevel, as darwin.argentum
+checks.aarch64-darwin.darwin-blackphos changed  # the blackphos toplevel, as darwin.blackphos
+checks.aarch64-darwin.darwin-rosegold changed  # the rosegold toplevel, as darwin.rosegold
+checks.aarch64-darwin.darwin-stibnite changed  # the stibnite toplevel, as darwin.stibnite
+checks.aarch64-darwin.home-manager-crs58 changed  # the radicle seed names cinnabar by its fqdn
+checks.aarch64-darwin.home-manager-runner changed  # the radicle seed names cinnabar by its fqdn
+checks.aarch64-darwin.home-manager-tara changed  # the radicle seed names cinnabar by its fqdn
+checks.aarch64-darwin.package-vanixiets-check changed  # vanixiets-check dials magnetite and pyrite by their mesh names
+checks.aarch64-darwin.updater-repository-paths changed  # it reads pkgs/by-name, where ntfy-send and vanixiets-check changed
+checks.x86_64-linux.apps-build changed  # obs-query and vanixiets-check dial magnetite and pyrite by their mesh names
+checks.x86_64-linux.home-manager-christophersmith changed  # the radicle seed names cinnabar by its fqdn
+checks.x86_64-linux.home-manager-claude-sandbox changed  # the radicle seed names cinnabar by its fqdn
+checks.x86_64-linux.home-manager-crs58 changed  # the radicle seed names cinnabar by its fqdn
+checks.x86_64-linux.home-manager-janettesmith changed  # the radicle seed names cinnabar by its fqdn
+checks.x86_64-linux.home-manager-raquel changed  # the radicle seed names cinnabar by its fqdn
+checks.x86_64-linux.nix-builders-wiring changed  # builder addresses are the mesh addresses
+checks.x86_64-linux.nixos-cinnabar changed  # the cinnabar toplevel, as nixos.cinnabar
+checks.x86_64-linux.nixos-electrum changed  # the electrum toplevel, as nixos.electrum
+checks.x86_64-linux.nixos-galena changed  # the galena toplevel, as nixos.galena
+checks.x86_64-linux.nixos-magnetite changed  # the magnetite toplevel, as nixos.magnetite
+checks.x86_64-linux.nixos-pyrite changed  # the pyrite toplevel, as nixos.pyrite
+checks.x86_64-linux.nixos-scheelite changed  # the scheelite toplevel, as nixos.scheelite
+checks.x86_64-linux.obs-query changed  # obs-query dials magnetite by its mesh name
+checks.x86_64-linux.otel-collector-darwin changed  # the exporter clause expects magnetite's mesh address
+checks.x86_64-linux.package-ntfy-send changed  # ntfy-send's default URL is ntfy.vanixiets.internal on NixOS
+checks.x86_64-linux.package-ntfy-send-test-tls-verification changed  # ntfy-send's default URL is ntfy.vanixiets.internal on NixOS
+checks.x86_64-linux.package-vanixiets-check changed  # vanixiets-check dials magnetite and pyrite by their mesh names
+checks.x86_64-linux.updater-repository-paths changed  # it reads pkgs/by-name, where ntfy-send and vanixiets-check changed
+checks.x86_64-linux.vanixiets-check changed  # vanixiets-check dials magnetite and pyrite by their mesh names
+checks.x86_64-linux.vm-test-evaluates-devloop-ingest changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+checks.x86_64-linux.vm-test-evaluates-devloop-ingest-flow changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+checks.x86_64-linux.vm-test-evaluates-devloop-ingest-reconcile changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+checks.x86_64-linux.vm-test-evaluates-greptimedb-pipeline changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+checks.x86_64-linux.vm-test-evaluates-omnigraph-local-root changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+checks.x86_64-linux.vm-test-evaluates-omnigraph-seed changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+checks.x86_64-linux.vm-test-evaluates-omnigraph-state-directory-transitions changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+darwin.argentum changed  # ssh CA trust names, builder listen address, the otel agent endpoint, the radicle seed (home)
+darwin.blackphos changed  # ssh CA trust names, the radicle seed (home)
+darwin.rosegold changed  # ssh CA trust names, builder listen address, the otel agent endpoint, the radicle seed (home)
+darwin.stibnite changed  # ssh CA trust names, builder listen address and dispatcher addresses, the otel agent and agent-session endpoints, the deployer endpoint (omnigent home), the radicle seed (home)
+home.cameron@aarch64-darwin changed  # the radicle seed names cinnabar by its fqdn
+home.cameron@aarch64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.cameron@x86_64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.christophersmith@aarch64-darwin changed  # the radicle seed names cinnabar by its fqdn
+home.christophersmith@aarch64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.christophersmith@x86_64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.claude-sandbox@x86_64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.crs58@aarch64-darwin changed  # the radicle seed names cinnabar by its fqdn
+home.crs58@aarch64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.crs58@x86_64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.janettesmith@aarch64-darwin changed  # the radicle seed names cinnabar by its fqdn
+home.janettesmith@aarch64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.janettesmith@x86_64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.raquel@aarch64-darwin changed  # the radicle seed names cinnabar by its fqdn
+home.raquel@aarch64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.raquel@x86_64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.runner@aarch64-darwin changed  # the radicle seed names cinnabar by its fqdn
+home.tara@aarch64-darwin changed  # the radicle seed names cinnabar by its fqdn
+home.tara@aarch64-linux changed  # the radicle seed names cinnabar by its fqdn
+home.tara@x86_64-linux changed  # the radicle seed names cinnabar by its fqdn
+nixos.cinnabar changed  # meta.domain (/etc/hosts, sshd CA line), ntfy-send and its units, ntfy base-url, caddy-root-check, the deployer targets, the otel agent endpoint, the radicle seed (home)
+nixos.electrum changed  # meta.domain (/etc/hosts, sshd CA line), ntfy-send and its units, the otel agent endpoint, the radicle seed (home)
+nixos.galena changed  # meta.domain (/etc/hosts, sshd CA line), ntfy-send and its units, the otel agent endpoint, the radicle seed (home)
+nixos.magnetite changed  # meta.domain (/etc/hosts, sshd CA line), ntfy-send and fleet-alert, builder addresses, the stibnite-session alias, the deployer endpoint (omnigent homes), the radicle seed (home)
+nixos.pyrite changed  # meta.domain (/etc/hosts and the nftables ruleset that reads it, sshd CA line), ntfy-send, builder addresses, the otel agent and agent-session endpoints, the deployer endpoint (omnigent homes), the radicle seed (home)
+nixos.scheelite changed  # meta.domain (/etc/hosts, sshd CA line), ntfy-send and its units, the otel agent endpoint, the radicle seed (home)
+vmTests.x86_64-linux.devloop-ingest changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+vmTests.x86_64-linux.devloop-ingest-flow changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+vmTests.x86_64-linux.devloop-ingest-reconcile changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+vmTests.x86_64-linux.greptimedb-pipeline changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+vmTests.x86_64-linux.omnigraph-local-root changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+vmTests.x86_64-linux.omnigraph-seed changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal
+vmTests.x86_64-linux.omnigraph-state-directory-transitions changed  # its test machines run ntfy-send, whose default URL is now ntfy.vanixiets.internal

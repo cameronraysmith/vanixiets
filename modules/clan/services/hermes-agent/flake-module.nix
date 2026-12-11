@@ -42,7 +42,7 @@ in
 
               matrixServerName = lib.mkOption {
                 type = lib.types.str;
-                default = "matrix.zt";
+                default = config.flake.lib.matrixServerName;
                 description = "Matrix homeserver hostname for the bot user_id localpart suffix";
               };
 

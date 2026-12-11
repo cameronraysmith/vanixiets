@@ -43,7 +43,7 @@ in
           "uid-range"
           "recursive-nix"
         ];
-        address = hosts.magnetite.zerotier.address;
+        address = hosts.magnetite.address;
       };
 
       # MacBookPro14,1: two cores, four threads, in interactive use, so one job
@@ -61,7 +61,7 @@ in
           "nixos-test"
           "uid-range"
         ];
-        address = hosts.pyrite.zerotier.address;
+        address = hosts.pyrite.address;
       };
 
       # 18 logical cores, 64 GiB. Most dispatched darwin work is tiny
@@ -77,7 +77,7 @@ in
           "apple-virt"
           "big-parallel"
         ];
-        address = hosts.stibnite.zerotier.address;
+        address = hosts.stibnite.address;
       };
 
       # No hardware notes in their machine files, so the default share of 2
@@ -85,12 +85,12 @@ in
       rosegold.settings = darwinLaptop // {
         maxJobs = 2;
         supportedFeatures = [ "big-parallel" ];
-        address = hosts.rosegold.zerotier.address;
+        address = hosts.rosegold.address;
       };
       argentum.settings = darwinLaptop // {
         maxJobs = 2;
         supportedFeatures = [ "big-parallel" ];
-        address = hosts.argentum.zerotier.address;
+        address = hosts.argentum.address;
       };
     };
 

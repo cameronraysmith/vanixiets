@@ -3,16 +3,15 @@
 # system units and launchd jobs run it, and the agent permission hooks post
 # through it.
 #
-# NTFY_URL, which the preamble exports, is ntfy's base URL for the platform
-# the package is built for; passthru.ntfyUrl carries it to checks and tests.
-# Macs use the fleet's tincr name, ntfy.vanixiets.internal. ZeroTier's
-# interface on a Mac is an Ethernet-like feth, so macOS Local Network privacy
-# refuses a connection to ntfy.zt from a store binary whose responsible
-# program holds no Local Network grant, an agent session under herdr for one;
-# macOS tracks a grant by code signature, which for a store binary is ad hoc
-# and changes with the binary. tincr's utun is a tunnel interface, which that
-# privacy does not govern (Apple TN3179, "Local network operations"). NixOS
-# keeps ntfy.zt until ZeroTier's retirement.
+# NTFY_URL, which the preamble exports, is ntfy's base URL, the fleet's tincr
+# name ntfy.vanixiets.internal on every platform; passthru.ntfyUrl carries it
+# to checks and tests. A Mac must not use ntfy.zt: ZeroTier's interface on a
+# Mac is an Ethernet-like feth, so macOS Local Network privacy refuses a
+# connection to it from a store binary whose responsible program holds no
+# Local Network grant, an agent session under herdr for one; macOS tracks a
+# grant by code signature, which for a store binary is ad hoc and changes with
+# the binary. tincr's utun is a tunnel interface, which that privacy does not
+# govern (Apple TN3179, "Local network operations").
 # checks.x86_64-linux.ntfy-tls-verification fails on a darwin sender whose
 # ntfy-send names ntfy.zt.
 #
@@ -36,13 +35,11 @@
 # loopback TLS server, with a mutant that passes -k.
 {
   lib,
-  stdenv,
   curl,
   callPackage,
   writeShellApplication,
   caddyRootCa ? ../../../vars/per-machine/cinnabar/caddy-root-ca/root.crt/value,
-  ntfyUrl ?
-    if stdenv.hostPlatform.isDarwin then "https://ntfy.vanixiets.internal" else "https://ntfy.zt",
+  ntfyUrl ? "https://ntfy.vanixiets.internal",
 }:
 let
   ntfy-send = writeShellApplication {

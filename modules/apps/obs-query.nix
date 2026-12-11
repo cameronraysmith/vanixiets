@@ -2,7 +2,7 @@
 # as its read-only `regulator` user, whose password never leaves magnetite.
 #
 # ssh is deliberately absent from runtimeInputs: the operator's own client,
-# with its configuration and agent, authenticates to magnetite.zt, and
+# with its configuration and agent, authenticates to magnetite's mesh name, and
 # checks.x86_64-linux.obs-query substitutes a stub for it on PATH.
 { ... }:
 {

@@ -1,5 +1,8 @@
 # public key values should be set in user modules via sops.templates
-{ ... }:
+{ config, ... }:
+let
+  cinnabarFqdn = config.flake.lib.hosts.cinnabar.fqdn;
+in
 {
   flake.modules.homeManager.development-radicle =
     {
@@ -45,7 +48,7 @@
           };
 
           preferredSeeds = [
-            "z6MkjAoHXtb7qQdVn1fDhiaQ4UGk1CmGNApYXKPP9dDSy68E@cinnabar.zt:8776"
+            "z6MkjAoHXtb7qQdVn1fDhiaQ4UGk1CmGNApYXKPP9dDSy68E@${cinnabarFqdn}:8776"
             "z6MksmpU5b1dS7oaqF2bHXhQi1DWy2hB7Mh9CuN7y1DN6QSz@seed.radicle.dev:8776"
             "z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7@iris.radicle.network:8776"
             "z6Mkmqogy2qEM2ummccUthFEaaHvyYmYBYh3dbe9W4ebScxo@rosa.radicle.network:8776"

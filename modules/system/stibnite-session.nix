@@ -12,7 +12,7 @@
 # services.stibnite-session-host — the stibnite side: the authorization.
 { config, lib, ... }:
 let
-  stibniteZt = config.flake.lib.hosts.stibnite.zerotier.address;
+  stibnite = config.flake.lib.hosts.stibnite;
 
   # clan's public var values carry the trailing newline of the file they were
   # read from, and an authorized_keys entry is one line.
@@ -59,11 +59,11 @@ in
       config = (mkSessionKeyGenerator pkgs) // {
         programs.ssh.extraConfig = ''
           Host ${cfg.hostAlias}
-            HostName ${stibniteZt}
+            HostName ${stibnite.address}
             User ${cfg.sshUser}
             IdentityFile ${sshKeyPath}
             IdentitiesOnly yes
-            HostKeyAlias stibnite.zt
+            HostKeyAlias ${stibnite.fqdn}
         '';
       };
     };

@@ -447,7 +447,7 @@ in
       failures
       ;
     endpoint = {
-      hostName = "${deployerHost}.zt";
+      hostName = hosts.${deployerHost}.fqdn;
       user = account;
     };
     # Problems in the real data; asserted empty by modules/checks/machines.nix.

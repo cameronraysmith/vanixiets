@@ -60,14 +60,10 @@
 
       input = {
         r = render { };
-        # Source A of the exporter clause: the address clan's ZeroTier service
-        # assigned to magnetite, not the registry the renderer reads.
-        ztAddress = lib.trim (
-          self.lib.vars.public {
-            generator = "zerotier-ip-magnetite-zerotier";
-            file = "ip";
-          }
-        );
+        # Source A of the exporter clause: magnetite's mesh address computed
+        # outside Nix, not from the registry the renderer reads:
+        #   printf %s magnetite | sha256sum | cut -c1-16   # 9f1b28b8f5893944
+        ingressAddress = "fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944";
         # Compared with their store-path context discarded: lib.hasInfix
         # matches by regular expression, which rejects a string with context.
         credentialPaths = map builtins.unsafeDiscardStringContext [
@@ -270,7 +266,7 @@
             ) i.r.agent.receivers.prometheus.config.scrape_configs
             ++ map (r: "${r.pull.exporter.prometheus.host}") i.r.agent.service.telemetry.metrics.readers
           )
-          && lib.all (n: i.r.agent.exporters.${n}.endpoint == "https://[${i.ztAddress}]:4318") [
+          && lib.all (n: i.r.agent.exporters.${n}.endpoint == "https://[${i.ingressAddress}]:4318") [
             "otlp_http/ingress"
             "otlp_http/ingress-logs"
           ]
@@ -592,7 +588,7 @@
         };
         exporterAddressOther = {
           clause = "loopbackButIngress";
-          apply = i: i // { ztAddress = "fddb:4344:343b:14b9:399:930f:39db:40d3"; };
+          apply = i: i // { ingressAddress = "fd09:836d:82f8:3d7d:9f1b:28b8:f589:3945"; };
         };
         labelDotUnescaped = {
           clause = "probeLabelsSelected";
