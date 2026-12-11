@@ -1,7 +1,7 @@
 {
   "name": "omnigraph-studio",
-  "version": "0.4.16",
-  "realizedVersion": "0.4.16",
+  "version": "0.4.17",
+  "realizedVersion": "0.4.17",
   "source": {
     "githubRelease": {
       "owner": "ModernRelay",
@@ -26,8 +26,8 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-c7kk+w66XI6GX2HiGiZZ2HA++FBuXxZAVC3KT1gxJJA=",
-          "aarch64-darwin": "sha256-O9VF1PSH0OOfDYkV5d/y0gpLD57iwFCCOGx43skjTvg="
+          "x86_64-linux": "sha256-id6bia/8cyD5emmv9Utg03j+sUFnt2VTUq9PvoZ3Ed0=",
+          "aarch64-darwin": "sha256-nMws4NnNACet+sKnbRGRhzoku+b1mtcf9K6Xa/P2l74="
         }
       }
     }
