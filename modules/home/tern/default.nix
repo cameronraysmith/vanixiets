@@ -51,7 +51,7 @@ in
           if isDarwin then "${home}/Library/Caches/Tern" else "${config.xdg.cacheHome}/tern"
         ) "Tern's cache directory; null where it has not been observed.";
         carlyDir = readOnlyPath (lib.types.nullOr lib.types.str) (
-          if isDarwin then "${support}/carly" else null
+          if isDarwin then "${support}/carly" else "${config.xdg.cacheHome}/tern/carly"
         ) "Carly's data directory; null where it has not been observed.";
         fontSize = lib.mkOption {
           type = lib.types.ints.positive;
