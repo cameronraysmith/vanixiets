@@ -49,14 +49,51 @@ No tailnet device SHALL reach any overlay member other than the tailnet server, 
 - **WHEN** a registered tailnet device opens a port on magnetite's overlay address
 - **THEN** no connection is made
 
-### Requirement: Only the operator admits a tailnet device
+### Requirement: Only the operator admits to the tailnet
 
-A device SHALL join the tailnet only when the operator registers it, and SHALL leave it when the operator removes it.
+A device or host SHALL join the tailnet only when the operator registers it, and SHALL leave it when the operator removes it.
 
 #### Scenario: A device asks to join
 
 - **WHEN** a device points its tailnet client at the control server
 - **THEN** it reaches nothing until the operator registers it
+
+#### Scenario: A host is deployed with the tailnet
+
+- **WHEN** a host is first deployed as a tailnet member host
+- **THEN** it reaches nothing over the tailnet until the operator registers it, and no secret is entered on it
+
+### Requirement: Every NixOS and nix-darwin host the fleet enrols is a tailnet member host
+
+Every host, in the fleet sense, that the fleet enrols and that runs NixOS or nix-darwin SHALL be a tailnet member host once deployed and registered, and phones SHALL NOT be tailnet member hosts.
+
+#### Scenario: Two hosts find each other on the tailnet
+
+- **WHEN** pyrite and magnetite are both registered
+- **THEN** each resolves the other's tailnet name and the tailnet lists both
+
+### Requirement: The overlay network stays the path between overlay members
+
+Traffic from a tailnet member host to any overlay member's overlay address SHALL travel over the overlay network, never over the tailnet.
+
+**Relies on**: A725 and A726 (an accepted route would draw such traffic onto the tailnet).
+
+#### Scenario: A host opens a service on the tailnet server
+
+- **WHEN** pyrite opens `https://ntfy.vanixiets.internal` while both networks are up
+- **THEN** the connection travels over the overlay network
+
+### Requirement: A tailnet member host accepts tailnet connections only on its tailnet ports
+
+A tailnet member host SHALL accept a connection arriving over the tailnet only at one of its tailnet ports and only from the sources that port allows; a host with no tailnet port SHALL accept none, except that the tailnet server also accepts tailnet devices at the admitted services.
+
+**Relies on**: A719.
+**Scope**: on a nix-darwin host this holds only as far as each tailnet client enforces the tailnet policy, because macOS gives the fleet no firewall of its own for the tailnet.
+
+#### Scenario: A remote login is tried over the tailnet
+
+- **WHEN** one tailnet member host opens a remote-login connection to another over the tailnet, and the second has no tailnet port for it
+- **THEN** no connection is made
 
 ### Requirement: The overlay network does not depend on the tailnet
 
