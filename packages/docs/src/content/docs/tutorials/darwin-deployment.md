@@ -325,7 +325,7 @@ sudo zerotier-cli listnetworks
 sudo zerotier-cli listnetworks | awk '{print $NF}'
 
 # Ping another machine on the mesh
-ping cinnabar.zt  # If DNS is configured
+ping cinnabar.vanixiets.internal
 ping 10.144.x.y   # Or use the IP directly
 ```
 
@@ -397,10 +397,10 @@ ls -la ~/.nix-profile/
 ```bash
 # Zerotier connectivity
 sudo zerotier-cli listnetworks
-ping -c 3 cinnabar.zt
+ping -c 3 cinnabar.vanixiets.internal
 
 # SSH to another machine (if configured)
-ssh cinnabar.zt
+ssh cinnabar.vanixiets.internal
 ```
 
 ### Complete checklist

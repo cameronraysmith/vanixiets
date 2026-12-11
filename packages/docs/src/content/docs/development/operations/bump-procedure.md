@@ -40,7 +40,7 @@ xsra is deliberately not automated, because its `Cargo.lock` is regenerated agai
 ## 4. Build and test
 
 - [ ] Build the package for x86_64-linux on magnetite:
-  `nix build -L --no-link --eval-store auto --store ssh-ng://magnetite.zt .#packages.x86_64-linux.<package>`, or several attributes at once with `nix-fast-build --remote magnetite.zt --skip-cached --no-download`.
+  `nix build -L --no-link --eval-store auto --store ssh-ng://magnetite.vanixiets.internal .#packages.x86_64-linux.<package>`, or several attributes at once with `nix-fast-build --remote magnetite.vanixiets.internal --skip-cached --no-download`.
   If a closure hash changed, the first build fails with `got: sha256-…`; copy that value into the derivation and build again.
 - [ ] Run the package's tests: `checks.x86_64-linux.package-<package>` and `checks.x86_64-linux.package-<package>-*` (its `passthru.tests`, listed in `modules/checks/package-tests.nix`).
 - [ ] Run every check that builds or runs the package (`rg -ln '<package>' modules/checks modules/vm-tests`). Run VM tests on pyrite, which has KVM.

@@ -240,8 +240,8 @@ Verify network connectivity:
 sudo zerotier-cli listnetworks
 
 # Test connectivity to another host
-ping stibnite.zt
-ping cinnabar.zt
+ping stibnite.vanixiets.internal
+ping cinnabar.vanixiets.internal
 ```
 
 ### Step 9: Verify deployment
@@ -470,7 +470,7 @@ NixOS hosts get zerotier configuration automatically via clan inventory:
 
 ```bash
 # SSH to the host
-ssh cameron@cinnabar.zt
+ssh cameron@cinnabar.vanixiets.internal
 
 # Check zerotier status
 sudo zerotier-cli listnetworks
@@ -818,7 +818,7 @@ A successful NixOS onboarding:
 - [ ] `clan machines install` completes without errors
 - [ ] Clan vars secrets at `/run/secrets/`
 - [ ] Zerotier mesh connected
-- [ ] SSH access via `.zt` hostname
+- [ ] SSH access via `.vanixiets.internal` hostname
 
 ---
 

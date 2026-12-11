@@ -114,7 +114,7 @@ Before later human-controlled activation, select pyrite's configured `services.o
 1. Retire competing manual, user-unit or background host lifecycles deliberately without overwriting local state.
 2. Preserve and verify Omnigent login under the same identity as magnetite, and local vendor, Pi, Atomic and omp credentials in that selected user's home.
    Renew login locally if needed; never copy another host's tokens, configuration or host ID.
-3. After controller gates and independent review, use the existing pinned `clan machines update pyrite` process targeting `root@pyrite.zt` as a separate human-controlled operation.
+3. After controller gates and independent review, use the existing pinned `clan machines update pyrite` process targeting `root@pyrite.vanixiets.internal` as a separate human-controlled operation.
    This workflow's deploy phase activates only magnetite, never either laptop.
 4. Inspect `systemctl status omnigent-host` and `journalctl -u omnigent-host`, and verify writable configuration name `pyrite` with a distinct persistent `host_id`, without publishing tokens.
 5. Record whether pyrite appears online in the UI host list, an explicitly selected pyrite session completes a turn, and pyrite returns online automatically after suspend/resume without manual restart.

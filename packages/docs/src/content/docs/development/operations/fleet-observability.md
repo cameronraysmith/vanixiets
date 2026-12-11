@@ -4,7 +4,7 @@ description: "Operating the fleet's telemetry store, metrics collectors, dev-loo
 ---
 
 This runbook is for the operator of the fleet's telemetry store, its collectors, its dev-loop record, alerting and the dashboard, as deployed by slices S1 to S6.
-It assumes SSH access to `magnetite.zt` and `cinnabar.zt` over ZeroTier, and to cinnabar as `root@49.13.68.78` over its public address, `sudo` on both, a vanixiets checkout with the `clan` CLI on the workstation, and, for the darwin agent, a shell with `sudo` on stibnite.
+It assumes SSH access to `magnetite.vanixiets.internal` and `cinnabar.vanixiets.internal` over the tincr mesh, and to cinnabar as `root@49.13.68.78` over its public address, `sudo` on both, a vanixiets checkout with the `clan` CLI on the workstation, and, for the darwin agent, a shell with `sudo` on stibnite.
 The maintainer contract for the collector lives in `modules/clan/services/otel-collector/README.md`; the failure notifier lives in `modules/nixos/observability-notify.nix`, the alert evaluator and the dead-man in `modules/nixos/fleet-alert.nix`, and the rules in `modules/nixos/fleet-alert/rules.nix`.
 
 ## What runs where
@@ -15,7 +15,7 @@ S1's store and collector, S2's dev-loop collection and S3's alert evaluator run 
 - Its WAL and caches live on the ZFS dataset `zroot/root/greptimedb` at `/var/lib/greptimedb`, with a 16G quota and a 12G reservation.
 - Its table data goes to Cloudflare R2, bucket `sciexp`, under the prefix `projects/vanixiets/observability/store/`.
 - `greptimedb-schema.service` creates the databases and sets their retention each time the store starts.
-- `opentelemetry-collector.service` on magnetite collects magnetite's host, unit, process-memory, ZFS, filesystem, OOM-kill and service metrics, receives the other agents' exports on its ZeroTier address, and writes both to the store; it also copies nixbot's builds and attributes, gitea-mq's batch transitions and queue entries, fleet-alert's alert transitions and every collecting host's deploy records into `devloop`.
+- `opentelemetry-collector.service` on magnetite collects magnetite's host, unit, process-memory, ZFS, filesystem, OOM-kill and service metrics, receives the other agents' exports on its tincr address, and writes both to the store; it also copies nixbot's builds and attributes, gitea-mq's batch transitions and queue entries, fleet-alert's alert transitions and every collecting host's deploy records into `devloop`.
 - `opentelemetry-collector.service` on every other collecting host collects that host's own metrics and deploy records and exports them over mutual TLS to magnetite (see "Agent hosts and their certificates").
 - `otel-envelope.timer` runs `otel-envelope.service` every 5 min on every collecting host to check that host's collector, and on magnetite also the store's series and row budget once an hour (see "Responding to an otel-envelope failure").
 - `devloop-pg-grants.service` grants the collector's and the reconcile's PostgreSQL roles their columns of nixbot's database once per boot, and at an activation only when the unit changes, after waiting up to 300 s for the columns to exist.
@@ -24,7 +24,7 @@ S1's store and collector, S2's dev-loop collection and S3's alert evaluator run 
 - `observability-notify@.service` posts unit failures to ntfy with the `alerter` token, on every collecting host.
 - `fleet-alert.timer` runs `fleet-alert.service` on magnetite every 60 s: it evaluates each alert rule against its own database, `fleet` or, for `PullRequestQueueWaitBurn`, `devloop`, posts a heartbeat to `fleet-heartbeat`, and posts alerts to `fleet-alerts`.
 - `fleet-deadman.timer` runs `fleet-deadman.service` on cinnabar every 5 min: it checks that anonymous publishing to `fleet-heartbeat` is refused, then raises `AlertEvaluatorSilent` when no heartbeat arrived in the last 10 min.
-- `ntfy-sh.service` on cinnabar serves `https://ntfy.zt` through caddy; only the `alerter` user may publish to `fleet-*` topics, every other topic stays open to anonymous publishing, and anyone on the mesh may subscribe.
+- `ntfy-sh.service` on cinnabar serves `https://ntfy.vanixiets.internal` through caddy; only the `alerter` user may publish to `fleet-*` topics, every other topic stays open to anonymous publishing, and anyone on the mesh may subscribe.
 - `perses.service` on magnetite runs Perses 0.55.1 from `pkgs.perses-bin` on `127.0.0.1:8095`, behind the nginx vhost `obs.scientistexperience.net`; it logs people in through its own Kanidm client `perses`, reads the store as `perses` and serves the views committed under `modules/nixos/perses/resources/` (see "Reaching the dashboard").
 - Every NixOS and darwin machine activated since S2 appends one line to `/var/log/deploy-record.jsonl` at each activation, which on NixOS includes the activation at boot; each collecting host's collector copies its own file.
 
@@ -67,7 +67,7 @@ Membership of `perses_users` lives in the running Kanidm, not in the repository;
 Change it as `idm_admin` on magnetite, typing the password from `clan vars get magnetite kanidm-idm-admin-password/password` at the login prompt, as the Kanidm runbook (`identity/kanidm.md`) describes:
 
 ```sh
-ssh magnetite.zt
+ssh magnetite.vanixiets.internal
 export KANIDM_URL=https://accounts.scientistexperience.net
 nix develop -c kanidm login --name idm_admin
 nix develop -c kanidm group add-members perses_users <account> --name idm_admin
@@ -94,7 +94,7 @@ Use it when `obs.` or Kanidm is down, or for a query no committed view runs.
 Reach it through an SSH tunnel from the workstation:
 
 ```sh
-ssh -L 4000:127.0.0.1:4000 magnetite.zt
+ssh -L 4000:127.0.0.1:4000 magnetite.vanixiets.internal
 ```
 
 Open `http://127.0.0.1:4000/dashboard/` in a browser.
@@ -155,15 +155,16 @@ A lint behaviour or a configuration key that changed with the release fails `per
 
 ## Subscribing to fleet-alerts
 
-Alerts and failure notices go to the ntfy topic `fleet-alerts` at `https://ntfy.zt/fleet-alerts`.
-`ntfy.zt` resolves only through cinnabar's dnsmasq and listens only on cinnabar's ZeroTier addresses, so a subscriber must be a ZeroTier member of the fleet network.
+Alerts and failure notices go to the ntfy topic `fleet-alerts` at `https://ntfy.vanixiets.internal/fleet-alerts`.
+`ntfy.vanixiets.internal` resolves through either mesh name service, cinnabar's and magnetite's dnsmasq, and from the hosts file of every NixOS and darwin member, and listens on cinnabar's mesh address, so a subscriber there must be a tincr member.
+Until ZeroTier's retirement, cinnabar also serves ntfy at `ntfy.zt` on its ZeroTier addresses, and the certificate names both, so a ZeroTier member subscribes at `https://ntfy.zt/fleet-alerts`.
 caddy serves it with a certificate from its internal CA, so a subscriber must also trust caddy's root certificate.
 The root certificate is the public value of cinnabar's clan vars `caddy-root-ca`, committed at `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value` (`CN=Caddy Local Authority - 2026 ECC Root`, SHA-256 fingerprint `7E:78:F6:7C:83:BD:DC:81:51:FF:EB:8F:82:1A:68:5D:02:89:9F:93:27:33:7F:9B:F2:41:9B:F9:3B:AA:2E:82`); caddy loads it from the deployed vars (see "caddy's root"), and the copy caddy stored before it did so is `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt`.
 Before installing it anywhere, check that the committed file is still the one caddy holds:
 
 ```sh
 openssl x509 -in vars/per-machine/cinnabar/caddy-root-ca/root.crt/value -noout -fingerprint -sha256
-ssh cinnabar.zt 'sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt' | openssl x509 -noout -fingerprint -sha256
+ssh cinnabar.vanixiets.internal 'sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt' | openssl x509 -noout -fingerprint -sha256
 ```
 
 The two fingerprints must match.
@@ -175,13 +176,15 @@ On a Mac without it, install it by hand:
 sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain vars/per-machine/cinnabar/caddy-root-ca/root.crt/value
 ```
 
-Then open `https://ntfy.zt/fleet-alerts` in a browser, allow notifications, and keep the tab open.
+Then open `https://ntfy.vanixiets.internal/fleet-alerts` in a browser, allow notifications, and keep the tab open.
 The server configures no web push, so a browser shows notifications only while the page is open.
 
-On Android, join the ZeroTier network in the ZeroTier app, copy `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value` to the phone as `caddy-root-ca.crt`, and install it as a CA certificate under Settings, in Encryption & credentials → Install a certificate → CA certificate; the menus above that entry differ between Android versions.
-Install the ntfy app from F-Droid or Google Play, and in it add a subscription to topic `fleet-alerts` on the server `https://ntfy.zt` (use another server, not `ntfy.sh`).
+On Android, the phone reaches ntfy over ZeroTier until it is enrolled in tincr: join the ZeroTier network in the ZeroTier app and use the server `https://ntfy.zt` below.
+Once the phone is enrolled through tincapp (task 4.2 and 4.4 of the `migrate-mesh-to-tincr` OpenSpec change), use `https://ntfy.vanixiets.internal` instead; tincapp hands the phone both mesh name servers from its rendered `network.conf`, and Android runs one VPN at a time, so with tincapp connected the phone has no `.zt` names.
+Copy `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value` to the phone as `caddy-root-ca.crt`, and install it as a CA certificate under Settings, in Encryption & credentials → Install a certificate → CA certificate; the menus above that entry differ between Android versions.
+Install the ntfy app from F-Droid or Google Play, and in it add a subscription to topic `fleet-alerts` on the phone's server (use another server, not `ntfy.sh`).
 Do not accept the app's offer to trust the server's certificate ("Your connection is not private"): the app then pins that exact leaf certificate and trusts nothing else for the server, and caddy replaces the leaf every 12 hours, so the subscription fails with "Certificate fingerprint mismatch" at the next renewal.
-With caddy's root installed as a CA certificate, the app needs no pin; if one exists, delete the `ntfy.zt` entry under the app's Settings → Advanced → Trusted certificates.
+With caddy's root installed as a CA certificate, the app needs no pin; if one exists, delete the server's entry under the app's Settings → Advanced → Trusted certificates.
 Nothing reaches the phone until the app holds this subscription.
 The server sets no `upstream-base-url`, so iOS clients receive no instant push; this runbook supports Android and browser subscribers.
 
@@ -196,16 +199,16 @@ The phone should show it within seconds.
 From the repository root on any mesh host, poll recent messages:
 
 ```sh
-curl -s --cacert vars/per-machine/cinnabar/caddy-root-ca/root.crt/value 'https://ntfy.zt/fleet-alerts/json?poll=1&since=1h' | jq -c '{time, title, priority, message}'
+curl -s --cacert vars/per-machine/cinnabar/caddy-root-ca/root.crt/value 'https://ntfy.vanixiets.internal/fleet-alerts/json?poll=1&since=1h' | jq -c '{time, title, priority, message}'
 ```
 
 `--cacert` makes curl accept only a chain to caddy's root, whatever the host's own trust store holds; outside the repository, pass a copy of that file.
-Do not replace it with `-k`, which accepts any server answering for `ntfy.zt`; `ntfy-send` verifies against the same root, which its closure carries.
+Do not replace it with `-k`, which accepts any server answering for `ntfy.vanixiets.internal`; `ntfy-send` verifies against the same root, which its closure carries.
 ntfy keeps each topic's messages on disk for a week, so they survive ntfy restarts and a poll or a reconnecting phone sees at most the last week.
 
 ## caddy's root
 
-caddy's local authority on cinnabar signs `ntfy.zt`'s certificate under a root that is cinnabar's clan vars `caddy-root-ca`.
+caddy's local authority on cinnabar signs `ntfy.vanixiets.internal`'s certificate, which also names `ntfy.zt` until ZeroTier's retirement, under a root that is cinnabar's clan vars `caddy-root-ca`.
 Its `root.crt` is public, committed at `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value`, and its `root.key` is secret, deployed to `/run/secrets/vars/per-machine/cinnabar/caddy-root-ca/root.key` with owner `caddy` and mode `0400`.
 caddy loads both through its `pki` global option, set by `modules/nixos/caddy-local-root.nix`, and cinnabar's build-time check `caddy-root-from-vars` fails if caddy's adapted configuration names other files or if the root's fingerprint differs from the one recorded in `modules/machines/nixos/cinnabar/caddy-root-ca.nix`.
 Every client reads the same file: `ntfy-send` carries it in its closure as a store path, and `services.fleet-services-trust` installs it into a darwin host's System keychain.
@@ -220,7 +223,7 @@ The key's readers are `machines/cinnabar` and `users/cameron`; the sops users `c
 Never run `clan vars generate` with `--regenerate` on `caddy-root-ca`; replace its files only with `clan vars set`, as the rotation below does.
 
 The key in the repository is a security trade-off.
-It is sops-encrypted to cinnabar's age key and the importing admin's age key, so an encrypted copy lives in every clone and in the forge, and anyone holding one of those private keys, or root on cinnabar, can sign a certificate every `ntfy.zt` client trusts.
+It is sops-encrypted to cinnabar's age key and the importing admin's age key, so an encrypted copy lives in every clone and in the forge, and anyone holding one of those private keys, or root on cinnabar, can sign a certificate every `ntfy.vanixiets.internal` client trusts.
 The alternative was worse: a reinstall of cinnabar without the key would mint a root no client trusts, the operator's phone included.
 The admin key's holder already holds root on cinnabar, and no other sops user is a recipient; adding one to the var gives that person the same power.
 
@@ -236,8 +239,8 @@ The deploy writes `root.key` from the vars and caddy loads the root from them, s
 Then check the served chain from a mesh host at the repository root, and run the weekly check once by hand on cinnabar:
 
 ```sh
-openssl s_client -connect ntfy.zt:443 -servername ntfy.zt -CAfile vars/per-machine/cinnabar/caddy-root-ca/root.crt/value -verify_return_error </dev/null
-ssh root@cinnabar.zt 'systemctl start caddy-root-check; journalctl -u caddy-root-check -n 3 --no-pager -o cat'
+openssl s_client -connect ntfy.vanixiets.internal:443 -servername ntfy.vanixiets.internal -CAfile vars/per-machine/cinnabar/caddy-root-ca/root.crt/value -verify_return_error </dev/null
+ssh root@cinnabar.vanixiets.internal 'systemctl start caddy-root-check; journalctl -u caddy-root-check -n 3 --no-pager -o cat'
 ```
 
 `Verify return code: 0 (ok)` and the line `caddy-root-check: served chain verifies against root 7E:78:…:2E:82, expires Dec  6 14:29:17 2035 GMT` mean every client trusts cinnabar again.
@@ -245,16 +248,16 @@ ssh root@cinnabar.zt 'systemctl start caddy-root-check; journalctl -u caddy-root
 ### When caddy-root-check fails
 
 `caddy-root-check.timer` runs `caddy-root-check.service` on cinnabar every Monday at 14:00 UTC.
-The service reads the chain caddy serves for `ntfy.zt` on `ntfy.zt:443`, verifies it against the store copy of `root.crt`, and requires the root to stay valid for at least 180 more days; on success it logs `caddy-root-check: served chain verifies against root <fingerprint>, expires <notAfter>`.
+The service reads the chain caddy serves for `ntfy.vanixiets.internal` on `ntfy.vanixiets.internal:443`, verifies it against the store copy of `root.crt`, and requires the root to stay valid for at least 180 more days; on success it logs `caddy-root-check: served chain verifies against root <fingerprint>, expires <notAfter>`.
 A failure posts `FAILED caddy-root-check.service on cinnabar`; `sudo journalctl -u caddy-root-check -n 20 --no-pager` on cinnabar shows one of two messages.
 
-- `caddy-root-check: the chain served for ntfy.zt does not verify against <bundle>`: whatever answers on `ntfy.zt:443` serves a chain that does not end at the repository's root, such as a caddy that has minted its own root, a stale intermediate, or another server.
+- `caddy-root-check: the chain served for ntfy.vanixiets.internal does not verify against <bundle>`: whatever answers on `ntfy.vanixiets.internal:443` serves a chain that does not end at the repository's root, such as a caddy that has minted its own root, a stale intermediate, or another server.
   Every `ntfy-send` refuses the same chain, so every post on every host stops, this `FAILED` notice included, and the report is the external watch's down email about 15 minutes after the dead-man's last accepted ping, with nothing new on `fleet-alerts`.
   On cinnabar, compare `curl -s localhost:2019/config/apps/pki` with the vars' paths and read `sudo journalctl -u caddy --since -1h --no-pager` for the PKI app's errors; deploying cinnabar from `origin/main` restores the configured root.
 - `caddy-root-check: caddy's root expires <notAfter>, within <days> days`: the root expires within 180 days; rotate it as below.
   The unit stays failed until the rotation, with one notice per failure episode.
 
-caddy stops its local authority once the root has less than the 7-day intermediate lifetime left, from 2035-11-29 14:29:17Z, so after that date no certificate is issued for `ntfy.zt` and every post stops; the check fails from its first run after 2035-06-09 14:29:17Z, 180 days before the root's expiry.
+caddy stops its local authority once the root has less than the 7-day intermediate lifetime left, from 2035-11-29 14:29:17Z, so after that date no certificate is issued for ntfy and every post stops; the check fails from its first run after 2035-06-09 14:29:17Z, 180 days before the root's expiry.
 
 ### Rotating caddy's root
 
@@ -264,7 +267,7 @@ Every step is the operator's, and each merge lands through a pull request; run e
 1. On cinnabar, in a directory only root reads, generate a P-256 key and a self-signed root with RV's extensions, valid 3600 days and named as caddy's own template names a root:
 
    ```sh
-   ssh root@cinnabar.zt 'bash -s' <<'EOS'
+   ssh root@cinnabar.vanixiets.internal 'bash -s' <<'EOS'
    umask 077
    d=/root/caddy-root-rotation; mkdir -m 700 "$d"; cd "$d"
    nix shell nixpkgs#openssl -c bash -c '
@@ -280,7 +283,7 @@ Every step is the operator's, and each merge lands through a pull request; run e
 2. Set RV to the old root followed by the new one; caddy keeps using the first certificate and the unchanged key:
 
    ```sh
-   { cat vars/per-machine/cinnabar/caddy-root-ca/root.crt/value; ssh root@cinnabar.zt 'cat /root/caddy-root-rotation/root.crt'; } \
+   { cat vars/per-machine/cinnabar/caddy-root-ca/root.crt/value; ssh root@cinnabar.vanixiets.internal 'cat /root/caddy-root-rotation/root.crt'; } \
      | CLAN_NO_COMMIT=1 clan vars set cinnabar caddy-root-ca/root.crt
    ```
 
@@ -289,8 +292,8 @@ Every step is the operator's, and each merge lands through a pull request; run e
 3. Set `root.key` to the new key and RV to the new root followed by the old one, and set `vanixiets.caddyLocalRoot.fingerprint` in `modules/machines/nixos/cinnabar/caddy-root-ca.nix` to the new root's fingerprint from step 1:
 
    ```sh
-   ssh root@cinnabar.zt 'cat /root/caddy-root-rotation/root.key' | CLAN_NO_COMMIT=1 clan vars set cinnabar caddy-root-ca/root.key
-   { ssh root@cinnabar.zt 'cat /root/caddy-root-rotation/root.crt'; openssl x509 -in vars/per-machine/cinnabar/caddy-root-ca/root.crt/value; } \
+   ssh root@cinnabar.vanixiets.internal 'cat /root/caddy-root-rotation/root.key' | CLAN_NO_COMMIT=1 clan vars set cinnabar caddy-root-ca/root.key
+   { ssh root@cinnabar.vanixiets.internal 'cat /root/caddy-root-rotation/root.crt'; openssl x509 -in vars/per-machine/cinnabar/caddy-root-ca/root.crt/value; } \
      | CLAN_NO_COMMIT=1 clan vars set cinnabar caddy-root-ca/root.crt
    ```
 
@@ -298,7 +301,7 @@ Every step is the operator's, and each merge lands through a pull request; run e
    Merge, and before deploying cinnabar move caddy's stored intermediate aside, so caddy issues one under the new root instead of loading the old one; then deploy cinnabar:
 
    ```sh
-   ssh root@cinnabar.zt 'mkdir -m 700 /root/caddy-intermediate-old && mv /var/lib/caddy/.local/share/caddy/pki/authorities/local/intermediate.{crt,key} /root/caddy-intermediate-old/'
+   ssh root@cinnabar.vanixiets.internal 'mkdir -m 700 /root/caddy-intermediate-old && mv /var/lib/caddy/.local/share/caddy/pki/authorities/local/intermediate.{crt,key} /root/caddy-intermediate-old/'
    clan machines update cinnabar --target-host root@49.13.68.78
    ```
 
@@ -307,13 +310,13 @@ Every step is the operator's, and each merge lands through a pull request; run e
 4. Run `caddy-root-check` by hand, verify the served chain against the new root alone from the repository root, and post one message from each host, running the last line on each:
 
    ```sh
-   ssh root@cinnabar.zt 'systemctl start caddy-root-check; journalctl -u caddy-root-check -n 3 --no-pager -o cat'
+   ssh root@cinnabar.vanixiets.internal 'systemctl start caddy-root-check; journalctl -u caddy-root-check -n 3 --no-pager -o cat'
    openssl x509 -in vars/per-machine/cinnabar/caddy-root-ca/root.crt/value -out "$TMPDIR/new-root.crt"
-   openssl s_client -connect ntfy.zt:443 -servername ntfy.zt -CAfile "$TMPDIR/new-root.crt" -verify_return_error </dev/null
+   openssl s_client -connect ntfy.vanixiets.internal:443 -servername ntfy.vanixiets.internal -CAfile "$TMPDIR/new-root.crt" -verify_return_error </dev/null
    sudo NTFY_TOKEN_FILE=/run/secrets/vars/shared/ntfy-alerter/token "$(command -v ntfy-send)" "rotation check $(hostname -s)" fleet-acceptance
    ```
 
-   caddy's leaf for `ntfy.zt` lives 12 hours and is stored with the intermediate that signed it, so caddy can still serve a chain to the old root after step 3, which `caddy-root-check` against the two-root RV does not tell apart; only the read against the new root alone shows the switch.
+   caddy's leaf for `ntfy.vanixiets.internal` lives 12 hours and is stored with the intermediate that signed it, so caddy can still serve a chain to the old root after step 3, which `caddy-root-check` against the two-root RV does not tell apart; only the read against the new root alone shows the switch.
    If it does not verify, wait for the leaf's renewal and read again.
 
 5. Only after step 4's read verifies, set RV to the new root alone, merge, and deploy every running host again:
@@ -325,7 +328,7 @@ Every step is the operator's, and each merge lands through a pull request; run e
    Stored leaves are not moved.
    After this deploy, remove `/root/caddy-root-rotation` and `/root/caddy-intermediate-old` on cinnabar.
 
-`services.fleet-services-trust` imports the root into a darwin host's System keychain by its common name; whether it imports both certificates of the overlap is checked at the first rotation, and it affects only browsers on darwin, not any `ntfy.zt` client.
+`services.fleet-services-trust` imports the root into a darwin host's System keychain by its common name; whether it imports both certificates of the overlap is checked at the first rotation, and it affects only browsers on darwin, not any `ntfy.vanixiets.internal` client.
 
 ## Reading alerts
 
@@ -427,7 +430,7 @@ nix eval --json .#nixosConfigurations.<host>.config.services.observability-notif
 - `RESOLVED <unit> on <host>` means the same unit has since started again, or exited successfully, and the episode is over.
 
 A `FAILED fleet-alert.service on magnetite` means a run could not post its heartbeat or an alert, or reached its post deadline; `sudo journalctl -u fleet-alert -n 50 --no-pager` on magnetite names the post.
-A deploy that restarts the store, ZeroTier or ntfy fails the evaluator run that falls inside the restart, as on 2026-10-25, when a deploy of magnetite stopped the store and ZeroTier for about 20 s and a deploy of cinnabar stopped ntfy and ZeroTier for about 17 s; one failed run during such a deploy, followed by a passing run a minute later, is the deploy, not a fault, but its `FAILED` notice may never arrive, because the notifier cannot post while ZeroTier or ntfy is down and the switch clears the failed instance.
+A deploy that restarts the store, the mesh or ntfy fails the evaluator run that falls inside the restart, as on 2026-10-25, when a deploy of magnetite stopped the store and ZeroTier for about 20 s and a deploy of cinnabar stopped ntfy and ZeroTier for about 17 s; one failed run during such a deploy, followed by a passing run a minute later, is the deploy, not a fault, but its `FAILED` notice may never arrive, because the notifier cannot post while the mesh or ntfy is down and the switch clears the failed instance.
 A deploy's switch can also stop a timer's run in flight: on 2026-11-06 magnetite's deploy stopped a `fleet-alert.service` run (`code=killed, status=15/TERM`), which posted `FAILED fleet-alert.service on magnetite`, and the next run 12 s later posted its `RESOLVED`; this happened once in 25 magnetite deploys over 14 days (CAM-85).
 After a deploy, look for notices that were never posted with `sudo journalctl -u 'observability-notify@*' --since '<deploy start>' --no-pager`; a `Failed with result` line marks one.
 A `FAILED fleet-deadman.service on cinnabar` means ntfy did not refuse the anonymous probe with 403, the heartbeat poll failed, a post failed, or the ping to `hc-ping.com` was not answered `OK`; `sudo journalctl -u fleet-deadman -n 20 --no-pager` on cinnabar shows which.
@@ -472,7 +475,7 @@ sudo journalctl -u fleet-deadman --since -24h -o cat | grep -cF 'no external pin
 The down email arrives about 15 minutes after the last accepted ping, and the up email arrives with the first ping after it; at acceptance on 2026-11-04 each down email came 15 minutes after the last ping.
 Read a down email by what `fleet-alerts` shows beside it:
 
-- Nothing: the alert path is down, which is ntfy, caddy, cinnabar's ZeroTier, cinnabar itself or the dead-man.
+- Nothing: the alert path is down, which is ntfy, caddy, cinnabar's tincr, cinnabar itself or the dead-man.
 - `[FIRING] AlertEvaluatorSilent magnetite`: magnetite's evaluator or its path to cinnabar is down; the dead-man stops pinging when its 10-minute window holds no heartbeat, so the email follows the alert by about 10 minutes.
 - `FAILED fleet-deadman.service on cinnabar`: the alert path works and only the ping to `hc-ping.com` failed.
 
@@ -480,7 +483,7 @@ A dead-man failure during an ntfy outage posts no `FAILED fleet-deadman.service 
 The notifier unit then stays failed, so about a minute after ntfy returns magnetite's evaluator posts `[FIRING] SystemdUnitFailed cinnabar` for `observability-notify@fleet-deadman.service.service`, as it did on 2026-11-04 at 15:51Z after the external watch's acceptance stopped ntfy.
 That alert stays open until the unit's failed state is cleared, which a deploy of cinnabar does or `sudo systemctl reset-failed observability-notify@fleet-deadman.service.service` does by hand; until then a second failure of the same notifier raises no new alert.
 
-For maintenance that stops ntfy, caddy or zerotierone on cinnabar, or magnetite's evaluator, for longer than 10 minutes, pause the check in healthchecks.io after the dead-man's last `external ping accepted` and within 15 minutes of it.
+For maintenance that stops ntfy, caddy or `tincr-vanixiets` on cinnabar, or magnetite's evaluator, for longer than 10 minutes, pause the check in healthchecks.io after the dead-man's last `external ping accepted` and within 15 minutes of it.
 A ping to a paused check resumes it, so a pause made before that last ping is undone by it, and the first ping after the maintenance resumes the check by itself.
 For maintenance of magnetite's evaluator, that last ping comes up to 10 minutes after the evaluator stops, because the dead-man pings while a heartbeat is still in its window.
 Find the last ping on cinnabar:
@@ -661,7 +664,7 @@ nix eval --json .#lib.observabilityHosts --apply 'builtins.mapAttrs (_: h: { inh
 ```
 
 A collecting host other than magnetite exports to magnetite's ingress with its own certificate from the per-machine generator `otel-cert`, signed by the shared generator `otel-ca`.
-magnetite's `otel-cert` is also the ingress's server certificate, with magnetite's ZeroTier address and `magnetite.zt` as its names.
+magnetite's `otel-cert` is also the ingress's server certificate, with magnetite's tincr address and `magnetite.vanixiets.internal` as its names, and its ZeroTier address and `magnetite.zt` beside them until ZeroTier's retirement.
 `otel-ca`'s `ca.key` is never deployed; it signs a certificate only when `clan vars` generates one on the workstation.
 Every host trusts `otel-ca`'s `ca.crt`, which reaches the collector as a store path, so a deploy carrying a new CA restarts the collector.
 
@@ -724,14 +727,14 @@ After magnetite's deploy, check on each agent that `curl -s http://127.0.0.1:888
 
 - Any holder of a certificate from `otel-ca` can write series under any host name: the ingress checks that the certificate is signed by `otel-ca`, not that the `host.name` it sends matches the certificate's name.
   A lost or stolen laptop's key, pyrite's or stibnite's, therefore stays valid until `otel-ca` is rotated, and the rotation above covers stibnite.
-- ZeroTier carries the packets and authenticates nothing here: membership of the network reaches port 4318 on magnetite, and only a certificate gets past the handshake.
+- The meshes carry the packets and authenticate nothing here: membership of either tincr or ZeroTier reaches port 4318 on magnetite, and only a certificate gets past the handshake.
 - Nothing here proves that a series reached the store end to end: each host's `otel-envelope` judges its own collector's queues and loss counters, and `RuleSignalMissing <host>` reports an always-on host's silence, but no check compares what an agent sent with what the store holds.
 - The `alerter` token is on every collecting host, stibnite included, so a compromised stibnite, like a compromised pyrite, can post to any `fleet-*` topic; an anonymous post to a `fleet-*` topic is refused with 403, as one from stibnite was on 2026-11-05.
-- Since CAM-87, deployed on 2026-11-08, `ntfy-send` verifies `ntfy.zt` against caddy's root with the store curl on Linux and darwin alike, and the permission hooks post through it, so a server answering for `ntfy.zt` on the mesh without a chain to that root receives neither the token nor the message; whoever holds the root's key can still pass, which "caddy's root" states.
+- `ntfy-send` verifies `ntfy.vanixiets.internal` against caddy's root with the store curl on Linux and darwin alike, and the permission hooks post through it, so a server answering for `ntfy.vanixiets.internal` on the mesh without a chain to that root receives neither the token nor the message; whoever holds the root's key can still pass, which "caddy's root" states.
 
 ## The ingress and its refusal
 
-magnetite's collector receives the other agents' exports on two receivers with the same TLS: `otlp/mesh` at `https://[fddb:4344:343b:14b9:399:930f:39db:40d2]:4318`, its ZeroTier address, which the agents use until the mesh flip, and `otlp/mesh-tincr` at `https://[fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944]:4318`, its tincr address, named `magnetite.vanixiets.internal`.
+magnetite's collector receives the other agents' exports on two receivers with the same TLS: `otlp/mesh-tincr` at `https://[fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944]:4318`, its tincr address, named `magnetite.vanixiets.internal`, which the agents use, and `otlp/mesh` at `https://[fddb:4344:343b:14b9:399:930f:39db:40d2]:4318`, its ZeroTier address, which stays until ZeroTier's retirement.
 TCP 4318 is open on the mesh interfaces only, `zt+` and `tinc-vanixiets`.
 It speaks HTTP over TLS 1.3 only and requires a client certificate signed by `otel-ca`.
 Confirm the listener on magnetite:
@@ -769,10 +772,10 @@ The envelope names the cause, while the evaluator's `[FIRING] RuleSignalMissing 
 |---|---|---|
 | `C1 telemetry: FAIL` | the collector's telemetry endpoint `127.0.0.1:8888` did not answer on this run and the previous one, so the collector is down or restarting | `systemctl status opentelemetry-collector` and `sudo journalctl -u opentelemetry-collector -n 100 --no-pager` |
 | `C2 targets: FAIL <job> down ...` | a target the collector scrapes did not answer 200 within 10 s on this run and the previous one | the job's service: `prometheus-node-exporter` for `node`, `prometheus-smartctl-exporter` for `smartctl`, `zerotierone` for `zerotierone`, the collector for `otelcol`, or the named service |
-| `C3 queue: FAIL <exporter>/<data type> <size> of <capacity>` | an export queue reached 90% of its capacity | off magnetite, the path to the ingress: magnetite's collector, the listener above, and `ping -6 -c 3 fddb:4344:343b:14b9:399:930f:39db:40d2`; on magnetite, the store: `systemctl status greptimedb` |
+| `C3 queue: FAIL <exporter>/<data type> <size> of <capacity>` | an export queue reached 90% of its capacity | off magnetite, the path to the ingress: magnetite's collector, the listener above, and `ping -6 -c 3 fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944`; on magnetite, the store: `systemctl status greptimedb` |
 | `C4 loss: FAIL <series> +<n>` | since the previous run, an exporter gave up on data (`send_failed`), a receiver refused it (`refused`), or, off magnetite, a full queue turned it away (`enqueue_failed`) | `sudo journalctl -u opentelemetry-collector --since -15min --no-pager` for the exporter's or receiver's errors; data in a `C4` failure is lost, not delayed |
 
-On magnetite, refusals by `otlp/mesh` and enqueue failures of the store exporters are back-pressure, not loss: the refused agents keep their data in their own queues and resend it, so they never fail magnetite's `C4`.
+On magnetite, refusals by `otlp/mesh-tincr` or `otlp/mesh` and enqueue failures of the store exporters are back-pressure, not loss: the refused agents keep their data in their own queues and resend it, so they never fail magnetite's `C4`.
 `C1` and `C2` fail only on a second missed run in a row, so one missed run during a deploy or a restart passes.
 A run with no state file, the first after the unit is deployed, records the counters as its baseline and judges `C1` to `C3` only.
 After fixing the cause, run the envelope again instead of waiting 5 minutes; a passing run posts `RESOLVED otel-envelope.service on <host>`:
@@ -862,7 +865,7 @@ Each posted `FAILED` appends `<epoch> otel-envelope stibnite` to `/var/lib/otel-
 |---|---|---|
 | `C1 telemetry: FAIL` | the agent's `127.0.0.1:8888` did not answer on this run and the previous one | `sudo launchctl print system/org.nixos.otelcol` and `/var/log/otelcol/otelcol.log` |
 | `C2 targets: FAIL node ...` or `otelcol ...` | node_exporter or the agent's telemetry did not answer twice | `sudo launchctl print system/org.nixos.prometheus-node-exporter`, or the agent as for `C1` |
-| `C3 queue: FAIL otlp_http/ingress...` | an export queue reached 90% of its 400 MiB or 16 MiB | the path to magnetite: `ping6 -c 3 fddb:4344:343b:14b9:399:930f:39db:40d2`, ZeroTier, and magnetite's collector |
+| `C3 queue: FAIL otlp_http/ingress...` | an export queue reached 90% of its 400 MiB or 16 MiB | the path to magnetite: `ping6 -c 3 fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944`, tincr, and magnetite's collector |
 | `C4 loss: FAIL <series> +<n>` | the agent gave up on, refused or failed to enqueue data since the last run | `/var/log/otelcol/otelcol.log` for the exporter's errors; the data is lost, not delayed |
 | `C5 memory: FAIL org.nixos.<label> <n> MiB above its limit` | the job's physical footprint, the MEM field of `/usr/bin/top -l 1 -pid <pid> -stats pid,mem`, exceeded 256 MiB for `otelcol` or 128 MiB for `otelcol-process`, the darwin counterpart of `MemoryMax` | `top -l 1 -pid <pid> -stats pid,mem` again; a footprint that keeps growing is a leak, so kickstart the job after reading its log |
 | `C5 memory: FAIL org.nixos.<label>: top failed or did not answer within 10 s` | the clause could not read the footprint, which fails rather than passes | `/usr/bin/top -l 1 -stats pid,mem` by hand |

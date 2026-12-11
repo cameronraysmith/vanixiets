@@ -27,7 +27,7 @@ The full wrapper body is filled in by subsequent issues:
 | `stateDir` | `/home/cameron/.hermes` | HERMES_HOME |
 | `openrouterApiKeyGenerator` | `hermes-openrouter-api-key` | Name of clan-vars generator for the LLM API key |
 | `matrixBotPasswordGenerator` | `matrix-password-hermes` | Name of clan-vars generator for the bot's Matrix password |
-| `matrixServerName` | `matrix.zt` | Homeserver hostname |
+| `matrixServerName` | `matrix.vanixiets.internal` | Homeserver hostname |
 | `matrixUserName` | `hermes` | Bot localpart |
 | `port` | `18791` | Gateway port (loopback) |
 | `dashboardPort` | `18790` | Dashboard port (loopback) |
