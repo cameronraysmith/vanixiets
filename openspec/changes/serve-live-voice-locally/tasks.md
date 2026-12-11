@@ -28,4 +28,10 @@
 
 ## 5. First use
 
-- [ ] 5.1 After stibnite is activated, the first real `/live` call by voice. launchd starts the bridge on the connection, the bridge finds the weights already in `~/.cache/voice-local` and verifies them, and the call gets a spoken answer to a question and one hand-off whose final answer is spoken. Record llama-server's `phys_footprint` from that call. This step closes the change.
+- [ ] 5.1 After stibnite is activated, the first real `/live` call by voice. launchd starts the bridge on the connection, the bridge finds the weights already in `~/.cache/voice-local` and verifies them, and the call gets a spoken answer to a question and one hand-off whose final answer is spoken. Record llama-server's `phys_footprint` from that call.
+- [ ] 5.2 One voice call to Tern's Carly: open Carly and turn on her microphone, with `carly.voice` left empty. Tern's Carly setting reads "Voice needs omp signed in to ChatGPT (Codex), or omp's live.endpoint set to your own realtime server", so her call reaches the bridge through omp's `live.endpoint`.
+  - The call is a second client of the same endpoint: it checks that Carly's omp reads the global `live.endpoint`, and that the omp Tern runs is new enough for the endpoint route, which Tern's changelog says "needs an omp update".
+  - An empty `carly.voice` uses omp's own `live.voice`; the bridge ignores the voice name.
+  - Carly runs the fleet's omp, not one Tern carries. Tern started her as `/nix/store/8q4qs25zp5hq3rgb444i5dbi65250580-omp-19.4.11/lib/omp/omp --mode rpc`, the same omp as `/etc/profiles/per-user/crs58/bin/omp`. Her working directory, `~/Library/Application Support/Tern/carly`, has no `.omp` directory. So an activation updates her omp once Tern restarts her.
+  - If that omp is too old for the endpoint route, her call goes to Codex instead. With no Codex sign-in on stibnite it then fails to connect. That is a Tern or omp version finding, not a fault in the bridge.
+  - Confirm a spoken answer, and that a hand-off reaches Carly's own session. 5.1 and 5.2 together close the change.
