@@ -51,6 +51,16 @@ let
     else
       "flake.fleet.hosts.${name}.machineCheck: \"evaluate\" on a host whose server exists (a host with no cloud server, or cloud.enabled); its machine check must build its toplevel";
 
+  # tincapp, the phones' C tinc client, cannot take the post-quantum key
+  # exchange, so a phone keeps "default". null when the value is accepted,
+  # otherwise the message that names the host.
+  meshCryptoProblem =
+    name: class: v:
+    if v == "default" || class != "android" then
+      null
+    else
+      "flake.fleet.hosts.${name}.meshCrypto: a phone's host file never carries the key-exchange lines, so a phone keeps \"default\"";
+
   hostModule =
     { name, config, ... }:
     let
@@ -80,9 +90,10 @@ let
           default = if config.class == "android" then "default" else mesh.crypto;
           apply =
             v:
-            assert lib.assertMsg (v == "default" || config.class != "android")
-              "${where}.meshCrypto: a phone's host file never carries the key-exchange lines, so a phone keeps \"default\"";
-            v;
+            let
+              problem = meshCryptoProblem name config.class v;
+            in
+            if problem == null then v else throw problem;
           description = "The host's tincr `crypto` setting (clan/services/tincr): `pq` writes the post-quantum key exchange into its host file on every peer. Defaults to `flake.lib.mesh.crypto`, and to `default` on a phone, which cannot be set to `pq`.";
         };
         deployUser = lib.mkOption {
@@ -535,6 +546,8 @@ in
   config.flake.lib.hosts = config.flake.fleet.hosts;
 
   config.flake.lib.machineCheckProblem = machineCheckProblem;
+
+  config.flake.lib.meshCryptoProblem = meshCryptoProblem;
 
   # Every host that builds a Nix configuration, and its system: the phones
   # carry none.
