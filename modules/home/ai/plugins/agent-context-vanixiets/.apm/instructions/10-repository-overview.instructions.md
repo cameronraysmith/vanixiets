@@ -45,6 +45,15 @@ A check is not free once written: nixbot evaluates every check attribute on ever
 Two invariants carry most of that cost, one on the static data a check's attribute names may derive from and one on the single system an identical check belongs to; the `preferences-nix-checks-architecture` skill states them in §Key-set strictness and §System gating.
 Before adding, removing, or restructuring a check, read the `preferences-nix-checks-architecture` skill, whose `references/evaluation-cost.md` carries the measurement protocol and the derivation-path oracle that any evaluation refactor must pass, and whose `references/check-vacuity.md` carries the patterns that decide whether a proposed check can fail at all.
 
+A lock bump, of `iets`, `nixpkgs` or any other flake input, is validated in proportion to what it changes, so its source diff is read before anyone chooses validation beyond nixbot's checks for it, and before any expensive run.
+Enqueuing a bump that nixbot built green needs no reading, so `gh-queue-open-prs` enqueues such bumps in bulk; the `iets` reading §Evaluators requires before the first deploy or home activation that carries the new iets still applies.
+The diff runs between the old and the new revision `flake.lock` locks for the input, read in the input's copy under `$(ghq root)`: `ghq-sync <url>` acquires a missing copy and `ghq-sync --hydrate <rev>` fetches each revision's contents (§Reference repositories).
+Whoever validates the bump posts the reading as a comment on the bump's pull request: the two revisions, what changed, and the checks that change calls for.
+An expensive run, `just nix eval-identity` or the whole-fleet derivation comparison `just drv-diff`, needs a specific reason found in that diff and is never scheduled blind.
+A `nixpkgs` bump that nixbot built green needs no `just drv-diff` unless its diff gives a specific reason.
+A bump whose diff calls for no further check deploys like any other change, and a host that misbehaves after it rolls back to its previous generation.
+§Evaluators names the parts of an `iets` diff that call for `just nix eval-identity`.
+
 VM and container tests live under `vmTests`, not `checks`, so nixbot never runs them.
 Every pull request still evaluates each x86_64-linux one through its `checks.x86_64-linux.vm-test-evaluates-<name>` (`modules/checks/vm-test-evaluates.nix`), a text file holding the test's drvPath, whose build builds nothing of the test; a runtime test that stops evaluating fails the gate, and the error names it.
 QEMU tests need `kvm`, which only Pyrite advertises, and systemd-nspawn container tests run on Pyrite or Magnetite; a container test started on Pyrite must pass `--builders ''`, or Pyrite's daemon dispatches it to Magnetite (`modules/README.md` §On-demand VM tests).

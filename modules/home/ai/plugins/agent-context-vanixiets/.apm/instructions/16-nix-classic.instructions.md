@@ -33,4 +33,4 @@ iets' tracing cache is off by default (`IETS_CACHE=1` turns it on for one run): 
 Do not set `IETS_CACHE` in a shell profile, recipe or environment file to make repeated calls faster.
 
 `just nix eval-identity` also runs `apps/nix-classic-identity`, which evaluates every host system, every home activation package and the default dev shell with stock Nix and with classic and fails unless drvPaths and whole `.drv` closures agree; one run took about 13 minutes on stibnite on 2026-11-23.
-It is part of the check an `iets` bump passes before a host is deployed or a home activated with it (§Evaluators), and a difference is a finding to report, as for the `nix-eval-jobs` oracle.
+It is part of the run §Evaluators requires before a host is deployed or a home activated with an `iets` bump whose diff touches what decides a derivation, and a difference is a finding to report, as for the `nix-eval-jobs` oracle.
