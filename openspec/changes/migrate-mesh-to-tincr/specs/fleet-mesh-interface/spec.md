@@ -89,15 +89,26 @@ The service SHALL export `networking.priority = 1100` and each peer's `fqdn` und
 - **WHEN** `clan network list` runs on stibnite after the mirror deploys
 - **THEN** it lists the tincr instance with priority 1100 above zerotier's 900
 
-### Requirement: The mesh runs tincr's default crypto while a phone is a member
+### Requirement: Each member's key exchange follows its registry record
 
-The mesh SHALL run tincr's default crypto mesh-wide: the service's `crypto` setting SHALL default to `"default"`, under which no `SPTPSCipher` or `SPTPSKex` line is written, and `crypto = "pq"`, if set, SHALL write those lines only into clan peers' host files and never into a device's.
+Each member's tincr `crypto` setting SHALL be its registry record's `meshCrypto`, which defaults to `flake.lib.mesh.crypto` (`"default"`).
+A member set to `"pq"` SHALL have `SPTPSCipher` and `SPTPSKex` in its host file as every peer renders it, a member set to `"default"` SHALL have neither, and the record of a phone in the mesh's `devices` SHALL refuse `"pq"`, so every link to a phone stays on tincr's default cipher and key exchange.
 This rests on world assumption A132.
 
-#### Scenario: Post-quantum crypto with a phone declared
+#### Scenario: A server's and a Mac's host files are read
 
-- **WHEN** an override sets `crypto = "pq"` with `devices` non-empty and `nix eval` reads a peer's host files
-- **THEN** each device's host file carries no `SPTPSCipher` or `SPTPSKex` line, and each clan peer's carries both
+- **WHEN** `nix eval` reads the host files pyrite renders, with cinnabar set to `"pq"` and stibnite and pixel11 at `"default"`
+- **THEN** cinnabar's file carries both lines, and stibnite's and pixel11's carry neither
+
+#### Scenario: A phone in the mesh's devices is set to post-quantum
+
+- **WHEN** an override sets `meshCrypto = "pq"` on pixel11's record and a peer's configuration is evaluated
+- **THEN** evaluation fails with a message naming pixel11's `meshCrypto`
+
+#### Scenario: A C-tinc device joins post-quantum peers
+
+- **WHEN** `vmTests.x86_64-linux.tincr-mesh`, which the weekly runtime-test run executes and no pull request's gate runs, starts a declared C-tinc device against a `"pq"` hub
+- **THEN** the device connects to the hub and is reached from a `"pq"` and from a `"default"` peer
 
 ### Requirement: Two name services answer the zone from the registry
 

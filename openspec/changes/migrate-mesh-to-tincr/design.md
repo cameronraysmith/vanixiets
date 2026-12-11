@@ -45,36 +45,45 @@ Stakeholders: the operator (crs58), who administers every host; christophersmith
 - Kubernetes networking (ADR-009 D9.15's deferred wireguard admin overlay stays as decided there).
 - Pinning ZeroTier's controller to 1.14.2 or changing the darwin ZeroTier package before retirement (Q1).
 - Migrating Matrix history (D3).
-- Post-quantum key exchange on the mesh while an Android client cannot carry it (D9).
+- Post-quantum key exchange on a link to an Android client, which cannot carry it (D9).
 - Changing what CAM-81 binds or how; only where its Task 2 reads addresses from (D5).
 
 ## The contract
 
-Every task group builds against these names; the contract is the first pull request and nothing else lands before it.
+Every task group builds against these names, and nothing else lands before them.
+The table states the contract as it stands on `main`; a change to any row is designed and reviewed before it is built, and the sessions that read it are told before it lands.
 
 | Kind | Name | Value or shape |
 |---|---|---|
 | Lib | `flake.lib.fleet.label` | `"vanixiets"` |
 | Lib | `flake.lib.fleet.domain` | `"vanixiets.internal"` (`<label>.internal`) |
-| Lib | `flake.lib.mesh.instance` | `"vanixiets"`: the clan instance name, the tincr network name and the hash seed |
-| Lib | `flake.lib.mesh.prefixOf instance` | `fd` + sha256(`"tincr-" + instance`) hex 0–1, then three hextets from hex 2–13, as `/64`; for `vanixiets` this is `fd09:836d:82f8:3d7d::/64` (evaluated 2026-11-17 with Qubasa's formula) |
+| Lib | `flake.lib.mesh.instance` | `"vanixiets"` (`fleet.label`): the clan instance name, the tincr network name and the hash seed |
+| Lib | `flake.lib.mesh.prefixOf instance` | `fd` + sha256(`"tincr-" + instance`) hex 0–1, then three hextets from hex 2–13, as `/64`; for `vanixiets` this is `fd09:836d:82f8:3d7d::/64` |
 | Lib | `flake.lib.mesh.addressOf instance name` | prefix plus the first four hextets of sha256(`name`), the same function the clan service and the invitation hook use |
 | Lib | `flake.lib.mesh.port` | `655` (TCP and UDP) |
-| Lib | `flake.lib.mesh.crypto` | `"default"` (ChaCha20-Poly1305, X25519); the only other accepted value is `"pq"` (`aes-256-gcm`, `x25519-mlkem768`) |
+| Lib | `flake.lib.mesh.crypto` | `"default"`: the default of every member's `meshCrypto` (D9) |
 | Lib | `flake.lib.mesh.resolvers` | `[ "cinnabar" "magnetite" ]`, each serving the zone on its own mesh address |
-| Lib | `flake.lib.mesh.interface` | NixOS `"tinc-vanixiets"` (tincr's default `tinc-<network>`); darwin `"utun10"` (tincr's default unit `10 +` index) |
-| Lib | `flake.lib.hosts.<name>` | `{ class; fqdn; address; endpoints; deployUser; services; zerotier; }`, one entry per mesh member, phones included |
-| Field | `class` | `"nixos"`, `"darwin"` or `"android"` |
+| Lib | `flake.lib.mesh.interface` | `{ nixos = "tinc-vanixiets"; darwin = "utun10"; }` (tincr's defaults: `tinc-<network>`, and unit `10 +` index) |
+| Registry | `flake.fleet.hosts.<name>`, read through the alias `flake.lib.hosts.<name>` | one typed record per member, phones included; the mesh contract is the fields below, and the record's other fields (`memory`, `memoryGiB`, `nixClassic`, `machineCheck`, `stateVersion`, `tags`, `description`, `users`, `primaryUser`, `cloud`) are owned by the registry's other readers |
+| Field | `system`, `class` | `system` is the Nix system or `null` for a phone; `class` is derived from it: `"nixos"`, `"darwin"` or `"android"` |
 | Field | `fqdn` | `"<name>.${fleet.domain}"`, derived, never written |
 | Field | `address` | `mesh.addressOf mesh.instance name`, derived, never written |
-| Field | `endpoints` | `[ "<public name or address> [port]" ]` other peers dial; `[ ]` behind NAT |
+| Field | `endpoints` | `[ "<public name or address> [port]" ]` other peers dial; `[ ]` behind NAT (cinnabar and magnetite have one each) |
+| Field | `meshCrypto` | `"default"` or `"pq"`, default `mesh.crypto`; `"pq"` writes `SPTPSCipher` and `SPTPSKex` into the member's host file on every peer; a phone's record refuses `"pq"`. The six NixOS hosts are `"pq"`, the Macs and phones `"default"` |
 | Field | `deployUser` | `"root"` for NixOS, the admin account for darwin, `null` for android |
-| Field | `services` | service labels whose canonical name `<label>.${fleet.domain}` resolves to this member (cinnabar: `kanban`, `matrix`, `hermes`, `ntfy`, `omnigraph`, `radicle`) |
+| Field | `targetHost` | `"<deployUser>@<name>.zt"`, derived, `null` without a `deployUser`: the one address every deploy path names (darwin `clan.core.networking.targetHost`, inventory `deploy.targetHost`, the fleet deployer's probe); D13 moves it to `fqdn` at the flip |
+| Field | `enrolled` | derived: whether `sops/machines/<name>` exists in the committed flake source; only enrolled non-phone members are peers |
+| Field | `services` | service labels whose canonical name `<label>.${fleet.domain}` resolves to this member (cinnabar: `matrix`, `hermes`, `ntfy`, `omnigraph`, `radicle`) |
 | Field | `zerotier` | `{ address; memberId; }`, transitional, deleted at retirement; the only home of a ZeroTier address in the tree |
 | Lib | `flake.lib.meshRecords` | list of `{ name; address; }` for every member's `fqdn` and every service label, the zone's single source |
-| Lib | `flake.lib.meshInterfaces config` | firewall interface keys: `[ (zerotier key) "tinc-vanixiets" ]` until retirement, `[ "tinc-vanixiets" ]` after; replaces `flake.lib.zerotierInterfaces` |
-| Service | `modules/clan/services/tincr` | `clan.service` `tincr`, role `peer`, settings `endpoints`, `devices`, `crypto`; `nixosModule` and `darwinModule` per instance; `exports.networking.priority = 1100` and per-peer `peer.hosts` and `peer.user` (`flake.lib.hosts.<name>.deployUser`) |
-| Inventory | `flake.clan.inventory.instances.vanixiets` | instance name `vanixiets` (`flake.lib.mesh.instance`), module `tincr`; every NixOS and darwin machine in `peer`; phones in `devices` |
+| Lib | `flake.lib.ztRecords` | cinnabar's `.zt` records, `{ name; address; }`, until retirement |
+| Lib | `flake.lib.meshHostFiles` | every peer's and device's host file as each peer renders it, for the phones' bundles |
+| Lib | `flake.lib.meshInterfaces config` | firewall interface keys: `[ (zerotier key) "tinc-vanixiets" ]` until retirement, `[ "tinc-vanixiets" ]` after; every opening on the mesh uses it |
+| Module | `flake.modules.{nixos,darwin}.mesh-hosts`, darwin option `vanixiets.hosts` | each NixOS and darwin member's hosts entries from `meshRecords` and `ztRecords` (D19), held by `flake.lib.meshHostsObligations` on every machine check |
+| Lib | `flake.lib.networkTargetObligations` | every machine's clan network resolution logs in as its `deployUser`, and clan's and the inventory's target is the registry's `targetHost` (D13), asserted on every machine check |
+| Service | `modules/clan/services/tincr` | `clan.service` `tincr`, role `peer`, settings `endpoints`, `devices`, `crypto` (per peer); `nixosModule` and `darwinModule` per instance; `exports.networking.priority = 1100` and per-peer `peer.hosts` and `peer.user` (`deployUser`) |
+| Inventory | `flake.clan.inventory.instances.vanixiets` | module `tincr`; every enrolled NixOS and darwin member in `peer` with its `endpoints` and `meshCrypto`; phones in `devices` with the public key they joined with (pixel11 today) |
+| Certificates | SANs and principals | the otel ingress certificate (`otel-cert` on magnetite) and each builder's `nix-grpc-cert` carry the member's `fqdn` and address and its ZeroTier name and address until retirement, read from the registry; each NixOS host's `openssh-cert` names only `<name>.<domain>` for each sshd search domain, `[ "zt" fleet.domain ]`, read from `flake.lib.fleet` (`inventory/services/sshd.nix`), and no address |
 
 Every address in the table is computable at evaluation time from a name, so no consumer reads a vars file to learn one.
 A key change does not move an address; renaming a member does, and is a deliberate act.
@@ -195,14 +204,16 @@ Each group is one stacked pull request on top of C, except A and B, whose work i
 - **Alternatives considered**: tincr through Homebrew or by hand, rejected as a repeat of today's out-of-band ZeroTier install; wireguard for the Macs, rejected because it is hub-and-spoke and unnecessary once tincr's darwin module covers them (F22).
 - **Boundary**: source-versus-delivered: the darwin module has no `openFirewall`, `dns` or `socketActivation` options, so what reaches the host is read after activation (`launchctl print system/org.tincr.vanixiets`, `ifconfig utun10`, `scutil --dns`).
 
-### D9: tincr's default crypto mesh-wide
+### D9: The key exchange is chosen per host, post-quantum between the servers
 
-- **Choice**: the instance runs `crypto = "default"`: no `SPTPSCipher` or `SPTPSKex` lines, so every link uses ChaCha20-Poly1305 and X25519.
-  The service's `crypto = "pq"`, if set, writes those lines into clan peers' host files only and never into a device's, so post-quantum key exchange between clan peers is available but not enabled.
-- **Rationale**: tincr applies `SPTPSCipher` and `SPTPSKex` per link, only when both ends' host files ask for them, and ignores them in `tinc.conf` (tincr `docs/COMPAT.md`, `docs/OPERATING.md` "Post-quantum key exchange"); a C tinc node such as tincapp ignores them, and a link to it stays on the defaults as long as the device's host file the peers read does not ask, which the service guarantees.
-  vpn-bench measured the defaults, so the benchmark evidence applies to this choice and not to the post-quantum one; tincapp's Google Play build is installed on one of the operator's phones (operator, 2026-11-17), so the default is what the Android path exercises.
-- **Alternatives considered**: `x25519-mlkem768` with `aes-256-gcm` between clan peers now, deferred until it is measured; it needs only `crypto = "pq"` on the instance.
-  tincr's own Android app is in the pinned source (`tincr-app`, with an `android-mesh` check) but its publication was not verified (2026-11-18); revisit the phones' client when it is published.
+- **Choice**: each registry record carries `meshCrypto`, passed to the service as that peer's `crypto` setting.
+  `"pq"` writes `SPTPSCipher = aes-256-gcm` and `SPTPSKex = x25519-mlkem768` into the member's host file as every peer renders it; `"default"` writes neither, so the link uses ChaCha20-Poly1305 and X25519.
+  The six NixOS hosts are `"pq"`; the Macs and the phones keep `"default"`, and a phone's record refuses `"pq"`.
+- **Rationale**: tincr applies `SPTPSCipher` and `SPTPSKex` per link, only when both ends' host files ask for them, and ignores them in `tinc.conf` (tincr `docs/COMPAT.md`, `docs/OPERATING.md` "Post-quantum key exchange"); so a link between two servers takes the hybrid exchange and every link to a Mac or a phone stays classical.
+  A C tinc node such as tincapp ignores the two lines in other members' files and keeps the defaults on its own links, which `vmTests.x86_64-linux.tincr-mesh` witnesses with a C tinc device joined to a `"pq"` hub.
+  One fleet-wide switch could not be rolled out host by host: each end decides a link's exchange from its own copies of both host files, and a deployed and an undeployed node disagree and refuse the link, so the servers move together and the Macs are not tied to their deploys.
+- **Alternatives considered**: tincr's default crypto mesh-wide, the instance's first setting, with `"pq"` available but not enabled; replaced once the servers could move together.
+  tincr's own Android app is in the pinned source (`tincr-app`, with an `android-mesh` check) but its publication was not verified (2026-11-18); revisit the phones' client, and their crypto, when it is published.
 
 ### D10: Android through tincapp
 
@@ -305,7 +316,7 @@ Each group is one stacked pull request on top of C, except A and B, whose work i
 - [Risk] Relay through a peer puts a third host on the path for members that cannot punch → Mitigation: the VPSes are the dialable peers; relayed traffic stays end-to-end encrypted by SPTPS between the two endpoints.
 - [Risk] Unsigned gossip lets an admitted node reroute traffic → Mitigation: `StrictSubnets` on every node (D12); membership is the operator's inventory.
 - [Risk] Qubasa/infra has no licence file → Mitigation: the service is written first-party with Qubasa's as reference only, so it needs no licence from that repository.
-- [Risk] tincapp is a C tinc client pinned to the defaults, and a phone outside the inventory → Mitigation: D9 keeps the defaults; the device's key is declared in `devices`, so `StrictSubnets` accepts nothing else under its name.
+- [Risk] tincapp is a C tinc client pinned to the defaults, and a phone outside the inventory → Mitigation: a phone's record refuses `"pq"` (D9), so its own links stay classical; the device's key is declared in `devices`, so `StrictSubnets` accepts nothing else under its name.
 - [Risk] Two resolvers double the zone's moving parts → Mitigation: both render from the same `flake.lib.meshRecords`, so they cannot disagree on content.
 - [Risk] Every peer must redeploy to admit a new member (D12) → accepted; the fleet is twelve members.
 - [Risk] Darwin hosts of other people (argentum, rosegold) lose remote administration if tincr fails there after Z → Mitigation: V requires a deploy over tincr to at least one of them before X; their recovery path is the person at the machine (D4).
@@ -361,7 +372,7 @@ Every scenario has a task that observes it except two, which are accepted unobse
 | Every peer runs StrictSubnets without TunnelServer | `fleet-mesh-interface` | interface | build gate (VM test, `nix eval`) and smoke (delivered configuration) | tasks 3.3, 3.4, 3.5; the scenario "A peer's delivered configuration is read" by tasks 9.1 (cinnabar) and 9.3 (stibnite), which read `/etc/tinc/vanixiets/` |
 | The tincr service joins every NixOS and darwin machine from the inventory | `fleet-mesh-interface` | interface | build gate (`nix eval`) and smoke (deployment) | tasks 3.5, 3.6, 9.1, 9.2, 9.3 |
 | The service exports the mesh to clan's network selection | `fleet-mesh-interface` | interface | build gate (service evaluation) and smoke (`clan network list`) | task 3.4 (`exports.networking.priority = 1100`); the scenario "Clan lists the network" by task 9.3's `clan network list` on stibnite |
-| The mesh runs tincr's default crypto while a phone is a member | `fleet-mesh-interface` | interface | build gate (evaluation, negative control) | task 3.4 (with `crypto = "pq"` and a device declared, the device's host file carries no `SPTPSCipher` or `SPTPSKex` line while peers' do; mutant writing them for devices) |
+| Each member's key exchange follows its registry record | `fleet-mesh-interface` | interface | build gate (evaluation, negative control) and runtime (VM test) | "A server's and a Mac's host files are read": task 3.8's evaluation check, not yet written, so this scenario is undischarged; "A phone in the mesh's devices is set to post-quantum": the `meshCrypto` assertion in `modules/lib/hosts.nix`, which no check or mutant exercises yet (task 3.8); "A C-tinc device joins post-quantum peers": `vmTests.x86_64-linux.tincr-mesh` (`0a482a9e18`), run by the weekly `enormous-tests.service` on pyrite and on demand, not by a pull request's gate |
 | Two name services answer the zone from the registry | `fleet-mesh-interface` | interface | build gate (`nix build`, VM test) and smoke (resolution, forwarding, each service stopped once) | tasks 2.3, 3.3, 3.4 (tincr's DNS stub off), 9.4, 14.1; the scenario "A name outside the zone is resolved" by task 9.4's `dig A example.org` against each name service |
 | Every member class routes the zone to both name services | `fleet-mesh-interface` | interface | build gate (`nix eval`, `nix build`) and smoke (`resolvectl`, `scutil --dns`) | tasks 2.4, 4.2, 9.2 (`resolvectl status` and `query` on pyrite), 9.3, 9.4 |
 | Every NixOS and darwin member answers the zone from its hosts file | `fleet-mesh-interface` | interface | build gate (`meshHostsObligations` on every machine check with a mutant per class, `mesh-hosts-obligations` fixtures, `etc-hosts-splice` with a mutant, VM test with a mutant) and smoke (delivered `/etc/hosts`, resolvers unreachable) | tasks 15.1–15.4 (the three scenarios: the machine checks' obligation, `tincr-mesh-partition`, `etc-hosts-splice`), 15.6 (stibnite), 15.7 (a NixOS host) |

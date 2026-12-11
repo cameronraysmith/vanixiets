@@ -5,7 +5,7 @@
 **Goal:** every fleet member reaches every service and member by `<name>.vanixiets.internal` over a tincr mesh built from one registry, mirrored beside ZeroTier, adopted at one operator-approved cutover, after which ZeroTier is gone (Linear CAM-109).
 
 **Architecture:** `flake.lib.fleet`, `flake.lib.mesh` and an extended `flake.lib.hosts` are the contract; every name and address is a pure function of a member's name.
-A first-party `tincr` clan service, written with Qubasa/infra's as reference only, runs one instance `vanixiets` on six NixOS and four darwin machines with `StrictSubnets` and default crypto, pixel11 joins through tincapp (pixel7 best-effort); two dnsmasq name services generated from `flake.lib.meshRecords` answer the zone; firewall keys, SANs, ssh blocks and deploy targets are generated from the registry.
+A first-party `tincr` clan service, written with Qubasa/infra's as reference only, runs one instance `vanixiets` on every enrolled NixOS and darwin machine (six NixOS and three darwin today; blackphos joins when a machine takes the name) with `StrictSubnets` and the key exchange chosen per host (post-quantum between the NixOS servers), pixel11 joins through tincapp (pixel7 best-effort); two dnsmasq name services generated from `flake.lib.meshRecords` answer the zone; firewall keys, SANs, ssh blocks and deploy targets are generated from the registry.
 
 **Tech Stack:** nix flakes with flake-parts and import-tree; clan-core `d718bcf9` (`clan.service`, vars, inventory); tincr `github:Mic92/tincr` (HEAD `fd92f216` on 2026-11-17; pin the reviewed revision at 3.2); nix-darwin; systemd-networkd; dnsmasq; caddy (`tls internal`); tuwunel; tincapp 0.48 on Android; nix-unit; clan and NixOS VM tests.
 
