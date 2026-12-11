@@ -1,7 +1,7 @@
 {
   "name": "agent-plugins-dagster-skills",
-  "version": "1.13.32",
-  "realizedVersion": "1.13.32",
+  "version": "1.13.33",
+  "realizedVersion": "1.13.33",
   "source": {
     "githubRelease": {
       "owner": "dagster-io",
@@ -18,7 +18,7 @@
             "repo": "skills"
           }
         },
-        "hash": "sha256-Q8efGYRsnFjPYyonvSeg+k33HvN1ZneY4tfxyHi5ddY=",
+        "hash": "sha256-gtWkTC2VdE5O3lEg5uMFZKuKL2TgJsSOY2P05GD3r3E=",
         "depsHash": {
           "none": {}
         }
