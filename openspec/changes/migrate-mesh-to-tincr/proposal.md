@@ -32,7 +32,7 @@ Decisions D1–D18 are in `design.md`; Q1 and D1–D5 were settled with the oper
 
 **Transport**
 - From: ZeroTier, one controller, NixOS peers by clan service, four Macs and two phones admitted by hand.
-- To: tincr through a first-party clan service written with Qubasa/infra `services/tincr` as reference only, on all six NixOS machines and all four Macs from the inventory, and on pixel11 through tincapp (pixel7 best-effort), with tincr's default crypto mesh-wide (D6, D8, D9, D10).
+- To: tincr through a first-party clan service written with Qubasa/infra `services/tincr` as reference only, on all six NixOS machines and all four Macs from the inventory, and on pixel11 through tincapp (pixel7 best-effort), with the key exchange chosen per host: post-quantum between the NixOS servers, tincr's default on every link to a Mac or a phone (D6, D8, D9, D10).
 - Reason: no single controller, free licences, the direction clan's maintainers took.
 - Impact: ZeroTier stays untouched until the cutover decision, then is retired completely (instance, controller hooks, MSS clamp, casks, checks and VM tests, the phones' ZeroTier app).
 

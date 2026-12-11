@@ -23,7 +23,8 @@ Pull-request bodies say `Part of CAM-109.` and never a closing keyword.
   - Evidence (2026-11-18): magnetite (backend `iptables`) returns `["zt+","tinc-vanixiets"]`, and magnetite extended with `networking.nftables.enable = true` (backend `nftables`) returns `["zt*","tinc-vanixiets"]` (`1.3-mesh-interfaces-*.log`).
 - [x] 1.4 Rewrite O07 and O08 in `docs/notes/development/architectural-principles.md` to name `flake.lib.hosts` and its fields, point E1's plan at this change, and fix the stale `modules/darwin/zt-dns.nix` path. — verify: `rg -n 'flake.machines' docs/notes/development/architectural-principles.md` prints nothing and O07/O08 name `flake.lib.hosts` (delivered file).
   - Evidence (2026-11-18): `rg -n 'flake.machines'` over the file prints nothing; O07 and O08 name `flake.lib.hosts` and its fields and are marked resolved by this change; E1 names this change for its first two tranches; O07 cites `modules/system/zt-dns.nix:8`.
-- [ ] 1.5 Open the contract pull request; nothing in groups 2–8 merges before it. — verify: nixbot green on `checks.x86_64-linux` and the drvPath identities of 1.2 recorded in the description (command).
+- [x] 1.5 Open the contract pull request; nothing in groups 2–8 merges before it. — verify: nixbot green on `checks.x86_64-linux` and the drvPath identities of 1.2 recorded in the description (command).
+  - Evidence (read 2026-12-11): #3986 "feat(lib): add a transport-neutral host registry and mesh addressing" merged through the queue at 2026-11-18T02:06Z as `caeb10b4ac`, before any commit of groups 2–8; its description records the ten toplevels identical apart from the flake source path, with the comparison's mutant.
 
 ## 2. Registry consumers and names (R)
 
@@ -47,7 +48,8 @@ Pull-request bodies say `Part of CAM-109.` and never a closing keyword.
   - Evidence (2026-11-18): before, no `vanixiets.internal` block (`2.3-2.4-2.5-red-*.log`); after, eleven blocks (ten hosts with `HostKeyAlias` their `fqdn`, pixel7 with Termux's port and user), the `.zt` blocks hash-identical before and after, and every known-hosts entry carries its `fqdn` (pixel7 as `[fqdn]:8022` and `[address]:8022`) (`2.4-2.5-green-*.log`).
 - [x] 2.6 Add `*.vanixiets.internal` beside `*.zt` in `home/tools/hooks/gate-dangerous-commands.sh`'s auto-permit rule. — verify: the hook's own test (or `bash -n` plus a fixture invocation) permits `ssh root@pyrite.vanixiets.internal` with NOTICE and still escalates `ssh root@example.org` (command).
   - Evidence (2026-11-18): `bash -n` passes; the fixture `2.6-hook-fixture.sh` (ntfy-send stubbed to record the NOTICE title) fails 4 of 9 cases before (`2.6-hook-red-*.log`) and passes 9 of 9 after: ssh, `-J`, scp and rsync to `.vanixiets.internal` permit with NOTICE, `.zt` still does, and `example.org`, `pyrite.vanixiets.internal.example.org` and a foreign `-J` escalate (`2.6-hook-green-*.log`).
-- [ ] 2.7 Open R's pull request. — verify: nixbot green; each changed check's cost recorded (command).
+- [x] 2.7 Open R's pull request. — verify: nixbot green; each changed check's cost recorded (command).
+  - Evidence (read 2026-12-11): R landed in #3995 "feat(mesh): mirror the fleet mesh over tincr beside ZeroTier", merged through the queue at 2026-11-18T04:57Z, together with T, S and their integration (`f7cc474b01`, `e42f6e274f`, `f126526375`, `02c4189828`); the queue merges only with `nixbot/nix-eval` and `nixbot/nix-build` green. The description records no check costs; S's changed checks' costs are in 8.4.
 
 ## 3. tincr clan service (T)
 
@@ -84,7 +86,10 @@ Pull-request bodies say `Part of CAM-109.` and never a closing keyword.
   - Evidence (2026-11-18, `3.6-clan-vars-*.log`): the runs wrote `vars/per-machine/<machine>/tincr-vanixiets/ed25519_key.pub/value` and the encrypted private key for every machine, and no other path under `vars/`; all were routed into T's change, and the nine peers' files remain there.
   - git HEAD moved from `ebda317c` to `463e50c4` during the run because jj squashes rewrote the join commit (`join N=7`, operation log in the same file); HEAD's tree held no `tincr-vanixiets` file, so clan committed nothing.
   - blackphos's run also created a clan machine identity for it; at wave-2 integration that identity and its tincr vars were removed from T's change, because blackphos is a reserved name with no machine (operator, 2026-11-18) and still a `commitSigningLegacyMachines` member, which may carry no machine key; its enrolment is 9.9.
-- [ ] 3.7 Open T's pull request. — verify: nixbot green on `tincr-mesh` and the machine checks; costs recorded (command).
+- [x] 3.7 Open T's pull request. — verify: nixbot green on `tincr-mesh` and the machine checks; costs recorded (command).
+  - Evidence (read 2026-12-11): T landed in #3995 with R (2.7); machine check costs are in 3.5. `tincr-mesh` is a `vmTests` attribute, which nixbot evaluates through `vm-test-evaluates-tincr-mesh` and does not run; its runs are 3.4's.
+  - On `main` after the ledger's last update: `a5cad8cca0` gives each registry record `meshCrypto`, passed to the service as that peer's `crypto` (design D9); `26f7e14b92` (#4838) sets the six NixOS hosts to `"pq"`, so links between them use the post-quantum key exchange; `0a482a9e18` adds a C-tinc device joined to a `"pq"` hub to `tincr-mesh`; `9ad99d8869` bounds that test's waits; `d023d92265` reads both tincr tests' vars from committed files; `f63a5a78d2` bounds the darwin daemon's wait for its key; and `69cfa26306`, `0094cd1ac0`, `e0e89ccf3b`, `3c65b7a2d3` and `0dbbc9f26b` update the tincr input.
+- [ ] 3.8 Add an evaluation check over `flake.lib.meshHostFiles` as the peers render them from the registry: cinnabar's file carries `SPTPSCipher` and `SPTPSKex`, stibnite's and pixel11's carry neither; and exercise the phone clause of the `meshCrypto` assertion in `modules/lib/hosts.nix` with a phone in `devices` overridden to `"pq"`. Seen failing first against a mutant that stops passing `meshCrypto` to the service, with its size class declared and its evaluation cost recorded. — verify: the check builds, the mutant fails it, and the override fails evaluation naming the phone's `meshCrypto` (build, evaluation).
 
 ## 4. Android through tincapp (A)
 
@@ -100,7 +105,8 @@ Pull-request bodies say `Part of CAM-109.` and never a closing keyword.
   - Finding F32: Android runs one VPN at a time, and connecting tincapp disconnects the ZeroTier app, so the phone cannot run the mirror beside ZeroTier; its mirror test is its cutover (9.4, 11.3). While tincapp held the VPN, ssh from the phone to its own ZeroTier address timed out (`4.3-pixel11-20261118-004902.log`).
   - Finding F33: tincapp, a C tinc client, asks for an unknown peer's key with `REQ_PUBKEY`, which tincr refuses (magnetite's journal at 05:51:03Z: `REQ_PUBKEY/ANS_PUBKEY unsupported - provision hosts/pixel11 with Ed25519PublicKey`, `9.x-pixel11-magnetite-diag-20261118-005127.log`). The operator's first copy of 4.2's package missed `hosts/`, so after the join the phone held only cinnabar's file and its own: cinnabar worked, magnetite stayed at `Reachability: unknown` and its resolver unreachable from the phone (`4.3-pixel11-phone-dns-20261118-005106.log`) until every member's file was present. `break-glass-recovery.md` ("pixel11") now says to check `hosts/` after each copy, reconnect, and copy again after any member change.
   - Termux cannot write tincapp's directory, because Android gives each app private storage, so the copy goes through tincapp's "Edit configuration" with the Files app. Termux's sshd on pixel11 was made key-only, and `pixel11.zt` joined the generated ssh logins (#3996).
-- [ ] 4.4 *(optional)* **[operator]** Enrol pixel7 as in 4.3, best-effort; pixel7 is mostly retired and nothing in groups 9–12 waits on or verifies it. — verify: `tinc -n vanixiets dump reachable nodes` lists pixel7, or the item is recorded as skipped (runtime).
+- [ ] 4.4 *(optional, deferred)* **[operator]** Enrol pixel7 as in 4.3, best-effort; pixel7 is mostly retired and nothing in groups 9–12 waits on or verifies it. — verify: `tinc -n vanixiets dump reachable nodes` lists pixel7, or the item is recorded as skipped (runtime).
+  - Deferred (2026-12-11): enrolment needs the operator holding pixel7 to install tincapp and accept an invitation from cinnabar, and connecting tincapp drops the phone's ZeroTier app (F32), so pixel7 would leave the `.zt` names; whether pixel7 stays in this change is the operator's decision.
 
 ## 5. CAM-81 Task 2 rewrite (K)
 
@@ -162,7 +168,8 @@ Pull-request bodies say `Part of CAM-109.` and never a closing keyword.
   - `otel-collector-darwin` is unchanged: it reads the ZeroTier address from the vars file on purpose, independent of the registry the renderer reads, and the agents' endpoint moves only at F; it passes with every mutant rejected (`8.4-otel-collector-darwin-*.log`).
   - `obs-query` is unchanged: its stub pins `ssh -T magnetite.zt`, which is `modules/apps/obs-query.sh`'s target and moves at F with the other ssh targets; it passes (`8.4-obs-query-*.log`).
   - Evaluation cost (`8.4-eval-cost-*.log`, drvPath, base `caeb10b4` → S): every changed check rose by under 0.1 % in allocation (largest: `otel-collector-config` 432.7 → 433.6 MB, `devloop-ingest` 1516.8 → 1517.4 MB); the key sets cost 85 MB (x86_64-linux) and 112 MB (aarch64-darwin) (`8.x-checksets-*.log`).
-- [ ] 8.5 Open S's pull request. — verify: nixbot green (command).
+- [x] 8.5 Open S's pull request. — verify: nixbot green (command).
+  - Evidence (read 2026-12-11): S landed in #3995 with R and T (2.7), through the queue.
 
 ## 9. Mirror deploy and acceptance (V)
 
@@ -251,4 +258,6 @@ Design D19: every NixOS and darwin peer answers the zone (and, until Z, the `.zt
   - argentum (2026-11-19): outstanding. argentum is deployed with the entries and on the mesh (9.3), but this item's blocked-resolver timing has not been run there.
 - [ ] 15.7 After deploying pyrite: `/etc/hosts` lists every mesh name; for a bounded window, both resolvers' mesh addresses are dropped on pyrite alone (`nft` rule in a temporary table, removed after), and `getent ahosts stibnite.vanixiets.internal`, `resolvectl query argentum.vanixiets.internal` and `ssh` to stibnite by canonical name answer at once. — verify: the outputs and the window in `cutover.md`; every post since the deploy recorded (runtime, pyrite).
 - [ ] 15.8 *(optional)* **[operator]** From the real fleet, with `tincr-vanixiets` and `dnsmasq` stopped on both cinnabar and magnetite for a bounded window, pyrite and stibnite still resolve and reach each other by canonical name; skipped unless the operator wants it beyond 15.3, 15.6 and 15.7. — verify: the window and both directions in `cutover.md`, or the item recorded as skipped (runtime).
-- [ ] 15.9 Open N's pull request. — verify: nixbot green on `mesh-hosts-obligations`, `etc-hosts-splice` and the machine checks of both systems; costs of 15.4 in the description (command).
+- [x] 15.9 Open N's pull request. — verify: nixbot green on `mesh-hosts-obligations`, `etc-hosts-splice` and the machine checks of both systems; costs of 15.4 in the description (command).
+  - Evidence (read 2026-12-11): #4004 "feat(mesh): answer mesh names on every node from the registry" merged through the queue at 2026-11-18T17:16Z as `10aacbc772`; its description gives the obligation's added cost and the rejected 454 MB standalone check.
+  - On `main` afterwards: `1a9986a1ab` makes `tincr-mesh-partition` wait for each resolver to be reachable before querying it, which removes the cause found for the weekly run's failure of 2026-11-29 (a query sent before pyrite's key exchange with cinnabar finished), and `8407321dae` runs its no-mesh-hosts mutant.

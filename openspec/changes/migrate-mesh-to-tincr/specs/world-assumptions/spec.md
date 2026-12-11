@@ -355,7 +355,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: The phone client gains the extensions
 
 - **WHEN** a published Android client of the overlay network supports tincr's post-quantum key exchange
-- **THEN** this assumption no longer constrains the fleet, and the `fleet-mesh-interface` requirement `The mesh runs tincr's default crypto while a phone is a member` is revisited
+- **THEN** this assumption no longer constrains the fleet, and the `fleet-mesh-interface` requirement `Each member's key exchange follows its registry record`, whose phone clause rests on it, is revisited
 
 ### Requirement: A133 — tincapp configures its interface only from its network file
 
