@@ -1,12 +1,18 @@
 # flake.lib.ompModelRouting.problems { settings, watchdog, models, terms,
 # requiredRoles }: the problems in an omp home's declared routing, empty when
-# no role, list, override, advisor or per-call entry reaches a training
+# no setting that names a model reaches a training
 # provider except at the last entry of a list in backstopLists, such an entry
 # is reached only after a usage limit and its model keys an empty list, a
 # zero-retention model carries its terms' routing block, every required role
 # has a list of its own, unusable providers are disabled, generate_image is
-# off, and live.endpoint names a host a local terms entry lists, with no
-# live.apiKey. It judges the declaration, not a repository's config.
+# off, live.endpoint names a host a local terms entry lists, with no
+# live.apiKey, and no endpoint the terms table cannot class is declared. It
+# reads modelRoles, retry.fallbackChains, task.agentModelOverrides,
+# task.agentPrewalk/agentPrewalkAuto/agentAdvisor, task.perCallModelAllow,
+# prewalk.*, edit.magic.model, sharpshooter.model, find.verifyModel,
+# modelPresets, watchdog advisors, models.yml's per-model targets and
+# remoteCompaction, spotlight and mnemopi. It judges the declaration, not a
+# repository's config.
 { lib, ... }:
 let
   inherit (lib)
@@ -134,10 +140,11 @@ let
           entry.class;
 
       # The literal provider/model selectors one selector reaches, following
-      # @role through modelRoles. Each result is { selector, provider, model }
-      # or { error }.
-      resolve =
-        visited: selector:
+      # @role through the roles `within` (modelRoles, or a preset's roles,
+      # which replace modelRoles whole when the preset is switched in). Each
+      # result is { selector, provider, model } or { error }.
+      resolveIn =
+        within: visited: selector:
         let
           role = roleOf selector;
           parts = splitString "/" (head (splitString ":" selector));
@@ -145,8 +152,8 @@ let
         if role != null then
           if elem role visited then
             [ { error = "${selector} is a cycle of role references"; } ]
-          else if roles ? ${role} then
-            concatMap (resolve (visited ++ [ role ])) (patternsOf roles.${role})
+          else if within ? ${role} then
+            concatMap (resolveIn within (visited ++ [ role ])) (patternsOf within.${role})
           else
             [
               {
@@ -167,6 +174,7 @@ let
               model = lib.concatStringsSep "/" (lib.tail parts);
             }
           ];
+      resolve = resolveIn roles;
 
       # A site is where a selector is declared; its tag names the exception
       # that site would be, so an exception is judged by where the selector
@@ -176,6 +184,7 @@ let
           site,
           selector,
           tag ? null,
+          within ? roles,
         }:
         concatMap (
           r:
@@ -212,7 +221,7 @@ let
               ]
             else
               [ ]
-        ) (resolve [ ] selector);
+        ) (resolveIn within [ ] selector);
 
       roleSites = concatLists (
         mapAttrsToList (
@@ -268,8 +277,154 @@ let
         }) perCallAllow
       );
 
+      # The settings below hold one selector each, read from omp's settings
+      # registrations at the omp version the flake pins, which type them as
+      # plain strings or string records, so this list is kept by hand. Unset,
+      # each falls back to a role, which roleSites already judges.
+      settingSites = concatLists (
+        map
+          (
+            path:
+            map (selector: {
+              site = lib.concatStringsSep "." path;
+              inherit selector;
+            }) (patternsOf (lib.attrByPath path [ ] settings))
+          )
+          [
+            [
+              "prewalk"
+              "from"
+            ]
+            [
+              "prewalk"
+              "into"
+            ]
+            [
+              "edit"
+              "magic"
+              "model"
+            ]
+            [
+              "sharpshooter"
+              "model"
+            ]
+            [
+              "find"
+              "verifyModel"
+            ]
+          ]
+      );
+
+      # "@initial" hands an escalated task back to the model it started on.
+      autoTargetSites = map (selector: {
+        site = "prewalk.autoTarget";
+        inherit selector;
+      }) (filter (s: s != "@initial") (patternsOf (settings.prewalk.autoTarget or [ ])));
+
+      # Agent name to "on", "off", "true", "false" (any case), which name no
+      # model, or a model pattern.
+      agentRecordSites =
+        concatMap
+          (
+            key:
+            concatLists (
+              mapAttrsToList (
+                agent: value:
+                optionals
+                  (
+                    builtins.isString value
+                    && !(elem (lib.toLower (lib.trim value)) [
+                      "on"
+                      "off"
+                      "true"
+                      "false"
+                    ])
+                  )
+                  (
+                    map (selector: {
+                      site = "task.${key}.${agent}";
+                      inherit selector;
+                    }) (patternsOf value)
+                  )
+              ) (settings.task.${key} or { })
+            )
+          )
+          [
+            "agentPrewalk"
+            "agentPrewalkAuto"
+            "agentAdvisor"
+          ];
+
+      presetSites = concatLists (
+        mapAttrsToList (
+          name: preset:
+          let
+            within = preset.modelRoles or { };
+          in
+          concatLists (
+            mapAttrsToList (
+              role: value:
+              map (selector: {
+                site = "modelPresets.${name}.modelRoles.${role}";
+                inherit selector within;
+              }) (patternsOf value)
+            ) within
+          )
+        ) (settings.modelPresets or { })
+      );
+
+      # models.yml's per-model targets take a provider/id or an id on the
+      # model's own provider, never a role. A target whose first segment is
+      # not a provider of the terms table is read on the model's own
+      # provider, where an unknown id is unclassified and so a problem.
+      providers = models.providers or { };
+      targetFields = [
+        "compactionModel"
+        "contextPromotionTarget"
+      ];
+      targetSelector =
+        provider: target:
+        let
+          t = lib.trim target;
+        in
+        if !(hasPrefix "@" t) && terms ? ${head (splitString "/" t)} then t else "${provider}/${t}";
+      targetSitesOf =
+        provider: prefix: entry:
+        concatMap (
+          field:
+          optional (entry ? ${field}) {
+            site = "${prefix}.${field}";
+            selector = targetSelector provider entry.${field};
+          }
+        ) targetFields;
+      modelsYmlSites = concatLists (
+        mapAttrsToList (
+          provider: p:
+          concatLists (
+            imap0 (
+              i: m:
+              targetSitesOf provider "models.providers.${provider}.models[${toString i}](${m.id or "unnamed"})" m
+            ) (p.models or [ ])
+          )
+          ++ concatLists (
+            mapAttrsToList (
+              id: o: targetSitesOf provider "models.providers.${provider}.modelOverrides.\"${id}\"" o
+            ) (p.modelOverrides or { })
+          )
+        ) providers
+      );
+
       siteProblems = concatMap judgeSite (
-        roleSites ++ chainSites ++ overrideSites ++ advisorSites ++ perCallSites
+        roleSites
+        ++ chainSites
+        ++ overrideSites
+        ++ advisorSites
+        ++ perCallSites
+        ++ settingSites
+        ++ autoTargetSites
+        ++ agentRecordSites
+        ++ presetSites
+        ++ modelsYmlSites
       );
 
       # A list keyed by a model or provider wildcard (`provider/model`,
@@ -402,6 +557,54 @@ let
         ++ optional (
           live ? apiKey
         ) "live.apiKey: declared, but /live reaches only a local endpoint, which takes no key";
+
+      # Endpoints that take session content outside any provider, so no
+      # terms entry classes them and none may be declared.
+      unclassed = "an endpoint no entry of the terms table classes";
+      spotlight = settings.spotlight or { };
+      mnemopi = settings.mnemopi or { };
+      remoteCompactionUrls = [
+        "endpoint"
+        "v2Endpoint"
+        "streamingEndpoint"
+      ];
+      remoteCompactionProblemsOf =
+        prefix: entry:
+        concatMap (
+          field:
+          optional (entry ? remoteCompaction.${field})
+            "${prefix}.remoteCompaction.${field}: ${entry.remoteCompaction.${field}} is ${unclassed}"
+        ) remoteCompactionUrls;
+      endpointProblems =
+        optional (
+          (spotlight.experiment.enabled or false) == true
+        ) "spotlight.experiment.enabled: true sends tool output to spotlight.url, ${unclassed}"
+        ++ optional (spotlight ? url) "spotlight.url: ${spotlight.url} is ${unclassed}"
+        ++
+          optional ((mnemopi.llmMode or null) == "remote")
+            "mnemopi.llmMode: remote sends memory extraction to mnemopi.llmBaseUrl${
+              lib.optionalString (mnemopi ? llmBaseUrl) " (${mnemopi.llmBaseUrl})"
+            }, ${unclassed}"
+        ++ optional (
+          mnemopi ? embeddingApiUrl
+        ) "mnemopi.embeddingApiUrl: ${mnemopi.embeddingApiUrl} is ${unclassed}"
+        ++ concatLists (
+          mapAttrsToList (
+            provider: p:
+            remoteCompactionProblemsOf "models.providers.${provider}" p
+            ++ concatLists (
+              imap0 (
+                i: m:
+                remoteCompactionProblemsOf "models.providers.${provider}.models[${toString i}](${m.id or "unnamed"})" m
+              ) (p.models or [ ])
+            )
+            ++ concatLists (
+              mapAttrsToList (
+                id: o: remoteCompactionProblemsOf "models.providers.${provider}.modelOverrides.\"${id}\"" o
+              ) (p.modelOverrides or { })
+            )
+          ) providers
+        );
     in
     unique (
       siteProblems
@@ -415,6 +618,7 @@ let
       ++ generateImageProblems
       ++ fallbackGateProblems
       ++ liveProblems
+      ++ endpointProblems
     );
 in
 {
