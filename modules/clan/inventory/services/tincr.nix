@@ -9,7 +9,9 @@
 # flake.lib.meshHostFiles is every peer's and device's host file as each peer
 # renders it (flake.lib.tincrHostFile over the same registry values and the
 # public vars), for members outside clan, such as phones, that carry them by
-# hand.
+# hand. It is rendered here from the registry, not by the service, so
+# flake.lib.meshHostFilesObligations holds every peer's rendered host files
+# equal to it on each machine check.
 {
   config,
   lib,
@@ -39,15 +41,22 @@ let
       generator = "tincr-${mesh.instance}";
       file = "ed25519_key.pub";
     };
-in
-{
-  flake.lib.meshHostFiles =
+
+  # A peer's host file from plain data: { address; endpoints; publicKey;
+  # meshCrypto; }.
+  meshHostFileOf =
+    record:
+    tincrHostFile {
+      inherit (record) address endpoints publicKey;
+      pq = record.meshCrypto == "pq";
+    };
+
+  meshHostFiles =
     lib.mapAttrs (
       name: host:
-      tincrHostFile {
-        inherit (host) address endpoints;
+      meshHostFileOf {
+        inherit (host) address endpoints meshCrypto;
         publicKey = peerKey name;
-        pq = host.meshCrypto == "pq";
       }
     ) peers
     // lib.mapAttrs (
@@ -57,6 +66,36 @@ in
         inherit (device) publicKey;
       }
     ) devices;
+
+  # Host files as a peer renders them against the expected set, by name.
+  mismatches =
+    { rendered, expected }:
+    map (n: "${n}: in flake.lib.meshHostFiles but not rendered") (
+      lib.subtractLists (lib.attrNames rendered) (lib.attrNames expected)
+    )
+    ++ map (n: "${n}: rendered but not in flake.lib.meshHostFiles") (
+      lib.subtractLists (lib.attrNames expected) (lib.attrNames rendered)
+    )
+    ++ map (n: "${n}: rendered host file differs from flake.lib.meshHostFiles") (
+      lib.filter (n: expected ? ${n} && rendered.${n} != expected.${n}) (lib.attrNames rendered)
+    );
+
+  meshHostFilesObligations = {
+    inherit mismatches;
+    failures =
+      name: hostConfig:
+      lib.optionals (peers ? ${name}) (mismatches {
+        rendered = hostConfig.services.tincr.networks.${mesh.instance}.hosts;
+        expected = meshHostFiles;
+      });
+  };
+in
+{
+  flake.lib = {
+    inherit meshHostFileOf meshHostFiles meshHostFilesObligations;
+  };
+
+  fleetObligations.meshHostFilesObligations.failures = meshHostFilesObligations.failures;
 
   flake.clan.inventory.instances.${mesh.instance} = {
     module = {

@@ -57,6 +57,7 @@
         "fleetDeployer"
         "harmoniaGcObligations"
         "hetznerBootLoader"
+        "meshHostFilesObligations"
         "meshHostsObligations"
         "networkTargetObligations"
         "nixEvalJobsObligations"
