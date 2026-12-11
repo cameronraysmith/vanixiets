@@ -89,7 +89,8 @@
       '';
       # This flake's own lock under the node `vanixiets`, the fixture's one
       # input: its root renamed, and each `follows` path, which a lock reads
-      # from its root, prefixed with that node.
+      # from its root, prefixed with that node. The node's narHash is the
+      # source's NAR hash computed at build time, which equals self.narHash.
       fixtureLock =
         let
           own = lib.importJSON ../../flake.lock;
@@ -98,27 +99,35 @@
             _: node: node // lib.optionalAttrs (node ? inputs) { inputs = under node.inputs; }
           ) (removeAttrs own.nodes [ own.root ]);
         in
-        pkgs.writeText "flake.lock" (
-          builtins.toJSON {
-            nodes = nodes // {
-              root.inputs.vanixiets = "vanixiets";
-              vanixiets = {
-                inputs = under own.nodes.${own.root}.inputs;
-                locked = {
-                  type = "path";
-                  path = source;
-                  inherit (self) narHash;
+        pkgs.runCommand "flake.lock"
+          {
+            nativeBuildInputs = [ pkgs.nix ];
+            template = pkgs.writeText "flake.lock.in" (
+              builtins.toJSON {
+                nodes = nodes // {
+                  root.inputs.vanixiets = "vanixiets";
+                  vanixiets = {
+                    inputs = under own.nodes.${own.root}.inputs;
+                    locked = {
+                      type = "path";
+                      path = source;
+                      narHash = "@narHash@";
+                    };
+                    original = {
+                      type = "path";
+                      path = source;
+                    };
+                  };
                 };
-                original = {
-                  type = "path";
-                  path = source;
-                };
-              };
-            };
-            root = "root";
-            version = 7;
+                root = "root";
+                version = 7;
+              }
+            );
           }
-        );
+          ''
+            substitute "$template" "$out" \
+              --replace-fail @narHash@ "$(nix-hash --type sha256 --sri ${self})"
+          '';
       # Every locked input's source, registered in the target's store so
       # its evaluation finds each at its narHash and fetches nothing.
       inputSources = [

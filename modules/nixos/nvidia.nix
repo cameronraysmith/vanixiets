@@ -100,7 +100,7 @@
 
       # GPU monitoring and debugging tools
       environment.systemPackages = with pkgs; [
-        nvtopPackages.nvidia # htop-like GPU monitor (better than nvidia-smi for monitoring)
+        nvtop # htop-like GPU monitor (better than nvidia-smi for monitoring)
         pciutils # lspci for debugging GPU detection
       ];
 
