@@ -27,9 +27,9 @@ This change is a design; nothing in it is built until the operator answers its o
 
 **Names**
 - From: hosts and services are named only under `vanixiets.internal`, from the registry.
-- To: tailnet names come from headscale under a base domain, `ts.vanixiets.internal` or `vanixiets-tailnet.internal` as the operator chooses; `vanixiets.internal` is unchanged.
+- To: tailnet names come from headscale under `vanixiets-tailnet.internal`, a zone beside `vanixiets.internal`, which is unchanged.
 - Reason: tailnet addresses are assigned at registration and cannot come from the registry.
-- Impact: with `ts.vanixiets.internal`, the mesh registry gains an assertion reserving the label `ts`, made by the mesh change's owner.
+- Impact: none on the mesh registry; the two zones are disjoint.
 
 ## Capabilities
 
@@ -50,5 +50,5 @@ This change is a design; nothing in it is built until the operator answers its o
 - New, when built: `modules/clan/services/headscale/` (roles `server` and `peer`, README, policy generator, darwin launchd override) and its instance `modules/clan/inventory/services/headscale.nix`; a `headscale` CNAME in `modules/terranix/cloudflare.nix`; the obligations `tailnetPeerObligations` and `tailnetServerObligations`; the runtime test `vmTests.x86_64-linux.headscale-tailnet` and the darwin clone test `tailnet-peer`, with their size-class entries.
 - Changed, when built: `modules/machines/nixos/cinnabar/caddy.nix` (the site generator refuses tailnet sources on sites not admitted).
 - Vars, after the standing-credentials decision: headscale's noise and relay keys on cinnabar; a fleet pre-authentication key only if the operator chooses one.
-- Mesh contract: unchanged, except the `ts` label reservation if `ts.vanixiets.internal` is chosen.
+- Mesh contract: unchanged.
 - Out of scope: replacing tincr, the tailnet as a deploy path, exit nodes, burst nodes, blackphos.

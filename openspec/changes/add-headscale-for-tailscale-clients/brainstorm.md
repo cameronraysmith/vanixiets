@@ -99,6 +99,7 @@ He asked for a better architecture than that if one exists.
 31. Each peer's `Hostname` is its registry name, and the base domain is derived from the fleet domain.
 32. nix-darwin wraps the launchd `command` in `/bin/sh -c`, so the override replaces `command`; a fixed tun number is unconfirmed on macOS, with the bare `utun` as the fallback.
 33. The runtime test is medium and unmeasured; the darwin policy grants a Mac exactly its ports, `RunSSHServer` is off on Macs, and the clone test shows an undeclared port refused.
+34. Q1 answered: tailnet names are under `vanixiets-tailnet.internal`. Two observations settled it: no fleet CA carries X.509 name constraints, so one name tree buys nothing on the certificate side; and macOS's choice of the resolver file with the most matching labels is documented in `resolver(5)` and in Apple's published mDNSResponder (`BetterMatchForName`) but not observed on a fleet Mac. Disjoint zones make neither matter, and the mesh contract keeps no `ts` reservation.
 
 ## Facts that shaped the decisions
 

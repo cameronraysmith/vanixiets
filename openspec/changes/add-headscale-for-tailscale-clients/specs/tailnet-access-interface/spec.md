@@ -23,7 +23,7 @@ The network map a registered tailnet device receives SHALL contain exactly one s
 
 ### Requirement: A tailnet device is answered only the admitted services' names
 
-A registered tailnet device's DNS SHALL answer `<label>.vanixiets.internal` with cinnabar's overlay address for each admitted label (`ntfy` and `matrix` at first), and SHALL answer no other name under `vanixiets.internal`; tailnet member names SHALL be under the base domain derived from the fleet domain, whose choice is open (design Q1).
+A registered tailnet device's DNS SHALL answer `<label>.vanixiets.internal` with cinnabar's overlay address for each admitted label (`ntfy` and `matrix` at first), and SHALL answer no other name under `vanixiets.internal`; tailnet member names SHALL be under `vanixiets-tailnet.internal`.
 
 **Relies on**: A128 (`.internal` is reserved for private use).
 
