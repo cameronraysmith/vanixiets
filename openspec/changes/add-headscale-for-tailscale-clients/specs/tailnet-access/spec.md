@@ -1,0 +1,77 @@
+## ADDED Requirements
+
+### Requirement: A tailnet device reaches each admitted service by its canonical name
+
+A tailnet device SHALL reach every admitted service by the same canonical name an overlay member uses, without joining the overlay network and with nothing installed on it beyond a tailnet client and the fleet's root certificate.
+
+**Relies on**: A718 (a tailnet client accepts the fleet's control server), A721 (an iOS device trusts the fleet's root certificate only after full trust is enabled).
+**Scope**: admitted services hosted on the tailnet server; a service on another overlay member is not reachable from the tailnet.
+
+#### Scenario: A person opens the notification service from an iPhone
+
+- **WHEN** a registered iPhone that trusts the fleet's root certificate opens `https://ntfy.vanixiets.internal`
+- **THEN** the notification service answers, and the iPhone accepts the certificate it presents
+
+### Requirement: The tailnet refuses everything the tailnet policy does not admit
+
+A tailnet device SHALL be refused every address and port the tailnet policy does not admit and every service on the tailnet server that is not an admitted service, SHALL learn no canonical name other than those of the admitted services, and SHALL NOT reach another tailnet device.
+
+**Relies on**: A719 (unmatched traffic is denied once the policy has rules), A720 (rules cannot tell two web sites on one address apart, which is why the tailnet server also refuses services that are not admitted).
+
+#### Scenario: A service that is not admitted is opened
+
+- **WHEN** a registered tailnet device opens `https://omnigraph.vanixiets.internal` on cinnabar
+- **THEN** the request is refused
+
+#### Scenario: A remote login is tried on the tailnet server
+
+- **WHEN** a registered tailnet device opens a remote-login connection to cinnabar
+- **THEN** no connection is made
+
+#### Scenario: Another member's name is looked up
+
+- **WHEN** a registered tailnet device looks up `magnetite.vanixiets.internal`
+- **THEN** it gets no address
+
+#### Scenario: One tailnet device tries another
+
+- **WHEN** one registered tailnet device opens any port on another
+- **THEN** no connection is made
+
+### Requirement: The tailnet gives no path to any other overlay member
+
+No tailnet device SHALL reach any overlay member other than the tailnet server, at any address or port, through the tailnet.
+
+**Reason**: the overlay network trusts every member to carry other members' packets, and a tailnet device is not a member.
+
+#### Scenario: A tailnet device tries another overlay member
+
+- **WHEN** a registered tailnet device opens a port on magnetite's overlay address
+- **THEN** no connection is made
+
+### Requirement: Only the operator admits a tailnet device
+
+A device SHALL join the tailnet only when the operator registers it, and SHALL leave it when the operator removes it.
+
+#### Scenario: A device asks to join
+
+- **WHEN** a device points its tailnet client at the control server
+- **THEN** it reaches nothing until the operator registers it
+
+### Requirement: The overlay network does not depend on the tailnet
+
+Every overlay member SHALL reach every other overlay member and every service on the overlay network whether the control server and the relay are running or not.
+
+#### Scenario: The control server is stopped
+
+- **WHEN** the control server and the relay on cinnabar are stopped for a bounded window
+- **THEN** pyrite still resolves and opens `https://ntfy.vanixiets.internal` over the overlay network
+
+### Requirement: Tailnet traffic is relayed only by the fleet
+
+Tailnet traffic that cannot pass directly SHALL be relayed only through the fleet's own relay.
+
+#### Scenario: A device behind a restrictive network
+
+- **WHEN** a registered device cannot reach the tailnet server directly
+- **THEN** its traffic passes through the fleet's relay and through no relay outside the fleet
