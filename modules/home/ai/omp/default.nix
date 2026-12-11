@@ -358,10 +358,6 @@ let
             task.agentModelOverrides = {
               scout = lib.mkDefault "@scout";
             };
-            # omp's default, declared so flake.lib.ompModelRouting reads it:
-            # no agent picks a subagent's model per call.
-            task.perCallModel = lib.mkDefault "off";
-
             # Each chat role has its own list. Neon through google-ai-ultra,
             # a training provider the terms table (modules/lib/provider-terms.nix)
             # accepts only as the last entry of the lists named there, is the
@@ -716,6 +712,25 @@ in
       programs.omp.settings.prewalk.into = lib.mkDefault "@default";
       programs.omp.settings.task.autoParallel = lib.mkDefault "on";
       programs.omp.settings.act.enabled = lib.mkDefault "off";
+      # Any agent picks a task call's model from the allow list, which names
+      # each model by its exact provider/model id. omp grants a listed model
+      # only when it is the value of a configured role: Fable is plan's, Opus
+      # default's, Sonnet smol's, Haiku tiny's, and Neon the review role's.
+      # Neon is on a training provider the terms table
+      # (modules/lib/provider-terms.nix) accepts as the review role's own
+      # value and as an allow-list entry, so "@review" written elsewhere is
+      # still refused; the role's list is empty, so a session on it falls
+      # back no further. Homes without this block keep omp's default "off".
+      programs.omp.settings.task.perCallModel = lib.mkDefault "on";
+      programs.omp.settings.task.perCallModelAllow = lib.mkDefault [
+        "anthropic/claude-fable-5-2"
+        "anthropic/claude-opus-5-5"
+        "anthropic/claude-sonnet-5-5"
+        "anthropic/claude-haiku-5-5"
+        "google-ai-ultra/gemini-4-neon"
+      ];
+      programs.omp.settings.modelRoles.review = lib.mkDefault "google-ai-ultra/gemini-4-neon:high";
+      programs.omp.settings.retry.fallbackChains.review = lib.mkDefault [ ];
     };
   flake.modules.homeManager.omp = content;
 
@@ -730,7 +745,7 @@ in
       class = "third-party-key";
     };
     "outside:omp-google-ai-ultra-grant-stibnite" = {
-      select = "omp's Google AI Ultra OAuth grant on stibnite, from /login and kept in ~/.omp/agent/agent.db: its refresh token is bound to a DPoP key, and Google ends the grant 7 days after sign-in, so each new /login replaces it. It serves the last entry of the fallback lists flake.lib.providerTerms.google-ai-ultra accepts, whose revisit note says when they are reconsidered";
+      select = "omp's Google AI Ultra OAuth grant on stibnite, from /login and kept in ~/.omp/agent/agent.db: its refresh token is bound to a DPoP key, and Google ends the grant 7 days after sign-in, so each new /login replaces it. It serves the uses flake.lib.providerTerms.google-ai-ultra accepts (the last entry of the fallback lists, the review role and the per-call model allow list), whose revisit note says when they are reconsidered";
       origin = "issued";
       place = "google-account";
       procedure = "relogin";

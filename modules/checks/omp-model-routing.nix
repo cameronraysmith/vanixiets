@@ -106,7 +106,7 @@
         zdr = true;
       };
 
-      workstation = {
+      shared = {
         inherit
           settings
           watchdog
@@ -115,11 +115,31 @@
           ;
         inherit (routing) requiredRoles;
       };
+      perCallAllow = [
+        fable
+        opus
+        sonnet
+        haiku
+        "google-ai-ultra/gemini-4-neon"
+      ];
+      # The interactive home picks a task call's model from the allow list,
+      # which omp grants only for a configured role's value, so Neon has the
+      # review role and that role an empty list.
+      workstation = lib.recursiveUpdate shared {
+        settings = {
+          modelRoles.review = neon;
+          task = {
+            perCallModel = "on";
+            perCallModelAllow = perCallAllow;
+          };
+          retry.fallbackChains.review = [ ];
+        };
+      };
       sonnet-neon = [
         "${sonnet}:medium"
         neon
       ];
-      worker = lib.recursiveUpdate workstation {
+      worker = lib.recursiveUpdate shared {
         allowTrainingFallbackOnAnyError = true;
         settings.retry.fallbackOn = "any";
         settings.retry.fallbackChains = {
@@ -326,21 +346,52 @@
           "agentModelOverrides"
           "scout"
         ] "@sccout") "task.agentModelOverrides.scout: @sccout names no role";
-        per-call-allow-names-training = mutant workstation (
+        preset-review-role-on-neon = mutant workstation (setIn [
+          "settings"
+          "modelPresets"
+          "cheap"
+          "modelRoles"
+          "review"
+        ] neon) (trainingAt "modelPresets.cheap.modelRoles.review" neon);
+        agent-override-on-review = mutant workstation (setIn [
+          "settings"
+          "task"
+          "agentModelOverrides"
+          "reviewer"
+        ] "@review") (trainingAt "task.agentModelOverrides.reviewer" neon);
+        task-role-on-neon = mutant workstation (
+          d:
+          lib.recursiveUpdate d {
+            settings.modelRoles.task = neon;
+            settings.retry.fallbackChains.task = [ ];
+          }
+        ) (trainingAt "modelRoles.task" neon);
+        review-list-gains-entry = mutant workstation (setIn
+          [ "settings" "retry" "fallbackChains" "review" ]
+          [ "${opus}:medium" ]
+        ) "retry.fallbackChains.review: the list of a training provider's model or role must be empty";
+        per-call-allow-on-unaccepted-training-provider =
+          mutant workstation
+            (setIn [ "settings" "task" "perCallModelAllow" ] (
+              perCallAllow ++ [ "antigravity-cli/gemini-4-neon" ]
+            ))
+            "task.perCallModelAllow: antigravity-cli/gemini-4-neon reaches the training provider antigravity-cli outside the declared exceptions";
+        per-call-allow-unclassified =
+          mutant workstation
+            (setIn [ "settings" "task" "perCallModelAllow" ] (
+              perCallAllow ++ [ "openrouter/google/gemini-3.5-flash-lite" ]
+            ))
+            "task.perCallModelAllow: openrouter/google/gemini-3.5-flash-lite is on a provider or model the terms table does not class";
+        per-call-empty-allow = mutant workstation (
           d:
           setIn [ "settings" "task" ] (
             d.settings.task
             // {
-              perCallModel = "on";
-              perCallModelAllow = [ "google-ai-ultra/gemini-4-neon" ];
+              perCallModel = "eval";
+              perCallModelAllow = [ ];
             }
           ) d
-        ) "task.perCallModelAllow: google-ai-ultra/gemini-4-neon reaches the training provider";
-        per-call-empty-allow = mutant workstation (setIn [
-          "settings"
-          "task"
-          "perCallModel"
-        ] "eval") "task.perCallModel: eval with an empty task.perCallModelAllow";
+        ) "task.perCallModel: eval with an empty task.perCallModelAllow";
         watchdog-advisor-on-training =
           mutant workstation
             (

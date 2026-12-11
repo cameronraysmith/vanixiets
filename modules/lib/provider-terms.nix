@@ -49,10 +49,12 @@
         "retry.fallbackChains.slow[last]"
         "retry.fallbackChains.advisor[last]"
         "retry.fallbackChains.anthropic/claude-fable-5-2[last]"
+        "modelRoles.review"
+        "task.perCallModelAllow"
       ];
       revisit = {
         decided = "2026-12-10";
-        note = "Accepted only as the last entry of the default, plan, task, vision, scout, slow and advisor lists and of the list keyed by the Fable model, until the privacy work revisits it.";
+        note = "Accepted only as the last entry of the default, plan, task, vision, scout, slow and advisor lists and of the list keyed by the Fable model, as the review role's model, and as an entry of the per-call model allow list, until the privacy work revisits it.";
       };
     };
 

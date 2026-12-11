@@ -1,8 +1,10 @@
 # flake.lib.ompModelRouting.problems { settings, watchdog, models, terms,
 # requiredRoles }: the problems in an omp home's declared routing, empty when
-# no setting that names a model reaches a training
-# provider except at the last entry of a list in backstopLists, such an entry
-# is reached only after a usage limit and its model keys an empty list, a
+# no setting that names a model reaches a training provider except at the
+# last entry of a list in backstopLists, at the review role's own site, or in
+# task.perCallModelAllow while task.perCallModel is not off, a list entry on
+# a training provider is reached only after a usage limit and its model keys
+# an empty list, the list of a role on a training provider is empty, a
 # zero-retention model carries its terms' routing block, every required role
 # has a list of its own, unusable providers are disabled, generate_image is
 # off, live.endpoint names a host a local terms entry lists, with no
@@ -33,8 +35,7 @@ let
     ;
 
   # The lists whose last entry may be a training provider: the chat roles
-  # and the list keyed by the Fable model. A training provider's
-  # acceptedUses beyond these is an undeclared exception.
+  # and the list keyed by the Fable model.
   backstopLists = [
     "default"
     "plan"
@@ -45,7 +46,15 @@ let
     "advisor"
     "anthropic/claude-fable-5-2"
   ];
-  permittedExceptions = map (key: "retry.fallbackChains.${key}[last]") backstopLists;
+  # The exceptions a training provider's acceptedUses may name: those last
+  # entries, the review role's own value, which omp's per-call model choice
+  # requires of a listed model (only a configured role's value is granted),
+  # and the per-call allow list itself. A selector written elsewhere, "@review"
+  # included, is no exception. Any other accepted use is undeclared.
+  permittedExceptions = map (key: "retry.fallbackChains.${key}[last]") backstopLists ++ [
+    "modelRoles.review"
+    "task.perCallModelAllow"
+  ];
 
   # omp's KIND_ROLE_IDS (modes/view-model/overlays/model-browser.ts): these
   # never inherit default's list and need none of their own.
@@ -269,11 +278,14 @@ let
         ) (watchdog.advisors or [ ])
       );
 
+      # The allow list is read only while per-call model choice is on, and
+      # its tag is the exception the terms table may accept.
       perCallOn = perCallModel != "off";
       perCallSites = optionals perCallOn (
         map (selector: {
           site = "task.perCallModelAllow";
           inherit selector;
+          tag = "task.perCallModelAllow";
         }) perCallAllow
       );
 

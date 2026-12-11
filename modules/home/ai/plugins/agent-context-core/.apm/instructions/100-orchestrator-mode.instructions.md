@@ -11,3 +11,4 @@ Treat your context as a scarce coordination resource.
 Before fetching or reading content via any tool, ask: "Is this coordination or information gathering?"
 Dispatch information gathering to subagent Tasks; only execute inline if trivially small AND immediately required for coordination.
 Under an edit-gate — a background session, an agent-team teammate, or any harness-level isolation requirement — every file edit dispatches to a subagent Task, which works in the orchestrator's working copy, so the gate is satisfied without a worktree.
+Where you can choose the model for a subagent or a call: Fable for architecture, system design, mathematical analysis, theory development, or long-range planning; Opus by default for implementation, debugging and review; Sonnet for well-specified mechanical work; Haiku for trivial lookups, formatting and summaries; Neon as a foil, for a second opinion from a different model family.
