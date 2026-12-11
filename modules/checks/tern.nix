@@ -2,7 +2,8 @@
 # that must be rejected by message: the ternInNoPackageList judge over literal
 # hosts, one per class and package list; the viewer aspect on a standalone
 # home with a stub osConfig (fish only on a session host, the two widths
-# app-owned, nothing delivered where viewer is false or no record exists);
+# app-owned, the profile's desktop entry and PATH entry on a Linux viewer
+# only, nothing delivered where viewer is false or no record exists);
 # and tern-install's derivation naming no Tern derivation. The comparisons run
 # in the builder.
 {
@@ -118,14 +119,19 @@
             own
           ];
         }).config;
+      profileBin = "/nix/var/nix/profiles/tern/bin";
       # The aspect's rules for a record, independent of how the module
       # writes them.
       rules =
-        record: h:
+        record: isDarwin: h:
         let
           viewer = record != null && record.viewer;
           session = record != null && record.sessionHost != null;
           entry = h.managedConfigs.tern or null;
+          launch = viewer && !isDarwin;
+          desktop = h.xdg.desktopEntries.Tern or null;
+          onPath = lib.elem profileBin h.home.sessionPath;
+          where = if isDarwin then "on darwin" else "where viewer is false";
         in
         lib.optional (!viewer && entry != null) "managedConfigs.tern is delivered where viewer is false"
         ++ lib.optional (viewer && entry == null) "a viewer has no managedConfigs.tern"
@@ -135,14 +141,24 @@
               builtins.toJSON (entry.settings.shell or null)
             } on a host whose sessionHost is ${builtins.toJSON session}"
           ++ lib.optional (entry.appOwned != widths) "appOwned is ${builtins.toJSON entry.appOwned}"
-        );
+        )
+        ++ lib.optional (launch && desktop == null) "a Linux viewer has no Tern desktop entry"
+        ++ lib.optional (
+          launch && desktop != null && desktop.exec != "${profileBin}/tern"
+        ) "the Tern desktop entry runs ${builtins.toJSON desktop.exec}"
+        ++ lib.optional (
+          launch && desktop != null && (desktop.settings.TryExec or null) != "${profileBin}/tern"
+        ) "the Tern desktop entry's TryExec is ${builtins.toJSON (desktop.settings.TryExec or null)}"
+        ++ lib.optional (launch && !onPath) "a Linux viewer lacks ${profileBin} on sessionPath"
+        ++ lib.optional (!launch && desktop != null) "a Tern desktop entry is delivered ${where}"
+        ++ lib.optional (!launch && onPath) "${profileBin} is on sessionPath ${where}";
       homeCase =
         args: want:
         let
           record = if args.hostName == null then null else records.${args.hostName} or null;
         in
         {
-          got = rules record (home args);
+          got = rules record (args.isDarwin or false) (home args);
           inherit want;
         };
       homeCases = {
@@ -171,6 +187,13 @@
             settings = { };
           };
         } [ "managedConfigs.tern is delivered where viewer is false" ];
+        mutant-desktop-entry-without-viewer = homeCase {
+          hostName = "session-only";
+          own.xdg.desktopEntries.Tern = {
+            name = "Tern";
+            exec = "${profileBin}/tern";
+          };
+        } [ "a Tern desktop entry is delivered where viewer is false" ];
       };
 
       # The derivations a derivation's attributes name directly: runtimeInputs
@@ -216,8 +239,8 @@
           }
           ''
             set -euo pipefail
-            jq -e '(.packageCases | length) == 8 and (.homeCases | length) == 8 and (.installCases | length) == 2' "$casesPath" > /dev/null \
-              || { echo "tern: expected 8 package, 8 home and 2 install cases" >&2; exit 1; }
+            jq -e '(.packageCases | length) == 8 and (.homeCases | length) == 9 and (.installCases | length) == 2' "$casesPath" > /dev/null \
+              || { echo "tern: expected 8 package, 9 home and 2 install cases" >&2; exit 1; }
             wrong=$(jq -r '
               to_entries[] | .key as $set | .value | to_entries[]
               | select(.value.got != .value.want)
