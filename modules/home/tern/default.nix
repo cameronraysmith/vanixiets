@@ -2,7 +2,8 @@
 # settings.json as a managed file, since Tern saves by rename and would
 # replace a store symlink. Every primary attachment's home imports it; it
 # takes effect where flake.lib.tern.hosts says viewer, adding shell = fish on
-# a session host. It installs no Tern package (Tern.app updates itself).
+# a session host. It installs no Tern package (Tern.app updates itself); on
+# Linux it launches the profile tern-install fills, by its literal path.
 { config, ... }:
 let
   managedConfigsModule = config.flake.modules.homeManager.managedConfigs;
@@ -47,7 +48,7 @@ in
           if isDarwin then support else "${config.xdg.stateHome}/tern"
         ) "Tern's state directory, holding a session host's host key.";
         cacheDir = readOnlyPath (lib.types.nullOr lib.types.str) (
-          if isDarwin then "${home}/Library/Caches/Tern" else null
+          if isDarwin then "${home}/Library/Caches/Tern" else "${config.xdg.cacheHome}/tern"
         ) "Tern's cache directory; null where it has not been observed.";
         carlyDir = readOnlyPath (lib.types.nullOr lib.types.str) (
           if isDarwin then "${support}/carly" else null
@@ -111,6 +112,20 @@ in
           name: source:
           lib.nameValuePair "${lib.removePrefix "${home}/" cfg.configDir}/plugins/${name}" { inherit source; }
         ) cfg.plugins;
+
+        # Literal profile paths: the package would put Tern in this closure.
+        xdg.desktopEntries.Tern = lib.mkIf (!isDarwin) {
+          name = "Tern";
+          exec = "/nix/var/nix/profiles/tern/bin/tern";
+          terminal = false;
+          categories = [
+            "System"
+            "TerminalEmulator"
+          ];
+          # Hidden until tern-install has filled the profile.
+          settings.TryExec = "/nix/var/nix/profiles/tern/bin/tern";
+        };
+        home.sessionPath = lib.mkIf (!isDarwin) [ "/nix/var/nix/profiles/tern/bin" ];
       };
     };
 }
