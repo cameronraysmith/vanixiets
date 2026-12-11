@@ -426,19 +426,14 @@ let
             # sessions where Fable is picked by hand.
             providers.anthropic.serverSideFallback = lib.mkDefault true;
 
-            # Entries must be strings: a bare number is read as a base window
-            # in tokens, not a percentage (src/config/compaction-threshold.ts
-            # parseThresholdEntry). The background summary has no setting of
-            # its own and starts 32K tokens below the trigger
-            # (src/session/speculation-lead.ts). An exact key outranks a `*`
-            # prefix, so the prefixes cover later models of each line until
-            # one gets an exact key of its own.
-            compaction.modelThresholds = {
-              "anthropic/claude-opus-5-5" = lib.mkDefault "54%";
-              "anthropic/claude-fable-5-2" = lib.mkDefault "54%";
-              "anthropic/claude-opus-*" = lib.mkDefault "54%";
-              "anthropic/claude-fable-*" = lib.mkDefault "54%";
-            };
+            # Every model compacts at 54% of its context window, so a 1M-token
+            # window compacts near 540K (src/agent compaction.ts
+            # resolveThresholdTokens; values outside 1..99 are clamped). A
+            # compaction.modelThresholds entry for a model replaces this
+            # percentage. The background summary has no setting of its own
+            # and starts 32K tokens below the trigger
+            # (src/session/speculation-lead.ts).
+            compaction.thresholdPercent = lib.mkDefault 54;
 
             # Idle shake runs only before the first prompt to a session left
             # idle past compaction.idleTimeoutSeconds or with an expired cache,
