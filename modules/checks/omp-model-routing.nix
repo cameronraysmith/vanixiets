@@ -1,10 +1,10 @@
 # checks.x86_64-linux.omp-model-routing: flake.lib.ompModelRouting.problems
 # finds no problem in literal declarations of a workstation home and a worker
-# home, and exactly the problems each mutant targets. An expected problem the
-# judge does not raise is added to its messages, so a mutant that raises
-# another problem fails its count. The fixtures are literals and the terms
-# table is the real one; they do not depend on the build system, so the check
-# runs on x86_64-linux only.
+# home, and exactly the problems each mutant targets. When an expected
+# problem is not raised, the judge adds a line for it and one for every
+# expectation, so the case exceeds its count whatever else it raised. The
+# fixtures are literals and the terms table is the real one; they do not
+# depend on the build system, so the check runs on x86_64-linux only.
 { self, lib, ... }:
 {
   perSystem =
@@ -79,6 +79,12 @@
         ];
         generate_image.enabled = false;
         live.endpoint = "http://127.0.0.1:0/v1";
+        prewalk = {
+          from = "@plan";
+          into = "@default";
+          autoTarget = "@initial";
+        };
+        mnemopi.llmMode = "smol";
       };
 
       watchdog.advisors = [
@@ -175,10 +181,45 @@
         data = mutate base;
         expect = lib.toList expect;
       };
+      trainingAt =
+        site: selector:
+        "${site}: ${selector} reaches the training provider google-ai-ultra outside the declared exceptions";
+      # Neon written literally at one settings path, which no exception covers.
+      onNeon =
+        path: site: mutant workstation (setIn ([ "settings" ] ++ path) neon) (trainingAt site neon);
 
       cases = lib.mapAttrs (_: c: c // { problems = lib.length c.expect; }) {
         control-workstation = control workstation;
         control-worker = control worker;
+        control-agent-switches = control (
+          lib.recursiveUpdate workstation {
+            settings.task = {
+              agentPrewalk.task = "on";
+              agentPrewalkAuto.task = "False";
+              agentAdvisor = {
+                task = "true";
+                reviewer = "OFF";
+              };
+            };
+          }
+        );
+        control-preset-resolves-within = control (
+          setIn [ "settings" "modelPresets" "cheap" "modelRoles" ] {
+            default = "${sonnet}:medium";
+            smol = "@default";
+          } workstation
+        );
+        control-bare-target-on-own-provider = control (
+          setIn
+            [ "models" "providers" "openrouter" "models" ]
+            [
+              {
+                id = "typesafe/jev-1.13";
+                compactionModel = "typesafe/jev-1.14";
+              }
+            ]
+            workstation
+        );
 
         smol-list-reaches-neon =
           mutant workstation (setIn [ "settings" "retry" "fallbackChains" "smol" ] [ neon ])
@@ -371,6 +412,138 @@
           "live"
           "endpoint"
         ] "https://api.openai.com/v1") "live.endpoint: https://api.openai.com/v1 is on api.openai.com";
+        prewalk-from-on-neon = onNeon [ "prewalk" "from" ] "prewalk.from";
+        prewalk-into-on-neon = onNeon [ "prewalk" "into" ] "prewalk.into";
+        prewalk-auto-target-on-neon = onNeon [ "prewalk" "autoTarget" ] "prewalk.autoTarget";
+        agent-prewalk-on-neon = onNeon [ "task" "agentPrewalk" "reviewer" ] "task.agentPrewalk.reviewer";
+        agent-prewalk-auto-on-neon = onNeon [
+          "task"
+          "agentPrewalkAuto"
+          "reviewer"
+        ] "task.agentPrewalkAuto.reviewer";
+        agent-advisor-on-neon = onNeon [ "task" "agentAdvisor" "reviewer" ] "task.agentAdvisor.reviewer";
+        edit-magic-model-on-neon = onNeon [ "edit" "magic" "model" ] "edit.magic.model";
+        sharpshooter-model-on-neon = onNeon [ "sharpshooter" "model" ] "sharpshooter.model";
+        find-verify-model-on-neon = onNeon [ "find" "verifyModel" ] "find.verifyModel";
+        preset-role-on-neon =
+          mutant workstation
+            (setIn [ "settings" "modelPresets" "cheap" "modelRoles" ] {
+              default = neon;
+              smol = "@default";
+            })
+            [
+              (trainingAt "modelPresets.cheap.modelRoles.default" neon)
+              (trainingAt "modelPresets.cheap.modelRoles.smol" neon)
+            ];
+        compaction-model-on-neon =
+          mutant workstation
+            (setIn
+              [ "models" "providers" "openrouter" "models" ]
+              [
+                {
+                  id = "typesafe/jev-1.13";
+                  compactionModel = "google-ai-ultra/gemini-4-neon";
+                }
+              ]
+            )
+            (
+              trainingAt "models.providers.openrouter.models[0](typesafe/jev-1.13).compactionModel" "google-ai-ultra/gemini-4-neon"
+            );
+        override-compaction-model-on-neon =
+          mutant workstation
+            (setIn [
+              "models"
+              "providers"
+              "openrouter"
+              "modelOverrides"
+              "typesafe/jev-1.14"
+              "compactionModel"
+            ] "google-ai-ultra/gemini-4-neon")
+            (
+              trainingAt "models.providers.openrouter.modelOverrides.\"typesafe/jev-1.14\".compactionModel" "google-ai-ultra/gemini-4-neon"
+            );
+        promotion-target-bare-id-on-neon =
+          mutant workstation
+            (setIn
+              [ "models" "providers" "google-ai-ultra" "models" ]
+              [
+                {
+                  id = "gemini-4-neon-lite";
+                  contextPromotionTarget = "gemini-4-neon";
+                }
+              ]
+            )
+            (
+              trainingAt "models.providers.google-ai-ultra.models[0](gemini-4-neon-lite).contextPromotionTarget" "google-ai-ultra/gemini-4-neon"
+            );
+        override-promotion-target-on-neon =
+          mutant workstation
+            (setIn [
+              "models"
+              "providers"
+              "openrouter"
+              "modelOverrides"
+              "typesafe/jev-1.14"
+              "contextPromotionTarget"
+            ] "google-ai-ultra/gemini-4-neon")
+            (
+              trainingAt "models.providers.openrouter.modelOverrides.\"typesafe/jev-1.14\".contextPromotionTarget" "google-ai-ultra/gemini-4-neon"
+            );
+        spotlight-experiment-enabled =
+          mutant workstation (setIn [ "settings" "spotlight" "experiment" "enabled" ] true)
+            "spotlight.experiment.enabled: true sends tool output to spotlight.url, an endpoint no entry of the terms table classes";
+        spotlight-url-declared = mutant workstation (setIn [ "settings" "spotlight" "url" ]
+          "https://spotlight.example.com/v1"
+        ) "spotlight.url: https://spotlight.example.com/v1 is an endpoint no entry";
+        mnemopi-llm-remote =
+          mutant workstation
+            (
+              d:
+              lib.recursiveUpdate d {
+                settings.mnemopi = {
+                  llmMode = "remote";
+                  llmBaseUrl = "https://llm.example.com/v1";
+                };
+              }
+            )
+            "mnemopi.llmMode: remote sends memory extraction to mnemopi.llmBaseUrl (https://llm.example.com/v1), an endpoint no entry";
+        mnemopi-embedding-api-url = mutant workstation (setIn [ "settings" "mnemopi" "embeddingApiUrl" ]
+          "https://embed.example.com/v1"
+        ) "mnemopi.embeddingApiUrl: https://embed.example.com/v1 is an endpoint no entry";
+        provider-remote-compaction-endpoint =
+          mutant workstation
+            (setIn [
+              "models"
+              "providers"
+              "openrouter"
+              "remoteCompaction"
+              "endpoint"
+            ] "https://compact.example.com/v1")
+            "models.providers.openrouter.remoteCompaction.endpoint: https://compact.example.com/v1 is an endpoint no entry";
+        model-remote-compaction-v2-endpoint =
+          mutant workstation
+            (setIn
+              [ "models" "providers" "openrouter" "models" ]
+              [
+                {
+                  id = "typesafe/jev-1.13";
+                  remoteCompaction.v2Endpoint = "https://compact.example.com/v2";
+                }
+              ]
+            )
+            "models.providers.openrouter.models[0](typesafe/jev-1.13).remoteCompaction.v2Endpoint: https://compact.example.com/v2 is an endpoint no entry";
+        override-remote-compaction-streaming-endpoint =
+          mutant workstation
+            (setIn [
+              "models"
+              "providers"
+              "openrouter"
+              "modelOverrides"
+              "typesafe/jev-1.14"
+              "remoteCompaction"
+              "streamingEndpoint"
+            ] "https://stream.example.com/v1")
+            "models.providers.openrouter.modelOverrides.\"typesafe/jev-1.14\".remoteCompaction.streamingEndpoint: https://stream.example.com/v1 is an endpoint no entry";
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
@@ -386,7 +559,12 @@
             seen = routing.problems case.data;
             missing = lib.filter (e: !lib.any (lib.hasInfix e) seen) case.expect;
           in
-          seen ++ map (e: "expected problem not raised: ${e}") missing;
+          if missing == [ ] then
+            seen
+          else
+            seen
+            ++ map (e: "expected problem not raised: ${e}") missing
+            ++ map (e: "expected: ${e}") case.expect;
         inherit cases;
       };
     };
