@@ -114,13 +114,19 @@ The bridge SHALL use a file in `~/.cache/voice-local` only if its sha256 matches
 ### Requirement: The bridge starts on a connection and exits when idle
 
 The `live-voice` home module SHALL declare a launchd user agent in the `user` domain whose only socket listens on 127.0.0.1:9932, with neither `RunAtLoad` nor `KeepAlive`.
-The bridge SHALL stop llama-server and exit once no call has been open for five minutes.
+The bridge SHALL stop llama-server and exit once no call has been open for five minutes. A call SHALL count as open only until its sideband closes, its peer connection fails or closes, or 30 s pass after the answer without a sideband, whatever its teardown does.
 
 #### Scenario: The agent is evaluated
 
 - **WHEN** stibnite's system and crs58's home are evaluated
 - **THEN** `launchd.agents.live-voice-bridge` has `domain` `user`, and its config has `Sockets.Listeners` with `SockNodeName` `127.0.0.1` and `SockServiceName` `9932`, and neither `RunAtLoad` nor `KeepAlive` is true
 - Witness: `checks.aarch64-darwin.darwin-stibnite`
+
+#### Scenario: omp's side of a call goes away
+
+- **WHEN** omp's sideband closes while the bridge is still handling one of its events, or a call's teardown never finishes
+- **THEN** the call no longer counts as open, and the bridge exits after the idle period
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`, with mutants that end the call only after teardown, or never close a call without a sideband, failing it
 
 ### Requirement: A llama-server left by an earlier bridge is stopped
 

@@ -34,6 +34,12 @@ LOOPBACK_HOSTS = ("127.0.0.1", "::1")
 INPUT_RATE = 16_000
 OUTPUT_RATE = 48_000
 FRAME_SAMPLES = 960
+# A call whose sideband has not opened by then is abandoned: omp opens it right after
+# the answer, and nothing else would end a call whose peer vanished without closing.
+SIDEBAND_WAIT_SECONDS = 30
+# Each step of a call's teardown gets this long; a peer or upstream socket that never
+# finishes closing must not keep the call, and with it llama-server, alive.
+TEARDOWN_SECONDS = 5
 HANDED_ON = (
     "(The coding agent is answering what the person just said. Do not answer it yourself, even if "
     "you think you know. Reply with exactly these words and nothing else: On it.)"
@@ -587,6 +593,42 @@ class Call:
             if pc.connectionState in ("failed", "closed"):
                 await self.close()
 
+        self.tasks.append(asyncio.ensure_future(self.await_sideband()))
+
+    async def await_sideband(self) -> None:
+        await asyncio.sleep(SIDEBAND_WAIT_SECONDS)
+        if self.sideband is None:
+            await self.close()
+
+    async def take_sideband(self, ws) -> None:
+        """Read omp's events from `ws` until it closes; the call ends with it.
+
+        Events are handled in order by a separate task, so a handler still waiting on
+        llama-server does not keep the loop from seeing the sideband close.
+        """
+        from aiohttp import WSMsgType
+
+        self.sideband = ws
+        events: asyncio.Queue = asyncio.Queue()
+        self.tasks.append(asyncio.ensure_future(self.handle_events(events)))
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.TEXT:
+                    events.put_nowait(msg.data)
+        finally:
+            await asyncio.shield(self.close())
+
+    async def handle_events(self, events: asyncio.Queue) -> None:
+        while True:
+            data = await events.get()
+            try:
+                await self.from_omp(json.loads(data))
+            except Exception as exc:
+                log.exception("call %s", self.id)
+                await self.send([("omp", {"type": "error", "message": str(exc)})])
+                await self.close()
+                return
+
     async def send(self, actions: list) -> None:
         for target, message in actions:
             if target == "omp" and self.sideband is not None and not self.sideband.closed:
@@ -676,19 +718,23 @@ class Call:
                 0.3, lambda: asyncio.ensure_future(self.send(self.mapper.flush_final())))
 
     async def close(self) -> None:
+        """End the call: the bridge stops counting it before any teardown step can stall."""
         if self.closed:
             return
         self.closed = True
-        for ws in (self.conv, self.asr, self.sideband):
-            if ws is not None and not ws.closed:
-                await ws.close()
-        if self.http is not None:
-            await self.http.close()
-        await self.pc.close()
+        self.bridge.ended(self)
         for task in self.tasks:
             if task is not asyncio.current_task():
                 task.cancel()
-        self.bridge.ended(self)
+        steps = [ws.close() for ws in (self.conv, self.asr, self.sideband) if ws is not None and not ws.closed]
+        if self.http is not None:
+            steps.append(self.http.close())
+        steps.append(self.pc.close())
+        for step in steps:
+            try:
+                await asyncio.wait_for(step, TEARDOWN_SECONDS)
+            except Exception:
+                log.warning("call %s: a teardown step did not finish", self.id, exc_info=True)
 
 
 # The bridge
@@ -778,23 +824,14 @@ class Bridge:
                             headers={"Location": f"/v1/realtime/calls/{call_id}"})
 
     async def sideband(self, request):
-        from aiohttp import WSMsgType, web
+        from aiohttp import web
 
         call = self.calls.get(request.query.get("call_id", ""))
         if call is None:
             return web.Response(status=404, text="no such call")
         ws = web.WebSocketResponse(max_msg_size=0)
         await ws.prepare(request)
-        call.sideband = ws
-        async for msg in ws:
-            if msg.type == WSMsgType.TEXT:
-                try:
-                    await call.from_omp(json.loads(msg.data))
-                except Exception as exc:
-                    log.exception("call %s", call.id)
-                    await call.send([("omp", {"type": "error", "message": str(exc)})])
-                    break
-        await call.close()
+        await call.take_sideband(ws)
         return ws
 
     async def idle_watch(self, stop: asyncio.Event) -> None:

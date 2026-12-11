@@ -34,6 +34,19 @@ let
           "return bool(words) and all(w in {x for p in SOCIAL_PHRASES for x in p.split()} for w in words)";
       test = "Mapping.test_every_question_about_the_persons_work_is_handed_on";
     };
+    teardown-before-ended = {
+      program =
+        mutant "teardown-before-ended" "        self.closed = True\n        self.bridge.ended(self)\n"
+          "        self.closed = True\n        await self.pc.close()\n        self.bridge.ended(self)\n";
+      test = "CallLifetime.test_a_hanging_teardown_still_ends_the_call";
+    };
+    no-sideband-deadline = {
+      program =
+        mutant "no-sideband-deadline"
+          "        self.tasks.append(asyncio.ensure_future(self.await_sideband()))\n"
+          "";
+      test = "CallLifetime.test_a_call_that_never_gets_a_sideband_ends";
+    };
     active-dtls-role = {
       program = mutant "active-dtls-role" "    take_dtls_server_role(pc)\n" "";
       test = "Answer.test_the_answer_is_passive_with_one_loopback_candidate";

@@ -140,6 +140,112 @@ class HandOff(unittest.TestCase):
         self.assertEqual(self.m.flush_final(), [])
 
 
+class FakePeer:
+    """Stands in for an aiortc peer connection; `close` never returns when `hangs`."""
+
+    connectionState = "connected"
+
+    def __init__(self, hangs=False):
+        self.hangs = hangs
+
+    def getTransceivers(self):
+        return []
+
+    def on(self, event):
+        return lambda handler: handler
+
+    async def close(self):
+        if self.hangs:
+            await asyncio.Event().wait()
+
+
+class Owner:
+    """The part of a Bridge a Call reports to."""
+
+    def __init__(self):
+        self.calls = {}
+
+    def ended(self, call):
+        self.calls.pop(call.id, None)
+
+
+class CallLifetime(unittest.TestCase):
+    """A call ends, and the bridge can go idle, however its peer or sideband goes away."""
+
+    def call(self, owner, peer):
+        call = bridge.Call(owner, "rtc_test", peer, None)
+        owner.calls[call.id] = call
+        return call
+
+    def test_a_hanging_teardown_still_ends_the_call(self):
+        async def run():
+            owner = Owner()
+            call = self.call(owner, FakePeer(hangs=True))
+            closing = asyncio.ensure_future(call.close())
+            await asyncio.sleep(0.1)
+            ended = call.id not in owner.calls
+            closing.cancel()
+            return ended
+
+        self.assertTrue(asyncio.run(run()))
+
+    def test_a_call_that_never_gets_a_sideband_ends(self):
+        async def run():
+            owner = Owner()
+            self.call(owner, FakePeer())
+            await asyncio.sleep(bridge.SIDEBAND_WAIT_SECONDS + 0.5)
+            return owner.calls
+
+        saved, bridge.SIDEBAND_WAIT_SECONDS = getattr(bridge, "SIDEBAND_WAIT_SECONDS", 30), 0.2
+        try:
+            self.assertEqual(asyncio.run(run()), {})
+        finally:
+            bridge.SIDEBAND_WAIT_SECONDS = saved
+
+    def dropped_sideband_ends_the_call(self, **server_options):
+        """omp opens the sideband, sends one message the bridge is still handling, and leaves."""
+        import functools
+
+        import aiohttp
+        from aiohttp import test_utils, web
+
+        async def run():
+            owner = Owner()
+            call = self.call(owner, FakePeer())
+            busy = asyncio.Event()
+
+            async def stuck(ev):
+                busy.set()
+                await asyncio.Event().wait()
+
+            call.from_omp = stuck
+            app = web.Application()
+            app.router.add_get("/v1/realtime", functools.partial(bridge.Bridge.sideband, owner))
+            server = test_utils.TestServer(app, **server_options)
+            await server.start_server()
+            try:
+                async with aiohttp.ClientSession() as session:
+                    ws = await session.ws_connect(server.make_url(f"/v1/realtime?call_id={call.id}"))
+                    await ws.send_str(json.dumps({"type": "session.update", "session": {}}))
+                    await asyncio.wait_for(busy.wait(), 5)
+                    await ws.close()
+                for _ in range(50):
+                    if call.id not in owner.calls:
+                        break
+                    await asyncio.sleep(0.05)
+                return owner.calls
+            finally:
+                await server.close()
+
+        return asyncio.run(run())
+
+    def test_a_sideband_dropped_mid_message_ends_the_call(self):
+        self.assertEqual(self.dropped_sideband_ends_the_call(), {})
+
+    def test_a_cancelled_sideband_handler_ends_the_call(self):
+        self.assertEqual(self.dropped_sideband_ends_the_call(handler_cancellation=True), {})
+
+
 class Answer(unittest.TestCase):
     def test_the_answer_is_passive_with_one_loopback_candidate(self):
         from aiortc import RTCPeerConnection
