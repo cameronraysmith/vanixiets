@@ -4,7 +4,9 @@
 # (lib/tern.nix), because a closure holding it would reach the public cache.
 # Named stencil-tern because nixpkgs' tern is an unrelated tool. Only Linux is
 # built; the Macs run the self-updating Tern.app, and passthru.archives keeps
-# the macOS archive's hash as data. Null on every other system.
+# the macOS archive's hash as data. Null on every other system. A Linux copy
+# lives in the read-only store and cannot update itself, so each Stencil
+# release is a version bump here and a tern-install run on each Linux host.
 {
   lib,
   stdenv,
@@ -30,16 +32,16 @@
   zenity,
 }:
 let
-  version = "0.9.51";
+  version = "0.9.52";
 
   archives = {
     x86_64-linux = {
       name = "Tern-${version}-linux-x86_64.tar.gz";
-      hash = "sha256-cCPEsyzU0HRz3AnBZkigoYulBzdtJEcPKBGTvILfnXE=";
+      hash = "sha256-j0iwKz20nkYWQwMimaCoec1gHmZy4rIXb8D0aSwWQ7Y=";
     };
     aarch64-darwin = {
       name = "Tern-${version}-macos-arm64.zip";
-      hash = "sha256-BABh2SMTaZq6zrrin7A6Rx/kbBPQ37zwBjIzIQ/Dt8Q=";
+      hash = "sha256-JSRdQyMDDTBvekrKiV76EB+oBAPbJ0ya8Sm4320XS18=";
     };
   };
 
@@ -78,10 +80,11 @@ else
       inherit (archives.x86_64-linux) name hash;
       message = ''
         Tern ${version} is a closed-beta build with no public download.
-        Download ${archives.x86_64-linux.name} while signed in to Stencil, then add
-        it to the store, flat:
+        Download ${archives.x86_64-linux.name} into ~/Downloads/installers/tern/
+        while signed in to Stencil, then install it on a host, which adds it to
+        that host's store:
 
-          nix-store --add-fixed sha256 ${archives.x86_64-linux.name}
+          just host tern-install <host> ~/Downloads/installers/tern/${archives.x86_64-linux.name}
       '';
     };
 
