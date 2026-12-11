@@ -8,13 +8,16 @@
 # zero-retention model carries its terms' routing block, every required role
 # has a list of its own, unusable providers are disabled, generate_image is
 # off, live.endpoint names a host a local terms entry lists, with no
-# live.apiKey, and no endpoint the terms table cannot class is declared. It
-# reads modelRoles, retry.fallbackChains, task.agentModelOverrides,
+# live.apiKey, no endpoint the terms table cannot class is declared, and
+# Stencil Spotlight is off: models.noSpotlight true,
+# spotlight.experiment.enabled false, both compaction method orders declared
+# without spotlight, and no models.yml provider named stencil. It reads
+# modelRoles, retry.fallbackChains, task.agentModelOverrides,
 # task.agentPrewalk/agentPrewalkAuto/agentAdvisor, task.perCallModelAllow,
 # prewalk.*, edit.magic.model, sharpshooter.model, find.verifyModel,
 # modelPresets, watchdog advisors, models.yml's per-model targets and
-# remoteCompaction, spotlight and mnemopi. It judges the declaration, not a
-# repository's config.
+# remoteCompaction, spotlight, compaction and mnemopi. It judges the
+# declaration, not a repository's config.
 { lib, ... }:
 let
   inherit (lib)
@@ -115,6 +118,38 @@ let
       head (splitString ":" (lib.removePrefix "pi/" selector))
     else
       null;
+
+  # The settings that keep Spotlight off, which the omp home module also
+  # writes to the PI_CONFIG_FILES overlay.
+  spotlightPaths = [
+    [
+      "models"
+      "noSpotlight"
+    ]
+    [
+      "spotlight"
+      "experiment"
+      "enabled"
+    ]
+    [
+      "compaction"
+      "methodOrder"
+    ]
+    [
+      "compaction"
+      "idleMethodOrder"
+    ]
+  ];
+  spotlightSettingsOf =
+    settings:
+    lib.foldl' lib.recursiveUpdate { } (
+      map (
+        path:
+        lib.optionalAttrs (lib.hasAttrByPath path settings) (
+          lib.setAttrByPath path (lib.getAttrFromPath path settings)
+        )
+      ) spotlightPaths
+    );
 
   problems =
     {
@@ -588,10 +623,7 @@ let
             "${prefix}.remoteCompaction.${field}: ${entry.remoteCompaction.${field}} is ${unclassed}"
         ) remoteCompactionUrls;
       endpointProblems =
-        optional (
-          (spotlight.experiment.enabled or false) == true
-        ) "spotlight.experiment.enabled: true sends tool output to spotlight.url, ${unclassed}"
-        ++ optional (spotlight ? url) "spotlight.url: ${spotlight.url} is ${unclassed}"
+        optional (spotlight ? url) "spotlight.url: ${spotlight.url} is ${unclassed}"
         ++
           optional ((mnemopi.llmMode or null) == "remote")
             "mnemopi.llmMode: remote sends memory extraction to mnemopi.llmBaseUrl${
@@ -617,6 +649,33 @@ let
             )
           ) providers
         );
+
+      # Spotlight is off on every path that can send it session content:
+      # src/spotlight/access.ts spotlightAllowed gates compaction, find
+      # ranking, shaping and omp spot, except for a session on provider
+      # stencil; the compaction defaults name spotlight
+      # (src/session/compaction/registry.ts); and the experiment switch
+      # gates find ranking and shaping (src/spotlight/session.ts).
+      methodOrderProblems =
+        key:
+        let
+          order = settings.compaction.${key} or null;
+        in
+        if order == null then
+          [ "compaction.${key}: unset, so omp's default, which names spotlight, applies" ]
+        else
+          optional (elem "spotlight" order) "compaction.${key}: names spotlight, which ranks session content with Stencil Spotlight";
+      spotlightProblems =
+        optional ((settings.models.noSpotlight or null) != true)
+          "models.noSpotlight: must be declared true, or compaction, find ranking and omp spot send session content to Stencil Spotlight under any Stencil credential"
+        ++
+          optional ((spotlight.experiment.enabled or null) != false)
+            "spotlight.experiment.enabled: must be declared false, or find ranking and tool-output shaping send session content to Stencil Spotlight"
+        ++ methodOrderProblems "methodOrder"
+        ++ methodOrderProblems "idleMethodOrder"
+        ++
+          optional (providers ? stencil)
+            "models.providers.stencil: a session on provider stencil may call Stencil Spotlight whatever models.noSpotlight says";
     in
     unique (
       siteProblems
@@ -631,6 +690,7 @@ let
       ++ fallbackGateProblems
       ++ liveProblems
       ++ endpointProblems
+      ++ spotlightProblems
     );
 in
 {
@@ -642,6 +702,7 @@ in
       kindRoles
       builtinRoles
       requiredRoles
+      spotlightSettingsOf
       ;
   };
 }

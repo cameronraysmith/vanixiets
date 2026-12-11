@@ -112,6 +112,11 @@ let
           allowed_origins = [ "chrome-extension://${relayNativeHost.extensionId}/" ];
         }
       );
+      # omp merges a project's .omp config over config.yml; only an overlay
+      # named by PI_CONFIG_FILES, the command line and the environment rank
+      # above it (src/config/settings.ts getProvenance), so the Spotlight keys
+      # are repeated in an overlay.
+      spotlightOverlay = "${cfg.configDir}/spotlight-off.yml";
     in
     {
       imports = [ managedConfigsModule ];
@@ -437,14 +442,31 @@ let
 
             # Idle shake runs only before the first prompt to a session left
             # idle past compaction.idleTimeoutSeconds or with an expired cache,
-            # trimming it toward compaction.spotlightTargetTokens and spilling
-            # what it cuts to local:// files. methodOrder stays at omp's
-            # default: shake ahead of remote switches off the background
-            # summary (src/session/compaction/registry.ts
-            # resolveSpeculationMethod). Omnigent worker homes turn it off.
+            # trimming it toward compaction.spotlightTargetTokens (a budget
+            # only; shake calls no service) and spilling what it cuts to
+            # local:// files. Omnigent worker homes turn it off.
             compaction.idleEnabled = lib.mkDefault true;
             compaction.idleMethodOrder = lib.mkDefault [ "shake" ];
             compaction.idleThresholdTokens = lib.mkDefault 500000;
+
+            # No session content goes to Stencil Spotlight under any Stencil
+            # credential, a Tern pane's sign-in included. models.noSpotlight
+            # gates every Spotlight client (src/spotlight/access.ts
+            # spotlightAllowed) except in a session on provider stencil, so
+            # neither method order names spotlight, as omp's defaults do
+            # (src/session/compaction/registry.ts); this one is the default
+            # without it. spotlight.experiment.enabled gates find ranking and
+            # tool-output shaping (src/spotlight/session.ts).
+            models.noSpotlight = true;
+            spotlight.experiment.enabled = false;
+            compaction.methodOrder = [
+              "remote"
+              "snapcompact"
+              "handoff"
+              "shake"
+              "smolscan"
+              "soft"
+            ];
             ovnfs = lib.mkIf cfg.ovnfs.enable {
               path = lib.getExe cfg.ovnfs.package;
             };
@@ -578,6 +600,8 @@ let
 
         home.packages = lib.mkIf cfg.enable [ cfg.package ];
 
+        home.sessionVariables = lib.mkIf cfg.enable { PI_CONFIG_FILES = spotlightOverlay; };
+
         home.activation.ompBrowserRelayExtension = lib.mkIf (cfg.enable && relayExtension.enable) (
           lib.hm.dag.entryAfter [ "writeBoundary" ] ''
             ompRelayExtensionDir=${lib.escapeShellArg relayExtension.directory}
@@ -611,6 +635,10 @@ let
             ${fastembedRuntime.homeTarget}.source = fastembedRuntime;
           })
           (lib.mkIf cfg.enable {
+            omp-spotlight-off = {
+              target = spotlightOverlay;
+              source = yamlFormat.generate "omp-spotlight-off.yml" (routing.spotlightSettingsOf cfg.settings);
+            };
             omp-lsp = {
               target = "${cfg.configDir}/lsp.yml";
               source = yamlFormat.generate "omp-lsp.yml" {

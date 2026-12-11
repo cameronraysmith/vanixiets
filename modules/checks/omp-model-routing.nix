@@ -85,6 +85,15 @@
           autoTarget = "@initial";
         };
         mnemopi.llmMode = "smol";
+        models.noSpotlight = true;
+        spotlight.experiment.enabled = false;
+        compaction = {
+          methodOrder = [
+            "remote"
+            "shake"
+          ];
+          idleMethodOrder = [ "shake" ];
+        };
       };
 
       watchdog.advisors = [
@@ -540,9 +549,40 @@
             (
               trainingAt "models.providers.openrouter.modelOverrides.\"typesafe/jev-1.14\".contextPromotionTarget" "google-ai-ultra/gemini-4-neon"
             );
-        spotlight-experiment-enabled =
-          mutant workstation (setIn [ "settings" "spotlight" "experiment" "enabled" ] true)
-            "spotlight.experiment.enabled: true sends tool output to spotlight.url, an endpoint no entry of the terms table classes";
+        spotlight-experiment-enabled = mutant workstation (setIn [
+          "settings"
+          "spotlight"
+          "experiment"
+          "enabled"
+        ] true) "spotlight.experiment.enabled: must be declared false";
+        spotlight-experiment-undeclared = mutant workstation (dropIn [
+          "settings"
+          "spotlight"
+          "experiment"
+        ] "enabled") "spotlight.experiment.enabled: must be declared false";
+        no-spotlight-false = mutant workstation (setIn [
+          "settings"
+          "models"
+          "noSpotlight"
+        ] false) "models.noSpotlight: must be declared true";
+        no-spotlight-undeclared = mutant worker (dropIn [
+          "settings"
+          "models"
+        ] "noSpotlight") "models.noSpotlight: must be declared true";
+        method-order-names-spotlight = mutant workstation (setIn
+          [ "settings" "compaction" "methodOrder" ]
+          [
+            "remote"
+            "spotlight"
+            "shake"
+          ]
+        ) "compaction.methodOrder: names spotlight";
+        idle-method-order-undeclared = mutant worker (dropIn [ "settings" "compaction" ]
+          "idleMethodOrder"
+        ) "compaction.idleMethodOrder: unset, so omp's default, which names spotlight, applies";
+        stencil-provider-declared = mutant workstation (setIn [ "models" "providers" "stencil" "baseUrl" ]
+          "https://cloud.stencil.so/v1"
+        ) "models.providers.stencil: a session on provider stencil may call Stencil Spotlight";
         spotlight-url-declared = mutant workstation (setIn [ "settings" "spotlight" "url" ]
           "https://spotlight.example.com/v1"
         ) "spotlight.url: https://spotlight.example.com/v1 is an endpoint no entry";
