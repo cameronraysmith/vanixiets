@@ -699,9 +699,15 @@ in
       programs.omp.settings.spelling.autocomplete = lib.mkDefault "smollm";
       programs.omp.settings.tui.screen = lib.mkDefault "fullscreen";
       programs.omp.settings.tui.exitTranscript = lib.mkDefault false;
-      # The judge's planners only suggest here: prewalk and parallel splits
-      # are proposed, never applied, and act never clicks on its own.
-      programs.omp.settings.prewalk.auto = lib.mkDefault "suggest";
+      # A task the judge finds front-loads its reasoning moves to the plan
+      # role (Fable) to plan, then hands back at its first edit to the model
+      # and level it started on. A manual /prewalk hands off to the default
+      # role (Opus), since "@initial" applies to auto-prewalk only. Parallel
+      # splits are only proposed, and act never clicks on its own.
+      programs.omp.settings.prewalk.auto = lib.mkDefault "escalate";
+      programs.omp.settings.prewalk.from = lib.mkDefault "@plan";
+      programs.omp.settings.prewalk.autoTarget = lib.mkDefault "@initial";
+      programs.omp.settings.prewalk.into = lib.mkDefault "@default";
       programs.omp.settings.task.autoParallel = lib.mkDefault "suggest";
       programs.omp.settings.act.enabled = lib.mkDefault "off";
     };
