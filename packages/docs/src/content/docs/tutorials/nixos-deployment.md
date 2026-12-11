@@ -337,7 +337,7 @@ After deployment, verify mesh connectivity.
 SSH into the deployed machine:
 
 ```bash
-ssh cinnabar.zt  # If zerotier DNS works
+ssh cinnabar.vanixiets.internal
 # Or
 ssh root@<IP_ADDRESS>
 ```
@@ -357,8 +357,8 @@ sudo zerotier-cli listnetworks
 From the deployed machine, ping other nodes:
 
 ```bash
-ping electrum.zt
-ping stibnite.zt
+ping electrum.vanixiets.internal
+ping stibnite.vanixiets.internal
 ```
 
 If zerotier DNS isn't configured, use IP addresses:
