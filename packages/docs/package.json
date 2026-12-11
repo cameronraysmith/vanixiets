@@ -38,7 +38,7 @@
     "test-release": "semantic-release --dry-run --no-ci"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "14.4.11",
+    "@astrojs/cloudflare": "15.0.0",
     "@astrojs/markdown-remark": "^7.4.0",
     "@astrojs/starlight": "0.43.3",
     "astro": "7.5.0"
