@@ -587,11 +587,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796675372,
-        "narHash": "sha256-p5E32yH585Cinzf18JUn8UeKtORSibvFfSsuHqLdv40=",
+        "lastModified": 1796857991,
+        "narHash": "sha256-/WSyQ+eT568y2x6YeY7Z0nJpjGd0XC0XcTBQkN7/vSE=",
         "owner": "nix-community",
         "repo": "harmonia",
-        "rev": "2c3ebef1db50e1c28e90d0bf463718a87ad4a616",
+        "rev": "8e72d0a67df29cbc1a06ae0085416fe229225293",
         "type": "github"
       },
       "original": {
