@@ -39,18 +39,18 @@ A requirement relying on this assumption SHALL name it.
 - **WHEN** a llama.cpp release renames the realtime events, drops function calls in voice sessions, or stops serving the WebSocket on a Unix socket
 - **THEN** this assumption is void, and the bridge's event mapping must be re-observed
 
-### Requirement: A716 — The voice model routes a request reliably only in a fresh context, and restates it
+### Requirement: A716 — The voice model cannot tell which turns need the person's context, and guesses when it lacks it
 
-It is true of LFM3-Omni-2B, independent of what this fleet builds, that given `delegate` and instructions to use it for real work in a context holding only those and the request, it calls `delegate` for work on code and not for small talk; that later in a conversation it may answer or question such a request instead; and that it may narrow the request in the call's argument.
+It is true of LFM3-Omni-2B, independent of what this fleet builds, that it answers a question about something it was never told, such as a code in the person's notes, with confidence; and that, asked to decide with `delegate` which turns need the coding agent, it misses many, both in a conversation and in a fresh routing context.
 
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: on stibnite with Q4_K_M weights: in fresh sessions, every coding request of four called `delegate` and no other prompt did, and one argument narrowed to "find the payment module…"; in a conversation with omp's live instructions, after an answered question, two of two did not; by routing request, three of three did.
+**Evidence**: on stibnite with Q4_K_M weights and Tern's Carly, a question about a code from the person's own decision queue was answered as chess strategy. A routing request in a fresh context handed on 1 of 13 transcribed turns that needed the person's context, and a rewritten prompt with the last four turns 9 of 13. In a conversation with omp's live instructions, after an answered question, a coding request was not handed on in two of two runs.
 
-#### Scenario: The model stops handing on work
+#### Scenario: A voice model that knows its limits
 
-- **WHEN** the routing request answers a request for work on code without calling `delegate`
-- **THEN** this assumption is void for that request, and the `local-live-voice` requirement `Real work reaches the session's model in the person's own words` is not discharged for it
+- **WHEN** a later voice model hands on every turn it cannot answer without the person's context, measured on such a battery
+- **THEN** this assumption is void, and the fixed rule of the `local-live-voice-interface` requirement `A hand-off carries the transcription of the person's turn` may give way to the model's own judgement
 
 ### Requirement: A717 — launchd starts a user agent on its socket's first connection
 

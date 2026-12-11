@@ -42,30 +42,51 @@ class Mapping(unittest.TestCase):
         self.m.turn_committed()
         out = self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed",
                                "transcript": " what is the capital of France "})
-        self.assertEqual(omp(out), [
+        self.assertEqual(omp(out)[:2], [
             {"type": "input_transcript.added", "item": {"text": "what is the capital of France"}},
             {"type": "turn.done", "turn": {"role": "user", "transcript": "what is the capital of France"}},
         ])
-        self.assertEqual([m for t, m in out if t == "decide"], [(0, "what is the capital of France")])
+        self.assertEqual(self.created(out), [{"type": "delegation", "target": "client", "id": "del_rtc_test_0",
+                                              "content": [{"type": "input_text", "text": "what is the capital of France"}]}])
 
-    def test_a_committed_turn_waits_to_be_routed(self):
+    def created(self, actions):
+        return [m["item"] for m in omp(actions) if m["type"] == "delegation.created"]
+
+    def transcribed(self, words):
+        turn, _ = self.m.turn_committed()
+        return self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed", "transcript": words})
+
+    def test_only_the_transcription_session_hears_the_person(self):
         turn, actions = self.m.turn_committed()
         self.assertEqual(turn, 0)
-        self.assertEqual(actions, [
-            ("conv", {"type": "input_audio_buffer.commit"}),
-            ("asr", {"type": "input_audio_buffer.commit"}),
-        ])
+        self.assertEqual(actions, [("asr", {"type": "input_audio_buffer.commit"})])
 
-    def test_a_turn_the_router_keeps_is_answered_once(self):
-        self.m.turn_committed()
-        self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed", "transcript": "hi"})
-        self.assertEqual(self.m.decided(0, None), [("conv", {"type": "response.create"})])
+    def test_social_turns_stay_with_the_voice(self):
+        for words in ("Hello!", "Hey Carly, how are you?", "Thanks, that's all.", "Can you hear me?",
+                      "Okay, got it.", "Good morning", "bye"):
+            with self.subTest(words=words):
+                self.assertTrue(bridge.stays_with_voice(words))
+
+    def test_every_question_about_the_persons_work_is_handed_on(self):
+        for words in ("What's X42?", "What is decision X42 about?", "What's on my todo list?",
+                      "And what did we decide about it?", "How is pull request 5040 doing?",
+                      "Is the tincr migration done yet?", "What are my agents working on?",
+                      "yes", "sure, go ahead", "Who wrote Hamlet?", "Can you test this?",
+                      "How much is it?", "Is this working?", "Thank you, now run the tests",
+                      "Can you see it?"):
+            with self.subTest(words=words):
+                self.assertFalse(bridge.stays_with_voice(words))
+
+    def test_a_social_turn_is_answered_once_from_its_words(self):
+        out = self.transcribed("hi")
+        self.assertEqual(conv(out), [bridge._user_message("hi"), {"type": "response.create"}])
+        self.assertEqual(self.created(out), [])
         self.assertEqual(self.m.answer(0), [])
 
-    def test_an_untranscribed_turn_is_answered(self):
-        self.m.turn_committed()
-        out = self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed", "transcript": " "})
-        self.assertEqual(out, [("conv", {"type": "response.create"})])
+    def test_an_untranscribed_turn_is_asked_again(self):
+        out = self.transcribed(" ")
+        self.assertEqual(conv(out), [bridge._user_message(bridge.NOT_HEARD), {"type": "response.create"}])
+        self.assertEqual(self.m.not_heard(0), [])
 
     def test_an_upstream_error_reaches_omp(self):
         out = self.m.from_conv({"type": "error", "error": {"message": "boom"}})
@@ -94,26 +115,15 @@ class HandOff(unittest.TestCase):
         return [m for m in omp(actions) if m["type"] == "delegation.created"]
 
     def test_the_hand_off_carries_the_persons_words(self):
-        self.transcribe()
-        out = self.m.decided(0, "find the payment module")
-        [created] = self.created(out)
-        self.assertEqual(created["item"], {"type": "delegation", "target": "client", "id": "del_rtc_test_0",
-                                           "content": [{"type": "input_text", "text": self.WORDS}]})
+        out = self.transcribe()
+        self.assertEqual([m["item"] for m in self.created(out)], [{
+            "type": "delegation", "target": "client", "id": "del_rtc_test_0",
+            "content": [{"type": "input_text", "text": self.WORDS}]}])
         self.assertEqual(conv(out), [bridge._user_message(bridge.HANDED_ON), {"type": "response.create"}])
 
-    def test_a_late_router_does_not_hand_off_an_answered_turn(self):
-        self.transcribe()
-        self.m.answer(0)
-        self.assertEqual(self.created(self.m.decided(0, "refactor")), [])
-
-    def test_the_router_reply_is_read(self):
-        call = {"choices": [{"message": {"tool_calls": [{"type": "function", "function": {
-            "name": "delegate", "arguments": json.dumps({"request": "refactor it"})}}]}}]}
-        self.assertEqual(bridge.hand_off_from(call), "refactor it")
-        self.assertIsNone(bridge.hand_off_from({"choices": [{"message": {"content": "answer"}}]}))
-        request = bridge.hand_off_request(self.WORDS)
-        self.assertEqual(request["messages"][-1], {"role": "user", "content": self.WORDS})
-        self.assertEqual(request["tools"][0]["function"]["name"], "delegate")
+    def test_a_turn_already_answered_is_not_handed_on(self):
+        self.m.not_heard(0)
+        self.assertEqual(self.created(self.transcribe()), [])
 
     def test_the_final_answer_is_spoken(self):
         self.m.from_omp({"type": "delegation.context.append", "delegation_item_id": "call_1",

@@ -4,7 +4,7 @@
 
 These properties SHALL be read as guaranteeing only what the repository evaluates and builds, what the bridge does and what the home module declares.
 
-**Trust boundary**: not what omp, its peer or llama-server do beyond A713–A715, not that pinned weights are what Liquid AI meant to publish, not that no other program on the Mac reads the account's loopback traffic or cache, and not that every request is handed on (A716).
+**Trust boundary**: not what omp, its peer or llama-server do beyond A713–A715, not that pinned weights are what Liquid AI meant to publish, not that no other program on the Mac reads the account's loopback traffic or cache, and not that speech is transcribed as the person meant it.
 
 #### Scenario: A guarantee is claimed end to end
 
@@ -58,19 +58,29 @@ The bridge SHALL forward omp's `session.context.append` text as a user message, 
 
 ### Requirement: A hand-off carries the transcription of the person's turn
 
-Each transcribed user turn SHALL be routed once, by one text request to llama-server whose context holds only a routing prompt, the turn's transcription and the function `delegate`.
-When it calls `delegate`, the bridge SHALL send omp `delegation.created` with type `delegation`, target `client`, an id naming the call and turn, and one `input_text` holding the transcription; otherwise the voice answers the turn.
+Each transcribed user turn SHALL be decided once. A turn that, normalised, equals one whole greeting, thanks, goodbye, acknowledgement or call-check phrase from the bridge's list SHALL be answered by the voice. Every other turn SHALL be handed on: the bridge sends omp `delegation.created` with type `delegation`, target `client`, an id naming the call and turn, and one `input_text` holding the transcription.
+A turn with no transcribed words SHALL make the voice ask the person to repeat it.
 
-#### Scenario: The function argument differs from the transcription
+#### Scenario: A question about the person's work
 
-- **WHEN** the person's transcribed turn is "refactor the payment module and run its tests" and the routing request's `delegate` argument is "find the payment module"
-- **THEN** `delegation.created` carries "refactor the payment module and run its tests"
-- Witness: `checks.<system>.package-live-voice-bridge-test-unit`, with a mutant that forwards the argument failing it
+- **WHEN** the person's transcribed turn is "What's X42?"
+- **THEN** `delegation.created` carries "What's X42?", and the voice does not answer it
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`, with a mutant that keeps every turn with the voice failing it
 
-#### Scenario: A turn answered by the voice is not handed on later
+#### Scenario: A greeting
 
-- **WHEN** a turn's transcription is late and the voice has answered the turn when the routing request returns `delegate`
-- **THEN** no `delegation.created` is sent for that turn
+- **WHEN** the person's transcribed turn is "Hey Carly, how are you?"
+- **THEN** the voice answers it and nothing is handed on
+
+### Requirement: The voice hears only words
+
+Only the transcription session SHALL receive the person's audio. The conversation session SHALL receive a social turn's words as text, and for any other turn only a note that it was handed on.
+
+#### Scenario: A committed turn
+
+- **WHEN** the bridge detects the end of a turn
+- **THEN** it commits audio to the transcription session only
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`
 
 ### Requirement: The delegation's final answer is spoken
 

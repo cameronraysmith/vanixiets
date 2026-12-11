@@ -92,34 +92,36 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
 
   ```
   -m <cache>/LFM3-Omni-2B-Q4_K_M.gguf --mmproj <cache>/mmproj-LFM3-Omni-2B-Q8_0.gguf
-  --offline --no-webui --reasoning off -np 3 -c 24576 --host <socket>
+  --offline --no-webui --reasoning off -np 2 -c 16384 --host <socket>
   ```
 
-  - Slot 1 holds the conversation, slot 2 the transcription session, slot 3 the per-turn routing request (D4).
+  - Slot 1 holds the conversation, slot 2 the transcription session.
   - The package carries the `llama-cpp` store path, so the program run is pinned.
-- **Rationale:** `--offline` stops any download. Three slots let transcription and routing run beside the conversation, at 8192 tokens each.
-- **Memory:** after one call on stibnite (build 12977, Q4_K_M with mmproj Q8_0, these arguments), `footprint` reported llama-server's `phys_footprint` at 1250 MB, with a peak of 1318 MB. Its resident size was 2.31 GiB, which includes the memory-mapped weights. The call held a handed-on turn and a spoken final answer.
+- **Rationale:** `--offline` stops any download. Two slots let transcription run beside the conversation, at 8192 tokens each.
+- **Memory:** after one call on stibnite with three slots (`-np 3 -c 24576`, build 12977, Q4_K_M with mmproj Q8_0), `footprint` reported llama-server's `phys_footprint` at 1250 MB, with a peak of 1318 MB. Its resident size was 2.31 GiB, which includes the memory-mapped weights. The call held a handed-on turn and a spoken final answer. Two slots need at most that.
 - **Unix socket:** the pinned build accepts one. `llama-server --help` of `/nix/store/vwmy721s4am1cn5mczsr3p69k5724za6-llama-cpp-1.1.1` reads: "`--host HOST` IP addresses to listen on, comma-separated, or UNIX socket paths ending in .sock".
 
-### D4: One call is two llama-server sessions, and each turn is routed in a context of its own
+### D4: One call is two llama-server sessions; only social turns stay with the voice
 
 - **Choice:**
-  - The conversation session gets the instructions from omp's `session.update`, followed by the bridge's own lines: the hand-off happens outside the conversation, and the voice never asks for files or paths. It also gets `output_modalities: ["audio","text"]`, and no tools.
-  - The transcription session gets every committed user turn.
-  - Each transcribed turn is routed by one `/v1/chat/completions` request in a fresh context: a short routing prompt, the transcription, and one function, `delegate {request}`, at temperature 0.
-    - With a `delegate` call, the bridge hands the turn on with the transcription and tells the voice, in a user message, to say in one sentence that it is on it.
-    - Without one, the voice answers the turn.
-  - A turn with no transcription within 3 s is answered by the voice.
-- **Rationale:** with the `delegate` tool in the conversation session, the voice model called it for a coding request in a fresh session but not once the session held an earlier answered turn. Instead it asked for the repository URL.
-  - This was observed on stibnite with omp's bundled live instructions, the turns q1 then q3. Routed in a fresh context, the same request was handed on every time it was tried.
-  - The measurement also showed the function's argument narrows the request, so what omp receives is the transcription, never the argument.
-- **Cost:** routing adds about 150–200 ms to every turn. First text came 520–720 ms after the end of speech in hand runs through omp's own peer, against 77–99 ms without the bridge's turn detection and routing.
+  - The conversation session gets the instructions from omp's `session.update`, followed by the bridge's own lines: every question is handed on outside the conversation, the voice never answers about the person's work from its own knowledge, and it never asks for files or paths. It also gets `output_modalities: ["audio","text"]`, and no tools.
+  - Only the transcription session hears the person's audio. The conversation session receives text: the words of a social turn, or a note that the turn was handed on. So the voice cannot answer a question it was never given.
+  - A fixed rule in the bridge, `stays_with_voice`, decides each transcribed turn. The voice answers a turn only when, lower-cased and with punctuation, the assistant's names and spoken filler removed, it equals one whole phrase from a short list of greetings, thanks, goodbyes, acknowledgements and call checks. It compares whole phrases rather than words, so a request built from the same words, "can you test this" or "can you see it", is not social. Every other turn is handed on with its transcription, and the voice is told, in a user message, to say exactly "On it."
+    - That includes every question, general knowledge too, and yes, no and sure, which answer the coding agent.
+  - A turn with no words, or no transcription within 3 s, makes the voice ask the person to say it again.
+- **Rationale:** the voice model knows nothing about the person. omp sends it no conversation or work context: nothing in omp 19.4.11's `packages/coding-agent/src/` calls `buildSessionContextAppend`. Asked about a code from the person's own decision queue, it answered with confidence about chess. So the voice may answer only what needs no knowledge at all.
+  - Leaving the decision to the voice model failed. With the `delegate` tool in the conversation session, it stopped calling it once the session held an answered turn, and asked for the repository URL instead (stibnite, omp's live instructions, q1 then q3).
+  - A separate routing request in a fresh context failed too. Against 19 transcribed turns on stibnite, 13 of them needing the person's context, the routing prompt of the first build handed on 1 of the 13. A rewritten prompt naming the battery's own codes, with the last four turns added, handed on 9. Another rewrite handed on 13 of 18 such turns in a battery of 27. Prompts classifying into two words under a grammar did worse. Each was measured with the pinned build and weights.
+  - The rule fails safe: a social turn it misses is handed on, which costs the coding agent one short answer, and never reaches the voice as a question.
+  - With the rule alone, the voice still heard each question's audio and sometimes answered it after being told the turn was handed on: "Paris", and a self-introduction for the question about a work code. Once the voice received only text, three hand runs against omp's peer handed on that question, "What is the capital of France?" and the refactor request each time, and the voice said only "On it." to each; the greeting was answered.
+- **What this reverses:** the change first promised that the voice answers short general questions itself, within a tenth of a second. It no longer does. The local model now only hears, transcribes, greets and speaks.
+- **Cost:** every turn except a social one is a full turn of the session's model. That turn has its tokens, its provider's price, and its latency of seconds rather than the voice's tenth of a second, and its prompt goes wherever that model runs, as a typed prompt would.
 
 ### D5: Turn detection and half-duplex audio
 
 - **Choice:**
   - omp's Opus is decoded and resampled to 16 kHz mono PCM16.
-  - An energy detector opens a turn above a threshold and closes it after 600 ms below it; the bridge then commits the turn to both sessions, and asks for a reply once the turn is routed (D4).
+  - An energy detector opens a turn above a threshold and closes it after 600 ms below it; the bridge then commits the turn to the transcription session, and asks the voice for a reply once the turn is decided (D4).
   - Microphone audio is dropped while reply audio is queued or playing, and for 300 ms after.
   - Reply audio (24 kHz) is resampled to 48 kHz and paced as 20 ms frames on the outgoing track.
 - **Rationale:** barge-in without echo cancellation would make the model answer its own voice.
@@ -132,9 +134,10 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
 | llama | `session.updated` (conversation) | `session.started {session.id: <call id>}` |
 | llama | `response.output_text.delta` | `output_transcript.added {item.text: delta}` |
 | llama | `response.done` (text present) | `turn.done {turn: {role: assistant, transcript}}` |
-| llama | transcription `conversation.item.input_audio_transcription.completed` | `input_transcript.added` then `turn.done {role: user}`, then the turn is routed (D4) |
-| bridge | turn routed to a hand-off | `delegation.created {item: {type: delegation, target: client, id: del_<call>_<turn>, content: [{input_text: <the turn's transcription>}]}}`, then a user message telling the voice it is handed on, and `response.create` |
-| bridge | turn routed to the voice | `response.create` |
+| llama | transcription `conversation.item.input_audio_transcription.completed` | `input_transcript.added` then `turn.done {role: user}`, then the turn is decided by `stays_with_voice` (D4) |
+| bridge | any turn that is not only social | `delegation.created {item: {type: delegation, target: client, id: del_<call>_<turn>, content: [{input_text: <the turn's transcription>}]}}`, then a user message telling the voice it is handed on, and `response.create` |
+| bridge | a social turn | `conversation.item.create` user `input_text` with the turn's words, then `response.create` |
+| bridge | no words, or none within 3 s | a user message asking the voice to have the person repeat, and `response.create` |
 | omp | `delegation.context.append` without channel | `conversation.item.create` user `input_text` with omp's text as sent (it begins `"Agent Final Message":`, which omp's live instructions explain), then `response.create` |
 | omp | `delegation.context.append` with `channel: "commentary"` | dropped |
 | omp | `session.context.append` | `conversation.item.create` user `input_text` |
@@ -143,7 +146,7 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
 
 - omp sends a final answer in chunks of at most 500 bytes with no end marker. The bridge joins chunks that arrive within 300 ms of each other.
 - **Observed end to end:** hand runs on stibnite drove omp 19.4.11's own native peer, loaded from `pi_natives.darwin-arm64.node`, against the bridge with synthetic speech. They showed:
-  - a factual question answered, its first text 520–720 ms after the end of speech;
+  - with the earlier routing request, a factual question answered by the voice, its first text 520–720 ms after the end of speech;
   - the coding request handed on 914 ms after the end of speech, carrying "Please refactor the payment module in my repository and run its test suite.";
   - the voice saying "I'm on it.";
   - a final answer appended by the test spoken back 1.46 s later.
@@ -201,12 +204,13 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
 
 - **`passthru.tests.unit`:** Python `unittest`, no model, under a minute in the sandbox.
   - event mapping for each row of D6;
-  - a `delegate` call yields `delegation.created` with the transcription, not the argument;
+  - a question yields `delegation.created` with the transcription, and a social turn is answered by the voice;
   - a final append yields a spoken answer;
   - an aiortc offer answered by the bridge carries `a=setup:passive` and only the 127.0.0.1 candidate;
   - refusal to start with a listening address other than loopback, or a llama address other than a Unix socket.
 - **Mutants:** in the package's style (`secret-rotation-report`), each must make its named test fail:
-  - paraphrase forwarded;
+  - question kept by the voice;
+  - social turns matched word by word instead of as whole phrases;
   - active DTLS role;
   - interface host addresses;
   - commentary spoken.

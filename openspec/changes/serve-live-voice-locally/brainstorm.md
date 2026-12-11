@@ -49,6 +49,9 @@ The user's own words, not the model's paraphrase. A second llama-server session 
 Which turns to hand on is decided per turn, not by the conversation model. With the `delegate` tool in the conversation session and omp's bundled live instructions, a hand run on stibnite asked "what is the capital of France?" and then for a refactor. The model answered the first, then asked for the repository URL instead of calling the tool. Asked the refactor in a fresh session, it called the tool.
 → Each transcribed turn is routed by a separate text request in a context of its own. The conversation session holds no tools.
 
+That router failed in use. In a call with Tern's Carly the person asked about a code from their own decision queue. The router kept it with the voice, and the voice answered about chess, because omp gives the voice no context about the person. Measured on stibnite, routing prompts in a fresh context handed on at best 13 of 18 turns that needed the person's context.
+→ A fixed rule replaces the router: the voice keeps only greetings, thanks, goodbyes, acknowledgements and call checks. Everything else, every question included, goes to the session's model.
+
 **Q6. Barge-in?**
 Out of scope. omp's host path may or may not cancel echo. Without cancellation, an energy detector would hear the model's own voice as the user. The bridge ignores microphone audio while it is playing a reply.
 

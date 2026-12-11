@@ -2,32 +2,37 @@
 
 ### Requirement: A voice call is answered on the person's own machine
 
-A voice call a person opens to their coding agent on a machine that runs the local voice model SHALL be heard, answered and spoken by that model on that machine, and SHALL send no audio, transcript or instruction off the machine.
+A voice call a person opens to their coding agent on a machine that runs the local voice model SHALL be heard and spoken by that model on that machine, and the call SHALL send no audio off the machine. A handed-on turn's transcription goes to the session's own model, wherever that model runs, as typed prompts do.
 
 **Discharged by**: `local-live-voice-interface` requirements `The bridge listens and connects on loopback only`, `The voice server runs offline on a Unix socket` and `Each omp home points live voice at loopback`.
 **Relies on**: A713, A714, A715.
 
-#### Scenario: A person speaks a short question
+#### Scenario: A person greets the voice
 
-- **WHEN** a person on stibnite opens a voice call and asks a short factual question
+- **WHEN** a person on stibnite opens a voice call and says "hello, can you hear me?"
 - **THEN** the answer is spoken back from the local voice model, and the machine opens no connection to another host for the call
+
+#### Scenario: A person asks a short factual question
+
+- **WHEN** a person asks "what is the capital of France?" during a voice call
+- **THEN** the question is handed to the session's model like any other, and its answer is spoken back; the voice model does not answer it
 
 ### Requirement: Real work reaches the session's model in the person's own words
 
-When the local voice model hands a request on, the coding agent session SHALL receive the words the person spoke, transcribed, and not the voice model's restatement of them; the session's own model SHALL do the work, and its answer SHALL be spoken back to the person.
+When the person asks anything beyond a greeting, thanks, goodbye or check of the call, the coding agent session SHALL receive the words the person spoke, transcribed, and the local voice model SHALL not answer it from its own knowledge; the session's own model SHALL answer or do the work, and its answer SHALL be spoken back to the person.
 
 **Discharged by**: `local-live-voice-interface` requirement `A hand-off carries the transcription of the person's turn`.
-**Relies on**: A714, A716.
+**Relies on**: A714. The fixed rule exists because of A716.
 
 #### Scenario: The person asks for work on code
 
 - **WHEN** the person says "please refactor the payment module and run its tests" during a voice call
 - **THEN** the session receives that sentence as transcribed, the session's model works on it, and its final answer is spoken back in the call
 
-#### Scenario: The voice model restates the request more narrowly
+#### Scenario: The person asks about their own work
 
-- **WHEN** the voice model's hand-off argument names a narrower task than the person asked for
-- **THEN** the session still receives the person's transcribed words
+- **WHEN** the person asks "what's X42?" during a voice call, X42 being a code from their own notes
+- **THEN** the session receives that question and its model answers it; the voice model does not
 
 ### Requirement: Nothing runs between calls
 

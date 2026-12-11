@@ -21,9 +21,18 @@ let
   # Each mutant breaks one promise of the bridge, and the named test must fail
   # on an assertion against it.
   mutants = {
-    paraphrase-forwarded = {
-      program = mutant "paraphrase-forwarded" "text = self.transcripts[turn]" "text = request";
+    question-kept-by-voice = {
+      program =
+        mutant "question-kept-by-voice"
+          "self.answer(turn) if stays_with_voice(text) else self.hand_on(turn)"
+          "self.answer(turn)";
       test = "HandOff.test_the_hand_off_carries_the_persons_words";
+    };
+    word-bag-match = {
+      program =
+        mutant "word-bag-match" ''return " ".join(words) in SOCIAL_PHRASES''
+          "return bool(words) and all(w in {x for p in SOCIAL_PHRASES for x in p.split()} for w in words)";
+      test = "Mapping.test_every_question_about_the_persons_work_is_handed_on";
     };
     active-dtls-role = {
       program = mutant "active-dtls-role" "    take_dtls_server_role(pc)\n" "";

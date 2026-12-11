@@ -19,6 +19,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -34,33 +35,37 @@ INPUT_RATE = 16_000
 OUTPUT_RATE = 48_000
 FRAME_SAMPLES = 960
 HANDED_ON = (
-    "(This request is now with the client backend. Say in one short sentence that you are on it; "
-    "do not answer it or ask for details.)"
+    "(The coding agent is answering what the person just said. Do not answer it yourself, even if "
+    "you think you know. Reply with exactly these words and nothing else: On it.)"
 )
+NOT_HEARD = "(The person's words were not caught. Ask them in one short sentence to say it again.)"
 VOICE_INSTRUCTIONS = (
-    "Delegation happens outside this conversation: a request for work is handed to the client "
-    "backend for you, and you are then told so. Never ask the person for files, paths or "
-    "repository details. Respond with interleaved text and audio."
+    "Delegation happens outside this conversation: every question and request is handed to the "
+    "client backend for you, and you are then told so. Never answer a question about the "
+    "person's work, projects, codes, names or agents from your own knowledge, and never ask the "
+    "person for files, paths or repository details. Respond with interleaved text and audio."
 )
-ROUTER_INSTRUCTIONS = (
-    "You route what a person said in a voice call with their coding agent. If it asks for any "
-    "work on code, files, a repository, commands, builds, tests, research or verification, call "
-    "delegate with the request. For greetings, small talk and short general questions, reply "
-    "with the single word: answer."
-)
-DELEGATE_TOOL = {
-    "type": "function",
-    "name": "delegate",
-    "description": (
-        "Start work in the coding session: repository work, coding, tool use, research or "
-        "verification. Use it for any request that needs more than a short spoken answer."
-    ),
-    "parameters": {
-        "type": "object",
-        "properties": {"request": {"type": "string", "description": "The request, stated fully."}},
-        "required": ["request"],
-    },
-}
+# The only turns the voice answers itself: whole greetings, thanks, goodbyes,
+# acknowledgements and checks that the call works, compared as whole phrases so that
+# a request made of the same words ("can you test this") is not one. Every other turn,
+# every question included, is handed to the session's model, which holds the person's
+# context; the voice model holds none and answers what it does not know with confidence.
+# Yes, no and sure are absent: they answer the backend and must reach it.
+SOCIAL_PHRASES = frozenset({
+    "hi", "hello", "hey", "hi there", "hello there", "hey there", "howdy",
+    "good morning", "good afternoon", "good evening",
+    "how are you", "how are you doing", "hi how are you", "hello how are you", "hey how are you",
+    "thanks", "thank you", "thanks so much", "thank you so much", "thank you very much", "thanks a lot",
+    "cheers", "ok thanks", "okay thanks", "great thanks",
+    "that's all", "that's all for now", "that's it", "thanks that's all", "thank you that's all",
+    "bye", "bye bye", "goodbye", "see you", "see you later", "talk soon", "talk to you later",
+    "ok", "okay", "got it", "ok got it", "okay got it", "great", "cool", "alright", "all right",
+    "perfect", "nice",
+    "can you hear me", "hello can you hear me", "hi can you hear me", "are you there",
+    "hello are you there", "testing", "testing one two three",
+})
+# Words dropped before the comparison: the assistant's names and spoken filler.
+UNSPOKEN_WORDS = frozenset({"carly", "omp", "um", "uh", "er", "oh", "well"})
 
 log = logging.getLogger("live-voice-bridge")
 
@@ -131,8 +136,8 @@ def llama_arguments(server: str, cache: str, manifest: dict, sock: str) -> list[
         "--offline",
         "--no-webui",
         "--reasoning", "off",
-        "-np", "3",
-        "-c", "24576",
+        "-np", "2",
+        "-c", "16384",
         "--host", check_llama_socket(sock),
     ]
 
@@ -284,13 +289,12 @@ class Mapper:
 
     Targets are "omp" (the sideband), "conv" (the conversation session),
     "asr" (the transcription session), "audio" (base64 PCM16 at 24 kHz for the
-    outgoing track), "decide" ((turn, transcription) to route with
-    `hand_off_request`) and "close".
+    outgoing track) and "close".
 
-    A turn is answered only once it is routed: either handed on, carrying the
-    transcription of what the person said, or answered by the voice.
+    A turn is answered only once it is transcribed: a social turn
+    (`stays_with_voice`) or one with no words is answered by the voice, and every
+    other turn is handed on, carrying the transcription of what the person said.
     """
-
     call_id: str
     started: bool = False
     reply: str = ""
@@ -304,10 +308,7 @@ class Mapper:
         turn = self.next_turn
         self.turns.append(turn)
         self.next_turn += 1
-        return turn, [
-            ("conv", {"type": "input_audio_buffer.commit"}),
-            ("asr", {"type": "input_audio_buffer.commit"}),
-        ]
+        return turn, [("asr", {"type": "input_audio_buffer.commit"})]
 
     def from_conv(self, ev: dict) -> list:
         kind = ev.get("type")
@@ -334,33 +335,43 @@ class Mapper:
             turn = self.turns.popleft() if self.turns else self.next_turn - 1
             self.transcripts[turn] = text
             if not text:
-                return self.answer(turn)
-            return [
+                return self.not_heard(turn)
+            heard = [
                 ("omp", {"type": "input_transcript.added", "item": {"text": text}}),
                 ("omp", {"type": "turn.done", "turn": {"role": "user", "transcript": text}}),
-                ("decide", (turn, text)),
             ]
+            return heard + (self.answer(turn) if stays_with_voice(text) else self.hand_on(turn))
         if kind == "error":
             return [("omp", {"type": "error", "message": _error_message(ev)})]
         return []
 
     def answer(self, turn: int) -> list:
-        """The voice answers the turn itself; a turn is routed once."""
+        """The voice answers a social turn from its transcription; a turn is routed once.
+
+        The voice never hears the person's audio, only the words of a social turn, so it
+        cannot answer a question it was not given.
+        """
         if turn in self.routed:
             return []
         self.routed.add(turn)
-        return [("conv", {"type": "response.create"})]
+        return [("conv", _user_message(self.transcripts[turn])), ("conv", {"type": "response.create"})]
 
-    def decided(self, turn: int, request: str | None) -> list:
-        """Route a turn: `request` is the router's restatement when it hands the turn on, else None."""
-        if request is None or turn in self.routed:
-            return self.answer(turn)
+    def not_heard(self, turn: int) -> list:
+        """No words were transcribed: the voice asks again rather than guess from the audio."""
+        if turn in self.routed:
+            return []
         self.routed.add(turn)
-        text = self.transcripts[turn]
+        return [("conv", _user_message(NOT_HEARD)), ("conv", {"type": "response.create"})]
+
+    def hand_on(self, turn: int) -> list:
+        """Hand the turn to the session's model with the person's own words."""
+        if turn in self.routed:
+            return []
+        self.routed.add(turn)
         return [
             ("omp", {"type": "delegation.created", "item": {
                 "type": "delegation", "target": "client", "id": f"del_{self.call_id}_{turn}",
-                "content": [{"type": "input_text", "text": text}],
+                "content": [{"type": "input_text", "text": self.transcripts[turn]}],
             }}),
             ("conv", _user_message(HANDED_ON)),
             ("conv", {"type": "response.create"}),
@@ -408,31 +419,11 @@ def conversation_update(instructions: str) -> dict:
     }}
 
 
-def hand_off_request(transcription: str) -> dict:
-    """The text request that routes one turn, in a context of its own."""
-    return {
-        "messages": [
-            {"role": "system", "content": ROUTER_INSTRUCTIONS},
-            {"role": "user", "content": transcription},
-        ],
-        "tools": [{"type": "function", "function": {k: v for k, v in DELEGATE_TOOL.items() if k != "type"}}],
-        "tool_choice": "auto",
-        "temperature": 0,
-        "max_tokens": 96,
-    }
-
-
-def hand_off_from(response: dict) -> str | None:
-    """The router's restatement when it handed the turn on, else None."""
-    for choice in response.get("choices", []):
-        for call in (choice.get("message") or {}).get("tool_calls") or []:
-            function = call.get("function") or {}
-            if function.get("name") == "delegate":
-                try:
-                    return str(json.loads(function.get("arguments") or "{}").get("request", ""))
-                except json.JSONDecodeError:
-                    return function.get("arguments") or ""
-    return None
+def stays_with_voice(transcription: str) -> bool:
+    """Whether a turn is only social, so the voice may answer it without the person's context."""
+    spoken = transcription.lower().replace("\u2019", "'")
+    words = [w for w in re.findall(r"[a-z']+|\d+", spoken) if w not in UNSPOKEN_WORDS]
+    return " ".join(words) in SOCIAL_PHRASES
 
 
 TRANSCRIPTION_UPDATE = {"type": "session.update", "session": {
@@ -606,25 +597,13 @@ class Call:
                 await self.asr.send_str(json.dumps(message))
             elif target == "audio":
                 self.play(base64.b64decode(message))
-            elif target == "decide":
-                self.tasks.append(asyncio.ensure_future(self.route(*message)))
             elif target == "close":
                 await self.close()
-
-    async def route(self, turn: int, transcription: str) -> None:
-        """Hand the turn on or let the voice answer, decided in a fresh text context."""
-        request = None
-        try:
-            async with self.http.post("http://llama/v1/chat/completions", json=hand_off_request(transcription)) as r:
-                request = hand_off_from(await r.json())
-        except Exception:
-            log.exception("routing turn %d", turn)
-        await self.send(self.mapper.decided(turn, request))
 
     async def transcription_deadline(self, turn: int) -> None:
         await asyncio.sleep(3)
         if turn not in self.mapper.transcripts:
-            await self.send(self.mapper.answer(turn))
+            await self.send(self.mapper.not_heard(turn))
 
     def play(self, pcm24: bytes) -> None:
         import numpy as np
@@ -655,8 +634,7 @@ class Call:
                 audio, ended = self.detector.feed(chunk)
                 for piece in audio:
                     b64 = base64.b64encode(piece).decode()
-                    await self.send([("conv", {"type": "input_audio_buffer.append", "audio": b64}),
-                                     ("asr", {"type": "input_audio_buffer.append", "audio": b64})])
+                    await self.send([("asr", {"type": "input_audio_buffer.append", "audio": b64})])
                 if ended:
                     turn, actions = self.mapper.turn_committed()
                     await self.send(actions)
