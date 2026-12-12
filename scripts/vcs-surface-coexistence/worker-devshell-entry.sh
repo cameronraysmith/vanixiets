@@ -22,7 +22,7 @@
 # tier is then `full`, otherwise `default` (modules/devshells/default.nix).
 #
 # Operator use on magnetite, as an Omnigent worker:
-#   ssh magnetite.zt 'sudo -n -u omnigent-cameron -i bash -s -- [--no-user-context]' \
+#   ssh magnetite.vanixiets.internal 'sudo -n -u omnigent-cameron -i bash -s -- [--no-user-context]' \
 #     <scripts/vcs-surface-coexistence/worker-devshell-entry.sh
 # Exit 0 when every assertion holds, 1 otherwise; the FAIL lines say which.
 set -euo pipefail

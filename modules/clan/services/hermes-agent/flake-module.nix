@@ -78,20 +78,20 @@ in
               dashboardPort = lib.mkOption {
                 type = lib.types.port;
                 default = 18790;
-                description = "Hermes dashboard listen port (loopback bind; reverse-proxied by nginx on hermes.zt)";
+                description = "Hermes dashboard listen port (loopback bind; reverse-proxied by caddy on cinnabar as the hermes site)";
               };
 
               channelsAllowlist = lib.mkOption {
                 type = lib.types.listOf lib.types.str;
                 default = [ ];
-                example = [ "@cameron:matrix.zt" ];
+                example = [ "@cameron:matrix.vanixiets.internal" ];
                 description = "Matrix MXIDs allowed to DM the bot";
               };
 
               homeRoom = lib.mkOption {
                 type = lib.types.str;
                 default = "";
-                example = "!XXXXXXXXXXXX:matrix.zt";
+                example = "!XXXXXXXXXXXX:matrix.vanixiets.internal";
                 description = ''
                   Matrix room ID (internal !xxx:server format, NOT alias) to use as the
                   bot's home channel — where cron-job results and cross-platform messages
@@ -570,8 +570,8 @@ in
                 # wimpysworld-nix-config/nixos/_mixins/server/hermes/default.nix:882-920,
                 # adapted to our login-user posture and dashboardPort setting.
                 #
-                # Binds 127.0.0.1 (NOT [::1]) — nginx reverse-proxy on hermes.zt
-                # (wired in nix-gyy.8) will target this loopback address.
+                # Binds 127.0.0.1 (NOT [::1]); caddy on cinnabar reverse-proxies
+                # the hermes site to this loopback address.
                 systemd.services.hermes-agent-dashboard = {
                   description = "Hermes Agent web dashboard";
                   wantedBy = [ "multi-user.target" ];
@@ -592,7 +592,7 @@ in
                     User = settings.serviceUser;
                     Group = "users";
                     WorkingDirectory = "${userHome}/workspace";
-                    # v0.17.0 dashboard (#50551) rejects unauthenticated non-loopback binds and --insecure is now a no-op; bind loopback and let caddy (cinnabar/caddy.nix) reverse-proxy hermes.zt -> 127.0.0.1:${toString settings.dashboardPort}.
+                    # The v0.17.0 dashboard rejects unauthenticated non-loopback binds and --insecure is now a no-op; bind loopback and let caddy (cinnabar/caddy.nix) reverse-proxy the hermes site -> 127.0.0.1:${toString settings.dashboardPort}.
                     ExecStart = "${config.services.hermes-agent.package}/bin/hermes dashboard --host 127.0.0.1 --port ${toString settings.dashboardPort} --no-open";
                     Restart = "always";
                     RestartSec = 5;
