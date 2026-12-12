@@ -467,6 +467,10 @@ let
               "smolscan"
               "soft"
             ];
+            # The agent context and skills describe the hashline edit tool;
+            # omp's default edit.mode is sloppy from 19.5.0
+            # (src/edit/settings.ts).
+            edit.mode = lib.mkDefault "hashline";
             ovnfs = lib.mkIf cfg.ovnfs.enable {
               path = lib.getExe cfg.ovnfs.package;
             };
