@@ -163,13 +163,16 @@ class HandOff(unittest.TestCase):
         self.final("Done.", first)
         self.assertEqual(relay(self.m.ack(second)), [bridge.ON_IT])
 
-    def test_the_relay_keeps_its_own_transcript(self):
+    def test_a_reading_is_heard_but_not_shown_again(self):
         self.m.from_conv({"type": "response.output_text.delta", "delta": "Hi there."})
-        self.m.from_relay({"type": "response.output_text.delta", "delta": "Done."})
+        read = (self.m.from_relay({"type": "response.output_text.delta", "delta": "Done."})
+                + self.m.from_relay({"type": "response.output_audio_transcript.delta", "delta": "Done."})
+                + self.m.from_relay({"type": "response.output_audio.delta", "delta": "AAA="})
+                + self.m.from_relay({"type": "response.done"}))
         voice = self.m.from_conv({"type": "response.done"})
-        read = self.m.from_relay({"type": "response.done"})
+        self.assertEqual(omp(read), [])
+        self.assertEqual([m for t, m in read if t == "audio"], ["AAA="])
         self.assertEqual(omp(voice), [{"type": "turn.done", "turn": {"role": "assistant", "transcript": "Hi there."}}])
-        self.assertEqual(omp(read), [{"type": "turn.done", "turn": {"role": "assistant", "transcript": "Done."}}])
 
     def test_the_final_answer_is_read_aloud_by_the_relay_only(self):
         self.final("Done: 3 tests ")

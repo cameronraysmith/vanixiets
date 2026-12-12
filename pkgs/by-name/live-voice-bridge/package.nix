@@ -46,6 +46,13 @@ let
       program = mutant "relay-over-the-voice" "                await self.until_voice_is_done()\n" "";
       test = "WholeThought.test_an_answer_waits_for_the_voice_to_finish_its_reply";
     };
+    reading-shown-twice = {
+      program =
+        mutant "reading-shown-twice"
+          "        kind = ev.get(\"type\")\n        if kind == \"response.output_audio.delta\":\n            return [(\"audio\", ev.get(\"delta\", \"\"))]\n        if kind == \"error\":\n            return [(\"omp\", {\"type\": \"error\", \"message\": _error_message(ev)})]\n        return []\n"
+          "        return self.from_conv(ev)\n";
+      test = "HandOff.test_a_reading_is_heard_but_not_shown_again";
+    };
     voice-over-the-relay = {
       program =
         mutant "voice-over-the-relay"

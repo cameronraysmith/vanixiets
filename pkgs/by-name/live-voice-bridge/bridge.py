@@ -335,7 +335,6 @@ class Mapper:
     dispatches: int = 0
     awaiting: set = field(default_factory=set)
     conversing: bool = False
-    relay_reply: str = ""
     final: list = field(default_factory=list)
 
     def segment_committed(self) -> list:
@@ -364,17 +363,14 @@ class Mapper:
         return []
 
     def from_relay(self, ev: dict) -> list:
-        """Events of a relay session: its words and audio, under a transcript of their own."""
+        """Events of a relay session: its audio only.
+
+        omp shows an endpoint's reply transcript as an assistant message of its own, and
+        the session's answer is already shown, so a reading of it sends no transcript.
+        """
         kind = ev.get("type")
-        if kind in ("response.output_text.delta", "response.output_audio_transcript.delta"):
-            delta = ev.get("delta", "")
-            self.relay_reply += delta
-            return [("omp", {"type": "output_transcript.added", "item": {"text": delta}})] if delta else []
         if kind == "response.output_audio.delta":
             return [("audio", ev.get("delta", ""))]
-        if kind == "response.done":
-            text, self.relay_reply = self.relay_reply.strip(), ""
-            return [("omp", {"type": "turn.done", "turn": {"role": "assistant", "transcript": text}})] if text else []
         if kind == "error":
             return [("omp", {"type": "error", "message": _error_message(ev)})]
         return []

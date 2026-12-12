@@ -112,7 +112,8 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
   - A fixed rule in the bridge, `stays_with_voice`, decides each dispatched thought (D5). The voice answers it only when, lower-cased and with punctuation, the assistant's names and spoken filler removed, it equals one whole phrase from a short list of greetings, thanks, goodbyes, acknowledgements and call checks. It compares whole phrases rather than words, so a request built from the same words, "can you test this" or "can you see it", is not social. Every other thought is handed on with its transcription, and the voice is told nothing.
     - That includes every question, general knowledge too, and yes, no and sure, which answer the coding agent.
   - A dispatch with no words makes the voice ask the person to say it again.
-  - **The relay:** omp's final answer never enters the conversation session. Each answer is read aloud from a new llama-server session with no history, whose only input is an instruction to say the text word for word and nothing else, then the text. Before it is read, omp's `"Agent Final Message":` label, fenced code and markdown marks are removed; an answer over 80 words is read up to the last whole sentence within 80 words, followed by "The rest is in the session." Both speak through one track, so they take turns: an answer is read only once the voice has finished its own reply, and a dispatch that would make the voice reply waits until an answer being read has been read and played. Answers are read one at a time, and the relay's transcript is kept apart from the voice's.
+  - **The relay:** omp's final answer never enters the conversation session. Each answer is read aloud from a new llama-server session with no history, whose only input is an instruction to say the text word for word and nothing else, then the text. Before it is read, omp's `"Agent Final Message":` label, fenced code and markdown marks are removed; an answer over 80 words is read up to the last whole sentence within 80 words, followed by "The rest is in the session." Both speak through one track, so they take turns: an answer is read only once the voice has finished its own reply, and a dispatch that would make the voice reply waits until an answer being read has been read and played. Answers are read one at a time.
+  - **A reading is heard, not shown again:** omp shows the transcript of every reply the endpoint sends as an assistant message of its own (`#presentAssistantTranscript` in `modes/controllers/live-command-controller.ts`), beside the session's own answer. Read word for word, that transcript repeated the answer in the chat, so a relay reading sends omp its audio and no transcript; "On it." is heard but not shown. omp's call state uses the output audio level and the active hand-off, not transcripts (`#refreshAudioPhase` in `live/controller.ts`). The voice's own replies to greetings keep their transcript.
   - **"On it.":** when a hand-off has had no final answer for `ackAfterMs` (default 7000), the relay reads "On it." once; an answer to that hand-off, matched by omp's `delegation_item_id`, cancels it.
 - **Rationale:** the voice model knows nothing about the person. omp sends it no conversation or work context: nothing in omp 19.4.11's `packages/coding-agent/src/` calls `buildSessionContextAppend`. Asked about a code from the person's own decision queue, it answered with confidence about chess. So the voice may answer only what needs no knowledge at all.
   - Leaving the decision to the voice model failed. With the `delegate` tool in the conversation session, it stopped calling it once the session held an answered turn, and asked for the repository URL instead (stibnite, omp's live instructions, q1 then q3).
@@ -151,7 +152,7 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
 | bridge | a social thought, when it is dispatched | `turn.done {role: user}`, then `conversation.item.create` user `input_text` with its words and `response.create` on the conversation session |
 | bridge | a dispatch with no words | a user message asking the voice to have the person repeat, and `response.create` |
 | bridge | a hand-off with no final answer after `ackAfterMs` | the relay reads "On it." |
-| omp | `delegation.context.append` without channel | joined (below), then read aloud by the relay (D4), never put into the conversation session |
+| omp | `delegation.context.append` without channel | joined (below), then read aloud by the relay (D4), never put into the conversation session; the reading's audio goes to the call, its transcript nowhere |
 | omp | `delegation.context.append` with `channel: "commentary"` | dropped |
 | omp | `session.context.append` | `conversation.item.create` user `input_text` |
 | omp | `session.close` | close the sessions and the peer |
@@ -220,7 +221,7 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
   - event mapping for each row of D6;
   - a thought's segments are handed on once, joined, with the transcription, and a social thought is answered by the voice;
   - speech resumed within the pause joins the thought; a transcription later than the wait is still handed on; "On it." follows only a hand-off left unanswered, and an answer to one hand-off leaves another's "On it." in place;
-  - a final append is read aloud by the relay only, without omp's label or markup, and cut at a sentence when long; the relay waits for the voice's own reply to finish and keeps its own transcript, and the voice's reply waits for an answer being read;
+  - a final append is read aloud by the relay only, without omp's label or markup, and cut at a sentence when long; a reading sends omp its audio and no transcript; the relay waits for the voice's own reply to finish, and the voice's reply waits for an answer being read;
   - with a send phrase, a pause hands nothing on and the phrase hands the whole thought on without itself;
   - an aiortc offer answered by the bridge carries `a=setup:passive` and only the 127.0.0.1 candidate;
   - refusal to start with a listening address other than loopback, or a llama address other than a Unix socket.
@@ -231,6 +232,7 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
   - "On it." said after the answer came;
   - the answer put into the conversation session;
   - the relay read over the voice's own reply;
+  - a reading sent to omp as a transcript as well;
   - the voice's reply started over an answer being read;
   - social turns matched word by word instead of as whole phrases;
   - active DTLS role;
