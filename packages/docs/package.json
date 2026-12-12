@@ -20,11 +20,11 @@
     "start": "astro dev",
     "build": "astro build",
     "build:clean": "bun run clean && bun run build",
-    "preview": "bun run build && wrangler dev",
+    "preview": "bun run build && astro preview",
     "preview:ci": "node ./node_modules/.bin/astro preview --host 127.0.0.1",
-    "deploy": "bun run build && wrangler deploy",
+    "deploy": "cf deploy",
     "linkcheck": "CHECK_LINKS=true bun run build",
-    "cf-typegen": "wrangler types",
+    "cf-typegen": "cf workers types",
     "format": "biome format --write",
     "lint": "biome lint",
     "check": "biome check",
@@ -38,20 +38,21 @@
     "test-release": "semantic-release --dry-run --no-ci"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "14.4.11",
+    "@astrojs/cloudflare": "15.0.0",
     "@astrojs/markdown-remark": "^7.4.0",
     "@astrojs/starlight": "0.43.3",
     "astro": "7.5.0"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
-    "@cloudflare/vite-plugin": "1.72.1",
+    "@cloudflare/vite-plugin": "2.0.3",
     "@playwright/test": "1.65.1",
     "@semantic-release/changelog": "^7.0.0",
     "@semantic-release/git": "^11.0.1",
     "@semantic-release/github": "^12.0.11",
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
+    "cf": "1.1.0",
     "conventional-changelog-conventionalcommits": "^9.3.1",
     "playwright": "1.65.1",
     "semantic-release": "25.0.9",
@@ -62,8 +63,7 @@
     "starlight-links-validator": "0.27.2",
     "starlight-llms-txt": "0.12.0",
     "starlight-md-txt": "0.2.0",
-    "vitest": "^5.1.2",
-    "wrangler": "4.172.1"
+    "vitest": "^5.1.2"
   },
   "release": {
     "extends": "semantic-release-monorepo",

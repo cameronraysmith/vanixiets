@@ -34,21 +34,31 @@ Deploy to **Cloudflare Workers** using the Astro Cloudflare adapter.
 
 ## Build Process
 
-1. Astro builds static site and SSR components
-2. Cloudflare adapter creates Worker bundle (packages SSR handler with static assets)
-3. Wrangler CLI deploys to Cloudflare Workers
+1. Astro prerenders every page
+2. The Cloudflare adapter, through `@cloudflare/vite-plugin`, writes Build Output to `.cloudflare/output/v1/`: the static assets and the Worker settings, with no Worker script
+3. `deploy-docs` deploys the assets with the Cloudflare CLI, `cf`, as an assets-only Worker
 
 ## Configuration
 
-**wrangler.jsonc:**
-- Worker name and routes
+**cloudflare.config.ts:**
+- Worker name and custom domain
 - Compatibility settings
-- Environment variables (from SOPS)
+
+`deploy-docs` writes its own `cloudflare.config.ts` from the build's Worker settings, after checking that they name the same Worker and domain and bind nothing but the static assets.
 
 **astro.config.ts:**
 - Cloudflare adapter configuration
+- Sessions off, so the adapter binds no KV namespace
 - Image service mode (`passthrough` - no Cloudflare Image Resizing needed)
 - Platform proxy settings (disabled during tests)
+
+## Previews
+
+Each pull request gets a Cloudflare Preview, `pr-<number>`, deployed with `cf previews deploy` from the assets nixbot built for it. A pull request from a fork is previewed once a maintainer labels it, so a Preview can hold an outside contributor's build. `deploy-docs` therefore takes only the static assets and the shape-checked compatibility settings from that build and writes the rest of the config itself.
+
+`cf previews deploy` creates a Preview with the Worker's Previews base configuration applied and has no option to leave it out. That base configuration, set in the dashboard or with `wrangler preview base-config`, holds shared Preview secrets and bindings. The `infra-docs` Worker's Previews base configuration stays unset: if it were set, every Preview of a labelled outside pull request would receive it.
+
+`cf previews deploy` also records no tag or message on a Preview, so a Preview's version is not annotated with its commit or deployer; for a pull request's Preview, the `docs-preview` check run on the pull request's head commit names the commit instead. Production deploys keep their message.
 
 ## Rationale
 
@@ -57,7 +67,7 @@ Deploy to **Cloudflare Workers** using the Astro Cloudflare adapter.
 - **SSR capabilities** - can generate dynamic content if needed in future
 - **Cost-effective** - free tier: 100k requests/day, paid tier very reasonable
 - **Fast cold starts** - Workers start in <1ms
-- **Excellent deployment experience** - wrangler CLI is fast and reliable
+- **Programmatic deployment** - `cf` deploys a built directory of assets from CI
 - **No server management** - fully managed platform
 - **Unlimited bandwidth** - no egress charges
 - **Native HTTPS** - automatic SSL certificates
@@ -79,7 +89,7 @@ Deploy to **Cloudflare Workers** using the Astro Cloudflare adapter.
 **Workers advantages:**
 - More control over Worker script
 - Direct integration with other Cloudflare services
-- Better for programmatic deployment (wrangler in CI/CD)
+- Better for programmatic deployment (`cf` in CI/CD)
 
 **Pages advantages:**
 - Simpler deployment (git push)
@@ -119,9 +129,9 @@ Deploy to **Cloudflare Workers** using the Astro Cloudflare adapter.
 ## Consequences
 
 **For developers:**
-- Use `wrangler dev` for local development
+- Use `astro dev` for local development and `astro preview` to serve the build in the Workers runtime
 - Can test Worker-specific features locally
-- Fast deployment (wrangler CLI)
+- `cf` runs under Node.js; it refuses to load `cloudflare.config.ts` under Bun
 
 **For users:**
 - Fast page loads globally
@@ -129,10 +139,10 @@ Deploy to **Cloudflare Workers** using the Astro Cloudflare adapter.
 
 **For operations:**
 - Need Cloudflare account and API tokens
-- Environment variables managed via SOPS + wrangler secrets
+- Environment variables managed via SOPS
 - Can configure custom domains via Cloudflare DNS
 
 **For template users:**
 - Must set up Cloudflare account
 - Can easily switch to different adapter (Netlify, Vercel, Node) if preferred
-- Configuration in `wrangler.jsonc` needs customization
+- Configuration in `cloudflare.config.ts` needs customization

@@ -125,6 +125,11 @@ export default defineConfig({
     }),
   ],
 
+  // Every page is prerendered and the Worker only serves assets. Unset, the
+  // Cloudflare adapter turns on sessions and binds a SESSION KV namespace
+  // that cf would provision at deploy.
+  session: false,
+
   adapter: process.env.VITEST
     ? undefined
     : cloudflare({
