@@ -23,7 +23,7 @@
 # in a linked worktree) runs the pre-commit and commit-msg hooks.
 #
 # Operator use on magnetite, as an Omnigent worker:
-#   ssh magnetite.zt 'sudo -n -u omnigent-cameron -i bash -s' \
+#   ssh magnetite.vanixiets.internal 'sudo -n -u omnigent-cameron -i bash -s' \
 #     <scripts/vcs-surface-coexistence/concurrent-devshell-entry.sh
 # This script measures; it exits 0 when every step ran and 1 when a step
 # could not, whatever the measured outcome. Outcomes are the OUTCOME lines.
