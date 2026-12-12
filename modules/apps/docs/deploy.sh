@@ -10,7 +10,7 @@
 # DOCS_NODE_MODULES (vanixiets-docs-deps node_modules tree),
 # DEPLOY_DOCS_CHECK_RUN (the github-check-run program) and
 # DEPLOY_DOCS_PULL_REQUEST (the github-pull-request program).
-# Test seams: WRANGLER (wrangler JS entrypoint run under node),
+# Test seams: CF (cf JS entrypoint run under node),
 # DEPLOY_DOCS_MAIN_SHA_URL (main's head as JSON `.sha`), GITHUB_API_URL
 # (GitHub API base, read by github-check-run and github-pull-request),
 # DEPLOY_DOCS_DEBUG (keep the tmpdir). nix-store honours NIX_REMOTE, so a
@@ -63,8 +63,8 @@ Flags:
                        most 40 characters (preview only, required)
   --payload <dir>      vanixiets-docs-payload build to preview instead of the
                        built-in one; treated as untrusted (preview only)
-  --deployed-by <name> deployer recorded in the deployment message
-                       (default: nixbot)
+  --deployed-by <name> deployer recorded in production's deployment message
+                       and printed by a preview (default: nixbot)
   --limit <n>          rows to list, newest first (default: 10)
   --help, -h           print this usage and exit 0
 
@@ -72,7 +72,7 @@ Environment:
   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   required
   NIXBOT_EVENT_KIND, NIXBOT_EVENT_JSON, NIXBOT_PR_NUMBER, NIXBOT_PR_HEAD,
   NIXBOT_API_URL, GITHUB_FORGE_TOKEN   set by nixbot for the event modes
-  WRANGLER, DEPLOY_DOCS_MAIN_SHA_URL, GITHUB_API_URL, DEPLOY_DOCS_DEBUG
+  CF, DEPLOY_DOCS_MAIN_SHA_URL, GITHUB_API_URL, DEPLOY_DOCS_DEBUG
                                                 optional overrides
 
 Examples:
@@ -165,19 +165,21 @@ fi
 : "${DEPLOY_DOCS_CHECK_RUN:?DEPLOY_DOCS_CHECK_RUN not set; deploy.nix must expose github-check-run via runtimeEnv}"
 : "${DEPLOY_DOCS_PULL_REQUEST:?DEPLOY_DOCS_PULL_REQUEST not set; deploy.nix must expose github-pull-request via runtimeEnv}"
 
-# The only Worker this script may touch. Payload configs are build output of
-# whatever tree was built, including an untrusted pull request's, so their
-# `name` is checked or replaced rather than trusted.
+# The only Worker and custom domain this script may touch. Payload configs are
+# build output of whatever tree was built, including an untrusted pull
+# request's, so their name and domains are checked or replaced rather than
+# trusted. packages/docs/cloudflare.config.ts names the same two.
 readonly worker_name="infra-docs"
+readonly worker_domain="infra.cameronraysmith.net"
 readonly repo=cameronraysmith/vanixiets
 
-# Hermetic wrangler via bun-managed node_modules (vanixiets-docs-deps derivation).
-# The `${WRANGLER:-...}` fallback lets a test harness substitute a stub
-# wrangler entrypoint (run under node like the real one) without rewriting
-# this script; every invocation below goes through `run_wrangler`, which runs
-# from another directory, hence the absolute path.
-WRANGLER="$(realpath "${WRANGLER:-$DOCS_NODE_MODULES/.bin/wrangler}")"
-export WRANGLER
+# Hermetic cf via bun-managed node_modules (vanixiets-docs-deps derivation).
+# The `${CF:-...}` fallback lets a test harness substitute a stub cf
+# entrypoint (run under node like the real one) without rewriting this
+# script; every invocation below goes through `run_cf`, which runs from
+# another directory, hence the absolute path.
+CF="$(realpath "${CF:-$DOCS_NODE_MODULES/.bin/cf}")"
+export CF
 
 # Reporting is best effort, so neither a failed check-run PATCH nor this
 # trap's own commands may change the exit status the run produced.
@@ -200,48 +202,48 @@ tmpdir=$(mktemp -d -t deploy-docs.XXXXXX)
 [[ -z "${DEPLOY_DOCS_DEBUG:-}" ]] || echo "[deploy-docs] DEBUG: preserving tmpdir at $tmpdir" >&2
 trap on_exit EXIT
 
-# wrangler loads `.env` and `.env.local` from its working directory into
-# process.env before running any command, and such a file can redirect the
-# API base URL and with it the token. It therefore runs from a directory this
-# script created empty, with `--env-file` naming an empty file so no default
-# env file is consulted at all.
-wrangler_cwd="$tmpdir/cwd"
-wrangler_env_file="$tmpdir/empty.env"
-mkdir "$wrangler_cwd"
-: > "$wrangler_env_file"
+# cf executes the first cloudflare.config.ts it finds in its working
+# directory or any parent, and reads credentials from `.env` and
+# `.env.local` in its working directory. It therefore runs from a directory
+# this script created, always holding a config write_config wrote there, so
+# no config above it is reached.
+cf_cwd="$tmpdir/cwd"
+mkdir "$cf_cwd"
 
-# Commands that read no payload run against this config: it names the Worker
-# and carries the `previews` block `wrangler preview` requires, and nothing a
-# command could execute.
-minimal_config="$tmpdir/minimal/wrangler.json"
-mkdir "$tmpdir/minimal"
-jq -n --arg name "$worker_name" '{name: $name, previews: {}}' > "$minimal_config"
-
-# Invoke wrangler via real node, not the .bin/wrangler shebang:
-# bun's .bin wrappers point at bun-with-fake-node/bin/node (bun in node-
-# compat mode), but bun's fetch() on linux-x64 silently hangs on keep-
-# alive connection reuse to api.cloudflare.com — wrangler `versions
-# upload` / `deploy` exit 0 with no Worker Version ID produced
-# and no error. Prefixing `node` forces real-node (undici) runtime.
-# Matches pkgs/by-name/vanixiets-docs/package.nix:141 (astro) and :248
-# (playwright) precedent for tools with known bun incompatibilities.
-# Empirical: diagnosed 2026-04-22 via magnetite linux-x64 reproducer;
-# same machine + wrangler runs fine under real node, hangs under bun.
-#
-# --env-file is an array option: before the subcommand it swallows
-# `deploy`/`preview` as env files, so the subcommand leads and the global
-# options follow in --opt=value form.
-run_wrangler() {
+# Invoke cf via real node, not the .bin/cf shebang: bun's .bin wrappers
+# point at bun-with-fake-node/bin/node (bun in node-compat mode), under
+# which cf refuses to load cloudflare.config.ts, and whose fetch() on
+# linux-x64 hung wrangler's keep-alive connections to api.cloudflare.com.
+run_cf() {
   (
-    cd "$wrangler_cwd" &&
-      node "$WRANGLER" "$@" --config="$wrangler_config" --env-file="$wrangler_env_file"
+    cd "$cf_cwd" &&
+      node "$CF" "$@"
   )
 }
 
-# wrangler's asset manifest stats files through symlinks, so a payload link
-# to a secret on the runner would be published as an asset; devices and
-# fifos have no place in a static site either. Refuse before copying, and
-# copy without dereferencing.
+# write_config <worker settings as JSON>: the cloudflare.config.ts cf reads,
+# a default export of data only.
+write_config() {
+  { printf 'export default '; jq '{worker: .}' <<<"$1"; printf ';\n'; } > "$cf_cwd/cloudflare.config.ts"
+}
+write_config "$(jq -n --arg name "$worker_name" '{name: $name}')"
+
+# copy_assets <payload>: a writable copy of the payload's static assets, so
+# nothing cf writes while deploying can touch the payload.
+copy_assets() {
+  assets_dir="$tmpdir/assets"
+  cp -RP "$1/dist/client" "$assets_dir" ||
+    die "cannot copy the assets of $1/dist/client"
+  chmod -R u+w "$assets_dir"
+}
+
+# The Worker settings @cloudflare/vite-plugin wrote from
+# packages/docs/cloudflare.config.ts, kept beside the payload's assets.
+payload_worker_config=.cloudflare/output/v1/workers/default/worker.config.json
+
+# The asset upload stats files through symlinks, so a payload link to a
+# secret on the runner would be published as an asset; devices and fifos
+# have no place in a static site either. Refuse before cf reads the payload.
 check_payload() {
   local payload=$1 unexpected_entry
   [[ -d "$payload" ]] || die "payload $payload is not a directory"
@@ -250,99 +252,79 @@ check_payload() {
     die "payload entry is neither a regular file nor a directory: $unexpected_entry"
 }
 
-# A preview payload may be an untrusted pull request's build output, and a
-# wrangler config is code: `build.command` runs as a shell command, and
-# `main` would ship a Worker script holding the Worker's bindings. Only the
-# static assets are taken from the payload. The config is written here from
-# a fixed shape; the compatibility settings carry no code and are taken from
-# the payload so they follow packages/docs/wrangler.jsonc, but only after
-# their shape is checked. `upload_source_maps: false` holds the upload to
-# assets and wrangler's no-op Worker: since 4.150 wrangler otherwise adds the
-# no-op Worker's source map. `--ignore-base-config` keeps the dashboard's
-# Preview base config from merging bindings into the Preview.
-# Sets preview_url.
+# A preview payload may be an untrusted pull request's build output. cf
+# executes the cloudflare.config.ts of its working directory, and a
+# payload's Worker settings could name an entrypoint, domains or bindings,
+# so only the static assets and the shape-checked compatibility settings
+# are taken from the payload; the config is written here from a fixed
+# shape. cf creates a Preview without ignoring the Worker's Previews base
+# config, which therefore stays unset (ADR-0013). Sets preview_url.
 deploy_preview() {
-  local name=$1 payload=$2 assets_dir message ndjson
+  local name=$1 payload=$2 settings result
   check_payload "$payload"
 
-  assets_dir="$tmpdir/assets"
-  cp -RP "$payload/dist/client" "$assets_dir" ||
-    die "cannot copy the assets of $payload/dist/client"
-  chmod -R u+w "$assets_dir"
-
-  mkdir "$tmpdir/config"
-  wrangler_config="$tmpdir/config/wrangler.json"
-  jq -e --arg name "$worker_name" --arg dir "$assets_dir" '
-    if (.compatibility_date | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))
-      and (.compatibility_flags | type == "array" and all(type == "string" and test("^[a-z0-9_]+$")))
+  settings="$(jq -ce --arg name "$worker_name" '
+    if (.compatibilityDate | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))
+      and (.compatibilityFlags | type == "array" and all(type == "string" and test("^[a-z0-9_]+$")))
     then
       {
         name: $name,
-        compatibility_date,
-        compatibility_flags,
-        assets: { directory: $dir },
-        workers_dev: false,
-        preview_urls: true,
-        upload_source_maps: false,
-        previews: {}
+        compatibilityDate,
+        compatibilityFlags,
+        workersDev: false,
+        previewUrls: true
       }
     else
       error("unexpected compatibility settings")
     end
-  ' "$assets_dir/wrangler.json" > "$wrangler_config" ||
-    die "cannot derive a preview config from $payload/dist/client/wrangler.json"
+  ' "$payload/$payload_worker_config")" ||
+    die "cannot derive a preview config from $payload/$payload_worker_config"
+  write_config "$settings"
+  copy_assets "$payload"
 
-  message="[${name}] ${rev:0:12} deployed by ${deployed_by}"
   echo "Deploying Preview: ${name}"
   echo "Commit: ${rev}"
+  echo "Deployed by: ${deployed_by}"
   echo "Payload: ${payload}"
   echo ""
 
-  # `wrangler preview` reports the Preview it deployed as the NDJSON record
-  # `type == "preview"` in the file named by WRANGLER_OUTPUT_FILE_PATH.
-  ndjson="$tmpdir/wrangler-preview.ndjson"
-  : > "$ndjson"
-  WRANGLER_OUTPUT_FILE_PATH="$ndjson" run_wrangler preview \
-    --name "$name" \
-    --worker-name "$worker_name" \
-    --tag "${rev:0:12}" \
-    --message "$message" \
-    --ignore-base-config ||
-    die "wrangler preview failed for $payload"
+  # `cf previews deploy` prints the Preview it deployed as one JSON object
+  # with `type == "preview"` on stdout, its progress on stderr.
+  result="$tmpdir/cf-preview.json"
+  run_cf previews deploy "$assets_dir" --preview-name "$name" > "$result" ||
+    die "cf previews deploy failed for $payload"
 
-  preview_url="$(jq -rs '
-    first(.[] | select(type == "object" and .type == "preview")) | .preview_urls[0]? // empty
-  ' "$ndjson")" ||
-    die "wrangler preview event log $ndjson is not NDJSON"
+  preview_url="$(jq -r 'select(type == "object" and .type == "preview") | .preview_urls[0]? // empty' "$result")" ||
+    die "cf previews deploy output $result is not JSON"
   [[ "$preview_url" =~ ^https://[^[:space:]]+$ ]] ||
-    die "wrangler preview reported no Preview URL in $ndjson"
+    die "cf previews deploy reported no Preview URL in $result"
   echo "DEPLOY-DOCS-PREVIEW-URL: ${preview_url}"
 }
 
 deploy_production() {
-  # Production ships the custom-domain config of the payload it deploys,
-  # so only main's own build may reach it.
-  local payload="$builtin_payload"
+  # Production deploys main's own build with the Worker settings it was
+  # built with, its custom domain among them, so only main's own build may
+  # reach it.
+  local payload="$builtin_payload" settings
   check_payload "$payload"
   local commit_short="${rev:0:7}"
   local commit_tag="${rev:0:12}"
 
-  # Production deploys main's own build, whose config carries the routes
-  # and custom domain. @astrojs/cloudflare 14's assets-only static build
-  # generates the resolved config at dist/client/wrangler.json; the
-  # payload's .wrangler/deploy/config.json points at it, and wrangler may
-  # write state beside it, hence the writable copy.
-  mkdir "$tmpdir/payload"
-  cp -RP "$payload"/. "$tmpdir/payload/"
-  chmod -R u+w "$tmpdir/payload"
-  wrangler_config="$tmpdir/payload/dist/client/wrangler.json"
+  # The settings must name this Worker and its domain and bind nothing but
+  # the static assets: a cloudflare.config.ts that drifted from this script
+  # fails here rather than deploying another Worker, domain or binding.
+  settings="$(jq -ce --arg name "$worker_name" --arg domain "$worker_domain" '
+    if .name == $name and .domains == [$domain]
+      and (keys - ["name", "compatibilityDate", "compatibilityFlags", "domains",
+        "observability", "workersDev", "previewUrls", "env"]) == []
+      and ((.env // {}) | all(.[]; . == {type: "assets"}))
+    then del(.env)
+    else error("unexpected Worker settings")
+    end
+  ' "$payload/$payload_worker_config")" ||
+    die "$payload/$payload_worker_config does not deploy $worker_name to $worker_domain with static assets only"
 
-  config_worker_name="$(jq -r '.name // empty' "$wrangler_config" 2>/dev/null || true)"
-  if [[ "$config_worker_name" != "$worker_name" ]]; then
-    echo "error: payload wrangler config names Worker '${config_worker_name}', expected '${worker_name}'" >&2
-    echo "  config: $wrangler_config" >&2
-    exit 1
-  fi
+  write_config "$settings"
 
   # gitea-mq lands batches by fast-forwarding main, possibly several in
   # quick succession, and each landing runs this effect under a shared
@@ -364,18 +346,17 @@ deploy_production() {
   echo "Deployment message: ${deploy_msg}"
   echo ""
 
-  # `wrangler deploy` emits a `type == "deploy"` NDJSON event carrying
-  # `version_id`. It does NOT accept `--json` on wrangler 4.84.x;
-  # WRANGLER_OUTPUT_FILE_PATH is the authoritative machine-readable
-  # channel, with the stdout version line as fallback.
-  deploy_ndjson="$tmpdir/wrangler-deploy.ndjson"
-  deploy_stdout="$tmpdir/wrangler-deploy.stdout"
+  # `cf deploy` writes a `type == "deploy"` event carrying `version_id` to
+  # the file WRANGLER_OUTPUT_FILE_PATH names, the machine-readable channel,
+  # with the stdout version line as fallback.
+  deploy_ndjson="$tmpdir/cf-deploy.ndjson"
+  deploy_stdout="$tmpdir/cf-deploy.stdout"
   : > "$deploy_ndjson"
   : > "$deploy_stdout"
   export WRANGLER_OUTPUT_FILE_PATH="$deploy_ndjson"
 
-  run_wrangler deploy \
-      --name "$worker_name" \
+  copy_assets "$payload"
+  run_cf deploy "$assets_dir" \
       --message "$deploy_msg" \
     | tee "$deploy_stdout"
 
@@ -400,35 +381,32 @@ deploy_production() {
   fi
   if [[ -z "$deploy_version_id" ]]; then
     echo "" >&2
-    echo "error: wrangler exited 0 but produced no Worker Version ID" >&2
-    echo "  neither WRANGLER_OUTPUT_FILE_PATH NDJSON event log nor wrangler" >&2
-    echo "  stdout contained a recognizable version_id" >&2
-    echo "  raw wrangler event log: $deploy_ndjson" >&2
-    echo "  raw wrangler stdout:   $deploy_stdout" >&2
+    echo "error: cf exited 0 but produced no Worker Version ID" >&2
+    echo "  neither the WRANGLER_OUTPUT_FILE_PATH event log nor cf's stdout" >&2
+    echo "  contained a recognizable version_id" >&2
+    echo "  raw cf event log: $deploy_ndjson" >&2
+    echo "  raw cf stdout:    $deploy_stdout" >&2
     echo "  hints:" >&2
     echo "    - confirm CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are exported by" >&2
     echo "      the caller" >&2
-    echo "    - if linux-x64 regression, confirm wrangler invoked under real node and" >&2
-    echo "      not bun-fake-node (see deploy.sh node invocation rationale)" >&2
+    echo "    - confirm cf was invoked under real node and not bun-fake-node" >&2
+    echo "      (see run_cf)" >&2
     exit 1
   fi
 
   # Cross-check server-side that the new version carries 100% of traffic.
-  # The deployments list lags the deploy that wrangler just reported, so a
-  # single immediate read can miss a deployment that did persist; poll it
-  # within a bounded budget. The `| cat >` routes wrangler's stdout through
-  # a pipe-shaped fd: `wrangler ... --json > file` was observed to
-  # intermittently produce zero bytes, whereas `| cat > file` reliably
-  # produces the full output.
-  deployments_list_json="$tmpdir/wrangler-deployments-list.json"
+  # The deployments list lags the deploy cf just reported, so a single
+  # immediate read can miss a deployment that did persist; poll it within a
+  # bounded budget. cf prints the API result, `{deployments: [...]}`, newest
+  # first.
+  deployments_list_json="$tmpdir/cf-deployments-list.json"
   verify_attempts="${DEPLOY_DOCS_VERIFY_ATTEMPTS:-12}"
   verify_interval="${DEPLOY_DOCS_VERIFY_INTERVAL:-5}"
   listed_percentage=""
   for ((attempt = 1; attempt <= verify_attempts; attempt++)); do
-    run_wrangler deployments list --name "$worker_name" --json \
-      | cat > "$deployments_list_json"
+    run_cf workers deployments list --worker "$worker_name" > "$deployments_list_json"
     listed_percentage=$(jq -r --arg vid "$deploy_version_id" '
-      [.[] | (.versions // [])[] | select((.version_id // .id) == $vid) | .percentage]
+      [.deployments[]? | (.versions // [])[] | select(.version_id == $vid) | .percentage]
       | max // empty
     ' "$deployments_list_json" 2>/dev/null || true)
     if [[ "$listed_percentage" == 100 ]]; then
@@ -604,9 +582,8 @@ pull_request() {
 }
 
 # Every pull request's Preview is deleted on close, whether or not one was
-# deployed: a fork skip or failed build leaves none, which wrangler reports
-# as the Cloudflare API error 10025 in its `command-failed` NDJSON record,
-# the code wrangler itself reads as "Preview not found".
+# deployed: a fork skip or failed build leaves none, which the API answers
+# with error 10025, "Preview not found".
 pull_request_closed() {
   [[ "${NIXBOT_EVENT_KIND:-}" == pull_request_closed ]] ||
     die "expected a pull_request_closed event, got ${NIXBOT_EVENT_KIND:-none}"
@@ -615,35 +592,31 @@ pull_request_closed() {
   delete_preview "pr-$pr"
 }
 
+# cf prints an API error to stderr as `[<code>] <message>` and has no
+# machine-readable error channel for API commands. Without --force it asks
+# for confirmation and, with no terminal, aborts.
 delete_preview() {
-  local name=$1 ndjson code
-  wrangler_config="$minimal_config"
-  ndjson="$tmpdir/wrangler-preview-delete.ndjson"
-  : > "$ndjson"
-  if WRANGLER_OUTPUT_FILE_PATH="$ndjson" run_wrangler preview delete \
-    --name "$name" \
-    --skip-confirmation \
-    --worker-name "$worker_name"; then
+  local name=$1 stderr
+  stderr="$tmpdir/cf-preview-delete.stderr"
+  if run_cf previews delete "$name" --worker "$worker_name" --force 2> "$stderr"; then
     echo "DEPLOY-DOCS-PREVIEW: deleted ($name)"
     return
   fi
-  code="$(jq -rs 'first(.[] | select(type == "object" and .type == "command-failed")) | .code // empty' "$ndjson")" ||
-    die "wrangler preview delete event log $ndjson is not NDJSON"
-  [[ "$code" == 10025 ]] || die "wrangler preview delete failed for $name"
+  cat "$stderr" >&2
+  grep -qF '[10025]' "$stderr" || die "cf previews delete failed for $name"
   echo "DEPLOY-DOCS-PREVIEW: absent ($name)"
 }
 
-# wrangler lists oldest first; `--json` output is captured through a pipe for
-# the reason given in deploy_production.
+# cf prints the API results: the versions as an array, the deployments as
+# `{deployments: [...]}`. Both are sorted newest first here.
 list_versions() {
-  local json="$tmpdir/wrangler-versions-list.json"
-  wrangler_config="$minimal_config"
-  run_wrangler versions list --name "$worker_name" --json | cat > "$json"
+  local json="$tmpdir/cf-versions-list.json"
+  run_cf workers versions list --worker "$worker_name" > "$json"
   jq -r --argjson n "$limit" '
     ["VERSION", "CREATED", "TAG", "MESSAGE"],
-    (reverse | .[:$n][] | [
+    (sort_by(.created_on) | reverse | .[:$n][] | [
       .id,
-      .metadata.created_on,
+      .created_on,
       (.annotations["workers/tag"] // "-"),
       (.annotations["workers/message"] // "-")
     ])
@@ -652,12 +625,11 @@ list_versions() {
 }
 
 list_deployments() {
-  local json="$tmpdir/wrangler-deployments-list.json"
-  wrangler_config="$minimal_config"
-  run_wrangler deployments list --name "$worker_name" --json | cat > "$json"
+  local json="$tmpdir/cf-deployments-list.json"
+  run_cf workers deployments list --worker "$worker_name" > "$json"
   jq -r --argjson n "$limit" '
     ["CREATED", "DEPLOYMENT", "VERSIONS", "MESSAGE"],
-    (reverse | .[:$n][] | [
+    (.deployments | sort_by(.created_on) | reverse | .[:$n][] | [
       .created_on,
       .id,
       ([.versions[]? | "\(.version_id) \(.percentage)%"] | join(", ")),
@@ -675,7 +647,6 @@ case "$mode" in
   versions) list_versions ;;
   deployments) list_deployments ;;
   tail)
-    wrangler_config="$minimal_config"
-    run_wrangler tail "$worker_name"
+    run_cf observability tail --worker "$worker_name"
     ;;
 esac

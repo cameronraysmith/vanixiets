@@ -43,7 +43,7 @@ packages/docs/
 ├── e2e/                     # End-to-end tests
 ├── tests/                   # Unit tests and fixtures
 ├── astro.config.ts          # Astro configuration with sidebar config
-├── wrangler.jsonc           # Cloudflare Workers configuration
+├── cloudflare.config.ts     # Cloudflare Workers configuration (read by cf)
 ├── tsconfig.json            # TypeScript configuration
 ├── vitest.config.ts         # Vitest configuration
 ├── playwright.config.ts     # Playwright configuration

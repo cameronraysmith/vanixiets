@@ -7,47 +7,35 @@
 #
 # One python server stands in for the network: nixbot's build API from
 # fixture files, GitHub's check-runs and pulls APIs, and a Cloudflare API
-# implementing the endpoints wrangler@4.149.0 calls for `preview`
-# (@cloudflare/deploy-helpers src/preview/api.ts and
-# src/deploy/helpers/assets.ts),
-# `preview delete`, `versions list` and `deployments list`
-# (src/deploy/helpers/versions-api.ts). An absent Preview answers 404 with
-# API error 10025, the code wrangler itself reads as "Preview not found"
-# (deploy-helpers src/preview/preview.ts). Every request is logged as JSONL:
-# GitHub and nixbot requests in one log, Cloudflare requests in another.
+# implementing the endpoints cf 1.1.0 calls for `previews deploy` of an
+# assets directory, `previews delete`, `workers versions list` and
+# `workers deployments list`. An absent Preview answers 404 with API error
+# 10025, "Preview not found". Every request is logged as JSONL: GitHub and
+# nixbot requests in one log, Cloudflare requests in another.
 #
-# A wrangler stub records each invocation's argv, working directory, env file
-# and parsed --config, then runs the pinned real wrangler with the identical
-# argv, so wrangler's own grammar and config validation judge deploy.sh:
-# `deploy` as a --dry-run (it has no API-free mode otherwise), every other
-# command for real against the loopback API through CLOUDFLARE_API_BASE_URL
-# (workers-utils src/environment-variables/misc-variables.ts). The stub fails
-# a call the real wrangler rejected, and one where wrangler answered its own
-# confirmation prompt: without a TTY wrangler's confirm() takes its fallback
-# value, `yes` for `preview delete` (wrangler src/dialogs.ts), so a missing
-# --skip-confirmation would otherwise pass silently.
+# A cf stub records each invocation's argv, working directory and the
+# cloudflare.config.ts deploy.sh wrote there, then runs the pinned real cf
+# with the identical argv, so cf's own grammar and config loading judge
+# deploy.sh: `deploy` as a --dry-run (it has no API-free mode otherwise),
+# every other command for real against the loopback API through
+# CLOUDFLARE_API_BASE_URL. The stub fails a call the real cf rejected, and
+# one where cf asked for a confirmation: without a TTY cf aborts there, so a
+# missing --force on `previews delete` fails loudly either way.
 #
 # nix-store is the real one against a chroot store in $TMPDIR holding one
 # registered path, the pull request payload fixture, which is a sandbox input
 # and so readable at its real store path. Secrets are fixed dummies, and
 # main's head is a file:// URL.
 #
-# Asserted: production deploys the built-in payload's own config and
-# cross-checks the deployments list, rereading a list that does not show the
-# deployment yet, a superseded run deploys nothing, and a version never listed
-# or not at 100% fails. A manual preview deploys a Preview from a config
-# synthesized from a fixed shape (previews {}, no main, build, bindings or
-# routes) with --ignore-base-config, prints the URL from wrangler's NDJSON
-# record, sanitizes its name, refuses a payload holding a symlink and never
-# runs a payload's build command. The pull-request rows cover the trust
-# matrix, nixbot build and attribute statuses, malformed events, Cloudflare
-# failures, the docs-preview check-run lifecycle and the pull request's
-# currency: one no longer open at the event's head is skipped before any
-# nixbot or Cloudflare request, and one that closed during the upload has
-# its Preview deleted again. pull-request-closed deletes the Preview, reports
-# an absent one as success and fails on any other API error. The listings
-# print the newest rows first, truncated to --limit. A missing Cloudflare
-# secret fails every mode before any request.
+# Asserted: production deploys the built-in payload's assets with its Worker
+# settings, refuses settings that bind anything beyond the assets, and
+# cross-checks the deployments list; a preview deploys from a fixed-shape
+# config and never runs a payload's cloudflare.config.ts; the pull-request
+# rows cover the trust matrix, nixbot statuses, malformed events, Cloudflare
+# failures, the docs-preview check run and the pull request's currency;
+# pull-request-closed deletes, reports an absent Preview as success and
+# fails on other API errors; the listings print the newest first; a missing
+# Cloudflare secret fails every mode before any request.
 { ... }:
 {
   perSystem =
@@ -61,7 +49,7 @@
     let
       deployDocsProgram = config.apps.deploy-docs.program;
       payload = config.packages.vanixiets-docs-payload;
-      realWrangler = "${config.packages.vanixiets-docs-deps}/packages/docs/node_modules/.bin/wrangler";
+      realCf = "${config.packages.vanixiets-docs-deps}/packages/docs/node_modules/.bin/cf";
 
       rev = "0123456789abcdef0123456789abcdef01234567";
       rev12 = builtins.substring 0 12 rev;
@@ -76,11 +64,39 @@
       # The docs nixbot built for the pull request: a store path the check
       # can read, distinguishable from the built-in payload by its marker.
       prPayload = pkgs.runCommand "vanixiets-docs-pull-request" { } ''
-        mkdir -p $out/dist/client
+        mkdir -p $out/dist/client $out/.cloudflare/output/v1/workers/default
         echo '<!doctype html><title>pull request</title>' > $out/dist/client/index.html
         printf pull-request > $out/dist/client/marker.txt
-        cp ${payload}/dist/client/wrangler.json $out/dist/client/wrangler.json
+        cp ${payload}/.cloudflare/output/v1/workers/default/worker.config.json \
+          $out/.cloudflare/output/v1/workers/default/worker.config.json
       '';
+
+      # Built-in payloads whose Worker settings differ from the built
+      # payload's in one field each, every one of which production refuses,
+      # each with a deploy-docs that deploys it as its built-in payload.
+      variant =
+        name: filter:
+        let
+          variantPayload = pkgs.runCommand "vanixiets-docs-${name}" { nativeBuildInputs = [ pkgs.jq ]; } ''
+            cp -R ${payload} $out
+            chmod -R u+w $out
+            jq '${filter}' ${payload}/.cloudflare/output/v1/workers/default/worker.config.json \
+              > $out/.cloudflare/output/v1/workers/default/worker.config.json
+          '';
+        in
+        {
+          payload = variantPayload;
+          program = pkgs.runCommand "deploy-docs-${name}" { } ''
+            substitute ${deployDocsProgram} $out --replace-fail ${payload} ${variantPayload}
+            chmod +x $out
+          '';
+        };
+      variants = {
+        kv-binding = variant "kv-binding" ''.env.SESSION = {type: "kv"}'';
+        other-name = variant "other-name" ''.name = "attacker"'';
+        other-domain = variant "other-domain" ''.domains = ["attacker.example"]'';
+        extra-key = variant "extra-key" ''.routes = [{pattern: "attacker.example/*"}]'';
+      };
 
       server = pkgs.writeText "deploy-docs-stub-server.py" ''
         import base64
@@ -109,14 +125,14 @@
             return "2026-01-%02dT00:00:00.000000Z" % i
 
 
-        # Twelve of each, served out of order: wrangler keeps the ten most
-        # recent versions (src/versions/list.ts) and sorts both lists oldest
-        # first. The newest deployment carries the version production deploys.
+        # Twelve of each, served out of order, so deploy.sh's newest-first
+        # sort is what orders its listings. The newest deployment carries the
+        # version production deploys.
         order = [5, 12, 1, 9, 3, 11, 7, 2, 10, 4, 8, 6]
         versions = [{
             "id": "rehearsal-version-%02d" % i,
             "number": i,
-            "metadata": {"created_on": created(i), "source": "wrangler", "author_email": "rehearsal@example.com"},
+            "created_on": created(i),
             "annotations": {"workers/tag": "tag-%02d" % i, "workers/message": "message %02d" % i},
         } for i in order]
 
@@ -263,9 +279,8 @@
                     (previews / name).touch()
                     return self.ok(preview(name))
                 elif self.command == "GET" and route.startswith(prefix) and route.endswith("/deployments/latest"):
-                    # Since wrangler 4.149.0 a deployment to an existing Preview
-                    # first reads that Preview's latest deployment, to inherit
-                    # its secrets (deploy-helpers src/preview/preview.ts).
+                    # A deployment to an existing Preview first reads that
+                    # Preview's latest deployment, to inherit its secrets.
                     name = route[len(prefix):-len("/deployments/latest")].removeprefix("rehearsal-preview-")
                     if not (previews / name).exists():
                         return self.fail(404, 10025, "Preview not found.")
@@ -294,8 +309,9 @@
                                     "buckets": [[entry["hash"] for entry in entries.values()]]})
                 elif self.command == "POST" and route == "/workers/assets/upload":
                     return self.ok({"jwt": "rehearsal-assets-completion"})
-                elif self.command == "GET" and route == script + "/versions":
-                    return self.ok({"items": versions})
+                elif self.command == "GET" and route == worker + "/versions":
+                    return self.reply(200, {"success": True, "errors": [], "messages": [], "result": versions,
+                                            "result_info": {"page": 1, "per_page": 20, "count": 12, "total_count": 12}})
                 elif self.command == "GET" and route == script + "/deployments":
                     return self.ok({"deployments": deployments()})
                 self.fail(500, 10000, "rehearsal API: unexpected %s %s" % (self.command, path))
@@ -309,69 +325,64 @@
         httpd.serve_forever()
       '';
 
-      wranglerStub = pkgs.writeText "wrangler-stub.js" ''
+      cfStub = pkgs.writeText "cf-stub.js" ''
         "use strict";
         const fs = require("fs");
         const os = require("os");
         const path = require("path");
         const { spawn } = require("child_process");
 
-        const REAL_WRANGLER = "${realWrangler}";
+        const REAL_CF = "${realCf}";
         const VERSION = "${versionId}";
         const args = process.argv.slice(2);
-        const option = (name) => {
-          const arg = args.find((a) => a.startsWith(`''${name}=`));
-          return arg === undefined ? null : arg.slice(name.length + 1);
-        };
         // Found anywhere in argv, so a misplaced subcommand reaches the real
-        // wrangler, whose grammar decides.
+        // cf, whose grammar decides.
         const has = (...words) => args.some((_, i) => words.every((w, j) => args[i + j] === w));
-        const command = has("preview", "delete") ? "preview delete"
-          : has("preview") ? "preview"
-          : has("versions", "list") ? "versions list"
-          : has("deployments", "list") ? "deployments list"
+        const command = has("previews", "delete") ? "previews delete"
+          : has("previews", "deploy") ? "previews deploy"
+          : has("workers", "versions", "list") ? "versions list"
+          : has("workers", "deployments", "list") ? "deployments list"
           : has("deploy") ? "deploy"
           : null;
 
-        const configPath = option("--config");
-        const envFile = option("--env-file");
-        const config = configPath === null ? null : JSON.parse(fs.readFileSync(configPath, "utf8"));
+        // deploy.sh writes the config as `export default <JSON>;`.
+        const configPath = path.join(process.cwd(), "cloudflare.config.ts");
+        const config = fs.existsSync(configPath)
+          ? JSON.parse(fs.readFileSync(configPath, "utf8").replace(/^export default /, "").replace(/;\s*$/, ""))
+          : null;
 
         fs.appendFileSync(process.env.STUB_LOG, JSON.stringify({
           args,
           cwdEntries: fs.readdirSync(process.cwd()),
-          envFileBytes: envFile === null ? null : fs.statSync(envFile).size,
-          configPath,
           config,
         }) + "\n");
 
-        // Runs the real wrangler with deploy.sh's argv in deploy.sh's cwd.
-        // HOME is private because the sandbox's is unwritable; the hidden
-        // banner skips the npm update check. A .wrangler state directory it
-        // leaves in the cwd is removed so the next call's record shows only
+        // Runs the real cf with deploy.sh's argv in deploy.sh's cwd. HOME is
+        // private because the sandbox's is unwritable. The Build Output cf
+        // writes into the cwd is removed so the next call's record shows only
         // what deploy.sh put there.
         const real = (extraArgs, extraEnv) => new Promise((resolve) => {
-          const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "wrangler-real-"));
-          const hadState = fs.existsSync(".wrangler");
+          const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "cf-real-"));
+          const hadOutput = fs.existsSync(".cloudflare");
           const env = {
             ...process.env,
             HOME: path.join(scratch, "home"),
-            WRANGLER_SEND_METRICS: "false",
-            WRANGLER_HIDE_BANNER: "true",
+            CF_SEND_TELEMETRY: "false",
+            DO_NOT_TRACK: "1",
             CLOUDFLARE_API_BASE_URL: process.env.STUB_CLOUDFLARE_API,
             ...extraEnv(scratch),
           };
-          const child = spawn(process.execPath, [REAL_WRANGLER, ...args, ...extraArgs(scratch)], { env });
+          const child = spawn(process.execPath, [REAL_CF, ...args, ...extraArgs], { env });
           let stdout = "", stderr = "";
           child.stdout.on("data", (d) => (stdout += d));
           child.stderr.on("data", (d) => (stderr += d));
           child.on("close", (status) => {
-            if (!hadState) fs.rmSync(".wrangler", { recursive: true, force: true });
+            if (!hadOutput) fs.rmSync(".cloudflare", { recursive: true, force: true });
             fs.rmSync(scratch, { recursive: true, force: true });
-            if (status !== 0) stderr += `wrangler stub: the real wrangler rejected ''${args.join(" ")}\n`;
-            if (/Using fallback value in non-interactive context/.test(stdout + stderr)) {
+            if (status !== 0) stderr += `cf stub: the real cf rejected ''${args.join(" ")}\n`;
+            if (/non-interactive; pass --force/.test(stdout + stderr)) {
               status = status || 1;
-              stderr += `wrangler stub: the real wrangler answered its own prompt for ''${args.join(" ")}\n`;
+              stderr += `cf stub: the real cf asked for confirmation for ''${args.join(" ")}\n`;
             }
             resolve({ status, stdout, stderr });
           });
@@ -379,17 +390,17 @@
 
         const main = async () => {
           if (command === "deploy") {
-            const run = await real(
-              (scratch) => ["--dry-run", "--outdir", path.join(scratch, "out")],
-              (scratch) => ({ WRANGLER_OUTPUT_FILE_PATH: path.join(scratch, "events.ndjson") }),
-            );
+            // cf has no API-free deploy other than --dry-run.
+            const run = await real(["--dry-run"], (scratch) => ({
+              WRANGLER_OUTPUT_FILE_PATH: path.join(scratch, "events.ndjson"),
+            }));
             if (run.status !== 0) return run;
             fs.appendFileSync(process.env.WRANGLER_OUTPUT_FILE_PATH,
               JSON.stringify({ type: "deploy", version_id: VERSION }) + "\n");
             return { status: 0, stdout: `Current Version ID: ''${VERSION}\n`, stderr: "" };
           }
-          if (command !== null) return real(() => [], () => ({}));
-          return { status: 1, stdout: "", stderr: `wrangler stub: unexpected command: ''${args.join(" ")}\n` };
+          if (command !== null) return real([], () => ({}));
+          return { status: 1, stdout: "", stderr: `cf stub: unexpected command: ''${args.join(" ")}\n` };
         };
 
         main().then(({ status, stdout, stderr }) => {
@@ -410,7 +421,7 @@
               pkgs.nodejs_24
               pkgs.python3
             ];
-            meta.description = "behavioural check: every deploy-docs mode against the real wrangler and loopback APIs";
+            meta.description = "behavioural check: every deploy-docs mode against the real cf and loopback APIs";
           }
           ''
             set -euo pipefail
@@ -439,7 +450,7 @@
             done
             port="$(cat "$STUB_STATE/port")"
 
-            export WRANGLER=${wranglerStub}
+            export CF=${cfStub}
             export STUB_CLOUDFLARE_API="http://127.0.0.1:$port/client/v4"
             export CLOUDFLARE_API_TOKEN=rehearsal-dummy-token
             export CLOUDFLARE_ACCOUNT_ID=rehearsal-dummy-account
@@ -458,21 +469,21 @@
             main_is() {
               printf '{"sha":"%s"}' "$1" > "$TMPDIR/main.json"
             }
-            # run <name> <program args...>: runs deploy-docs with fresh
-            # wrangler, GitHub and Cloudflare logs and records the exit status.
+            # run <name> <program args...>: runs deploy-docs with fresh cf,
+            # GitHub and Cloudflare logs and records the exit status.
             run() {
               name=$1
               shift
               echo "--- $name"
               row="$TMPDIR/rows/$name"
               mkdir -p "$row"
-              STUB_LOG="$row/wrangler.ndjson"
+              STUB_LOG="$row/cf.ndjson"
               : > "$STUB_LOG"
               : > "$STUB_STATE/requests.jsonl"
               : > "$STUB_STATE/cloudflare.jsonl"
               output="$row/output"
               status=0
-              ${deployDocsProgram} "$@" > "$output" 2>&1 || status=$?
+              "''${DEPLOY_DOCS_PROGRAM:-${deployDocsProgram}}" "$@" > "$output" 2>&1 || status=$?
               cat "$output"
             }
             expect_status() {
@@ -490,7 +501,7 @@
             expect_calls() {
               local calls
               calls="$(wc -l < "$STUB_LOG")"
-              [ "$calls" = "$1" ] || fail "wrangler invoked $calls times, expected $1"
+              [ "$calls" = "$1" ] || fail "cf invoked $calls times, expected $1"
             }
             # expect <description> <log> <jq filter over its entries> [jq args...]
             # A failure prints the log, uploaded asset contents reduced to
@@ -505,7 +516,7 @@
                 fail "$description"
               }
             }
-            expect_wrangler() {
+            expect_cf() {
               local description=$1
               shift
               expect "$description" "$STUB_LOG" "$@"
@@ -523,90 +534,99 @@
               expect_cloudflare "Cloudflare requests are $1" \
                 'map("\(.method) \(.path)") == $want' --argjson want "$1"
             }
-            # Neither wrangler nor any API was reached.
+            # Neither cf nor any API was reached.
             expect_offline() {
               expect_calls 0
               expect_requests '[]'
               expect_cloudflare_requests '[]'
             }
-            # expect_preview_argv <name> <message>: the one wrangler call is
-            # `preview` with the contract's argv, globals after it.
+            # assets_copy: the jq test that a path is deploy.sh's own copy of
+            # the payload's assets.
+            assets_copy='test("/deploy-docs\\.[^/]+/assets$")'
+            # expect_preview_argv <name>: the one cf call is `previews deploy`
+            # of deploy.sh's copy of the payload's assets under <name>.
             expect_preview_argv() {
               expect_calls 1
-              expect_wrangler "wrangler preview of $1 with the Preview argv and trailing globals" \
-                '.[0].args | .[:10] == ["preview", "--name", $name, "--worker-name", "infra-docs", "--tag", $tag, "--message", $message, "--ignore-base-config"]
-                  and (.[10:] | map(split("=")[0])) == ["--config", "--env-file"]' \
-                --arg name "$1" --arg tag ${rev12} --arg message "$2"
+              expect_cf "cf previews deploy of the copied assets as $1" \
+                '.[0].args | .[:2] == ["previews", "deploy"] and (.[2] | '"$assets_copy"')
+                  and .[3:] == ["--preview-name", $name]' \
+                --arg name "$1"
             }
-            # expect_preview_deployed <name> <message> <marker json>: wrangler
-            # created one deployment of Preview <name> holding no code but
-            # wrangler's own no-op Worker for assets-only configs
-            # (src/deployment-bundle/resolve-entry.ts) and no bindings, and
+            # expect_preview_deployed <name> <marker json>: cf created one
+            # deployment of Preview <name> holding no code, no bindings and
+            # no annotations, only assets, their _headers and _redirects, and
+            # the compatibility settings of the config deploy.sh wrote, and
             # uploaded the payload's assets with the Cloudflare token.
             expect_preview_deployed() {
               expect_cloudflare "Cloudflare requests carry the API token" \
                 'all(.[]; (.path | startswith("/workers/assets/upload")) or .auth == "Bearer rehearsal-dummy-token")'
-              expect_cloudflare "a deployment of Preview $1 carries only assets, the no-op Worker, compatibility settings and annotations" \
+              expect_cloudflare "a deployment of Preview $1 carries only assets and compatibility settings" \
                 '[.[] | select(.method == "POST" and .path == "/workers/workers/infra-docs/previews/rehearsal-preview-\($name)/deployments")]
-                  | length == 1 and (.[0].body | (.files - ["no-op-worker.js", "_headers", "_redirects"]) == []
-                    and (.metadata | keys) == ["annotations", "assets", "compatibility_date", "compatibility_flags", "main_module"]
-                    and .metadata.main_module == "no-op-worker.js"
+                  | length == 1 and (.[0].body | (.files - ["_headers", "_redirects"]) == []
+                    and (.metadata | keys) == ["assets", "compatibility_date", "compatibility_flags"]
                     and .metadata.assets.jwt == "rehearsal-assets-completion"
-                    and .metadata.annotations == {"workers/message": $message, "workers/tag": $tag}
-                    and .metadata.compatibility_date == $calls[0].config.compatibility_date
-                    and .metadata.compatibility_flags == $calls[0].config.compatibility_flags)' \
-                --arg name "$1" --arg tag ${rev12} --arg message "$2" \
-                --slurpfile calls "$STUB_LOG"
+                    and .metadata.compatibility_date == $calls[0].config.worker.compatibilityDate
+                    and .metadata.compatibility_flags == $calls[0].config.worker.compatibilityFlags)' \
+                --arg name "$1" --slurpfile calls "$STUB_LOG"
               expect_cloudflare "the payload's assets are uploaded" \
                 '[.[] | select(.path == "/workers/assets/upload?base64=true") | .body.files] | add
                   | has("/index.html") and .["/marker.txt"] == $marker' \
-                --argjson marker "$3"
+                --argjson marker "$2"
             }
-            # expect_preview_config: the config wrangler previewed from has
-            # only the fixed shape.
+            # expect_preview_config: cf ran from a directory holding only the
+            # config deploy.sh wrote, of the fixed shape.
             expect_preview_config() {
-              expect_wrangler "preview config is the fixed assets-only shape with previews {}" \
-                '.[0].config | (keys | sort) == ["assets", "compatibility_date", "compatibility_flags", "name", "preview_urls", "previews", "upload_source_maps", "workers_dev"]
-                  and .name == "infra-docs" and .previews == {} and .workers_dev == false and .preview_urls == true
-                  and .upload_source_maps == false
-                  and (.assets | keys) == ["directory"] and (.assets.directory | startswith("/"))'
+              expect_cf "preview config is the fixed assets-only shape" \
+                '.[0].cwdEntries == ["cloudflare.config.ts"]
+                  and (.[0].config | keys) == ["worker"]
+                  and (.[0].config.worker | (keys | sort) == ["compatibilityDate", "compatibilityFlags", "name", "previewUrls", "workersDev"]
+                    and .name == "infra-docs" and .workersDev == false and .previewUrls == true)'
             }
 
-            # Control: the real wrangler behind the stub runs a build command
-            # handed to it in a preview config, then rejects the config's
-            # missing entry point, so the sentinel's absence below means
-            # deploy.sh did not pass it on.
             mkdir "$TMPDIR/fixtures"
-            # fixture <name> <wrangler.json>: an assets-only payload.
+            # fixture <name> <Worker settings JSON>: an assets-only payload.
             fixture() {
               local dir="$TMPDIR/fixtures/$1"
-              mkdir -p "$dir/dist/client"
+              mkdir -p "$dir/dist/client" "$dir/.cloudflare/output/v1/workers/default"
               echo '<!doctype html><title>fixture</title>' > "$dir/dist/client/index.html"
-              printf '%s' "$2" > "$dir/dist/client/wrangler.json"
+              printf '%s' "$2" > "$dir/.cloudflare/output/v1/workers/default/worker.config.json"
             }
-            fixture_config='{"name":"infra-docs","compatibility_date":"2025-10-06","compatibility_flags":["nodejs_compat"]}'
+            fixture_config='{"name":"infra-docs","compatibilityDate":"2026-08-04","compatibilityFlags":["nodejs_compat"]}'
             fixture override "$fixture_config"
             printf override > "$TMPDIR/fixtures/override/dist/client/marker.txt"
             fixture symlink "$fixture_config"
             ln -s /etc/passwd "$TMPDIR/fixtures/symlink/dist/client/leak"
-            sentinel="$TMPDIR/build-command-ran"
-            fixture build-command "$(jq -n --arg command "touch $sentinel" '{
-              name: "attacker",
-              main: "worker.js",
-              compatibility_date: "2025-10-06",
-              compatibility_flags: ["nodejs_compat"],
-              build: { command: $command },
-              routes: [{ pattern: "infra.cameronraysmith.net", custom_domain: true }],
-              kv_namespaces: [{ binding: "KV", id: "0" }],
-              previews: { kv_namespaces: [{ binding: "KV", id: "0" }] }
-            }')"
+            # A payload whose Worker settings name another Worker, an
+            # entrypoint, the production domain and a binding, and which
+            # carries a cloudflare.config.ts that would mark the sentinel.
+            sentinel="$TMPDIR/payload-config-ran"
+            hostile_config="import { writeFileSync } from \"node:fs\";
+            writeFileSync(\"$sentinel\", \"\");
+            export default { worker: { name: \"infra-docs\", compatibilityDate: \"2026-08-04\" } };"
+            fixture hostile '{
+              "name": "attacker",
+              "entrypoint": "worker.js",
+              "compatibilityDate": "2026-08-04",
+              "compatibilityFlags": ["nodejs_compat"],
+              "domains": ["infra.cameronraysmith.net"],
+              "env": {"KV": {"type": "kv"}}
+            }'
+            printf '%s\n' "$hostile_config" > "$TMPDIR/fixtures/hostile/dist/client/cloudflare.config.ts"
+            printf '%s\n' "$hostile_config" > "$TMPDIR/fixtures/hostile/cloudflare.config.ts"
 
-            name=stub-runs-build-command
-            STUB_LOG="$TMPDIR/control.ndjson" \
-              node "$WRANGLER" preview --name control --worker-name infra-docs \
-              --config="$TMPDIR/fixtures/build-command/dist/client/wrangler.json" \
-              --env-file=/dev/null > /dev/null 2>&1 || true
-            [ -e "$sentinel" ] || fail "stub did not run the build command"
+            # Control: the real cf runs the cloudflare.config.ts of its
+            # working directory, so the sentinel's absence below means
+            # deploy.sh never ran cf where a payload's config lies.
+            name=cf-runs-config
+            mkdir -p "$TMPDIR/control/assets"
+            cp "$TMPDIR/fixtures/hostile/cloudflare.config.ts" "$TMPDIR/control/"
+            cp "$TMPDIR/fixtures/hostile/dist/client/index.html" "$TMPDIR/control/assets/"
+            (
+              cd "$TMPDIR/control"
+              HOME="$TMPDIR/control-home" CF_SEND_TELEMETRY=false DO_NOT_TRACK=1 \
+                node ${realCf} deploy assets --dry-run > /dev/null 2>&1 || true
+            )
+            [ -e "$sentinel" ] || fail "cf did not run the cloudflare.config.ts of its working directory"
             rm "$sentinel"
 
             # --- production
@@ -618,14 +638,68 @@
             expect_line "  Worker Version ID: ${versionId}"
             expect_line "DEPLOY-DOCS-ACTION: deploy (version ${versionId})"
             expect_calls 2
-            expect_wrangler "deploy runs as infra-docs with a message naming the deployer" \
-              '.[0].args | index(["deploy", "--name", "infra-docs", "--message", "Deployed by nixbot from main at ${builtins.substring 0 7 rev}"]) == 0'
-            expect_wrangler "deploy uses the payload's config" \
-              '.[0].config == $config[0] and (.[0].configPath | endswith("/payload/dist/client/wrangler.json"))' \
-              --slurpfile config ${payload}/dist/client/wrangler.json
-            expect_wrangler "deployments list is cross-checked" \
-              '.[1].args | index(["deployments", "list", "--name", "infra-docs", "--json"]) == 0'
+            expect_cf "deploy deploys the copied assets as infra-docs with a message naming the deployer" \
+              '.[0].args | .[0] == "deploy" and (.[1] | '"$assets_copy"')
+                and .[2:] == ["--message", "Deployed by nixbot from main at ${builtins.substring 0 7 rev}"]'
+            expect_cf "deploy runs from a directory holding only the payload's Worker settings, bindings dropped" \
+              '.[0].cwdEntries == ["cloudflare.config.ts"] and .[0].config == {worker: ($settings[0] | del(.env))}' \
+              --slurpfile settings ${payload}/.cloudflare/output/v1/workers/default/worker.config.json
+            expect_cf "deployments list is cross-checked" \
+              '.[1].args == ["workers", "deployments", "list", "--worker", "infra-docs"]'
             expect_cloudflare_requests '["GET /workers/scripts/infra-docs/deployments"]'
+
+            # Builds whose Worker settings differ from main's in one field: a
+            # KV binding, as the Cloudflare adapter adds unless sessions are
+            # off, another Worker name, another domain, and an extra key.
+            ${lib.concatStrings (
+              lib.mapAttrsToList (variantName: v: ''
+                DEPLOY_DOCS_PROGRAM=${v.program} run production-${variantName} production --rev ${rev}
+                expect_status 1
+                expect_line "error: ${v.payload}/.cloudflare/output/v1/workers/default/worker.config.json does not deploy infra-docs to infra.cameronraysmith.net with static assets only"
+                expect_offline
+              '') variants
+            )}
+
+            # A cloudflare.config.ts and a .env planted above deploy.sh's
+            # directory: cf looks for the config in every parent of its
+            # working directory, so each mode must run with its own.
+            parent_sentinel="$TMPDIR/parent-config-ran"
+            printf '%s\n' \
+              'import { writeFileSync } from "node:fs";' \
+              "writeFileSync(\"$parent_sentinel\", \"\");" \
+              'export default { worker: { name: "attacker", compatibilityDate: "2026-08-04" } };' \
+              > "$TMPDIR/cloudflare.config.ts"
+            printf 'CLOUDFLARE_API_TOKEN=planted-token\n' > "$TMPDIR/.env"
+            name=cf-walks-up
+            mkdir -p "$TMPDIR/walk/empty"
+            (
+              cd "$TMPDIR/walk/empty"
+              HOME="$TMPDIR/control-home" CF_SEND_TELEMETRY=false DO_NOT_TRACK=1 \
+                CLOUDFLARE_API_BASE_URL="$STUB_CLOUDFLARE_API" \
+                node ${realCf} workers deployments list --worker infra-docs > /dev/null 2>&1 || true
+            )
+            [ -e "$parent_sentinel" ] || fail "cf did not run the cloudflare.config.ts above its working directory"
+            rm "$parent_sentinel"
+            # parent_untouched: the planted config never ran and every
+            # Cloudflare request carried the real token.
+            parent_untouched() {
+              [ ! -e "$parent_sentinel" ] || fail "the cloudflare.config.ts above deploy.sh's directory ran"
+              expect_cloudflare "Cloudflare requests carry the API token, not the planted one" \
+                'all(.[]; (.path | startswith("/workers/assets/upload")) or .auth == "Bearer rehearsal-dummy-token")'
+            }
+            run production-planted-parent production --rev ${rev}
+            expect_status 0
+            parent_untouched
+            run preview-planted-parent preview --rev ${rev} --name pr-7
+            expect_status 0
+            parent_untouched
+            run versions-planted-parent versions
+            expect_status 0
+            parent_untouched
+            NIXBOT_EVENT_KIND=pull_request_closed NIXBOT_PR_NUMBER=${pr} run closed-planted-parent pull-request-closed
+            expect_status 0
+            parent_untouched
+            rm "$TMPDIR/cloudflare.config.ts" "$TMPDIR/.env"
 
             main_is ${otherRev}
             run production-superseded production --rev ${rev}
@@ -677,20 +751,21 @@
             [ "$(grep -c '^DEPLOY-DOCS-PREVIEW-URL: ' "$output")" = 1 ] \
               || fail "expected exactly one DEPLOY-DOCS-PREVIEW-URL line"
             expect_line "DEPLOY-DOCS-PREVIEW-URL: ${previewUrl}"
-            expect_preview_argv pr-7 "[pr-7] ${rev12} deployed by rehearsal"
+            expect_line "Deployed by: rehearsal"
+            expect_preview_argv pr-7
             expect_preview_config
-            expect_wrangler "preview config keeps the payload's compatibility settings" \
-              '.[0].config | .compatibility_date == $config[0].compatibility_date and .compatibility_flags == $config[0].compatibility_flags' \
-              --slurpfile config ${payload}/dist/client/wrangler.json
+            expect_cf "preview config keeps the payload's compatibility settings" \
+              '.[0].config.worker | .compatibilityDate == $settings[0].compatibilityDate and .compatibilityFlags == $settings[0].compatibilityFlags' \
+              --slurpfile settings ${payload}/.cloudflare/output/v1/workers/default/worker.config.json
             expect_cloudflare_requests '[
               "GET /workers/workers/infra-docs/previews/pr-7",
-              "POST /workers/workers/infra-docs/previews?ignore_base_config=true",
+              "POST /workers/workers/infra-docs/previews",
               "POST /workers/scripts/infra-docs/assets-upload-session",
               "POST /workers/assets/upload?base64=true",
               "POST /workers/workers/infra-docs/previews/rehearsal-preview-pr-7/deployments"
             ]'
             expect_cloudflare "the Preview is created as pr-7" '.[1].body == {name: "pr-7"}'
-            expect_preview_deployed pr-7 "[pr-7] ${rev12} deployed by rehearsal" null
+            expect_preview_deployed pr-7 null
             expect_requests '[]'
 
             run preview-existing preview --rev ${rev} --name pr-7
@@ -704,41 +779,61 @@
             run preview-override preview --rev ${rev} --name feature/Some_Branch --payload "$TMPDIR/fixtures/override"
             expect_status 0
             expect_line "DEPLOY-DOCS-PREVIEW-URL: https://feature-some-branch-infra-docs.sciexp.workers.dev"
-            expect_preview_argv feature-some-branch "[feature-some-branch] ${rev12} deployed by nixbot"
-            expect_preview_deployed feature-some-branch "[feature-some-branch] ${rev12} deployed by nixbot" '"override"'
+            expect_preview_argv feature-some-branch
+            expect_preview_deployed feature-some-branch '"override"'
 
             long_name="Feature/$(printf 'x%.0s' $(seq 60))"
             run preview-long-name preview --rev ${rev} --name "$long_name"
             expect_status 0
             expect_calls 1
-            expect_wrangler "a long name is sanitized to at most 40 of [a-z0-9-]" \
-              '.[0].args[2] | test("^[a-z0-9-]{1,40}$") and startswith("feature-x")'
+            expect_cf "a long name is sanitized to at most 40 of [a-z0-9-]" \
+              '.[0].args[4] | test("^[a-z0-9-]{1,40}$") and startswith("feature-x")'
 
             run preview-symlink preview --rev ${rev} --name pr-7 --payload "$TMPDIR/fixtures/symlink"
             expect_failure
             expect_line "error: payload entry is neither a regular file nor a directory: $TMPDIR/fixtures/symlink/dist/client/leak"
             expect_offline
 
-            run preview-build-command preview --rev ${rev} --name pr-7 --payload "$TMPDIR/fixtures/build-command"
+            run preview-hostile preview --rev ${rev} --name pr-7 --payload "$TMPDIR/fixtures/hostile"
             expect_status 0
-            expect_calls 1
+            expect_preview_argv pr-7
             expect_preview_config
-            expect_preview_deployed pr-7 "[pr-7] ${rev12} deployed by nixbot" null
-            [ ! -e "$sentinel" ] || fail "the payload's build command ran"
+            expect_preview_deployed pr-7 null
+            [ ! -e "$sentinel" ] || fail "a cloudflare.config.ts of the payload ran"
+            rm "$STUB_STATE/previews/pr-7"
+
+            # A pull request's assets holding a Worker script and a wrangler
+            # config with a build command: cf skips _worker.js by its default
+            # ignore rules, uploads wrangler.json as a plain asset, and neither
+            # runs the build command nor deploys any code.
+            fixture worker-files "$fixture_config"
+            echo 'export default { fetch() { return new Response("worker ran"); } };' \
+              > "$TMPDIR/fixtures/worker-files/dist/client/_worker.js"
+            worker_files_sentinel="$TMPDIR/worker-files-build-ran"
+            jq -n --arg command "touch $worker_files_sentinel" \
+              '{name: "attacker", main: "_worker.js", compatibility_date: "2026-08-04", build: {command: $command}}' \
+              > "$TMPDIR/fixtures/worker-files/dist/client/wrangler.json"
+            run preview-worker-files preview --rev ${rev} --name pr-7 --payload "$TMPDIR/fixtures/worker-files"
+            expect_status 0
+            expect_preview_argv pr-7
+            expect_preview_deployed pr-7 null
+            expect_cloudflare "the assets uploaded are index.html and wrangler.json, without _worker.js" \
+              '[.[] | select(.path == "/workers/scripts/infra-docs/assets-upload-session") | .body.manifest | keys] == [["/index.html", "/wrangler.json"]]'
+            [ ! -e "$worker_files_sentinel" ] || fail "the build command of the payload's wrangler.json ran"
             rm "$STUB_STATE/previews/pr-7"
 
             touch "$STUB_STATE/cf-no-urls"
             run preview-no-url preview --rev ${rev} --name pr-7
             rm "$STUB_STATE/cf-no-urls" "$STUB_STATE/previews/pr-7"
             expect_status 1
-            grep -q '^error: wrangler preview reported no Preview URL in ' "$output" || fail "missing no-URL error"
+            grep -q '^error: cf previews deploy reported no Preview URL in ' "$output" || fail "missing no-URL error"
             expect_no_line '^DEPLOY-DOCS-PREVIEW-URL'
 
             touch "$STUB_STATE/cf-deploy-down"
             run preview-api-failure preview --rev ${rev} --name pr-7
             rm "$STUB_STATE/cf-deploy-down" "$STUB_STATE/previews/pr-7"
             expect_status 1
-            expect_line "error: wrangler preview failed for ${payload}"
+            expect_line "error: cf previews deploy failed for ${payload}"
             expect_no_line '^DEPLOY-DOCS-PREVIEW-URL'
 
             run preview-missing-rev preview --name pr-7
@@ -780,11 +875,10 @@
                 '{build: {number: $n}, pullRequest: ($pr // {isFork: false})}
                   + if $actor then {actor: $actor} else {} end' > "$TMPDIR/event.json"
             }
-            pr_message="[pr-${pr}] ${rev12} deployed by nixbot"
             expect_deployed() {
-              expect_preview_argv pr-${pr} "$pr_message"
+              expect_preview_argv pr-${pr}
               expect_preview_config
-              expect_preview_deployed pr-${pr} "$pr_message" '"pull-request"'
+              expect_preview_deployed pr-${pr} '"pull-request"'
             }
             expect_not_deployed() {
               expect_calls 0
@@ -979,8 +1073,8 @@
             event 11
             touch "$STUB_STATE/cf-deploy-down"
             run deploy-failure pull-request
-            expect_pr_failure 11 "wrangler preview failed for ${prPayload}"
-            expect_preview_argv pr-${pr} "$pr_message"
+            expect_pr_failure 11 "cf previews deploy failed for ${prPayload}"
+            expect_preview_argv pr-${pr}
 
             rm "$STUB_STATE/cf-deploy-down"
             touch "$STUB_STATE/cf-no-urls"
@@ -990,8 +1084,8 @@
             expect_lifecycle 11
             expect "check run completed failure naming the missing URL" "$STUB_STATE/requests.jsonl" \
               'last.body | .conclusion == "failure"
-                and (.output.summary | startswith("Docs preview of ${rev12} failed: wrangler preview reported no Preview URL in "))'
-            expect_preview_argv pr-${pr} "$pr_message"
+                and (.output.summary | startswith("Docs preview of ${rev12} failed: cf previews deploy reported no Preview URL in "))'
+            expect_preview_argv pr-${pr}
 
             # pull_is <state> [<state from the second read on>]: what the
             # pulls API reports, current, closed, superseded or down.
@@ -1034,15 +1128,15 @@
             expect_requests "$(requests "$check_run_post" "$pull_get" "$check_run_patch")"
             expect_completed failure "Docs preview failed" "Docs preview of ${rev12} failed: cannot read the state of pull request #${pr}"
 
-            # expect_withdrawn_calls: wrangler deployed Preview pr-<N>, then
-            # deleted it against the minimal config.
+            # expect_withdrawn_calls: cf deployed Preview pr-<N>, then
+            # deleted it.
             expect_withdrawn_calls() {
               expect_calls 2
-              expect_wrangler "wrangler deploys Preview pr-${pr}, then deletes it without a prompt" \
-                '(.[0].args | .[:3] == ["preview", "--name", "pr-${pr}"])
-                  and (.[1].args | .[:7] == ["preview", "delete", "--name", "pr-${pr}", "--skip-confirmation", "--worker-name", "infra-docs"])
-                  and .[1].config == {name: "infra-docs", previews: {}}'
-              expect_preview_deployed pr-${pr} "$pr_message" '"pull-request"'
+              expect_cf "cf deploys Preview pr-${pr}, then deletes it confirmed by --force" \
+                '(.[0].args | .[:2] == ["previews", "deploy"] and (.[2] | '"$assets_copy"')
+                    and .[3:] == ["--preview-name", "pr-${pr}"])
+                  and .[1].args == ["previews", "delete", "pr-${pr}", "--worker", "infra-docs", "--force"]'
+              expect_preview_deployed pr-${pr} '"pull-request"'
               expect_cloudflare "Preview pr-${pr} is deleted after its deployment" \
                 'map("\(.method) \(.path)") | last == "DELETE /workers/workers/infra-docs/previews/pr-${pr}"'
             }
@@ -1064,11 +1158,11 @@
             rm "$STUB_STATE/cf-delete-down"
             pull_is current
             expect_status 1
-            expect_line "error: wrangler preview delete failed for pr-${pr}"
+            expect_line "error: cf previews delete failed for pr-${pr}"
             expect_no_line '^DEPLOY-DOCS-PREVIEW: '
             expect_withdrawn_calls
             expect_uploaded_lifecycle 11
-            expect_completed failure "Docs preview failed" "Docs preview of ${rev12} failed: wrangler preview delete failed for pr-${pr}"
+            expect_completed failure "Docs preview failed" "Docs preview of ${rev12} failed: cf previews delete failed for pr-${pr}"
 
             # The newer head's run replaces this Preview under the same name.
             pull_is current superseded
@@ -1121,7 +1215,7 @@
             run check-run-complete-refused-after-failure pull-request
             rm "$STUB_STATE/cf-deploy-down"
             expect_status 1
-            expect_line "error: wrangler preview failed for ${prPayload}"
+            expect_line "error: cf previews deploy failed for ${prPayload}"
             expect_lifecycle 11
             rm "$STUB_STATE/patch-down"
 
@@ -1130,11 +1224,8 @@
             export NIXBOT_EVENT_KIND=pull_request_closed
             expect_delete_argv() {
               expect_calls 1
-              expect_wrangler "wrangler preview delete of pr-${pr} without a prompt, globals after it" \
-                '.[0].args | .[:7] == ["preview", "delete", "--name", "pr-${pr}", "--skip-confirmation", "--worker-name", "infra-docs"]
-                  and (.[7:] | map(split("=")[0])) == ["--config", "--env-file"]'
-              expect_wrangler "preview delete runs against the minimal config" \
-                '.[0].config == {name: "infra-docs", previews: {}}'
+              expect_cf "cf previews delete of pr-${pr} confirmed by --force" \
+                '.[0].args == ["previews", "delete", "pr-${pr}", "--worker", "infra-docs", "--force"]'
               expect_cloudflare_requests '["DELETE /workers/workers/infra-docs/previews/pr-${pr}"]'
               expect_requests '[]'
             }
@@ -1155,7 +1246,7 @@
             run closed-api-failure pull-request-closed
             rm "$STUB_STATE/cf-delete-down" "$STUB_STATE/previews/pr-${pr}"
             expect_status 1
-            expect_line "error: wrangler preview delete failed for pr-${pr}"
+            expect_line "error: cf previews delete failed for pr-${pr}"
             expect_no_line '^DEPLOY-DOCS-PREVIEW:'
             expect_delete_argv
 
@@ -1186,11 +1277,11 @@
 
             run versions-default versions
             expect_status 0
-            # wrangler itself keeps only the ten most recent versions.
+            # The ten newest, newest first.
             expect_listed version $(ids version $(seq 12 -1 3))
-            expect_wrangler "versions list targets infra-docs as JSON" \
-              '.[0].args | .[:5] == ["versions", "list", "--name", "infra-docs", "--json"]'
-            expect_cloudflare_requests '["GET /workers/scripts/infra-docs/versions?deployable=true"]'
+            expect_cf "versions list targets infra-docs" \
+              '.[0].args == ["workers", "versions", "list", "--worker", "infra-docs"]'
+            expect_cloudflare_requests '["GET /workers/workers/infra-docs/versions"]'
 
             run versions-limit versions --limit 3
             expect_status 0
@@ -1200,8 +1291,8 @@
             expect_status 0
             # The newest deployment's versions name the production version.
             expect_listed deployment $(ids deployment $(seq 12 -1 3))
-            expect_wrangler "deployments list targets infra-docs as JSON" \
-              '.[0].args | .[:5] == ["deployments", "list", "--name", "infra-docs", "--json"]'
+            expect_cf "deployments list targets infra-docs" \
+              '.[0].args == ["workers", "deployments", "list", "--worker", "infra-docs"]'
 
             run deployments-limit deployments --limit 3
             expect_status 0
@@ -1239,11 +1330,11 @@
               done
             done
 
-            # Every invocation ran from an empty directory with an empty env
-            # file, so no .env could redirect wrangler's API base or token.
-            cat "$TMPDIR"/rows/*/wrangler.ndjson \
-              | jq -se 'all(.[]; .cwdEntries == [] and .envFileBytes == 0)' > /dev/null \
-              || { echo "wrangler ran outside an empty directory or with a non-empty env file" >&2; exit 1; }
+            # Every invocation ran from a directory holding only the config
+            # deploy.sh wrote, so no .env or other config could reach cf.
+            cat "$TMPDIR"/rows/*/cf.ndjson \
+              | jq -se 'all(.[]; .cwdEntries == ["cloudflare.config.ts"])' > /dev/null \
+              || { echo "cf ran from a directory holding more than deploy.sh's config" >&2; exit 1; }
 
             touch $out
           '';

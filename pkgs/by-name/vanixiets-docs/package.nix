@@ -113,10 +113,17 @@ stdenv.mkDerivation (finalAttrs: {
 
   # Skip miniflare's external fetch to workers.cloudflare.com/cf.json during
   # astro build; the placeholder fallback is sufficient for the prerender pass
-  # and avoids a TLS warning in hermetic (no-CA-bundle) sandbox builds.
+  # and the sandbox has no network.
   env.CLOUDFLARE_CF_FETCH_ENABLED = "false";
   # Unset, astro build posts a session event to telemetry.astro.build.
   env.ASTRO_TELEMETRY_DISABLED = "1";
+  # @cloudflare/vite-plugin starts workerd during astro build, first to
+  # generate the Workers runtime types. Its miniflare "internet" service
+  # trusts the system's CAs, and workerd refuses to start without any ("No CA
+  # certificates were loaded from the system"); the linux build sandbox has no
+  # trust store, so point it at the nixpkgs bundle. With no network in the
+  # sandbox these roots only satisfy startup.
+  env.SSL_CERT_FILE = "${cacert}/etc/ssl/certs/ca-bundle.crt";
 
   buildPhase = ''
     runHook preBuild
@@ -152,23 +159,17 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postBuild
   '';
 
+  # The deploy payload, its Agent Skills index and deploy-docs read the static
+  # assets at dist/client. The Build Output's two config files stay at their
+  # place under .cloudflare/output/v1 for astro preview; the e2e report puts
+  # the assets back beside them.
   installPhase = ''
     runHook preInstall
-    mkdir -p $out
-    cp -R packages/docs/dist $out/dist
-    cp -R packages/docs/.wrangler $out/.wrangler
-    cp packages/docs/wrangler.jsonc $out/wrangler.jsonc
-    # Reproducibility: rewrite sandbox-specific absolute paths in the emitted
-    # wrangler.json to stable relative values. These fields are never dereferenced
-    # downstream — wrangler.unstable_readConfig rederives them from the file path
-    # it is handed — but stripping the build-time /nix/var/nix/builds/... strings
-    # makes the derivation output bit-identical across rebuilds.
-    # @astrojs/cloudflare 14.x drives a static (assets-only) build, so
-    # @cloudflare/vite-plugin emits wrangler.json into the client output dir
-    # (dist/client) rather than the server dir it used pre-14.
-    jq '.configPath = "./wrangler.jsonc" | .userConfigPath = "./wrangler.jsonc"' \
-      $out/dist/client/wrangler.json > $out/dist/client/wrangler.json.tmp
-    mv $out/dist/client/wrangler.json.tmp $out/dist/client/wrangler.json
+    output=packages/docs/.cloudflare/output/v1
+    mkdir -p $out/dist $out/.cloudflare/output/v1/workers/default
+    cp -R $output/workers/default/assets $out/dist/client
+    cp $output/config.json $out/.cloudflare/output/v1/config.json
+    cp $output/workers/default/worker.config.json $out/.cloudflare/output/v1/workers/default/worker.config.json
     runHook postInstall
   '';
 
@@ -325,15 +326,14 @@ stdenv.mkDerivation (finalAttrs: {
     buildPhase = ''
       runHook preBuild
       ${patchBundledWorkerd}
-      # Provide pre-built CF Worker bundle for the CI webServer (astro preview →
-      # miniflare/workerd). finalPackage has a nested layout ({dist/client/,
-      # .wrangler/, wrangler.jsonc}); astro preview reads
-      # .wrangler/deploy/config.json to locate dist/client/wrangler.json via
-      # @cloudflare/vite-plugin's getWorkerConfigs() (assets-only static build).
-      mkdir -p packages/docs
-      cp -r ${finalAttrs.finalPackage}/dist packages/docs/dist
-      cp -r ${finalAttrs.finalPackage}/.wrangler packages/docs/.wrangler
-      chmod -R u+w packages/docs/dist packages/docs/.wrangler
+      # astro preview serves the Build Output under .cloudflare/output/v1,
+      # whose assets finalPackage keeps at dist/client.
+      output=packages/docs/.cloudflare/output/v1
+      mkdir -p packages/docs/.cloudflare
+      cp -r ${finalAttrs.finalPackage}/.cloudflare/output packages/docs/.cloudflare/output
+      chmod -R u+w packages/docs/.cloudflare
+      cp -r ${finalAttrs.finalPackage}/dist/client $output/workers/default/assets
+      chmod -R u+w $output/workers/default/assets
 
       cd packages/docs
       # npm playwright-core looks up each browser in a directory named by its

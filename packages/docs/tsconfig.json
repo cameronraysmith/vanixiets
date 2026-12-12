@@ -3,6 +3,6 @@
   "include": [".astro/types.d.ts", "src/**/*", "tests/**/*", "e2e/**/*"],
   "exclude": ["node_modules", "dist"],
   "compilerOptions": {
-    "types": ["./worker-configuration.d.ts", "node"]
+    "types": ["node"]
   }
 }

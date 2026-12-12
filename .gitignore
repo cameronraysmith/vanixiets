@@ -42,8 +42,9 @@ pnpm-debug.log*
 __pycache__/
 *.pyc
 
-# wrangler (Cloudflare Workers)
+# wrangler and cf (Cloudflare Workers)
 .wrangler/
+.cloudflare/
 .dev.vars*
 !.dev.vars.example
 
