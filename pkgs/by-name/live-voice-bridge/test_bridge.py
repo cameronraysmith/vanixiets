@@ -163,6 +163,18 @@ class HandOff(unittest.TestCase):
         self.final("Done.", first)
         self.assertEqual(relay(self.m.ack(second)), [bridge.ON_IT])
 
+    def test_on_it_is_said_once_per_wait_for_an_answer(self):
+        items = []
+        for words in ("refactor the payment module", "and what is X42", "go"):
+            self.transcribed(words)
+            items.append(self.created(self.m.dispatch())[0]["item"]["id"])
+        said = [relay(self.m.ack(item)) for item in items]
+        self.assertEqual(said, [[bridge.ON_IT], [], []])
+        self.final("Done.", items[-1])
+        self.transcribed("and the tests")
+        later = self.created(self.m.dispatch())[0]["item"]["id"]
+        self.assertEqual(relay(self.m.ack(later)), [bridge.ON_IT])
+
     def test_a_reading_is_heard_but_not_shown_again(self):
         self.m.from_conv({"type": "response.output_text.delta", "delta": "Hi there."})
         read = (self.m.from_relay({"type": "response.output_text.delta", "delta": "Done."})

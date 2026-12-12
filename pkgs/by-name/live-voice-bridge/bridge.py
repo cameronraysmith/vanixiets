@@ -336,6 +336,7 @@ class Mapper:
     outstanding: int = 0
     dispatches: int = 0
     awaiting: set = field(default_factory=set)
+    acked: bool = False
     conversing: bool = False
     final: list = field(default_factory=list)
 
@@ -425,10 +426,13 @@ class Mapper:
         }})]
 
     def ack(self, item_id: str) -> list:
-        """Say "On it." for a hand-off whose answer has not begun."""
+        """Say "On it." for a hand-off whose answer has not begun, once until an answer arrives."""
         if item_id not in self.awaiting:
             return []
         self.awaiting.discard(item_id)
+        if self.acked:
+            return []
+        self.acked = True
         return [("relay", ON_IT)]
 
     def from_omp(self, ev: dict) -> list:
@@ -439,6 +443,7 @@ class Mapper:
                 return []
             self.final.append(text)
             self.awaiting.discard(ev.get("delegation_item_id"))
+            self.acked = False
             return []
         if kind == "session.context.append":
             return [("conv", _user_message(text))] if text else []

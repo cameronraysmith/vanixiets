@@ -114,7 +114,8 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
   - A dispatch with no words makes the voice ask the person to say it again.
   - **The relay:** omp's final answer never enters the conversation session. Each answer is read aloud from a new llama-server session with no history, whose only input is an instruction to say the text word for word and nothing else, then the text. Before it is read, omp's `"Agent Final Message":` label, fenced code and markdown marks are removed; an answer over 80 words is read up to the last whole sentence within 80 words, followed by "The rest is in the session." Both speak through one track, so they take turns: an answer is read only once the voice has finished its own reply, and a dispatch that would make the voice reply waits until an answer being read has been read and played. Answers are read one at a time.
   - **A reading is heard, not shown again:** omp shows the transcript of every reply the endpoint sends as an assistant message of its own (`#presentAssistantTranscript` in `modes/controllers/live-command-controller.ts`), beside the session's own answer. Read word for word, that transcript repeated the answer in the chat, so a relay reading sends omp its audio and no transcript; "On it." is heard but not shown. omp's call state uses the output audio level and the active hand-off, not transcripts (`#refreshAudioPhase` in `live/controller.ts`). The voice's own replies to greetings keep their transcript.
-  - **"On it.":** when a hand-off has had no final answer for `ackAfterMs` (default 7000), the relay reads "On it." once; an answer to that hand-off, matched by omp's `delegation_item_id`, cancels it.
+  - **"On it.":** when a hand-off has had no final answer for `ackAfterMs` (default 7000), the relay reads "On it." once; an answer to that hand-off, matched by omp's `delegation_item_id`, cancels it. It is said at most once per wait: after one "On it.", later hand-offs stay silent until a final answer arrives. On stibnite three hand-offs made inside one agent run each got their own "On it.", three in 14 s.
+  - omp 19.5.1 sends one final answer per agent run, tagged with the newest hand-off (`#appendFinalResponse` in `packages/coding-agent/src/live/controller.ts`), so hand-offs made while a run is under way join that run and only its last answer is read aloud. The bridge cannot read answers omp does not send.
 - **Rationale:** the voice model knows nothing about the person. omp sends it no conversation or work context: nothing in omp 19.4.11's `packages/coding-agent/src/` calls `buildSessionContextAppend`. Asked about a code from the person's own decision queue, it answered with confidence about chess. So the voice may answer only what needs no knowledge at all.
   - Leaving the decision to the voice model failed. With the `delegate` tool in the conversation session, it stopped calling it once the session held an answered turn, and asked for the repository URL instead (stibnite, omp's live instructions, q1 then q3).
   - A separate routing request in a fresh context failed too. Against 19 transcribed turns on stibnite, 13 of them needing the person's context, the routing prompt of the first build handed on 1 of the 13. A rewritten prompt naming the battery's own codes, with the last four turns added, handed on 9. Another rewrite handed on 13 of 18 such turns in a battery of 27. Prompts classifying into two words under a grammar did worse. Each was measured with the pinned build and weights.
@@ -152,7 +153,7 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
 | bridge | a thought that is not only social, when it is dispatched (D5) | `turn.done {role: user}` with the joined thought, then `delegation.created {item: {type: delegation, target: client, id: del_<call>_<n>, content: [{input_text: <the joined transcription>}]}}`; the voice is told nothing |
 | bridge | a social thought, when it is dispatched | `turn.done {role: user}`, then `conversation.item.create` user `input_text` with its words and `response.create` on the conversation session |
 | bridge | a dispatch with no words | a user message asking the voice to have the person repeat, and `response.create` |
-| bridge | a hand-off with no final answer after `ackAfterMs` | the relay reads "On it." |
+| bridge | a hand-off with no final answer after `ackAfterMs`, when no "On it." has been said since the last final answer | the relay reads "On it." |
 | omp | `delegation.context.append` without channel | joined (below), then read aloud by the relay (D4), never put into the conversation session; the reading's audio goes to the call, its transcript nowhere |
 | omp | `delegation.context.append` with `channel: "commentary"` | dropped |
 | omp | `session.context.append` | `conversation.item.create` user `input_text` |
@@ -231,6 +232,8 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
   - each segment handed on by itself;
   - resumed speech ignored by the pending dispatch;
   - "On it." said after the answer came;
+  - "On it." said for every hand-off of one wait;
+  - "On it." never said again after an answer;
   - the answer put into the conversation session;
   - the relay read over the voice's own reply;
   - a reading sent to omp as a transcript as well;
