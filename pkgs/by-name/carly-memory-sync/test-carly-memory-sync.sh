@@ -76,12 +76,16 @@ committed=$(git -C "$clone" diff-tree --no-commit-id --name-only -r HEAD | sort 
   fail "change: status after commit '$(git -C "$clone" status --porcelain)'"
 noRemoteContact change
 
-# The queue directory is committed once it exists.
+# A queue file outside carly/ is not committed, even in the same run as
+# a change under carly/.
 mkdir -p "$clone/logs/todo"
 echo "queue" >"$clone/logs/todo/queue.md"
+echo "with the queue" >>"$clone/carly/MEMORY.md"
 run >/dev/null || fail "todo: non-zero exit"
-[[ $(git -C "$clone" diff-tree --no-commit-id --name-only -r HEAD) == "logs/todo/queue.md" ]] ||
+[[ $(git -C "$clone" diff-tree --no-commit-id --name-only -r HEAD) == "carly/MEMORY.md" ]] ||
   fail "todo: committed '$(git -C "$clone" diff-tree --no-commit-id --name-only -r HEAD)'"
+[[ $(git -C "$clone" status --porcelain -- logs) == "?? logs/" ]] ||
+  fail "todo: status of logs '$(git -C "$clone" status --porcelain -- logs)'"
 
 # A gitleaks finding commits nothing, not even the clean file beside it,
 # writes the stop marker without the secret, and holds every later run.

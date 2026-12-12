@@ -1,5 +1,5 @@
 # Links vanixiets.tern.carlyDir into a clone's carly/ and commits the clone's
-# carly/ and its to-do queue every 15 minutes, where the host is a viewer and
+# carly/ every 15 minutes, where the host is a viewer and
 # carlyDir is known. Activation makes both links itself and never fails or
 # moves anything: backupFileExtension would move a real directory aside while
 # Tern keeps writing into the moved copy, so it warns and leaves one in place.
@@ -41,13 +41,13 @@ in
         enable = lib.mkOption {
           type = lib.types.bool;
           default = false;
-          description = "Whether a viewer host's primary home links Carly's data directory into the clone at `repository` and commits that clone's carly/ (Carly's memory) and logs/todo/ every 15 minutes.";
+          description = "Whether a viewer host's primary home links Carly's data directory into the clone at `repository` and commits that clone's carly/ (Carly's memory) every 15 minutes.";
         };
         repository = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
           default = null;
           example = "projects/notes";
-          description = "The clone holding carly/ and logs/todo/, relative to the home directory; required when `enable` is true.";
+          description = "The clone holding carly/, relative to the home directory; required when `enable` is true.";
         };
       };
 
@@ -119,7 +119,7 @@ in
 
           systemd.user = lib.mkIf isLinux {
             services.carly-memory-sync = {
-              Unit.Description = "Commit Carly's memory and logs/todo/ in the local clone";
+              Unit.Description = "Commit Carly's memory in the local clone";
               Service = {
                 Type = "oneshot";
                 ExecStart = lib.escapeShellArgs sync;
@@ -128,7 +128,7 @@ in
               };
             };
             timers.carly-memory-sync = {
-              Unit.Description = "Commit Carly's memory and logs/todo/ in the local clone";
+              Unit.Description = "Commit Carly's memory in the local clone";
               Timer = {
                 OnBootSec = "5min";
                 OnUnitActiveSec = "15min";
