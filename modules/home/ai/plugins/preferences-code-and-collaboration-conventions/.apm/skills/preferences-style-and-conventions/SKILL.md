@@ -121,14 +121,24 @@ Avoid splitting when it would fragment a genuinely cohesive unit or create exces
 Log files captured with `tee` during long-running commands live in a repository's `logs/` directory, named with a lower-kebab-case identifier and a timestamp suffix, matching the command form given for long-running commands:
 
 ```bash
-<command> 2>&1 | tee logs/<lower-kebab-identifier>-$(date +%Y%m%d-%H%M%S).log
+mkdir -p logs/<category> && <command> 2>&1 | tee logs/<category>/<lower-kebab-identifier>-$(date +%Y%m%d-%H%M%S).log
 ```
+
+Every new file under `logs/` goes in `logs/<category>/`, never directly in `logs/`.
+The category is the OpenSpec change id the work serves, otherwise its Linear key, otherwise the name of the session writing it; `logs/todo/` is the queues' category.
+Existing files are not moved, because commits, OpenSpec changes and queues cite their paths.
 
 Before writing there, verify that `logs/` is actually ignored by that repository.
 If it is not ignored, write to `$XDG_STATE_HOME/agent-logs/<repo>/` instead and report the missing ignore entry rather than adding it silently.
 Never leave an untracked, unignored file inside a jj working copy; see the `jj-version-control` skill's `hazards.md` for why a tracked log file is harmful once jj has begun snapshotting it.
 Never delete logs within a session.
-Pruning anything older than fourteen days is an explicit maintenance action only, never a side effect of other work.
+Pruning anything older than fourteen days is an explicit maintenance action only, never a side effect of other work, and it follows these retention rules:
+
+- A file under `logs/` older than fourteen days is kept in place while a queue under `logs/todo/`, an OpenSpec change, a tracked file, a commit or change description, or a kept note under `logs/` cites its path; `logs/todo/` is kept whole.
+- Any other file is archived to `~/archive/<repository>-logs/` as one zstd-compressed archive per topic and month, and is removed only after that archive has been listed back and the listing matches the files.
+- Only an uncited raw trace or downloaded artifact may be deleted without archiving, and only after the person has explicitly approved the list of files to delete.
+
+Scripts that sessions run do not live under `logs/`.
 When writing code, follow the XDG Base Directory specification for config, cache, and data paths.
 Keep a scratch directory for agent working output rather than scattering it across the working tree.
 

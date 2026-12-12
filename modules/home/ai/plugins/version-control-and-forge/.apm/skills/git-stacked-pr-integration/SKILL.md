@@ -75,7 +75,7 @@ See `docs/notes/development/version-control/adr-substitution-first-rollup-landin
 Before publication from an aarch64-darwin laptop, warm Linux CI with:
 
 ```bash
-just check-fast auto off x86_64-linux 2>&1 | tee logs/checks-linux-$(date +%Y%m%d-%H%M%S).log
+mkdir -p logs/<category> && just check-fast auto off x86_64-linux 2>&1 | tee logs/<category>/checks-linux-$(date +%Y%m%d-%H%M%S).log
 ```
 
 `justfile::check-fast` takes positional `nom push system` parameters.

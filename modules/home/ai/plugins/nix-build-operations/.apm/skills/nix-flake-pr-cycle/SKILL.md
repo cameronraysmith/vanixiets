@@ -59,8 +59,7 @@ A local pass establishes feedback for the tested inputs and system; a changed po
 Pipe through tee so subsequent failure investigation has structured evidence on disk.
 
 ```bash
-mkdir -p logs
-just check-fast 2>&1 | tee logs/check-fast-$(date +%Y%m%dT%H%M%S).log
+mkdir -p logs/<category> && just check-fast 2>&1 | tee logs/<category>/check-fast-$(date +%Y%m%d-%H%M%S).log
 ```
 
 Before publication from an aarch64-darwin laptop, follow the Linux CI-warming command and store-reuse explanation in `git-stacked-pr-integration` §Queue authorization.
@@ -79,9 +78,9 @@ Prefer it when a single-derivation failure under `check-fast` is obscured by par
 
 On failure, drop to `nix build .#checks.<name> -L --show-trace` for the failing slice in isolation, then dispatch a surgical-search subagent with the log as context for root-cause analysis and a minimal-fix proposal.
 The single-slice rebuild with `-L --show-trace` is also the right form for capturing a clean trace for the issue tracker when the failure cause is non-obvious from the parallel `check-fast` output.
-The `logs/` directory is already gitignored at the repo root, so failure logs persist on disk without polluting tracked state.
+The `logs/` directory is already gitignored at the repo root, so failure logs persist on disk without polluting tracked state; the `preferences-style-and-conventions` skill's "Log capture and scratch output" section says how `<category>` is chosen and which logs are kept.
 
-A change to the dev-loop collection's receivers, pipelines, allow-list or reconcile (`modules/nixos/devloop-collection.nix`, the `devloop` tables in `modules/clan/services/otel-collector/schema.nix`, the `routing/logs` path in `modules/clan/services/otel-collector/flake-module.nix`, or `flake.lib.devloopReconcile`), or to `PullRequestQueueWaitBurn`'s SQL in `modules/nixos/fleet-alert/rules.nix`, also runs `nix build .#vmTests.x86_64-linux.devloop-ingest -L 2>&1 | tee logs/devloop-ingest-$(date -u +%Y%m%dT%H%M%SZ).log` on magnetite before merge, because no gating check runs them against the real store, and the pull request names that log.
+A change to the dev-loop collection's receivers, pipelines, allow-list or reconcile (`modules/nixos/devloop-collection.nix`, the `devloop` tables in `modules/clan/services/otel-collector/schema.nix`, the `routing/logs` path in `modules/clan/services/otel-collector/flake-module.nix`, or `flake.lib.devloopReconcile`), or to `PullRequestQueueWaitBurn`'s SQL in `modules/nixos/fleet-alert/rules.nix`, also runs `mkdir -p logs/<category> && nix build .#vmTests.x86_64-linux.devloop-ingest -L 2>&1 | tee logs/<category>/devloop-ingest-$(date -u +%Y%m%dT%H%M%SZ).log` on magnetite before merge, because no gating check runs them against the real store, and the pull request names that log.
 
 The relationship between `just check-fast` and `nix flake check` is one of execution strategy rather than coverage: both evaluate the same `.#checks.<currentSystem>` attrset against the same pinned inputs and produce the same pass-or-fail decision modulo parallel scheduling order.
 Treat them as interchangeable for the closure-operator semantics and choose between them based on the diagnostic question being asked.
