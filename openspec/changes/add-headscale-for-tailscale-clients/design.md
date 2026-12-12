@@ -5,6 +5,8 @@ Its contract (the mesh fields of `flake.lib.hosts`, `flake.lib.meshInterfaces`, 
 Every fleet service is reached by a canonical name `<label>.vanixiets.internal`; cinnabar serves the labels `flake.lib.hosts.cinnabar.services` lists (`matrix`, `hermes`, `ntfy`, `omnigraph`, a TLS front for magnetite's graph server, and `radicle`) through caddy with its internal CA on its mesh addresses, one site per label from the generator `sitesUnder` (`modules/machines/nixos/cinnabar/caddy.nix`).
 Each NixOS and darwin host answers the zone from a hosts file generated from `flake.lib.meshRecords`, and cinnabar and magnetite also answer it with dnsmasq, which holds one `address=` entry per record and forwards every other name to quad9 (`modules/nixos/mesh-dns.nix`).
 Listeners such as sshd, radicle's node on 8776 and tincr's port bind every address.
+ZeroTier still runs beside tincr: every use moves onto tincr and rides there for days to weeks before ZeroTier is turned off, a step `migrate-mesh-to-tincr` owns.
+This design assumes nothing about when that happens: while ZeroTier runs, every enrolled host carries three overlays, and the tailnet is built, tested and accepted with ZeroTier still up.
 
 The operator's aim is a second network beside tincr, which stays the primary one: every NixOS and nix-darwin host joins a tailnet coordinated by a self-hosted headscale, and phones and tablets that cannot run tincr join it too.
 headscale (nixpkgs 0.29.8, BSD-3) is an open implementation of Tailscale's control server; Tailscale's clients on iOS, tvOS, Android, Windows, Linux and macOS can be pointed at it.
@@ -37,6 +39,7 @@ Stakeholders: the operator, who registers hosts and devices and holds the policy
 - Subnet routes from any host but cinnabar's own overlay /128.
 - Burst nodes, which Namespace's Tailscale integration ties to Tailscale's hosted control server.
 - blackphos, which is not enrolled.
+- Retiring ZeroTier, or any step that depends on its absence; the tailnet's acceptance (D15) is one input to that decision, which belongs to `migrate-mesh-to-tincr`.
 
 ## Decisions
 
@@ -212,6 +215,22 @@ Stakeholders: the operator, who registers hosts and devices and holds the policy
   While cinnabar is down, relayed paths and the relay-carried exchange that starts new direct paths are lost; paths already up stay up (A729).
 - **Alternatives considered**: a standalone relay on magnetite (`services.tailscale.derper`, verifying clients through magnetite's own tailscaled), added as a second region through `derp.paths` if the single relay proves too little; Tailscale's public relays beside it.
 
+### D15: Acceptance by a soak beside ZeroTier
+
+- **Choice**: the tailnet is accepted only after a soak with every provisioned host and the first device registered, whose length is the operator's call, days to weeks, and which he ends; seven consecutive days is the proposed minimum before he is asked; until then nothing outside this change depends on the tailnet.
+  Each day of the soak shows, with the evidence recorded in the change's `verify.md`:
+  - from each registered host, `tailscale ping` reaches every other registered host, and `tailscale status --json` gives each peer's current address, which passes when it is a LAN, public or relay address and is neither in tincr's prefix nor in ZeroTier's `10.147.17.0/24` or its IPv6 prefix;
+  - from the first device, with only the Tailscale application connected, an ntfy notification arrives and the Matrix client syncs at `https://matrix.vanixiets.internal`;
+  - on each host, the overlay address of cinnabar still routes over `tinc-vanixiets` (`utun10` on a Mac), and `meshHostsObligations` and `tailnetPeerObligations` hold on `main`;
+  - every fleet alert posted that day is read, and none is left unexplained.
+  Within the soak, a headscale restart, a reboot of cinnabar, a reboot of pyrite, and a Mac laptop sleeping, waking on a network other than its home one and waking at home again each leave every node connected again without registering it again.
+  A path from a Mac that runs inside ZeroTier while ZeroTier runs there is recorded as inside ZeroTier, decided by that Mac's window, not as a daily failure; for each such Mac the soak adds one bounded window in which ZeroTier is stopped on that Mac alone, and passes it when every path from that Mac moves to a LAN, public or relay address within a minute and the daily checks hold for the window; ZeroTier is started again afterwards.
+  Stopping ZeroTier there stops a daemon in launchd's system domain, a system-level effect on a person's Mac, so each window runs only after a darwin clone test of it has passed or under that Mac's primary user's explicit waiver.
+- **Rationale**: the runtime and clone tests show the configuration in isolation; only days on the real fleet show that registration, relay, policy and names hold up across restarts, roaming and the other two overlays.
+  The address check makes the soak a test of the tailnet itself: tailscaled offers no endpoint on interfaces named `zt*` and offers unique local addresses only when a host has nothing else ([`net/netmon/state.go`](https://github.com/tailscale/tailscale/blob/main/net/netmon/state.go)), so tincr's addresses and ZeroTier's IPv6 addresses never become endpoints; ZeroTier's IPv4 network `10.147.17.0/24` is private IPv4, which tailscaled offers like a LAN address, and on a Mac its interface is named `feth`, which the name rule does not skip, so a path from a Mac may well run inside ZeroTier.
+  tailscaled has no setting that skips one interface (`TS_DEBUG_OMIT_LOCAL_ADDRS` drops every local address, LAN ones included), so the per-Mac window shows that such a Mac's paths do not need ZeroTier, without assuming its removal; until ZeroTier's retirement those paths may keep running inside it, which is accepted.
+- **Alternatives considered**: accepting on the runtime test and the clone test alone, rejected because neither sees a real outage, roaming or the other overlays; a soak with ZeroTier stopped everywhere, rejected because ZeroTier keeps running until its own retirement; packet-filter rules on the Macs keeping tailscaled off `feth`, rejected as a system-level change for a transitional overlay.
+
 ## Risks / Trade-offs
 
 - [Risk] A Mac is reachable from tailnet sources on everything that listens on all addresses, bounded only by the policy each client enforces → Mitigation: the policy admits nothing to a Mac by default; tags are set by the operator at registration; packet-filter rules are the remedy if a Mac needs a port opened.
@@ -221,7 +240,9 @@ Stakeholders: the operator, who registers hosts and devices and holds the policy
 - [Risk] The interim server keys are lost with a reinstall → every node re-registers; accepted for the interim only.
 - [Risk] Installing caddy's root on a person's device lets it vouch for any name there → caddy's internal CA is used only for `vanixiets.internal` names; a name-constrained intermediate is a later option.
 - [Risk] A compromised admitted device reaches the admitted services on cinnabar → the policy admits only 443 on one address, cinnabar's firewall admits only 443 and the host's `tailnetPorts` on `tailscale0`, caddy admits only ntfy and Matrix, and each service keeps its own login.
-- [Trade-off] Two overlay technologies on every host, two daemons and two interfaces → accepted as the operator's choice; tincr stays primary.
+- [Trade-off] Two overlay technologies on every host, and three while ZeroTier runs, each with its own daemon and interface → accepted as the operator's choice; tincr stays primary, and D15's address check shows where each tailnet path runs.
+- [Risk] Tailnet paths from a Mac run inside ZeroTier's `10.147.17.0/24` while ZeroTier runs there, and must find another path when it stops → accepted until ZeroTier's retirement: D15's per-Mac window shows each such Mac's paths moving to a LAN, public or relay address within a minute without it.
+- [Risk] A phone or tablet running the ZeroTier or tincapp application loses it while Tailscale is connected, because Android runs one VPN at a time (A722), and iOS is expected to behave the same (not recorded as an assumption) → accepted: a device is tested with only Tailscale connected, and switching back is its rollback while ZeroTier runs.
 - [Trade-off] A step per host at join → accepted to avoid a standing credential (D3).
 - [Trade-off] headscale's CLI changes between 0.29 and 0.30 → the runbook names the command for the pinned version.
 
@@ -234,7 +255,8 @@ Stakeholders: the operator, who registers hosts and devices and holds the policy
 5. Deploy magnetite and pyrite, then the other enrolled NixOS hosts, with `just host update-ask <host>`, registering each; every NixOS host's closure changes, because the instance gives each the peer role.
 6. The operator activates stibnite and registers it; argentum and rosegold follow as Q6 decides.
 7. Register devices.
-- Rollback: remove the inventory instance and redeploy; tincr is untouched throughout; nodes lose their control server.
+8. The soak of D15 runs to the operator's word; only then may another change depend on the tailnet.
+- Rollback: remove the inventory instance and redeploy; tincr and ZeroTier are untouched throughout; nodes lose their control server.
 
 ## Open Questions
 
@@ -254,4 +276,4 @@ For the operator; each has a recommendation; they replace the first revision's q
 
 Placement stays cinnabar, with one relay and public TCP 80 and 443 and UDP 3478 and 41641 (D13, D14).
 
-Unknowns the build resolves: delivery of the /128 to devices with strict reverse-path filtering, and whether fleet hosts route the extra records' names to the tailnet resolver (runtime test); `--config` on macOS (clone test); the key-generation command at the pinned headscale.
+Unknowns the build resolves: delivery of the /128 to devices with strict reverse-path filtering, and whether fleet hosts route the extra records' names to the tailnet resolver (runtime test); `--config` on macOS (clone test); the key-generation command at the pinned headscale; the address each tailnet path uses on a Mac where ZeroTier's `feth` interface is up (soak).
