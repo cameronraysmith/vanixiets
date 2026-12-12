@@ -767,6 +767,7 @@
               || fail "expected exactly one DEPLOY-DOCS-PREVIEW-URL line"
             expect_line "DEPLOY-DOCS-PREVIEW-URL: ${previewUrl}"
             expect_line "Deployed by: rehearsal"
+            expect_line "Previews base configuration: absent"
             expect_preview_argv pr-7
             expect_preview_config
             expect_cf "preview config keeps the payload's compatibility settings" \
@@ -809,6 +810,7 @@
             run preview-base-config-empty preview --rev ${rev} --name pr-7
             rm "$STUB_STATE/base-config.json"
             expect_status 0
+            expect_line 'Previews base configuration: present, keys ["env","logpush","observability","tail_consumers"]'
             expect_preview_argv pr-7
             expect_preview_deployed pr-7 null
             rm "$STUB_STATE/previews/pr-7"

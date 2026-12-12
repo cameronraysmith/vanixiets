@@ -287,6 +287,12 @@ deploy_preview() {
     ! jq -e 'type == "object"' "$worker_json" > /dev/null 2>&1; then
     die "cannot read the Previews base configuration of $worker_name"
   fi
+  echo "Previews base configuration: $(jq -r '
+    if has("previews_base_config")
+    then "present, \(.previews_base_config | if type == "object" then "keys \(keys | tojson)" else type end)"
+    else "absent"
+    end
+  ' "$worker_json")"
   # Empty: absent, or holding only nulls, false and empty objects or lists.
   jq -e '
     def empty_config: . == null or . == false or . == [] or (type == "object" and all(.[]; empty_config));
