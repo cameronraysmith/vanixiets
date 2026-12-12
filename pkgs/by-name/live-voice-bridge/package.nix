@@ -42,6 +42,14 @@ let
           "self.final.append(text)\n";
       test = "HandOff.test_on_it_is_not_said_once_the_answer_has_come";
     };
+    on-it-every-hand-off = {
+      program = mutant "on-it-every-hand-off" "        if self.acked:\n            return []\n" "";
+      test = "HandOff.test_on_it_is_said_once_per_wait_for_an_answer";
+    };
+    on-it-never-again = {
+      program = mutant "on-it-never-again" "            self.acked = False\n" "";
+      test = "HandOff.test_on_it_is_said_once_per_wait_for_an_answer";
+    };
     relay-over-the-voice = {
       program = mutant "relay-over-the-voice" "                await self.until_voice_is_done()\n" "";
       test = "WholeThought.test_an_answer_waits_for_the_voice_to_finish_its_reply";
