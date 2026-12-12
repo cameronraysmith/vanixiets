@@ -233,6 +233,12 @@ Pull-request bodies say `Part of CAM-109.` and never a closing keyword.
     - `scutil --dns` lists both mesh resolvers for `vanixiets.internal` with "Request AAAA records", reachable; the hosts block between the markers is 25 lines.
     - The fleet collector's `otelcol_exporter_sent_metric_points` to magnetite's mesh address read 45036, then 45155 60 s later; the count spans the services' restart at the first update.
     - `fleet-alerts` holds no post since 00:59Z (the CA-verified read as above, HTTP 200, empty).
+  - argentum (2026-12-12): with cameron logged in at the console, an update from `main` at `58d7f0a7` ran to the end at 18:26Z (generation `7220nfj8…-darwin-system-27.05.6aeca6d`). Read from stibnite at 18:27:03Z:
+    - `argentum.vanixiets.internal` answers ping (3 of 3) and ssh.
+    - `org.nixos.nix-grpc-daemon` and `org.tincr.vanixiets` are running. Port 50051 has one listener, on an `fd09:` address (`netstat -an -p tcp`), and a TCP connect from stibnite to `[fd09:836d:82f8:3d7d:3706:648f:f3b0:704e]:50051`, the registry's mesh address, succeeds (`nc -6 -z`, 18:28:06Z). No dispatcher sends builds to argentum, as for rosegold.
+    - `scutil --dns` lists both mesh resolvers for `vanixiets.internal` with "Request AAAA records", reachable; the hosts block between the markers is 25 lines.
+    - The fleet collector's `otelcol_exporter_sent_metric_points` to magnetite's mesh address read 269, then 389 60 s later.
+    - `fleet-alerts` holds no post since 18:20Z (the CA-verified read as above, HTTP 200, empty).
   - Effects on deploy: the flip changes `/etc/hosts` on every NixOS host (clan's domain sets `networking.domain`), so cinnabar's and magnetite's deploys restart dnsmasq, a mesh name service is down for a few seconds on each, and pyrite's nftables ruleset, which reads `/etc/hosts`, is reloaded. NixOS and darwin peers answer mesh names from their hosts files during the restart (D19); a phone on tincapp asks the other resolver after its own query times out, so deploying cinnabar and magnetite one after the other, never together, keeps one resolver up.
 - [ ] 11.3 **[gate]** Soak for seven days (operator, 2026-11-17) with ZeroTier running and unused; any regression reverts 11.1's pull request and redeploys over `.zt`. — verify: the soak window's posts and any reverts in `cutover.md` (runtime).
   - pixel11 cannot run both meshes (finding F32, 4.3): during the soak a phone regression is undone by reconnecting the ZeroTier app, which drops tincapp, and the phone then reaches only `.zt` names.
