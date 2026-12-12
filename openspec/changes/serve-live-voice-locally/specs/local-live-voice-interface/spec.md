@@ -32,12 +32,12 @@ These properties SHALL be read as guaranteeing only what the repository evaluate
 
 ### Requirement: The bridge reports the call's turns to omp
 
-The bridge SHALL send omp `session.started` once the conversation session is configured, `output_transcript.added` for each text delta of a reply, `turn.done` with role `assistant` when a reply is done, `input_transcript.added` and `turn.done` with role `user` when a user turn is transcribed, and `error` for an upstream error.
+The bridge SHALL send omp `session.started` once the conversation session is configured, `output_transcript.added` for each text delta of a reply, `turn.done` with role `assistant` when a reply is done, `input_transcript.added` when a segment is transcribed, `turn.done` with role `user` when a thought is dispatched, and `error` for an upstream error.
 
-#### Scenario: A transcribed turn
+#### Scenario: A transcribed segment
 
 - **WHEN** the transcription session completes "what is the capital of France"
-- **THEN** omp receives `input_transcript.added` and `turn.done` with role `user` carrying that text
+- **THEN** omp receives `input_transcript.added` carrying that text at once, and `turn.done` with role `user` when the thought is dispatched
 - Witness: `checks.<system>.package-live-voice-bridge-test-unit`
 
 #### Scenario: A reply streams
@@ -56,41 +56,66 @@ The bridge SHALL forward omp's `session.context.append` text as a user message, 
 - **THEN** nothing is sent to the conversation session
 - Witness: `checks.<system>.package-live-voice-bridge-test-unit`, with a mutant that speaks commentary failing it
 
-### Requirement: A hand-off carries the transcription of the person's turn
+### Requirement: A hand-off carries the transcription of the person's whole thought
 
-Each transcribed user turn SHALL be decided once. A turn that, normalised, equals one whole greeting, thanks, goodbye, acknowledgement or call-check phrase from the bridge's list SHALL be answered by the voice. Every other turn SHALL be handed on: the bridge sends omp `delegation.created` with type `delegation`, target `client`, an id naming the call and turn, and one `input_text` holding the transcription.
-A turn with no transcribed words SHALL make the voice ask the person to repeat it.
+Each segment of speech SHALL be transcribed when it ends and SHALL join the thought being heard. A thought SHALL be decided once, when it is dispatched after `dispatchPauseMs` with no speech. A thought that, normalised, equals one whole social phrase from the bridge's list SHALL be answered by the voice. Every other thought SHALL be handed on: `delegation.created` with type `delegation`, target `client`, an id naming the call, and one `input_text` holding the joined transcription.
+
+#### Scenario: A thought spoken in two parts
+
+- **WHEN** "refactor the payment module" and "and run its tests" are transcribed with less than `dispatchPauseMs` of quiet between them
+- **THEN** one `delegation.created` carries "refactor the payment module and run its tests"
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`, with mutants that hand each segment on and that ignore resumed speech failing it
 
 #### Scenario: A question about the person's work
 
-- **WHEN** the person's transcribed turn is "What's X42?"
+- **WHEN** the person's thought is "What's X42?"
 - **THEN** `delegation.created` carries "What's X42?", and the voice does not answer it
-- Witness: `checks.<system>.package-live-voice-bridge-test-unit`, with a mutant that keeps every turn with the voice failing it
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`, with a mutant that keeps every thought with the voice failing it
 
 #### Scenario: A greeting
 
-- **WHEN** the person's transcribed turn is "Hey Carly, how are you?"
+- **WHEN** the person's thought is "Hey Carly, how are you?"
 - **THEN** the voice answers it and nothing is handed on
+
+### Requirement: A send phrase holds a thought until it is said
+
+With `sendPhrase` set, a pause SHALL dispatch only a social thought. Any other thought SHALL wait until a transcribed segment ends with the phrase, which SHALL be dropped from the thought, and SHALL then be dispatched at once.
+
+#### Scenario: A send phrase is set
+
+- **WHEN** `sendPhrase` is "send it" and the person pauses after "refactor the payment module", then says "and run its tests. Send it."
+- **THEN** nothing is handed on during the pause, and then one `delegation.created` carries "refactor the payment module and run its tests."
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`
 
 ### Requirement: The voice hears only words
 
-Only the transcription session SHALL receive the person's audio. The conversation session SHALL receive a social turn's words as text, and for any other turn only a note that it was handed on.
+Only the transcription session SHALL receive the person's audio. The conversation session SHALL receive a social thought's words as text, and nothing about other thoughts. A dispatch with no transcribed words SHALL make the voice ask the person to repeat it.
 
-#### Scenario: A committed turn
+#### Scenario: A segment ends
 
-- **WHEN** the bridge detects the end of a turn
+- **WHEN** the bridge detects the end of a segment of speech
 - **THEN** it commits audio to the transcription session only
 - Witness: `checks.<system>.package-live-voice-bridge-test-unit`
 
-### Requirement: The delegation's final answer is spoken
+### Requirement: The delegation's final answer is read aloud as written
 
-When omp appends a delegation's final answer without a channel, the bridge SHALL give it to the conversation session as a user message, unchanged, and request a spoken reply.
+When omp appends a delegation's final answer without a channel, the bridge SHALL NOT give it to the conversation session. It SHALL read it aloud from a new llama-server session whose only input is the instruction to say the text word for word and the text, after removing omp's `"Agent Final Message":` label and markdown, and cutting an answer over 80 words at a sentence with "The rest is in the session."
 
 #### Scenario: The final answer arrives in chunks
 
 - **WHEN** omp appends "Done: 3 tests " and then "pass." to a delegation
-- **THEN** the conversation session receives one user message "Done: 3 tests pass." and then `response.create`
-- Witness: `checks.<system>.package-live-voice-bridge-test-unit`
+- **THEN** the relay is given "Done: 3 tests pass." and the conversation session receives nothing
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`, with a mutant that puts the answer into the conversation session failing it
+
+### Requirement: "On it." only while an answer is late
+
+The bridge SHALL say nothing when it hands a thought on. When `ackAfterMs` passes with no final answer to that hand-off, the relay SHALL read "On it." once.
+
+#### Scenario: The answer comes first
+
+- **WHEN** a final answer arrives before `ackAfterMs`
+- **THEN** "On it." is not said
+- Witness: `checks.<system>.package-live-voice-bridge-test-unit`, with a mutant that says it anyway failing it
 
 ### Requirement: The voice server runs offline on a Unix socket
 

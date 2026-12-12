@@ -19,9 +19,9 @@ A voice call a person opens to their coding agent on a machine that runs the loc
 
 ### Requirement: Real work reaches the session's model in the person's own words
 
-When the person asks anything beyond a greeting, thanks, goodbye or check of the call, the coding agent session SHALL receive the words the person spoke, transcribed, and the local voice model SHALL not answer it from its own knowledge; the session's own model SHALL answer or do the work, and its answer SHALL be spoken back to the person.
+When the person asks anything beyond a greeting, thanks, goodbye or check of the call, the coding agent session SHALL receive the words the person spoke, transcribed, as one thought however many short pauses it holds, and the local voice model SHALL not answer it from its own knowledge; the session's own model SHALL answer or do the work, and its answer SHALL be read back to the person as written.
 
-**Discharged by**: `local-live-voice-interface` requirement `A hand-off carries the transcription of the person's turn`.
+**Discharged by**: `local-live-voice-interface` requirements `A hand-off carries the transcription of the person's whole thought` and `The delegation's final answer is read aloud as written`.
 **Relies on**: A714. The fixed rule exists because of A716.
 
 #### Scenario: The person asks for work on code

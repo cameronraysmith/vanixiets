@@ -22,11 +22,42 @@ let
   # on an assertion against it.
   mutants = {
     question-kept-by-voice = {
-      program =
-        mutant "question-kept-by-voice"
-          "self.answer(turn) if stays_with_voice(text) else self.hand_on(turn)"
-          "self.answer(turn)";
+      program = mutant "question-kept-by-voice" "social = stays_with_voice(thought)" "social = True";
       test = "HandOff.test_the_hand_off_carries_the_persons_words";
+    };
+    each-segment-handed-on = {
+      program =
+        mutant "each-segment-handed-on" "return actions + (self.dispatch(sent=True) if sent else [])"
+          "return actions + self.dispatch(sent=True)";
+      test = "HandOff.test_segments_of_one_thought_are_handed_on_once_and_joined";
+    };
+    resumed-speech-ignored = {
+      program = mutant "resumed-speech-ignored" "            self.dispatch_task.cancel()\n" "";
+      test = "WholeThought.test_speech_resumed_within_the_pause_joins_the_thought";
+    };
+    on-it-despite-answer = {
+      program =
+        mutant "on-it-despite-answer"
+          "self.final.append(text)\n            self.awaiting.discard(ev.get(\"delegation_item_id\"))\n"
+          "self.final.append(text)\n";
+      test = "HandOff.test_on_it_is_not_said_once_the_answer_has_come";
+    };
+    relay-over-the-voice = {
+      program = mutant "relay-over-the-voice" "                await self.until_voice_is_done()\n" "";
+      test = "WholeThought.test_an_answer_waits_for_the_voice_to_finish_its_reply";
+    };
+    voice-over-the-relay = {
+      program =
+        mutant "voice-over-the-relay"
+          "        if self.mapper.voice_would_answer():\n            await self.until_relay_is_done()\n"
+          "";
+      test = "WholeThought.test_the_voice_waits_for_an_answer_being_read";
+    };
+    answer-into-conversation = {
+      program =
+        mutant "answer-into-conversation" ''return [("relay", text)] if text else []''
+          ''return [("conv", _user_message(text)), ("conv", {"type": "response.create"})] if text else []'';
+      test = "HandOff.test_the_final_answer_is_read_aloud_by_the_relay_only";
     };
     word-bag-match = {
       program =

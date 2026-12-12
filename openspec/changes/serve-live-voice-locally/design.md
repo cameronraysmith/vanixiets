@@ -95,40 +95,49 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
 
   ```
   -m <cache>/LFM3-Omni-2B-Q4_K_M.gguf --mmproj <cache>/mmproj-LFM3-Omni-2B-Q8_0.gguf
-  --offline --no-webui --reasoning off -np 2 -c 16384 --host <socket>
+  --offline --no-webui --reasoning off -np 3 -c 24576 --host <socket>
   ```
 
-  - Slot 1 holds the conversation, slot 2 the transcription session.
+  - Slot 1 holds the conversation, slot 2 the transcription session, slot 3 the relay (D4), at 8192 tokens each.
   - The package carries the `llama-cpp` store path, so the program run is pinned.
-- **Rationale:** `--offline` stops any download. Two slots let transcription run beside the conversation, at 8192 tokens each.
-- **Memory:** after one call on stibnite with three slots (`-np 3 -c 24576`, build 12977, Q4_K_M with mmproj Q8_0), `footprint` reported llama-server's `phys_footprint` at 1250 MB, with a peak of 1318 MB. Its resident size was 2.31 GiB, which includes the memory-mapped weights. The call held a handed-on turn and a spoken final answer. Two slots need at most that.
+- **Rationale:** `--offline` stops any download. Three slots let transcription and the relay run beside the conversation.
+- **Memory:** after one call on stibnite with three slots (`-np 3 -c 24576`, build 12977, Q4_K_M with mmproj Q8_0), `footprint` reported llama-server's `phys_footprint` at 1250 MB, with a peak of 1318 MB. Its resident size was 2.31 GiB, which includes the memory-mapped weights. The call held a handed-on turn and a spoken final answer.
 - **Unix socket:** the pinned build accepts one. `llama-server --help` of `/nix/store/vwmy721s4am1cn5mczsr3p69k5724za6-llama-cpp-1.1.1` reads: "`--host HOST` IP addresses to listen on, comma-separated, or UNIX socket paths ending in .sock".
 
-### D4: One call is two llama-server sessions; only social turns stay with the voice
+### D4: The voice greets; the session's model answers; the relay reads its answers
 
 - **Choice:**
-  - The conversation session gets the instructions from omp's `session.update`, followed by the bridge's own lines: every question is handed on outside the conversation, the voice never answers about the person's work from its own knowledge, and it never asks for files or paths. It also gets `output_modalities: ["audio","text"]`, and no tools.
-  - Only the transcription session hears the person's audio. The conversation session receives text: the words of a social turn, or a note that the turn was handed on. So the voice cannot answer a question it was never given.
-  - A fixed rule in the bridge, `stays_with_voice`, decides each transcribed turn. The voice answers a turn only when, lower-cased and with punctuation, the assistant's names and spoken filler removed, it equals one whole phrase from a short list of greetings, thanks, goodbyes, acknowledgements and call checks. It compares whole phrases rather than words, so a request built from the same words, "can you test this" or "can you see it", is not social. Every other turn is handed on with its transcription, and the voice is told, in a user message, to say exactly "On it."
+  - The conversation session gets the instructions from omp's `session.update`, followed by the bridge's own lines: every question goes to the backend and its answers are read aloud elsewhere, the voice only greets and answers greetings, thanks and goodbyes, and it never answers about the person's work. It also gets `output_modalities: ["audio","text"]`, and no tools.
+  - Only the transcription session hears the person's audio. The conversation session receives text: the words of a social thought, and nothing about hand-offs. So the voice cannot answer a question it was never given.
+  - A fixed rule in the bridge, `stays_with_voice`, decides each dispatched thought (D5). The voice answers it only when, lower-cased and with punctuation, the assistant's names and spoken filler removed, it equals one whole phrase from a short list of greetings, thanks, goodbyes, acknowledgements and call checks. It compares whole phrases rather than words, so a request built from the same words, "can you test this" or "can you see it", is not social. Every other thought is handed on with its transcription, and the voice is told nothing.
     - That includes every question, general knowledge too, and yes, no and sure, which answer the coding agent.
-  - A turn with no words, or no transcription within 3 s, makes the voice ask the person to say it again.
+  - A dispatch with no words makes the voice ask the person to say it again.
+  - **The relay:** omp's final answer never enters the conversation session. Each answer is read aloud from a new llama-server session with no history, whose only input is an instruction to say the text word for word and nothing else, then the text. Before it is read, omp's `"Agent Final Message":` label, fenced code and markdown marks are removed; an answer over 80 words is read up to the last whole sentence within 80 words, followed by "The rest is in the session." Both speak through one track, so they take turns: an answer is read only once the voice has finished its own reply, and a dispatch that would make the voice reply waits until an answer being read has been read and played. Answers are read one at a time, and the relay's transcript is kept apart from the voice's.
+  - **"On it.":** when a hand-off has had no final answer for `ackAfterMs` (default 7000), the relay reads "On it." once; an answer to that hand-off, matched by omp's `delegation_item_id`, cancels it.
 - **Rationale:** the voice model knows nothing about the person. omp sends it no conversation or work context: nothing in omp 19.4.11's `packages/coding-agent/src/` calls `buildSessionContextAppend`. Asked about a code from the person's own decision queue, it answered with confidence about chess. So the voice may answer only what needs no knowledge at all.
   - Leaving the decision to the voice model failed. With the `delegate` tool in the conversation session, it stopped calling it once the session held an answered turn, and asked for the repository URL instead (stibnite, omp's live instructions, q1 then q3).
   - A separate routing request in a fresh context failed too. Against 19 transcribed turns on stibnite, 13 of them needing the person's context, the routing prompt of the first build handed on 1 of the 13. A rewritten prompt naming the battery's own codes, with the last four turns added, handed on 9. Another rewrite handed on 13 of 18 such turns in a battery of 27. Prompts classifying into two words under a grammar did worse. Each was measured with the pinned build and weights.
   - The rule fails safe: a social turn it misses is handed on, which costs the coding agent one short answer, and never reaches the voice as a question.
-  - With the rule alone, the voice still heard each question's audio and sometimes answered it after being told the turn was handed on: "Paris", and a self-introduction for the question about a work code. Once the voice received only text, three hand runs against omp's peer handed on that question, "What is the capital of France?" and the refactor request each time, and the voice said only "On it." to each; the greeting was answered.
-- **What this reverses:** the change first promised that the voice answers short general questions itself, within a tenth of a second. It no longer does. The local model now only hears, transcribes, greets and speaks.
-- **Cost:** every turn except a social one is a full turn of the session's model. That turn has its tokens, its provider's price, and its latency of seconds rather than the voice's tenth of a second, and its prompt goes wherever that model runs, as a typed prompt would.
+  - With the rule alone, the voice still heard each question's audio and sometimes answered it after being told the turn was handed on: "Paris", and a self-introduction for the question about a work code. Once the voice received only text, it said only "On it." to each.
+  - The final answer read inside the conversation session drew the voice's own additions: after the session's model had answered, it said it could not reach external tools or databases, and that it was only processing the text it was given. A session holding nothing but the text and the instruction to read it has no conversation to answer from. In hand runs its spoken transcript matched the text each time; if it ever adds words, the fallback is the system's own speech synthesis, exact but in a different voice.
+  - "On it." on every hand-off was said even when the answer followed at once, and twice when a sentence was split; now it is said only when the wait is long enough to need it.
+- **What this reverses:** the change first promised that the voice answers short general questions itself, within a tenth of a second. It no longer does. The local model now only hears, transcribes, greets and reads answers aloud.
+- **Cost:** every thought except a social one is a full turn of the session's model. That turn has its tokens, its provider's price, and its latency of seconds rather than the voice's tenth of a second, and its prompt goes wherever that model runs, as a typed prompt would.
 
-### D5: Turn detection and half-duplex audio
+### D5: Turn detection, whole thoughts and half-duplex audio
 
 - **Choice:**
   - omp's Opus is decoded and resampled to 16 kHz mono PCM16.
-  - An energy detector opens a turn above a threshold and closes it after 600 ms below it; the bridge then commits the turn to the transcription session, and asks the voice for a reply once the turn is decided (D4).
+  - An energy detector opens a segment above a threshold and closes it after 600 ms below it; the bridge commits each segment to the transcription session at once, so long speech is transcribed as it goes.
+  - Nothing is decided per segment. The segments since the last dispatch are one thought, joined in order. The thought is dispatched once there has been no speech for `dispatchPauseMs` (default 4000) after its last segment; speech resumed sooner cancels the dispatch and joins the thought. A dispatch waits up to 3 s for segments still being transcribed; speech resumed during that wait no longer cancels it and begins the next thought, because cancelling a send under way could lose or repeat a hand-off. A transcription arriving after the wait starts a dispatch of its own.
+  - A dispatch with segments but no words asks the person to say it again, so a cough alone is answered so, four seconds later.
+  - With `sendPhrase` set, a pause dispatches only a social thought; any other thought waits until a segment ends with the phrase, which is dropped, and is then dispatched at once.
   - Microphone audio is dropped while reply audio is queued or playing, and for 300 ms after.
   - Reply audio (24 kHz) is resampled to 48 kHz and paced as 20 ms frames on the outgoing track.
-- **Rationale:** barge-in without echo cancellation would make the model answer its own voice.
-- **Alternatives considered:** Silero VAD through onnxruntime: better detection, but a second model in the closure.
+- **Rationale:** at 600 ms the person's sentences were split and each part handed on alone, "Model." among them. A pause of three to five seconds was asked for, accepting slower hand-offs; 4000 ms is the default, and `services.live-voice-bridge.dispatchPauseMs` sets it. Every hand-off and every greeting reply therefore starts about four seconds after the person stops.
+  - Barge-in without echo cancellation would make the model answer its own voice.
+- **A spoken trigger, not mute:** omp 19.4.11 toggles mute with Space during `/live` (`ui/apps/live-visualizer/live-visualizer.tsx`) and through RPC `live_mute`, but tells a custom endpoint nothing: `live/transport.ts` mutes only the peer, and the native sender keeps sending a frame of zeros on every tick (`crates/voice/src/live.rs`). In a hand run, a muted peer arrived at the bridge as 50 frames a second with peak amplitude 1, the same as an unmuted peer with nothing to send; noise at about −60 dBFS peaked near 50. Mute is therefore indistinguishable from a silent microphone, and the bridge does not treat it as "send". `sendPhrase` is the deterministic trigger instead, off by default.
+- **Alternatives considered:** Silero VAD through onnxruntime: better detection, but a second model in the closure. A hold word extending the pause: it shares the send phrase's transcription risk and still leaves a timeout.
 
 ### D6: Event mapping
 
@@ -137,22 +146,24 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
 | llama | `session.updated` (conversation) | `session.started {session.id: <call id>}` |
 | llama | `response.output_text.delta` | `output_transcript.added {item.text: delta}` |
 | llama | `response.done` (text present) | `turn.done {turn: {role: assistant, transcript}}` |
-| llama | transcription `conversation.item.input_audio_transcription.completed` | `input_transcript.added` then `turn.done {role: user}`, then the turn is decided by `stays_with_voice` (D4) |
-| bridge | any turn that is not only social | `delegation.created {item: {type: delegation, target: client, id: del_<call>_<turn>, content: [{input_text: <the turn's transcription>}]}}`, then a user message telling the voice it is handed on, and `response.create` |
-| bridge | a social turn | `conversation.item.create` user `input_text` with the turn's words, then `response.create` |
-| bridge | no words, or none within 3 s | a user message asking the voice to have the person repeat, and `response.create` |
-| omp | `delegation.context.append` without channel | `conversation.item.create` user `input_text` with omp's text as sent (it begins `"Agent Final Message":`, which omp's live instructions explain), then `response.create` |
+| llama | transcription `conversation.item.input_audio_transcription.completed` | `input_transcript.added` with the segment's words, which join the thought (D5) |
+| bridge | a thought that is not only social, when it is dispatched (D5) | `turn.done {role: user}` with the joined thought, then `delegation.created {item: {type: delegation, target: client, id: del_<call>_<n>, content: [{input_text: <the joined transcription>}]}}`; the voice is told nothing |
+| bridge | a social thought, when it is dispatched | `turn.done {role: user}`, then `conversation.item.create` user `input_text` with its words and `response.create` on the conversation session |
+| bridge | a dispatch with no words | a user message asking the voice to have the person repeat, and `response.create` |
+| bridge | a hand-off with no final answer after `ackAfterMs` | the relay reads "On it." |
+| omp | `delegation.context.append` without channel | joined (below), then read aloud by the relay (D4), never put into the conversation session |
 | omp | `delegation.context.append` with `channel: "commentary"` | dropped |
 | omp | `session.context.append` | `conversation.item.create` user `input_text` |
-| omp | `session.close` | close both sessions and the peer |
+| omp | `session.close` | close the sessions and the peer |
 | llama | `error` | `error {message}` |
 
 - omp sends a final answer in chunks of at most 500 bytes with no end marker. The bridge joins chunks that arrive within 300 ms of each other.
-- **Observed end to end:** hand runs on stibnite drove omp 19.4.11's own native peer, loaded from `pi_natives.darwin-arm64.node`, against the bridge with synthetic speech. They showed:
-  - with the earlier routing request, a factual question answered by the voice, its first text 520–720 ms after the end of speech;
-  - the coding request handed on 914 ms after the end of speech, carrying "Please refactor the payment module in my repository and run its test suite.";
-  - the voice saying "I'm on it.";
-  - a final answer appended by the test spoken back 1.46 s later.
+- **Observed end to end:** hand runs on stibnite drove omp 19.4.11's own native peer, loaded from `pi_natives.darwin-arm64.node`, against the bridge with synthetic speech, at the defaults (4000 ms, 7000 ms):
+  - a request spoken in two parts, 1.5 s apart, was handed on once, joined, 4.0 s after the last of its audio was sent;
+  - with no answer, the relay said "On it." 7.1 s after the hand-off; with an answer 2.5 s after the hand-off, it said nothing but the answer;
+  - each answer was read back word for word: the spoken transcript matched the text; a 132-word answer was read up to its third sentence, 66 words, then "The rest is in the session.";
+  - with `--send-phrase "send it"`, a 9 s pause handed on nothing, and "and run its test suite. Send it." handed the whole thought on 0.6 s later, without the phrase;
+  - a greeting was answered by the voice in each mode.
 
 ### D7: Weights
 
@@ -207,12 +218,20 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
 
 - **`passthru.tests.unit`:** Python `unittest`, no model, under a minute in the sandbox.
   - event mapping for each row of D6;
-  - a question yields `delegation.created` with the transcription, and a social turn is answered by the voice;
-  - a final append yields a spoken answer;
+  - a thought's segments are handed on once, joined, with the transcription, and a social thought is answered by the voice;
+  - speech resumed within the pause joins the thought; a transcription later than the wait is still handed on; "On it." follows only a hand-off left unanswered, and an answer to one hand-off leaves another's "On it." in place;
+  - a final append is read aloud by the relay only, without omp's label or markup, and cut at a sentence when long; the relay waits for the voice's own reply to finish and keeps its own transcript, and the voice's reply waits for an answer being read;
+  - with a send phrase, a pause hands nothing on and the phrase hands the whole thought on without itself;
   - an aiortc offer answered by the bridge carries `a=setup:passive` and only the 127.0.0.1 candidate;
   - refusal to start with a listening address other than loopback, or a llama address other than a Unix socket.
 - **Mutants:** in the package's style (`secret-rotation-report`), each must make its named test fail:
   - question kept by the voice;
+  - each segment handed on by itself;
+  - resumed speech ignored by the pending dispatch;
+  - "On it." said after the answer came;
+  - the answer put into the conversation session;
+  - the relay read over the voice's own reply;
+  - the voice's reply started over an answer being read;
   - social turns matched word by word instead of as whole phrases;
   - active DTLS role;
   - interface host addresses;

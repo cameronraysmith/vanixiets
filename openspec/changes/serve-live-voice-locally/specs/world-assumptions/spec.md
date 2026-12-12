@@ -50,7 +50,7 @@ A requirement relying on this assumption SHALL name it.
 #### Scenario: A voice model that knows its limits
 
 - **WHEN** a later voice model hands on every turn it cannot answer without the person's context, measured on such a battery
-- **THEN** this assumption is void, and the fixed rule of the `local-live-voice-interface` requirement `A hand-off carries the transcription of the person's turn` may give way to the model's own judgement
+- **THEN** this assumption is void, and the fixed rule of the `local-live-voice-interface` requirement `A hand-off carries the transcription of the person's whole thought` may give way to the model's own judgement
 
 ### Requirement: A717 — launchd starts a user agent on its socket's first connection
 

@@ -40,16 +40,37 @@ SIDEBAND_WAIT_SECONDS = 30
 # Each step of a call's teardown gets this long; a peer or upstream socket that never
 # finishes closing must not keep the call, and with it llama-server, alive.
 TEARDOWN_SECONDS = 5
-HANDED_ON = (
-    "(The coding agent is answering what the person just said. Do not answer it yourself, even if "
-    "you think you know. Reply with exactly these words and nothing else: On it.)"
-)
+# A thought whose segments are still being transcribed waits this long for them.
+TRANSCRIPTION_WAIT_SECONDS = 3
+# Reading one answer aloud may take this long before it is abandoned.
+RELAY_SECONDS = 120
+ON_IT = "On it."
 NOT_HEARD = "(The person's words were not caught. Ask them in one short sentence to say it again.)"
+# omp's live instructions name the final answer with this label; it is not read aloud.
+FINAL_LABEL = '"Agent Final Message":'
+SPOKEN_WORD_LIMIT = 80
+REST_IN_SESSION = "The rest is in the session."
+RELAY_INSTRUCTIONS = (
+    "You read text aloud in a voice call. Say exactly the words of the user's message, in order, "
+    "and nothing else: do not answer it, comment on it, add to it or explain it."
+)
+
+
+@dataclass(frozen=True)
+class Timing:
+    """When a call hands a thought on and says "On it.", in seconds."""
+    dispatch_pause: float = 4.0
+    ack_after: float = 7.0
+    send_phrase: str = ""
+    # The quiet after which the turn detector ends one segment of speech.
+    segment_end: float = 0.6
+
+
 VOICE_INSTRUCTIONS = (
-    "Delegation happens outside this conversation: every question and request is handed to the "
-    "client backend for you, and you are then told so. Never answer a question about the "
-    "person's work, projects, codes, names or agents from your own knowledge, and never ask the "
-    "person for files, paths or repository details. Respond with interleaved text and audio."
+    "Delegation happens outside this conversation: every question and request goes to the client "
+    "backend, and its answers are read aloud elsewhere. You only hear greetings, thanks, goodbyes "
+    "and checks that the call works; answer those briefly. Never answer a question about the "
+    "person's work, projects, codes, names or agents. Respond with interleaved text and audio."
 )
 # The only turns the voice answers itself: whole greetings, thanks, goodbyes,
 # acknowledgements and checks that the call works, compared as whole phrases so that
@@ -142,8 +163,8 @@ def llama_arguments(server: str, cache: str, manifest: dict, sock: str) -> list[
         "--offline",
         "--no-webui",
         "--reasoning", "off",
-        "-np", "2",
-        "-c", "16384",
+        "-np", "3",
+        "-c", "24576",
         "--host", check_llama_socket(sock),
     ]
 
@@ -294,27 +315,33 @@ class Mapper:
     """Turns events from each side into actions: (target, message) pairs.
 
     Targets are "omp" (the sideband), "conv" (the conversation session),
-    "asr" (the transcription session), "audio" (base64 PCM16 at 24 kHz for the
-    outgoing track) and "close".
+    "asr" (the transcription session), "relay" (text to read aloud from a session
+    with no history), "audio" (base64 PCM16 at 24 kHz for the outgoing track) and
+    "close".
 
-    A turn is answered only once it is transcribed: a social turn
-    (`stays_with_voice`) or one with no words is answered by the voice, and every
-    other turn is handed on, carrying the transcription of what the person said.
+    The person's speech arrives as segments, each transcribed on its own. A thought
+    is all segments since the last `dispatch`, joined: a social one (`stays_with_voice`)
+    or one with no words is answered by the voice, and every other one is handed on,
+    carrying the transcription of what the person said. With a `send_phrase`, only a
+    segment ending in it hands a thought on.
     """
     call_id: str
+    send_phrase: str = ""
     started: bool = False
     reply: str = ""
-    turns: collections.deque = field(default_factory=collections.deque)
-    transcripts: dict = field(default_factory=dict)
-    routed: set = field(default_factory=set)
-    next_turn: int = 0
+    heard: list = field(default_factory=list)
+    segments: int = 0
+    outstanding: int = 0
+    dispatches: int = 0
+    awaiting: set = field(default_factory=set)
+    conversing: bool = False
+    relay_reply: str = ""
     final: list = field(default_factory=list)
 
-    def turn_committed(self) -> tuple[int, list]:
-        turn = self.next_turn
-        self.turns.append(turn)
-        self.next_turn += 1
-        return turn, [("asr", {"type": "input_audio_buffer.commit"})]
+    def segment_committed(self) -> list:
+        self.segments += 1
+        self.outstanding += 1
+        return [("asr", {"type": "input_audio_buffer.commit"})]
 
     def from_conv(self, ev: dict) -> list:
         kind = ev.get("type")
@@ -328,7 +355,25 @@ class Mapper:
         if kind == "response.output_audio.delta":
             return [("audio", ev.get("delta", ""))]
         if kind == "response.done":
+            self.conversing = False
             text, self.reply = self.reply.strip(), ""
+            return [("omp", {"type": "turn.done", "turn": {"role": "assistant", "transcript": text}})] if text else []
+        if kind == "error":
+            self.conversing = False
+            return [("omp", {"type": "error", "message": _error_message(ev)})]
+        return []
+
+    def from_relay(self, ev: dict) -> list:
+        """Events of a relay session: its words and audio, under a transcript of their own."""
+        kind = ev.get("type")
+        if kind in ("response.output_text.delta", "response.output_audio_transcript.delta"):
+            delta = ev.get("delta", "")
+            self.relay_reply += delta
+            return [("omp", {"type": "output_transcript.added", "item": {"text": delta}})] if delta else []
+        if kind == "response.output_audio.delta":
+            return [("audio", ev.get("delta", ""))]
+        if kind == "response.done":
+            text, self.relay_reply = self.relay_reply.strip(), ""
             return [("omp", {"type": "turn.done", "turn": {"role": "assistant", "transcript": text}})] if text else []
         if kind == "error":
             return [("omp", {"type": "error", "message": _error_message(ev)})]
@@ -337,51 +382,56 @@ class Mapper:
     def from_asr(self, ev: dict) -> list:
         kind = ev.get("type")
         if kind == "conversation.item.input_audio_transcription.completed":
+            self.outstanding = max(0, self.outstanding - 1)
             text = (ev.get("transcript") or "").strip()
-            turn = self.turns.popleft() if self.turns else self.next_turn - 1
-            self.transcripts[turn] = text
-            if not text:
-                return self.not_heard(turn)
-            heard = [
-                ("omp", {"type": "input_transcript.added", "item": {"text": text}}),
-                ("omp", {"type": "turn.done", "turn": {"role": "user", "transcript": text}}),
-            ]
-            return heard + (self.answer(turn) if stays_with_voice(text) else self.hand_on(turn))
+            sent = False
+            if self.send_phrase:
+                text, sent = without_send_phrase(text, self.send_phrase)
+            actions = []
+            if text:
+                self.heard.append(text)
+                actions.append(("omp", {"type": "input_transcript.added", "item": {"text": text}}))
+            return actions + (self.dispatch(sent=True) if sent else [])
         if kind == "error":
             return [("omp", {"type": "error", "message": _error_message(ev)})]
         return []
 
-    def answer(self, turn: int) -> list:
-        """The voice answers a social turn from its transcription; a turn is routed once.
+    def voice_would_answer(self) -> bool:
+        """Whether dispatching now would ask the conversation session for a reply."""
+        thought = " ".join(self.heard)
+        return bool(self.segments) and (not thought or stays_with_voice(thought))
 
-        The voice never hears the person's audio, only the words of a social turn, so it
-        cannot answer a question it was not given.
-        """
-        if turn in self.routed:
+    def dispatch(self, sent: bool = False) -> list:
+        """Act on the thought heard since the last dispatch: answer it, ask again or hand it on."""
+        thought = " ".join(self.heard)
+        if not thought:
+            if not self.segments:
+                return []
+            self.segments = 0
+            self.conversing = True
+            return [("conv", _user_message(NOT_HEARD)), ("conv", {"type": "response.create"})]
+        social = stays_with_voice(thought)
+        if self.send_phrase and not sent and not social:
             return []
-        self.routed.add(turn)
-        return [("conv", _user_message(self.transcripts[turn])), ("conv", {"type": "response.create"})]
+        self.heard, self.segments = [], 0
+        heard = [("omp", {"type": "turn.done", "turn": {"role": "user", "transcript": thought}})]
+        if social:
+            self.conversing = True
+            return heard + [("conv", _user_message(thought)), ("conv", {"type": "response.create"})]
+        item_id = f"del_{self.call_id}_{self.dispatches}"
+        self.dispatches += 1
+        self.awaiting.add(item_id)
+        return heard + [("omp", {"type": "delegation.created", "item": {
+            "type": "delegation", "target": "client", "id": item_id,
+            "content": [{"type": "input_text", "text": thought}],
+        }})]
 
-    def not_heard(self, turn: int) -> list:
-        """No words were transcribed: the voice asks again rather than guess from the audio."""
-        if turn in self.routed:
+    def ack(self, item_id: str) -> list:
+        """Say "On it." for a hand-off whose answer has not begun."""
+        if item_id not in self.awaiting:
             return []
-        self.routed.add(turn)
-        return [("conv", _user_message(NOT_HEARD)), ("conv", {"type": "response.create"})]
-
-    def hand_on(self, turn: int) -> list:
-        """Hand the turn to the session's model with the person's own words."""
-        if turn in self.routed:
-            return []
-        self.routed.add(turn)
-        return [
-            ("omp", {"type": "delegation.created", "item": {
-                "type": "delegation", "target": "client", "id": f"del_{self.call_id}_{turn}",
-                "content": [{"type": "input_text", "text": self.transcripts[turn]}],
-            }}),
-            ("conv", _user_message(HANDED_ON)),
-            ("conv", {"type": "response.create"}),
-        ]
+        self.awaiting.discard(item_id)
+        return [("relay", ON_IT)]
 
     def from_omp(self, ev: dict) -> list:
         kind = ev.get("type")
@@ -390,6 +440,7 @@ class Mapper:
             if ev.get("channel") == "commentary":
                 return []
             self.final.append(text)
+            self.awaiting.discard(ev.get("delegation_item_id"))
             return []
         if kind == "session.context.append":
             return [("conv", _user_message(text))] if text else []
@@ -400,8 +451,57 @@ class Mapper:
     def flush_final(self) -> list:
         if not self.final:
             return []
-        text, self.final = "".join(self.final), []
-        return [("conv", _user_message(text)), ("conv", {"type": "response.create"})]
+        text, self.final = spoken_text("".join(self.final)), []
+        return [("relay", text)] if text else []
+
+
+def without_send_phrase(text: str, phrase: str) -> tuple[str, bool]:
+    """`text` without a closing `phrase`, and whether it closed with it."""
+    words = re.findall(r"[a-z']+", phrase.lower())
+    if not words:
+        return text, False
+    pattern = r"[\s,;:-]*\b" + r"\W+".join(map(re.escape, words)) + r"\W*$"
+    match = re.search(pattern, text, flags=re.IGNORECASE)
+    if match is None:
+        return text, False
+    return text[:match.start()].strip(), True
+
+
+def spoken_text(text: str) -> str:
+    """omp's final answer as it is read aloud: without omp's label or markup, cut when long."""
+    text = text.strip()
+    if text.startswith(FINAL_LABEL):
+        text = text[len(FINAL_LABEL):]
+    text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
+    text = re.sub(r"(?m)^\s*(?:[-+]|\d+\.)\s+", "", text)
+    text = re.sub(r"[`*_#>|]", "", text)
+    text = " ".join(text.split())
+    if len(text.split()) <= SPOKEN_WORD_LIMIT:
+        return text
+    kept, count = [], 0
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        n = len(sentence.split())
+        if count + n > SPOKEN_WORD_LIMIT:
+            break
+        kept.append(sentence)
+        count += n
+    if not kept:
+        kept = [" ".join(text.split()[:SPOKEN_WORD_LIMIT])]
+    return " ".join(kept) + " " + REST_IN_SESSION
+
+
+def relay_messages(text: str) -> list[dict]:
+    """A fresh session's whole input: what to do, the text, and the request to speak it."""
+    return [
+        {"type": "session.update", "session": {
+            "type": "realtime",
+            "instructions": RELAY_INSTRUCTIONS,
+            "output_modalities": ["audio", "text"],
+            "audio": {"input": {"format": {"rate": INPUT_RATE}}},
+        }},
+        _user_message(text),
+        {"type": "response.create"},
+    ]
 
 
 def _user_message(text: str) -> dict:
@@ -562,18 +662,22 @@ async def answer_offer(offer_sdp: str, speaker=None):
 
 
 class Call:
-    def __init__(self, bridge: "Bridge", call_id: str, pc, speaker):
+    def __init__(self, bridge: "Bridge", call_id: str, pc, speaker, timing: Timing = Timing()):
         self.bridge = bridge
         self.id = call_id
         self.pc = pc
         self.speaker = speaker
-        self.mapper = Mapper(call_id)
+        self.timing = timing
+        self.mapper = Mapper(call_id, send_phrase=timing.send_phrase)
         self.sideband = None
         self.conv = None
         self.asr = None
         self.http = None
-        self.detector = TurnDetector()
+        self.detector = TurnDetector(end_ms=round(timing.segment_end * 1000))
         self.tasks: list[asyncio.Task] = []
+        self.dispatch_task: asyncio.Task | None = None
+        self.relays: asyncio.Queue = asyncio.Queue()
+        self.relaying = False
         self.flush_handle = None
         self.closed = False
 
@@ -631,21 +735,23 @@ class Call:
 
     async def send(self, actions: list) -> None:
         for target, message in actions:
-            if target == "omp" and self.sideband is not None and not self.sideband.closed:
-                await self.sideband.send_str(json.dumps(message))
-            elif target == "conv" and self.conv is not None:
-                await self.conv.send_str(json.dumps(message))
-            elif target == "asr" and self.asr is not None:
-                await self.asr.send_str(json.dumps(message))
-            elif target == "audio":
-                self.play(base64.b64decode(message))
-            elif target == "close":
-                await self.close()
+            if target == "omp" and isinstance(message, dict) and message.get("type") == "delegation.created":
+                self.tasks.append(asyncio.ensure_future(self.ack_when_unanswered(message["item"]["id"])))
+            await self.deliver(target, message)
 
-    async def transcription_deadline(self, turn: int) -> None:
-        await asyncio.sleep(3)
-        if turn not in self.mapper.transcripts:
-            await self.send(self.mapper.not_heard(turn))
+    async def deliver(self, target: str, message) -> None:
+        if target == "omp" and self.sideband is not None and not self.sideband.closed:
+            await self.sideband.send_str(json.dumps(message))
+        elif target == "conv" and self.conv is not None:
+            await self.conv.send_str(json.dumps(message))
+        elif target == "asr" and self.asr is not None:
+            await self.asr.send_str(json.dumps(message))
+        elif target == "relay":
+            self.relays.put_nowait(message)
+        elif target == "audio":
+            self.play(base64.b64decode(message))
+        elif target == "close":
+            await self.close()
 
     def play(self, pcm24: bytes) -> None:
         import numpy as np
@@ -673,14 +779,54 @@ class Call:
                 del pending[:640]
                 if self.speaker.playing() or self.conv is None:
                     continue
+                was_speaking = self.detector.active
                 audio, ended = self.detector.feed(chunk)
+                if self.detector.active and not was_speaking:
+                    self.speech_started()
                 for piece in audio:
                     b64 = base64.b64encode(piece).decode()
                     await self.send([("asr", {"type": "input_audio_buffer.append", "audio": b64})])
                 if ended:
-                    turn, actions = self.mapper.turn_committed()
-                    await self.send(actions)
-                    self.tasks.append(asyncio.ensure_future(self.transcription_deadline(turn)))
+                    await self.send(self.mapper.segment_committed())
+                    self.segment_ended()
+
+    def speech_started(self) -> None:
+        """The person speaks again: the thought is not finished, so nothing is handed on yet."""
+        if self.dispatch_task is not None:
+            self.dispatch_task.cancel()
+            self.dispatch_task = None
+
+    def segment_ended(self) -> None:
+        self.speech_started()
+        self.dispatch_task = asyncio.ensure_future(self.dispatch_when_quiet())
+        self.tasks.append(self.dispatch_task)
+
+    async def dispatch_when_quiet(self) -> None:
+        # The detector ended the segment after `segment_end` of quiet already.
+        await asyncio.sleep(max(0.0, self.timing.dispatch_pause - self.timing.segment_end))
+        self.dispatch_task = None
+        deadline = time.monotonic() + TRANSCRIPTION_WAIT_SECONDS
+        while self.mapper.outstanding and time.monotonic() < deadline:
+            await asyncio.sleep(0.05)
+        if self.mapper.voice_would_answer():
+            await self.until_relay_is_done()
+        await self.send(self.mapper.dispatch())
+
+    async def until_relay_is_done(self) -> None:
+        """The voice replies only once a text being read aloud has been read and played."""
+        while self.relaying or (self.speaker is not None and self.speaker.playing()):
+            await asyncio.sleep(0.05)
+
+    def heard_from_asr(self, ev: dict) -> list:
+        """A transcription that arrives after its thought's dispatch starts a dispatch of its own."""
+        actions = self.mapper.from_asr(ev)
+        if self.dispatch_task is None and self.mapper.heard and not self.mapper.outstanding:
+            self.segment_ended()
+        return actions
+
+    async def ack_when_unanswered(self, item_id: str) -> None:
+        await asyncio.sleep(self.timing.ack_after)
+        await self.send(self.mapper.ack(item_id))
 
     async def configure(self, session: dict) -> None:
         import aiohttp
@@ -692,7 +838,43 @@ class Call:
         await self.asr.send_str(json.dumps(TRANSCRIPTION_UPDATE))
         await self.conv.send_str(json.dumps(conversation_update(session.get("instructions", ""))))
         self.tasks.append(asyncio.ensure_future(self.pump(self.conv, self.mapper.from_conv)))
-        self.tasks.append(asyncio.ensure_future(self.pump(self.asr, self.mapper.from_asr)))
+        self.tasks.append(asyncio.ensure_future(self.pump(self.asr, self.heard_from_asr)))
+        self.tasks.append(asyncio.ensure_future(self.read_aloud()))
+
+    async def read_aloud(self) -> None:
+        """Speak each text the relay is given, one at a time, each from a session with no history."""
+        while True:
+            text = await self.relays.get()
+            try:
+                await self.until_voice_is_done()
+                self.relaying = True
+                try:
+                    await asyncio.wait_for(self.relay_once(text), RELAY_SECONDS)
+                finally:
+                    self.relaying = False
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.warning("call %s: reading an answer aloud failed", self.id, exc_info=True)
+
+    async def until_voice_is_done(self) -> None:
+        """Both sessions speak through one track; a text is read only once the voice is silent."""
+        while self.mapper.conversing or (self.speaker is not None and self.speaker.playing()):
+            await asyncio.sleep(0.05)
+
+    async def relay_once(self, text: str) -> None:
+        import aiohttp
+
+        async with self.http.ws_connect("http://llama/v1/realtime", max_msg_size=0) as ws:
+            for message in relay_messages(text):
+                await ws.send_str(json.dumps(message))
+            async for msg in ws:
+                if msg.type != aiohttp.WSMsgType.TEXT:
+                    continue
+                ev = json.loads(msg.data)
+                await self.send(self.mapper.from_relay(ev))
+                if ev.get("type") in ("response.done", "error"):
+                    return
 
     async def pump(self, ws, handle) -> None:
         import aiohttp
@@ -819,7 +1001,11 @@ class Bridge:
         call_id = f"rtc_{secrets.token_hex(8)}"
         speaker = make_output_track()
         pc = await answer_offer(offer, speaker)
-        self.calls[call_id] = Call(self, call_id, pc, speaker)
+        self.calls[call_id] = Call(self, call_id, pc, speaker, timing=Timing(
+            dispatch_pause=self.args.dispatch_pause_ms / 1000,
+            ack_after=self.args.ack_after_ms / 1000,
+            send_phrase=self.args.send_phrase,
+        ))
         return web.Response(status=201, text=pc.localDescription.sdp, content_type="application/sdp",
                             headers={"Location": f"/v1/realtime/calls/{call_id}"})
 
@@ -876,6 +1062,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache", default=os.path.expanduser("~/.cache/voice-local"))
     parser.add_argument("--runtime-dir", default=os.path.join(user_temp_dir(), "live-voice"))
     parser.add_argument("--idle-seconds", type=int, default=300)
+    parser.add_argument("--dispatch-pause-ms", type=int, default=4000,
+                        help="quiet after speech before a thought is handed on")
+    parser.add_argument("--ack-after-ms", type=int, default=7000,
+                        help="say \"On it.\" when a hand-off has had no answer for this long")
+    parser.add_argument("--send-phrase", default="",
+                        help="hand a thought on only when it ends with these words; a pause then never does")
     parser.add_argument("--verbose", action="store_true", help="log every upstream event except audio and text deltas")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,

@@ -38,14 +38,15 @@ class Mapping(unittest.TestCase):
     def test_reply_audio_goes_to_the_speaker(self):
         self.assertEqual(self.m.from_conv({"type": "response.output_audio.delta", "delta": "AAA="}), [("audio", "AAA=")])
 
-    def test_a_transcribed_turn_reaches_omp(self):
-        self.m.turn_committed()
+    def test_a_transcribed_segment_shows_at_once_and_waits_for_dispatch(self):
+        self.m.segment_committed()
         out = self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed",
                                "transcript": " what is the capital of France "})
-        self.assertEqual(omp(out)[:2], [
-            {"type": "input_transcript.added", "item": {"text": "what is the capital of France"}},
-            {"type": "turn.done", "turn": {"role": "user", "transcript": "what is the capital of France"}},
-        ])
+        self.assertEqual(omp(out), [
+            {"type": "input_transcript.added", "item": {"text": "what is the capital of France"}}])
+        out = self.m.dispatch()
+        self.assertEqual(omp(out)[0], {"type": "turn.done", "turn": {"role": "user",
+                                                                     "transcript": "what is the capital of France"}})
         self.assertEqual(self.created(out), [{"type": "delegation", "target": "client", "id": "del_rtc_test_0",
                                               "content": [{"type": "input_text", "text": "what is the capital of France"}]}])
 
@@ -53,13 +54,11 @@ class Mapping(unittest.TestCase):
         return [m["item"] for m in omp(actions) if m["type"] == "delegation.created"]
 
     def transcribed(self, words):
-        turn, _ = self.m.turn_committed()
+        self.m.segment_committed()
         return self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed", "transcript": words})
 
     def test_only_the_transcription_session_hears_the_person(self):
-        turn, actions = self.m.turn_committed()
-        self.assertEqual(turn, 0)
-        self.assertEqual(actions, [("asr", {"type": "input_audio_buffer.commit"})])
+        self.assertEqual(self.m.segment_committed(), [("asr", {"type": "input_audio_buffer.commit"})])
 
     def test_social_turns_stay_with_the_voice(self):
         for words in ("Hello!", "Hey Carly, how are you?", "Thanks, that's all.", "Can you hear me?",
@@ -78,15 +77,17 @@ class Mapping(unittest.TestCase):
                 self.assertFalse(bridge.stays_with_voice(words))
 
     def test_a_social_turn_is_answered_once_from_its_words(self):
-        out = self.transcribed("hi")
+        self.transcribed("hi")
+        out = self.m.dispatch()
         self.assertEqual(conv(out), [bridge._user_message("hi"), {"type": "response.create"}])
         self.assertEqual(self.created(out), [])
-        self.assertEqual(self.m.answer(0), [])
+        self.assertEqual(self.m.dispatch(), [])
 
     def test_an_untranscribed_turn_is_asked_again(self):
-        out = self.transcribed(" ")
+        self.transcribed(" ")
+        out = self.m.dispatch()
         self.assertEqual(conv(out), [bridge._user_message(bridge.NOT_HEARD), {"type": "response.create"}])
-        self.assertEqual(self.m.not_heard(0), [])
+        self.assertEqual(self.m.dispatch(), [])
 
     def test_an_upstream_error_reaches_omp(self):
         out = self.m.from_conv({"type": "error", "error": {"message": "boom"}})
@@ -100,44 +101,129 @@ class Mapping(unittest.TestCase):
         self.assertEqual(self.m.from_omp({"type": "session.close"}), [("close", None)])
 
 
+def relay(actions):
+    return [m for t, m in actions if t == "relay"]
+
+
 class HandOff(unittest.TestCase):
     WORDS = "refactor the payment module and run its tests"
 
     def setUp(self):
         self.m = bridge.Mapper("rtc_test")
-        self.m.turn_committed()
 
-    def transcribe(self):
-        return self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed",
-                                "transcript": self.WORDS})
+    def transcribed(self, words):
+        self.m.segment_committed()
+        return self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed", "transcript": words})
 
     def created(self, actions):
         return [m for m in omp(actions) if m["type"] == "delegation.created"]
 
+    def final(self, text, item="call_1"):
+        return self.m.from_omp({"type": "delegation.context.append", "delegation_item_id": item,
+                                "content": [{"type": "input_text", "text": text}]})
+
     def test_the_hand_off_carries_the_persons_words(self):
-        out = self.transcribe()
+        self.transcribed(self.WORDS)
+        out = self.m.dispatch()
         self.assertEqual([m["item"] for m in self.created(out)], [{
             "type": "delegation", "target": "client", "id": "del_rtc_test_0",
             "content": [{"type": "input_text", "text": self.WORDS}]}])
-        self.assertEqual(conv(out), [bridge._user_message(bridge.HANDED_ON), {"type": "response.create"}])
 
-    def test_a_turn_already_answered_is_not_handed_on(self):
-        self.m.not_heard(0)
-        self.assertEqual(self.created(self.transcribe()), [])
+    def test_a_hand_off_says_nothing_at_once(self):
+        self.transcribed(self.WORDS)
+        out = self.m.dispatch()
+        self.assertEqual(conv(out), [])
+        self.assertEqual(relay(out), [])
 
-    def test_the_final_answer_is_spoken(self):
-        self.m.from_omp({"type": "delegation.context.append", "delegation_item_id": "call_1",
-                         "content": [{"type": "input_text", "text": "Done: 3 tests "}]})
-        self.m.from_omp({"type": "delegation.context.append", "delegation_item_id": "call_1",
-                         "content": [{"type": "input_text", "text": "pass."}]})
+    def test_segments_of_one_thought_are_handed_on_once_and_joined(self):
+        first = self.transcribed("refactor the payment module")
+        second = self.transcribed("and run its tests")
+        self.assertEqual(self.created(first) + self.created(second), [])
+        out = self.m.dispatch()
+        self.assertEqual([m["item"]["content"][0]["text"] for m in self.created(out)], [self.WORDS])
+        self.assertEqual(self.created(self.m.dispatch()), [])
+
+    def test_on_it_is_said_only_while_no_answer_has_come(self):
+        self.transcribed(self.WORDS)
+        item = self.created(self.m.dispatch())[0]["item"]["id"]
+        self.assertEqual(relay(self.m.ack(item)), [bridge.ON_IT])
+        self.assertEqual(self.m.ack(item), [])
+
+    def test_on_it_is_not_said_once_the_answer_has_come(self):
+        self.transcribed(self.WORDS)
+        item = self.created(self.m.dispatch())[0]["item"]["id"]
+        self.final("Done.", item)
+        self.assertEqual(self.m.ack(item), [])
+
+    def test_an_answer_to_one_hand_off_leaves_another_waiting(self):
+        self.transcribed("refactor the payment module")
+        first = self.created(self.m.dispatch())[0]["item"]["id"]
+        self.transcribed("and what is X42")
+        second = self.created(self.m.dispatch())[0]["item"]["id"]
+        self.final("Done.", first)
+        self.assertEqual(relay(self.m.ack(second)), [bridge.ON_IT])
+
+    def test_the_relay_keeps_its_own_transcript(self):
+        self.m.from_conv({"type": "response.output_text.delta", "delta": "Hi there."})
+        self.m.from_relay({"type": "response.output_text.delta", "delta": "Done."})
+        voice = self.m.from_conv({"type": "response.done"})
+        read = self.m.from_relay({"type": "response.done"})
+        self.assertEqual(omp(voice), [{"type": "turn.done", "turn": {"role": "assistant", "transcript": "Hi there."}}])
+        self.assertEqual(omp(read), [{"type": "turn.done", "turn": {"role": "assistant", "transcript": "Done."}}])
+
+    def test_the_final_answer_is_read_aloud_by_the_relay_only(self):
+        self.final("Done: 3 tests ")
+        self.final("pass.")
         out = self.m.flush_final()
-        self.assertEqual(conv(out)[0]["item"]["content"][0]["text"], "Done: 3 tests pass.")
-        self.assertEqual(conv(out)[1], {"type": "response.create"})
+        self.assertEqual(relay(out), ["Done: 3 tests pass."])
+        self.assertEqual(conv(out), [])
 
     def test_commentary_is_not_spoken(self):
         self.m.from_omp({"type": "delegation.context.append", "delegation_item_id": "call_1", "channel": "commentary",
                          "content": [{"type": "input_text", "text": "reading files"}]})
         self.assertEqual(self.m.flush_final(), [])
+
+
+class SendPhrase(unittest.TestCase):
+    def setUp(self):
+        self.m = bridge.Mapper("rtc_test", send_phrase="send it")
+
+    def transcribed(self, words):
+        self.m.segment_committed()
+        return self.m.from_asr({"type": "conversation.item.input_audio_transcription.completed", "transcript": words})
+
+    def created(self, actions):
+        return [m["item"]["content"][0]["text"] for m in omp(actions) if m["type"] == "delegation.created"]
+
+    def test_a_pause_does_not_hand_on_a_thought(self):
+        self.transcribed("refactor the payment module")
+        self.assertEqual(self.m.dispatch(), [])
+
+    def test_the_phrase_hands_on_the_whole_thought_without_itself(self):
+        self.transcribed("refactor the payment module")
+        self.m.dispatch()
+        out = self.transcribed("and run its tests. Send it.")
+        self.assertEqual(self.created(out), ["refactor the payment module and run its tests."])
+
+    def test_a_greeting_is_still_answered_after_a_pause(self):
+        self.transcribed("Hello")
+        self.assertEqual(conv(self.m.dispatch()), [bridge._user_message("Hello"), {"type": "response.create"}])
+
+
+class Spoken(unittest.TestCase):
+    def test_the_answer_is_read_as_written_without_omps_label_or_markup(self):
+        text = '"Agent Final Message": The build is **green** on `magnetite`.'
+        self.assertEqual(bridge.spoken_text(text), "The build is green on magnetite.")
+
+    def test_a_long_answer_is_cut_at_a_sentence_and_points_to_the_session(self):
+        first = " ".join(["word"] * 50) + "."
+        text = first + " " + " ".join(["more"] * 50) + "."
+        self.assertEqual(bridge.spoken_text(text), first + " " + bridge.REST_IN_SESSION)
+
+    def test_the_relay_session_holds_only_the_text_to_read(self):
+        messages = bridge.relay_messages("Done.")
+        self.assertEqual(messages[0]["session"]["instructions"], bridge.RELAY_INSTRUCTIONS)
+        self.assertEqual(messages[1:], [bridge._user_message("Done."), {"type": "response.create"}])
 
 
 class FakePeer:
@@ -244,6 +330,132 @@ class CallLifetime(unittest.TestCase):
 
     def test_a_cancelled_sideband_handler_ends_the_call(self):
         self.assertEqual(self.dropped_sideband_ends_the_call(handler_cancellation=True), {})
+
+
+class WholeThought(unittest.TestCase):
+    """When a call hands a thought on, and when it says "On it."."""
+
+    WORDS = "refactor the payment module and run its tests"
+
+    def run_call(self, script, timing):
+        async def run():
+            owner = Owner()
+            call = bridge.Call(owner, "rtc_test", FakePeer(), None, timing=timing)
+            owner.calls[call.id] = call
+            delivered = []
+
+            async def deliver(target, message):
+                delivered.append((target, message))
+
+            call.deliver = deliver
+            call.delivered = delivered
+            try:
+                await script(call)
+            finally:
+                await call.close()
+            return delivered
+
+        return asyncio.run(run())
+
+    @staticmethod
+    async def heard(call, words):
+        await call.send(call.mapper.segment_committed())
+        call.segment_ended()
+        await call.send(call.mapper.from_asr({"type": "conversation.item.input_audio_transcription.completed",
+                                              "transcript": words}))
+
+    @staticmethod
+    def handed_on(delivered):
+        return [m["item"]["content"][0]["text"] for t, m in delivered
+                if t == "omp" and m["type"] == "delegation.created"]
+
+    def test_speech_resumed_within_the_pause_joins_the_thought(self):
+        async def script(call):
+            await self.heard(call, "refactor the payment module")
+            await asyncio.sleep(0.2)
+            call.speech_started()
+            await asyncio.sleep(0.4)
+            await self.heard(call, "and run its tests")
+            await asyncio.sleep(0.6)
+
+        delivered = self.run_call(script, bridge.Timing(dispatch_pause=0.4, ack_after=10, segment_end=0))
+        self.assertEqual(self.handed_on(delivered), [self.WORDS])
+
+    def test_on_it_follows_a_hand_off_left_unanswered(self):
+        async def script(call):
+            await self.heard(call, self.WORDS)
+            await asyncio.sleep(0.6)
+
+        delivered = self.run_call(script, bridge.Timing(dispatch_pause=0.1, ack_after=0.3, segment_end=0))
+        self.assertEqual([m for t, m in delivered if t == "relay"], [bridge.ON_IT])
+
+    def test_no_on_it_once_the_answer_has_come(self):
+        async def script(call):
+            await self.heard(call, self.WORDS)
+            await asyncio.sleep(0.2)
+            await call.send(call.mapper.from_omp({"type": "delegation.context.append",
+                                                  "delegation_item_id": "del_rtc_test_0",
+                                                  "content": [{"type": "input_text", "text": "Done."}]}))
+            await asyncio.sleep(0.4)
+
+        delivered = self.run_call(script, bridge.Timing(dispatch_pause=0.1, ack_after=0.3, segment_end=0))
+        self.assertNotIn(("relay", bridge.ON_IT), delivered)
+
+    def test_a_transcription_later_than_the_wait_is_still_handed_on(self):
+        async def script(call):
+            await call.send(call.mapper.segment_committed())
+            call.segment_ended()
+            await asyncio.sleep(0.4)
+            await call.send(call.heard_from_asr({"type": "conversation.item.input_audio_transcription.completed",
+                                                 "transcript": self.WORDS}))
+            await asyncio.sleep(0.4)
+
+        saved, bridge.TRANSCRIPTION_WAIT_SECONDS = bridge.TRANSCRIPTION_WAIT_SECONDS, 0.1
+        try:
+            delivered = self.run_call(script, bridge.Timing(dispatch_pause=0.1, ack_after=10, segment_end=0))
+        finally:
+            bridge.TRANSCRIPTION_WAIT_SECONDS = saved
+        self.assertEqual(self.handed_on(delivered), [self.WORDS])
+
+    def test_the_voice_waits_for_an_answer_being_read(self):
+        async def script(call):
+            call.relaying = True
+            await self.heard(call, "thanks")
+            await asyncio.sleep(0.4)
+            replied_while_reading = [m for t, m in call.delivered if t == "conv"]
+            call.relaying = False
+            await asyncio.sleep(0.3)
+            self.assertEqual(replied_while_reading, [])
+
+        delivered = self.run_call(script, bridge.Timing(dispatch_pause=0.1, ack_after=10, segment_end=0))
+        self.assertEqual([m for t, m in delivered if t == "conv"],
+                         [bridge._user_message("thanks"), {"type": "response.create"}])
+
+    def test_an_answer_waits_for_the_voice_to_finish_its_reply(self):
+        async def run():
+            owner = Owner()
+            call = bridge.Call(owner, "rtc_test", FakePeer(), None)
+            owner.calls[call.id] = call
+            started = []
+
+            async def relay_once(text):
+                started.append((text, call.mapper.conversing))
+
+            call.relay_once = relay_once
+            call.mapper.conversing = True
+            call.relays.put_nowait("Done.")
+            reading = asyncio.ensure_future(call.read_aloud())
+            await asyncio.sleep(0.3)
+            before = list(started)
+            call.mapper.from_conv({"type": "response.done"})
+            await asyncio.sleep(0.3)
+            reading.cancel()
+            await call.close()
+            return before, started
+
+        before, after = asyncio.run(run())
+        self.assertEqual(before, [])
+        self.assertEqual(after, [("Done.", False)])
 
 
 class Answer(unittest.TestCase):
