@@ -53,6 +53,12 @@ let
           "        return self.from_conv(ev)\n";
       test = "HandOff.test_a_reading_is_heard_but_not_shown_again";
     };
+    transcription-cut-short = {
+      program =
+        mutant "transcription-cut-short" "TRANSCRIPTION_LIMIT_SECONDS = 15"
+          "TRANSCRIPTION_LIMIT_SECONDS = 3";
+      test = "WholeThought.test_a_slow_transcription_still_joins_its_thought";
+    };
     voice-over-the-relay = {
       program =
         mutant "voice-over-the-relay"

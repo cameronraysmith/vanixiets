@@ -413,11 +413,24 @@ class WholeThought(unittest.TestCase):
                                                  "transcript": self.WORDS}))
             await asyncio.sleep(0.4)
 
-        saved, bridge.TRANSCRIPTION_WAIT_SECONDS = bridge.TRANSCRIPTION_WAIT_SECONDS, 0.1
+        saved, bridge.TRANSCRIPTION_LIMIT_SECONDS = bridge.TRANSCRIPTION_LIMIT_SECONDS, 0.1
         try:
             delivered = self.run_call(script, bridge.Timing(dispatch_pause=0.1, ack_after=10, segment_end=0))
         finally:
-            bridge.TRANSCRIPTION_WAIT_SECONDS = saved
+            bridge.TRANSCRIPTION_LIMIT_SECONDS = saved
+        self.assertEqual(self.handed_on(delivered), [self.WORDS])
+
+    def test_a_slow_transcription_still_joins_its_thought(self):
+        async def script(call):
+            await self.heard(call, "refactor the payment module")
+            await call.send(call.mapper.segment_committed())
+            call.segment_ended()
+            await asyncio.sleep(3.5)
+            await call.send(call.heard_from_asr({"type": "conversation.item.input_audio_transcription.completed",
+                                                 "transcript": "and run its tests"}))
+            await asyncio.sleep(0.4)
+
+        delivered = self.run_call(script, bridge.Timing(dispatch_pause=0.1, ack_after=10, segment_end=0))
         self.assertEqual(self.handed_on(delivered), [self.WORDS])
 
     def test_the_voice_waits_for_an_answer_being_read(self):

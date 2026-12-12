@@ -40,8 +40,10 @@ SIDEBAND_WAIT_SECONDS = 30
 # Each step of a call's teardown gets this long; a peer or upstream socket that never
 # finishes closing must not keep the call, and with it llama-server, alive.
 TEARDOWN_SECONDS = 5
-# A thought whose segments are still being transcribed waits this long for them.
-TRANSCRIPTION_WAIT_SECONDS = 3
+# A thought is handed on only once every one of its segments is transcribed; a long segment
+# can take several seconds. This bound only keeps a stalled transcription from holding the
+# thought forever.
+TRANSCRIPTION_LIMIT_SECONDS = 15
 # Reading one answer aloud may take this long before it is abandoned.
 RELAY_SECONDS = 120
 ON_IT = "On it."
@@ -801,7 +803,7 @@ class Call:
         # The detector ended the segment after `segment_end` of quiet already.
         await asyncio.sleep(max(0.0, self.timing.dispatch_pause - self.timing.segment_end))
         self.dispatch_task = None
-        deadline = time.monotonic() + TRANSCRIPTION_WAIT_SECONDS
+        deadline = time.monotonic() + TRANSCRIPTION_LIMIT_SECONDS
         while self.mapper.outstanding and time.monotonic() < deadline:
             await asyncio.sleep(0.05)
         if self.mapper.voice_would_answer():

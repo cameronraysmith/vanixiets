@@ -130,7 +130,8 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
 - **Choice:**
   - omp's Opus is decoded and resampled to 16 kHz mono PCM16.
   - An energy detector opens a segment above a threshold and closes it after 600 ms below it; the bridge commits each segment to the transcription session at once, so long speech is transcribed as it goes.
-  - Nothing is decided per segment. The segments since the last dispatch are one thought, joined in order. The thought is dispatched once there has been no speech for `dispatchPauseMs` (default 4000) after its last segment; speech resumed sooner cancels the dispatch and joins the thought. A dispatch waits up to 3 s for segments still being transcribed; speech resumed during that wait no longer cancels it and begins the next thought, because cancelling a send under way could lose or repeat a hand-off. A transcription arriving after the wait starts a dispatch of its own.
+  - Nothing is decided per segment. The segments since the last dispatch are one thought, joined in order. The thought is dispatched once there has been no speech for `dispatchPauseMs` (default 4000) after its last segment; speech resumed sooner cancels the dispatch and joins the thought. A dispatch then waits until every segment is transcribed, bounded at 15 s only against a stalled transcription; on stibnite a long final segment took more than 3 s to transcribe after the pause, and a 3 s wait sent the thought in two hand-offs. Speech resumed during that wait no longer cancels it and begins the next thought, because cancelling a send under way could lose or repeat a hand-off. A transcription arriving after the bound starts a dispatch of its own.
+  - The transcription wait runs after the dispatch is no longer cancellable, so a clause added while a long segment is still being transcribed, now for up to 15 s rather than 3 s, becomes the next thought and a second hand-off. If that is heard in use, the dispatch stays cancellable until the wait ends and stops being cancellable only just before it is sent.
   - A dispatch with segments but no words asks the person to say it again, so a cough alone is answered so, four seconds later.
   - With `sendPhrase` set, a pause dispatches only a social thought; any other thought waits until a segment ends with the phrase, which is dropped, and is then dispatched at once.
   - Microphone audio is dropped while reply audio is queued or playing, and for 300 ms after.
@@ -233,6 +234,7 @@ llama.cpp's server, nixpkgs `llama-cpp` 1.1.1 build 12977 at this flake's pin:
   - the answer put into the conversation session;
   - the relay read over the voice's own reply;
   - a reading sent to omp as a transcript as well;
+  - a dispatch that stops waiting for a slow transcription after 3 s;
   - the voice's reply started over an answer being read;
   - social turns matched word by word instead of as whole phrases;
   - active DTLS role;
