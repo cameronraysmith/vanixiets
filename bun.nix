@@ -29,9 +29,9 @@
     url = "https://registry.npmjs.org/@actions/io/-/io-3.0.2.tgz";
     hash = "sha512-nRBchcMM+QK1pdjO7/idu86rbJI5YHUKCvKs0KxnSYbVe3F51UfGxuZX4Qy/fWlp6l7gWFwIkrOzN+oUK03kfw==";
   };
-  "@astrojs/cloudflare@14.4.11" = fetchurl {
-    url = "https://registry.npmjs.org/@astrojs/cloudflare/-/cloudflare-14.4.11.tgz";
-    hash = "sha512-33KBdx01AbWrNr/i8mdyDmNGp2pABybjYMPnq7klDMil67O5u434mAsMiNZq8Nu6z6jsLvXYTOVV/2Wxg75BgA==";
+  "@astrojs/cloudflare@15.0.0" = fetchurl {
+    url = "https://registry.npmjs.org/@astrojs/cloudflare/-/cloudflare-15.0.0.tgz";
+    hash = "sha512-wD6J3UlCgRHuik/v5fXTm2W57CW+4ZvFNoLDuND7T4LuFn4cNXIcgVVgSRSTQBLLf9ttapmvIYmHigP1KzflQg==";
   };
   "@astrojs/compiler-binding-android-arm64@0.6.0" = fetchurl {
     url = "https://registry.npmjs.org/@astrojs/compiler-binding-android-arm64/-/compiler-binding-android-arm64-0.6.0.tgz";
