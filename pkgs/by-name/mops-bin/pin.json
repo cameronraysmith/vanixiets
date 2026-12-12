@@ -1,7 +1,7 @@
 {
   "name": "mops-bin",
-  "version": "3.8.1",
-  "realizedVersion": "3.8.1",
+  "version": "3.8.2",
+  "realizedVersion": "3.8.2",
   "source": {
     "githubRelease": {
       "owner": "caffeinelabs",
@@ -16,7 +16,7 @@
         "checksum": {
           "prefetch": {}
         },
-        "hash": "sha256-Zk5XJt94G5MRmHxw8fbckuRAEOIf+Xb6nt7a16X3rUk="
+        "hash": "sha256-eLdtNvc+2KrzHMFLE0d5duIkQNToYGmWYNNzeTnLx2o="
       }
     }
   },
