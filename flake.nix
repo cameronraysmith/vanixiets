@@ -63,7 +63,7 @@
     # directory basename, so require() of a lazy plugin returns its module
     # without loading it (lualine's trouble component fails at startup).
     # Advance past a tag that fixes it: pfassina/lazyvim-nix#117 and #119.
-    lazyvim-nix.url = "github:pfassina/lazyvim-nix/v16.0.1";
+    lazyvim-nix.url = "github:pfassina/lazyvim-nix/v16.0.3";
     lazyvim-nix.inputs.nixpkgs.follows = "nixpkgs";
 
     nix2container.url = "github:nlewo/nix2container";
