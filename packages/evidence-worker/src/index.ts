@@ -15,11 +15,7 @@ const TIERS = ["ttl-30d", "ttl-90d", "ttl-365d"] as const;
 export type Tier = (typeof TIERS)[number];
 
 export type ContentType =
-  | "image/png"
-  | "application/json"
-  | "video/webm"
-  | "application/zip"
-  | "text/plain; charset=utf-8";
+  "image/png" | "application/json" | "video/webm" | "application/zip" | "text/plain; charset=utf-8";
 
 export type Disposition = "inline" | "attachment";
 
@@ -68,8 +64,7 @@ declare const evidenceKeyBrand: unique symbol;
 export type EvidenceKey = string & { readonly [evidenceKeyBrand]: true };
 
 export type Route =
-  | { readonly kind: "object"; readonly key: EvidenceKey; readonly fileType: FileType }
-  | { readonly kind: "not-found" };
+  { readonly kind: "object"; readonly key: EvidenceKey; readonly fileType: FileType } | { readonly kind: "not-found" };
 
 type ObjectRoute = Extract<Route, { readonly kind: "object" }>;
 
