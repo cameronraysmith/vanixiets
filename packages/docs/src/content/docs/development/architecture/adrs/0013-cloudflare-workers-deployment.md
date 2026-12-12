@@ -56,7 +56,7 @@ Deploy to **Cloudflare Workers** using the Astro Cloudflare adapter.
 
 Each pull request gets a Cloudflare Preview, `pr-<number>`, deployed with `cf previews deploy` from the assets nixbot built for it. A pull request from a fork is previewed once a maintainer labels it, so a Preview can hold an outside contributor's build. `deploy-docs` therefore takes only the static assets and the shape-checked compatibility settings from that build and writes the rest of the config itself.
 
-`cf previews deploy` creates a Preview with the Worker's Previews base configuration applied and has no option to leave it out. That base configuration, set in the dashboard or with `wrangler preview base-config`, holds shared Preview secrets and bindings. The `infra-docs` Worker's Previews base configuration stays unset: if it were set, every Preview of a labelled outside pull request would receive it.
+`cf previews deploy` creates a Preview with the Worker's Previews base configuration applied and has no option to leave it out. That base configuration, set in the dashboard or with `wrangler preview base-config`, holds shared Preview secrets and bindings. The `infra-docs` Worker's Previews base configuration stays unset: if it were set, every Preview of a labelled outside pull request would receive it. `deploy-docs` reads it before each Preview and refuses to deploy while it holds anything, or when it cannot be read.
 
 `cf previews deploy` also records no tag or message on a Preview, so a Preview's version is not annotated with its commit or deployer; for a pull request's Preview, the `docs-preview` check run on the pull request's head commit names the commit instead. Production deploys keep their message.
 

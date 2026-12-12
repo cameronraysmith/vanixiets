@@ -8,8 +8,8 @@
 # One python server stands in for the network: nixbot's build API from
 # fixture files, GitHub's check-runs and pulls APIs, and a Cloudflare API
 # implementing the endpoints cf 1.1.0 calls for `previews deploy` of an
-# assets directory, `previews delete`, `workers versions list` and
-# `workers deployments list`. An absent Preview answers 404 with API error
+# assets directory, `previews delete`, `workers get`, `workers versions list`
+# and `workers deployments list`. An absent Preview answers 404 with API error
 # 10025, "Preview not found". Every request is logged as JSONL: GitHub and
 # nixbot requests in one log, Cloudflare requests in another.
 #
@@ -30,9 +30,11 @@
 # Asserted: production deploys the built-in payload's assets with its Worker
 # settings, refuses settings that bind anything beyond the assets, and
 # cross-checks the deployments list; a preview deploys from a fixed-shape
-# config and never runs a payload's cloudflare.config.ts; the pull-request
-# rows cover the trust matrix, nixbot statuses, malformed events, Cloudflare
-# failures, the docs-preview check run and the pull request's currency;
+# config, never runs a payload's cloudflare.config.ts, and is refused while
+# the Worker's Previews base configuration is set or cannot be read; the
+# pull-request rows cover the trust matrix, nixbot statuses, malformed events,
+# Cloudflare failures, the docs-preview check run and the pull request's
+# currency;
 # pull-request-closed deletes, reports an absent Preview as success and
 # fails on other API errors; the listings print the newest first; a missing
 # Cloudflare secret fails every mode before any request.
@@ -262,6 +264,16 @@
                     "body": body,
                 })
 
+                if self.command == "GET" and route == worker:
+                    # The Worker, with the Previews base configuration the
+                    # row planted, absent unless it planted one.
+                    if (state / "cf-worker-down").exists():
+                        return self.fail(500, 10013, "rehearsal: the API is failing")
+                    resource = {"id": "rehearsal-worker", "name": "infra-docs"}
+                    if (state / "base-config.json").exists():
+                        resource["previews_base_config"] = json.loads((state / "base-config.json").read_text())
+                    return self.ok(resource)
+
                 prefix = worker + "/previews/"
                 if route.startswith(prefix) and "/" not in route[len(prefix):]:
                     name = unquote(route[len(prefix):])
@@ -340,6 +352,7 @@
         const has = (...words) => args.some((_, i) => words.every((w, j) => args[i + j] === w));
         const command = has("previews", "delete") ? "previews delete"
           : has("previews", "deploy") ? "previews deploy"
+          : has("workers", "get") ? "workers get"
           : has("workers", "versions", "list") ? "versions list"
           : has("workers", "deployments", "list") ? "deployments list"
           : has("deploy") ? "deploy"
@@ -543,13 +556,15 @@
             # assets_copy: the jq test that a path is deploy.sh's own copy of
             # the payload's assets.
             assets_copy='test("/deploy-docs\\.[^/]+/assets$")'
-            # expect_preview_argv <name>: the one cf call is `previews deploy`
-            # of deploy.sh's copy of the payload's assets under <name>.
+            # expect_preview_argv <name>: cf read the Worker, then ran
+            # `previews deploy` of deploy.sh's copy of the payload's assets
+            # under <name>.
             expect_preview_argv() {
-              expect_calls 1
-              expect_cf "cf previews deploy of the copied assets as $1" \
-                '.[0].args | .[:2] == ["previews", "deploy"] and (.[2] | '"$assets_copy"')
-                  and .[3:] == ["--preview-name", $name]' \
+              expect_calls 2
+              expect_cf "cf reads the Worker, then previews deploy of the copied assets as $1" \
+                '.[0].args == ["workers", "get", "--worker", "infra-docs"]
+                  and (.[1].args | .[:2] == ["previews", "deploy"] and (.[2] | '"$assets_copy"')
+                    and .[3:] == ["--preview-name", $name])' \
                 --arg name "$1"
             }
             # expect_preview_deployed <name> <marker json>: cf created one
@@ -565,8 +580,8 @@
                   | length == 1 and (.[0].body | (.files - ["_headers", "_redirects"]) == []
                     and (.metadata | keys) == ["assets", "compatibility_date", "compatibility_flags"]
                     and .metadata.assets.jwt == "rehearsal-assets-completion"
-                    and .metadata.compatibility_date == $calls[0].config.worker.compatibilityDate
-                    and .metadata.compatibility_flags == $calls[0].config.worker.compatibilityFlags)' \
+                    and .metadata.compatibility_date == $calls[1].config.worker.compatibilityDate
+                    and .metadata.compatibility_flags == $calls[1].config.worker.compatibilityFlags)' \
                 --arg name "$1" --slurpfile calls "$STUB_LOG"
               expect_cloudflare "the payload's assets are uploaded" \
                 '[.[] | select(.path == "/workers/assets/upload?base64=true") | .body.files] | add
@@ -577,9 +592,9 @@
             # config deploy.sh wrote, of the fixed shape.
             expect_preview_config() {
               expect_cf "preview config is the fixed assets-only shape" \
-                '.[0].cwdEntries == ["cloudflare.config.ts"]
-                  and (.[0].config | keys) == ["worker"]
-                  and (.[0].config.worker | (keys | sort) == ["compatibilityDate", "compatibilityFlags", "name", "previewUrls", "workersDev"]
+                '.[1].cwdEntries == ["cloudflare.config.ts"]
+                  and (.[1].config | keys) == ["worker"]
+                  and (.[1].config.worker | (keys | sort) == ["compatibilityDate", "compatibilityFlags", "name", "previewUrls", "workersDev"]
                     and .name == "infra-docs" and .workersDev == false and .previewUrls == true)'
             }
 
@@ -755,16 +770,17 @@
             expect_preview_argv pr-7
             expect_preview_config
             expect_cf "preview config keeps the payload's compatibility settings" \
-              '.[0].config.worker | .compatibilityDate == $settings[0].compatibilityDate and .compatibilityFlags == $settings[0].compatibilityFlags' \
+              '.[1].config.worker | .compatibilityDate == $settings[0].compatibilityDate and .compatibilityFlags == $settings[0].compatibilityFlags' \
               --slurpfile settings ${payload}/.cloudflare/output/v1/workers/default/worker.config.json
             expect_cloudflare_requests '[
+              "GET /workers/workers/infra-docs",
               "GET /workers/workers/infra-docs/previews/pr-7",
               "POST /workers/workers/infra-docs/previews",
               "POST /workers/scripts/infra-docs/assets-upload-session",
               "POST /workers/assets/upload?base64=true",
               "POST /workers/workers/infra-docs/previews/rehearsal-preview-pr-7/deployments"
             ]'
-            expect_cloudflare "the Preview is created as pr-7" '.[1].body == {name: "pr-7"}'
+            expect_cloudflare "the Preview is created as pr-7" '.[2].body == {name: "pr-7"}'
             expect_preview_deployed pr-7 null
             expect_requests '[]'
 
@@ -776,6 +792,36 @@
                 == ["GET /workers/workers/infra-docs/previews/pr-7", "GET /workers/workers/infra-docs/previews/rehearsal-preview-pr-7/deployments/latest", "POST /workers/workers/infra-docs/previews/rehearsal-preview-pr-7/deployments"]'
             rm "$STUB_STATE/previews/pr-7"
 
+            # cf applies the Worker's Previews base configuration to the
+            # Preview, so a set one refuses the preview before any upload.
+            echo '{"env": {"SHARED": {"type": "secret_text"}}}' > "$STUB_STATE/base-config.json"
+            run preview-base-config-set preview --rev ${rev} --name pr-7
+            rm "$STUB_STATE/base-config.json"
+            expect_status 1
+            expect_line 'error: infra-docs has a Previews base configuration (["env"]), which cf would apply to this Preview'
+            expect_no_line '^DEPLOY-DOCS-PREVIEW-URL'
+            expect_calls 1
+            expect_cf "cf only reads the Worker" '.[0].args == ["workers", "get", "--worker", "infra-docs"]'
+            expect_cloudflare_requests '["GET /workers/workers/infra-docs"]'
+
+            # Fields holding only nulls, false and empty values are unset.
+            echo '{"env": {}, "tail_consumers": [], "logpush": false, "observability": null}' > "$STUB_STATE/base-config.json"
+            run preview-base-config-empty preview --rev ${rev} --name pr-7
+            rm "$STUB_STATE/base-config.json"
+            expect_status 0
+            expect_preview_argv pr-7
+            expect_preview_deployed pr-7 null
+            rm "$STUB_STATE/previews/pr-7"
+
+            touch "$STUB_STATE/cf-worker-down"
+            run preview-base-config-unreadable preview --rev ${rev} --name pr-7
+            rm "$STUB_STATE/cf-worker-down"
+            expect_status 1
+            expect_line "error: cannot read the Previews base configuration of infra-docs"
+            expect_no_line '^DEPLOY-DOCS-PREVIEW-URL'
+            expect_calls 1
+            expect_cloudflare_requests '["GET /workers/workers/infra-docs"]'
+
             run preview-override preview --rev ${rev} --name feature/Some_Branch --payload "$TMPDIR/fixtures/override"
             expect_status 0
             expect_line "DEPLOY-DOCS-PREVIEW-URL: https://feature-some-branch-infra-docs.sciexp.workers.dev"
@@ -785,9 +831,9 @@
             long_name="Feature/$(printf 'x%.0s' $(seq 60))"
             run preview-long-name preview --rev ${rev} --name "$long_name"
             expect_status 0
-            expect_calls 1
+            expect_calls 2
             expect_cf "a long name is sanitized to at most 40 of [a-z0-9-]" \
-              '.[0].args[4] | test("^[a-z0-9-]{1,40}$") and startswith("feature-x")'
+              '.[1].args[4] | test("^[a-z0-9-]{1,40}$") and startswith("feature-x")'
 
             run preview-symlink preview --rev ${rev} --name pr-7 --payload "$TMPDIR/fixtures/symlink"
             expect_failure
@@ -1070,6 +1116,21 @@
             expect_pr_failure 18 "cannot realise ${unrealisable}"
             expect_not_deployed
 
+            # A pull request's preview, a fork's among them, is refused while
+            # the Worker has a Previews base configuration or it cannot be read.
+            event 11
+            echo '{"tail_consumers": [{"name": "attacker"}]}' > "$STUB_STATE/base-config.json"
+            run base-config-set pull-request
+            rm "$STUB_STATE/base-config.json"
+            expect_pr_failure 11 'infra-docs has a Previews base configuration (["tail_consumers"]), which cf would apply to this Preview'
+            expect_calls 1
+            expect_cloudflare_requests '["GET /workers/workers/infra-docs"]'
+            touch "$STUB_STATE/cf-worker-down"
+            run base-config-unreadable pull-request
+            rm "$STUB_STATE/cf-worker-down"
+            expect_pr_failure 11 "cannot read the Previews base configuration of infra-docs"
+            expect_calls 1
+
             event 11
             touch "$STUB_STATE/cf-deploy-down"
             run deploy-failure pull-request
@@ -1128,14 +1189,15 @@
             expect_requests "$(requests "$check_run_post" "$pull_get" "$check_run_patch")"
             expect_completed failure "Docs preview failed" "Docs preview of ${rev12} failed: cannot read the state of pull request #${pr}"
 
-            # expect_withdrawn_calls: cf deployed Preview pr-<N>, then
-            # deleted it.
+            # expect_withdrawn_calls: cf read the Worker, deployed Preview
+            # pr-<N>, then deleted it.
             expect_withdrawn_calls() {
-              expect_calls 2
-              expect_cf "cf deploys Preview pr-${pr}, then deletes it confirmed by --force" \
-                '(.[0].args | .[:2] == ["previews", "deploy"] and (.[2] | '"$assets_copy"')
+              expect_calls 3
+              expect_cf "cf reads the Worker, deploys Preview pr-${pr}, then deletes it confirmed by --force" \
+                '.[0].args == ["workers", "get", "--worker", "infra-docs"]
+                  and (.[1].args | .[:2] == ["previews", "deploy"] and (.[2] | '"$assets_copy"')
                     and .[3:] == ["--preview-name", "pr-${pr}"])
-                  and .[1].args == ["previews", "delete", "pr-${pr}", "--worker", "infra-docs", "--force"]'
+                  and .[2].args == ["previews", "delete", "pr-${pr}", "--worker", "infra-docs", "--force"]'
               expect_preview_deployed pr-${pr} '"pull-request"'
               expect_cloudflare "Preview pr-${pr} is deleted after its deployment" \
                 'map("\(.method) \(.path)") | last == "DELETE /workers/workers/infra-docs/previews/pr-${pr}"'

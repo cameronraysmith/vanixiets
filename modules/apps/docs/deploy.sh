@@ -257,10 +257,12 @@ check_payload() {
 # payload's Worker settings could name an entrypoint, domains or bindings,
 # so only the static assets and the shape-checked compatibility settings
 # are taken from the payload; the config is written here from a fixed
-# shape. cf creates a Preview without ignoring the Worker's Previews base
-# config, which therefore stays unset (ADR-0013). Sets preview_url.
+# shape. cf applies the Worker's Previews base configuration to the
+# Preview and cannot skip it, so a preview deploys only while the Worker
+# reports that configuration empty and refuses when it cannot read it
+# (ADR-0013). Sets preview_url.
 deploy_preview() {
-  local name=$1 payload=$2 settings result
+  local name=$1 payload=$2 settings result worker_json
   check_payload "$payload"
 
   settings="$(jq -ce --arg name "$worker_name" '
@@ -279,6 +281,19 @@ deploy_preview() {
     end
   ' "$payload/$payload_worker_config")" ||
     die "cannot derive a preview config from $payload/$payload_worker_config"
+
+  worker_json="$tmpdir/cf-worker.json"
+  if ! run_cf workers get --worker "$worker_name" > "$worker_json" ||
+    ! jq -e 'type == "object"' "$worker_json" > /dev/null 2>&1; then
+    die "cannot read the Previews base configuration of $worker_name"
+  fi
+  # Empty: absent, or holding only nulls, false and empty objects or lists.
+  jq -e '
+    def empty_config: . == null or . == false or . == [] or (type == "object" and all(.[]; empty_config));
+    .previews_base_config | empty_config
+  ' "$worker_json" > /dev/null ||
+    die "$worker_name has a Previews base configuration ($(jq -c '.previews_base_config | if type == "object" then keys else type end' "$worker_json")), which cf would apply to this Preview"
+
   write_config "$settings"
   copy_assets "$payload"
 
