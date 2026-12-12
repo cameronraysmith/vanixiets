@@ -225,6 +225,10 @@ in
           # clusters in Colima.
           incus.k3sProfiles.k3s-dev.ip = "192.100.0.10";
           programs.omnigraph.studio.enable = true;
+          vanixiets.ternCarly = {
+            enable = true;
+            repository = "projects/personal-system";
+          };
         };
     };
     # raquel is deployed while she has no screen session on blackphos, so her
