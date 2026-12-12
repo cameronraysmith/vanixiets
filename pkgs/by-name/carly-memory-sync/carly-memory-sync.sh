@@ -1,6 +1,6 @@
-# carly-memory-sync REPOSITORY HOST commits REPOSITORY's carly/ and to-do
-# queue to the checked-out branch, unsigned, as the account's own git
-# identity, with every git transport refused. gitleaks scans what the commit
+# carly-memory-sync REPOSITORY HOST commits REPOSITORY's carly/ to the
+# checked-out branch, unsigned, as the account's own git identity, with
+# every git transport refused. gitleaks scans what the commit
 # adds; a finding commits nothing, writes .git/carly-sync.stopped and exits
 # 1, as does every later run until a person deletes that marker. The clone's
 # hooks do not run on these commits: unattended, a hook may rewrite files,
@@ -12,7 +12,7 @@ if [[ $# -ne 2 ]]; then
 fi
 repository=$1
 host=$2
-pathspecs=(carly logs/todo)
+pathspecs=(carly)
 
 export GIT_CONFIG_COUNT=1
 export GIT_CONFIG_KEY_0=protocol.allow
