@@ -171,6 +171,8 @@ The fifth builds the `claude-sandbox` profile, which runs in a hosted agent sand
 - `security/` — secrets and key handling (age, sops, ssh-to-age, Bitwarden CLI, YubiKey, gitleaks, aws-vault).
 - `shell/` — bash, fish, atuin, tmux, zellij, yazi, session path, shell aliases.
 - `terminal/` — terminal utilities with `programs.*` modules (bat, btop, fzf, zoxide, and others) and the raw Unix, I/O, and compression tools.
+- `tern/` — Tern's viewer settings, read-only paths to Tern's directories, and on Linux viewers the launcher for the installed profile; its README covers restarting Tern's sessions after an update on a Mac.
+- `tern-carly/` — links Carly's memory (`vanixiets.tern.carlyDir`) into a clone's `carly/` and commits that `carly/` every 15 minutes, on viewer hosts where the directory is known.
 - `tools/` — operator tooling (nix helpers, gpg, awscli, k9s, texlive, typst, repository sync), and `ntfy-send`, which the agent hooks post through and which reaches ntfy as `ntfy.vanixiets.internal` on every platform (`pkgs/by-name/ntfy-send/package.nix`).
 - `users/` — identity, aggregate lists, and per-user overrides; `lib.nix` declares `flake.users`.
 
