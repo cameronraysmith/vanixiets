@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en" data-item="D12" data-revision="2" data-queue="logs/todo/north.md">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>D12 r2: Parser library for the import change</title>
+<style>
+@layer openprops, normalize, theme, compositions, blocks, utilities, exceptions;
+
+/* Names and values are Open Props' (MIT licence, Copyright (c) 2021 Adam Argyle, https://github.com/argyleink/open-props/blob/main/LICENSE); keep each equal to its Open Props value. */
+@layer openprops {
+  :root {
+    --size-1: .25rem; --size-2: .5rem; --size-3: 1rem; --size-4: 1.25rem;
+    --size-5: 1.5rem; --size-7: 2rem;
+    --font-size-0: .75rem; --font-size-1: 1rem; --font-size-2: 1.1rem;
+    --font-size-3: 1.25rem; --font-size-5: 2rem;
+    --font-lineheight-1: 1.25; --font-lineheight-3: 1.5;
+    --font-weight-6: 600;
+    --radius-2: 5px; --radius-round: 1e5px;
+    --border-size-1: 1px; --border-size-2: 2px;
+    --size-content-3: 60ch;
+    --font-sans: system-ui, sans-serif;
+    --font-mono: Dank Mono, Operator Mono, Inconsolata, Fira Mono, ui-monospace, SF Mono, Monaco, Droid Sans Mono, Source Code Pro, Cascadia Code, Menlo, Consolas, DejaVu Sans Mono, monospace;
+  }
+}
+
+@layer normalize {
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body, h1, h2, p, ul, ol, dl, dd, figure, table { margin: 0; }
+  ul, ol { padding-inline-start: var(--size-4); }
+  input, button, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: var(--border-size-2) solid var(--color-accent); outline-offset: 2px; }
+}
+
+@layer theme {
+  :root {
+    color-scheme: light dark;
+    --color-text: light-dark(oklch(25% 0.01 250), oklch(92% 0.01 250));
+    --color-muted: light-dark(oklch(48% 0.01 250), oklch(70% 0.01 250));
+    --color-surface: light-dark(oklch(99% 0.003 250), oklch(20% 0.01 250));
+    --color-raised: light-dark(oklch(96.5% 0.005 250), oklch(25% 0.012 250));
+    --color-border: light-dark(oklch(87% 0.008 250), oklch(36% 0.012 250));
+    --color-accent: light-dark(oklch(48% 0.16 255), oklch(76% 0.12 255));
+    --color-accent-surface: light-dark(oklch(95% 0.03 255), oklch(30% 0.06 255));
+    --color-caution: light-dark(oklch(50% 0.14 55), oklch(80% 0.12 75));
+    --color-caution-surface: light-dark(oklch(96% 0.04 85), oklch(30% 0.05 70));
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: var(--font-size-1);
+    line-height: var(--font-lineheight-3);
+    color: var(--color-text);
+    background: var(--color-surface);
+  }
+  code { font-family: var(--font-mono); font-size: 0.9em; overflow-wrap: anywhere; }
+  h1 { font-size: var(--font-size-5); line-height: var(--font-lineheight-1); text-wrap: balance; }
+  h2 { font-size: var(--font-size-3); line-height: var(--font-lineheight-1); }
+}
+
+@layer compositions {
+  .center { max-inline-size: calc(var(--size-content-3) + 16ch); margin-inline: auto; padding-inline: var(--size-3); }
+  .stack { display: flex; flex-direction: column; }
+  .stack > * + * { margin-block-start: var(--stack-space, var(--size-3)); }
+  .cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cluster-space, var(--size-2)); }
+  .scroll-x { overflow-x: auto; }
+}
+
+@layer blocks {
+  .page-head { padding-block: var(--size-7) var(--size-3); --stack-space: var(--size-2); }
+  .meta { color: var(--color-muted); font-size: var(--font-size-0); letter-spacing: .02em; }
+  .lead { font-size: var(--font-size-2); max-inline-size: var(--size-content-3); }
+
+  .how { background: var(--color-raised); border-radius: var(--radius-2); padding: var(--size-3); --stack-space: var(--size-1); font-size: .925rem; }
+
+  .question { border-block-start: var(--border-size-1) solid var(--color-border); padding-block: var(--size-5); --stack-space: var(--size-3); }
+  .question[data-question] > h2::after { content: "to answer"; margin-inline-start: var(--size-2); vertical-align: middle; font-size: var(--font-size-0); font-weight: 400; color: var(--color-caution); }
+
+  .option { display: grid; grid-template-columns: auto 1fr; column-gap: var(--size-2); padding: var(--size-2) var(--size-3); border: var(--border-size-1) solid var(--color-border); border-radius: var(--radius-2); cursor: pointer; }
+  .option input { margin-block-start: .35em; accent-color: var(--color-accent); }
+  .option .token { font-family: var(--font-mono); color: var(--color-muted); margin-inline-end: var(--size-1); }
+  .option .gives { display: block; color: var(--color-muted); font-size: .925rem; }
+  .option.else { align-items: center; cursor: text; }
+  .option.else input[type="text"] { inline-size: 100%; background: transparent; border: 0; border-block-end: var(--border-size-1) solid var(--color-border); padding: var(--size-1) 0; }
+
+  .badge { display: inline-block; font-size: var(--font-size-0); font-weight: var(--font-weight-6); line-height: 1.4; padding-inline: var(--size-2); border-radius: var(--radius-round); border: var(--border-size-1) solid currentColor; vertical-align: .1em; }
+
+  .consequence { border-inline-start: var(--border-size-2) solid var(--color-caution); background: var(--color-caution-surface); padding: var(--size-2) var(--size-3); border-radius: 0 var(--radius-2) var(--radius-2) 0; font-size: .925rem; }
+
+  .compare { border-collapse: collapse; inline-size: 100%; font-size: .925rem; }
+  .compare caption { text-align: start; color: var(--color-muted); padding-block-end: var(--size-2); }
+  .compare th, .compare td { text-align: start; vertical-align: top; padding: var(--size-2); border-block-end: var(--border-size-1) solid var(--color-border); }
+  .compare thead th { color: var(--color-muted); font-weight: 400; font-size: var(--font-size-0); white-space: nowrap; }
+  .compare tbody th { font-family: var(--font-mono); white-space: nowrap; }
+
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--size-1) var(--size-3); font-size: .925rem; }
+  .facts dt { color: var(--color-muted); }
+
+  .figure svg { inline-size: 100%; block-size: auto; max-inline-size: 46rem; }
+  .figure figcaption { color: var(--color-muted); font-size: .925rem; }
+  .figure text { font-family: var(--font-sans); font-size: 13px; fill: currentColor; }
+  .figure .box { fill: var(--color-raised); stroke: var(--color-border); }
+  .figure .gate { fill: var(--color-caution-surface); stroke: var(--color-caution); }
+  .figure .arrow { stroke: var(--color-muted); fill: none; }
+  .figure .arrowhead { fill: var(--color-muted); }
+  .figure .small { font-size: 11px; fill: var(--color-muted); }
+
+  .evidence details { border-block-start: var(--border-size-1) solid var(--color-border); padding-block: var(--size-2); }
+  .evidence summary { cursor: pointer; }
+  .evidence summary .who { color: var(--color-muted); font-size: var(--font-size-0); }
+  .evidence details > :not(summary) { margin-block-start: var(--size-2); font-size: .925rem; }
+
+  .reply { position: sticky; inset-block-end: 0; background: var(--color-surface); border-block-start: var(--border-size-2) solid var(--color-accent); padding-block: var(--size-2); --stack-space: var(--size-2); }
+  .reply .actions { margin-inline-start: auto; }
+  .reply textarea { inline-size: 100%; resize: vertical; font-family: var(--font-mono); font-size: .9rem; background: var(--color-raised); border: var(--border-size-1) solid var(--color-border); border-radius: var(--radius-2); padding: var(--size-2); }
+  .reply button { padding: var(--size-1) var(--size-3); border-radius: var(--radius-2); border: var(--border-size-1) solid var(--color-border); background: var(--color-raised); cursor: pointer; }
+  .reply button[data-primary] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-surface); font-weight: var(--font-weight-6); }
+  .reply output { color: var(--color-muted); font-size: .925rem; }
+}
+
+@layer utilities {
+  .muted { color: var(--color-muted); }
+  .small { font-size: .925rem; }
+  .struck { text-decoration: line-through; }
+  .nowrap { white-space: nowrap; }
+}
+
+@layer exceptions {
+  .badge[data-kind="recommended"] { color: var(--color-accent); }
+  .badge[data-kind="current"] { color: var(--color-muted); }
+  .badge[data-kind="out"] { color: var(--color-caution); }
+  .option:has(input[type="radio"]:checked), .option.else:has(input[type="text"]:not(:placeholder-shown)) { border-color: var(--color-accent); background: var(--color-accent-surface); }
+  .question:has(input[type="radio"]:checked) > h2::after,
+  .question:has(.else input:not(:placeholder-shown)) > h2::after { content: "answered"; color: var(--color-accent); }
+  .compare tr[data-out] { color: var(--color-muted); }
+  @media print { .reply { position: static; } }
+}
+</style>
+</head>
+<body>
+<form id="answers" class="center" autocomplete="off">
+
+<header class="page-head stack">
+  <p class="meta">D12 · revision r2 of 12-01 16:20 · owner BuildB · since 12-01 · queue <code>logs/todo/north.md</code></p>
+  <h1>Parser library for the import change</h1>
+  <p class="lead">Recommended: switch to X in the next release, and keep the old parser's fixtures for one release after it.</p>
+  <div class="how stack">
+    <p><strong>This page records nothing.</strong> To take every recommendation, mark <code>[x]</code> on D12 in the queue. To answer question by question, pick below and paste the reply at the bottom of the page into any session.</p>
+    <p class="muted">No choice is selected for you. <span class="badge" data-kind="recommended">Recommended</span> marks what BuildB would choose and <span class="badge" data-kind="current">As it is now</span> marks what the code does today.</p>
+  </div>
+</header>
+
+<main>
+
+<section class="question stack" data-question="Q1" role="group" aria-labelledby="q1">
+  <h2 id="q1">Q1 Which library</h2>
+  <p>The largest import is 2 GB, and the current parser fails on any file over 500 MB.</p>
+  <div class="scroll-x">
+  <table class="compare">
+    <caption>The parsers considered, on the properties that differ.</caption>
+    <thead><tr><th scope="col">Parser</th><th scope="col">Reads the input</th><th scope="col">Memory on the largest import</th><th scope="col">Error messages</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">X</th><td>as a stream</td><td>constant, about 40 MB</td><td>line and column</td></tr>
+      <tr><th scope="row">Y</th><td>whole</td><td>about 2 GB</td><td>line, column and the surrounding text</td></tr>
+      <tr><th scope="row">current</th><td>whole</td><td>fails over 500 MB</td><td>line only</td></tr>
+      <tr data-out><th scope="row"><span class="struck">Z</span></th><td>as a stream <span class="badge" data-kind="out">Ruled out</span></td><td>constant</td><td>not compared: it does not build on darwin</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <label class="option">
+    <input type="radio" name="Q1" value="a" data-recommended>
+    <span><span class="token">a</span><strong>X</strong> <span class="badge" data-kind="recommended">Recommended</span>
+      <span class="gives">Gets imports of any size in constant memory. Gives up Y's fuller error messages.</span></span>
+  </label>
+  <label class="option">
+    <input type="radio" name="Q1" value="b">
+    <span><span class="token">b</span><strong>Y</strong>
+      <span class="gives">Gets the fullest error messages. Gives up the largest import on any machine with less than 2 GB to spare.</span></span>
+  </label>
+  <label class="option">
+    <input type="radio" name="Q1" value="c" data-current>
+    <span><span class="token">c</span><strong>Stay on the current parser</strong> <span class="badge" data-kind="current">As it is now</span>
+      <span class="gives">Gets no migration. Gives up every import over 500 MB.</span></span>
+  </label>
+  <label class="option else"><span class="token">else</span><input type="text" name="Q1-else" placeholder="Something else: write it here" aria-label="Q1, something else"></label>
+</section>
+
+<section class="question stack" data-question="Q2" role="group" aria-labelledby="q2">
+  <h2 id="q2">Q2 The old parser's fixtures</h2>
+  <p>The 40 fixture files exist only to test the current parser.</p>
+  <label class="option">
+    <input type="radio" name="Q2" value="keep" data-recommended data-current>
+    <span><span class="token">keep</span><strong>Keep them for one release</strong> <span class="badge" data-kind="recommended">Recommended</span> <span class="badge" data-kind="current">As it is now</span>
+      <span class="gives">Gets a way back to the old parser. Gives up nothing but 3 MB in the repository.</span></span>
+  </label>
+  <label class="option">
+    <input type="radio" name="Q2" value="delete" data-consequence="deletes the old parser's 40 fixture files in the same change as the switch">
+    <span><span class="token">delete</span><strong>Delete them with the switch</strong>
+      <span class="gives">Gets one parser and one set of fixtures at once. Gives up testing the old parser if the switch is reverted.</span></span>
+  </label>
+  <label class="option else"><span class="token">else</span><input type="text" name="Q2-else" placeholder="Something else: write it here" aria-label="Q2, something else"></label>
+  <p class="consequence">Choosing <strong>delete</strong> deletes the old parser's 40 fixture files in the same change as the switch.</p>
+</section>
+
+<section class="question stack">
+  <h2>What follows, in order</h2>
+  <p>This is a consequence of the answers, not a further question. If the order is wrong, say so in the reply.</p>
+  <figure class="figure stack">
+    <svg viewBox="0 0 750 110" role="img" aria-labelledby="order-title order-desc">
+      <title id="order-title">Order of the work</title>
+      <desc id="order-desc">Three steps left to right: the switch behind a flag; one release with both parsers; removal of the old parser, which waits for that release.</desc>
+      <defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arrowhead" d="M0 0 10 5 0 10z"/></marker></defs>
+      <rect class="box" x="2" y="24" width="200" height="62" rx="5"/>
+      <text x="102" y="50" text-anchor="middle">Switch behind a flag</text>
+      <text x="102" y="68" text-anchor="middle" class="small">Q1</text>
+      <rect class="box" x="275" y="24" width="200" height="62" rx="5"/>
+      <text x="375" y="50" text-anchor="middle">One release with both</text>
+      <text x="375" y="68" text-anchor="middle" class="small">the flag picks the parser</text>
+      <rect class="gate" x="548" y="24" width="200" height="62" rx="5"/>
+      <text x="648" y="50" text-anchor="middle">Remove the old parser</text>
+      <text x="648" y="68" text-anchor="middle" class="small">waits for that release</text>
+      <path class="arrow" marker-end="url(#head)" d="M202 55H273"/>
+      <path class="arrow" marker-end="url(#head)" stroke-dasharray="4 3" d="M475 55H546"/>
+    </svg>
+    <figcaption>The dashed arrow is a wait, not a step: nothing is removed before one release has shipped with both parsers.</figcaption>
+  </figure>
+</section>
+
+<section class="question evidence stack">
+  <h2>Evidence</h2>
+  <details>
+    <summary>X imports the largest file in constant memory and builds on darwin. <span class="who">BuildB ran it, 12-01; NORTH read the log</span></summary>
+    <p>The 2 GB import finished in 94 s with resident memory between 38 and 41 MB throughout. Y was stopped by the test's 1 GB limit on the same file.</p>
+    <p class="muted">Log: <code>logs/import/x-largest-20261201-140500.log</code></p>
+  </details>
+</section>
+
+<section class="question stack small">
+  <h2>Revisions</h2>
+  <ol reversed class="muted">
+    <li><strong>r2, 12-01 16:20.</strong> Z ruled out: it does not build on darwin. Q2 added.</li>
+    <li><strong>r1, 12-01 14:05.</strong> First page: X or Y.</li>
+  </ol>
+</section>
+
+</main>
+
+<footer class="reply stack">
+  <div class="cluster">
+    <strong>Your reply</strong>
+    <output id="progress" for="reply-text">Reply by hand: <code>x D12 r2</code> takes every recommendation; <code>D12 r2: Q1 b; Q2 keep</code> answers by question.</output>
+    <span class="cluster actions" id="reply-actions" hidden>
+      <button type="button" id="copy" data-primary>Copy reply</button>
+      <button type="reset">Clear</button>
+    </span>
+  </div>
+  <textarea id="reply-text" rows="2" readonly aria-label="Reply to paste into a session" placeholder="Pick answers above. The reply appears here; paste it into any session. Nothing is saved on this page." hidden></textarea>
+</footer>
+
+</form>
+<script>
+(() => {
+  const root = document.documentElement;
+  const head = `${root.dataset.item} r${root.dataset.revision}`;
+  const form = document.getElementById("answers");
+  const text = document.getElementById("reply-text");
+  const progress = document.getElementById("progress");
+  const questions = [...form.querySelectorAll("[data-question]")];
+
+  const answer = (q) => {
+    const name = q.dataset.question;
+    const other = form.elements[`${name}-else`].value.trim();
+    if (other) return `${name} something else: ${other}`;
+    const picked = q.querySelector("input[type=radio]:checked");
+    if (!picked) return null;
+    const consequence = picked.dataset.consequence ? ` (${picked.dataset.consequence})` : "";
+    return `${name} ${picked.value}${consequence}`;
+  };
+
+  const render = () => {
+    const answers = questions.map(answer).filter(Boolean);
+    text.value = answers.length === 0 ? "" : `${head}: ${answers.join("; ")}`;
+    progress.textContent = `${answers.length} of ${questions.length} answered`;
+  };
+
+  form.addEventListener("input", (event) => {
+    const { name, type } = event.target;
+    if (type === "text" && event.target.value) {
+      form.querySelectorAll(`input[type=radio][name="${name.replace("-else", "")}"]`).forEach((r) => { r.checked = false; });
+    } else if (type === "radio") {
+      form.elements[`${name}-else`].value = "";
+    }
+    render();
+  });
+  form.addEventListener("reset", () => setTimeout(render));
+  form.addEventListener("submit", (event) => event.preventDefault());
+  document.getElementById("copy").addEventListener("click", async (event) => {
+    if (!text.value) return;
+    text.select();
+    let copied = true;
+    try { await navigator.clipboard.writeText(text.value); } catch { copied = document.execCommand("copy"); }
+    event.target.textContent = copied ? "Copied" : "Not copied";
+    setTimeout(() => { event.target.textContent = "Copy reply"; }, 1500);
+  });
+
+  text.hidden = false;
+  document.getElementById("reply-actions").hidden = false;
+  render();
+})();
+</script>
+</body>
+</html>
