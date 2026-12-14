@@ -23,7 +23,7 @@ An item's age predicts trouble: an item sitting for days is blocked, misundersto
 Items differ in class of service: stale state that already costs now (Expedite) jumps the queue; dated work (Scheduled) waits for its date.
 Two sessions writing one file overwrite each other's edits, so every session writes only its own queue.
 Codes numbered per queue collide, two queues each holding a `D3`, so every queue numbers its items from one shared counter and a code names one item everywhere.
-The theory (Reinertsen's flow principles, Little's law, WIP limits, Kanban flow metrics) is in `preferences-adaptive-planning`.
+The theory (Reinertsen's flow principles: work in progress as inventory, Little's law, utilization kept at 70–85%, cost of delay) is in `preferences-adaptive-planning`.
 
 ## Sections
 
@@ -283,7 +283,7 @@ Items carry their PR number once one exists, the date they entered the list, and
 Every item keeps its code for life: D a decision for you, A an action for you, W work an agent owns; numbers come from `logs/todo/next-id`, shared by every session's queue.
 Reply by code in any session, or mark here (`logs/todo/north.md`), save, and say "marked"; `logs/todo.md` is a read-only inbox of what every session is waiting on you for.
 In a thread under an item, an entry starting with a session name and a colon (`NORTH:`) is that agent's; every other entry is yours.
-Write each entry as a nested list item, two spaces and `- ` under the item.
+Write each entry as a nested list item: indent it two spaces under the item and start it with `-` and a space.
 
 Marks: [x] agree with the recommendation, [-] decline (write your alternative after the item), [?] discuss first, [ ] undecided.
 If your editor shows a conflict after you mark, your mark is not saved: reload and mark again, or reply by code.
@@ -347,7 +347,7 @@ If your editor shows a conflict after you mark, your mark is not saved: reload a
 
 ## Related skills
 
-- `session-checkpoint` hands the session over; the handover names `logs/todo/<session>.md`, and the next session resumes from that file.
+- `session-checkpoint` writes the handoff narrative a session ends with, which the next session's `session-orient` reads; its template has no place for the queue, so name `logs/todo/<session>.md` in its next-session entry, and the next session resumes from that file.
 - `stigmergic-convention` defines the shared signals agents coordinate through; the queue is the human's view, not a signal table.
 - `agentic-planning-development-workflow` owns the work items the queue lists.
-- `preferences-adaptive-planning` holds the flow theory behind the sections.
+- `preferences-adaptive-planning` holds the queue economics behind ordering by cost of delay: work in progress as inventory, Little's law, utilization kept at 70–85%, and Weighted Shortest Job First; it does not cover classes of service or Kanban flow metrics.
