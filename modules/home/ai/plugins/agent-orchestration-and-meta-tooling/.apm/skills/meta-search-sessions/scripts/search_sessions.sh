@@ -17,8 +17,8 @@ Search session JSONL files containing every term and print the top-ranked files.
 Structured search is the default and excludes hidden reasoning.
 
 Options:
-  --harness NAME     Search one harness; repeat for any subset of claude, codex, pi.
-                     The default is all three harnesses.
+  --harness NAME     Search one harness; repeat for any subset of claude, codex, pi, omp.
+                     The default is all four harnesses.
   -p, --path PATH    Search a file or directory; repeat as needed. Absolute paths and
                      paths relative to a selected harness store are accepted.
   --project TEXT     Keep files whose source path, project, or cwd contains TEXT.
@@ -32,6 +32,19 @@ Stores:
   claude  ~/.claude/projects
   codex   ~/.codex/sessions
   pi      ~/.pi/agent/sessions
+  omp     ~/.omp/agent/sessions (session and subagent transcripts; the per-session
+          changes.jsonl edit journals are skipped)
+
+Ranking:
+  SCORE sums a weight per matching record and term: user text 5, assistant text 4,
+  metadata 3, tool calls and results 1. Injected context weighs 0. In omp that is
+  any <memories>, <system-reminder>, <irc>, <files> or <context> block (tag
+  attributes allowed, closing tag required) cut out of a user message or of an
+  injected custom message, the whole of an irc:incoming message, a developer
+  message, a subagent's system prompt, recalled-memory records and injected
+  rules. Such text still satisfies the terms, so a row with SCORE 0 matched only
+  inside injected context.
+  Raw rows score their occurrence count.
 EOF
 }
 
@@ -106,15 +119,15 @@ command -v rg >/dev/null 2>&1 || {
 }
 
 if [[ ${#HARNESS_FILTERS[@]} -eq 0 ]]; then
-  HARNESS_FILTERS=(claude codex pi)
+  HARNESS_FILTERS=(claude codex pi omp)
 fi
 
 SELECTED_HARNESSES=()
 for harness in "${HARNESS_FILTERS[@]}"; do
   case "$harness" in
-    claude|codex|pi) ;;
+    claude|codex|pi|omp) ;;
     *)
-      printf 'Unknown harness: %s (expected claude, codex, or pi)\n' "$harness" >&2
+      printf 'Unknown harness: %s (expected claude, codex, pi, or omp)\n' "$harness" >&2
       exit 2
       ;;
   esac
@@ -128,6 +141,7 @@ store_for() {
     claude) printf '%s/.claude/projects\n' "$HOME" ;;
     codex) printf '%s/.codex/sessions\n' "$HOME" ;;
     pi) printf '%s/.pi/agent/sessions\n' "$HOME" ;;
+    omp) printf '%s/.omp/agent/sessions\n' "$HOME" ;;
   esac
 }
 
@@ -176,10 +190,12 @@ intersect_harness() {
   local matches="$TMP_ROOT/matches.$harness"
   local next="$TMP_ROOT/next.$harness"
   local term first=1
+  local exclude=()
+  [[ "$harness" != omp ]] || exclude=(-g '!changes.jsonl')
 
   [[ ${#paths[@]} -gt 0 ]] || return
   for term in "${TERMS[@]}"; do
-    rg -l -F "${RG_CASE[@]}" -g '*.jsonl' -- "$term" "${paths[@]}" 2>/dev/null \
+    rg -l -F "${RG_CASE[@]}" -g '*.jsonl' "${exclude[@]}" -- "$term" "${paths[@]}" 2>/dev/null \
       | sort -u > "$matches" || true
     if [[ $first -eq 1 ]]; then
       cp "$matches" "$current"
@@ -434,10 +450,95 @@ def pi($r):
     envelope("unknown"; ""; ""; ""; null; null; $r.cwd; $r.timestamp; $r)
   end;
 
+def omp_injected_tags: ["memories", "system-reminder", "irc", "files", "context"];
+
+def omp_tag_pattern($name): "(?s)<" + $name + "(?:\\s[^>]*)?>.*?</" + $name + ">";
+
+def omp_split_rows($r; $kind; $role; $tool_name; $text; $timestamp):
+  (reduce omp_injected_tags[] as $name ($text; gsub(omp_tag_pattern($name); ""))) as $own |
+  ([omp_injected_tags[] as $name | $text | scan(omp_tag_pattern($name))] | join("\n")) as $injected |
+  (if ($own | test("\\S")) then envelope($kind; $role; $tool_name; $own; null; null; null; $timestamp; $r) else empty end),
+  (if ($injected | length) > 0 then envelope("injected_context"; $role; $tool_name; $injected; null; null; null; $timestamp; $r) else empty end);
+
+def omp_visible_rows($r; $kind; $role; $tool_name; $content; $timestamp):
+  visible_strings($content) as $visible |
+  if $kind == "user" then omp_split_rows($r; $kind; $role; $tool_name; $visible; $timestamp)
+  elif ($visible | test("\\S")) then envelope($kind; $role; $tool_name; $visible; null; null; null; $timestamp; $r)
+  else empty
+  end;
+
+def omp_custom_rows($r; $role; $custom_type; $content; $timestamp):
+  if $custom_type == "irc:incoming" then
+    envelope("injected_context"; $role; $custom_type; strings($content); null; null; null; $timestamp; $r)
+  else
+    omp_split_rows($r; "tool_result"; $role; $custom_type; strings($content); $timestamp)
+  end;
+
+def omp($r):
+  if (($r | type) != "object" or ($r.type | type) != "string") then
+    envelope("unknown"; ""; ""; ""; null; null; null; null; $r)
+  elif $r.type == "session" then
+    envelope("metadata"; ""; ""; ([$r.id, $r.title, $r.cwd] | map(select(. != null)) | join(" ")); $r.id; $r.title; $r.cwd; $r.timestamp; $r)
+  elif $r.type == "title" then
+    envelope("metadata"; ""; ""; ($r.title // ""); null; $r.title; null; ($r.timestamp // $r.updatedAt); $r)
+  elif $r.type == "title_change" or $r.type == "label" then
+    envelope("metadata"; ""; ""; ($r.title // $r.label // ""); null; null; null; $r.timestamp; $r)
+  elif $r.type == "compaction" or $r.type == "branch_summary" then
+    envelope("metadata"; ""; ""; ([$r.shortSummary, $r.summary] | map(select(type == "string")) | join("\n")); null; null; null; $r.timestamp; $r)
+  elif $r.type == "message" and ($r.message | type) == "object" then
+    $r.message as $m |
+    ($r.timestamp // $m.timestamp) as $timestamp |
+    if (["user", "assistant", "toolResult", "developer"] | index($m.role)) != null then
+      ($m.content // null) as $content |
+      tool_call_strings($content) as $tool_calls |
+      (if $m.role == "toolResult" then "tool_result" elif $m.role == "developer" then "injected_context" else $m.role end) as $kind |
+      omp_visible_rows($r; $kind; $m.role; ($m.toolName // ""); $content; $timestamp),
+      (if ($tool_calls | length) > 0 then
+         envelope("tool_call"; $m.role; ([$content[] | select(.type == "toolCall") | .name][0] // ""); $tool_calls; null; null; null; $timestamp; $r)
+       else empty end),
+      (if has_unknown_content($content; ["text", "thinking", "toolCall", "image"]) then
+         envelope("unknown"; $m.role; ""; ""; null; null; null; $timestamp; $r)
+       elif (visible_strings($content) | test("\\S") | not) and ($tool_calls | length) == 0 then
+         envelope("metadata"; $m.role; ""; ""; null; null; null; $timestamp; $r)
+       else empty end)
+    elif $m.role == "custom" then
+      omp_custom_rows($r; $m.role; ($m.customType // ""); $m.content; $timestamp)
+    elif $m.role == "fileMention" and ($m.files | type) == "array" then
+      envelope("tool_result"; $m.role; "fileMention"; ([$m.files[] | [.path, .content] | map(select(type == "string")) | join("\n")] | join("\n")); null; null; null; $timestamp; $r)
+    elif $m.role == "bashExecution" then
+      envelope("tool_result"; $m.role; "bash"; ([$m.command, $m.output] | map(select(type == "string")) | join("\n")); null; null; null; $timestamp; $r)
+    else
+      envelope("unknown"; ($m.role // ""); ""; ""; null; null; null; $timestamp; $r)
+    end
+  elif $r.type == "custom_message" then
+    omp_custom_rows($r; ""; ($r.customType // ""); $r.content; $r.timestamp)
+  elif $r.type == "session_init" then
+    (if ($r.task | type) == "string" and ($r.task | length) > 0 then
+       envelope("user"; "user"; ""; $r.task; null; null; null; $r.timestamp; $r)
+     else empty end),
+    (if ($r.systemPrompt | type) == "string" and ($r.systemPrompt | length) > 0 then
+       envelope("injected_context"; "system"; ""; $r.systemPrompt; null; null; null; $r.timestamp; $r)
+     else empty end),
+    envelope("metadata"; ""; ""; ($r.agent // ""); null; null; null; $r.timestamp; $r)
+  elif $r.type == "ttsr_injection" then
+    envelope("injected_context"; ""; ""; (($r.injectedRules // []) | map(select(type == "string")) | join("\n")); null; null; null; $r.timestamp; $r)
+  elif $r.type == "custom" and $r.customType == "memory_recall" then
+    envelope("injected_context"; ""; "memory_recall"; ($r.data.text // ([$r.data.memories[]?.text] | join("\n"))); null; null; null; $r.timestamp; $r)
+  elif $r.type == "custom" and $r.customType == "job_result" then
+    envelope("tool_result"; ""; ($r.data.toolName // ""); visible_strings($r.data.result.content // null); null; null; null; $r.timestamp; $r)
+  elif $r.type == "custom" and (["tool_execution_start", "session_exit", "system-prompt-digest", "date-cwd-reminder", "session_activation", "todo_hud_state", "provider_refusal", "shake-delta-v1", "subagent_reactivation"] | index($r.customType)) != null then
+    envelope("metadata"; ""; ""; ""; null; null; null; $r.timestamp; $r)
+  elif (["model_usage", "model_change", "credential_pin", "thinking_level_change", "service_tier_change"] | index($r.type)) != null then
+    envelope("metadata"; ""; ""; ""; null; null; null; $r.timestamp; $r)
+  else
+    envelope("unknown"; ""; ""; ""; null; null; $r.cwd; $r.timestamp; $r)
+  end;
+
 .raw as $raw |
 if $harness == "claude" then claude($raw)
 elif $harness == "codex" then codex($raw)
 elif $harness == "pi" then pi($raw)
+elif $harness == "omp" then omp($raw)
 else empty
 end
 JAQ
@@ -548,6 +649,7 @@ WITH
         WHEN 'metadata' THEN 3
         WHEN 'tool_call' THEN 1
         WHEN 'tool_result' THEN 1
+        WHEN 'injected_context' THEN 0
         WHEN 'raw' THEN CAST((length($case_expression) - length(replace($case_expression, $term_expression, ''))) / nullif(length($term_expression), 0) AS BIGINT)
         WHEN 'raw_unknown' THEN CAST((length($case_expression) - length(replace($case_expression, $term_expression, ''))) / nullif(length($term_expression), 0) AS BIGINT)
         ELSE 1
