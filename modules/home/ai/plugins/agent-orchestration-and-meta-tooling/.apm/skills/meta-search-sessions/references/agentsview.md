@@ -20,14 +20,15 @@ Every command reads the local archive; run `agentsview <command> --help` for the
 ## Commands
 
 ```bash
-agentsview session search "<concept question>" --semantic --scope top --limit 10 --json
-agentsview session search "<exact string>" --in messages,tool_result --limit 10 --json
+agentsview session search "<concept question>" --semantic --scope top --include-one-shot --limit 10 --json
+agentsview session search "<exact string>" --in messages,tool_result --include-one-shot --limit 10 --json
 agentsview session messages <session-id> --around <ordinal> --before 8 --after 8 --role user,assistant --json
 agentsview session get <session-id> --json
 ```
 
 - Narrow with `--since 14d`, `--date-from YYYY-MM-DD`, `--project <name>` or `--agent <name>`, and exclude the current session with `--exclude-session <id>`.
-- `--include-children`, `--include-one-shot` and `--include-automated` add subagent, one-shot and automated sessions, which are left out by default.
+- Pass `--include-one-shot` on every search. A one-shot session, one with a single user message, is left out by default, and many claude.ai conversations are one question and its answer, so without the flag a search silently misses them.
+- `--include-children` adds subagent sessions. `--include-automated` adds sessions run by automation, such as a review bot; leave it off unless you are looking for such runs, since they crowd out discussion and a meaning-based search finds them only when the index was built with them.
 - Session identities are opaque; pass them exactly as a search printed them.
 - Page with `--cursor` from `next_cursor`, and read further with `session messages` until the decision and any later correction are covered.
 - Snippets are redacted; do not pass `--reveal` unless the person asks, since it prints secret values.
