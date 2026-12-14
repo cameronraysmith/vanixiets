@@ -32,16 +32,16 @@
   zenity,
 }:
 let
-  version = "0.9.53";
+  version = "0.9.55";
 
   archives = {
     x86_64-linux = {
       name = "Tern-${version}-linux-x86_64.tar.gz";
-      hash = "sha256-iLKeXxsBcy1SotTjKrf4/fREqhFShepuzXWLNtCo1vM=";
+      hash = "sha256-bIlv7sE5Fk6z2ItQ/f7lEvdejKIkRGilnW+kw8p50Dk=";
     };
     aarch64-darwin = {
       name = "Tern-${version}-macos-arm64.zip";
-      hash = "sha256-0+h9E6/Zsej4mfME0A8st0v26wnZzqahw52kGUvL2Yk=";
+      hash = "sha256-BWyQaxobf3zro3QoFUzie4mlkLz0SDDrYQrS7DZAm4M=";
     };
   };
 
