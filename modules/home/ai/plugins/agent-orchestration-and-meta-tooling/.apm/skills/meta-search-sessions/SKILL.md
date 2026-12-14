@@ -26,7 +26,7 @@ Say in the answer which method and which sources were searched, and which were n
 ## What each method reaches
 
 An agentsview archive holds, by weight, mostly omp, claude.ai and Claude Code sessions, with Codex and pi sessions as well.
-claude.ai conversations are present up to the last export or sync into the archive; one newer than that is absent, so when a named conversation is not found, say that it may be newer than the last export.
+claude.ai conversations are present up to the last export or sync into the archive; one newer than that is absent, so when a named conversation is not found, say that it may be newer than the last export or sync.
 
 The keyword script searches the omp, Claude Code, Codex and pi session stores on this host only.
 It never reaches claude.ai conversations or another host's sessions.
