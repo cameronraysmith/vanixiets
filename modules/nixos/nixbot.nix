@@ -180,11 +180,14 @@ in
         # Caps concurrent `nix build` client processes, not CPU: the default
         # (the 16 cores) let darwin attributes, which wait on a remote Mac,
         # hold every slot while stibnite slept, so no x86_64-linux attribute
-        # started for 2.5 h (builds 1381-1388). Local
-        # CPU is capped by the daemon's max-jobs and each builder by its
-        # nix.buildMachines maxJobs. Each attribute build holds one
-        # auto-allocated uid range, so the bound is id-count / 65536
-        # (8388608 / 65536 = 128).
+        # started for 2.5 h (builds 1381-1388). The daemon's max-jobs does not
+        # bound local builds: nix counts it per client connection, so 128
+        # clients could each run max-jobs builds. What bounds them host-wide
+        # is the auto-allocated uid pool: every local build holds one
+        # 65536-id slot of it, so at most id-count / 65536 run at once
+        # (magnetite's nix.settings), and the rest wait for a slot inside
+        # their `nix build`, a wait that counts against buildTimeout below.
+        # Each remote builder is bounded by its nix.buildMachines maxJobs.
         buildConcurrency = 128;
 
         # Below gitea-mq's one-hour batch check timeout, so a stuck attribute fails as itself first; above the longest successful attribute (49 min).

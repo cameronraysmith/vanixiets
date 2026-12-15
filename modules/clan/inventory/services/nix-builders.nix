@@ -32,10 +32,12 @@ in
       # Hetzner CX53. kvm is not advertised: there is no /dev/kvm (see
       # declaredKvm there), so QEMU VM tests must not route here, while
       # nspawn container tests needing only uid-range still do. speedFactor 2
-      # puts it ahead of pyrite for x86_64-linux.
+      # puts it ahead of pyrite for x86_64-linux. maxJobs is its local build
+      # slots (id-count / 65536 in its machine module): more would send work
+      # that only waits for a slot, against the dispatcher's timeouts.
       magnetite.settings = {
         systems = [ "x86_64-linux" ];
-        maxJobs = 8;
+        maxJobs = 4;
         speedFactor = 2;
         supportedFeatures = [
           "big-parallel"
