@@ -21,6 +21,7 @@
     "worktrunk"
     "ai-gh-dash"
     "ai-omnigraph"
+    "ai-find-reference-pdf"
   ];
   flake.modules.homeManager.ai.imports = map (
     name: config.flake.modules.homeManager.${name}
