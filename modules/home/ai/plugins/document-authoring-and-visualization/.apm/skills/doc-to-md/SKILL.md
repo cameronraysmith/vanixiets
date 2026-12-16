@@ -50,6 +50,7 @@ test -n "${DATALAB_API_KEY:-}" || test -s "${XDG_CONFIG_HOME:-$HOME/.config}/dat
 
 When the check fails, stop and show its message: never switch to `marker` on your own.
 `datalab` uploads the document to a third party and bills the user's Datalab account per page ([pricing](https://www.datalab.to/pricing)).
+Estimate the cost as the page count (`qpdf --show-npages`) times the per-page rate of the mode on the pricing page, and state that estimate when presenting the inputs.
 If the document is not a published work, such as a draft, a manuscript under review or an internal report, ask the user before uploading it.
 If they decline, stop, and tell them that rerunning with `--converter marker` converts it locally.
 
@@ -180,14 +181,15 @@ qpdf --show-npages /tmp/doc-to-md/<repo-name>.pdf
 
 `merge=3` means `qpdf` repaired a defect in an input and still wrote the output; `merge=2` is a failure.
 The merge is good when `qpdf --check` on the output exits 0 and its page count is the sum of the inputs'.
-With a single PDF, skip the merge and convert `pdfs/<main>.pdf` directly; `/tmp/doc-to-md/<repo-name>.pdf` below then stands for that file.
+With a single PDF, skip the merge.
+Below, `<input>` stands for the file that is converted: `/tmp/doc-to-md/<repo-name>.pdf` after a merge, `pdfs/<main>.pdf` for a single PDF.
 
 ```bash
-uvx --from 'datalab-python-sdk==0.17.0' datalab convert /tmp/doc-to-md/<repo-name>.pdf \
+uvx --from 'datalab-python-sdk==0.17.0' datalab convert <input> \
   --mode balanced --disable_image_captions --format markdown,json --max_polls 1800 -o ./
 ```
 
-The CLI writes `./<stem>/<stem>.md`, `<stem>.json`, the extracted figures as `<hash>_img.jpg`, `<stem>.metadata.json`, and a `.datalab-output` marker file, where `<stem>` is the input's file name without `.pdf`: `<repo-name>` for a merged file.
+The CLI writes `./<stem>/<stem>.md`, `<stem>.json`, the extracted figures as `<hash>_img.jpg`, `<stem>.metadata.json`, and a `.datalab-output` marker file, where `<stem>` is the file name of `<input>` without `.pdf`: `<repo-name>` for a merged file.
 Each flag is there for a reason:
 
 - `--mode balanced` is stated because the CLI's own default is `fast`.
@@ -209,6 +211,7 @@ rm <stem>/<stem>.json
 ```
 
 The script keeps each image link and the paper's own caption and prints `removed=<n> unmatched=<m>`.
+`removed=0 unmatched=0` is a normal result: the service wrote no text from the figures.
 When `unmatched` is not 0, some figure's paragraphs did not follow its image link as the JSON describes, and the script left them: read the text after each image link and delete what the PDF does not contain as running text.
 
 Check the result before committing it:
@@ -216,7 +219,7 @@ Check the result before committing it:
 ```bash
 md=<stem>/<stem>.md
 jq '.failed_pages' <stem>/<stem>.metadata.json
-wc -w < "$md"; pdftotext /tmp/doc-to-md/<repo-name>.pdf - | wc -w
+wc -w < "$md"; pdftotext <input> - | wc -w
 rg -c '^\$\$' "$md"
 rg -v '^\s*$' "$md" | sort | uniq -c | sort -rn | head -5
 ```
