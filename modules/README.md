@@ -120,8 +120,8 @@ What the commands below report is what the fleet description composes at a commi
 ## Host registry
 
 Each fleet member is one typed record, `flake.fleet.hosts.<name>` (`lib/hosts.nix`); `flake.lib.hosts` is its read-only alias.
-A record declares `system` (null for a phone), endpoints, deploy user, services, ZeroTier address, memory, `nixClassic`, `machineCheck`, `stateVersion`, the tincr key exchange `meshCrypto` (default `flake.lib.mesh.crypto`, and `"default"` on a phone, where `"pq"` fails evaluation; `clan/services/tincr/README.md`), and inventory `tags` and `description`.
-Derived from it: `class`, `fqdn`, `address`, `targetHost`, `memoryGiB`, `enrolled` (its clan machine key is committed), `cloud` (from `flake.lib.cloudMachines`) and `primaryUser`.
+A record declares `system` (null for a phone), endpoints, deploy user, services, ZeroTier address, memory, a Mac's `logicalCpus`, `nixClassic`, `machineCheck`, `stateVersion`, the tincr key exchange `meshCrypto` (default `flake.lib.mesh.crypto`, and `"default"` on a phone, where `"pq"` fails evaluation; `clan/services/tincr/README.md`), and inventory `tags` and `description`.
+Derived from it: `class`, `fqdn`, `address`, `targetHost`, `memoryGiB`, `threads` (a NixOS host's from the one CPU package of `machines/<name>/facter.json`, a Mac's from `logicalCpus`), `enrolled` (its clan machine key is committed), `cloud` (from `flake.lib.cloudMachines`) and `primaryUser`.
 Every NixOS and darwin host has a machine check, `checks.<system>.nixos-<host>` or `darwin-<host>` (`checks/machines.nix`), which judges every fleet obligation and the host's assertions.
 `machineCheck` says what it does with the toplevel: `"build"` (the default) builds it, and `"evaluate"` builds only a text file of its drvPath, as `checks/vm-test-evaluates.nix` does for a runtime test.
 `"evaluate"` fails evaluation, naming the host, on a host with no cloud server or whose `cloud.enabled` is true, because a deploy target's toplevel must have been built in CI; scheelite is the one host it is set on.
