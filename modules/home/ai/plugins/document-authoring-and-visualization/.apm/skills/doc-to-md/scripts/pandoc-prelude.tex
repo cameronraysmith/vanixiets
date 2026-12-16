@@ -1,0 +1,23 @@
+% latex_prepass.py --prelude puts these before an arXiv source, except those
+% the source defines itself.
+% Bibliography styles wrap the fields of each .bbl entry in markup pandoc does
+% not know; without these definitions it drops authors, titles and years.
+\newcommand{\bibinfo}[2]{#2}
+\newcommand{\bibfield}[2]{#2}
+\newcommand{\bibnamefont}[1]{#1}
+\newcommand{\bibfnamefont}[1]{#1}
+\newcommand{\citenamefont}[1]{#1}
+\newcommand{\natexlab}[1]{#1}
+\newcommand{\doi}[1]{doi:#1}
+\newcommand{\newblock}{ }
+\newcommand{\urlprefix}{}
+% elsarticle front matter, which pandoc skips without a word.
+\newcommand{\ead}[2][]{\par Email: #2\par}
+\newcommand{\affiliation}[2][]{\par Affiliation: #2\par}
+\newcommand{\address}[2][]{\par Address: #2\par}
+\newcommand{\tnotetext}[2][]{\par Note: #2\par}
+\newcommand{\fntext}[2][]{\par Note: #2\par}
+\newcommand{\cortext}[2][]{\par Corresponding author: #2\par}
+\newcommand{\tnoteref}[1]{}
+\newcommand{\fnref}[1]{}
+\newcommand{\corref}[1]{}

@@ -37,7 +37,7 @@ Check for arXiv preprint availability.
 If an arXiv ID is provided or discoverable from the DOI, Path A (LaTeX source) is available and is the first choice.
 Otherwise, use Path B (PDF-only).
 When the reference cites a published version, such as a journal DOI, and Path A converts its arXiv version, the two can differ.
-Say which version will be converted when presenting the inputs, and record both in the README (Phase 4).
+Say which version will be converted when presenting the inputs, record both in the README (Phase 4), and proceed: this alone is no reason to wait for the user.
 
 For Path B, the converter is `datalab` unless the invocation passes `--converter marker`.
 `datalab` sends the PDF to Datalab's hosted convert API (datalab.to) and returns in well under a minute for a paper; `marker` runs the same model family locally and can take hours on CPU.
@@ -59,9 +59,8 @@ If they decline, stop, and tell them that rerunning with `--converter marker` co
 When Path B needs a PDF and no path was given, ask the user for one; `/doc-to-md-cmd` finds PDFs with `find-reference-pdf` before invoking this skill.
 
 Present the resolved inputs, chosen pathway, the converter for Path B, and target path `~/projects/<workspace>/<repo-name>/` to the user for confirmation before proceeding.
-With `--confirmed`, present them and proceed without waiting, unless Phase 1 found something the user has not yet seen:
+With `--confirmed`, present them and proceed without waiting, unless Phase 1 found one of these:
 
-- an arXiv version that Path A converts in place of a cited published version;
 - a document that is not published and whose upload needs the user's consent;
 - a Datalab conversion of more than 100 pages in total, for which show the page count and the cost estimate above and wait.
 
@@ -100,24 +99,62 @@ Where shell state does not persist between tool calls, start every later command
 
 ### Download LaTeX source
 
+Take the latest version number `<N>` from the abstract page `https://arxiv.org/abs/<arxiv-id>`, and download the source and the PDF of that one version, so that the completeness check below compares like with like.
+
 ```bash
-curl -L "https://arxiv.org/e-print/<arxiv-id>" -o arxiv-source.tar.gz
+curl -L "https://arxiv.org/e-print/<arxiv-id>v<N>" -o arxiv-source.tar.gz
 mkdir -p latex && tar -xzf arxiv-source.tar.gz -C latex/
 rm arxiv-source.tar.gz
+mkdir -p /tmp/doc-to-md && curl -L "https://arxiv.org/pdf/<arxiv-id>v<N>" -o /tmp/doc-to-md/<repo-name>-arxiv.pdf
 git add latex/ && git commit -m "feat: add arXiv LaTeX source"
 ```
 
 ### Convert LaTeX to markdown
 
 Identify the main `.tex` file (the one containing `\documentclass` or `\begin{document}`).
-Handle common obstacles: custom style files, missing bibliography, or macro-heavy documents.
+pandoc ignores a `.bbl` and drops parts of a source without an error, so prepare the source first:
 
 ```bash
-pandoc latex/<main>.tex -o <repo-name>.md \
-  --wrap=none \
-  --standalone \
-  --from=latex \
-  --to=markdown
+mkdir -p /tmp/doc-to-md
+(cd latex && python3 <skill-dir>/scripts/latex_prepass.py --prelude <skill-dir>/scripts/pandoc-prelude.tex <main>.tex > /tmp/doc-to-md/<repo-name>.tex); echo "prepass=$?"
+```
+
+`latex_prepass.py` inlines every `\input` and `\include`, and turns the bibliography of a `.bbl` beside the main file, which wins over a `.bib`, into a References list keyed by citation key.
+It puts first the definitions in `pandoc-prelude.tex` of what pandoc would otherwise drop, except any the source defines itself: the markup bibliography styles put inside entries (`\bibinfo`, `\newblock`, `\urlprefix` and others) and elsarticle's front matter (`\ead`, `\affiliation`, `\tnotetext` and others).
+It also keeps custom list labels such as `\item[+]` and the captions of `table*`, and prints `latex_prepass: repaired …` and then `latex_prepass: bibliography=<bbl|bib|biblatex|none> citations=<n> …`.
+With `prepass=2` the source cites but ships no bibliography pandoc can use: stop before converting, and offer the choices under "When a check fails" below.
+With `prepass=3` the source opens a group it never closes, and the message shows where: stop before converting, show it, and offer converting the arXiv PDF of the same version through Datalab as in Path B, the second choice below.
+With `bibliography=bib`, add `--citeproc` to the pandoc command, which then renders the citations and the list from the `.bib`.
+
+```bash
+(cd latex && pandoc /tmp/doc-to-md/<repo-name>.tex -o ../<repo-name>.md \
+  --wrap=none --standalone --from=latex --to=markdown --verbose 2> /tmp/doc-to-md/<repo-name>.pandoc.log); echo "pandoc=$?"
+pdftotext /tmp/doc-to-md/<repo-name>-arxiv.pdf /tmp/doc-to-md/<repo-name>-arxiv.txt
+python3 <skill-dir>/scripts/check_latex_conversion.py --markdown <repo-name>.md \
+  --pandoc-log /tmp/doc-to-md/<repo-name>.pandoc.log --pdf-text /tmp/doc-to-md/<repo-name>-arxiv.txt
+```
+
+The check prints, whatever its result:
+
+- `citations cited=<n> entries=<n> unresolved=<keys>`, failing when a cited key has no entry;
+- `coverage distinct=<share> recall=<share> …`, two measures of how much of the PDF's text the markdown holds, failing when either is below the floor of 0.85, a provisional value to be raised as real papers are converted;
+- the words the markdown lacks, with the misses from short lines such as axis labels in a group of their own, and the commands pandoc skipped.
+
+Show the two coverage scores to the user on every run.
+`references/arxiv-latex.md` says what each measure counts and what the check leaves out of the PDF's text.
+When the failure is in the list of skipped commands or missing words, say which part of the paper they come from.
+
+#### When a check fails
+
+When the prepass exits 2 or the check exits 1, stop and show its output; never continue silently.
+Offer the user two choices, and take neither on your own:
+
+- proceed, and record in the README what the check reported as missing, with both coverage scores;
+- convert the arXiv PDF of the same version, `/tmp/doc-to-md/<repo-name>-arxiv.pdf`, through Datalab as in Path B, after Phase 1's credential check.
+
+Marker is used only when the user asks for it with `--converter marker`.
+
+```bash
 git add <repo-name>.md && git commit -m "feat: convert LaTeX to markdown via pandoc"
 ```
 
@@ -175,7 +212,7 @@ git add pdfs/ && git commit -m "feat: add source PDFs"
 
 ### Convert through Datalab
 
-Skip to "Set up Python environment for marker" only when the invocation passed `--converter marker`.
+Follow "Convert PDFs with marker" below in place of this section only when the invocation passed `--converter marker`.
 
 One request converts one file, so when the reference has more than one PDF, merge them first, main document first, into `/tmp/doc-to-md/<repo-name>.pdf`, outside the repository.
 The single markdown file that comes back then reads as one document, main text followed by supplement, and Phase 3 splits it like any other.
@@ -248,95 +285,9 @@ The user may rerun with `--converter marker` to convert locally.
 Path B ends here for `datalab`; continue with Phase 3.
 Without the uv project that the marker steps create, run Phase 4's token counting with `uv run --no-project --with tiktoken python3`.
 
-### Set up Python environment for marker
-
-`marker-pdf` requires Python 3.12 or earlier (incompatible with 3.13+).
-Pin the version explicitly to avoid build failures from the system Python.
-
-```bash
-uv init --name doc-convert --python 3.12
-uv python pin 3.12
-uv add "marker-pdf>=1.7.4,<1.11" tiktoken
-```
-
-Use `uv run` to invoke marker rather than activating the venv, since shell state does not persist between tool calls.
-
-Add a `.gitignore`:
-
-```
-.venv/
-__pycache__/
-```
-
-```bash
-git add .gitignore pyproject.toml uv.lock && git commit -m "chore: add uv project for PDF conversion"
-```
-
 ### Convert PDFs with marker
 
-Marker conversion can be slow, especially on CPU fallback (potentially hours for long documents).
-Run marker in the background using the Bash tool's `run_in_background: true` parameter to avoid the 10-minute timeout limit, then poll for completion.
-
-```bash
-# run in background:
-cd <repo-dir> && uv run marker_single pdfs/<main>.pdf --output_dir ./ --output_format markdown
-```
-
-Check progress by reading the background task output.
-Once complete:
-
-```bash
-git add <output-dir>/ && git commit -m "feat: convert main PDF via marker"
-```
-
-If a supplement PDF exists, run it the same way (background, then commit):
-
-```bash
-# run in background:
-cd <repo-dir> && uv run marker_single pdfs/<supplement>.pdf --output_dir ./ --output_format markdown
-```
-
-### Marker troubleshooting on macOS Apple Silicon
-
-The `surya-ocr` layout model used by marker can fail with torch tensor index errors on the MPS (Metal Performance Shaders) backend.
-These errors typically manifest as `IndexError` or `RuntimeError` inside `torch/nn/modules/module.py` during the layout recognition step.
-
-If `marker_single` crashes, apply these fallbacks in order, stopping at the first one that succeeds.
-Both `PYTORCH_MPS_DISABLE=1` and `TORCH_DEVICE=cpu` are needed — torch 2.10+ may ignore `PYTORCH_MPS_DISABLE` alone.
-CPU fallbacks are significantly slower (potentially hours for long documents).
-Always run these in the background using `run_in_background: true` and poll for completion.
-
-**Fallback 1** — force CPU backend (slower but avoids MPS bugs):
-
-```bash
-cd <repo-dir> && PYTORCH_MPS_DISABLE=1 TORCH_DEVICE=cpu uv run marker_single pdfs/<file>.pdf --output_dir ./ --output_format markdown
-```
-
-**Fallback 2** — CPU with reduced batch sizes and no multiprocessing:
-
-```bash
-cd <repo-dir> && PYTORCH_MPS_DISABLE=1 TORCH_DEVICE=cpu uv run marker_single pdfs/<file>.pdf \
-  --output_dir ./ --output_format markdown \
-  --disable_multiprocessing \
-  --layout_batch_size 1 \
-  --detection_batch_size 1 \
-  --recognition_batch_size 1
-```
-
-**Fallback 3** — skip the layout model entirely by forcing all pages to be treated as text blocks (fastest, loses layout fidelity for tables and figures):
-
-```bash
-cd <repo-dir> && PYTORCH_MPS_DISABLE=1 TORCH_DEVICE=cpu uv run marker_single pdfs/<file>.pdf \
-  --output_dir ./ --output_format markdown \
-  --force_layout_block Text
-```
-
-Note which fallback was required in the README so the user understands any quality tradeoffs in the conversion.
-
-Do not substitute alternative PDF extraction tools (e.g. pymupdf4llm, pdfplumber, pdfminer) for marker-pdf.
-Marker's Surya OCR pipeline is the only open-source option here that extracts mathematical notation as LaTeX (`$...$` and `$$...$$`).
-Alternatives output Unicode approximations or render equations as images, which destroys math fidelity for scholarly content.
-If all three marker fallbacks fail, stop and report the issue to the user rather than switching tools.
+Only when the invocation passed `--converter marker`, follow `references/marker.md` in place of "Convert through Datalab", then continue with Phase 3.
 
 ## Phase 3: structure analysis and splitting
 
