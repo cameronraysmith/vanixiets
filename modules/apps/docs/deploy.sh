@@ -294,6 +294,8 @@ deploy_preview() {
     end
   ' "$worker_json")"
   # Empty: absent, or holding only nulls, false and empty objects or lists.
+  # The API omits previews_base_config for a Worker that never set one, and
+  # the schema marks it optional, so an absent field is read as unset.
   jq -e '
     def empty_config: . == null or . == false or . == [] or (type == "object" and all(.[]; empty_config));
     .previews_base_config | empty_config
