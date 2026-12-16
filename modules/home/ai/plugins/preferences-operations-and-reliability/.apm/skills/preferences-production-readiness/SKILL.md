@@ -179,6 +179,13 @@ This question must have a concrete answer rooted in the system's telemetry.
 Instrumentation is reviewed in code review with the same rigor as business logic.
 A change that alters behavior without adding or updating the instrumentation that makes that behavior observable is incomplete, just as a change without tests is incomplete.
 
+The same question governs changes to a running system that are not features: a remediation during or after an incident, or a configuration change such as a limit, a quota or a timeout.
+Name the observed failure first, and find its cause before adding a guard; a guard against a failure nobody observed is a second unverified change, with costs of its own.
+Before the change ships, put in place the measurement that will show whether it worked, and take its baseline.
+Change one thing at a time, and judge each change against that baseline: revert a change that does not show the improvement, or that worsens another measured signal.
+A guard against a rare event names the event that will exercise it, and is judged when that event occurs or by a deliberate test of it.
+For example, when orphaned build sandboxes fill a build host's disk, a job that removes them addresses that failure; limits added before the failure is understood address nothing observed, and a limit nobody measured can slow an unrelated check severalfold.
+
 Four questions every engineer must answer after deployment.
 Is the code doing what you expected it to do?
 How does it compare to the previous version?
