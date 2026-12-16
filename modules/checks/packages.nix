@@ -157,6 +157,10 @@
             package-mops-bin.class = "small";
             package-moshi-hook.class = "small";
             package-nix-eval-locked.class = "small";
+            package-nix-sandbox-reaper = {
+              class = "medium";
+              measured = false;
+            };
             package-nixidy.class = "small";
             package-ntfy-send.class = "small";
             package-omnigent.class = "medium";

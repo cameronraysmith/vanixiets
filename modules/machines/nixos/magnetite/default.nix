@@ -190,7 +190,82 @@ in
             MemoryHigh = "12G";
             MemorySwapMax = "2G";
           };
-        };
+        }
+        # The build-directory reaper's two runs, described with the tmpfiles
+        # rule below.
+        // (
+          let
+            reaper = lib.getExe pkgs.nix-sandbox-reaper;
+            # It reads /proc in the host's pid namespace and writes only below
+            # the builds directory, as root with the capabilities that remove
+            # a build user's files.
+            hardening = {
+              Type = "oneshot";
+              TimeoutStartSec = "30min";
+              ProtectSystem = "strict";
+              ReadWritePaths = [ "-/nix/var/nix/builds" ];
+              ProtectHome = true;
+              PrivateDevices = true;
+              PrivateNetwork = true;
+              RestrictAddressFamilies = "none";
+              ProtectKernelTunables = true;
+              ProtectKernelModules = true;
+              ProtectKernelLogs = true;
+              ProtectControlGroups = true;
+              ProtectClock = true;
+              ProtectHostname = true;
+              RestrictNamespaces = true;
+              RestrictRealtime = true;
+              RestrictSUIDSGID = true;
+              LockPersonality = true;
+              MemoryDenyWriteExecute = true;
+              NoNewPrivileges = true;
+              SystemCallArchitectures = "native";
+              SystemCallFilter = [ "@system-service" ];
+              CapabilityBoundingSet = [
+                "CAP_DAC_OVERRIDE"
+                "CAP_DAC_READ_SEARCH"
+                "CAP_FOWNER"
+              ];
+            };
+          in
+          {
+            nix-sandbox-reaper-boot = {
+              description = "Remove Nix build directories left by an earlier boot";
+              wantedBy = [
+                "nix-daemon.socket"
+                "nix-daemon.service"
+              ];
+              before = [
+                "nix-daemon.socket"
+                "nix-daemon.service"
+                "shutdown.target"
+              ];
+              after = [
+                "local-fs.target"
+                "systemd-tmpfiles-setup.service"
+              ];
+              conflicts = [ "shutdown.target" ];
+              unitConfig = {
+                DefaultDependencies = false;
+                RequiresMountsFor = [ "/nix/var/nix/builds" ];
+              };
+              serviceConfig = hardening // {
+                ExecStart = "${reaper} --min-age 0";
+              };
+            };
+            nix-sandbox-reaper = {
+              description = "Remove Nix build directories whose building process is gone";
+              startAt = "*:0/10";
+              unitConfig.RequiresMountsFor = [ "/nix/var/nix/builds" ];
+              serviceConfig = hardening // {
+                ExecStart = reaper;
+                Nice = 10;
+                IOSchedulingClass = "idle";
+              };
+            };
+          }
+        );
 
       # The host-wide bound on local builds. max-jobs counts per client
       # connection and nixbot runs up to 128 `nix build` clients, so max-jobs
@@ -309,13 +384,16 @@ in
         deleteOlderThan = "3d";
       };
 
-      # Nix >= 2.30 keeps build sandboxes in /nix/var/nix/builds; the only
-      # reaper is the Nix package's tmpfiles rule (nix-daemon.conf, age 7d).
-      # A 7d window let a nix-daemon ENOSPC crash-loop orphan 201 sandboxes
-      # (232 GiB) on 2026-06-10. This entry renders into 00-nixos.conf, which
-      # sorts before nix-daemon.conf, so per tmpfiles.d(5) precedence the 1d
-      # age wins for this path. Active sandboxes (<= 3h nixbot build
-      # timeout) never enter the 1d window.
+      # Nix keeps each local build's directory in /nix/var/nix/builds as
+      # nix-<pid>-<n>, <pid> being the process running the build. One left by
+      # a host reset or a killed worker is removed by nix-sandbox-reaper, at
+      # boot before nix-daemon.socket and every 10 minutes once an hour old,
+      # when no Nix process holds <pid>; so any run keeps a live build's,
+      # which a tmpfiles `D!` line would not. This line renders into
+      # 00-nixos.conf, which sorts before the Nix package's nix-daemon.conf
+      # (7d), so per tmpfiles.d(5) its 1d age wins. It removes what the reaper
+      # keeps, such as a directory whose pid another Nix process took, and
+      # nixbot's builds time out long before that age.
       systemd.tmpfiles.rules = [
         "d /nix/var/nix/builds 0755 root root 1d -"
       ];
