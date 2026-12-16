@@ -1,0 +1,13 @@
+% latex_prepass.py --prelude puts these before an arXiv source, except those
+% the source defines itself.
+% Bibliography styles wrap the fields of each .bbl entry in markup pandoc does
+% not know; without these definitions it drops authors, titles and years.
+\newcommand{\bibinfo}[2]{#2}
+\newcommand{\bibfield}[2]{#2}
+\newcommand{\bibnamefont}[1]{#1}
+\newcommand{\bibfnamefont}[1]{#1}
+\newcommand{\citenamefont}[1]{#1}
+\newcommand{\natexlab}[1]{#1}
+\newcommand{\doi}[1]{doi:#1}
+\newcommand{\newblock}{ }
+\newcommand{\urlprefix}{}

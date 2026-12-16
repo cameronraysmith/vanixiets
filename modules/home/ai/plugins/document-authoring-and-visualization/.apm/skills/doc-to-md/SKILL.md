@@ -109,14 +109,39 @@ git add latex/ && git commit -m "feat: add arXiv LaTeX source"
 ### Convert LaTeX to markdown
 
 Identify the main `.tex` file (the one containing `\documentclass` or `\begin{document}`).
-Handle common obstacles: custom style files, missing bibliography, or macro-heavy documents.
+pandoc ignores a `.bbl` and drops parts of a source without an error, so prepare the source first:
 
 ```bash
-pandoc latex/<main>.tex -o <repo-name>.md \
-  --wrap=none \
-  --standalone \
-  --from=latex \
-  --to=markdown
+mkdir -p /tmp/doc-to-md
+(cd latex && python3 <skill-dir>/scripts/latex_prepass.py --prelude <skill-dir>/scripts/pandoc-prelude.tex <main>.tex > /tmp/doc-to-md/<repo-name>.tex); echo "prepass=$?"
+```
+
+`latex_prepass.py` inlines every `\input` and `\include`, and turns the bibliography of a `.bbl` beside the main file, which wins over a `.bib`, into a References list keyed by citation key.
+It puts first the definitions in `pandoc-prelude.tex` of the markup bibliography styles put inside entries (`\bibinfo`, `\newblock`, `\urlprefix` and others), without which pandoc drops authors and titles, except any the source defines itself.
+It prints `latex_prepass: bibliography=<bbl|bib|biblatex|none> citations=<n> …`.
+With `prepass=2` the source cites but ships no bibliography pandoc can use: stop before converting, and offer the choices under "When a check fails" below.
+With `prepass=3` the source opens a group it never closes, and the message shows where: stop before converting, show it, and offer converting the arXiv PDF of the same version through Datalab as in Path B, the second choice below.
+With `bibliography=bib`, add `--citeproc` to the pandoc command, which then renders the citations and the list from the `.bib`.
+
+```bash
+(cd latex && pandoc /tmp/doc-to-md/<repo-name>.tex -o ../<repo-name>.md \
+  --wrap=none --standalone --from=latex --to=markdown 2> /tmp/doc-to-md/<repo-name>.pandoc.log); echo "pandoc=$?"
+python3 <skill-dir>/scripts/check_latex_conversion.py --markdown <repo-name>.md --pandoc-log /tmp/doc-to-md/<repo-name>.pandoc.log
+```
+
+The check prints `citations cited=<n> entries=<n> unresolved=<keys>` and exits 1 when a cited key has no entry.
+
+#### When a check fails
+
+When the prepass exits 2 or the check exits 1, stop and show its output; never continue silently.
+Offer the user two choices, and take neither on your own:
+
+- proceed, and record in the README what the check reported as missing;
+- convert the arXiv PDF of the same version (`https://arxiv.org/pdf/<arxiv-id>`) through Datalab as in Path B, after Phase 1's credential check.
+
+Marker is used only when the user asks for it with `--converter marker`.
+
+```bash
 git add <repo-name>.md && git commit -m "feat: convert LaTeX to markdown via pandoc"
 ```
 

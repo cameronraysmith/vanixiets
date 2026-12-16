@@ -1,0 +1,23 @@
+\begin{thebibliography}{3}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[{Elowitz and Leibler(2000)}]{elowitz2000}
+M.~B. Elowitz and S.~Leibler.
+\newblock A synthetic oscillatory network of transcriptional regulators.
+\newblock \emph{Nature}, 403:\penalty0 335--338, 2000.
+
+\bibitem[Gardner et~al.(2000)Gardner, Cantor, and Collins]{gardner2000}
+T.~S. Gardner, C.~R. Cantor, and J.~J. Collins.
+\newblock Construction of a genetic toggle switch in \emph{Escherichia coli}.
+\newblock \emph{Nature}, 403:\penalty0 339--342, 2000.
+
+\bibitem[{Quill(2021{\natexlab{a}})}]{quill2021a}
+\bibinfo{author}{A.~Quill}, \bibinfo{title}{Imaginary noise in invented circuits},
+\newblock \bibinfo{journal}{J. Invented Biol.} \bibinfo{volume}{7} (\bibinfo{year}{2021}).
+\newblock \urlprefix\url{https://example.invalid/imaginary-noise}
+
+\end{thebibliography}
