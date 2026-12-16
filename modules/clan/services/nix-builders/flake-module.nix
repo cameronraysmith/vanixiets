@@ -50,6 +50,7 @@ let
     nixos = config.flake.modules.nixos.nix-build-bound;
     darwin = config.flake.modules.darwin.nix-build-bound;
   };
+  sandboxReaper = config.flake.modules.nixos.nix-sandbox-reaper;
 in
 {
   flake.clan.modules.nix-builders =
@@ -409,6 +410,7 @@ in
                   inputs.nix-grpc-store.nixosModules.server
                   secretsModules.nixos
                   (mkBuilderModule { inherit roles machine; })
+                  sandboxReaper
                 ]
                 ++ buildBound "nixos" settings machine;
                 # Socket activation binds the wildcard at boot, before the mesh

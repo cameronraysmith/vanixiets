@@ -785,6 +785,7 @@ NixOS opens the port on the `zt+` interfaces; Darwin, which has no per-interface
 A builder's entry also sets its build bound, `services.nixBuildBound` (`system/nix-build-bound.nix`): `slots`, the builds it runs at once, and `cores`, the threads each is told it may use.
 On NixOS the slots are the auto-allocated uid pool, `id-count` / 65536, which bounds every local build host-wide, since `max-jobs` counts per client connection; on darwin they are `max-jobs` alone.
 Evaluation fails when `slots` × `cores` exceeds the entry's `threadDemandPercent` (default 100) of the host's registry `threads`, when `maxJobs` exceeds `slots`, or, on NixOS, without the pool's settings (`flake.lib.nixBuildBound.problems`).
+A NixOS builder also runs `nix-sandbox-reaper` (`nixos/nix-sandbox-reaper.nix`), which removes the build directories a reset or a killed worker leaves behind, at boot and every 10 minutes.
 
 launchd orders no job after another.
 A Darwin builder's job therefore runs `/bin/wait4path` on the store, then polls once a second, for at most 60 seconds.
