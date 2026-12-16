@@ -68,6 +68,10 @@
         vm-test-evaluates-tincr-mesh-partition.class = "small";
         vm-test-evaluates-tincr-mesh-partition-no-mesh-hosts.class = "small";
         vm-test-evaluates-tuwunel-server-name-guard.class = "small";
+        vm-test-evaluates-unclean-boot-hold = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-zerotier-mss-clamp-runtime.class = "small";
         vm-test-evaluates-zerotier-mss-clamp-runtime-nftables.class = "small";
       };

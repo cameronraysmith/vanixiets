@@ -226,6 +226,10 @@
             package-tincapp-network-pixel7.class = "small";
             package-tmux-command-palette.class = "small";
             package-uncomment-bin.class = "small";
+            package-unclean-boot-guard = {
+              class = "medium";
+              measured = false;
+            };
             package-update-package.class = "small";
             package-vanixiets-activate.class = "small";
             package-vanixiets-check.class = "small";
