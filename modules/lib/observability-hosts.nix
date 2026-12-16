@@ -86,6 +86,7 @@
               "greptimedb"
               "greptimedb-envelope"
               "greptimedb-schema"
+              "host-sampler-sender"
               "otel-agent-session"
               "otel-agent-session-envelope"
               "omnigraph-backup-metric"
@@ -118,6 +119,7 @@
           "fleet-deadman"
           "caddy-root-check"
           "fleet-deployer-keycheck"
+          "host-sampler-receiver"
         ]
         // {
           alwaysOn = true;

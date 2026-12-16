@@ -6,6 +6,7 @@
 let
   # Capture outer config for use in imports
   flakeModules = config.flake.modules.nixos;
+  inherit (config.flake.lib.fleet) domain;
 in
 {
   # Export host module to flake namespace
@@ -47,7 +48,13 @@ in
           ntfy-server
           radicle-node
           zt-dns-server
+          host-sampler-receiver
         ]);
+
+      # magnetite's samples, and echo replies over the mesh; the dead-man
+      # posts its silence.
+      services.hostSampler.receiver.hosts.magnetite.echoAddress = "magnetite.${domain}";
+      services.fleet-alert.deadman.samplerStatusFiles = config.services.hostSampler.receiver.statusFiles;
 
       # Disko disk configuration extracted to disko.nix
       # Auto-merged via import-tree

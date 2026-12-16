@@ -10,6 +10,7 @@ let
   inherit (config.flake.lib) meshInterfaces;
   inherit (config.flake.lib) zfsBootInvariants;
   inherit (config.flake.lib) nixEvalLockOomScoreAdj;
+  inherit (config.flake.lib.fleet) domain;
 in
 {
   flake.modules.nixos."machines/nixos/magnetite" =
@@ -59,6 +60,7 @@ in
         devloop-collection
         agent-session-store
         fleet-alert
+        host-sampler-sender
         ntfy-alerter
         effects-vanixiets-secrets
         effects-ironstar-secrets
@@ -75,6 +77,9 @@ in
       services.shared-reference-tree = {
         participants = [ "cameron" ] ++ workerAccountsOn "magnetite";
       };
+
+      # cinnabar records the samples, so a reset here cannot take them.
+      services.hostSampler.sender.to = "cinnabar.${domain}:47919";
 
       # Bootloader: GRUB BIOS mode (CX53 has legacy BIOS only, not UEFI)
       # The hetzner-cloud aspect (srvos's Hetzner hardware module) handles GRUB BIOS configuration
