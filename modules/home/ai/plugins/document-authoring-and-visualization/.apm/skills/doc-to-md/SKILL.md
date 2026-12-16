@@ -37,7 +37,7 @@ Check for arXiv preprint availability.
 If an arXiv ID is provided or discoverable from the DOI, Path A (LaTeX source) is available and is the first choice.
 Otherwise, use Path B (PDF-only).
 When the reference cites a published version, such as a journal DOI, and Path A converts its arXiv version, the two can differ.
-Say which version will be converted when presenting the inputs, and record both in the README (Phase 4).
+Say which version will be converted when presenting the inputs, record both in the README (Phase 4), and proceed: this alone is no reason to wait for the user.
 
 For Path B, the converter is `datalab` unless the invocation passes `--converter marker`.
 `datalab` sends the PDF to Datalab's hosted convert API (datalab.to) and returns in well under a minute for a paper; `marker` runs the same model family locally and can take hours on CPU.
@@ -59,9 +59,8 @@ If they decline, stop, and tell them that rerunning with `--converter marker` co
 When Path B needs a PDF and no path was given, ask the user for one; `/doc-to-md-cmd` finds PDFs with `find-reference-pdf` before invoking this skill.
 
 Present the resolved inputs, chosen pathway, the converter for Path B, and target path `~/projects/<workspace>/<repo-name>/` to the user for confirmation before proceeding.
-With `--confirmed`, present them and proceed without waiting, unless Phase 1 found something the user has not yet seen:
+With `--confirmed`, present them and proceed without waiting, unless Phase 1 found one of these:
 
-- an arXiv version that Path A converts in place of a cited published version;
 - a document that is not published and whose upload needs the user's consent;
 - a Datalab conversion of more than 100 pages in total, for which show the page count and the cost estimate above and wait.
 
