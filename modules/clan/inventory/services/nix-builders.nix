@@ -59,10 +59,13 @@ in
       # fails kvm work with `missing system features` rather than degrading it
       # to an emulated build. uid-range comes from its auto-allocate-uids
       # settings, as on magnetite, so nspawn container tests can route to
-      # either.
+      # either. Its own builds and dispatched ones share 2 slots of 2 cores,
+      # its 4 threads: the measured choice in its machine module.
       pyrite.settings = {
         systems = [ "x86_64-linux" ];
         maxJobs = 1;
+        slots = 2;
+        cores = 2;
         supportedFeatures = [
           "kvm"
           "nixos-test"

@@ -644,10 +644,13 @@ in
       # service (modules/clan/inventory/services/nix-builders.nix).
 
       # Local build concurrency, pyrite's view of ITSELF — distinct from the
-      # nix-builders maxJobs = 1, which is how many jobs stibnite
-      # dispatches TO this machine. Without these two settings the daemon runs
-      # nix's defaults, max-jobs = auto (4 here) and cores = 0 (every thread per
-      # job), i.e. four concurrent derivations each entitled to all four threads.
+      # nix-builders maxJobs = 1, which is how many jobs stibnite dispatches
+      # TO this machine. The slots and cores are set in its nix-builders entry
+      # (services.nixBuildBound): 2 slots of the auto-allocated uid pool, which
+      # bounds its own builds and dispatched ones together, of 2 cores each.
+      # Without them the daemon runs nix's defaults, max-jobs = auto (4 here)
+      # and cores = 0 (every thread per job), i.e. four concurrent derivations
+      # each entitled to all four threads.
       #
       # Hardware: MacBookPro14,1, Intel i5-7360U, 2 physical cores / 4 threads,
       # 2.3 GHz base / 3.6 turbo, 15 W mobile; 15.5 GiB RAM; 15.5 GiB of zstd
@@ -655,9 +658,9 @@ in
       # driver running a niri session, ~7 GiB resident before any build starts.
       #
       # 2 x 2 = 4, the thread count, with no oversubscription on either axis.
-      # modules/checks/pyrite-nix-concurrency.nix asserts that product against
-      # the thread count in machines/pyrite/facter.json rather than against
-      # these literals, so a retune stays legal and an oversubscription does not.
+      # The build bound's judge holds that product against the thread count
+      # the host registry reads from machines/pyrite/facter.json, so a retune
+      # stays legal and an oversubscription does not.
       #
       # Measured, not inferred (logs/pyrite-nix-concurrency-report.md): one
       # fixed workload of eight from-source builds (re2, fmt, capnproto,
@@ -712,10 +715,6 @@ in
       # ~0.5 GiB, and was never the thing that ran the machine out of memory;
       # bounding c_max for the KVM guests is a separate change with its own
       # measurement.
-      nix.settings = {
-        max-jobs = 2;
-        cores = 2;
-      };
 
       # Memory-pressure governance. The evaluation lock serialises
       # nix-eval-jobs (including a remote `just check-fast` aimed at pyrite)
