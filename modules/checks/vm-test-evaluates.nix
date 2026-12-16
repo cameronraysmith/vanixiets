@@ -44,6 +44,10 @@
         vm-test-evaluates-fleet-ingress-outage.class = "small";
         vm-test-evaluates-greptimedb-oom-order.class = "small";
         vm-test-evaluates-greptimedb-pipeline.class = "small";
+        vm-test-evaluates-host-sampler = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-omnigent-worker-isolation.class = "small";
         vm-test-evaluates-omnigraph-local-root.class = "small";
         vm-test-evaluates-omnigraph-seed.class = "small";

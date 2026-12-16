@@ -140,6 +140,10 @@
             };
             package-hindsight.class = "small";
             package-home-package-names.class = "small";
+            package-host-sampler = {
+              class = "medium";
+              measured = false;
+            };
             package-ic-wasm-bin.class = "small";
             package-icp-cli-bin.class = "small";
             package-impressive.class = "small";
