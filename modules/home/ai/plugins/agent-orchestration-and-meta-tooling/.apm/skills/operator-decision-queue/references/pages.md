@@ -131,12 +131,24 @@ template="<skill-dir>/references/page-template.html"
 The page shares `logs/todo/<session>/` with the queue's history copies.
 Those are named by time and end in `.md`, so nothing that reads the history reads a page.
 
-Give the human the page's path in the line.
-Any browser opens the file.
-In Tern, this opens it in a browser block beside the session's pane, when the human asks to see it:
+Give the human the page's path in the line, and show the page as soon as it is written or revised.
+On the local host, the session that writes or revises a page opens it in a browser block beside its own pane, in its own tab, and its message to the human says where to look, such as "review it in the browser block beside NORTH in tab plans", not the bare path.
+A session that relays the item opens the page beside the owner's pane, not its own, or points at the block already showing it; in Tern, `tern inspect` lists each tab's name and every pane's id and session title, and a session's own pane is `$TERN_PANE`.
+Never open a page twice: every session, the owner too, lists the blocks first, and if one already shows the page's address, reloads it there on a revision and points at it.
+A block the person opened, which no session drives, is reloaded the same way and then handed back with `release`, so its settings are the person's again.
+If two blocks show the same page anyway, only the page's owner closes one: it keeps the block beside its own pane and says which block it closed and which stays.
+In Tern, with `pane` set to the owner's pane:
 
 ```bash
-tern browser "{\"op\":\"open\",\"owner\":$TERN_PANE,\"how\":\"beside\",\"url\":\"file://$PWD/$page\"}"
+url="file://$PWD/$page"
+read -r block driven < <(tern browser '{"op":"blocks"}' |
+  jaq -r --arg u "$url" '.ok.blocks[] | select(.url == $u) | "\(.block) \(.driven)"' | head -n 1)
+if [ -n "$block" ]; then
+  tern browser "$(jaq -nc --argjson b "$block" --arg u "$url" '{op: "goto", block: $b, url: $u}')"
+  [ "$driven" = true ] || tern browser "$(jaq -nc --argjson b "$block" '{op: "release", block: $b}')"
+else
+  tern browser "$(jaq -nc --argjson p "$pane" --arg u "$url" '{op: "open", owner: $p, how: "beside", url: $u}')"
+fi
 ```
 
 A page written on a remote host cannot be opened from the human's own machine by a `file://` address.
