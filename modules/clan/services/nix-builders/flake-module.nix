@@ -46,6 +46,10 @@ let
     nixos = config.flake.modules.nixos.secrets;
     darwin = config.flake.modules.darwin.secrets;
   };
+  buildBoundModules = {
+    nixos = config.flake.modules.nixos.nix-build-bound;
+    darwin = config.flake.modules.darwin.nix-build-bound;
+  };
 in
 {
   flake.clan.modules.nix-builders =
@@ -198,6 +202,19 @@ in
           };
         };
 
+      # The build bound from the builder's entry and the host registry's
+      # thread count, for a builder whose entry sets its slots.
+      buildBound =
+        class: settings: machine:
+        lib.optional (settings.slots != null) {
+          imports = [ buildBoundModules.${class} ];
+          services.nixBuildBound = {
+            inherit (settings) slots cores threadDemandPercent;
+            inherit (hosts.${machine.name}) threads;
+            dispatchedJobs = settings.maxJobs;
+          };
+        };
+
       builderInterface = {
         options = {
           systems = lib.mkOption {
@@ -218,6 +235,21 @@ in
             type = lib.types.ints.positive;
             default = 1;
             description = "Concurrent jobs a dispatcher sends to this builder.";
+          };
+          slots = lib.mkOption {
+            type = lib.types.nullOr lib.types.ints.positive;
+            default = null;
+            description = "Builds the host runs at once, dispatched or its own (services.nixBuildBound.slots); null leaves its nix settings alone.";
+          };
+          cores = lib.mkOption {
+            type = lib.types.nullOr lib.types.ints.positive;
+            default = null;
+            description = "Threads each build is told it may use (services.nixBuildBound.cores); set with slots.";
+          };
+          threadDemandPercent = lib.mkOption {
+            type = lib.types.ints.positive;
+            default = 100;
+            description = "How large slots x cores may be, in percent of the host's threads (services.nixBuildBound.threadDemandPercent).";
           };
           speedFactor = lib.mkOption {
             type = lib.types.ints.positive;
@@ -377,7 +409,8 @@ in
                   inputs.nix-grpc-store.nixosModules.server
                   secretsModules.nixos
                   (mkBuilderModule { inherit roles machine; })
-                ];
+                ]
+                ++ buildBound "nixos" settings machine;
                 # Socket activation binds the wildcard at boot, before the mesh
                 # is up; the firewall keeps the port off every other interface.
                 services.nix-grpc-daemon = {
@@ -399,7 +432,8 @@ in
                   inputs.nix-grpc-store.darwinModules.default
                   secretsModules.darwin
                   (mkBuilderModule { inherit roles machine; })
-                ];
+                ]
+                ++ buildBound "darwin" settings machine;
                 services.nix-grpc-daemon = {
                   listen = "[${settings.address}]:${toString port}";
                   # The upstream darwin module asserts this: launchd provides

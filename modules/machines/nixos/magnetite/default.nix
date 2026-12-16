@@ -177,11 +177,12 @@ in
             )
           ) zfsBootInvariants.magnetite
         )
-        # The memory half of the local-build bound below. Every local and
-        # dispatched build runs in this unit's cgroup (use-cgroups is off; a
-        # uid-range build's own cgroup is a child of it). MemoryHigh throttles
-        # and reclaims within the builds, not the rest of the host. zram is
-        # RAM, and the RAM holding a swapped page is charged to no cgroup, so
+        # The memory half of the build bound (services.nixBuildBound, set
+        # from magnetite's nix-builders entry). Every local and dispatched
+        # build runs in this unit's cgroup (use-cgroups is off; a uid-range
+        # build's own cgroup is a child of it). MemoryHigh throttles and
+        # reclaims within the builds, not the rest of the host. zram is RAM,
+        # and the RAM holding a swapped page is charged to no cgroup, so
         # MemoryHigh alone would push build memory into uncharged zram;
         # MemorySwapMax caps that. Neither kills anything: a build over both
         # stalls until nixbot's buildTimeout fails it.
@@ -266,21 +267,6 @@ in
             };
           }
         );
-
-      # The host-wide bound on local builds. max-jobs counts per client
-      # connection and nixbot runs up to 128 `nix build` clients, so max-jobs
-      # never bounded the host. With auto-allocate-uids every local build
-      # holds one 65536-id slot from a pool shared by all the daemon's
-      # clients and waits when none is free, so id-count / 65536 is the
-      # host's limit. slots x cores stays within 1.5 x the 16 threads
-      # (checks.x86_64-linux.magnetite-nix-concurrency); max-jobs is no
-      # higher than the slots, since no client can run more builds than that.
-      # Remote darwin builds take no slot.
-      nix.settings = {
-        id-count = 4 * 65536;
-        cores = 6;
-        max-jobs = 4;
-      };
 
       # Nightly PostgreSQL backups to R2 (back-up-postgresql-off-host design
       # D16), on with this host's postgresql-backup-r2 and
@@ -486,22 +472,6 @@ in
               fleet-alert = unitAdj "fleet-alert";
             };
 
-            # The local-build bound: the settings the daemon reads, and the
-            # unit its builds run in.
-            nixSettings = config.nix.settings;
-            idCount = nixSettings.id-count or null;
-            # nix's per-build slot on Linux (maxIdsPerBuild, 1 << 16).
-            idsPerSlot = 65536;
-            semaphore =
-              (nixSettings.auto-allocate-uids or false)
-              && builtins.elem "auto-allocate-uids" (nixSettings.experimental-features or [ ])
-              && builtins.elem "uid-range" (nixSettings.extra-system-features or [ ])
-              && builtins.isInt idCount
-              && idCount >= idsPerSlot
-              && lib.mod idCount idsPerSlot == 0;
-            slots = if semaphore then idCount / idsPerSlot else 0;
-            maxJobs = nixSettings.max-jobs or null;
-            buildCores = nixSettings.cores or null;
             daemon = config.systemd.services.nix-daemon.serviceConfig;
             daemonHigh = sizeBytes (daemon.MemoryHigh or "");
             daemonSwapMax = sizeBytes (daemon.MemorySwapMax or "");
@@ -539,33 +509,6 @@ in
               message = "magnetite: R7.1, S3 design D12, CAM-73 design D8 and agent-session-telemetry design D14 require the evaluation lock and oom_score_adj nix-eval-jobs > otel-agent-session > perses > greptimedb > opentelemetry-collector > fleet-alert; the lock is ${
                 if config.services.nixEvalLock.enable then "enabled" else "disabled"
               } and the values are ${builtins.toJSON order}.";
-            }
-            # The host-wide local-build semaphore is nix's auto-allocated uid
-            # pool, which exists only with auto-allocate-uids and is what the
-            # uid-range feature advertised to dispatchers runs on. Every build
-            # takes a whole 65536-id slot of it (a uid-range build uses all of
-            # it), so id-count must divide into whole slots.
-            {
-              assertion = semaphore;
-              message = "magnetite: local builds are bounded host-wide only by the auto-allocated uid pool, which needs auto-allocate-uids = true, the auto-allocate-uids experimental feature, the uid-range system feature and an id-count that is a positive multiple of ${toString idsPerSlot}; it has auto-allocate-uids = ${
-                builtins.toJSON (nixSettings.auto-allocate-uids or null)
-              }, experimental-features = ${
-                builtins.toJSON (nixSettings.experimental-features or null)
-              }, extra-system-features = ${
-                builtins.toJSON (nixSettings.extra-system-features or null)
-              }, id-count = ${builtins.toJSON idCount}.";
-            }
-            # max-jobs and cores explicit, and no client asked to run more
-            # builds than the host has slots for. Their product against the
-            # CPU count is checks.x86_64-linux.magnetite-nix-concurrency.
-            {
-              assertion =
-                builtins.isInt maxJobs
-                && builtins.isInt buildCores
-                && buildCores >= 1
-                && maxJobs >= 1
-                && maxJobs <= slots;
-              message = "magnetite: max-jobs must be an integer from 1 to the ${toString slots} build slots of id-count, and cores a positive integer (0 means every thread); it has max-jobs = ${builtins.toJSON maxJobs}, cores = ${builtins.toJSON buildCores}.";
             }
             # The builds' memory throttle and the cap on what they may move
             # into zram, which no cgroup is charged for.
