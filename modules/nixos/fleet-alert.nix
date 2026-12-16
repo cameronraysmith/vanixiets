@@ -373,6 +373,18 @@ let
     attribution = [ ];
   };
 
+  # Raised by the dead-man from the status files of host-sampler receivers
+  # on its host (modules/nixos/host-sampler/), so the silence of a sampled
+  # host is reported by the same runs, state and posts as the evaluator's.
+  hostStreamsSilent = {
+    alert = "HostStreamsSilent";
+    for = 0;
+    severity = "critical";
+    annotations.summary = "Neither samples nor echo replies from the host reached its host-sampler receiver within the receiver's silence window, and its samples did not end with a clean stop: the host is down, reset or hung. The receiver's records hold its last seconds.";
+    presence = [ ];
+    attribution = [ ];
+  };
+
   # The defaults of the options below, and the dead-man's configuration
   # rendered from them, so checks.x86_64-linux.fleet-alert rehearses the
   # dead-man without evaluating a host (S3 review F3).
@@ -388,6 +400,7 @@ let
       topic ? defaults.topic,
       evaluatorHost ? defaults.evaluatorHost,
       heartbeatTopic ? defaults.heartbeatTopic,
+      samplerStatusFiles ? [ ],
     }:
     {
       inherit
@@ -398,8 +411,9 @@ let
         ;
       window = "10m";
       stateFile = "/var/lib/fleet-deadman/state.json";
-      rules = [ alertEvaluatorSilent ];
-    };
+      rules = [ alertEvaluatorSilent ] ++ lib.optional (samplerStatusFiles != [ ]) hostStreamsSilent;
+    }
+    // lib.optionalAttrs (samplerStatusFiles != [ ]) { inherit samplerStatusFiles; };
 
   # ntfy 2.28.0's access decision (world assumption A38;
   # user/manager.go:702-735, user/manager_sqlite.go:90-96): one row decides,
@@ -530,14 +544,27 @@ let
         heartbeats=$(jq -s '[.[] | select(.event == "message")] | length' <<< "$poll")
         echo "fleet-deadman: $heartbeats heartbeat(s) on $heartbeat_topic in the last $window"
 
-        # One instance of the single rule while the window is empty, labelled
+        # One instance of the first rule while the window is empty, labelled
         # with the evaluator's host, which counts as reporting so the
-        # transition's host freeze never holds it.
-        observations=$(jq -c --argjson heartbeats "$heartbeats" '{
+        # transition's host freeze never holds it. With samplerStatusFiles,
+        # one HostStreamsSilent instance per sampled host whose status file
+        # says it is silent and did not stop cleanly; a host whose file is
+        # missing or unreadable is not reporting, so its instance is frozen
+        # rather than resolved.
+        statuses='[]'
+        if jq -e 'has("samplerStatusFiles")' "$config" > /dev/null; then
+          statuses=$(jq -r '.samplerStatusFiles[]' "$config" | while IFS= read -r file; do
+            jq -c . "$file" 2> /dev/null || true
+          done | jq -sc .)
+        fi
+        observations=$(jq -c --argjson heartbeats "$heartbeats" --argjson statuses "$statuses" '{
           storeErrors: [],
-          results: {(.rules[0].alert): (if $heartbeats == 0 then [{labels: {host_name: .evaluatorHost}, value: "1"}] else [] end)},
+          results: ({(.rules[0].alert): (if $heartbeats == 0 then [{labels: {host_name: .evaluatorHost}, value: "1"}] else [] end)}
+            + if (.rules | length) > 1 then
+                {(.rules[1].alert): [$statuses[] | select(.silent == true and .ended != true) | {labels: {host_name: .host}, value: "1"}]}
+              else {} end),
           presence: {},
-          reporting: [.evaluatorHost],
+          reporting: ([.evaluatorHost] + [$statuses[].host] | unique),
           failedLog: []
         }' "$config")
         rules=$(jq -c .rules "$config")
@@ -688,7 +715,12 @@ in
       );
       deadmanConfig = pkgs.writeText "fleet-deadman.json" (
         builtins.toJSON (fleetAlertDeadmanConfig {
-          inherit (cfg.deadman) ntfyUrl topic evaluatorHost;
+          inherit (cfg.deadman)
+            ntfyUrl
+            topic
+            evaluatorHost
+            samplerStatusFiles
+            ;
           # The option the evaluator posts its heartbeat to; declared
           # whether or not this host runs the evaluator.
           heartbeatTopic = cfg.evaluator.heartbeatTopic;
@@ -803,6 +835,11 @@ in
             with a heartbeat in its window pings that URL as its last step (CAM-76).
             A string, never a Nix path, so the URL never enters the store.
           '';
+        };
+        samplerStatusFiles = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "Status files of host-sampler receivers on this host (services.hostSampler.receiver.statusFiles); each run raises HostStreamsSilent for a sampled host whose file says it is silent without a clean stop.";
         };
       };
 

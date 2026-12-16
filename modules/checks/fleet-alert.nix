@@ -1239,6 +1239,9 @@
       deadmanConfigFile = pkgs.writeText "fleet-deadman.json" (
         builtins.toJSON (self.lib.fleetAlertDeadmanConfig { })
       );
+      deadmanSampledConfigFile = pkgs.writeText "fleet-deadman-sampled.json" (
+        builtins.toJSON (self.lib.fleetAlertDeadmanConfig { samplerStatusFiles = [ "sampled.json" ]; })
+      );
 
       # R9.4's build-time negative control: a dead-man that passes any HTTP
       # answer to its probe. --replace-fail proves the edit hit the script.
@@ -1248,6 +1251,16 @@
         chmod +w "$out/bin/fleet-deadman"
         substituteInPlace "$out/bin/fleet-deadman" \
           --replace-fail '[ "$probe" != 403 ]' '[ "$probe" = 000 ]'
+      '';
+
+      # HostStreamsSilent's negative control: a dead-man that counts a
+      # host silent after a clean stop.
+      deadmanSilenceMutant = pkgs.runCommand "fleet-deadman-silence-mutant" { } ''
+        mkdir -p "$out/bin"
+        cp ${lib.getExe deadmanRehearsed} "$out/bin/fleet-deadman"
+        chmod +w "$out/bin/fleet-deadman"
+        substituteInPlace "$out/bin/fleet-deadman" \
+          --replace-fail 'select(.silent == true and .ended != true)' 'select(.silent == true)'
       '';
 
       # The legs take the dead-man executable and fail at the first broken
@@ -1302,8 +1315,9 @@
             [ -s "$work/port" ] || fail "ntfy stub did not start"
             url="http://127.0.0.1:$(cat "$work/port")"
           fi
-          jq --arg url "$url" --arg state "$work/state.json" '.ntfyUrl = $url | .stateFile = $state' \
-            ${deadmanConfigFile} > "$work/config.json"
+          jq --arg url "$url" --arg state "$work/state.json" --arg sampled "$work/sampled.json" \
+            '.ntfyUrl = $url | .stateFile = $state | if has("samplerStatusFiles") then .samplerStatusFiles = [$sampled] else . end' \
+            "$config_file" > "$work/config.json"
           code=0
           FLEET_DEADMAN_CONFIG="$work/config.json" FLEET_ALERT_NOW="$4" FLEET_ALERT_POST_STATUS="''${5:-0}" \
             "$deadman" > "$work/out" 2>&1 || code=$?
@@ -1323,6 +1337,7 @@
         firing="[FIRING] AlertEvaluatorSilent $host"
         resolved="[RESOLVED] AlertEvaluatorSilent $host"
 
+        config_file=${deadmanConfigFile}
         reset
         run 403 200 "$heartbeat" 1000
         [ "$code" = 0 ] || fail "a refused probe and one heartbeat: exit $code, expected 0"
@@ -1372,6 +1387,33 @@
         run 403 200 "$empty" 1600
         [ "$(posts "$firing")" = 2 ] || fail "a failed FIRING was not retried exactly once"
         echo "ok: a failed post fails the run and the next run posts it once"
+
+        # HostStreamsSilent from a host-sampler receiver's status file, beside
+        # a heartbeat that keeps AlertEvaluatorSilent quiet.
+        config_file=${deadmanSampledConfigFile}
+        sampled() {
+          jq -nc --argjson silent "$1" --argjson ended "$2" \
+            '{host: "sampled", silent: $silent, ended: $ended, lastSample: 1, lastEcho: 1, updated: 1}' > "$work/sampled.json"
+        }
+        reset
+        sampled true false
+        run 403 200 "$heartbeat" 1000
+        [ "$code" = 0 ] || fail "a silent sampled host: exit $code"
+        [ "$(posts "[FIRING] HostStreamsSilent sampled")" = 1 ] && [ "$(total)" = 1 ] \
+          || fail "a silent sampled host did not post exactly one FIRING HostStreamsSilent"
+        rm "$work/sampled.json"
+        run 403 200 "$heartbeat" 1300
+        [ "$code" = 0 ] && [ "$(total)" = 1 ] || fail "a missing status file failed the run or resolved the instance"
+        sampled false false
+        run 403 200 "$heartbeat" 1600
+        run 403 200 "$heartbeat" 1900
+        [ "$(posts "[RESOLVED] HostStreamsSilent sampled")" = 1 ] && [ "$(total)" = 2 ] \
+          || fail "a sampled host heard again did not post exactly one RESOLVED HostStreamsSilent"
+        reset
+        sampled true true
+        run 403 200 "$heartbeat" 1000
+        [ "$code" = 0 ] && [ "$(total)" = 0 ] || fail "a host silent after a clean stop raised a post"
+        echo "ok: a silent sampled host posts one FIRING, none after a clean stop, one RESOLVED when heard"
       '';
 
       deadmanRehearsal =
@@ -1396,6 +1438,14 @@
             grep -qF "FAIL: an anonymous publish answered 200 exited 0" mutant.log \
               || { cat mutant.log; echo "FAIL: the probe mutant failed for another reason" >&2; exit 1; }
             echo "ok: the probe mutant is rejected"
+            if ${deadmanLegs} ${deadmanSilenceMutant}/bin/fleet-deadman > silence-mutant.log 2>&1; then
+              cat silence-mutant.log
+              echo "FAIL: the legs accepted a dead-man that counts a host silent after a clean stop" >&2
+              exit 1
+            fi
+            grep -qF "FAIL: a host silent after a clean stop raised a post" silence-mutant.log \
+              || { cat silence-mutant.log; echo "FAIL: the silence mutant failed for another reason" >&2; exit 1; }
+            echo "ok: the silence mutant is rejected"
             touch "$out"
           '';
 
