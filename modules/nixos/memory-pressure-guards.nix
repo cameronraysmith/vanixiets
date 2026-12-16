@@ -1,5 +1,6 @@
-# Kernel-side guards against memory-pressure collapse on hosts that run
-# evaluations and builds next to services or a desktop.
+# Kernel-side guards against memory-pressure collapse, a part of every NixOS
+# host's base: any of them can run evaluations and builds next to services
+# or a desktop.
 #
 # MGLRU thrash protection. With min_ttl_ms at its default 0 the multi-gen LRU
 # will evict any generation, including the working set the host needs to keep

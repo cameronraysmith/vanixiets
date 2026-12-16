@@ -77,7 +77,6 @@ in
         enormous-tests
         generic-linux-binaries
         kvm-declaration
-        memory-pressure-guards
         shared-reference-tree
         ssh-known-hosts
         workstation-ca-trust

@@ -40,6 +40,9 @@
     "base-zfs-force-import"
     "base-zfs-hm-ordering"
     "base-zram-swap"
+    "base-zfs-arc-max"
+    "base-panic-reboot"
+    "memory-pressure-guards"
   ];
   flake.modules.nixos.base.imports = map (
     name: config.flake.modules.nixos.${name}

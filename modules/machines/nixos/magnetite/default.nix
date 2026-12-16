@@ -40,7 +40,6 @@ in
         deploy-record
         kvm-declaration
         magnetite-user-slice-guard
-        memory-pressure-guards
         niks3
         ssh-known-hosts
         stibnite-session
