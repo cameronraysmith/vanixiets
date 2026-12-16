@@ -37,6 +37,7 @@
       "prometheus-smartctl-exporter.service"
       "zfs-assert-*.service"
       "zfs-set-*.service"
+      "unclean-boot*.service"
       # A failed notifier post becomes a SystemdUnitFailed instance, which
       # the evaluator retries until ntfy accepts it (S3 review F2).
       "observability-notify@*.service"
