@@ -186,6 +186,14 @@ class Root(Library):
         self.assertEqual(code, 3)
         self.assertIn("FIND_REFERENCE_PDF_ROOT", stderr)
 
+    @unittest.skipIf(os.geteuid() == 0, "root reads an unreadable directory")
+    def test_an_unreadable_root_is_refused(self):
+        self.add("Abara 2017 - Invented title in a locked library.pdf")
+        os.chmod(self.root, 0)
+        code, lines, stderr = self.find("Abara", "Invented title in a locked library", "2017")
+        self.assertEqual((code, lines), (3, []))
+        self.assertIn("the library root from --root is not readable", stderr)
+
     def configure(self, path):
         config = os.path.join(self.home, ".config", "find-reference-pdf")
         os.makedirs(config, exist_ok=True)

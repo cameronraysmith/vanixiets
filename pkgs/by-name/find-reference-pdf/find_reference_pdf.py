@@ -91,18 +91,25 @@ def configured_root(given):
     return None, None
 
 
-def resolve_root(given):
+def locate_root(given):
     source, value = configured_root(given)
     if source is not None:
         if not os.path.isabs(value) or not os.path.isdir(value):
             fail(EXIT_ROOT, f"the library root from {source} is not an absolute path to a directory")
-        return value
+        return source, value
     matches = [m for m in glob.glob(os.path.expanduser(DRIVE_GLOB)) if os.path.isdir(m)]
     if len(matches) == 1:
-        return matches[0]
+        return DRIVE_GLOB, matches[0]
     if not matches:
         fail(EXIT_ROOT, f"no library root: {ways()}; no directory matches {DRIVE_GLOB}")
     fail(EXIT_ROOT, f"no library root: more than one directory matches {DRIVE_GLOB}, one per Google Drive account; {ways()}")
+
+
+def resolve_root(given):
+    source, root = locate_root(given)
+    if not os.access(root, os.R_OK | os.X_OK):
+        fail(EXIT_ROOT, f"the library root from {source} is not readable")
+    return root
 
 
 def list_pdfs(root):
