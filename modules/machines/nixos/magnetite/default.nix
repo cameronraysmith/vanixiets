@@ -181,21 +181,7 @@ in
               )
             )
           ) zfsBootInvariants.magnetite
-        )
-        # The builds' memory limits. Every local and dispatched build runs in
-        # this unit's cgroup (use-cgroups is off; a uid-range build's own
-        # cgroup is a child of it). MemoryHigh throttles and
-        # reclaims within the builds, not the rest of the host. zram is RAM,
-        # and the RAM holding a swapped page is charged to no cgroup, so
-        # MemoryHigh alone would push build memory into uncharged zram;
-        # MemorySwapMax caps that. Neither kills anything: a build over both
-        # stalls until nixbot's buildTimeout fails it.
-        // {
-          nix-daemon.serviceConfig = {
-            MemoryHigh = "12G";
-            MemorySwapMax = "2G";
-          };
-        };
+        );
 
       # Nightly PostgreSQL backups to R2 (back-up-postgresql-off-host design
       # D16), on with this host's postgresql-backup-r2 and
@@ -386,10 +372,6 @@ in
               opentelemetry-collector = unitAdj "opentelemetry-collector";
               fleet-alert = unitAdj "fleet-alert";
             };
-
-            daemon = config.systemd.services.nix-daemon.serviceConfig;
-            daemonHigh = sizeBytes (daemon.MemoryHigh or "");
-            daemonSwapMax = sizeBytes (daemon.MemorySwapMax or "");
           in
           [
             # R7.1: the store is throttled before its ceiling and never swaps.
@@ -424,14 +406,6 @@ in
               message = "magnetite: R7.1, S3 design D12, CAM-73 design D8 and agent-session-telemetry design D14 require the evaluation lock and oom_score_adj nix-eval-jobs > otel-agent-session > perses > greptimedb > opentelemetry-collector > fleet-alert; the lock is ${
                 if config.services.nixEvalLock.enable then "enabled" else "disabled"
               } and the values are ${builtins.toJSON order}.";
-            }
-            # The builds' memory throttle and the cap on what they may move
-            # into zram, which no cgroup is charged for.
-            {
-              assertion = daemonHigh != null && daemonSwapMax != null && daemonSwapMax < daemonHigh;
-              message = "magnetite: nix-daemon.service needs MemoryHigh and a smaller MemorySwapMax, both with an M or G suffix; it has MemoryHigh = ${
-                builtins.toJSON (daemon.MemoryHigh or null)
-              }, MemorySwapMax = ${builtins.toJSON (daemon.MemorySwapMax or null)}.";
             }
           ]
         );
