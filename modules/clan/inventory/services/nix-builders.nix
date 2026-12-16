@@ -32,17 +32,10 @@ in
       # Hetzner CX53. kvm is not advertised: there is no /dev/kvm (see
       # declaredKvm there), so QEMU VM tests must not route here, while
       # nspawn container tests needing only uid-range still do. speedFactor 2
-      # puts it ahead of pyrite for x86_64-linux. maxJobs is its slots: more
-      # would send work that only waits for a slot, against the
-      # dispatcher's timeouts. 4 slots of 6 cores is 24 of its 16 threads,
-      # within 150 %: builds spend part of their time in I/O and
-      # single-threaded phases.
+      # puts it ahead of pyrite for x86_64-linux.
       magnetite.settings = {
         systems = [ "x86_64-linux" ];
-        maxJobs = 4;
-        slots = 4;
-        cores = 6;
-        threadDemandPercent = 150;
+        maxJobs = 8;
         speedFactor = 2;
         supportedFeatures = [
           "big-parallel"
@@ -59,13 +52,10 @@ in
       # fails kvm work with `missing system features` rather than degrading it
       # to an emulated build. uid-range comes from its auto-allocate-uids
       # settings, as on magnetite, so nspawn container tests can route to
-      # either. Its own builds and dispatched ones share 2 slots of 2 cores,
-      # its 4 threads: the measured choice in its machine module.
+      # either.
       pyrite.settings = {
         systems = [ "x86_64-linux" ];
         maxJobs = 1;
-        slots = 2;
-        cores = 2;
         supportedFeatures = [
           "kvm"
           "nixos-test"

@@ -1,8 +1,8 @@
 # Fleet host registry: flake.fleet.hosts holds one typed record per fleet
 # member, the only place a member's name, system or overlay address is
-# written. `class`, `fqdn`, `address`, `targetHost`, `memoryGiB`, `threads`,
-# `enrolled`, `cloud` and `primaryUser` are read-only fields the submodule
-# derives from the name, the declared fields, the committed flake source,
+# written. `class`, `fqdn`, `address`, `targetHost`, `memoryGiB`, `enrolled`,
+# `cloud` and `primaryUser` are read-only fields the submodule derives from the
+# name, the declared fields, the committed flake source,
 # flake.lib.cloudMachines and the host's user attachments (lib/host-users.nix);
 # `zerotier` carries today's ZeroTier address and member id until ZeroTier is
 # retired. Whether a host is enrolled and whether its cloud server is up are
@@ -150,11 +150,6 @@ let
           type = types.nullOr (types.either types.ints.positive (types.enum [ "unknown" ]));
           description = "Memory in GiB read on the machine (MemTotal, hw.memsize), \"unknown\", or null for a phone or a cloud host, whose memory follows from its machine type.";
         };
-        logicalCpus = lib.mkOption {
-          type = types.nullOr (types.either types.ints.positive (types.enum [ "unknown" ]));
-          default = null;
-          description = "A Mac's logical CPUs (hw.logicalcpu) or \"unknown\"; null on a NixOS host, whose count is read from its hardware report, and on a phone.";
-        };
         # Machines whose primary user's `nix` is iets' classic mode
         # (home/development/nix-classic.nix): a trial, stibnite first.
         nixClassic = lib.mkOption {
@@ -237,14 +232,6 @@ let
           type = types.nullOr (types.either types.ints.positive (types.enum [ "unknown" ]));
           description = "Memory in GiB of a host that runs Nix (a cloud host's from its machine type), \"unknown\", or null for a phone.";
         };
-        # The logical CPUs builds are scheduled against: a NixOS host's from
-        # the one CPU package of machines/<name>/facter.json, which
-        # nixos-facter writes on the machine, a Mac's as declared.
-        threads = lib.mkOption {
-          readOnly = true;
-          type = types.nullOr (types.either types.ints.positive (types.enum [ "unknown" ]));
-          description = "Logical CPUs of a host that runs Nix, \"unknown\" for a Mac not read, or null for a phone.";
-        };
         # Whether clan holds the host's machine key: the committed flake
         # source, never the working tree, is read.
         enrolled = lib.mkOption {
@@ -301,28 +288,6 @@ let
                 if runsNix then "a positive number of GiB or \"unknown\"" else "unset for an android member"
               }";
             config.memory;
-        threads =
-          if config.class == "nixos" then
-            let
-              packages = (builtins.fromJSON (builtins.readFile ../../machines/${name}/facter.json)).hardware.cpu;
-              siblings = if packages == [ ] then 0 else (lib.head packages).siblings or 0;
-            in
-            assert lib.assertMsg (config.logicalCpus == null)
-              "${where}.logicalCpus: set on a NixOS host, whose thread count is read from machines/${name}/facter.json";
-            # `siblings` counts one package's threads; a report with another
-            # shape would make the count mean something else.
-            assert lib.assertMsg (lib.length packages == 1 && siblings > 0)
-              "${where}.threads: machines/${name}/facter.json must report exactly one CPU package with a positive siblings count; re-run nixos-facter and re-derive the thread count";
-            siblings
-          else
-            assert lib.assertMsg ((config.class == "darwin") == (config.logicalCpus != null))
-              "${where}.logicalCpus: ${builtins.toJSON config.logicalCpus} is not ${
-                if config.class == "darwin" then
-                  "a positive count or \"unknown\""
-                else
-                  "unset for an android member"
-              }";
-            config.logicalCpus;
         enrolled = builtins.pathExists (self + "/sops/machines/${name}");
         cloud = cloudRecords.${name} or null;
       };
@@ -481,7 +446,6 @@ in
         memberId = "2419d93451";
       };
       memory = 64;
-      logicalCpus = 18;
       nixClassic = true;
       stateVersion = 4;
       tags = [
@@ -502,7 +466,6 @@ in
         memberId = "0ee971d9e0";
       };
       memory = "unknown";
-      logicalCpus = "unknown";
       nixClassic = false;
       stateVersion = 4;
       tags = [
@@ -523,7 +486,6 @@ in
         memberId = "f754d5ad7e";
       };
       memory = 8;
-      logicalCpus = 8;
       nixClassic = false;
       stateVersion = 4;
       tags = [
@@ -544,10 +506,6 @@ in
         memberId = "1534310ee8";
       };
       memory = 8;
-      # Inferred from the model class, not read on the machine: every 8 GiB
-      # aarch64 Mac (M1, M2 or M3) has 8 cores. `sysctl -n hw.logicalcpu`
-      # there reads it.
-      logicalCpus = 8;
       nixClassic = false;
       stateVersion = 4;
       tags = [

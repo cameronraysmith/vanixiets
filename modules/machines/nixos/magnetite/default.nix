@@ -182,10 +182,9 @@ in
             )
           ) zfsBootInvariants.magnetite
         )
-        # The memory half of the build bound (services.nixBuildBound, set
-        # from magnetite's nix-builders entry). Every local and dispatched
-        # build runs in this unit's cgroup (use-cgroups is off; a uid-range
-        # build's own cgroup is a child of it). MemoryHigh throttles and
+        # The builds' memory limits. Every local and dispatched build runs in
+        # this unit's cgroup (use-cgroups is off; a uid-range build's own
+        # cgroup is a child of it). MemoryHigh throttles and
         # reclaims within the builds, not the rest of the host. zram is RAM,
         # and the RAM holding a swapped page is charged to no cgroup, so
         # MemoryHigh alone would push build memory into uncharged zram;
