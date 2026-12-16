@@ -202,9 +202,9 @@ in
       # higher than the slots, since no client can run more builds than that.
       # Remote darwin builds take no slot.
       nix.settings = {
-        id-count = 4 * 65536;
-        cores = 6;
-        max-jobs = 4;
+        id-count = 8 * 65536;
+        cores = 3;
+        max-jobs = 8;
       };
 
       # Nightly PostgreSQL backups to R2 (back-up-postgresql-off-host design
