@@ -592,6 +592,45 @@ in
       # what clan-infra sets on its zram hosts.
       boot.kernel.sysctl."vm.swappiness" = 100;
 
+      # The ARC's ceiling (base-zfs-arc-max). Reclaim waits on its eviction
+      # while builds and the evaluator are under pressure, and its default
+      # ceiling is nearly all of RAM. Read caching for the store, PostgreSQL
+      # (whose shared_buffers is small) and greptimedb comes from it;
+      # node_zfs_arc_hits and node_zfs_arc_misses show whether it is too
+      # small.
+      vanixiets.zfs.arcMaxGiB = 4;
+
+      # srvos's server profile arms the hardware watchdog at 15 s. A stall of
+      # PID 1 under reclaim can last longer than that and still resolve, and
+      # a reset leaves build directories and interrupted builds behind. At
+      # 120 s, PID 1 pings within the first quarter, so a stall of up to 60 s
+      # resolves on either reading of when the timer resets the host.
+      # The kernel's soft-lockup and RCU-stall detectors fire within that
+      # time, and if the reserved region survives the reset, the console
+      # tail below keeps their lines. The reboot and kexec watchdogs keep
+      # srvos's values. A panic reboots through the base kernel.panic.
+      systemd.settings.Manager.RuntimeWatchdogSec = "120s";
+
+      # A panic or oops, and the kernel console's tail, are written to a RAM
+      # region that a warm reset of the VM is expected to leave in place (not
+      # yet shown on this host), so the next boot can read them: reserve_mem
+      # labels 4 MiB as `oops` early in boot,
+      # ramoops (built as a module, so loaded in the initrd, before
+      # systemd-pstore runs) keeps 64 KiB dump records and a 256 KiB console
+      # record there with ECC, and systemd-pstore moves each record from
+      # /sys/fs/pstore into /var/lib/systemd/pstore. reserve_mem is best
+      # effort: the region moves if the kernel or the memory map changes, and
+      # nothing survives a power cycle of the VM. The kernel parameters take
+      # effect at the next boot.
+      boot.initrd.kernelModules = [ "ramoops" ];
+      boot.kernelParams = [
+        "reserve_mem=4M:4096:oops"
+        "ramoops.mem_name=oops"
+        "ramoops.record_size=65536"
+        "ramoops.console_size=262144"
+        "ramoops.ecc=1"
+      ];
+
       # Memory-pressure governance. nixbot's evaluation overlapping a remote
       # `just check-fast` evaluation OOM-killed this host twice (2026-09-27,
       # 2026-10-01). The evaluation lock serialises every nix-eval-jobs here
