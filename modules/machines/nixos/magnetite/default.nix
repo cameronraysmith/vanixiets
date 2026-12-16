@@ -69,6 +69,7 @@ in
         fleet-alert-server
         omnigraph-server
         greptimedb-server
+        unclean-boot-hold
       ]);
 
       services.shared-reference-tree = {
@@ -497,6 +498,15 @@ in
       # Sessions here take this path with flock(1) directly; the link puts
       # them on the same lock as nix-build-locked.
       services.nixBuildLock.legacyLockFile = "/tmp/cam124-build.lock";
+
+      # nixbot resumes interrupted builds when it starts, so after repeated
+      # resets neither its socket nor its service starts until a person
+      # releases them. gitea-mq builds nothing here; it waits on nixbot's
+      # statuses and times out its own batches.
+      services.uncleanBootHold.units = [
+        "nixbot.socket"
+        "nixbot.service"
+      ];
 
       # Permit binding magnetite's ZeroTier-assigned IPv6 before zerotierone
       # settles on cold boot (mirrors modules/machines/nixos/cinnabar/caddy.nix).
