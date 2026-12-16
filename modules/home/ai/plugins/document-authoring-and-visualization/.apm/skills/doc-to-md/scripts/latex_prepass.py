@@ -23,6 +23,11 @@ stdout, and a status line to stderr:
   description list is keyed by citation key, because pandoc ignores .bbl
   files and runs a thebibliography together into one paragraph without keys.
   With only a .bib, the status names it for pandoc's --citeproc.
+- A custom label, \\item[+] in an itemize or enumerate, becomes bold text at
+  the start of the item; pandoc drops it otherwise. Labels in a description
+  list are its terms and stay.
+- table* becomes table, whose caption pandoc keeps; it drops a table*'s.
+  The repairs are counted on stderr before the status line.
 
 Exit status: 0 prepared; 2 the source cites but has no bibliography pandoc can
 use (no .bbl and no .bib, or a biblatex .bbl with no .bib); 3 a group the
@@ -135,6 +140,35 @@ def keyed_all(text):
     return pattern.sub(replace, text), total
 
 
+LIST_TOKEN = re.compile(r"\\begin\{([A-Za-z]+\*?)\}|\\end\{([A-Za-z]+\*?)\}|\\item\s*\[")
+
+
+def item_labels(text):
+    """Custom labels of itemize and enumerate items as bold text."""
+    out, i, stack, count = [], 0, [], 0
+    for match in LIST_TOKEN.finditer(text):
+        if match.start() < i:
+            continue
+        if match.group(1):
+            stack.append(match.group(1))
+        elif match.group(2):
+            if stack and stack[-1] == match.group(2):
+                stack.pop()
+        elif stack and stack[-1] in ("itemize", "enumerate"):
+            bracket = match.end() - 1
+            close = balanced(text, bracket, "[", "]")
+            out.append(text[i: match.start()])
+            out.append("\\item \\textbf{" + text[bracket + 1: close - 1].strip() + "} ")
+            count += 1
+            i = close
+    out.append(text[i:])
+    return "".join(out), count
+
+
+def wide_tables(text):
+    return re.subn(r"\\(begin|end)\{table\*\}", r"\\\1{table}", text)
+
+
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         self.print_usage(sys.stderr)
@@ -206,7 +240,10 @@ def main():
         code = 2 if citations else 0
     if args.prelude:
         text = prelude(args.prelude, text) + text
+    text, labels = item_labels(text)
+    text, tables = wide_tables(text)
     sys.stdout.write(text)
+    print(f"latex_prepass: repaired item-labels={labels} wide-tables={tables}", file=sys.stderr)
     print(f"latex_prepass: {status}", file=sys.stderr)
     return code
 

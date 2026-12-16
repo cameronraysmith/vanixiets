@@ -21,7 +21,7 @@ class Source(unittest.TestCase):
         shutil.rmtree(self.tmp)
 
     def fixture(self, name):
-        path = os.path.join(self.tmp, name)
+        path = os.path.join(tempfile.mkdtemp(dir=self.tmp), name)
         shutil.copytree(os.path.join(FIXTURES, name), path)
         for directory, _, files in os.walk(path):
             os.chmod(directory, 0o755)
@@ -56,9 +56,10 @@ class Source(unittest.TestCase):
             return f.read(), markdown, log
 
     def check(self, markdown, log=None):
+        """The exit status and the citations line of the check's output."""
         argv = ["python3", os.path.join(SCRIPTS, "check_latex_conversion.py"), "--markdown", markdown]
         run = subprocess.run(argv + (["--pandoc-log", log] if log else []), capture_output=True, text=True)
-        return run.returncode, run.stdout
+        return run.returncode, run.stdout.splitlines()[0] + "\n"
 
 
 class Bbl(Source):

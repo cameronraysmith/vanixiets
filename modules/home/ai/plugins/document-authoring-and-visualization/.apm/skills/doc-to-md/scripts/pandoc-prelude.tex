@@ -11,3 +11,13 @@
 \newcommand{\doi}[1]{doi:#1}
 \newcommand{\newblock}{ }
 \newcommand{\urlprefix}{}
+% elsarticle front matter, which pandoc skips without a word.
+\newcommand{\ead}[2][]{\par Email: #2\par}
+\newcommand{\affiliation}[2][]{\par Affiliation: #2\par}
+\newcommand{\address}[2][]{\par Address: #2\par}
+\newcommand{\tnotetext}[2][]{\par Note: #2\par}
+\newcommand{\fntext}[2][]{\par Note: #2\par}
+\newcommand{\cortext}[2][]{\par Corresponding author: #2\par}
+\newcommand{\tnoteref}[1]{}
+\newcommand{\fnref}[1]{}
+\newcommand{\corref}[1]{}
