@@ -1215,11 +1215,11 @@
     },
     "nixpkgs_6": {
       "locked": {
-        "lastModified": 1796955874,
-        "narHash": "sha256-Mc+UqDEC2ZFN/KuUiC1jGA0OOvjudImNf4CdXJv5AP0=",
-        "rev": "fcfc24a6d8662cc14837411e5a2bcfbe2161bf2f",
+        "lastModified": 1797374197,
+        "narHash": "sha256-H9YxeVn2v68F24WS1GyjCykPM7+iqYZfVJjiA/LhExA=",
+        "rev": "769f2ab92916da6447ebc1c8568d247cf60b6dc9",
         "type": "tarball",
-        "url": "https://releases.nixos.org/nixos/unstable-small/nixos-27.05pre1140371.fcfc24a6d866/nixexprs.tar.xz"
+        "url": "https://releases.nixos.org/nixos/unstable-small/nixos-27.05pre1143433.769f2ab92916/nixexprs.tar.xz"
       },
       "original": {
         "type": "tarball",

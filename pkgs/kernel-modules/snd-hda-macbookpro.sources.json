@@ -1,5 +1,5 @@
 {
-  "kernel": "6.18.66",
+  "kernel": "6.18.68",
   "files": {
     "include/sound/asound.h": "43b5440647929bfef4faea610cb366a7b30e4cb842ad6cd7249165c3f5453ee1",
     "include/sound/control.h": "b3e70e81160f65b39e3a3253fcab2d902bc2adacfb6f06e68eba2193dbaf033d",

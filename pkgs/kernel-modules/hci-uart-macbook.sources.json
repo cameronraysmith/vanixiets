@@ -1,9 +1,9 @@
 {
-  "kernel": "6.18.66",
+  "kernel": "6.18.68",
   "files": {
     "drivers/bluetooth/btbcm.h": "43ab94feac41161ff6adca55002b5494117da72b968a41c972144d92b51d574e",
     "drivers/bluetooth/hci_bcm.c": "7745ad8c06dd7145004524e35f31f7860d067cc3521ea30a5588085155c2e683",
-    "drivers/bluetooth/hci_uart.h": "3dcfe554f41987e667b227f0ecda93f3eb426e46f6bc1fea576363e51b37cb62"
+    "drivers/bluetooth/hci_uart.h": "e107b2364aad1c0d610c9a4fbd259439f32c064395613191eea5c24eda3f93a2"
   },
   "watched": {
     "drivers/bluetooth/Makefile": "3029941aefe5ca9b5f588c27a785910490c8b2c0bd825f2ca145d48278468218"
@@ -140,6 +140,7 @@
     "gpiod_remove_lookup_table": ["EXPORT_SYMBOL_GPL", ""],
     "gpiod_set_value_cansleep": ["EXPORT_SYMBOL_GPL", ""],
     "gpiod_to_irq": ["EXPORT_SYMBOL_GPL", ""],
+    "h4_recv_skb": ["EXPORT_SYMBOL_GPL", ""],
     "hci_alloc_dev_priv": ["EXPORT_SYMBOL", ""],
     "hci_devcd_abort": ["EXPORT_SYMBOL", ""],
     "hci_devcd_append": ["EXPORT_SYMBOL", ""],
