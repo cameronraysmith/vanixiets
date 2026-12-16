@@ -1,7 +1,8 @@
 # checks.x86_64-linux.doc-to-md-scripts runs the unit tests in
 # doc-to-md-scripts/ against the scripts of the doc-to-md skill, with pandoc,
-# on invented LaTeX sources and bibliographies. The scripts and pandoc behave
-# alike on every system, so the check is defined for x86_64-linux alone.
+# on invented LaTeX sources, bibliographies, PDF text and Datalab output. The
+# scripts and pandoc behave alike on every system, so the check is defined
+# for x86_64-linux alone.
 { ... }:
 {
   perSystem =
