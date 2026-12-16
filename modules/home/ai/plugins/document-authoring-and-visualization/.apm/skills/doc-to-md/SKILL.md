@@ -1,7 +1,7 @@
 ---
 name: doc-to-md
 description: Convert a scholarly reference (paper or book) from PDF or arXiv LaTeX source into a structured, modular markdown repository with indexed sections, README, and token counts.
-argument-hint: <reference> [--pdf <path>...] [--workspace <name>] [--aggregate <path>] [--converter datalab|marker]
+argument-hint: <reference> [--pdf <path>...] [--workspace <name>] [--aggregate <path>] [--confirmed] [--converter datalab|marker]
 disable-model-invocation: true
 ---
 
@@ -21,6 +21,8 @@ Parse `$ARGUMENTS` for:
   When provided, the completed repo is added as a subtree to the aggregate after GitHub publish.
 - **Converter**: `datalab` (the default) or `marker`, the tool that converts PDFs in Path B.
   `marker` runs only when the invocation passes `--converter marker`; nothing else selects it.
+- **Confirmed**: `--confirmed`, which doc-to-md-cmd passes after the user confirmed the citation, PDF paths, workspace and aggregate.
+  It skips the confirmation at the end of Phase 1, as described there.
 
 If arguments are ambiguous or incomplete, ask the user to clarify before proceeding.
 
@@ -54,7 +56,14 @@ Estimate the cost as the page count (`qpdf --show-npages`) times the per-page ra
 If the document is not a published work, such as a draft, a manuscript under review or an internal report, ask the user before uploading it.
 If they decline, stop, and tell them that rerunning with `--converter marker` converts it locally.
 
+When Path B needs a PDF and no path was given, ask the user for one; `/doc-to-md-cmd` finds PDFs with `find-reference-pdf` before invoking this skill.
+
 Present the resolved inputs, chosen pathway, the converter for Path B, and target path `~/projects/<workspace>/<repo-name>/` to the user for confirmation before proceeding.
+With `--confirmed`, present them and proceed without waiting, unless Phase 1 found something the user has not yet seen:
+
+- an arXiv version that Path A converts in place of a cited published version;
+- a document that is not published and whose upload needs the user's consent;
+- a Datalab conversion of more than 100 pages in total, for which show the page count and the cost estimate above and wait.
 
 ### Prerequisites
 

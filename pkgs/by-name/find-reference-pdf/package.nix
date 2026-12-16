@@ -44,5 +44,24 @@ finder.overrideAttrs (old: {
           python3 ${./test_find_reference_pdf.py}
           touch $out
         '';
+    tests.skill =
+      runCommand "find-reference-pdf-skill"
+        {
+          nativeBuildInputs = [ python3 ];
+          FIND_REFERENCE_PDF = lib.getExe finder;
+          DOC_TO_MD_CMD_SKILL = ../../../modules/home/ai/plugins/document-authoring-and-visualization/.apm/skills/doc-to-md-cmd/SKILL.md;
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [
+              ./test_find_reference_pdf.py
+              ./test_skill_fields.py
+            ];
+          };
+        }
+        ''
+          cd $src
+          python3 -B test_skill_fields.py
+          touch $out
+        '';
   };
 })
