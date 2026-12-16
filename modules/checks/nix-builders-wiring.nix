@@ -320,7 +320,7 @@
       toMagnetite = expectedDispatch {
         builder = "magnetite";
         systems = [ "x86_64-linux" ];
-        maxJobs = 8;
+        maxJobs = 4;
         speedFactor = 2;
         supportedFeatures = [
           "big-parallel"

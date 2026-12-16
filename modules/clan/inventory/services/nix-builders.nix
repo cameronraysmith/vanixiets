@@ -37,7 +37,7 @@ in
       # that only waits for a slot, against the dispatcher's timeouts.
       magnetite.settings = {
         systems = [ "x86_64-linux" ];
-        maxJobs = 8;
+        maxJobs = 4;
         speedFactor = 2;
         supportedFeatures = [
           "big-parallel"
