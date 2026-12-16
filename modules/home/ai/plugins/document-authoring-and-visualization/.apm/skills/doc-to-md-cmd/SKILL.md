@@ -22,8 +22,8 @@ Confirm each clipboard copy with "On your clipboard." and wait for the next inpu
 
 The workspace defaults to `modeling-workspace` unless the user specifies otherwise.
 The aggregate defaults to `~/projects/modeling-workspace/modeling-references` unless the user specifies otherwise.
-No converter is passed by default, so `/doc-to-md` picks one: Datalab's hosted API when a credential exists, local marker otherwise.
-When the user names a converter (`datalab` or `marker`), append `--converter <name>`.
+No converter is passed by default, so `/doc-to-md` converts PDFs through Datalab's hosted API, and stops when no Datalab credential exists.
+Append `--converter marker` only when the user asks for local marker conversion; a missing credential or a failed request is not such a request.
 Each override persists for the remainder of the session once changed.
 
 ## Command construction
@@ -31,7 +31,7 @@ Each override persists for the remainder of the session once changed.
 The output is a single-line string with this structure:
 
 ```
-/doc-to-md <citation> --pdf '<path1>' ['<path2>' ...] --workspace <workspace> --aggregate <aggregate-path> [--converter <datalab|marker>]
+/doc-to-md <citation> --pdf '<path1>' ['<path2>' ...] --workspace <workspace> --aggregate <aggregate-path> [--converter marker]
 ```
 
 Wrap each PDF path in single quotes to handle spaces.
@@ -59,12 +59,12 @@ Cao Z, Grima R. Analytical distributions for detailed models of
 stochastic gene expression in eukaryotic cells. Proc Natl Acad Sci
 U S A. 2020;117: 4682-4692. doi:10.1073/pnas.1910888117
 
-'/Users/crs58/.../Cao and Grima 2020 - Analytical distributions.pdf'
-'/Users/crs58/.../Cao and Grima 2020 - supplement.pdf'
+'/path/to/library/C/Cao and Grima 2020 - Analytical distributions.pdf'
+'/path/to/library/C/Cao and Grima 2020 - Analytical distributions-supplement.pdf'
 ```
 
 Clipboard output:
 
 ```
-/doc-to-md Cao Z, Grima R. Analytical distributions for detailed models of stochastic gene expression in eukaryotic cells. Proc Natl Acad Sci U S A. 2020;117: 4682-4692. doi:10.1073/pnas.1910888117 --pdf '/Users/crs58/.../Cao and Grima 2020 - Analytical distributions.pdf' '/Users/crs58/.../Cao and Grima 2020 - supplement.pdf' --workspace modeling-workspace --aggregate ~/projects/modeling-workspace/modeling-references
+/doc-to-md Cao Z, Grima R. Analytical distributions for detailed models of stochastic gene expression in eukaryotic cells. Proc Natl Acad Sci U S A. 2020;117: 4682-4692. doi:10.1073/pnas.1910888117 --pdf '/path/to/library/C/Cao and Grima 2020 - Analytical distributions.pdf' '/path/to/library/C/Cao and Grima 2020 - supplement.pdf' --workspace modeling-workspace --aggregate ~/projects/modeling-workspace/modeling-references
 ```

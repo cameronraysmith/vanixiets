@@ -19,8 +19,8 @@ Parse `$ARGUMENTS` for:
 - **Workspace**: target subdirectory name under `~/projects/` (e.g. `modeling-workspace`)
 - **Aggregate**: path to a subtree aggregate repository (e.g. `~/projects/modeling-workspace/modeling-references`).
   When provided, the completed repo is added as a subtree to the aggregate after GitHub publish.
-- **Converter**: `datalab` or `marker`, the tool that converts PDFs in Path B.
-  When absent, Phase 1 resolves it.
+- **Converter**: `datalab` (the default) or `marker`, the tool that converts PDFs in Path B.
+  `marker` runs only when the invocation passes `--converter marker`; nothing else selects it.
 
 If arguments are ambiguous or incomplete, ask the user to clarify before proceeding.
 
@@ -32,20 +32,26 @@ Derive the repo name in lowercase kebab-case as `short-title-or-author-year-desc
 Examples: `effective-theories-in-physics`, `arruda-2025-compositional-amortized-inference`, `ventre-2023-one-model-fits-all`.
 
 Check for arXiv preprint availability.
-If an arXiv ID is provided or discoverable from the DOI, Path A (LaTeX source) is available.
+If an arXiv ID is provided or discoverable from the DOI, Path A (LaTeX source) is available and is the first choice.
 Otherwise, use Path B (PDF-only).
+When the reference cites a published version, such as a journal DOI, and Path A converts its arXiv version, the two can differ.
+Say which version will be converted when presenting the inputs, and record both in the README (Phase 4).
 
-For Path B, resolve the converter.
+For Path B, the converter is `datalab` unless the invocation passes `--converter marker`.
 `datalab` sends the PDF to Datalab's hosted convert API (datalab.to) and returns in well under a minute for a paper; `marker` runs the same model family locally and can take hours on CPU.
-Use `datalab` when `--converter` is absent and a Datalab credential exists:
+Datalab needs a credential, so check for one before anything is created whenever Path B will run with `datalab`:
 
 ```bash
-test -n "$DATALAB_API_KEY" || test -f "${XDG_CONFIG_HOME:-$HOME/.config}/datalab/config.json"
+test -n "${DATALAB_API_KEY:-}" || test -s "${XDG_CONFIG_HOME:-$HOME/.config}/datalab/config.json" || {
+  echo "doc-to-md: no Datalab credential, so this PDF cannot be converted. Set DATALAB_API_KEY or run: uvx --from 'datalab-python-sdk==0.17.0' datalab login. To convert locally instead, rerun with --converter marker." >&2
+  exit 1
+}
 ```
 
-Use `marker` when no credential exists; the user creates one with `uvx --from 'datalab-python-sdk==0.17.0' datalab login`.
+When the check fails, stop and show its message: never switch to `marker` on your own.
 `datalab` uploads the document to a third party and bills the user's Datalab account per page ([pricing](https://www.datalab.to/pricing)).
-If the document is not a published work, such as a draft, a manuscript under review or an internal report, ask the user before uploading it, and use `marker` if they decline.
+If the document is not a published work, such as a draft, a manuscript under review or an internal report, ask the user before uploading it.
+If they decline, stop, and tell them that rerunning with `--converter marker` converts it locally.
 
 Present the resolved inputs, chosen pathway, the converter for Path B, and target path `~/projects/<workspace>/<repo-name>/` to the user for confirmation before proceeding.
 
@@ -105,7 +111,8 @@ pandoc latex/<main>.tex -o <repo-name>.md \
 git add <repo-name>.md && git commit -m "feat: convert LaTeX to markdown via pandoc"
 ```
 
-If pandoc fails on complex LaTeX (custom macros, missing packages), fall back to converting the PDF as in Path B.
+If pandoc fails on complex LaTeX (custom macros, missing packages), the next step is converting the PDF through Datalab as in Path B, never marker.
+Run Phase 1's credential check first, and stop on its message.
 Note the fallback in the README if this occurs.
 
 ### Copy local PDF
@@ -158,7 +165,7 @@ git add pdfs/ && git commit -m "feat: add source PDFs"
 
 ### Convert through Datalab
 
-Skip to "Set up Python environment for marker" when the converter is `marker`.
+Skip to "Set up Python environment for marker" only when the invocation passed `--converter marker`.
 
 One request converts one file, so when the reference has more than one PDF, merge them first, main document first, into `/tmp/doc-to-md/<repo-name>.pdf`, outside the repository.
 The single markdown file that comes back then reads as one document, main text followed by supplement, and Phase 3 splits it like any other.
@@ -224,7 +231,8 @@ rm <stem>/.datalab-output
 git add <stem>/ && git commit -m "feat: convert PDFs via Datalab"
 ```
 
-If the request fails for a reason other than a missing credential, report the error to the user rather than silently switching to `marker`.
+If the request fails, report the error to the user, with the request id and check URL when the CLI printed them, and stop: never switch to `marker` on your own.
+The user may rerun with `--converter marker` to convert locally.
 Path B ends here for `datalab`; continue with Phase 3.
 Without the uv project that the marker steps create, run Phase 4's token counting with `uv run --no-project --with tiktoken python3`.
 
@@ -385,7 +393,7 @@ cat <file>.md | ttok
 
 1. Document title as h1
 2. Authors and formatted citation
-3. Source information: DOI/arXiv link, conversion method (pandoc from LaTeX / Datalab hosted convert with its mode / marker from PDF)
+3. Source information: DOI/arXiv link, conversion method (pandoc from LaTeX / Datalab hosted convert with its mode / marker from PDF), and, when an arXiv version and a published version both exist, which one was converted and the identifier of the other
 4. Files table: filename, brief description, token count
 5. Total token count across all section files
 6. Contents: hierarchical outline showing major sections and key subsections from each file
