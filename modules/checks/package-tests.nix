@@ -22,6 +22,7 @@
         atomic = [ "help" ];
         carly-memory-sync = [ "integration" ];
         comment-gate = [ "self-test" ];
+        find-reference-pdf = [ "matching" ];
         ghq-shared = [
           "acl"
           "handler"
@@ -99,6 +100,10 @@
               measured = false;
             };
             package-comment-gate-test-self-test.class = "small";
+            package-find-reference-pdf-test-matching = {
+              class = "medium";
+              measured = false;
+            };
             package-ghq-shared-test-acl.class = "small";
             package-ghq-shared-test-handler.class = "small";
             # The cases of an update a shallow boundary blocks.
@@ -139,6 +144,10 @@
               measured = false;
             };
             package-comment-gate-test-self-test.class = "small";
+            package-find-reference-pdf-test-matching = {
+              class = "medium";
+              measured = false;
+            };
             package-ghq-shared-test-acl.class = "medium";
             package-ghq-shared-test-handler.class = "medium";
             # The cases of an update a shallow boundary blocks.

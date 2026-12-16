@@ -118,6 +118,10 @@
               measured = false;
             };
             package-docs-diagrams.class = "small";
+            package-find-reference-pdf = {
+              class = "medium";
+              measured = false;
+            };
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health = {
               class = "medium";
@@ -322,6 +326,10 @@
               measured = false;
             };
             package-docs-diagrams.class = "small";
+            package-find-reference-pdf = {
+              class = "medium";
+              measured = false;
+            };
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "medium";
             package-fleet-converge-observations = {
