@@ -36,7 +36,9 @@
 #   fleet-alert/fixture_server.py, which replays canned answers to the
 #   store's PromQL and SQL APIs per run and answers 400 to a query sent to
 #   any database but the one its rule declares. A leg is a timeline of runs
-#   at FLEET_ALERT_NOW. Every run must record one heartbeat at priority min
+#   at FLEET_ALERT_NOW, with every evaluator deadline out of reach of a run,
+#   over the rule table rendered with fixed fixture checks and enormous
+#   tests rather than the repository's. Every run must record one heartbeat at priority min
 #   and post only with NTFY_TOKEN_FILE naming the fixture credential, must
 #   append its alert transitions before its first post, and the alert posts
 #   of the leg must equal its list, as its transitions must where it lists
@@ -51,7 +53,8 @@
 #   LaunchdJobFailed without its kept-alive arm's launch window, a daily
 #   window read as a weekday, every rule posted to the evaluator's topic,
 #   and a windowed rule queried outside its window)
-#   must each produce a non-empty failure list; the store freezes only the
+#   must each fail their leg with exactly the misses they state, the posts
+#   and transitions they make among them; the store freezes only the
 #   instances of the database that failed (review F7). The legs about pyrite render
 #   the host table with its `collect` forced each way, so they hold whatever
 #   pyrite's row says. Each leg, each mutant and the server's controls is a
@@ -80,7 +83,9 @@
 #   auto-flush interval (sizeFlushThirteenHours) and a window at 00:10 UTC
 #   (sizeWindowAfterMidnight). The fixture leg dailyListLeg also requires
 #   each windowed rule's query to be sent only inside its window, and
-#   sizeWindowLeg that the window's five evaluations post one check once.
+#   sizeWindowLeg, the one leg on the deployed table, that the window's
+#   five evaluations post one check once and that the query the evaluator
+#   reads lists every check the gated systems declare once in each list.
 # - withdrawnClause: a withdrawn rule is in neither the evaluator's rule
 #   list nor promtool's file, CheckOutgrewItsClass is deployed, and the
 #   mutants withdrawnReEnabled and sizeWithdrawnByDefault must fail.
@@ -142,7 +147,12 @@
 # IetsEvaluationUnhealthy's queries on GreptimeDB 1.2.1,
 # and its convergenceRule case ConvergenceBehind's;
 # vmTests.x86_64-linux.alert-rule-sql runs CheckOutgrewItsClass's.
-{ self, lib, ... }:
+{
+  self,
+  lib,
+  withSystem,
+  ...
+}:
 {
   perSystem =
     {
@@ -156,7 +166,56 @@
       hosts = self.lib.observabilityHosts;
       notifiedUnits = lib.unique (lib.concatMap (h: h.notifiedUnits) (builtins.attrValues hosts));
       rules = self.lib.fleetAlertRules { inherit lib hosts; };
-      evaluatorRules = builtins.fromJSON rules.json;
+      deployedRules = builtins.fromJSON rules.json;
+      # The fixture legs' table renders CheckOutgrewItsClass and
+      # EnormousTestStale over these instead of the repository's checks and
+      # enormous tests, so adding a check rebuilds only sizeWindowLeg. The
+      # checks span every class, measured and not, on both gated systems.
+      fixtureCheckSizes = {
+        "checks.x86_64-linux.fixture-small" = {
+          class = "small";
+          measured = true;
+        };
+        "checks.x86_64-linux.fixture-medium" = {
+          class = "medium";
+          measured = true;
+        };
+        "checks.x86_64-linux.fixture-unmeasured" = {
+          class = "medium";
+          measured = false;
+        };
+        "checks.aarch64-darwin.fixture-large" = {
+          class = "large";
+          measured = true;
+        };
+        "checks.aarch64-darwin.fixture-enormous" = {
+          class = "enormous";
+          measured = true;
+        };
+      };
+      fixtureEnormousTests = [
+        "fixture-enormous-a"
+        "fixture-enormous-b"
+      ];
+      tableOf =
+        args:
+        self.lib.fleetAlertRules (
+          {
+            inherit lib hosts;
+            checkSizes = fixtureCheckSizes;
+            enormousTests = fixtureEnormousTests;
+          }
+          // args
+        );
+      evaluatorRules = builtins.fromJSON (tableOf { }).json;
+      # Every check the gated systems declare, the source CheckOutgrewItsClass
+      # renders from, for sizeWindowLeg to compare with what it renders.
+      declaredChecks = lib.concatMap (
+        s:
+        withSystem s (
+          { config, ... }: map (n: "checks.${s}.${n}") (builtins.attrNames config.testSizes.checks)
+        )
+      ) self.lib.gatedSystems;
       transitionJq = ../nixos/fleet-alert/transition.jq;
       fixtureServer = ./fleet-alert/fixture_server.py;
       fixtures = lib.importJSON ./fleet-alert/fixtures/series.json;
@@ -171,9 +230,10 @@
         }
         .${severity};
 
-      ruleNamed =
-        alert:
-        lib.findFirst (r: r.alert == alert) (throw "fleet-alert check: no rule ${alert}") evaluatorRules;
+      ruleIn =
+        rulesList: alert:
+        lib.findFirst (r: r.alert == alert) (throw "fleet-alert check: no rule ${alert}") rulesList;
+      ruleNamed = ruleIn deployedRules;
 
       # --- promtool -----------------------------------------------------------
 
@@ -2284,9 +2344,12 @@
           builtins.toJSON {
             storeUrl = "http://127.0.0.1:1";
             user = "regulator";
-            queryTimeoutSec = 10;
-            queryDeadlineSec = 30;
-            postDeadlineSec = 35;
+            # The evaluator's deadlines count wall-clock seconds, which a
+            # loaded builder stretches; no leg tests them, and R9.5 holds the
+            # deployed ones, so here they are out of reach of any run.
+            queryTimeoutSec = 300;
+            queryDeadlineSec = 3600;
+            postDeadlineSec = 3600;
             topic = "fleet-alerts";
             heartbeatTopic = "fleet-heartbeat";
             stateFile = "/nonexistent/state.json";
@@ -2635,8 +2698,7 @@
       omnigraphTableNotifying =
         units:
         builtins.fromJSON
-          (self.lib.fleetAlertRules {
-            inherit lib;
+          (tableOf {
             hosts = hosts // {
               magnetite = hosts.magnetite // {
                 notifiedUnits =
@@ -2786,8 +2848,7 @@
       # exclusion keeps, unit-a on b, unit-b on a and nginx on a.
       twoHostRules =
         builtins.fromJSON
-          (self.lib.fleetAlertRules {
-            inherit lib;
+          (tableOf {
             hosts = {
               a = {
                 collect = true;
@@ -3007,8 +3068,7 @@
       tableWith =
         pyrite:
         builtins.fromJSON
-          (self.lib.fleetAlertRules {
-            inherit lib;
+          (tableOf {
             hosts = hosts // {
               pyrite = hosts.pyrite // pyrite;
             };
@@ -3238,8 +3298,10 @@
       };
       heldList = "pyrite is held by cameron at 0123456789ab until 2026-10-28 13:00:00";
       waitingList = "cinnabar waits for a push deploy of main fedcba987654";
-      # The query of an SQL rule on devloop as the server records it at a step.
-      devloopQuery = alert: step: "${toString step} /v1/sql devloop ${(ruleNamed alert).expr}";
+      # The query of an SQL rule on devloop as the server records it at a
+      # step, in the fixture legs' table.
+      devloopQuery =
+        alert: step: "${toString step} /v1/sql devloop ${(ruleIn evaluatorRules alert).expr}";
       # On t0's day and the next, in EDT (UTC-4). The 09:10 run, 6 min after the
       # list was last seen, ends the instance, as each minute's run does. Each
       # windowed rule's query is sent only inside its window: the list's at
@@ -3286,15 +3348,21 @@
       };
 
       # One outgrown check on every run of CheckOutgrewItsClass's window,
-      # 08:30 to 08:34 EDT on t0's day: one post.
+      # 08:30 to 08:34 EDT on t0's day: one post. The one leg on the
+      # deployed table, so the evaluator sends the query that lists every
+      # declared check, as in production.
       sizeWindowLeg = {
         name = "CheckOutgrewItsClass posts an outgrown check once over the five evaluations of its window";
+        rules = deployedRules;
         steps = map (n: {
           at = minute n;
           series.CheckOutgrewItsClass = [ { value = "median 420.0 s"; } ];
         }) (lib.range 30 34);
         expect = [ "0 [FIRING] CheckOutgrewItsClass low" ];
-        recorded = map (devloopQuery "CheckOutgrewItsClass") (lib.range 0 4);
+        recorded = map (
+          step: "${toString step} /v1/sql devloop ${(ruleNamed "CheckOutgrewItsClass").expr}"
+        ) (lib.range 0 4);
+        listed = declaredChecks;
       };
 
       restartLoopOn =
@@ -3497,8 +3565,7 @@
       onlyStibniteRules =
         stibnite:
         builtins.fromJSON
-          (self.lib.fleetAlertRules {
-            inherit lib;
+          (tableOf {
             hosts = onlyStibniteTable stibnite;
           }).json;
       stibniteOnlySteps =
@@ -3952,7 +4019,6 @@
           datasetQuotaLeg
           windowLeg
           dailyListLeg
-          sizeWindowLeg
           budgetFleetLeg
           budgetLaptopLeg
           budgetFailedLogLeg
@@ -3965,6 +4031,43 @@
           pendingAfterWake
         ]
         ++ darwinLegs;
+
+      joinedText = lines: if lines == [ ] then "nothing" else lib.concatStringsSep "; " lines;
+      # The misses runStep and runLeg record for a leg, by kind; a runtime
+      # mutant states its own with them.
+      missOf = leg: rec {
+        exited =
+          i: code: expected:
+          "${leg.name}: run ${toString i} exited ${toString code}, expected ${toString expected}";
+        postedEarly = i: "${leg.name}: run ${toString i} posted before it appended its alert transitions";
+        unrecorded = line: "${leg.name}: the server did not record exactly one: REQUEST ${line}";
+        outsideWindow =
+          step: "${leg.name}: the server recorded a query outside its window, at step ${toString step}";
+        postsDiffer = "${leg.name}: the alert posts differ from the expected list, posting ";
+        posts = lines: postsDiffer + joinedText lines;
+        transitionsDiffer = "${leg.name}: the alert transitions differ from the expected list, recording ";
+        transitions = lines: transitionsDiffer + joinedText lines;
+        message = text: "${leg.name}: no posted message carries: ${text}";
+      };
+
+      # The query CheckOutgrewItsClass sends, read from the evaluator's
+      # configuration: each finding where its IN list or VALUES list does
+      # not name each declared check exactly once.
+      listedFindingsJq = pkgs.writeText "fleet-alert-listed-findings.jq" ''
+        $declared[0] as $d
+        | [.rules[] | select(.alert == "CheckOutgrewItsClass") | .expr]
+        | if length == 1 then .[0] else error("no single CheckOutgrewItsClass") end
+        | ([capture("WHERE attr IN \\((?<l>[^)]*)\\)")]
+            | if length == 1 then .[0].l else error("no single IN list") end
+            | split(", ") | map(ltrimstr("'") | rtrimstr("'"))) as $in
+        | ([scan("\\('([^']+)', '[a-z]+', [0-9]+, (?:true|false)\\)") | .[0]]) as $values
+        | (if ($in | length) != ($d | length) then "the IN list has \($in | length) entries for \($d | length) declared checks" else empty end),
+          (if ($values | length) != ($d | length) then "the VALUES list has \($values | length) tuples for \($d | length) declared checks" else empty end),
+          (($d - $in)[] | "\(.) is declared and not in the IN list"),
+          (($in - $d)[] | "\(.) is in the IN list and not declared"),
+          (($d - $values)[] | "\(.) is declared and has no VALUES tuple"),
+          (($values - $d)[] | "\(.) has a VALUES tuple and is not declared")
+      '';
 
       runStep =
         leg: step:
@@ -3985,11 +4088,13 @@
             "$evaluator" > "$leg_dir/run-${i}.log" 2>&1 || code=$?
           after=$(wc -l < "$leg_dir/transitions.jsonl")
           [ "$(jq -s --argjson n "$after" 'all(.[]; .transitionLines == $n)' "${posts}")" = true ] \
-            || miss "${leg.name}: run ${i} posted before it appended its alert transitions"
+            || miss ${lib.escapeShellArg ((missOf leg).postedEarly i)}
           tail -n +$((before + 1)) "$leg_dir/transitions.jsonl" \
             | jq -r '"${i} \(.state) \(.rule) \(.host // "-")"' >> "$leg_dir/transitions-actual"
-          [ "$code" = ${exit} ] \
-            || miss "${leg.name}: run ${i} exited $code, expected ${exit}: $(tail -n 3 "$leg_dir/run-${i}.log" | tr '\n' ' ')"
+          if [ "$code" != ${exit} ]; then
+            miss ${lib.escapeShellArg "${leg.name}: run ${i} exited "}"$code"${lib.escapeShellArg ", expected ${exit}"}
+            tail -n 3 "$leg_dir/run-${i}.log" >&2
+          fi
           [ "$(jq -s 'map(select(.topic == "fleet-heartbeat" and any(.headers[]; . == "Priority: min"))) | length' "${posts}")" = ${
             toString (step.heartbeats or 1)
           } ] \
@@ -4052,23 +4157,33 @@
           fi
           ${lib.concatMapStrings (line: ''
             [ "$(grep -cxF -- ${lib.escapeShellArg "REQUEST ${line}"} "$leg_dir/server.log")" = 1 ] \
-              || miss ${lib.escapeShellArg "${leg.name}: the server did not record exactly one: REQUEST ${line}"}
+              || miss ${lib.escapeShellArg ((missOf leg).unrecorded line)}
           '') (leg.recorded or [ ])}
           ${lib.concatMapStrings (line: ''
             [ "$(grep -cxF -- ${lib.escapeShellArg "REQUEST ${line}"} "$leg_dir/server.log")" = 0 ] \
-              || miss ${lib.escapeShellArg "${leg.name}: the server recorded a query outside its window, at step ${builtins.head (lib.splitString " " line)}"}
+              || miss ${lib.escapeShellArg ((missOf leg).outsideWindow (builtins.head (lib.splitString " " line)))}
           '') (leg.unqueried or [ ])}
+          ${lib.optionalString (leg ? listed) ''
+            if jq -r --slurpfile declared ${pkgs.writeText "fleet-alert-declared-checks.json" (builtins.toJSON leg.listed)} \
+                -f ${listedFindingsJq} "$leg_dir/config.json" > "$leg_dir/listed"; then
+              while IFS= read -r finding; do
+                miss ${lib.escapeShellArg "${leg.name}: "}"$finding"
+              done < "$leg_dir/listed"
+            else
+              miss ${lib.escapeShellArg "${leg.name}: the evaluator's configuration holds no readable CheckOutgrewItsClass query"}
+            fi
+          ''}
           if ! diff -u ${expected} "$leg_dir/actual" >&2; then
-            miss ${lib.escapeShellArg "${leg.name}: the alert posts differ from the expected list"}
+            miss ${lib.escapeShellArg (missOf leg).postsDiffer}"$(joined "$leg_dir/actual")"
           fi
           ${lib.optionalString (leg ? transitions) ''
             if ! diff -u ${expectedTransitions} "$leg_dir/transitions-actual" >&2; then
-              miss ${lib.escapeShellArg "${leg.name}: the alert transitions differ from the expected list"}
+              miss ${lib.escapeShellArg (missOf leg).transitionsDiffer}"$(joined "$leg_dir/transitions-actual")"
             fi
           ''}
           ${lib.concatMapStrings (text: ''
             grep -qF -- ${lib.escapeShellArg text} "$leg_dir/messages" \
-              || miss ${lib.escapeShellArg "${leg.name}: no posted message carries: ${text}"}
+              || miss ${lib.escapeShellArg ((missOf leg).message text)}
           '') (leg.messages or [ ])}
         '';
 
@@ -4092,7 +4207,9 @@
         };
 
       # ADR-009 R9.2's runtime mutants; the fifth, a malformed expression, is
-      # promtoolRehearsal's.
+      # promtoolRehearsal's. Each runs one leg, and `fails`, given that leg's
+      # misses by kind, states every miss its mutation causes there, with
+      # the posts and transitions it makes instead.
       runtimeMutants = {
         noStateWrite = {
           evaluator = realEvaluator.overrideAttrs (old: {
@@ -4102,6 +4219,19 @@
           });
           config = realConfig;
           legs = [ oomFiresLeg ];
+          # mark_posted reads the state file that was never written.
+          fails = m: [
+            (m.exited 0 2 0)
+            (m.exited 1 2 0)
+            (m.posts [
+              "0 [FIRING] HostOOMKill magnetite high"
+              "1 [FIRING] HostOOMKill magnetite high"
+            ])
+            (m.transitions [
+              "0 fired HostOOMKill magnetite"
+              "1 fired HostOOMKill magnetite"
+            ])
+          ];
         };
         # The append moved after the posting loop: every post then precedes
         # its run's transitions.
@@ -4118,12 +4248,18 @@
           });
           config = realConfig;
           legs = [ oomFiresLeg ];
+          fails = m: [ (m.postedEarly 0) ];
         };
         # A daily window read as a weekday never opens.
         dailyIgnored = {
           evaluator = evaluatorWith (mutantTransition "dailyIgnored" "$window.daily == true or " "");
           config = realConfig;
           legs = [ dailyListFirst ];
+          fails = m: [
+            (m.unrecorded (devloopQuery "ConvergenceHeldOrWaiting" 0))
+            (m.posts [ ])
+            (m.message "value ${heldList}")
+          ];
         };
         # A windowed rule queried on every run.
         windowQueried = {
@@ -4132,6 +4268,7 @@
           });
           config = realConfig;
           legs = [ dailyListFirst ];
+          fails = m: [ (m.outsideWindow 0) ];
         };
         # Every rule posted to the evaluator's topic.
         topicIgnored = {
@@ -4143,6 +4280,7 @@
           });
           config = realConfig;
           legs = [ dailyListFirst ];
+          fails = m: [ (m.posts [ "0 [FIRING] ConvergenceHeldOrWaiting low" ]) ];
         };
         forZero = {
           evaluator = realEvaluator;
@@ -4150,6 +4288,16 @@
             map (r: if r.alert == "HostMemoryPressure" then r // { for = 0; } else r) evaluatorRules
           );
           legs = [ (fireAndResolve "HostMemoryPressure") ];
+          fails = m: [
+            (m.posts [
+              "0 [FIRING] HostMemoryPressure magnetite default"
+              "11 [RESOLVED] HostMemoryPressure magnetite default"
+            ])
+            (m.transitions [
+              "0 fired HostMemoryPressure magnetite"
+              "11 resolved HostMemoryPressure magnetite"
+            ])
+          ];
         };
         # LangfuseSendFailing at warning would page at priority default.
         langfuseWarning = {
@@ -4160,6 +4308,12 @@
             ) evaluatorRules
           );
           legs = [ langfuseBlocked ];
+          fails = m: [
+            (m.posts [
+              "2 [FIRING] LangfuseSendFailing magnetite default"
+              "5 [RESOLVED] LangfuseSendFailing magnetite default"
+            ])
+          ];
         };
         noStoreFreeze = {
           evaluator = evaluatorWith (
@@ -4169,6 +4323,16 @@
           );
           config = realConfig;
           legs = [ storeErrorLeg ];
+          fails = m: [
+            (m.posts [
+              "0 [FIRING] HostOOMKill magnetite high"
+              "4 [FIRING] StoreQueryFailing devloop high"
+              "4 [FIRING] StoreQueryFailing fleet high"
+              "5 [RESOLVED] HostOOMKill magnetite high"
+              "13 [RESOLVED] StoreQueryFailing devloop high"
+              "13 [RESOLVED] StoreQueryFailing fleet high"
+            ])
+          ];
         };
         noAbsenceFreeze = {
           evaluator = evaluatorWith (
@@ -4178,6 +4342,14 @@
           );
           config = realConfig;
           legs = [ silentHostLeg ];
+          fails = m: [
+            (m.posts [
+              "0 [FIRING] HostOOMKill stibnite high"
+              "5 [RESOLVED] HostOOMKill stibnite high"
+              "11 [FIRING] HostOOMKill stibnite high"
+              "16 [RESOLVED] HostOOMKill stibnite high"
+            ])
+          ];
         };
         noHostsUpdate = {
           evaluator = evaluatorWith (
@@ -4187,6 +4359,14 @@
           );
           config = realConfig;
           legs = [ alwaysOnSilentLeg ];
+          fails = m: [
+            (m.posts [
+              "2 [FIRING] RuleSignalMissing cinnabar default"
+              "2 [FIRING] RuleSignalMissing magnetite default"
+              "10 [RESOLVED] RuleSignalMissing cinnabar default"
+              "10 [RESOLVED] RuleSignalMissing magnetite default"
+            ])
+          ];
         };
         everyQueryToFleet = {
           evaluator = realEvaluator.overrideAttrs (old: {
@@ -4197,11 +4377,21 @@
           });
           config = twoDatabaseConfig;
           legs = [ twoDatabaseLeg ];
+          fails = m: [
+            (m.unrecorded "0 /v1/sql devloop ${(ruleIn evaluatorRules "PullRequestQueueWaitBurn").expr}")
+          ];
         };
         allDatabasesFreeze = {
           evaluator = evaluatorWith allDatabasesFreezeTransition;
           config = realConfig;
           legs = [ devloopFailureLeg ];
+          fails = m: [
+            (m.posts [
+              "0 [FIRING] HostOOMKill magnetite high"
+              "4 [FIRING] StoreQueryFailing devloop high"
+              "11 [RESOLVED] StoreQueryFailing devloop high"
+            ])
+          ];
         };
         alwaysOnMagnetiteOnly = {
           evaluator = realEvaluator;
@@ -4211,6 +4401,10 @@
             ) evaluatorRules
           );
           legs = [ cinnabarSilentLeg ];
+          fails = m: [
+            (m.posts [ ])
+            (m.message "selector=system_memory_usage_bytes")
+          ];
         };
         # 8.3's defect restored: the unloaded arm without its kept-alive
         # exclusion answers a booted-out kept-alive label twice.
@@ -4234,6 +4428,14 @@
             evaluator = realEvaluator;
             config = checkConfig rulesList;
             legs = [ (keptAliveUnloaded rulesList) ];
+            fails = m: [
+              (m.posts [
+                "10 [FIRING] LaunchdJobNotRunning stibnite default"
+                "10 [FIRING] LaunchdJobNotRunning stibnite default"
+                "19 [RESOLVED] LaunchdJobNotRunning stibnite default"
+                "19 [RESOLVED] LaunchdJobNotRunning stibnite default"
+              ])
+            ];
           };
         # darwin-agent-session-telemetry design D6 undone: the rule's union
         # without stibnite's agent-session daemon never sees it stopped.
@@ -4263,6 +4465,7 @@
                 }
               )
             ];
+            fails = m: [ (m.posts [ ]) ];
           };
         # darwin-agent-session-telemetry design D3 undone: LaunchdJobFailed
         # without the agent-session envelope in its exclusion reports the
@@ -4305,6 +4508,7 @@
                 }
               )
             ];
+            fails = m: [ (m.posts [ "5 [FIRING] LaunchdJobFailed stibnite default" ]) ];
           };
         # CAM-92's defect restored: a kept-alive job's abnormal last exit
         # counted for as long as the relaunched job runs.
@@ -4325,25 +4529,40 @@
             evaluator = realEvaluator;
             config = checkConfig rulesList;
             legs = [ (keptAliveRestarted rulesList) ];
+            fails = m: [ (m.posts [ "5 [FIRING] LaunchdJobFailed stibnite default" ]) ];
           };
       };
 
-      # A mutant passes only when its legs record a miss.
+      # A mutant passes only when its leg records exactly the misses it
+      # states, so one that fails its leg for another reason fails here.
       mutantCheck =
         name: mutant:
-        fixtureCheck "mutant-${name}" (runsOf mutant.legs) "R9.2: the runtime mutant ${name} fails a leg" ''
-          echo "=== mutant ${name}"
-          ${lib.concatMapStrings (runLeg {
-            evaluator = lib.getExe mutant.evaluator;
-            inherit (mutant) config;
-          }) mutant.legs}
-          if [ -s "$misses" ]; then
-            echo "mutant ${name} rejected: $(head -n 1 "$misses")"
-          else
-            echo "FAIL: mutant ${name} produced no failure" >&2
-            exit 1
-          fi
-        '';
+        let
+          leg = lib.head mutant.legs;
+          stated = pkgs.writeText "fleet-alert-mutant-${name}-misses" (
+            lib.concatLines (lib.sort builtins.lessThan (lib.unique (mutant.fails (missOf leg))))
+          );
+        in
+        assert lib.assertMsg (
+          builtins.length mutant.legs == 1 && mutant.fails (missOf leg) != [ ]
+        ) "fleet-alert check: the runtime mutant ${name} must run one leg and state its misses";
+        fixtureCheck "mutant-${name}" (runsOf mutant.legs)
+          "R9.2: the runtime mutant ${name} fails its leg as stated"
+          ''
+            echo "=== mutant ${name}"
+            ${runLeg {
+              evaluator = lib.getExe mutant.evaluator;
+              inherit (mutant) config;
+            } leg}
+            LC_ALL=C sort -u "$misses" > "$TMPDIR/recorded"
+            if cmp -s ${stated} "$TMPDIR/recorded"; then
+              echo "mutant ${name} rejected as stated: $(head -n 1 "$TMPDIR/recorded")"
+            else
+              echo "FAIL: mutant ${name} did not fail its leg as stated (- stated, + recorded):" >&2
+              diff -u ${stated} "$TMPDIR/recorded" >&2 || true
+              exit 1
+            fi
+          '';
 
       controlQuery = "SELECT 1 AS value";
       controlResponses = pkgs.writeText "fleet-alert-control-responses.json" (
@@ -4448,6 +4667,10 @@
               printf 'MISS %s\n' "$*" >&2
               printf '%s\n' "$*" >> "$misses"
             }
+            # A file's lines joined as missOf's joinedText joins them.
+            joined() {
+              jq -Rrs 'rtrimstr("\n") | if . == "" then "nothing" else split("\n") | join("; ") end' "$1"
+            }
             ${body}
             touch "$out"
           '';
@@ -4481,6 +4704,7 @@
         ++ [
           (legCheck twoDatabaseConfig twoDatabaseLeg)
           (legCheck twoHostConfig twoHostExclusionLeg)
+          (legCheck (checkConfig deployedRules) sizeWindowLeg)
         ]
         ++ map (legCheck pyriteConfig) [
           laptopSilentLeg
@@ -4595,7 +4819,10 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        fleet-alert.class = "medium";
+        fleet-alert = {
+          class = "large";
+          reason = "the evaluator's only end-to-end test: some 80 derivations, one per leg and runtime mutant, each a sequence of evaluator runs of about 2.3 s against the fixture server, about 2,400 builder-seconds in all, which the gate's concurrency does not bring under 300 s; legs that repeat a mechanism another leg already tests are not yet removed";
+        };
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         fleet-alert =
