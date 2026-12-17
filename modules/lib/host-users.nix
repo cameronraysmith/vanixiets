@@ -95,6 +95,23 @@ let
                 v;
               description = "The Zen profile directory this pair adopts or creates; non-null selects the parts flake.attachmentFieldParts.zenBrowser names. On darwin it is the directory Zen's installs.ini selects.";
             };
+            rootKey = lib.mkOption {
+              type = types.nullOr (
+                types.submodule {
+                  options.serial = lib.mkOption {
+                    type = types.ints.positive;
+                    description = "The YubiKey's serial number, as `ykman list --serials` prints it.";
+                  };
+                }
+              );
+              default = null;
+              apply =
+                v:
+                assert lib.assertMsg (v == null || (host.tags != null && lib.elem "workstation" host.tags))
+                  "${at}.rootKey: set on a host whose tags (${builtins.toJSON host.tags}) are null or lack \"workstation\"";
+                v;
+              description = "The YubiKey holding one of the root secrets identities, which lives at this host and is used from this account; non-null selects the parts flake.attachmentFieldParts.rootKey names. At most one attachment per host has one, and each serial is held once in the fleet.";
+            };
             extraImports = lib.mkOption {
               # raw, not deferredModule: a deferredModule list wraps each
               # module in a fresh one, losing its key, so a module also
@@ -122,12 +139,15 @@ let
             names = lib.attrNames users;
             unknown = lib.filter (n: !(flakeConfig.flake.users ? ${n})) names;
             admins = lib.filter (n: users.${n}.admin) names;
+            rootKeys = lib.filter (n: users.${n}.rootKey != null) names;
           in
           assert lib.assertMsg (
             unknown == [ ]
           ) "${where}: ${lib.concatStringsSep ", " unknown} is not a flake.users key";
           assert lib.assertMsg (host.class != "darwin" || lib.length admins == 1)
             "${where}: a darwin host has exactly one attachment with admin = true, found ${toString (lib.length admins)} (${lib.concatStringsSep ", " admins})";
+          assert lib.assertMsg (lib.length rootKeys <= 1)
+            "${where}: at most one attachment per host has a rootKey, found ${toString (lib.length rootKeys)} (${lib.concatStringsSep ", " rootKeys})";
           users;
         description = "The accounts people hold on the host, keyed by account name (a flake.users key).";
       };
@@ -136,6 +156,30 @@ in
 {
   options.flake.fleet.hosts = lib.mkOption {
     type = types.attrsOf (types.submodule hostUsersModule);
+    # Fleet-wide, so it cannot live in an attachment's apply, which would
+    # read its own value.
+    apply =
+      hosts:
+      let
+        holders = lib.concatLists (
+          lib.mapAttrsToList (
+            host: h:
+            lib.mapAttrsToList (account: a: {
+              inherit (a.rootKey) serial;
+              at = "${host}.users.${account}";
+            }) (lib.filterAttrs (_: a: a.rootKey != null) h.users)
+          ) hosts
+        );
+        bySerial = lib.groupBy (x: toString x.serial) holders;
+        repeated = lib.filterAttrs (_: xs: lib.length xs > 1) bySerial;
+      in
+      assert lib.assertMsg (repeated == { })
+        "flake.fleet.hosts: rootKey serial ${
+          lib.concatStringsSep "; " (
+            lib.mapAttrsToList (s: xs: "${s} is held by ${lib.concatMapStringsSep ", " (x: x.at) xs}") repeated
+          )
+        }; each YubiKey lives at one workstation";
+      hosts;
   };
 
   config.flake.fleet.hosts = {
@@ -170,6 +214,7 @@ in
         linux-workstation
         night-light
       ];
+      rootKey.serial = 32720759;
       zenBrowser.profilePath = "v390cpau.Default Profile";
       overrides =
         {
@@ -209,6 +254,7 @@ in
       admin = true;
       uid = 501;
       omnigraphClient = true;
+      rootKey.serial = 32720546;
       zenBrowser.profilePath = "3vrjsd9j.Default (release)";
       extraImports = [
         homeModules.bitwarden-key-pins
