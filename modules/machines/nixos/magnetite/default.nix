@@ -425,24 +425,15 @@ in
       # what clan-infra sets on its zram hosts.
       boot.kernel.sysctl."vm.swappiness" = 100;
 
-      # The ARC's ceiling (base-zfs-arc-max). Reclaim waits on its eviction
-      # while builds and the evaluator are under pressure, and its default
-      # ceiling is nearly all of RAM. Read caching for the store, PostgreSQL
-      # (whose shared_buffers is small) and greptimedb comes from it;
-      # node_zfs_arc_hits and node_zfs_arc_misses show whether it is too
-      # small.
-      vanixiets.zfs.arcMaxGiB = 4;
-
-      # srvos's server profile arms the hardware watchdog at 15 s. A stall of
-      # PID 1 under reclaim can last longer than that and still resolve, and
-      # a reset leaves build directories and interrupted builds behind. At
-      # 120 s, PID 1 pings within the first quarter, so a stall of up to 60 s
-      # resolves on either reading of when the timer resets the host.
-      # The kernel's soft-lockup and RCU-stall detectors fire within that
-      # time, and if the reserved region survives the reset, the console
-      # tail below keeps their lines. The reboot and kexec watchdogs keep
-      # srvos's values. A panic reboots through the base kernel.panic.
-      systemd.settings.Manager.RuntimeWatchdogSec = "120s";
+      # srvos's server profile arms the hardware watchdog at 15 s. The
+      # kernel's own stall detectors report at about 20 s (soft lockup, twice
+      # watchdog_thresh's 10 s) and 21 s (RCU stall), so a shorter watchdog
+      # can reset the host before the kernel has written anything to the
+      # console record below. 90 s is past both detectors whether the device
+      # resets at its first or its second expiry, at the cost that a hard hang
+      # takes up to about 3 minutes to end. The reboot and kexec watchdogs
+      # keep srvos's values. A panic reboots through the base kernel.panic.
+      systemd.settings.Manager.RuntimeWatchdogSec = "90s";
 
       # A panic or oops, and the kernel console's tail, are written to a RAM
       # region that a warm reset of the VM is expected to leave in place (not

@@ -40,7 +40,6 @@
     "base-zfs-force-import"
     "base-zfs-hm-ordering"
     "base-zram-swap"
-    "base-zfs-arc-max"
     "base-panic-reboot"
     "base-root-key"
     "memory-pressure-guards"
