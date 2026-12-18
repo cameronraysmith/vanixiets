@@ -1,0 +1,282 @@
+#!/usr/bin/env bash
+# with-root-key [--alone] and with-operator-key: one command with one sops
+# identity, deploys refused (status 77) also inside it through guards on PATH.
+# sops adds every identity source it finds, so isolation (--alone, and always
+# in with-operator-key) empties HOME and XDG_CONFIG_HOME and unsets the other
+# SOPS_AGE_* sources and GNUPGHOME. ssh-to-age prints a key it fails on, so the
+# login key is checked first and nothing prompts. Status 78: bad identity.
+# package.nix sets root_identity_file and caller_path ahead of this text.
+
+caller_path="${caller_path:-$PATH}"
+root_identity_file="${root_identity_file:-}"
+
+me="${0##*/}"
+self="$(readlink -f "$0")"
+# Runners that reset PATH (sudo's secure_path) need their own guard; env,
+# nice and the like resolve the command through PATH, where the guards are.
+guard_names=(clan nh darwin-rebuild nixos-rebuild home-manager nix nix-stock sudo doas vanixiets-activate clan-update-ask fleet-deploy-request home-bootstrap)
+always_refused=" vanixiets-activate clan-update-ask fleet-deploy-request home-bootstrap darwin-switch nixos-switch home-switch "
+deploy_apps=" darwin os home default vanixiets-activate clan-update-ask fleet-deploy-request home-bootstrap "
+nix_subcommands="run shell develop build eval flake profile path-info copy store log derivation hash key nar print-dev-env realisation registry repl search why-depends fmt bundle config daemon edit upgrade-nix env"
+
+die() {
+  local status="$1"
+  shift
+  printf '%s: %s\n' "$me" "$*" >&2
+  exit "$status"
+}
+
+refuse() {
+  die 77 "refused ($*): deploys and uploads run only from a deployer's key file that holds no root stub, never with the root or the operator key in reach."
+}
+
+# resolve NAME: the path NAME runs as from caller_path, skipping every guard,
+# this run's or an enclosing wrapper's.
+resolve() {
+  local name="$1" dir dirs
+  if [[ "$name" == */* ]]; then
+    printf '%s\n' "$name"
+    return 0
+  fi
+  IFS=: read -ra dirs <<<"$caller_path"
+  for dir in "${dirs[@]}"; do
+    [[ -n "$dir" && -x "$dir/$name" && ! -d "$dir/$name" ]] || continue
+    [[ "$(readlink -f "$dir/$name")" != */with-sops-identity ]] || continue
+    printf '%s\n' "$dir/$name"
+    return 0
+  done
+  return 1
+}
+
+normalize() {
+  local n="${1##*/}"
+  n="${n#.}"
+  printf '%s\n' "${n%-wrapped}"
+}
+
+# names_of COMMAND: the name it was given by and the name of the file it
+# resolves to, so a renamed link or a store path is judged by what it runs.
+names_of() {
+  local path
+  normalize "$1"
+  if path="$(resolve "$1")" && path="$(readlink -f "$path")"; then
+    normalize "$path"
+  fi
+}
+
+# words ARGS...: the arguments that are not options, up to a lone --.
+words() {
+  local a
+  for a in "$@"; do
+    [[ "$a" == -- ]] && break
+    [[ "$a" == -* ]] || printf '%s\n' "$a"
+  done
+}
+
+clan_deploy() {
+  local w
+  mapfile -t w < <(words "$@")
+  case "${w[0]:-} ${w[1]:-}" in
+    "machines update" | "machines u" | "m update" | "m u" | "machines install" | "m install" | "vars upload" | "va upload")
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+nh_deploy() {
+  local w i
+  mapfile -t w < <(words "$@")
+  for ((i = 0; i < ${#w[@]}; i++)); do
+    case "${w[i]}" in
+      os | darwin | home)
+        case "${w[i + 1]:-}" in
+          switch | boot | test | rollback) return 0 ;;
+        esac
+        return 1
+        ;;
+    esac
+  done
+  return 1
+}
+
+any_word() {
+  local set="$1" a
+  shift
+  while IFS= read -r a; do
+    [[ "$set" == *" $a "* ]] && return 0
+  done < <(words "$@")
+  return 1
+}
+
+# nix_deploy ARGS...: `nix run` of a deploy app, or of the flake's default
+# app, which is the home switch; `nix run` of clan with deploy arguments; and
+# the command of `nix shell` or `nix develop`.
+# The subcommand is the first word that names one, because a setting given
+# before it (--option name value) also leaves non-option words.
+nix_deploy() {
+  local a i installable="" sub="" after=()
+  for ((i = 1; i <= $#; i++)); do
+    a="${!i}"
+    if [[ "$a" == -- ]]; then
+      after=("${@:i+1}")
+      break
+    fi
+    if [[ "$a" == -c || "$a" == --command ]] && [[ "$sub" == shell || "$sub" == develop ]]; then
+      deploy_form "${@:i+1}"
+      return
+    fi
+    [[ "$a" == -* ]] && continue
+    if [[ -z "$sub" ]]; then
+      [[ " $nix_subcommands " == *" $a "* ]] && sub="$a"
+    elif [[ "$a" == *#* && -z "$installable" ]]; then
+      installable="$a"
+    fi
+  done
+  [[ "$sub" == run ]] || return 1
+  [[ -n "$installable" ]] || return 0
+  local attr="${installable##*#}"
+  attr="${attr##*.}"
+  attr="${attr//\"/}"
+  [[ "$deploy_apps" == *" ${attr:-default} "* ]] && return 0
+  if [[ "$attr" == clan || "$attr" == clan-cli ]]; then
+    clan_deploy "${after[@]}"
+    return
+  fi
+  return 1
+}
+
+# skip_to_command PROGRAM ARGS...: the index in ARGS where a command runner
+# (sudo, env, nice...) starts the command it runs; 0 when there is none.
+command_index() {
+  local prog="$1" i a
+  shift
+  for ((i = 1; i <= $#; i++)); do
+    a="${!i}"
+    case "$prog:$a" in
+      *:--) echo $((i + 1)); return ;;
+      sudo:-u | sudo:-g | sudo:-C | sudo:-D | sudo:-h | sudo:-p | sudo:-r | sudo:-t | sudo:-U | sudo:-T | doas:-u | doas:-C | env:-u | env:-C | env:-S | nice:-n | timeout:-s | timeout:-k)
+        i=$((i + 1))
+        ;;
+      env:*=*) ;;
+      *:-*) ;;
+      timeout:*)
+        echo $((i + 1))
+        return
+        ;;
+      *)
+        echo "$i"
+        return
+        ;;
+    esac
+  done
+  echo 0
+}
+
+# deploy_form COMMAND ARGS...: succeeds when COMMAND ARGS is a deploy.
+deploy_form() {
+  [[ $# -ge 1 ]] || return 1
+  local cmd="$1" name idx
+  shift
+  while IFS= read -r name; do
+    [[ "$always_refused" == *" $name "* ]] && return 0
+    case "$name" in
+      clan) clan_deploy "$@" && return 0 ;;
+      nh) nh_deploy "$@" && return 0 ;;
+      darwin-rebuild) any_word " switch activate rollback " "$@" && return 0 ;;
+      nixos-rebuild) { any_word " switch boot test " "$@" || [[ " $* " == *" --rollback "* ]]; } && return 0 ;;
+      home-manager) any_word " switch " "$@" && return 0 ;;
+      nix | nix-stock) nix_deploy "$@" && return 0 ;;
+      sudo | doas | env | nohup | nice | timeout)
+        idx="$(command_index "$name" "$@")"
+        [[ "$idx" -gt 0 ]] && deploy_form "${@:idx}" && return 0
+        ;;
+    esac
+  done < <(names_of "$cmd")
+  return 1
+}
+
+check_stub() {
+  local file="$1" line stubs=0
+  [[ -n "$file" ]] || die 78 "this build names no root identity file."
+  [[ -f "$file" && -r "$file" ]] || die 78 "the root identity file $file is missing or unreadable."
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    case "$line" in
+      '#'* | '') continue ;;
+    esac
+    # The line is never printed: a malformed file may hold a secret key.
+    [[ "$line" =~ ^AGE-PLUGIN-YUBIKEY-1[023456789ACDEFGHJKLMNPQRSTUVWXYZ]+$ ]] ||
+      die 78 "the root identity file $file holds a line that is neither a comment nor an AGE-PLUGIN-YUBIKEY-1 stub."
+    stubs=$((stubs + 1))
+  done <"$file"
+  [[ "$stubs" -eq 1 ]] || die 78 "the root identity file $file holds $stubs AGE-PLUGIN-YUBIKEY-1 stubs; it must hold exactly one."
+}
+
+usage() {
+  die 2 "usage: with-root-key [--alone] <command> [args...] | with-operator-key <command> [args...]"
+}
+
+case "$me" in
+  with-root-key | with-operator-key) ;;
+  *)
+    if deploy_form "$me" "$@"; then
+      refuse "$me $*"
+    fi
+    real="$(resolve "$me")" || die 127 "command not found"
+    exec "$real" "$@"
+    ;;
+esac
+
+alone=false
+if [[ "$me" == with-root-key && "${1:-}" == --alone ]]; then
+  alone=true
+  shift
+fi
+[[ $# -ge 1 && "$1" != -* ]] || usage
+if deploy_form "$@"; then
+  refuse "$*"
+fi
+
+if [[ "$me" == with-operator-key ]]; then
+  alone=true
+  login_key="$HOME/.ssh/id_ed25519"
+  [[ -f "$login_key" ]] || die 78 "there is no login key at $login_key."
+  ssh-keygen -y -P '' -f "$login_key" </dev/null >/dev/null 2>&1 ||
+    die 78 "the login key $login_key is passphrase-protected, unreadable or open to others; with-operator-key does not prompt for a passphrase."
+else
+  check_stub "$root_identity_file"
+fi
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/with-sops-identity.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+guard_dir="$tmp/guards"
+mkdir "$guard_dir"
+for name in "${guard_names[@]}"; do
+  ln -s "$self" "$guard_dir/$name"
+done
+
+set_env=(PATH="$guard_dir:$caller_path")
+unset_env=()
+if [[ "$me" == with-operator-key ]]; then
+  identity="$tmp/operator.txt"
+  # ssh-to-age prints the whole private key in its error message, so its
+  # stderr never reaches the terminal.
+  (umask 077 && env -u SSH_TO_AGE_PASSPHRASE ssh-to-age -private-key -i "$login_key" -o "$identity" </dev/null >/dev/null 2>&1) ||
+    die 78 "ssh-to-age could not convert the login key $login_key."
+  chmod 600 "$identity"
+else
+  identity="$root_identity_file"
+fi
+set_env+=(SOPS_AGE_KEY_FILE="$identity")
+if [[ "$alone" == true ]]; then
+  mkdir -m 700 "$tmp/home"
+  set_env+=(HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home")
+  unset_env=(-u SOPS_AGE_KEY -u SOPS_AGE_KEY_CMD -u SOPS_AGE_SSH_PRIVATE_KEY_FILE -u SOPS_AGE_SSH_PRIVATE_KEY_CMD -u GNUPGHOME)
+fi
+
+status=0
+env "${unset_env[@]}" "${set_env[@]}" "$@" || status=$?
+exit "$status"

@@ -34,7 +34,10 @@
       };
 
       config = {
-        home.packages = [ pkgs.age-plugin-yubikey ];
+        home.packages = [
+          pkgs.age-plugin-yubikey
+          (pkgs.with-sops-identity.override { inherit (cfg) identityFile; })
+        ];
 
         # gpg-agent's scdaemon would otherwise claim the YubiKey's USB
         # interface itself, or open it through pcscd exclusively.

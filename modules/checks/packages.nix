@@ -250,6 +250,10 @@
               class = "small";
               measured = false;
             };
+            package-with-sops-identity = {
+              class = "medium";
+              measured = false;
+            };
             package-worktrunk-bin.class = "small";
             package-xsra.class = "medium";
             package-zen-profile-guard = {
@@ -442,6 +446,10 @@
             package-vanixiets-secrets.class = "small";
             package-wifi-link-watchdog = {
               class = "small";
+              measured = false;
+            };
+            package-with-sops-identity = {
+              class = "medium";
               measured = false;
             };
             package-worktrunk-bin.class = "small";

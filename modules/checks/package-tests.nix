@@ -56,6 +56,7 @@
           "unit"
         ];
         vanixiets-publish = [ "self-test" ];
+        with-sops-identity = [ "integration" ];
       }
       # pkgs/by-name/renovate is packaged for x86_64-linux only.
       // lib.optionalAttrs (system == "x86_64-linux") {
@@ -143,6 +144,10 @@
             package-vanixiets-docs-test-typecheck.class = "small";
             package-vanixiets-docs-test-unit.class = "small";
             package-vanixiets-publish-test-self-test.class = "medium";
+            package-with-sops-identity-test-integration = {
+              class = "medium";
+              measured = false;
+            };
           };
           aarch64-darwin = {
             package-atomic-test-help.class = "small";
@@ -194,6 +199,10 @@
             package-vanixiets-docs-test-typecheck.class = "small";
             package-vanixiets-docs-test-unit.class = "medium";
             package-vanixiets-publish-test-self-test.class = "medium";
+            package-with-sops-identity-test-integration = {
+              class = "medium";
+              measured = false;
+            };
           };
         }
         .${system} or { };

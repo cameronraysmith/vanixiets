@@ -28,26 +28,11 @@
         # used by clan secrets (~/.config/sops/age/keys.txt)
         sops.age.keyFile = lib.mkDefault "${config.xdg.configHome}/sops/age/keys.txt";
 
-        # Age plugins for hardware token support
-        sops.age.plugins = [ pkgs.age-plugin-yubikey ];
-
-        # Workaround: Darwin LaunchAgent needs system paths for getconf
-        # The LaunchAgent sets PATH to only age plugin paths, but sops-install-secrets
-        # needs /usr/bin/getconf to determine DARWIN_USER_TEMP_DIR.
-        # TODO: Remove after sops-nix is updated with upstream fix that adds system paths
-        launchd.agents.sops-nix.config.EnvironmentVariables.PATH =
-          lib.mkIf pkgs.stdenv.hostPlatform.isDarwin
-            (
-              lib.mkForce (
-                lib.concatStringsSep ":" [
-                  (lib.makeBinPath config.sops.age.plugins)
-                  "/usr/bin"
-                  "/bin"
-                  "/usr/sbin"
-                  "/sbin"
-                ]
-              )
-            );
+        # No sops.age.plugins: this unit runs unattended at login and boot, and
+        # a plugin on its PATH would let it ask for a YubiKey. The root's
+        # plugin reaches only the person's PATH (home/security/root-key.nix).
+        # With no plugins, sops-nix's own agent PATH is the darwin system
+        # directories, which sops-install-secrets needs for getconf.
 
         # sops-nix's own darwin activation entry boots the agent out of and into
         # gui/<uid>, which fails the activation for an account with no screen
