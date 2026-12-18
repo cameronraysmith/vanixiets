@@ -402,20 +402,8 @@ NixOS is migrating toward clan vars for all secrets.
 
 ### Setting up legacy sops-nix on NixOS
 
-The process mirrors darwin.
-On the NixOS machine:
-
-```bash
-# Create the sops directory
-mkdir -p ~/.config/sops/age
-
-# Either copy your age key from another machine
-scp yourworkstation:~/.config/sops/age/keys.txt ~/.config/sops/age/
-
-# Or derive a new one from your SSH key
-ssh-to-age -private-key -i ~/.ssh/id_ed25519 > ~/.config/sops/age/keys.txt
-chmod 600 ~/.config/sops/age/keys.txt
-```
+The process mirrors darwin: on the NixOS machine, copy your personal identity from a workstation that already holds it, as [Workstation age key](/guides/secrets-management#workstation-age-key) describes.
+That procedure copies the one identity the registry records for you, never the whole `keys.txt`, and never a key tied to one workstation; do not derive a key from an SSH key.
 
 After setting up the key, your user's sops secrets will decrypt during home-manager activation.
 

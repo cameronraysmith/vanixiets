@@ -47,6 +47,16 @@ Each `readerKeys.<name>` MAY declare a `description`, null by default.
 - **WHEN** `flake.secretRotation.classes` is evaluated
 - **THEN** `ca-key` has `intervalDays = 1095` and `expiryLeadDays = 180`, and `leaf-cert` has `intervalDays = null` and `expiryLeadDays = 30`
 
+### Requirement: A reader key names its clan users and may declare its files
+
+Each `readerKeys.<name>` MAY declare `clanUsers`, the clan users whose `sops/users/<u>/key.json` lists its recipient, and `reads`, the repository-relative paths of the only encrypted files that may name its recipient.
+`clanUsers` SHALL default to the empty list and `reads` to null, which leaves the key's reach to the rules and groups that name it.
+
+#### Scenario: The operator key's clan users are evaluated
+
+- **WHEN** `flake.secretRotation.readerKeys.admin-user` is evaluated
+- **THEN** its `clanUsers` is `[ "cameron" "crs58" ]` and its `reads` is null
+
 ### Requirement: Identifiers and fixtures are never replaced
 
 Each `classes.<class>` MAY declare `neverReplaced`, false by default, and exactly `identifier` and `fixture` SHALL set it.

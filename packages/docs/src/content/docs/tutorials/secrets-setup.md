@@ -6,7 +6,7 @@ sidebar:
 ---
 
 This tutorial teaches you how secrets management works in this infrastructure.
-You'll understand the two places secrets live, derive your age key from your SSH key in Bitwarden, and set up user secrets that deploy with your configuration.
+You'll understand the two places secrets live, generate your own age key, and set up user secrets that deploy with your configuration.
 
 ## What you will learn
 
@@ -14,7 +14,7 @@ By the end of this tutorial, you will understand:
 
 - How clan vars and the legacy sops tree divide the fleet's secrets
 - How age encryption provides the foundation for both
-- How your workstation age key is derived from your Bitwarden SSH key
+- How your workstation age key is generated and recorded
 - How sops-nix delivers your secrets during home-manager activation
 - How the repository checks that the public keys it names stay in agreement
 
@@ -24,8 +24,6 @@ Before starting, you should have:
 
 - Completed the [Bootstrap to Activation Tutorial](/tutorials/bootstrap-to-activation)
 - Your machine activated and working
-- An SSH key item in Bitwarden (item type "SSH key"), named `sops-<identity>-user-ssh`
-- The Bitwarden CLI (`bw`, from your home profile)
 
 ## Estimated time
 
@@ -64,43 +62,21 @@ In this infrastructure:
 - Your **age private key** lives at `~/.config/sops/age/keys.txt` and decrypts your secrets
 - Your **age public key** is an anchor in `.sops.yaml`, so sops encrypts your files to it
 
-### Why derive from SSH keys?
+### Why a key of your own?
 
-Your age key is not generated separately; it is computed from your SSH key with `ssh-to-age`.
-The same SSH key always yields the same age key, so:
+Your age key is generated with `age-keygen`, whose fleet version makes post-quantum keys, and is never derived from an SSH key: `ssh-to-age` makes only classical keys.
+The repository records its public half in `flake.secretRotation.readerKeys`, so it can check from public data alone that your `.sops.yaml` anchor is the key recorded for you.
+The classical keys in use today, the operator key among them, are `ssh-to-age` images of login keys; they are the exception until the classical readers are removed.
 
-- every workstation you use ends up with the same personal key;
-- nothing new needs backing up, because Bitwarden already holds the SSH key;
-- the repository can check, from public data alone, that your `.sops.yaml` anchor is the image of the login key in your `modules/home/users/<user>/meta.nix`.
-
-## Step 2: Derive your age key from Bitwarden
-
-```bash
-# Log in once, then unlock for this shell
-bw login            # only if `bw status` says unauthenticated
-export BW_SESSION=$(bw unlock --raw)
-
-# Confirm the item and print its age public key
-bw get item sops-<identity>-user-ssh | jq -r .sshKey.publicKey | ssh-to-age
-```
-
-Now append the private key to your key file, unless it is already there.
-The key goes straight from Bitwarden through `ssh-to-age` into the file; it is never written anywhere else.
+## Step 2: Generate your age key
 
 ```bash
 mkdir -p ~/.config/sops/age && chmod 700 ~/.config/sops/age
-pub=$(bw get item sops-<identity>-user-ssh | jq -r .sshKey.publicKey | ssh-to-age)
-if [ -f ~/.config/sops/age/keys.txt ] && age-keygen -y ~/.config/sops/age/keys.txt | grep -qx "$pub"; then
-  echo "already present"
-else
-  ( umask 077
-    bw get item sops-<identity>-user-ssh | jq -r .sshKey.privateKey | ssh-to-age -private-key \
-      >> ~/.config/sops/age/keys.txt )
-fi
-bw lock
+( umask 077; age-keygen >> ~/.config/sops/age/keys.txt )   # prints your public key
 ```
 
 Always append: `keys.txt` may hold identities for other repositories.
+On a further workstation, copy this identity rather than generating another, as [Workstation age key](/guides/secrets-management#workstation-age-key) describes.
 
 Verify:
 
@@ -118,7 +94,7 @@ A new user's key and rule look like this:
 keys:
   - &admin age1…            # offline recovery key
   - &admin-user age1…       # the operator identity
-  - &yourname-user age1…    # your key from Step 2
+  - &yourname-user age1pq1… # your key from Step 2
 
 creation_rules:
   - path_regex: secrets/home-manager/users/yourname/.*\.yaml$
@@ -130,7 +106,7 @@ creation_rules:
 ```
 
 Every rule lists `*admin` (recovery) and `*admin-user` (so the operator can maintain the file).
-The correspondence check classifies every anchor, so a new user anchor also needs an entry in the user table of `modules/checks/sops-correspondence.nix`, mapping it to your flake user; the check then confirms it is the `ssh-to-age` image of the first key in your `meta.nix` `sshKeys`.
+The correspondence check requires every anchor to be named after a `flake.secretRotation.readerKeys` entry (`modules/lib/secret-rotation/`) and to equal its recipient, so record your key there first: its recipient, type `mlkem768-x25519`, custody, holder and roles, with `clanUsers` if you are also a clan user.
 
 ```bash
 nix build .#checks.x86_64-linux.sops-correspondence
@@ -187,8 +163,8 @@ If you work on a NixOS host, ask the operator to provision your bridge key (`jus
 
 - **Clan vars** holds machine and generated secrets on every host, read with the machine key that clan installs
 - **The legacy tree** holds hand-written secrets, read with personal keys
-- **Your personal key** is derived from your Bitwarden SSH key, so it is the same everywhere
-- **The correspondence check** confirms every public key the repository names, without Bitwarden
+- **Your personal key** is generated once and copied to each further workstation, so it is the same everywhere
+- **The correspondence check** confirms every public key the repository names against the reader-key registry
 
 ## Next steps
 

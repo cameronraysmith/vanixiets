@@ -27,9 +27,9 @@ vanixiets keeps secrets in two sops trees that share one operator identity.
 - **Cluster secrets:** `secrets/clusters/local/`, also read in CI through the `SOPS_AGE_KEY` secret (the `&ci` key).
 - **The `claude-sandbox` profile**, whose key the Claude Code cloud environment supplies in `SOPS_AGE_KEY`.
 
-**Bitwarden** holds the SSH key pairs (items of type SSH key named `sops-<identity>-user-ssh`) whose `ssh-to-age` images are the legacy tree's user recipients. It is the source for a workstation's `keys.txt` entry and for bridge keys. It holds no clan machine key. The `&admin` key is an offline recovery key, not in Bitwarden.
+**Bitwarden** holds the SSH key pairs (items of type SSH key named `sops-<identity>-user-ssh`) whose `ssh-to-age` images are the legacy tree's user recipients today. It is the source for bridge keys. It holds no clan machine key. The `&admin` key is an offline recovery key, not in Bitwarden.
 
-The flake check `checks.x86_64-linux.sops-correspondence` keeps the public keys in agreement: user anchors and clan user keys against users' login keys, machine anchors against `sops/machines`, the blackphos host-key anchor against its pinned host key, and every file's recipients against its `.sops.yaml` rule. NixOS hosts also fail evaluation when a bridge key they use is not encrypted to them.
+The flake check `checks.x86_64-linux.sops-correspondence` keeps the public keys in agreement: every `.sops.yaml` anchor against the recipient of the `flake.secretRotation.readerKeys` entry it is named after, every clan user's `key.json` against the recipients of the entries whose `clanUsers` name it, machine anchors against `sops/machines`, the blackphos host-key anchor against its pinned host key, every file's recipients against its `.sops.yaml` rule, and a key whose entry declares `reads` against exactly those files. NixOS hosts also fail evaluation when a bridge key they use is not encrypted to them.
 
 ## Clan vars
 
@@ -81,26 +81,38 @@ The expected keys are in `flake.lib.darwinMachineKeys`.
 
 ## Workstation age key
 
-A person's workstation key for the legacy tree is derived from their SSH key in Bitwarden, so it is the same on every workstation and matches the anchor the correspondence check verifies.
-There is no other convention: never generate an unrelated age key for a person.
+A person's workstation key is their identity file: the private half of the reader key that `flake.secretRotation.readerKeys` records for them, kept where that entry's `custody` says.
+Every key made from now on is generated with `age-keygen`, whose fleet version makes post-quantum keys, and never derived from an SSH key; the registry records it before any file names it.
+The exception is the classical keys in use today, the operator key among them, which are `ssh-to-age` images of login keys (type `x25519-from-ssh` in the registry); they stay until the classical readers are removed.
+
+A new key is appended to the key file, and `age-keygen` prints its public half; record that as the next section describes:
 
 ```bash
-export BW_SESSION=$(bw unlock --raw)
 mkdir -p ~/.config/sops/age && chmod 700 ~/.config/sops/age
-pub=$(bw get item sops-<identity>-user-ssh | jq -r .sshKey.publicKey | ssh-to-age)
-if [ -f ~/.config/sops/age/keys.txt ] && age-keygen -y ~/.config/sops/age/keys.txt | grep -qx "$pub"; then
-  echo "already present"
-else
-  ( umask 077
-    bw get item sops-<identity>-user-ssh | jq -r .sshKey.privateKey | ssh-to-age -private-key \
-      >> ~/.config/sops/age/keys.txt )
-fi
-bw lock
+( umask 077; age-keygen >> ~/.config/sops/age/keys.txt )
 ```
 
+On a further workstation, copy the identity from a workstation that already holds it, so the key is the same on every workstation and matches the recipient the correspondence check verifies.
+A key whose registry entry carries the `deployer` role or declares `reads` is tied to one workstation and is never copied by this procedure.
+
+```bash
+pub=$(nix eval --raw .#secretRotation.readerKeys.<name>.recipient)
+mkdir -p ~/.config/sops/age && chmod 700 ~/.config/sops/age
+if [ -f ~/.config/sops/age/keys.txt ] && age-keygen -y ~/.config/sops/age/keys.txt | grep -qxF "$pub"; then
+  echo "already present"
+else
+  ssh <workstation> sh -s "$pub" <<'EOF' | ( umask 077; cat >> ~/.config/sops/age/keys.txt )
+grep '^AGE-SECRET-KEY-' ~/.config/sops/age/keys.txt | while read -r id; do
+  [ "$(printf '%s\n' "$id" | age-keygen -y)" = "$1" ] && printf '%s\n' "$id"
+done
+EOF
+fi
+```
+
+`<name>` is your entry in the registry, for example `raquel-user`, and `<workstation>` one that already decrypts your files.
+The identity travels over the SSH session and is written only into `keys.txt`, which the `umask` creates with mode 600 when it does not exist yet.
 The procedure only appends: `keys.txt` may hold identities for other repositories, so never overwrite it.
-`bw` is the nixpkgs Bitwarden CLI from the home profile.
-Check the result: `age-keygen -y ~/.config/sops/age/keys.txt` lists the public key that `.sops.yaml` names for you.
+Check the result: `age-keygen -y ~/.config/sops/age/keys.txt` lists `$pub`.
 
 ## Working with legacy secrets
 
@@ -140,7 +152,7 @@ No tool writes `.sops.yaml` or a host key; these are procedures, and the corresp
 
 **A recipient of the legacy tree** (adding, replacing or removing a person, machine or host key):
 
-1. Edit the anchor or the rule in `.sops.yaml`.
+1. Record the key in `flake.secretRotation.readerKeys` (`modules/lib/secret-rotation/`) with its recipient, type, custody and roles, `clanUsers` for each clan user whose `key.json` lists it, and `reads` when it may read only certain files. Name its `.sops.yaml` anchor after the entry, then edit the anchor or the rule.
 2. Re-apply the rules: `just secrets update-all-keys`.
 3. For each file that lost a recipient, renew its data key: `sops rotate --in-place <file>`. `updatekeys` keeps the old data key, so without this a removed recipient could read values written later. Earlier commits stay readable by their recipients of the time; rotate the credential values themselves if that matters.
 4. If a bridge identity is affected, re-provision it: `just secrets provision-bridge-key <identity> [bitwarden-item]`. It encrypts the derived key straight from a pipe; no plaintext touches disk.

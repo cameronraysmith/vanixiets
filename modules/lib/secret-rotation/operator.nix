@@ -32,6 +32,10 @@
         "password-manager"
       ];
       holder = "cameron";
+      clanUsers = [
+        "cameron"
+        "crs58"
+      ];
       roles = [
         "root"
         "home"
@@ -43,6 +47,7 @@
       type = "x25519-from-ssh";
       custody = [ "unrecorded" ];
       holder = "raquel";
+      clanUsers = [ "raquel" ];
       roles = [ "home" ];
       description = "Derived by ssh-to-age from the SSH key the .sops.yaml anchor names sops-raquel-user-ssh. The clan user raquel names the same recipient.";
     };
@@ -51,6 +56,7 @@
       type = "x25519-from-ssh";
       custody = [ "unrecorded" ];
       holder = "janettesmith";
+      clanUsers = [ "janettesmith" ];
       roles = [ "home" ];
       description = "Derived by ssh-to-age from an SSH key. The clan user janettesmith names the same recipient.";
     };
@@ -59,6 +65,7 @@
       type = "x25519-from-ssh";
       custody = [ "unrecorded" ];
       holder = "christophersmith";
+      clanUsers = [ "christophersmith" ];
       roles = [ "home" ];
       description = "Derived by ssh-to-age from an SSH key. The clan user christophersmith names the same recipient.";
     };

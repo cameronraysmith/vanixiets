@@ -116,7 +116,8 @@ On a NixOS host, the user's clan instance (`modules/clan/inventory/services/user
 
 User secrets live in the legacy sops tree, one file per user.
 
-Add the user's age public key to `.sops.yaml` (the `ssh-to-age` image of the first `sshKeys` entry in the user's `meta.nix`, derived from their Bitwarden SSH key) with a rule for their file:
+The user generates a new age key with `age-keygen`, never deriving it from an SSH key ([Workstation age key](/guides/secrets-management#workstation-age-key)).
+Record its public half in `flake.secretRotation.readerKeys` (`modules/lib/secret-rotation/`) under the anchor's name, with `clanUsers` if the user is also a clan user, then add the anchor to `.sops.yaml` with a rule for their file:
 
 ```yaml
 keys:
@@ -131,7 +132,7 @@ creation_rules:
         - *raquel-user
 ```
 
-Add the anchor to the user table in `modules/checks/sops-correspondence.nix`, then create the secrets file:
+`checks.x86_64-linux.sops-correspondence` fails until the anchor equals the recorded recipient. Then create the secrets file:
 
 ```bash
 sops secrets/home-manager/users/raquel/secrets.yaml

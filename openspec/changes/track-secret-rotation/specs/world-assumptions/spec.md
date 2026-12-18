@@ -645,3 +645,15 @@ A term found to denote two distinct phenomena within this repository's vocabular
 - **WHEN** the designation lint finds a content noun in a behavioral requirement that resolves to no row in this table
 - **THEN** the noun is either added here as a world or shared phenomenon, or the requirement using it is redirected toward the interface stratum, and neither disposition is applied silently
 
+### Requirement: A121 — A Bitwarden SSH key item carries its key pair in the sshKey fields
+
+It is true of Bitwarden's SSH key item type, independent of what this fleet builds, that `bw get item <name>` for such an item returns JSON whose `.sshKey.privateKey` holds the OpenSSH private key and `.sshKey.publicKey` the public key.
+A requirement relying on this assumption SHALL name it.
+
+**Stale**: the workstation key procedure now copies the person's identity file and no longer reads these fields; the assumption is kept, unchanged in substance, for the classical keys derived from Bitwarden SSH items and for `provision-bridge-key`, until the classical readers are removed.
+
+**Evidence**: `justfile` `provision-bridge-key` reads these fields and produced `secrets/bridge/crs58-age-key.enc` and `secrets/bridge/tara-age-key.enc`, whose decrypted keys the NixOS hosts use; the diagnosis of 2026-11-16 confirmed the field names on the operator's vault. This evidence is observational, not from Bitwarden's source; the client choice is being researched separately and may replace `bw`.
+
+#### Scenario: The item shape changes
+- **WHEN** the key-store client in use returns the key pair under other fields, or a key item stops carrying the private key
+- **THEN** this assumption is void, and the `secret-custody` requirement `A workstation's personal key is derived from the person's SSH key in the key store` loses its documented procedure until the procedure is updated

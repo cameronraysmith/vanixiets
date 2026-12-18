@@ -253,6 +253,16 @@ let
         );
         description = "What the key is used for.";
       };
+      clanUsers = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        description = "The clan users (`sops/users/<name>`) whose `key.json` lists this recipient; a clan user holding several keys is named by each of their entries.";
+      };
+      reads = mkOption {
+        type = types.nullOr (types.nonEmptyListOf types.str);
+        default = null;
+        description = "When set, the only encrypted files, as repository-relative paths, whose sops header may name this recipient, each of which must; null leaves the key's reach to the rules and groups that name it.";
+      };
       description = mkOption {
         type = types.nullOr types.str;
         default = null;

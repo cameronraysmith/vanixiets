@@ -184,13 +184,13 @@ After deployment:
 ### Step 7: Set up your workstation age key (legacy sops tree)
 
 Your home-manager secrets (`secrets/home-manager/users/<user>/secrets.yaml`) decrypt with your personal age key in `~/.config/sops/age/keys.txt`.
-That key is derived from your SSH key in Bitwarden, never generated separately; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
+That key is generated with `age-keygen` the first time and copied to each further workstation, never derived from an SSH key; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
 
-A new user's public key is added to `.sops.yaml` as an anchor named after the identity, with a rule for that user's home secrets (see the [Secrets Setup Tutorial](/tutorials/secrets-setup)):
+A new user's public key is recorded in `flake.secretRotation.readerKeys` (`modules/lib/secret-rotation/`) and added to `.sops.yaml` as an anchor named after that entry, with a rule for that user's home secrets (see the [Secrets Setup Tutorial](/tutorials/secrets-setup)):
 
 ```yaml
 keys:
-  - &yourname-user age1...   # ssh-to-age of your first meta.nix sshKeys entry
+  - &yourname-user age1pq1...   # the recipient readerKeys.yourname-user records
 
 creation_rules:
   - path_regex: secrets/home-manager/users/yourname/.*\.yaml$
