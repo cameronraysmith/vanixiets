@@ -272,7 +272,7 @@ if [[ "$me" == with-operator-key ]]; then
   [[ -r "$login_key" ]] || die 78 "the login key $login_key is unreadable."
   mode="$(stat -L -c %a "$login_key")"
   (((8#$mode & 8#077) == 0)) ||
-    die 78 "the login key $login_key is open to its group or others (mode $mode), which ssh refuses too; make it mode 600."
+    die 78 "the login key $login_key is open to its group or others (mode $mode), which ssh refuses too; set its mode to 600."
   # A caller's exported variable of the same name would pass the passphrase
   # to every child; unset first, the reads below make plain shell variables.
   unset -v passphrase conversion_error
