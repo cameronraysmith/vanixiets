@@ -299,11 +299,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796958574,
-        "narHash": "sha256-TWelI19JF7t130zCDTVHm4FxJskv9cxlqGI5tI4n7A4=",
+        "lastModified": 1797446960,
+        "narHash": "sha256-ehWvNiQ44R+CbzlmBSAJHYqdNKQYK2ACebPz0mieI7M=",
         "owner": "zed-industries",
         "repo": "delta-nix",
-        "rev": "139fa78bf4d840c273ce6b7deb0f1e4c4f063b54",
+        "rev": "3d22abbef93c7dd817f63eebaa26e52bcb172966",
         "type": "github"
       },
       "original": {
