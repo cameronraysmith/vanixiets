@@ -283,6 +283,15 @@ check_identity() {
   printf '# Recipient: %s\n%s\n' "$root_recipient" "$stub" >"$work/root.txt"
   run "$d/with-root-key" true
   [[ $status == 0 ]] || { echo "the well-formed root file was rejected: $err"; return 1; }
+  # home.file places the root file as a symlink to a read-only store file.
+  cp "$work/root.txt" "$work/root-store.txt"
+  chmod 444 "$work/root-store.txt"
+  ln -sf "$work/root-store.txt" "$work/root.txt"
+  local linked=0
+  decrypts "$d/with-root-key" --alone root || linked=$?
+  rm -f "$work/root.txt" "$work/root-store.txt"
+  printf '# Recipient: %s\n%s\n' "$root_recipient" "$stub" >"$work/root.txt"
+  [[ $linked == 0 ]] || { echo "a root file that is a symlink to a read-only file does not decrypt (exit $status): $err"; return 1; }
 
   mv "$outer/.ssh/id_ed25519" "$work/login.bak"
   run "$d/with-operator-key" true
@@ -337,6 +346,8 @@ expect_mutant_fails no-top-level-check check_refusal \
   --replace-fail 'if deploy_form "$@"; then' 'if false; then'
 expect_mutant_fails any-line-accepted check_identity \
   --replace-fail '[[ "$line" =~ ^AGE-PLUGIN-YUBIKEY-1[023456789ACDEFGHJKLMNPQRSTUVWXYZ]+$ ]] ||' 'true ||'
+expect_mutant_fails symlink-refused check_identity \
+  --replace-fail '[[ -f "$file" && -r "$file" ]]' '[[ -f "$file" && ! -L "$file" && -r "$file" ]]'
 
 # The built wrappers: the package's preamble, the default build's empty
 # identity path, and the guards finding the caller's programs behind the

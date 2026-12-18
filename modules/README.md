@@ -150,6 +150,7 @@ Generated from them:
 - the clan user instances' machine lists (`flake.lib.hostsOfAccount`) and `primaryUser`;
 - the omnigraph-access client role, from the attachments marked `omnigraphClient`;
 - the smart-card daemon on a NixOS host with a `rootKey` attachment (`nixos/root-key.nix`);
+- in the home of the account with a `rootKey`, that YubiKey's public stub, committed as `home/security/root-key/<serial>.txt`, linked by `home.file` at the root identity file `with-root-key` reads; the home assertion and `checks.x86_64-linux.root-key-stub` decode the serial from the stub and fail when it is not `rootKey.serial`;
 - through `flake.modules.{nixos,darwin}.home-manager-integration` (`system/home-manager-integration.nix`), each attached account's home, the `hm-sops-bridge` users, `system.primaryUser` and the darwin uids;
 - the home parts an attachment's fields select, from `flake.attachmentFieldParts` (`system/home-manager-integration.nix`), a table keyed by field name that each feature fills beside its own modules, as `home/zen-browser/default.nix` does for `zenBrowser`, so the integration names no feature;
 - the standalone home checks of `checks/home.nix`.
