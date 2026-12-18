@@ -1,10 +1,11 @@
 # checks.x86_64-linux.secret-rotation-registry: the registry and the tree
-# agree. Evaluation reads the vars/ and sops/secrets/ directory names and the
-# registry's relations into findings, and judges the check's own fixtures;
-# the derivation parses the files under secrets/, compares their encrypted
-# leaves with the legacy ids, prints every finding and fails on any. Its
-# inputs are secrets/, the legacy ids, the findings and the script, so a
-# commit that changes none of them leaves its drvPath unchanged.
+# agree. Evaluation reads the vars/ and sops/secrets/ directory names, the
+# registry's relations and clan's age plugin list into findings, and judges
+# the check's own fixtures; the derivation parses the files under secrets/,
+# compares their encrypted leaves with the legacy ids, prints every finding
+# and fails on any. Its inputs are secrets/, the legacy ids, the findings
+# and the script, so a commit that changes none of them leaves its drvPath
+# unchanged.
 {
   self,
   config,
@@ -289,6 +290,11 @@ let
     unlocksUndeclared = refusalCase 1 (alpha {
       unlocks = [ "nobody" ];
     });
+
+    pluginsAccepted = exactly [ ] (judges.pluginProblems [ ]);
+    pluginNamed = exactly [
+      "clan.secrets.age.plugins: names age-plugin-yubikey, which clan resolves in clan-core's nixpkgs ahead of the caller's PATH"
+    ] (judges.pluginProblems [ "age-plugin-yubikey" ]);
   };
 
   liveFindings =
@@ -300,7 +306,8 @@ let
     ++ judges.relationProblems {
       secrets = lib.mapAttrs (_: s: { inherit (s) mirrors unlocks; }) registry.secrets;
       readerKeys = lib.attrNames registry.readerKeys;
-    };
+    }
+    ++ judges.pluginProblems self.clan.secrets.age.plugins;
 in
 {
   perSystem =
@@ -327,10 +334,7 @@ in
       '';
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.secret-rotation-registry = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.secret-rotation-registry.class = "small";
       checks.secret-rotation-registry = self.lib.judgeCases {
         name = "secret-rotation-registry";
         judge = _: [ ];

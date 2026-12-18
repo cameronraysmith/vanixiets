@@ -15,5 +15,11 @@
     # Clan will use these instead of creating fresh instances from raw nixpkgs
     # See: modules/nixpkgs/per-system.nix for allowUnfree configuration
     pkgsForSystem = system: inputs.self.legacyPackages.${system} or null;
+
+    # Stays empty: clan resolves a named plugin in clan-core's own nixpkgs and
+    # puts it ahead of the caller's PATH (age-plugin-yubikey 0.5.1 there has
+    # no post-quantum mode), and a flake-reference entry never reaches sops.
+    # The plugins come from the person's PATH instead.
+    secrets.age.plugins = [ ];
   };
 }

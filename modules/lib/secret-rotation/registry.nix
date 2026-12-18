@@ -1,8 +1,9 @@
 # The judges of checks.x86_64-linux.secret-rotation-registry that run at
 # evaluation: treeProblems compares the registry's ids with the directory
-# names of vars/ and sops/secrets/, and relationProblems holds mirrors and
-# unlocks. Both are pure over their arguments; the legacy files are judged
-# at build time inside the check's derivation.
+# names of vars/ and sops/secrets/, relationProblems holds mirrors and
+# unlocks, and pluginProblems keeps clan's age plugin list empty. All are
+# pure over their arguments; the legacy files are judged at build time
+# inside the check's derivation.
 { lib, ... }:
 let
   treeProblems =
@@ -71,10 +72,16 @@ let
     ++ map (r: "readerKeys.${r}: no entry unlocks it") (
       lib.filter (r: !lib.any (s: lib.elem r s.unlocks) (lib.attrValues secrets)) readerKeys
     );
+
+  pluginProblems = map (
+    p:
+    "clan.secrets.age.plugins: names ${p}, which clan resolves in clan-core's nixpkgs ahead of the caller's PATH"
+  );
 in
 {
   flake.lib.secretRotationRegistry = {
     treeProblems = args: lib.filter (p: p != null) (treeProblems args);
     relationProblems = args: lib.filter (p: p != null) (relationProblems args);
+    inherit pluginProblems;
   };
 }
