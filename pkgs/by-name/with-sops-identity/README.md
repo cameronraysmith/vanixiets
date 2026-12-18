@@ -13,13 +13,35 @@ This is the mode that can show that the root key alone decrypts a file.
 
 `with-operator-key <command> [args...]` is always isolated the way `--alone` is.
 Its identity is the account's `~/.ssh/id_ed25519` converted by `ssh-to-age -private-key` into a mode-600 file in the temporary directory, beside the empty `HOME`; it is never copied anywhere else and never printed.
-A login key that is absent, passphrase-protected or readable by others is refused rather than prompted for.
 sops reads `~/.ssh/id_ed25519` itself only as an ssh identity, which opens stanzas written to the ssh public key and not those written to its `ssh-to-age` image, so this command is the way to decrypt as the operator key.
+
+### The login key's passphrase
+
+When the login key is passphrase-protected, `with-operator-key` asks for the passphrase once, without echo, with a prompt that names the key and says to type it only in your own terminal window, never in an agent's.
+It asks only when its standard input and standard error are both terminals, and reads the answer from standard input, never from `/dev/tty`; otherwise it refuses.
+That test only keeps the command from hanging on a prompt nobody sees, or from writing one into an agent's pane: an agent can allocate a pseudo-terminal and pass it.
+What keeps an agent from using the operator key is the passphrase, which no agent holds.
+
+The passphrase goes to `ssh-to-age -private-key -stdinpass` through a pipe from the shell's builtin `printf`, so it is in no process's arguments or environment; it is never exported, and it is unset as soon as the conversion is done, before the command starts.
+`ssh-to-age`'s error output, which on a failure holds the whole key file, never reaches the terminal: a wrong passphrase gives the command's own one-line message.
+One attempt only; rerunning the command is the retry.
+
+It is never taken from an argument, a pipe, a file, the environment or the keychain.
+A caller with `SSH_TO_AGE_PASSPHRASE` set is refused, because that variable would otherwise sit in the environment of every other program the caller starts.
+The keychain is deliberately not used: the macOS login keychain is unlocked for the whole login session, so any process of the account, an agent included, could read a stored passphrase without anyone typing it, which is exactly what the passphrase is there to prevent.
+
+A login key without a passphrase is still accepted, without a prompt, and the command says on standard error that the operator key derived from it is then protected only by that file's mode.
+A login key that is readable or writable by its group or others is refused, as ssh itself refuses it.
+
+Both commands run bash in privileged mode (`bash -p`, from the script's interpreter line, and re-executed that way if started without it), so a caller's `BASH_ENV` file is not run and exported shell functions are not imported where the passphrase or a key is handled; the command itself still receives both from the environment, as before.
+
+### Exit status
+
+The exit status is the command's own, 77 when a deploy is refused, 78 when the identity is missing or malformed, 2 on a usage error, and 130 when the passphrase prompt is interrupted with Ctrl-C.
+`with-operator-key` exits 78, with a one-line message, when `SSH_TO_AGE_PASSPHRASE` is set; when there is no login key, it is unreadable, it is open to its group or others, or `ssh-keygen` cannot load it; when it is protected and no terminal is attached; when no passphrase is entered (an empty line or end of input); when the passphrase does not open the key; and when `ssh-to-age` cannot convert it.
 
 Both commands also put a directory of guards first on `PATH`, so a deploy started inside the command through `PATH` is refused too.
 The temporary directory, with the guards and the converted key, is removed when the command exits, also when it fails or the wrapper receives a hangup, interrupt or terminate signal; a SIGKILL or a machine crash leaves it until the system clears its temporary files.
-
-The exit status is the command's own, 77 when a deploy is refused, 78 when the identity is missing or malformed, and 2 on a usage error.
 
 ## Refused forms
 
@@ -47,6 +69,14 @@ The guards prevent a deploy by accident, not by intent. They do not catch:
 - `nix-shell --run`;
 - setting `SOPS_AGE_KEY_FILE` by hand without these commands.
 
+Likewise the passphrase handling stops accidental and unattended reach (an agent, a script, an exported variable or a shell startup file left lying around), not a hostile program running as the same account, which can wrap or alias `with-operator-key` in a shell startup file, stand in for the terminal, or read keystrokes.
+
+Two decisions depend on another tool's wording.
+Whether to prompt depends on `ssh-keygen` saying "incorrect passphrase" for a protected key, and recognising a wrong passphrase depends on `ssh-to-age` saying "decryption password incorrect".
+If either tool rewords its message, the command refuses rather than misbehaves: a protected key is refused instead of prompted for, and a wrong passphrase gets the generic conversion refusal.
+So read a refusal that first appears after an `openssh` or `ssh-to-age` upgrade with that in mind.
+
 ## Tests
 
 `passthru.tests.integration` runs both commands against throwaway software keys, with a test-only stand-in for `age-plugin-yubikey` (`test-plugin.go`) so that a software key behind a stub decrypts; each check that could pass without the behaviour it names also runs against a mutant of the script that lacks it.
+The passphrase cases run at a pseudo-terminal from `tty-driver.py` against a login key with a passphrase made inside the test; on Linux they also read every process's `/proc/<pid>/environ` and `cmdline` while `ssh-to-age` and the wrapped command run.

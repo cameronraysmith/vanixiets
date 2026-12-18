@@ -5,8 +5,12 @@
 # with-root-key refuses to run.
 {
   lib,
+  stdenv,
+  writeTextFile,
   writeShellApplication,
   runCommand,
+  runtimeShell,
+  shellcheck-minimal,
   buildGoModule,
   age,
   sops,
@@ -16,6 +20,7 @@
   gnugrep,
   gnused,
   bash,
+  python3,
   callPackage,
   identityFile ? null,
 }:
@@ -26,16 +31,25 @@ let
     openssh
   ];
 
-  script = writeShellApplication {
+  # Not writeShellApplication, whose interpreter line takes no flags: -p
+  # (privileged mode) keeps a caller's BASH_ENV and exported functions out
+  # of the process that reads the passphrase. The script puts runtime_path
+  # ahead of PATH itself, after re-executing under -p if run without it.
+  script = writeTextFile {
     name = "with-sops-identity";
-    inherit runtimeInputs;
-    # caller_path is the caller's PATH without the runtime inputs the line
-    # above it prepends, so the command runs with the caller's own programs.
+    executable = true;
+    destination = "/bin/with-sops-identity";
     text = ''
-      caller_path=''${PATH#"${lib.makeBinPath runtimeInputs}:"}
+      #!${runtimeShell} -p
+      runtime_path=${lib.escapeShellArg (lib.makeBinPath runtimeInputs)}
       root_identity_file=${lib.escapeShellArg (if identityFile == null then "" else identityFile)}
       ${builtins.readFile ./with-sops-identity.sh}
     '';
+    checkPhase = ''
+      ${stdenv.shellDryRun} "$target"
+      ${lib.getExe shellcheck-minimal} "$target"
+    '';
+    meta.mainProgram = "with-sops-identity";
   };
 
   standinPlugin = buildGoModule {
@@ -61,6 +75,7 @@ let
       ssh-to-age
       openssh
       standinPlugin
+      python3
     ];
     text = builtins.readFile ./test-with-sops-identity.sh;
     # The test passes literal shell text to bash -c and to its mutations, and
@@ -79,6 +94,7 @@ let
             {
               nativeBuildInputs = [ test ];
               SOURCE = ./with-sops-identity.sh;
+              TTY_DRIVER = ./tty-driver.py;
               BUILT = package;
               BUILT_MISSING = callPackage ./package.nix { identityFile = "/nonexistent/root.txt"; };
             }

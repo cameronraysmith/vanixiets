@@ -3,13 +3,19 @@
 # identity, deploys refused (status 77) also inside it via guards on PATH.
 # sops adds every identity source it finds, so isolation (--alone, always in
 # with-operator-key) empties HOME and XDG_CONFIG_HOME and unsets the other
-# SOPS_AGE_* sources and GNUPGHOME. ssh-to-age prints a key it fails on, so
-# the login key is checked first. The converted key lives only in a per-run
-# temporary directory removed on exit, which SIGKILL or a crash leaves behind,
-# so that path stays per-run, never a fixed one. Status 78: bad identity.
+# SOPS_AGE_* sources and GNUPGHOME. with-operator-key converts the login key
+# into a per-run temporary directory removed on exit, which SIGKILL or a
+# crash leaves behind, so that path stays per-run, never a fixed one.
+# Status 78: bad identity. README.md says why each refusal exists.
 
-# package.nix sets root_identity_file and caller_path ahead of this text.
-caller_path="${caller_path:-$PATH}"
+# Privileged mode, before anything is read: bash then runs no BASH_ENV file
+# and imports no exported function, either of which could see a passphrase.
+[[ $- == *p* ]] || exec "$BASH" -p -- "$0" "$@"
+set -euo pipefail
+
+# package.nix sets runtime_path and root_identity_file ahead of this text.
+caller_path="$PATH"
+PATH="${runtime_path:+$runtime_path:}$PATH"
 root_identity_file="${root_identity_file:-}"
 
 me="${0##*/}"
@@ -239,12 +245,45 @@ if deploy_form "$@"; then
   refuse "$*"
 fi
 
+# ask_passphrase LOGIN_KEY: reads the passphrase into the unexported variable
+# passphrase, from a person at a terminal only. Not from /dev/tty: an agent's
+# harness has one, the person's own pane, whose echo mode its TUI owns.
+ask_passphrase() {
+  [[ -t 0 && -t 2 ]] ||
+    die 78 "the login key $1 is passphrase-protected and no terminal is attached to ask for it; with-operator-key reads the passphrase only from a person at a terminal, never from an argument, a pipe, the environment or the keychain."
+  trap 'printf "\n" >&2; exit 129' HUP
+  trap 'printf "\n" >&2; exit 130' INT
+  trap 'printf "\n" >&2; exit 143' TERM
+  printf 'Passphrase for the operator key (%s); type it only in your own terminal window, never in an agent'"'"'s: ' "$1" >&2
+  IFS= read -rs passphrase || {
+    printf '\n' >&2
+    die 78 "no passphrase was entered."
+  }
+  printf '\n' >&2
+  [[ -n "$passphrase" ]] || die 78 "no passphrase was entered."
+}
+
 if [[ "$me" == with-operator-key ]]; then
   alone=true
+  [[ -z "${SSH_TO_AGE_PASSPHRASE+set}" ]] ||
+    die 78 "SSH_TO_AGE_PASSPHRASE is set in this environment; the passphrase is read only from the terminal. Unset it, and change the passphrase if it was ever stored."
   login_key="$HOME/.ssh/id_ed25519"
   [[ -f "$login_key" ]] || die 78 "there is no login key at $login_key."
-  ssh-keygen -y -P '' -f "$login_key" </dev/null >/dev/null 2>&1 ||
-    die 78 "the login key $login_key is passphrase-protected, unreadable or open to others; with-operator-key does not prompt for a passphrase."
+  [[ -r "$login_key" ]] || die 78 "the login key $login_key is unreadable."
+  mode="$(stat -L -c %a "$login_key")"
+  (((8#$mode & 8#077) == 0)) ||
+    die 78 "the login key $login_key is open to its group or others (mode $mode), which ssh refuses too; make it mode 600."
+  # A caller's exported variable of the same name would pass the passphrase
+  # to every child; unset first, the reads below make plain shell variables.
+  unset -v passphrase conversion_error
+  if probe="$(ssh-keygen -y -P '' -f "$login_key" 2>&1 >/dev/null </dev/null)"; then
+    passphrase=
+    printf '%s: the login key %s has no passphrase, so the operator key derived from it is protected only by that file'"'"'s mode.\n' "$me" "$login_key" >&2
+  elif [[ "$probe" == *"incorrect passphrase"* ]]; then
+    ask_passphrase "$login_key"
+  else
+    die 78 "ssh-keygen cannot load the login key $login_key."
+  fi
 else
   check_stub "$root_identity_file"
 fi
@@ -264,10 +303,20 @@ set_env=(PATH="$guard_dir:$caller_path")
 unset_env=()
 if [[ "$me" == with-operator-key ]]; then
   identity="$tmp/operator.txt"
-  # ssh-to-age prints the whole private key in its error message, so its
-  # stderr never reaches the terminal.
-  (umask 077 && env -u SSH_TO_AGE_PASSPHRASE ssh-to-age -private-key -i "$login_key" -o "$identity" </dev/null >/dev/null 2>&1) ||
+  # ssh-to-age prints the whole key file in its error message, encrypted or
+  # not, so its stderr is captured and only matched, never printed. A failed
+  # conversion leaves an empty identity file, removed with $tmp.
+  conversion_status=0
+  conversion_error="$( (umask 077 && builtin printf '%s' "$passphrase" | env -u SSH_TO_AGE_PASSPHRASE ssh-to-age -private-key -stdinpass -i "$login_key" -o "$identity") 2>&1 >/dev/null)" || conversion_status=$?
+  unset passphrase
+  wrong_passphrase=false
+  [[ "$conversion_error" != *"decryption password incorrect"* ]] || wrong_passphrase=true
+  unset conversion_error
+  if [[ "$conversion_status" -ne 0 ]]; then
+    [[ "$wrong_passphrase" == false ]] ||
+      die 78 "the passphrase does not open the login key $login_key."
     die 78 "ssh-to-age could not convert the login key $login_key."
+  fi
   chmod 600 "$identity"
 else
   identity="$root_identity_file"

@@ -8,13 +8,13 @@
 # script that lacks that behaviour, and the mutant must fail it.
 set -euo pipefail
 
-: "${SOURCE:?}" "${BUILT:?}" "${BUILT_MISSING:?}"
+: "${SOURCE:?}" "${TTY_DRIVER:?}" "${BUILT:?}" "${BUILT_MISSING:?}"
 # The builder exports out and name, which this script reuses as plain
 # variables; exported, each change would show as a change the wrappers made.
 export -n out name
 
 work="$(mktemp -d)"
-mkdir "$work/tmp" "$work/stubs"
+mkdir "$work/tmp" "$work/stubs" "$work/shim"
 export TMPDIR="$work/tmp"
 failures=0
 
@@ -53,6 +53,45 @@ encrypt "$(age-keygen -y "$work/env-decoy.txt")" envkey
 encrypt "$(cut -d' ' -f1-2 "$outer/.ssh/id_ed25519.pub")" sshkey
 encrypt "$(ssh-to-age <"$outer/.ssh/id_ed25519.pub")" login
 encrypt "$root_recipient" root
+
+# A second outer account whose login key has a throwaway passphrase, and the
+# file only that key's converted identity opens. leaks holds what must never
+# show: the passphrase, both converted identities, and key file text.
+outer_pq="$work/outer-pq"
+mkdir -p "$outer_pq/.ssh"
+pass="$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+ssh-keygen -q -t ed25519 -N "$pass" -C '' -f "$outer_pq/.ssh/id_ed25519"
+encrypt "$(ssh-to-age <"$outer_pq/.ssh/id_ed25519.pub")" login-pq
+{
+  printf '%s\n' "$pass"
+  printf '%s' "$pass" | ssh-to-age -private-key -stdinpass -i "$outer_pq/.ssh/id_ed25519" | grep '^AGE-SECRET-KEY-1'
+  ssh-to-age -private-key -i "$outer/.ssh/id_ed25519" | grep '^AGE-SECRET-KEY-1'
+  echo 'OPENSSH PRIVATE KEY'
+  sed -n 3p "$outer_pq/.ssh/id_ed25519"
+  sed -n 3p "$outer/.ssh/id_ed25519"
+} >"$work/leaks"
+[[ "$(grep -c . "$work/leaks")" == 6 && "$(wc -l <"$work/leaks")" -eq 6 ]] || {
+  echo "the leak patterns are incomplete"
+  exit 1
+}
+leaks() { grep -qaF -f "$work/leaks" <<<"$1"; }
+
+# ssh-to-age behind a shim that records whether its environment or arguments
+# hold a leak, and on Linux whether any process's environ or cmdline does
+# while it runs. The built wrappers put the real one first and bypass it.
+cat >"$work/shim/ssh-to-age" <<EOF
+#!$(command -v bash)
+{ env; printf '%s\n' "\$@"; } | grep -qaF -f "$work/leaks" && echo "own environment or arguments" >>"$work/shim-hits"
+if [[ -d /proc/self ]]; then
+  for p in /proc/[0-9]*; do
+    grep -qsaF -f "$work/leaks" "\$p/environ" "\$p/cmdline" </dev/null && echo "\$p" >>"$work/shim-hits"
+  done
+  echo scanned >>"$work/shim-scans"
+fi
+echo ran >>"$work/shim-ran"
+exec $(command -v ssh-to-age) "\$@"
+EOF
+chmod +x "$work/shim/ssh-to-age"
 
 # Stand-ins for the deploy programs: each records that it ran.
 for name in clan nh darwin-rebuild nixos-rebuild home-manager nix nix-stock vanixiets-activate clan-update-ask fleet-deploy-request home-bootstrap; do
@@ -93,7 +132,7 @@ variant() {
   shift
   mkdir -p "$dir"
   {
-    printf '#!%s\nset -euo pipefail\nroot_identity_file=%q\n' "$(command -v bash)" "$work/root.txt"
+    printf '#!%s\nroot_identity_file=%q\n' "$(command -v bash)" "$work/root.txt"
     cat "$SOURCE"
   } >"$dir/src"
   if [[ $# -gt 0 ]]; then
@@ -116,12 +155,29 @@ run() {
   err="$(tr -d '\0' <"$work/err")"
 }
 
+# at_terminal ANSWER COMMAND...: runs it in a new session at a fresh terminal,
+# typing ANSWER at the passphrase prompt, capturing $status, $out (stdout),
+# $shown (what the terminal showed), $prompted and $echo_after.
+at_terminal() {
+  printf '%s' "$1" >"$work/answer"
+  shift
+  rm -f "$work/ran"
+  python3 "$TTY_DRIVER" "$work/answer" "$work/report" "$@" </dev/null >"$work/out"
+  status="$(sed -n 's/^exit=//p' "$work/report")"
+  prompted="$(sed -n 's/^prompted=//p' "$work/report")"
+  echo_after="$(sed -n 's/^echo_after=//p' "$work/report")"
+  out="$(tr -d '\0' <"$work/out")"
+  shown="$(tr -d '\0' <"$work/report.tty")"
+}
+
 # The environment as one KEY=VALUE line per variable, a value's newlines made
 # \001, without what bash itself sets in a child.
 envlines='env -0 | tr "\n\0" "\001\n" | grep -av -e "^_=" -e "^SHLVL=" | LC_ALL=C sort'
 
+# changed_keys OUT [BASELINE]: the variables OUT differs in from BASELINE,
+# by default this script's own environment.
 changed_keys() {
-  LC_ALL=C comm -3 <(bash -c "$envlines") <(printf '%s\n' "$1") | sed -e 's/^\t//' -e 's/=.*//' | LC_ALL=C sort -u | tr '\n' ' '
+  LC_ALL=C comm -3 <(if [[ $# -gt 1 ]]; then printf '%s\n' "$2"; else bash -c "$envlines"; fi) <(printf '%s\n' "$1") | sed -e 's/^\t//' -e 's/=.*//' | LC_ALL=C sort -u | tr '\n' ' '
 }
 
 # Each check_* takes a variant directory, prints its findings, and returns 1
@@ -305,6 +361,123 @@ check_identity() {
   echo "malformed or absent identities are refused with status 78"
 }
 
+# Run by the wrapped command: on Linux, every process whose environ or cmdline
+# holds a leak, how many were read, and whether the wrapper's own was.
+proc_scan='if [[ -d /proc/self ]]; then n=0; for p in /proc/[0-9]*; do [[ -r $p/environ ]] || continue; n=$((n + 1)); grep -qsaF -f "'"$work"'/leaks" "$p/environ" "$p/cmdline" </dev/null && echo "proc-hit=$p $(cat "$p/comm")"; done; echo "proc-scanned=$n"; [[ -r /proc/$PPID/environ ]] && echo proc-wrapper-read=1; fi; true'
+
+# The passphrase path at a terminal: the right, a wrong and an empty
+# passphrase, end of input and Ctrl-C.
+check_prompt() {
+  local d="$1" baseline keys
+  at_terminal "" env HOME="$outer_pq" PATH="$work/shim:$PATH" bash -c "$envlines"
+  baseline="$out"
+  rm -f "$work/shim-hits" "$work/shim-scans" "$work/shim-ran"
+  at_terminal "$pass"$'\n' env HOME="$outer_pq" PATH="$work/shim:$PATH" "$d/with-operator-key" bash -c "$envlines"'; stat -c "mode=%a" "$SOPS_AGE_KEY_FILE"; echo "recipient=$(age-keygen -y "$SOPS_AGE_KEY_FILE")"; stty -a | tr " ;" "\n\n" | grep -qx echo && echo echo-while-running=1; '"$proc_scan"
+  [[ $status == 0 && $prompted == 1 ]] || { echo "the right passphrase: exit $status, prompted $prompted: $shown"; return 1; }
+  leaks "$shown" && { echo "the terminal showed the passphrase or a key"; return 1; }
+  leaks "$out" && { echo "the wrapped command's environment holds the passphrase or a key"; return 1; }
+  grep -q '^proc-hit=' <<<"$out" && { echo "while the command ran, a process's environ or cmdline held the passphrase or a key: $(grep '^proc-hit=' <<<"$out" | tr '\n' ' ')"; return 1; }
+  [[ ! -e "$work/shim-hits" ]] || { echo "ssh-to-age's environment or arguments, or a process's while it ran, held the passphrase: $(tr '\n' ' ' <"$work/shim-hits")"; return 1; }
+  [[ -e "$work/shim-ran" ]] || { echo "the conversion did not go through the shim, which then proves nothing"; return 1; }
+  [[ $echo_after == 1 ]] && grep -qx 'echo-while-running=1' <<<"$out" || { echo "echo is off after the prompt"; return 1; }
+  keys="$(changed_keys "$(grep -v -e '^mode=' -e '^recipient=' -e '^echo-while-running=' -e '^proc-' <<<"$out")" "$baseline")"
+  [[ "$keys" == "HOME PATH SOPS_AGE_KEY SOPS_AGE_KEY_FILE XDG_CONFIG_HOME " ]] || { echo "with-operator-key at a terminal changed: $keys"; return 1; }
+  grep -qx 'mode=600' <<<"$out" || { echo "the identity file is not mode 600"; return 1; }
+  grep -qxF "recipient=$(ssh-to-age <"$outer_pq/.ssh/id_ed25519.pub")" <<<"$out" || { echo "the identity is not the protected login key's"; return 1; }
+  if [[ "$(uname -s)" == Linux ]]; then
+    [[ -e "$work/shim-scans" ]] && grep -q '^proc-wrapper-read=1$' <<<"$out" && [[ "$(sed -n 's/^proc-scanned=//p' <<<"$out")" -ge 3 ]] ||
+      { echo "/proc was not scanned: $(grep '^proc-' <<<"$out")"; return 1; }
+  fi
+  leftovers || { echo "a temporary directory remains after the run"; return 1; }
+
+  at_terminal $'not the passphrase\n' env HOME="$outer_pq" "$d/with-operator-key" touch "$work/ran"
+  leaks "$shown$out" && { echo "a wrong passphrase showed key file text"; return 1; }
+  [[ $status == 78 && $shown == *"does not open the login key"* ]] || { echo "a wrong passphrase: exit $status: $shown"; return 1; }
+  [[ ! -e "$work/ran" ]] || { echo "the command ran with a wrong passphrase"; return 1; }
+  leftovers || { echo "a temporary directory or empty identity file remains after a wrong passphrase"; return 1; }
+
+  local answer
+  for answer in $'\n' $'\x04'; do
+    at_terminal "$answer" env HOME="$outer_pq" "$d/with-operator-key" touch "$work/ran"
+    [[ $status == 78 && $shown == *"no passphrase was entered"* && ! -e "$work/ran" ]] || { echo "no passphrase ($(od -An -c <<<"$answer")): exit $status: $shown"; return 1; }
+  done
+  at_terminal $'\x03' env HOME="$outer_pq" "$d/with-operator-key" touch "$work/ran"
+  [[ $status == 130 && $echo_after == 1 && ! -e "$work/ran" ]] || { echo "Ctrl-C: exit $status, echo $echo_after"; return 1; }
+  leftovers || { echo "a temporary directory remains after Ctrl-C"; return 1; }
+  echo "the passphrase is read at a terminal without echo and reaches no other process"
+}
+
+# Every other way of handing over the passphrase is refused.
+check_sources() {
+  local d="$1" form
+  rm -f "$work/ran"
+  status=0
+  env HOME="$outer_pq" "$d/with-operator-key" touch "$work/ran" <<<"$pass" >/dev/null 2>&1 || status=$?
+  [[ $status == 78 && ! -e "$work/ran" ]] || { echo "a piped passphrase: exit $status"; return 1; }
+  run env HOME="$outer_pq" "$d/with-operator-key" touch "$work/ran"
+  [[ $status == 78 && $err == *"no terminal"* && ! -e "$work/ran" && $err != *"Passphrase for"* ]] || { echo "no terminal: exit $status: $err"; return 1; }
+  run env HOME="$outer_pq" SSH_TO_AGE_PASSPHRASE="$pass" "$d/with-operator-key" touch "$work/ran"
+  [[ $status == 78 && $err == *"SSH_TO_AGE_PASSPHRASE is set"* && ! -e "$work/ran" ]] || { echo "SSH_TO_AGE_PASSPHRASE without a terminal: exit $status: $err"; return 1; }
+  at_terminal $'\x04' env HOME="$outer_pq" SSH_TO_AGE_PASSPHRASE="$pass" "$d/with-operator-key" touch "$work/ran"
+  [[ $status == 78 && $shown == *"SSH_TO_AGE_PASSPHRASE is set"* && $prompted == 0 && ! -e "$work/ran" ]] || { echo "SSH_TO_AGE_PASSPHRASE at a terminal: exit $status, prompted $prompted: $shown"; return 1; }
+  for form in "--passphrase $pass" "-p $pass" "--passphrase=$pass"; do
+    # shellcheck disable=SC2086
+    run env HOME="$outer_pq" "$d/with-operator-key" $form touch "$work/ran"
+    [[ $status == 2 && $err == *usage* && ! -e "$work/ran" ]] || { echo "${form%% *} and the passphrase: exit $status: $err"; return 1; }
+  done
+  echo "the passphrase is refused from a pipe, the environment and an argument"
+}
+
+# The login key's mode, and an unprotected key accepted with a note.
+check_login_key() {
+  local d="$1" key mode
+  run "$d/with-operator-key" true
+  [[ $status == 0 && $err == *"protected only by that file's mode"* ]] || { echo "an unprotected login key: exit $status: $err"; return 1; }
+  for key in "$outer/.ssh/id_ed25519" "$outer_pq/.ssh/id_ed25519"; do
+    for mode in 640 604; do
+      chmod "$mode" "$key"
+      run env HOME="${key%/.ssh/id_ed25519}" "$d/with-operator-key" touch "$work/ran"
+      chmod 600 "$key"
+      [[ $status == 78 && $err == *"open to its group or others"* && ! -e "$work/ran" ]] || { echo "a login key of mode $mode: exit $status: $err"; return 1; }
+    done
+  done
+  echo "a login key open to its group or others is refused"
+}
+
+# spied: an env prefix giving the command a caller's BASH_ENV that runs set -x
+# and exported functions that record their arguments, their stdin when it is
+# not a terminal, and the files they change the mode of.
+printf 'set -x\n' >"$work/bash-env"
+spied=(
+  env BASH_ENV="$work/bash-env"
+  "BASH_FUNC_printf%%=() { builtin printf '%s\n' \"\$*\" >>'$work/spy'; builtin printf \"\$@\"; }"
+  "BASH_FUNC_env%%=() { builtin printf '%s\n' \"\$*\" >>'$work/spy'; if [[ -t 0 ]]; then command env \"\$@\"; else tee -a '$work/spy' | command env \"\$@\"; fi; }"
+  "BASH_FUNC_chmod%%=() { cat \"\${@: -1}\" >>'$work/spy' 2>/dev/null; command chmod \"\$@\"; }"
+)
+
+# A caller's BASH_ENV and exported functions see no secret; under privileged
+# mode no exported function is even imported, so none records anything.
+check_privileged() {
+  local d="$1" secret
+  secret="$(grep '^AGE-SECRET-KEY-1' "$work/root-secret.txt")"
+  printf '%s\n%s\n' "$stub" "$secret" >"$work/root.txt"
+  rm -f "$work/spy"
+  run "${spied[@]}" "$d/with-root-key" true
+  printf '# Recipient: %s\n%s\n' "$root_recipient" "$stub" >"$work/root.txt"
+  [[ $status == 78 ]] || { echo "with-root-key with a malformed root file and a BASH_ENV: exit $status"; return 1; }
+  grep -qF "$secret" <<<"$err$out$(cat "$work/spy" 2>/dev/null)" && { echo "with-root-key: a BASH_ENV or an exported function saw the malformed root file's secret key"; return 1; }
+  [[ ! -e "$work/spy" ]] || { echo "with-root-key ran a caller's exported function"; return 1; }
+  run "${spied[@]}" "$d/with-operator-key" true
+  [[ $status == 0 ]] || { echo "with-operator-key with a BASH_ENV: exit $status: $err"; return 1; }
+  leaks "$err$out$(cat "$work/spy" 2>/dev/null)" && { echo "with-operator-key: a BASH_ENV or an exported function saw the converted key"; return 1; }
+  [[ ! -e "$work/spy" ]] || { echo "with-operator-key ran a caller's exported function"; return 1; }
+  at_terminal "$pass"$'\n' "${spied[@]}" HOME="$outer_pq" "$d/with-operator-key" true
+  [[ $status == 0 ]] || { echo "with-operator-key at a terminal with a BASH_ENV: exit $status: $shown"; return 1; }
+  leaks "$shown$out$(cat "$work/spy" 2>/dev/null)" && { echo "with-operator-key: a BASH_ENV or an exported function saw the passphrase or the converted key"; return 1; }
+  [[ ! -e "$work/spy" ]] || { echo "with-operator-key at a terminal ran a caller's exported function"; return 1; }
+  echo "a caller's BASH_ENV and exported functions see no secret"
+}
+
 cases() {
   local d="$1"
   check_env "$d" || return 1
@@ -312,6 +485,10 @@ cases() {
   check_cleanup "$d" || return 1
   check_refusal "$d" || return 1
   check_identity "$d" || return 1
+  check_prompt "$d" || return 1
+  check_sources "$d" || return 1
+  check_login_key "$d" || return 1
+  check_privileged "$d" || return 1
 }
 
 # expect_mutant_fails NAME CHECK [mutate arguments]
@@ -348,6 +525,31 @@ expect_mutant_fails any-line-accepted check_identity \
   --replace-fail '[[ "$line" =~ ^AGE-PLUGIN-YUBIKEY-1[023456789ACDEFGHJKLMNPQRSTUVWXYZ]+$ ]] ||' 'true ||'
 expect_mutant_fails symlink-refused check_identity \
   --replace-fail '[[ -f "$file" && -r "$file" ]]' '[[ -f "$file" && ! -L "$file" && -r "$file" ]]'
+expect_mutant_fails prompt-echoes check_prompt \
+  --replace-fail 'IFS= read -rs passphrase' 'IFS= read -r passphrase'
+expect_mutant_fails passphrase-to-command check_prompt \
+  --replace-fail 'IFS= read -rs passphrase' 'IFS= read -rs passphrase && export passphrase' \
+  --replace-fail 'unset passphrase' ':'
+expect_mutant_fails passphrase-to-ssh-to-age-environment check_prompt \
+  --replace-fail 'IFS= read -rs passphrase' 'IFS= read -rs passphrase && export passphrase'
+expect_mutant_fails ssh-to-age-stderr-shown check_prompt \
+  --replace-fail '-o "$identity") 2>&1 >/dev/null' '-o "$identity") >/dev/null'
+expect_mutant_fails no-trap-at-terminal check_prompt \
+  --replace-fail "trap 'rm -rf \"\$tmp\"' EXIT" ':'
+expect_mutant_fails key-outside-run-directory check_prompt \
+  --replace-fail 'identity="$tmp/operator.txt"' 'identity="${TMPDIR:-/tmp}/operator.txt"'
+expect_mutant_fails passphrase-from-argument check_sources \
+  --replace-fail '[[ $# -ge 1 && "$1" != -* ]] || usage' 'if [[ "${1:-}" == --passphrase ]]; then given="$2"; shift 2; fi; [[ $# -ge 1 && "$1" != -* ]] || usage' \
+  --replace-fail '    ask_passphrase "$login_key"' '    passphrase="${given:-}"; [[ -n "$passphrase" ]] || ask_passphrase "$login_key"'
+expect_mutant_fails passphrase-from-environment check_sources \
+  --replace-fail '[[ -z "${SSH_TO_AGE_PASSPHRASE+set}" ]] ||' 'given="${SSH_TO_AGE_PASSPHRASE:-}"; true ||' \
+  --replace-fail '    ask_passphrase "$login_key"' '    passphrase="${given:-}"; [[ -n "$passphrase" ]] || ask_passphrase "$login_key"'
+expect_mutant_fails passphrase-from-pipe check_sources \
+  --replace-fail '[[ -t 0 && -t 2 ]] ||' 'true ||'
+expect_mutant_fails open-login-key-accepted check_login_key \
+  --replace-fail '(((8#$mode & 8#077) == 0)) ||' 'true ||'
+expect_mutant_fails not-privileged check_privileged \
+  --replace-fail '[[ $- == *p* ]] || exec "$BASH" -p -- "$0" "$@"' ':'
 
 # The built wrappers: the package's preamble, the default build's empty
 # identity path, and the guards finding the caller's programs behind the
@@ -365,6 +567,14 @@ run "$BUILT/bin/with-operator-key" bash -c 'clan machines list'
 run "$BUILT/bin/with-operator-key" bash -c 'printf "%s\n" "$PATH"'
 grep -qx "$TMPDIR/with-sops-identity\.[^/:]*/guards:$PATH" <<<"$out" || fail "built with-operator-key: PATH is not the guards before the caller's PATH: $out"
 leftovers || fail "a built wrapper left a temporary directory"
+# The built script's own interpreter line puts bash in privileged mode.
+[[ "$(head -n 1 "$(readlink -f "$BUILT/bin/with-operator-key")")" == '#!'*' -p' ]] || fail "built: the interpreter line does not run bash in privileged mode"
+at_terminal "$pass"$'\n' env HOME="$outer_pq" "$BUILT/bin/with-operator-key" sops decrypt "$work/login-pq.yaml"
+[[ $status == 0 && $out == "v: login-pq" ]] && ! leaks "$shown$out" || fail "built with-operator-key at a terminal: exit $status: $shown"
+rm -f "$work/spy"
+at_terminal "$pass"$'\n' "${spied[@]}" HOME="$outer_pq" "$BUILT/bin/with-operator-key" true
+[[ $status == 0 && ! -e "$work/spy" ]] && ! leaks "$shown$out" || fail "built with-operator-key: a BASH_ENV or an exported function at a terminal: exit $status"
+leftovers || fail "a built wrapper at a terminal left a temporary directory"
 [[ $failures -gt 0 ]] || ok "the built wrappers"
 
 rm -rf "$work"
