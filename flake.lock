@@ -823,11 +823,11 @@
         "xwayland-satellite-unstable": "xwayland-satellite-unstable"
       },
       "locked": {
-        "lastModified": 1796892820,
-        "narHash": "sha256-MR1K3ZQlbfJa4Qm8oIWHGquadA6yQocjyTnygixkZMs=",
+        "lastModified": 1797569616,
+        "narHash": "sha256-pFcg6A0wa+NTkHsUoqqlJxRt8CoQLMe3MYuAMB6GzXo=",
         "owner": "epireyn",
         "repo": "niri-flake",
-        "rev": "29cc9cf29de7fdf1e9ef7d9ab8b2e0f7f13feb5e",
+        "rev": "701c949aceb9558fffb1957641cf2456ed05e8f6",
         "type": "github"
       },
       "original": {
@@ -856,11 +856,11 @@
     "niri-unstable": {
       "flake": false,
       "locked": {
-        "lastModified": 1796793817,
-        "narHash": "sha256-2uvZTp5pwgpG3MCqQQl69zBYPCsHLIHUr9d50CXeThU=",
+        "lastModified": 1797508148,
+        "narHash": "sha256-l4Nxd2iXhbpQkBG86RzsVwpefp41x8b6rQxfnDNKoec=",
         "owner": "niri-wm",
         "repo": "niri",
-        "rev": "7aa0d0ea570a4d71cc709586a0a709ea9ca97a3a",
+        "rev": "1c42182a3e4bc9718dfbd7075c3a18247b14f07c",
         "type": "github"
       },
       "original": {
@@ -1802,11 +1802,11 @@
     "xwayland-satellite-unstable": {
       "flake": false,
       "locked": {
-        "lastModified": 1796393091,
-        "narHash": "sha256-nmm7DKUPohJNQEir6AKJ/M8jroQFXGev0RvDJ3x+F8w=",
+        "lastModified": 1797514370,
+        "narHash": "sha256-93Knofs1oM9JxC6/+agzL1f+KUGgI3bh4ZFUAVTUxxA=",
         "owner": "Supreeeme",
         "repo": "xwayland-satellite",
-        "rev": "6f6b617966b81e097f60b0ab81a6aa7ada3dfff5",
+        "rev": "eede1fd60293f2d2b49d4cbd7fb884b493e27854",
         "type": "github"
       },
       "original": {
