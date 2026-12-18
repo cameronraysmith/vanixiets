@@ -120,6 +120,9 @@
     offline = {
       description = "The offline recovery key, kept off every connected machine";
     };
+    yubikey = {
+      description = "A root YubiKey's PIV slot: generate a new identity with age-plugin-yubikey, commit its stub, then .sops.yaml and sops/users/root, then sops updatekeys";
+    };
     terraform = {
       description = "OpenTofu state (tofu apply -replace), then nixos-anywhere";
     };

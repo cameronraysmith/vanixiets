@@ -1,3 +1,32 @@
+{ lib, ... }:
+let
+  # The recipient age-plugin-yubikey recorded in the committed stub of the
+  # YubiKey with this serial (modules/home/security/root-key/).
+  stubRecipient =
+    serial:
+    let
+      found = lib.concatMap (
+        line:
+        let
+          m = builtins.match "#[[:space:]]+Recipient: (age1tagpq1[0-9a-z]+)" line;
+        in
+        lib.optional (m != null) (lib.head m)
+      ) (lib.splitString "\n" (builtins.readFile ../../home/security/root-key/${serial}.txt));
+    in
+    if lib.length found == 1 then
+      lib.head found
+    else
+      throw "root-key/${serial}.txt: expected one Recipient line";
+  rootKey = serial: place: {
+    recipient = stubRecipient serial;
+    type = "mlkem768-p256-tag";
+    custody = [ "hardware" ];
+    holder = "cameron";
+    clanUsers = [ "root" ];
+    roles = [ "root" ];
+    description = "PIV slot 1 of YubiKey ${serial}, kept at ${place}, with PIN policy once and touch policy always; the key releases its post-quantum seed only with its PIN. The clan user root holds both root keys.";
+  };
+in
 {
   # The retired `&dev` anchor of .sops.yaml, from sops-dev-ssh in Bitwarden.
   flake.secretRotation.destroyedReaders = [
@@ -42,6 +71,8 @@
       ];
       description = "Derived from the Bitwarden SSH key sops-admin-user-ssh; the identity is ~/.config/sops/age/keys.txt on the Macs and secrets/bridge/crs58-age-key.enc, installed on the NixOS hosts that bridge it. The clan users cameron and crs58 name the same recipient.";
     };
+    root-stibnite-32720546 = rootKey "32720546" "stibnite";
+    root-pyrite-32720759 = rootKey "32720759" "pyrite";
     raquel-user = {
       recipient = "age12w0rmmskrds6m334w7qrcmpms5lpe3llah6wf8ry5jtatvuxku2sarl8ut";
       type = "x25519-from-ssh";
@@ -259,6 +290,8 @@
       "outside:reader-admin-user" = reader "keystore" "admin-user" // {
         mirrors = [ "legacy:secrets/bridge/crs58-age-key.enc#data" ];
       };
+      "outside:reader-root-stibnite-32720546" = reader "yubikey" "root-stibnite-32720546";
+      "outside:reader-root-pyrite-32720759" = reader "yubikey" "root-pyrite-32720759";
       "outside:reader-tara-user" = reader "keystore" "tara-user" // {
         mirrors = [ "legacy:secrets/bridge/tara-age-key.enc#data" ];
       };
