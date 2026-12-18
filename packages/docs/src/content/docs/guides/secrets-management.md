@@ -114,6 +114,12 @@ The identity travels over the SSH session and is written only into `keys.txt`, w
 The procedure only appends: `keys.txt` may hold identities for other repositories, so never overwrite it.
 Check the result: `age-keygen -y ~/.config/sops/age/keys.txt` lists `$pub`.
 
+### A workstation that holds a root key
+
+An account gains a root key through `rootKey` on its attachment in `modules/lib/host-users.nix`. Its home then has `age-plugin-yubikey`, `with-root-key` and `with-operator-key` (`pkgs/by-name/with-sops-identity/README.md`), and a NixOS host also gets the smart-card service, pcscd, through which the plugin reaches the key.
+On a NixOS host, a YubiKey already plugged in when the deploy that adds pcscd lands keeps its old device ownership, so the service cannot open it: the service's log shows `LIBUSB_ERROR_ACCESS`, and `ykman piv info` reports missing permissions at the desktop too.
+Re-plug the key, or run `udevadm trigger --action=change` on its device, after that deploy.
+
 ## Working with legacy secrets
 
 ```bash

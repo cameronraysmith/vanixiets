@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # with-root-key [--alone] and with-operator-key: one command with one sops
-# identity, deploys refused (status 77) also inside it through guards on PATH.
-# sops adds every identity source it finds, so isolation (--alone, and always
-# in with-operator-key) empties HOME and XDG_CONFIG_HOME and unsets the other
-# SOPS_AGE_* sources and GNUPGHOME. ssh-to-age prints a key it fails on, so the
-# login key is checked first and nothing prompts. Status 78: bad identity.
-# package.nix sets root_identity_file and caller_path ahead of this text.
+# identity, deploys refused (status 77) also inside it via guards on PATH.
+# sops adds every identity source it finds, so isolation (--alone, always in
+# with-operator-key) empties HOME and XDG_CONFIG_HOME and unsets the other
+# SOPS_AGE_* sources and GNUPGHOME. ssh-to-age prints a key it fails on, so
+# the login key is checked first. The converted key lives only in a per-run
+# temporary directory removed on exit, which SIGKILL or a crash leaves behind,
+# so that path stays per-run, never a fixed one. Status 78: bad identity.
 
+# package.nix sets root_identity_file and caller_path ahead of this text.
 caller_path="${caller_path:-$PATH}"
 root_identity_file="${root_identity_file:-}"
 
