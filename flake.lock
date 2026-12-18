@@ -1545,11 +1545,11 @@
     "step-ca-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1785151424,
-        "narHash": "sha256-zf82gkRLKzPh5gRso0+3hA6Q5ABgiMuyNtmih/pPeFw=",
+        "lastModified": 1797400689,
+        "narHash": "sha256-iAAJKF94zk7n8FpJyiDDqdbaLXNBv/Pqfh6UA4avfg0=",
         "owner": "smallstep",
         "repo": "helm-charts",
-        "rev": "267870d6738bdf2886bd20189a27130a31e10441",
+        "rev": "142eb615e54be201d8efd4c9bdfcf439b368295e",
         "type": "github"
       },
       "original": {
