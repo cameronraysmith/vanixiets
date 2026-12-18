@@ -232,11 +232,7 @@
       "https://nix-community.cachix.org"
       "https://cache.numtide.com?priority=42"
       "https://cache.clan.lol?priority=42"
-      "https://pyproject-nix.cachix.org"
-      "https://catppuccin.cachix.org"
-      "https://cache.nixos-cuda.org"
       "https://cache.scientistexperience.net?priority=45"
-      "https://cameronraysmith.cachix.org?priority=50"
       "https://cache.thalheim.io?priority=55"
     ];
     extra-trusted-public-keys = [
@@ -244,12 +240,8 @@
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
       "cache.clan.lol-1:3KztgSAB5R1M+Dz7vzkBGzXdodizbgLXGXKXlcQLA28="
-      "pyproject-nix.cachix.org-1:UNzugsOlQIu2iOz0VyZNBQm2JSrL/kwxeCcFGw+jMe0="
       "cache.thalheim.io-1:R7msbosLEZKrxk/lKxf9BTjOOH7Ax3H0Qj0/6wiHOgc="
-      "catppuccin.cachix.org-1:noG/4HkbhJb+lUAdKrph6LaozJvAeEEZj4N732IysmU="
-      "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
       "cache.scientistexperience.net-1:N9ZeWasooJLXEwaN+rd4MMyBuGpAtcUAXrEUPBT5cXI="
-      "cameronraysmith.cachix.org-1:aC8ZcRCVcQql77Qn//Q1jrKkiDGir+pIUjhUunN6aio="
     ];
   };
 }
