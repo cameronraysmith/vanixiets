@@ -146,6 +146,28 @@ let
           type = types.nullOr (types.enum (lib.attrNames flakeConfig.flake.users));
           description = "The person the host belongs to, derived from its attachments: a name under flake.users, or null.";
         };
+        sshClientVersion = lib.mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          apply =
+            v:
+            assert lib.assertMsg (
+              v == null || config.class == "darwin"
+            ) "${where}.sshClientVersion: set on a ${config.class} host; only a Mac records it";
+            v;
+          description = ''
+            The version of a Mac's /usr/bin/ssh as `/usr/bin/ssh -V` prints it
+            on that Mac (for example "10.5p1"), or null until it is measured.
+            Apple's ssh is the client git, scp and Apple's tools run, and it
+            reads the user's ~/.ssh/config whatever ssh is first on PATH. A
+            host's ssh version only rises with its updates, so a recorded
+            value stays a lower bound of what the host runs. The homes on a
+            host render the post-quantum KexAlgorithms only when this version
+            is 9.9 or later (home/core/ssh.nix). A NixOS host leaves it null:
+            its client is nixpkgs' ssh, whose version its homes read from
+            the package.
+          '';
+        };
         memory = lib.mkOption {
           type = types.nullOr (types.either types.ints.positive (types.enum [ "unknown" ]));
           description = "Memory in GiB read on the machine (MemTotal, hw.memsize), \"unknown\", or null for a phone or a cloud host, whose memory follows from its machine type.";
@@ -447,6 +469,7 @@ in
       };
       memory = 64;
       nixClassic = true;
+      sshClientVersion = "10.5p1";
       stateVersion = 4;
       tags = [
         "darwin"
@@ -487,6 +510,7 @@ in
       };
       memory = 8;
       nixClassic = false;
+      sshClientVersion = "10.5p1";
       stateVersion = 4;
       tags = [
         "darwin"

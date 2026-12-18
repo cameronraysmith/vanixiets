@@ -55,18 +55,90 @@ let
 
   # Mesh blocks under each member's canonical name.
   meshBlocks = blocksNamed (name: hosts.${name}.fqdn) (host: host.address);
+
+  # Key exchange names OpenSSH 9.9 introduced.
+  pqKex = [
+    "mlkem768x25519-sha256"
+    "sntrup761x25519-sha512"
+  ];
+  pqKexMinimum = "9.9";
+
+  # The version of the ssh client that reads a home's configuration: the
+  # recorded /usr/bin/ssh on a Mac, the packaged openssh on a NixOS host,
+  # null for a standalone home or a host the registry does not know.
+  sshClientVersion =
+    osConfig:
+    let
+      host = if osConfig == null then null else hosts.${osConfig.networking.hostName} or null;
+    in
+    if host == null then
+      null
+    else if host.class == "nixos" then
+      osConfig.programs.ssh.package.version
+    else
+      host.sshClientVersion;
+
+  # Every Host block whose KexAlgorithms names a 9.9 algorithm, unless the
+  # client is known to be 9.9 or later. A `-` list is not validated by ssh.
+  pqKexProblems =
+    { settings, version }:
+    let
+      value =
+        block:
+        let
+          v = block.data.KexAlgorithms or "";
+        in
+        if lib.isList v then lib.concatStringsSep "," v else toString v;
+      names = v: lib.splitString "," (lib.removePrefix "^" (lib.removePrefix "+" v));
+      offending = lib.attrNames (
+        lib.filterAttrs (
+          _: block:
+          let
+            v = value block;
+          in
+          !(lib.hasPrefix "-" v) && lib.any (n: lib.elem n pqKex) (names v)
+        ) settings
+      );
+      reason =
+        if version == null then
+          "no ssh client version is recorded for this home's host"
+        else
+          "the host's ssh client is ${version}";
+    in
+    lib.optionals (version == null || lib.versionOlder version pqKexMinimum) (
+      map (
+        block:
+        "Host ${block} sets KexAlgorithms names an ssh older than ${pqKexMinimum} refuses, and ${reason}"
+      ) offending
+    );
 in
 {
   flake.lib.sshLogins = logins;
+  flake.lib.sshPqKexProblems = pqKexProblems;
 
   flake.modules.homeManager.core =
     {
       pkgs,
       lib,
       config,
+      osConfig ? null,
       ...
     }:
+    let
+      clientVersion = sshClientVersion osConfig;
+    in
     {
+      assertions =
+        map
+          (message: {
+            assertion = false;
+            message = "programs.ssh: ${message}";
+          })
+          (pqKexProblems {
+            inherit (config.programs.ssh) settings;
+            version = clientVersion;
+          });
+
       programs.ssh = {
         enable = true;
 
@@ -137,6 +209,13 @@ in
             # keepalive (disabled by default, enable per-host)
             ServerAliveInterval = 0;
             ServerAliveCountMax = 3;
+          }
+          # The caret prepends, so a server offering neither hybrid still
+          # connects with the platform's defaults. An ssh older than 9.9
+          # refuses every connection on reading these names, in any Host
+          # block, so the setting is gated on the client version.
+          // lib.optionalAttrs (clientVersion != null && lib.versionAtLeast clientVersion pqKexMinimum) {
+            KexAlgorithms = "^" + lib.concatStringsSep "," pqKex;
           }
           # macOS-specific options.
           # Note: UseKeychain removed - only works with Apple's SSH, not Nix OpenSSH;

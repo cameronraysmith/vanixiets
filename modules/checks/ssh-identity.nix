@@ -25,6 +25,13 @@ let
       "*.${config.flake.lib.fleet.domain}"
     ]
     && pinnedKey home "github.com" == githubAuthKey;
+
+  # Both laptops' ssh clients are 9.9 or later, so the gate in
+  # modules/home/core/ssh.nix must render the hybrids for every host.
+  pqKexHolds =
+    home:
+    (home.programs.ssh.settings."*".data.KexAlgorithms or null)
+    == "^mlkem768x25519-sha256,sntrup761x25519-sha512";
 in
 {
   flake.modules.nixos."machines/nixos/pyrite" =
@@ -34,6 +41,10 @@ in
         {
           message = "pyrite: fleet hosts pin the login key and GitHub its authentication key";
           assertion = pinsHold config.home-manager.users.cameron;
+        }
+        {
+          message = "pyrite: ssh prefers the post-quantum hybrid key exchanges";
+          assertion = pqKexHolds config.home-manager.users.cameron;
         }
       ];
     };
@@ -46,6 +57,10 @@ in
     in
     {
       assertions = [
+        {
+          message = "stibnite: ssh prefers the post-quantum hybrid key exchanges";
+          assertion = pqKexHolds home;
+        }
         {
           message = "stibnite: fleet hosts pin the login key and GitHub its authentication key";
           assertion = pinsHold home;
