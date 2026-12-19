@@ -17,7 +17,7 @@
   "instance/wifi": {"module":"wifi","roles":{"default":["pyrite"]}},
   "instance/zerotier": {"module":"zerotier","roles":{"controller":["cinnabar"],"peer":["electrum","galena","magnetite","pyrite","scheelite"]}},
   "machine/argentum": {"class":"darwin","description":"christophersmith's laptop (primary user), cameron admin","tags":["all","darwin","fleet","laptop","workstation"]},
-  "machine/blackphos": {"class":"darwin","description":"raquel's laptop (primary user), crs58 admin","tags":["all","darwin","fleet","laptop","workstation"]},
+  "machine/blackphos": {"class":"darwin","description":"reserved name with no machine, for the next MacBook; its configuration (raquel primary user, crs58 admin) is that machine's template","tags":["all","darwin","fleet","laptop","workstation"]},
   "machine/cinnabar": {"class":"nixos","description":"Primary VPS, zerotier controller","tags":["all","cloud","controller","hetzner","nixos"]},
   "machine/electrum": {"class":"nixos","description":"Secondary test VM, zerotier peer","tags":["all","cloud","hetzner","nixos","peer"]},
   "machine/galena": {"class":"nixos","description":"GCP CPU node (e2-standard-8), zerotier peer","tags":["all","cloud","gcp","nixos","peer"]},
