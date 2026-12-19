@@ -1,7 +1,7 @@
 {
   "name": "langfuse-cli",
-  "version": "1.4.0",
-  "realizedVersion": "1.4.0",
+  "version": "1.6.0",
+  "realizedVersion": "1.6.0",
   "source": {
     "npm": {
       "package": "@langfuse/cli"
@@ -14,7 +14,7 @@
         "checksum": {
           "prefetch": {}
         },
-        "hash": "sha256-gzEsfy4MsIn6fAWm4HUvnoAIclQABREDJcMnSoCRA78="
+        "hash": "sha256-+4qxBx4gda8zKvkIH+VXyY8qVs3P3cAF3rNybiRGjic="
       }
     }
   },
