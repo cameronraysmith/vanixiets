@@ -1,11 +1,13 @@
-# checks.x86_64-linux.clan-update-ask: the hand deploy's hold and comin wait.
+# checks.x86_64-linux.clan-update-ask: the hand deploy's hold, comin wait and
+# refusal of a Mac whose primary user has no desktop session.
 # The script runs against stand-ins for nix, clan, ssh, dix, uname and id;
 # ssh plays the target, whose record the real deploy-record-append writes and
 # whose comin the real comin-idle-wait reads. The nix stand-in answers as
 # personOf and the deployer's requesters do: crs58 and cameron are cameron,
 # who has a steering key; runner has none; stranger is no flake user.
-# Mutants that skip the hold, the release or the comin wait, or update from
-# the checkout rather than the recorded revision, must fail.
+# Mutants that skip the hold, the release, the comin wait or the desktop
+# session read, or update from the checkout rather than the recorded
+# revision, must fail.
 { lib, ... }:
 {
   perSystem =
@@ -35,6 +37,15 @@
               "eval --json "*"#lib.fleetDeployer.requestConfig "*) echo '{"cominWait":6,"probeTimeout":1}' ;;
               "eval "*"#lib.fleetDeployer.requesters --apply "*'r ? "cameron"'*) echo true ;;
               "eval "*"#lib.fleetDeployer.requesters --apply "*) echo false ;;
+              # beta's primary user is ada; $FIXTURE/no-agents gives it no
+              # launchd user agents.
+              "eval --json "*"#darwinConfigurations."*)
+                if [ -e "$FIXTURE/no-agents" ]; then
+                  echo '{"primary":"ada","agents":false}'
+                else
+                  echo '{"primary":"ada","agents":true}'
+                fi
+                ;;
               "eval --raw "*) echo /nix/store/33333333333333333333333333333333-fixture.drv ;;
               "build "*"^*") echo ${deployed} ;;
               "build "*"^out") echo /nix/store/44444444444444444444444444444444-dix ;;
@@ -81,6 +92,10 @@
                 exec deploy-record-append --file "$FIXTURE/record" "$@"
                 ;;
               *"/bin/dix diff "*) ;;
+              # $FIXTURE/logged-out: the primary user has no desktop session.
+              *"launchctl managername")
+                if [ -e "$FIXTURE/logged-out" ]; then echo Background; else echo Aqua; fi
+                ;;
               # $FIXTURE/comin is absent or the reads that find comin busy
               # before it is idle.
               *"comin status --json"*)
@@ -187,6 +202,8 @@
                 comin-idle) echo 0 >"$t/comin" ;;
                 comin-busy-idle) echo 1 >"$t/comin" ;;
                 comin-busy | mutant-wait) echo 1000 >"$t/comin" ;;
+                logged-out | mutant-session) touch "$t/logged-out" ;;
+                no-agents) touch "$t/no-agents" "$t/logged-out" ;;
               esac
               if (cd "$TMPDIR/repo" && echo "$3" | bash -o errexit -o nounset -o pipefail "''${4:-$source}" "$2") >"$t/out" 2>&1; then
                 status=0
@@ -221,6 +238,24 @@
             # clan uploads the vars of the recorded revision, not the checkout's.
             grep -qx "tree $rev 0 recorded clean" "$t/log" \
               || fail remote "clan did not update from a clean tree at the recorded revision: $(cat "$t/log")"
+            grep -qxF 'ssh op@beta.fixture sudo launchctl asuser "$(id -u -- ada)" sudo --user=ada -- launchctl managername' "$t/log" \
+              || fail remote "the primary user's session was not read through asuser as ada with sudo: $(cat "$t/log")"
+
+            # A Mac whose primary user has no desktop session is refused
+            # before anything is built, held or activated; one without user
+            # agents is not asked.
+            run logged-out beta y
+            [ "$status" = 1 ] || fail logged-out "exit $status, not 1: $(cat "$t/out")"
+            ! updated || fail logged-out "the host was updated"
+            [ ! -e "$t/record" ] || fail logged-out "the record changed: $(cat "$t/record")"
+            ! grep -q 'dix diff' "$t/log" || fail logged-out "the program went on to the diff: $(cat "$t/log")"
+            grep -qF "clan-update-ask: ada is not logged in at beta's desktop, and nix-darwin loads user agents in ada's desktop session, so the activation would abort partway; log in as ada" "$t/out" \
+              || fail logged-out "no message naming the host, the user and the login: $(cat "$t/out")"
+
+            run no-agents beta y
+            [ "$status" = 0 ] || fail no-agents "exit $status: $(cat "$t/out")"
+            record beta "$held" || fail no-agents "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+            ! grep -q managername "$t/log" || fail no-agents "the session was read: $(cat "$t/log")"
 
             run local alpha y
             [ "$status" = 0 ] || fail local "exit $status: $(cat "$t/out")"
@@ -305,6 +340,9 @@
             fi
             if mutant mutant-tree 's/^clan machines update "\$host" --flake "\$clone" /clan machines update "$host" --flake "$repo" /' beta; then
               ! grep -qx "tree $rev 0 recorded clean" "$t/log" || fail mutant-tree "a program that updates from the checkout passes the recorded tree"
+            fi
+            if mutant mutant-session 's/^    if \[\[ \$manager != Aqua \]\]; then$/    if false; then/' beta; then
+              ! { [ "$status" = 1 ] && ! updated; } || fail mutant-session "a program that ignores the session passes the logged-out case"
             fi
 
             [ "$failed" = 0 ]

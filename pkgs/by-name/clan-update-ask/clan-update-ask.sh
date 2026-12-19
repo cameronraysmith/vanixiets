@@ -42,17 +42,51 @@ if ! clan vars check "$host" --flake "$clone"; then
 fi
 
 node=$(uname -n)
+here=
+target=$user@$fqdn
 if [[ $host == "${node%%.*}" ]]; then
+  here=1
+  target=$user@localhost
+fi
+sudo=
+[[ $user == root ]] || sudo="sudo "
+
+# nix-darwin's activation loads the primary user's launchd agents through
+# `launchctl asuser <uid> sudo --user=<user> -- launchctl load`, which fails
+# when that user has no desktop session and leaves the activation half done.
+# The same chain running `launchctl managername` names the session the load
+# would reach: Aqua is a desktop session, Background is none.
+if [[ $class == darwin ]]; then
+  launchd=$(nix eval --json "$clone#darwinConfigurations.\"$host\".config" \
+    --apply 'c: { primary = c.system.primaryUser; agents = c.launchd.user.agents != { }; }')
+  if [[ $(jq -r .agents <<<"$launchd") == true ]]; then
+    primary=$(jq -r .primary <<<"$launchd")
+    if [[ ! $primary =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+      echo "clan-update-ask: $host's primary user '$primary' is no account name; $host not activated" >&2
+      exit 1
+    fi
+    # The name expands here on purpose, checked above as an account name.
+    # shellcheck disable=SC2029
+    if ! manager=$(ssh "$target" "${sudo}launchctl asuser \"\$(id -u -- $primary)\" sudo --user=$primary -- launchctl managername"); then
+      echo "clan-update-ask: could not read on $target whether $primary is logged in at $host's desktop; $host not activated" >&2
+      exit 1
+    fi
+    if [[ $manager != Aqua ]]; then
+      echo "clan-update-ask: $primary is not logged in at $host's desktop, and nix-darwin loads user agents in $primary's desktop session, so the activation would abort partway; log in as $primary at $host's desktop (fast user switching is enough) and run again; $host not activated" >&2
+      exit 1
+    fi
+  fi
+fi
+
+if [[ -n $here ]]; then
   new=$(clan machines build "$host" --flake "$clone" --no-link | tail -n 1)
   [[ $new == /nix/store/* ]] || {
     echo "clan-update-ask: no system path from clan machines build: $new" >&2
     exit 1
   }
   dix diff "$(readlink -f /run/current-system)" "$new"
-  target=$user@localhost
   update=(--target-host "$target" --build-host localhost)
 else
-  target=$user@$fqdn
   drv=$(nix eval --raw "$clone#${class}Configurations.\"$host\".config.system.build.toplevel.drvPath")
   new=$(nix build --no-link --print-out-paths --eval-store auto --store "ssh-ng://$target" "$drv^*")
   dixdrv=$(nix eval --raw "$clone#${class}Configurations.\"$host\".pkgs.dix.drvPath")
@@ -80,8 +114,6 @@ fi
 # helper. A host whose system predates the helper runs no gate, so it is
 # activated without a hold.
 append=/run/current-system/sw/bin/deploy-record-append
-sudo=
-[[ $user == root ]] || sudo="sudo "
 # record <line>: append one line to the target's deploy record as root.
 record() {
   # The line expands here on purpose, quoted for the target's shell.
