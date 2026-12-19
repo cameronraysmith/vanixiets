@@ -66,7 +66,7 @@ In this infrastructure:
 
 Your age key is generated with `age-keygen`, whose fleet version makes post-quantum keys, and is never derived from an SSH key: `ssh-to-age` makes only classical keys.
 The repository records its public half in `flake.secretRotation.readerKeys`, so it can check from public data alone that your `.sops.yaml` anchor is the key recorded for you.
-The classical keys in use today, the operator key among them, are `ssh-to-age` images of login keys; they are the exception until the classical readers are removed.
+The classical keys in use today, the operator key among them, are `ssh-to-age` images of SSH keys; they are the exception until the classical readers are removed.
 
 ## Step 2: Generate your age key
 

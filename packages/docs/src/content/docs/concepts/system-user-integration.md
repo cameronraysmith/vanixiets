@@ -295,7 +295,7 @@ Each user has a module directory in `modules/home/users/<username>/default.nix`:
 
 ### Admin users
 
-The admin user's age key (`&admin-user`, derived from crs58's login key, held in `~/.config/sops/age/keys.txt`) is the operator identity.
+The admin user's age key (`&admin-user`, derived from crs58's Ed25519 SSH key, held in `~/.config/sops/age/keys.txt`) is the operator identity.
 It is a recipient of every rule in `.sops.yaml`, alongside the offline recovery key `&admin`, the two YubiKey root keys and the post-quantum recovery key `&recovery`, which is kept in Bitwarden and opens every secret with no touch or hardware; these alone read operator credentials:
 
 ```yaml

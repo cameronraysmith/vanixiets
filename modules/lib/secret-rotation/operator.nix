@@ -343,7 +343,7 @@ in
       };
 
       "outside:emergency-root-key" = {
-        select = "The SSH key admin-key-1 (crs58's login key), authorized for root on every machine";
+        select = "crs58's login key (loginKeys.current, the RSA key the vault offers as ~/.ssh/bitwarden-login.pub), authorized for root on every NixOS machine. The earlier Ed25519 login key, sops-admin-user-ssh in the vault, is authorized for login on no host; it stays there, not destroyed, as the source of the admin-user reader (outside:reader-admin-user) until the operator stops being a secrets reader";
         origin = "imported";
         place = "keystore";
         procedure = "unrecorded";

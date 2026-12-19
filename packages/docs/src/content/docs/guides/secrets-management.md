@@ -14,7 +14,7 @@ vanixiets keeps secrets in two sops trees that share one operator identity.
 
 **Clan's store** (`sops/` and `vars/`) holds admin keys, machine keys and generated secrets.
 
-- **Admin keys:** `sops/users/{cameron,crs58}/key.json` are both the `ssh-to-age` image of crs58's Ed25519 key ending `sqSGyUH+`, which is also his previous login key (`loginKeys.previous` in `modules/home/users/crs58/meta.nix`); the recipient does not depend on that key staying a login key. The same key is the `.sops.yaml` anchor `&admin-user`, the operator identity.
+- **Admin keys:** `sops/users/{cameron,crs58}/key.json` are both the `ssh-to-age` image of crs58's Ed25519 key ending `sqSGyUH+`, which no host authorizes for login; the recipient does not depend on that key being a login key. The same key is the `.sops.yaml` anchor `&admin-user`, the operator identity.
 - **Root and recovery keys:** `sops/users/root/key.json` lists the two YubiKey root keys and `sops/users/recovery/key.json` the post-quantum recovery key. Both users are members of the sops group `custodians`, which every clan secret names and which is every machine's `clan.core.sops.defaultGroups`, so both keys read every secret and var clan stores. The root keys need the YubiKey, its PIN and a touch. The recovery key is an item in crs58's Bitwarden vault and needs neither, so the vault alone opens every secret in both trees, wherever it is synced and unlocked: on Bitwarden's servers in encrypted form and on every device logged in to it, phones included. That stays true once the classical keys are retired, and for every revision already committed.
 - **stibnite's home key:** `sops/users/crs58-home-stibnite/key.json` is crs58's home key file on stibnite, `~/.config/sops/age/home.txt`. It reads crs58's home secrets and, because stibnite deploys itself from that account, stibnite's machine key, and nothing else.
 - **Machine keys:** `sops/machines/<machine>/key.json` holds each machine's public key, for the six NixOS hosts and for stibnite, rosegold and argentum. Each private key is in `sops/secrets/<machine>-age.key/secret`, encrypted to the admin user, which is the recovery chain for machine keys.
@@ -85,7 +85,7 @@ The expected keys are in `flake.lib.darwinMachineKeys`.
 
 A person's workstation key is their identity file: the private half of the reader key that `flake.secretRotation.readerKeys` records for them, kept where that entry's `custody` says.
 Every key made from now on is generated with `age-keygen`, whose fleet version makes post-quantum keys, and never derived from an SSH key; the registry records it before any file names it.
-The exception is the classical keys in use today, the operator key among them, which are `ssh-to-age` images of login keys (type `x25519-from-ssh` in the registry); they stay until the classical readers are removed.
+The exception is the classical keys in use today, the operator key among them, which are `ssh-to-age` images of SSH keys (type `x25519-from-ssh` in the registry); they stay until the classical readers are removed.
 
 A new key is appended to the key file, and `age-keygen` prints its public half; record that as the next section describes:
 
