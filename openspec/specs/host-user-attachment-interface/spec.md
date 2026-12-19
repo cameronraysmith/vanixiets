@@ -19,7 +19,7 @@ Trust boundary: the option types, evaluation-time assertions and the worker-scop
 #### Scenario: The attachments are listed
 
 - **WHEN** `nix eval --json .#fleet.hosts --apply 'hs: builtins.mapAttrs (_: h: builtins.attrNames h.users) hs'` runs
-- **THEN** cinnabar, electrum and magnetite list `cameron`; galena and scheelite `cameron` and `tara`; pyrite `cameron`; argentum `cameron` and `christophersmith`; rosegold `cameron` and `janettesmith`; stibnite `crs58`; blackphos `crs58` and `raquel`; the phones none
+- **THEN** each host lists exactly the accounts its `flake.fleet.hosts.<host>.users` entries in `modules/lib/host-users.nix` attach, a host with no entry (a phone) lists none, and for each listed account `flake.lib.hostsOfAccount` returns the sorted names of the hosts that list it
 
 #### Scenario: The darwin fields carry today's values
 
