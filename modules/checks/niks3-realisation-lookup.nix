@@ -88,10 +88,7 @@ in
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        niks3-realisation-lookup = {
-          class = "medium";
-          measured = false;
-        };
+        niks3-realisation-lookup.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         inherit niks3-realisation-lookup;

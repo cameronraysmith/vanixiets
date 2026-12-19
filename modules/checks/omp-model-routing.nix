@@ -638,10 +638,7 @@
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.omp-model-routing = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.omp-model-routing.class = "small";
       checks.omp-model-routing = self.lib.mkJudgeCheck pkgs {
         name = "omp-model-routing";
         judge =

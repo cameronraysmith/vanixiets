@@ -90,10 +90,7 @@
       messagesOf = case: o.failures "stibnite" case.host;
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.test-account-obligations = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.test-account-obligations.class = "small";
       checks.test-account-obligations = self.lib.mkJudgeCheck pkgs {
         name = "test-account-obligations";
         judge = messagesOf;

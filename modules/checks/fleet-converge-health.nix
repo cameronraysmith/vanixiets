@@ -28,10 +28,7 @@
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        fleet-converge-health = {
-          class = "medium";
-          measured = false;
-        };
+        fleet-converge-health.class = "small";
       };
       checks.fleet-converge-health =
         pkgs.runCommand "fleet-converge-health"

@@ -70,10 +70,7 @@ in
     in
     {
       testSizes.checks = lib.optionalAttrs (lib.elem system systems) {
-        bootstrap-scripts = {
-          class = "medium";
-          measured = false;
-        };
+        bootstrap-scripts.class = "small";
       };
       checks = lib.optionalAttrs (lib.elem system systems) {
         bootstrap-scripts =

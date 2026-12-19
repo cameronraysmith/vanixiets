@@ -32,10 +32,7 @@ in
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        tincr-invitation-hooks = {
-          class = "medium";
-          measured = false;
-        };
+        tincr-invitation-hooks.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         tincr-invitation-hooks =

@@ -183,10 +183,7 @@
       messagesOf = case: o.failures "fixture" case.host;
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.zen-browser-obligations = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.zen-browser-obligations.class = "small";
       checks.zen-browser-obligations = self.lib.mkJudgeCheck pkgs {
         name = "zen-browser-obligations";
         judge = messagesOf;

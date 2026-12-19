@@ -12,10 +12,7 @@
       ...
     }:
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.zen-profile-guard = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.zen-profile-guard.class = "small";
       checks.zen-profile-guard =
         pkgs.runCommand "zen-profile-guard"
           {

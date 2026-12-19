@@ -95,10 +95,7 @@ in
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.clan-cli-age = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.clan-cli-age.class = "small";
       checks.clan-cli-age = self.lib.mkJudgeCheck pkgs {
         name = "clan-cli-age";
         judge = case: ageProblems case.args;

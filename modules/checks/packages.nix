@@ -53,14 +53,8 @@
         {
           x86_64-linux = {
             apm-deps.class = "small";
-            package-advance-deploy = {
-              class = "medium";
-              measured = false;
-            };
-            package-advance-waves = {
-              class = "medium";
-              measured = false;
-            };
+            package-advance-deploy.class = "small";
+            package-advance-waves.class = "small";
             package-agent-plugins-cloudflare.class = "small";
             package-agent-plugins-dagster-skills.class = "small";
             package-agent-plugins-duckdb-skills.class = "small";
@@ -82,55 +76,25 @@
             package-buzz-git-credential-nostr.class = "medium";
             package-buzz-git-sign-nostr.class = "medium";
             package-buzz-source.class = "small";
-            package-carly-memory-sync = {
-              class = "medium";
-              measured = false;
-            };
-            package-clan-cli = {
-              class = "medium";
-              measured = false;
-            };
+            package-carly-memory-sync.class = "small";
+            package-clan-cli.class = "small";
             package-clan-update-ask.class = "small";
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "small";
             package-claude-sandbox-setup.class = "small";
-            package-comin = {
-              class = "medium";
-              measured = false;
-            };
-            package-comin-idle-wait = {
-              class = "medium";
-              measured = false;
-            };
+            package-comin.class = "small";
+            package-comin-idle-wait.class = "small";
             package-comment-gate.class = "small";
             package-dbt-fusion.class = "small";
-            package-deno-fmt = {
-              class = "small";
-              measured = false;
-            };
+            package-deno-fmt.class = "small";
             package-dependency-sources.class = "small";
-            package-deploy-record-append = {
-              class = "medium";
-              measured = false;
-            };
-            package-devloop-classify-builds = {
-              class = "small";
-              measured = false;
-            };
+            package-deploy-record-append.class = "small";
+            package-devloop-classify-builds.class = "small";
             package-docs-diagrams.class = "small";
-            package-find-reference-pdf = {
-              class = "medium";
-              measured = false;
-            };
+            package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
-            package-fleet-converge-health = {
-              class = "medium";
-              measured = false;
-            };
-            package-fleet-converge-observations = {
-              class = "medium";
-              measured = false;
-            };
+            package-fleet-converge-health.class = "small";
+            package-fleet-converge-observations.class = "small";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
             package-ghq-shared.class = "small";
@@ -138,10 +102,7 @@
             package-git-xet.class = "small";
             package-golem-binary.class = "small";
             package-greptimedb-bin.class = "small";
-            package-herdr-path-picker = {
-              class = "medium";
-              measured = false;
-            };
+            package-herdr-path-picker.class = "small";
             package-hindsight.class = "small";
             package-home-package-names.class = "small";
             package-host-sampler = {
@@ -156,10 +117,7 @@
             package-langfuse-cli.class = "small";
             package-likec4.class = "medium";
             package-linear-cli.class = "small";
-            package-live-voice-bridge = {
-              class = "medium";
-              measured = false;
-            };
+            package-live-voice-bridge.class = "small";
             package-markdown-tree-parser.class = "small";
             package-mergify-cli-bin.class = "small";
             package-mops-bin.class = "small";
@@ -177,10 +135,7 @@
             package-omnigraph-cookbooks.class = "small";
             package-omnigraph-studio.class = "small";
             package-omp-browser-relay-extension.class = "small";
-            package-omp-fastembed-runtime = {
-              class = "medium";
-              measured = false;
-            };
+            package-omp-fastembed-runtime.class = "small";
             package-ouroboros.class = "small";
             package-ovnfs.class = "small";
             package-perses-bin.class = "small";
@@ -188,48 +143,24 @@
             package-pi-agent-extensions.class = "small";
             package-pi-openai-server-compaction.class = "small";
             package-pi-vim.class = "small";
-            package-planning-diagrams = {
-              class = "medium";
-              measured = false;
-            };
+            package-planning-diagrams.class = "small";
             package-playwright-cli.class = "small";
             package-pull-request-notes.class = "small";
             package-quarto-bin.class = "small";
             package-realize-pin.class = "small";
-            package-record-kernel-module-sources = {
-              class = "medium";
-              measured = false;
-            };
+            package-record-kernel-module-sources.class = "small";
             package-renovate.class = "medium";
             package-renovate-preview.class = "small";
             package-repo-sync.class = "small";
-            package-sandbox-setup = {
-              class = "medium";
-              measured = false;
-            };
-            package-secret-rotation-report = {
-              class = "medium";
-              measured = false;
-            };
+            package-sandbox-setup.class = "small";
+            package-secret-rotation-report.class = "small";
             package-seed-age-key.class = "small";
-            package-ssh-sk = {
-              class = "small";
-              measured = false;
-            };
+            package-ssh-sk.class = "small";
             package-stack-land.class = "small";
-            package-tern-install = {
-              class = "medium";
-              measured = false;
-            };
+            package-tern-install.class = "small";
             package-terraform.class = "small";
-            package-test-account-reset = {
-              class = "small";
-              measured = false;
-            };
-            package-test-account-shell = {
-              class = "small";
-              measured = false;
-            };
+            package-test-account-reset.class = "small";
+            package-test-account-shell.class = "small";
             package-tincapp-network-pixel11.class = "small";
             package-tincapp-network-pixel7.class = "small";
             package-tmux-command-palette.class = "small";
@@ -246,30 +177,15 @@
             package-vanixiets-docs-payload.class = "small";
             package-vanixiets-publish.class = "small";
             package-vanixiets-secrets.class = "small";
-            package-wifi-link-watchdog = {
-              class = "small";
-              measured = false;
-            };
-            package-with-sops-identity = {
-              class = "medium";
-              measured = false;
-            };
+            package-wifi-link-watchdog.class = "small";
+            package-with-sops-identity.class = "small";
             package-worktrunk-bin.class = "small";
             package-xsra.class = "medium";
-            package-zen-profile-guard = {
-              class = "medium";
-              measured = false;
-            };
+            package-zen-profile-guard.class = "small";
           };
           aarch64-darwin = {
-            package-advance-deploy = {
-              class = "medium";
-              measured = false;
-            };
-            package-advance-waves = {
-              class = "medium";
-              measured = false;
-            };
+            package-advance-deploy.class = "small";
+            package-advance-waves.class = "small";
             package-agent-plugins-cloudflare.class = "small";
             package-agent-plugins-dagster-skills.class = "small";
             package-agent-plugins-duckdb-skills.class = "small";
@@ -296,50 +212,26 @@
               reason = packageBuild;
             };
             package-buzz-source.class = "small";
-            package-carly-memory-sync = {
-              class = "medium";
-              measured = false;
-            };
-            package-clan-cli = {
-              class = "medium";
-              measured = false;
-            };
+            package-carly-memory-sync.class = "small";
+            package-clan-cli.class = "small";
             package-clan-update-ask.class = "small";
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "small";
             package-claude-sandbox-setup.class = "small";
-            package-comin = {
-              class = "medium";
-              measured = false;
-            };
-            package-comin-idle-wait = {
-              class = "medium";
-              measured = false;
-            };
+            package-comin.class = "small";
+            package-comin-idle-wait.class = "small";
             package-comment-gate.class = "small";
             package-darwin-vm-test.class = "small";
             package-dbt-fusion.class = "medium";
-            package-deno-fmt = {
-              class = "small";
-              measured = false;
-            };
+            package-deno-fmt.class = "small";
             package-dependency-sources.class = "medium";
             package-deploy-record-append.class = "small";
-            package-devloop-classify-builds = {
-              class = "small";
-              measured = false;
-            };
+            package-devloop-classify-builds.class = "small";
             package-docs-diagrams.class = "small";
-            package-find-reference-pdf = {
-              class = "medium";
-              measured = false;
-            };
+            package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "medium";
-            package-fleet-converge-observations = {
-              class = "medium";
-              measured = false;
-            };
+            package-fleet-converge-observations.class = "small";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
             package-ghq-shared.class = "small";
@@ -349,10 +241,7 @@
               class = "large";
               reason = packageBuild;
             };
-            package-herdr-path-picker = {
-              class = "medium";
-              measured = false;
-            };
+            package-herdr-path-picker.class = "small";
             package-hindsight.class = "medium";
             package-home-package-names.class = "small";
             package-ic-wasm-bin.class = "small";
@@ -363,19 +252,13 @@
             package-langfuse-cli.class = "small";
             package-likec4.class = "medium";
             package-linear-cli.class = "small";
-            package-live-voice-bridge = {
-              class = "medium";
-              measured = false;
-            };
+            package-live-voice-bridge.class = "small";
             package-markdown-tree-parser.class = "medium";
             package-mergify-cli-bin.class = "small";
             package-mops-bin.class = "small";
             package-moshi-hook.class = "small";
             package-nix-eval-locked.class = "small";
-            package-nix-store-fseventsd = {
-              class = "medium";
-              measured = false;
-            };
+            package-nix-store-fseventsd.class = "small";
             package-nixidy.class = "medium";
             package-ntfy-send.class = "medium";
             package-omnigent.class = "medium";
@@ -391,46 +274,25 @@
             package-pi-agent-extensions.class = "medium";
             package-pi-openai-server-compaction.class = "medium";
             package-pi-vim.class = "small";
-            package-planning-diagrams = {
-              class = "medium";
-              measured = false;
-            };
+            package-planning-diagrams.class = "small";
             package-playwright-cli.class = "medium";
             package-pull-request-notes.class = "small";
             package-quarto-bin.class = "medium";
             package-radicle-desktop.class = "medium";
             package-realize-pin.class = "small";
-            package-record-kernel-module-sources = {
-              class = "medium";
-              measured = false;
-            };
+            package-record-kernel-module-sources.class = "small";
             package-renovate-preview.class = "small";
             package-repo-sync.class = "small";
-            package-sandbox-setup = {
-              class = "medium";
-              measured = false;
-            };
-            package-secret-rotation-report = {
-              class = "medium";
-              measured = false;
-            };
+            package-sandbox-setup.class = "small";
+            package-secret-rotation-report.class = "small";
             package-seed-age-key.class = "medium";
-            package-ssh-sk = {
-              class = "small";
-              measured = false;
-            };
+            package-ssh-sk.class = "small";
             package-stack-land.class = "small";
             package-tart-guest-agent.class = "medium";
-            package-tern-install = {
-              class = "medium";
-              measured = false;
-            };
+            package-tern-install.class = "small";
             package-terraform.class = "small";
             package-test-account-reset.class = "small";
-            package-test-account-reset-gate = {
-              class = "medium";
-              measured = false;
-            };
+            package-test-account-reset-gate.class = "small";
             package-test-account-shell.class = "small";
             package-tincapp-network-pixel11.class = "small";
             package-tincapp-network-pixel7.class = "small";
@@ -444,23 +306,14 @@
             package-vanixiets-docs-payload.class = "small";
             package-vanixiets-publish.class = "small";
             package-vanixiets-secrets.class = "small";
-            package-wifi-link-watchdog = {
-              class = "small";
-              measured = false;
-            };
-            package-with-sops-identity = {
-              class = "medium";
-              measured = false;
-            };
+            package-wifi-link-watchdog.class = "small";
+            package-with-sops-identity.class = "small";
             package-worktrunk-bin.class = "small";
             package-xsra = {
               class = "large";
               reason = packageBuild;
             };
-            package-zen-profile-guard = {
-              class = "medium";
-              measured = false;
-            };
+            package-zen-profile-guard.class = "small";
           };
         }
         .${system} or { };

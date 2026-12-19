@@ -99,39 +99,24 @@
         {
           x86_64-linux = {
             package-atomic-test-help.class = "small";
-            package-carly-memory-sync-test-integration = {
-              class = "medium";
-              measured = false;
-            };
+            package-carly-memory-sync-test-integration.class = "small";
             package-comment-gate-test-self-test.class = "small";
-            package-find-reference-pdf-test-matching = {
-              class = "medium";
-              measured = false;
-            };
-            package-find-reference-pdf-test-skill = {
-              class = "medium";
-              measured = false;
-            };
+            package-find-reference-pdf-test-matching.class = "small";
+            package-find-reference-pdf-test-skill.class = "small";
             package-ghq-shared-test-acl.class = "small";
             package-ghq-shared-test-handler.class = "small";
             # The cases of an update a shallow boundary blocks.
             package-ghq-shared-test-handler-boundary.class = "small";
             package-ghq-shared-test-handler-history.class = "small";
             package-ghq-shared-test-wrapper.class = "small";
-            package-live-voice-bridge-test-unit = {
-              class = "medium";
-              measured = false;
-            };
+            package-live-voice-bridge-test-unit.class = "small";
             package-ntfy-send-test-tls-verification.class = "small";
             package-ntfy-send-test-token-transport.class = "small";
             package-pi-acp-test-initialize.class = "small";
             package-playwright-cli-test-smoke.class = "small";
             package-pull-request-notes-test-integration.class = "small";
             package-renovate-test-version.class = "small";
-            package-secret-rotation-report-test-unit = {
-              class = "medium";
-              measured = false;
-            };
+            package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "small";
             package-vanixiets-docs-test-e2e.class = "small";
             package-vanixiets-docs-test-e2e-action-negative-control.class = "small";
@@ -144,50 +129,29 @@
             package-vanixiets-docs-test-typecheck.class = "small";
             package-vanixiets-docs-test-unit.class = "small";
             package-vanixiets-publish-test-self-test.class = "medium";
-            package-with-sops-identity-test-integration = {
-              class = "medium";
-              measured = false;
-            };
+            package-with-sops-identity-test-integration.class = "small";
           };
           aarch64-darwin = {
             package-atomic-test-help.class = "small";
-            package-carly-memory-sync-test-integration = {
-              class = "medium";
-              measured = false;
-            };
+            package-carly-memory-sync-test-integration.class = "small";
             package-comment-gate-test-self-test.class = "small";
-            package-find-reference-pdf-test-matching = {
-              class = "medium";
-              measured = false;
-            };
-            package-find-reference-pdf-test-skill = {
-              class = "medium";
-              measured = false;
-            };
+            package-find-reference-pdf-test-matching.class = "small";
+            package-find-reference-pdf-test-skill.class = "small";
             package-ghq-shared-test-acl.class = "medium";
             package-ghq-shared-test-handler.class = "medium";
             # The cases of an update a shallow boundary blocks.
             package-ghq-shared-test-handler-boundary.class = "medium";
             package-ghq-shared-test-handler-history.class = "medium";
             package-ghq-shared-test-wrapper.class = "small";
-            package-live-voice-bridge-test-unit = {
-              class = "medium";
-              measured = false;
-            };
+            package-live-voice-bridge-test-unit.class = "small";
             package-ntfy-send-test-tls-verification.class = "small";
             package-ntfy-send-test-token-transport.class = "medium";
             package-pi-acp-test-initialize.class = "small";
             package-playwright-cli-test-smoke.class = "medium";
             package-pull-request-notes-test-integration.class = "small";
-            package-secret-rotation-report-test-unit = {
-              class = "medium";
-              measured = false;
-            };
+            package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "medium";
-            package-tart-guest-agent-test-closure = {
-              class = "small";
-              measured = false;
-            };
+            package-tart-guest-agent-test-closure.class = "small";
             package-vanixiets-docs-test-e2e.class = "small";
             package-vanixiets-docs-test-e2e-action-negative-control.class = "medium";
             package-vanixiets-docs-test-e2e-negative-control.class = "medium";
@@ -199,10 +163,7 @@
             package-vanixiets-docs-test-typecheck.class = "small";
             package-vanixiets-docs-test-unit.class = "medium";
             package-vanixiets-publish-test-self-test.class = "medium";
-            package-with-sops-identity-test-integration = {
-              class = "medium";
-              measured = false;
-            };
+            package-with-sops-identity-test-integration.class = "small";
           };
         }
         .${system} or { };

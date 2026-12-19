@@ -78,10 +78,7 @@ in
     }:
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        advance-waves-rehearsal = {
-          class = "medium";
-          measured = false;
-        };
+        advance-waves-rehearsal.class = "small";
       };
       checks.advance-waves-rehearsal =
         let

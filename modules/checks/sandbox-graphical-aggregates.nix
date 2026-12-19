@@ -79,10 +79,7 @@ in
     { pkgs, system, ... }:
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        sandbox-graphical-aggregates = {
-          class = "medium";
-          measured = false;
-        };
+        sandbox-graphical-aggregates.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         sandbox-graphical-aggregates =

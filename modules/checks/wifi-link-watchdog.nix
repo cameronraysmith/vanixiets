@@ -17,10 +17,7 @@
     }:
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        wifi-link-watchdog = {
-          class = "medium";
-          measured = false;
-        };
+        wifi-link-watchdog.class = "small";
       };
       checks.wifi-link-watchdog =
         let

@@ -48,10 +48,7 @@ in
   perSystem =
     { pkgs, system, ... }:
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.llm-agents-packages = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.llm-agents-packages.class = "small";
       checks.llm-agents-packages = self.lib.mkJudgeCheck pkgs {
         name = "llm-agents-packages";
         judge = case: problems case.files;

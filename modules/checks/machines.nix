@@ -145,10 +145,7 @@
             nixos-galena.class = "small";
             nixos-magnetite.class = "small";
             nixos-pyrite.class = "small";
-            nixos-scheelite = {
-              class = "medium";
-              measured = false;
-            };
+            nixos-scheelite.class = "small";
           };
           aarch64-darwin = {
             darwin-argentum.class = "medium";

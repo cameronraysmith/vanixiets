@@ -87,10 +87,7 @@ in
     { pkgs, system, ... }:
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        structure-sandbox-posture = {
-          class = "medium";
-          measured = false;
-        };
+        structure-sandbox-posture.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         structure-sandbox-posture =

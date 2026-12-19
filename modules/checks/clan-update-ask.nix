@@ -143,10 +143,7 @@
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        clan-update-ask = {
-          class = "medium";
-          measured = false;
-        };
+        clan-update-ask.class = "small";
       };
       checks.clan-update-ask =
         pkgs.runCommand "clan-update-ask"

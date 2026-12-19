@@ -14,10 +14,7 @@ in
   perSystem =
     { pkgs, system, ... }:
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.omp-role-ids = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.omp-role-ids.class = "small";
       checks.omp-role-ids =
         pkgs.runCommand "omp-role-ids"
           {

@@ -69,10 +69,7 @@ in
       testSizes.checks =
         {
           x86_64-linux = {
-            home-manager-antigravity = {
-              class = "medium";
-              measured = false;
-            };
+            home-manager-antigravity.class = "small";
             home-manager-christophersmith.class = "small";
             home-manager-claude-sandbox.class = "small";
             home-manager-crs58.class = "small";
@@ -89,7 +86,7 @@ in
               class = "medium";
               reason = "a boundary: rebuilding the home builds its home-manager derivations one after another on stibnite";
             };
-            home-manager-tara.class = "small";
+            home-manager-tara.class = "medium";
           };
         }
         .${system} or { };

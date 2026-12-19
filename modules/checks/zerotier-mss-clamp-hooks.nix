@@ -22,10 +22,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        zerotier-mss-clamp-hooks = {
-          class = "medium";
-          measured = false;
-        };
+        zerotier-mss-clamp-hooks.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         zerotier-mss-clamp-hooks =

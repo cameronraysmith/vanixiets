@@ -257,10 +257,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        eval-zen-browser-lib = {
-          class = "medium";
-          measured = false;
-        };
+        eval-zen-browser-lib.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") { eval-zen-browser-lib = check; };
     };

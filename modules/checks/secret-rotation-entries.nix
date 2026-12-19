@@ -54,10 +54,7 @@
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.secret-rotation-entries-judge = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.secret-rotation-entries-judge.class = "small";
       checks.secret-rotation-entries-judge = self.lib.mkJudgeCheck pkgs {
         name = "secret-rotation-entries-judge";
         judge =

@@ -92,10 +92,7 @@
       messagesOf = case: o.failures "fixture" case.host;
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.per-user-mac-defaults-obligations = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.per-user-mac-defaults-obligations.class = "small";
       checks.per-user-mac-defaults-obligations = self.lib.mkJudgeCheck pkgs {
         name = "per-user-mac-defaults-obligations";
         judge = messagesOf;

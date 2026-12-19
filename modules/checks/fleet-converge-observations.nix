@@ -130,10 +130,7 @@ in
     }:
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        fleet-converge-observations = {
-          class = "medium";
-          measured = false;
-        };
+        fleet-converge-observations.class = "small";
       };
       checks.fleet-converge-observations =
         let

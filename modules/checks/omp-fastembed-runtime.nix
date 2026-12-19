@@ -16,10 +16,7 @@
       ...
     }:
     lib.mkIf (system == "x86_64-linux") {
-      testSizes.checks.omp-fastembed-runtime = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.omp-fastembed-runtime.class = "small";
       checks.omp-fastembed-runtime =
         let
           omp = pkgs.llm-agents.omp;

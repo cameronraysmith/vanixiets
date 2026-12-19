@@ -51,10 +51,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        vm-test-forbidden-options = {
-          class = "medium";
-          measured = false;
-        };
+        vm-test-forbidden-options.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         vm-test-forbidden-options =

@@ -224,10 +224,7 @@
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.tern = {
-        class = "medium";
-        measured = false;
-      };
+      testSizes.checks.tern.class = "small";
       checks.tern =
         pkgs.runCommand "tern"
           {
