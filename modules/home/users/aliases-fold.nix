@@ -13,7 +13,8 @@
   config.flake.users = lib.mapAttrs' (
     alias: target:
     lib.nameValuePair alias {
-      meta = config.flake.users.${target}.meta // {
+      # sshKeys is read-only, derived again from the copied loginKeys.
+      meta = removeAttrs config.flake.users.${target}.meta [ "sshKeys" ] // {
         username = alias;
       };
       aggregates = config.flake.users.${target}.aggregates;

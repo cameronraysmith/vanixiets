@@ -662,7 +662,7 @@
         workerSigningControl = workerSigning { };
         expectedLoginKey =
           !workerSigning {
-            expected.signingPublicKey = lib.head config.flake.users.cameron.meta.sshKeys;
+            expected.signingPublicKey = config.flake.users.cameron.meta.loginKeys.current;
           };
         workerKeyPrompted =
           !workerSigning {

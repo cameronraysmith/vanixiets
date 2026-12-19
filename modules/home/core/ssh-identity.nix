@@ -26,6 +26,20 @@
       };
 
       pinFile = name: ".ssh/bitwarden-${name}.pub";
+      keyLine = lib.types.strMatching "(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+) [A-Za-z0-9+/]+=*( .*)?";
+      # The files a pin writes, in the order ssh offers them.
+      pinFiles =
+        name: pin:
+        [
+          {
+            file = pinFile name;
+            key = pin.publicKey;
+          }
+        ]
+        ++ lib.optional (pin.previousPublicKey != null) {
+          file = pinFile "${name}-previous";
+          key = pin.previousPublicKey;
+        };
     in
     {
       options.programs.bitwarden-ssh-agent = {
@@ -51,8 +65,17 @@
                   description = "ssh Host patterns that are offered only this key.";
                 };
                 publicKey = lib.mkOption {
-                  type = lib.types.strMatching "(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+) [A-Za-z0-9+/]+=*( .*)?";
+                  type = keyLine;
                   description = "Public half of the vault key, written to ~/.ssh/bitwarden-<name>.pub.";
+                };
+                previousPublicKey = lib.mkOption {
+                  type = lib.types.nullOr keyLine;
+                  default = null;
+                  description = ''
+                    Public half of the key `publicKey` replaces, written to
+                    ~/.ssh/bitwarden-<name>-previous.pub and offered after it,
+                    for hosts not yet deployed with `publicKey`.
+                  '';
                 };
               };
             }
@@ -90,9 +113,13 @@
         # (modules/home/sandbox), and gets no agent there.
         services.ssh-agent.enable = !cfg.enable && (config.vanixiets.sandbox.userServiceManager or true);
 
-        home.file = lib.mapAttrs' (
-          name: pin: lib.nameValuePair (pinFile name) { text = "${pin.publicKey}\n"; }
-        ) cfg.pinnedKeys;
+        home.file = lib.listToAttrs (
+          lib.concatLists (
+            lib.mapAttrsToList (
+              name: pin: map (f: lib.nameValuePair f.file { text = "${f.key}\n"; }) (pinFiles name pin)
+            ) cfg.pinnedKeys
+          )
+        );
 
         programs.ssh.settings = lib.mkMerge (
           [
@@ -109,7 +136,7 @@
               map (host: {
                 ${host} = {
                   IdentitiesOnly = true;
-                  IdentityFile = "~/${pinFile name}";
+                  IdentityFile = map (f: "~/${f.file}") (pinFiles name pin);
                 };
               }) pin.hosts
             ) cfg.pinnedKeys
@@ -130,10 +157,11 @@
             "*.zt"
             "*.${config.flake.lib.fleet.domain}"
           ];
-          publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINdO9rInDa9HvdtZZxmkgeEdAlTupCy3BgA/sqSGyUH+";
+          publicKey = config.flake.users.crs58.meta.loginKeys.current;
+          previousPublicKey = config.flake.users.crs58.meta.loginKeys.previous;
         };
-        # GitHub authenticates cameronraysmith with this RSA key; the login key
-        # is registered there only as a signing key.
+        # GitHub authenticates cameronraysmith with this RSA key, which no
+        # fleet host authorizes; no login key is registered at GitHub.
         github = {
           hosts = [ "github.com" ];
           publicKey = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDFGXo7HSSakYB5eEvp22xKmNrMwpI7OTlB3RqP+mGagbggljJP/YBmUCptstAMsZuKeMRXjm6UXUgNeUhECLZQHEDy2+Mrm42OM0svsMqlgZj1ZZdY1yYcquKQO4oyx7CjPOj7NXqSueZmpcwYRJFU7xQO421wb9rNewxCRs8jwRr5beTCUF0MuGLNEJGPMPk++d6Mkd3TYojE524AAoDWgx5z2WavZnewuYYd8PAGrFO4yWQn6LX50qYq2bPo53J/7CT9KwEo4ZaYl6TiSb9x3Oj+iUiTMNBmKBLSMYyj7eV8CU4iIXYqySvEf/mA7EytZnKT37cYo25CMAsobCHZ07htv6bbW+FPb1jehjT96Oo6i0zVGIs/gptw1k9xXSTS0GxfQ1P0XK7+9RZE7bWw/kxepF+OzLcvKKz3SdPEb/SOmqPoq4AFalljM0iwi8DXmH2dhp1Ughh4ImQQxVGrq+U2EwuSZEQHuSXlvfB/MKj2yvcF0BYhPaYfCLovq5LbXXu1QpnL/C9FiY21ehmVFZwHvo+L8y2NxwCaoXYuPGwGc5kH5fNjBh/S7RpypV+oHHGY90lGV6CoQpxXb65rI/ob7cTR2npWUC577fmidYTSmOqU3HhewcZDgxf2iZkVCm7F/Sb2tga3BClr3lV92EBFm9JsayzM9DLuAIz7rQ==";

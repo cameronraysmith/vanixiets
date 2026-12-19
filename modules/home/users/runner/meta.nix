@@ -14,9 +14,7 @@
       sopsAgeKeyId = null;
       # The key made for runner, kept in the key store as sops-runner-user-ssh;
       # .sops.yaml's runner-user anchor is its ssh-to-age image.
-      sshKeys = [
-        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAX/bpX2yQ7LRxsVNYIOvhYO7TCRP8tUQ8CPUt7t+23+ runner@stibnite test account"
-      ];
+      loginKeys.current = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAX/bpX2yQ7LRxsVNYIOvhYO7TCRP8tUQ8CPUt7t+23+ runner@stibnite test account";
       # A profile on no clan machine: its standalone home configures no signing.
       signingKey = null;
     };

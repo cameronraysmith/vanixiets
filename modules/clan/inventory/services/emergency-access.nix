@@ -1,4 +1,5 @@
-# Emergency access via root SSH keys for recovery scenarios
+# A generated password for the initrd emergency shell of every NixOS machine,
+# for when it fails to boot.
 {
   flake.clan.inventory.instances.emergency-access = {
     module = {
@@ -6,10 +7,6 @@
       input = "clan-core";
     };
     roles.default.tags."all" = { };
-    roles.default.settings.allowedKeys = {
-      "admin-key-1" =
-        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINdO9rInDa9HvdtZZxmkgeEdAlTupCy3BgA/sqSGyUH+ camrn86@gmail.com";
-    };
   };
 
   flake.secretRotation.secrets."vars:emergency-access" = {

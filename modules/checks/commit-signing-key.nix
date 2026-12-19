@@ -185,15 +185,15 @@
         boundedControl = bounded homeSigners homeMeta.signingKey;
         retiredUnbounded = !bounded unboundedSigners homeMeta.signingKey;
         retiredUnboundedWithoutSigningKey = !bounded unboundedSigners null;
-        signingKeyIsLoginKey = !apart (crs58 // { signingKey = lib.head crs58.sshKeys; }) loginKeys;
+        signingKeyIsLoginKey = !apart (crs58 // { signingKey = crs58.loginKeys.current; }) loginKeys;
         signingKeyIsRecommentedLoginKey =
-          !apart (crs58 // { signingKey = "${keyMaterial (lib.head crs58.sshKeys)} other"; }) loginKeys;
+          !apart (crs58 // { signingKey = "${keyMaterial crs58.loginKeys.current} other"; }) loginKeys;
         signingKeyIsOthersLoginKey =
-          !apart (crs58 // { signingKey = lib.head users.janettesmith.meta.sshKeys; }) loginKeys;
+          !apart (crs58 // { signingKey = users.janettesmith.meta.loginKeys.current; }) loginKeys;
 
         unauthorizedControl =
           !denies (host {
-            user = [ (lib.head crs58.sshKeys) ];
+            user = [ crs58.loginKeys.current ];
           });
         keyInAccount = denies (host {
           user = [ fixtureKey ];

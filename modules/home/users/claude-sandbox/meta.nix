@@ -10,7 +10,6 @@
       # Never under NixOS: a cloud session receives its age key from the cloud
       # environment's SOPS_AGE_KEY variable.
       sopsAgeKeyId = null;
-      sshKeys = [ ];
       # Cloud sessions are granted no signing key.
       signingKey = null;
     };

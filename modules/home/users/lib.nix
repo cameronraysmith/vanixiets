@@ -38,6 +38,7 @@ let
     terminal
   ];
   signingKeyLine = lib.types.strMatching "ssh-ed25519 [A-Za-z0-9+/]+=*( .*)?";
+  loginKeyLine = lib.types.strMatching "(ssh-ed25519|ssh-rsa) [A-Za-z0-9+/]+=*( .*)?";
   steeringKeyLine = lib.types.strMatching "sk-ssh-ed25519@openssh\\.com [A-Za-z0-9+/]+=*( .*)?";
 
   # A person's home content: `module` is a home-manager module holding what
@@ -217,13 +218,51 @@ in
                   `hm-sops-bridge` NixOS module to deploy this user's age key.
                 '';
               };
+              loginKeys = {
+                current = lib.mkOption {
+                  type = lib.types.nullOr loginKeyLine;
+                  default = null;
+                  description = ''
+                    The person's login key: the one their workstations offer
+                    fleet hosts (`flake.modules.homeManager.bitwarden-key-pins`)
+                    and the one checks name when they mean the person's login
+                    key. Null for a profile that logs in nowhere.
+                  '';
+                };
+                previous = lib.mkOption {
+                  type = lib.types.nullOr loginKeyLine;
+                  default = null;
+                  description = ''
+                    A login key being withdrawn. Hosts still authorize it and
+                    workstations offer it after `current`, so a host not yet
+                    deployed with `current` still admits the person; it is
+                    removed once `current` is proven on every host. Nothing
+                    may rely on it.
+                  '';
+                };
+                phones = lib.mkOption {
+                  type = lib.types.listOf loginKeyLine;
+                  default = [ ];
+                  description = ''
+                    Keys generated on and held by the person's phones, each
+                    naming its phone and client in its comment.
+                  '';
+                };
+              };
               sshKeys = lib.mkOption {
-                type = lib.types.listOf lib.types.str;
-                default = [ ];
+                type = lib.types.listOf loginKeyLine;
+                readOnly = true;
+                default =
+                  lib.optional (config.meta.loginKeys.previous != null) config.meta.loginKeys.previous
+                  ++ config.meta.loginKeys.phones
+                  ++ lib.optional (config.meta.loginKeys.current != null) config.meta.loginKeys.current;
+                defaultText = lib.literalExpression "previous, then phones, then current, of meta.loginKeys";
                 description = ''
                   SSH public keys authorized for this user across machines
-                  and clan inventory services. Consumed by per-host
-                  `users.users.<u>.openssh.authorizedKeys.keys` setters.
+                  and clan inventory services, derived from `loginKeys`.
+                  Consumed by per-host `users.users.<u>.openssh.authorizedKeys.keys`
+                  setters; read a key by its name in `loginKeys`, never by its
+                  position here.
                 '';
               };
               steeringKeys = lib.mkOption {

@@ -9,7 +9,6 @@
       githubUser = "cameronraysmith";
       # The profile declares no secrets.
       sopsAgeKeyId = null;
-      sshKeys = [ ];
       # Remote environments are granted no signing key.
       signingKey = null;
     };
