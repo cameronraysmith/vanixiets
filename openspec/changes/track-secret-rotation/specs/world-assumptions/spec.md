@@ -435,7 +435,7 @@ A term found to denote two distinct phenomena within this repository's vocabular
 | reader | secret file | a key whose holder can recover a secret file's contents | shared |
 | operator credential | — | a secret that authenticates the operator to an outside service such as the forge, a DNS provider or a binary cache | world-only |
 | operator identity | — | the personal key the operator uses day to day to read secrets | shared |
-| recovery key | — | a key kept offline whose only use is to regain access to secrets when every other reader is lost | world-only |
+| recovery key | — | a key whose only use is to regain access to secrets when every other reader is lost | world-only |
 | personal key | — | the private key a person holds to read the secrets meant for them | shared |
 | machine key | — | the private key a host holds to read the secrets meant for it, distinct from its host key | shared |
 | host key | — | the key a host proves its identity with over SSH, which the fleet pins for its hosts | shared |

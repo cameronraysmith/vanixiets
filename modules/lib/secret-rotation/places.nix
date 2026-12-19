@@ -123,6 +123,9 @@
     yubikey = {
       description = "A root YubiKey's PIV slot: generate a new identity with age-plugin-yubikey, commit its stub, then .sops.yaml and sops/users/root, then sops updatekeys";
     };
+    workstation = {
+      description = "A person's key file on a workstation: generate a new one with age-keygen, then readerKeys, .sops.yaml or sops/users, then sops updatekeys";
+    };
     terraform = {
       description = "OpenTofu state (tofu apply -replace), then nixos-anywhere";
     };
