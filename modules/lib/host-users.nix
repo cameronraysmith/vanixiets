@@ -185,20 +185,8 @@ in
   config.flake.fleet.hosts = {
     cinnabar.users.cameron.shellAndKeysFromUserService = true;
     electrum.users.cameron.shellAndKeysFromUserService = true;
-    galena.users = {
-      cameron.shellAndKeysFromUserService = true;
-      tara = {
-        shellAndKeysFromUserService = true;
-        overrides.programs.agents-md.enable = false;
-      };
-    };
-    scheelite.users = {
-      cameron.shellAndKeysFromUserService = true;
-      tara = {
-        shellAndKeysFromUserService = true;
-        overrides.programs.agents-md.enable = false;
-      };
-    };
+    galena.users.cameron.shellAndKeysFromUserService = true;
+    scheelite.users.cameron.shellAndKeysFromUserService = true;
     magnetite.users.cameron = {
       shellAndKeysFromUserService = true;
       omnigraphClient = true;

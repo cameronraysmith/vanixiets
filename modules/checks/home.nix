@@ -78,6 +78,10 @@ in
             home-manager-crs58.class = "small";
             home-manager-janettesmith.class = "small";
             home-manager-raquel.class = "small";
+            home-manager-tara = {
+              class = "medium";
+              measured = false;
+            };
           };
           aarch64-darwin = {
             home-manager-crs58.class = "medium";

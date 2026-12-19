@@ -12,7 +12,7 @@
   "instance/tor": {"module":"tor","roles":{"server":["cinnabar","electrum","galena","magnetite","pyrite","scheelite"]}},
   "instance/user-cameron": {"module":"users","roles":{"default":["argentum","cinnabar","electrum","galena","magnetite","pyrite","rosegold","scheelite"]}},
   "instance/user-crs58": {"module":"users","roles":{"default":["blackphos","stibnite"]}},
-  "instance/user-tara": {"module":"users","roles":{"default":["galena","scheelite"]}},
+  "instance/user-tara": {"module":"users","roles":{"default":[]}},
   "instance/vanixiets": {"module":"tincr","roles":{"peer":["argentum","cinnabar","electrum","galena","magnetite","pyrite","rosegold","scheelite","stibnite"]}},
   "instance/wifi": {"module":"wifi","roles":{"default":["pyrite"]}},
   "instance/zerotier": {"module":"zerotier","roles":{"controller":["cinnabar"],"peer":["electrum","galena","magnetite","pyrite","scheelite"]}},
