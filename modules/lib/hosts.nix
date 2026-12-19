@@ -95,7 +95,7 @@ let
               problem = meshCryptoProblem name config.class v;
             in
             if problem == null then v else throw problem;
-          description = "The host's tincr `crypto` setting (clan/services/tincr): `pq` writes the post-quantum key exchange into its host file on every peer. Defaults to `flake.lib.mesh.crypto`, and to `default` on a phone, which cannot be set to `pq`.";
+          description = "The host's tincr `crypto` setting (clan/services/tincr): `pq` writes the post-quantum key exchange into its host file on every peer. Defaults to `flake.lib.mesh.crypto`, and to `default` on a phone, which cannot be set to `pq`. A host and its peers must run commits on the same side of a change to this value, because a pair whose host files disagree does not fall back to the classical exchange and does not connect; after its switch a host is never activated from, or rolled back to, a commit older than the switch.";
         };
         deployUser = lib.mkOption {
           type = types.nullOr types.str;
@@ -470,6 +470,7 @@ in
     stibnite = {
       system = "aarch64-darwin";
       endpoints = [ ];
+      meshCrypto = "pq";
       deployUser = "crs58";
       services = [ ];
       zerotier = {

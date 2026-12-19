@@ -202,6 +202,8 @@ darwin-rebuild switch --rollback
 
 This provides safety: if a change breaks something, you can roll back immediately.
 
+One exception holds for the mesh: a Mac and its tincr peers must run commits on the same side of a change to that Mac's `meshCrypto` in `modules/lib/hosts.nix`, because a pair whose host files disagree does not fall back to the classical key exchange and does not connect, so after its switch a Mac is never activated from, or rolled back to, a commit older than the switch.
+
 ## Step 4: Deploy your darwin configuration
 
 Now deploy the configuration to your machine.

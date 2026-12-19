@@ -97,8 +97,8 @@ This rests on world assumption A132.
 
 #### Scenario: A server's and a Mac's host files are read
 
-- **WHEN** `nix eval` reads the host files pyrite renders, with cinnabar set to `"pq"` and stibnite and pixel11 at `"default"`
-- **THEN** cinnabar's file carries both lines, and stibnite's and pixel11's carry neither
+- **WHEN** `nix eval` reads the host files any peer renders
+- **THEN** a member's file carries both lines exactly when its registry record's `meshCrypto` is `"pq"`, a phone's file carries neither, and so a pair of members takes the hybrid exchange only when both records ask for it
 
 #### Scenario: A phone in the mesh's devices is set to post-quantum
 

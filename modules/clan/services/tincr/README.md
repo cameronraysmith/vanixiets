@@ -70,5 +70,5 @@ This service is first-party code written for this repository from tincr's `nix/m
 Qubasa/infra `services/tincr/default.nix` at `a00b9b1` (2026-09-24) was read as a design reference only, for the ideas of hash-derived ULA addressing, a key generator, a host database from every peer's public key, `StrictSubnets` and invitation hooks; none of its code is copied, because the repository carries no licence file and is therefore all rights reserved.
 No licence was asked for (operator decision 2026-11-18): the service is first-party and copies nothing from Qubasa/infra, so it needs no licence from that repository; Qubasa/infra `services/tincr` (read at `a00b9b1`) stays credited as a design reference.
 
-tincr is pinned at `fd92f2164f8f4e2927d6c983a116bf41ac2337d5` (committed 2026-11-17, reviewed 2026-11-17); upgrades are deliberate `flake.lock` bumps.
+tincr's revision is the one `flake.lock` locks for the input `tincr`; upgrades are deliberate `flake.lock` bumps.
 tincr declares GPL-2.0-or-later in `Cargo.toml` and has no root licence file.

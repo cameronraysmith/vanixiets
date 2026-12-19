@@ -2,10 +2,10 @@
 # registry record. The judge of flake.lib.meshHostFilesObligations
 # (clan/inventory/services/tincr.nix) finds a missing, a stray and a differing
 # rendered host file, each with its own message; flake.lib.meshHostFileOf
-# writes SPTPSCipher and SPTPSKex for a "pq" record and neither for a
-# "default" one; flake.lib.meshHostFiles carries them for cinnabar and not for
-# stibnite or pixel11; and flake.lib.meshCryptoProblem refuses "pq" on a
-# phone only.
+# writes SPTPSCipher and SPTPSKex for a synthetic "pq" record and neither for
+# a synthetic "default" one (the cases classical and hybrid);
+# flake.lib.meshHostFiles carries them for cinnabar and never for a phone;
+# and flake.lib.meshCryptoProblem refuses "pq" on a phone only.
 #
 # The obligation itself runs on every checks.<system>.nixos-<host> and
 # darwin-<host> (machines.nix), comparing each peer's rendered
@@ -47,6 +47,16 @@
           };
           problems = 1;
         };
+        classical = {
+          judge = keyExchangeProblems;
+          meshCrypto = "default";
+          problems = 0;
+        };
+        hybrid = {
+          judge = keyExchangeProblems;
+          meshCrypto = "pq";
+          problems = 0;
+        };
       };
       judge =
         case:
@@ -60,9 +70,24 @@
         publicKey = "key";
         inherit meshCrypto;
       };
-      hasPq =
-        file:
-        lib.hasInfix "SPTPSCipher = aes-256-gcm" file && lib.hasInfix "SPTPSKex = x25519-mlkem768" file;
+      kexLines = [
+        "SPTPSCipher = aes-256-gcm"
+        "SPTPSKex = x25519-mlkem768"
+      ];
+      # The lines a synthetic record's host file carries that its setting
+      # forbids, or lacks that its setting requires.
+      keyExchangeProblems =
+        case:
+        let
+          lines = lib.splitString "\n" (meshHostFileOf (record case.meshCrypto));
+        in
+        if case.meshCrypto == "pq" then
+          map (l: "a \"pq\" record's host file lacks ${l}") (lib.subtractLists lines kexLines)
+        else
+          map (l: "a \"default\" record's host file carries ${l}") (
+            lib.filter (l: lib.hasPrefix "SPTPSCipher" l || lib.hasPrefix "SPTPSKex" l) lines
+          );
+      hasPq = file: lib.all (l: lib.hasInfix l file) kexLines;
       hasEither = file: lib.hasInfix "SPTPSCipher" file || lib.hasInfix "SPTPSKex" file;
       phoneMessage = "flake.fleet.hosts.pixel11.meshCrypto: a phone's host file never carries the key-exchange lines, so a phone keeps \"default\"";
     in
@@ -85,20 +110,12 @@
             message = "stray gives ${builtins.toJSON (judge cases.stray)}";
           }
           {
-            assertion = hasPq (meshHostFileOf (record "pq"));
-            message = "meshHostFileOf a \"pq\" record lacks SPTPSCipher or SPTPSKex: ${meshHostFileOf (record "pq")}";
-          }
-          {
-            assertion = !hasEither (meshHostFileOf (record "default"));
-            message = "meshHostFileOf a \"default\" record carries a key-exchange line: ${meshHostFileOf (record "default")}";
-          }
-          {
             assertion = hasPq meshHostFiles.cinnabar;
             message = "meshHostFiles.cinnabar lacks SPTPSCipher or SPTPSKex";
           }
           {
-            assertion = !hasEither meshHostFiles.stibnite && !hasEither meshHostFiles.pixel11;
-            message = "meshHostFiles.stibnite or meshHostFiles.pixel11 carries a key-exchange line";
+            assertion = !hasEither meshHostFiles.pixel11;
+            message = "meshHostFiles.pixel11, a phone's host file, carries a key-exchange line";
           }
           {
             assertion = meshCryptoProblem "pixel11" "android" "pq" == phoneMessage;
