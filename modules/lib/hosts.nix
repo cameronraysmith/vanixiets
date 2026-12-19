@@ -4,8 +4,9 @@
 # `cloud` and `primaryUser` are read-only fields the submodule derives from the
 # name, the declared fields, the committed flake source,
 # flake.lib.cloudMachines and the host's user attachments (lib/host-users.nix);
-# `zerotier` carries today's ZeroTier address and member id until ZeroTier is
-# retired. Whether a host is enrolled and whether its cloud server is up are
+# `zerotier` carries today's ZeroTier address and member id, or null for a
+# host that is no member, until ZeroTier is retired. Whether a host is
+# enrolled and whether its cloud server is up are
 # independent facts; `machineCheck` may be "evaluate" only while the server
 # is down. A field that contradicts the host's class or cloud state throws
 # when it is read, so flake.lib.nixEvalJobsBoundProblems' tryEval still
@@ -126,15 +127,23 @@ let
             v;
           description = "The clan inventory description of a host that runs Nix. null for a phone.";
         };
-        zerotier = {
-          address = lib.mkOption {
-            type = types.str;
-            description = "The host's ZeroTier address.";
-          };
-          memberId = lib.mkOption {
-            type = types.str;
-            description = "The host's ZeroTier member id.";
-          };
+        zerotier = lib.mkOption {
+          type = types.nullOr (
+            types.submodule {
+              options = {
+                address = lib.mkOption {
+                  type = types.str;
+                  description = "The host's ZeroTier address.";
+                };
+                memberId = lib.mkOption {
+                  type = types.str;
+                  description = "The host's ZeroTier member id.";
+                };
+              };
+            }
+          );
+          default = null;
+          description = "The host's ZeroTier address and member id; null, the default, for a host that is no ZeroTier member, such as a reserved name with no machine.";
         };
         # The person a machine belongs to, if it is anyone's: the one
         # attachment with primary = true (lib/host-users.nix), or null for a
@@ -484,10 +493,6 @@ in
       endpoints = [ ];
       deployUser = "crs58";
       services = [ ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:930e:e971:d9e0";
-        memberId = "0ee971d9e0";
-      };
       memory = "unknown";
       nixClassic = false;
       stateVersion = 4;

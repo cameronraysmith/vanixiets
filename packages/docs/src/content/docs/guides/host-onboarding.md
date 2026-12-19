@@ -45,16 +45,17 @@ Every other list that names hosts is one of three kinds, and the table says what
 | the `structure-fleet` pin (`modules/checks/structure/flake-shape.nix`) | hand-written, checked | the host and its class; `checks.x86_64-linux.structure-fleet` fails until it is added |
 | machine `testSizes` entries (`modules/checks/machines.nix`) | hand-written, checked | `nixos-<host> = { class = "medium"; measured = false; };` (or `darwin-<host>`): a check with fewer than three recorded runs is medium and unmeasured (`modules/checks/README.md`, "What every check here carries"), whatever class the existing hosts' measured entries give; `test-size-classes` fails naming a check with no entry |
 | `.sops.yaml` | hand-written, checked | the machine's anchor and its place in the creation rules; `checks.x86_64-linux.sops-correspondence` fails until it matches `sops/machines/<host>/key.json` |
+| `flake.lib.darwinHostKeys` (`modules/lib/darwin-host-keys.nix`) | hand-written, checked | for a Mac, its `/etc/ssh/ssh_host_ed25519_key.pub`, once its clan machine key is committed; `host-list-keys` fails on an enrolled darwin host without a key, and on a key for any other name |
 | `ztRecords` (`modules/machines/nixos/cinnabar/zt-dns.nix`) | left | the host's `.zt` name, joined by hand; no check fails when it is missing, and the list goes with ZeroTier |
 | the evaluator table in `modules/README.md` | left | a row; no check reads it |
 
-Counted as files outside `modules/lib/hosts.nix` and the host's own directory, a new host's name is written by hand in 9: the six checked rows above (cloud table, observability table, ssh logins, `structure-fleet`, `testSizes`, `.sops.yaml`), `modules/lib/host-users.nix` when the host carries accounts, and two kept by convention only, `ztRecords` and the evaluator table in `modules/README.md`.
+Counted as files outside `modules/lib/hosts.nix` and the host's own directory, a new host's name is written by hand in 9: the six checked rows above (cloud table, observability table, ssh logins, `structure-fleet`, `testSizes`, `.sops.yaml`), `modules/lib/host-users.nix` when the host carries accounts, and two kept by convention only, `ztRecords` and the evaluator table in `modules/README.md`; a Mac's is also written in `flake.lib.darwinHostKeys`.
 
-`host-list-keys` reports a missing or extra host as `"<list>": { "<host>": false }` in its diff, where `<list>` is `cloudMachines`, `observabilityHosts` or `sshLogins`.
+`host-list-keys` reports a missing or extra host as `"<list>": { "<host>": false }` in its diff, where `<list>` is `cloudMachines`, `observabilityHosts`, `sshLogins` or `darwinHostKeys`.
 
 ### The record's fields
 
-- `zerotier.address` and `zerotier.memberId`: for a NixOS host, written after its first `clan vars generate`, from `vars/shared/zerotier-ip-<host>-zerotier/ip/value` and the node id of `vars/shared/zerotier-identity-<host>`; for a Mac, from `zerotier-cli info` after it joins the network by hand. They go with ZeroTier.
+- `zerotier`: `address` and `memberId`, for a NixOS host written after its first `clan vars generate`, from `vars/shared/zerotier-ip-<host>-zerotier/ip/value` and the node id of `vars/shared/zerotier-identity-<host>`; for a Mac, from `zerotier-cli info` after it joins the network by hand. It is `null` for a host that is no ZeroTier member, such as the reserved name blackphos, which then has no `.zt` name and is not among the controller's `allowedIps`. It goes with ZeroTier.
 - `tags`: the clan services select machines by `nixos` (sshd and tor), `peer` (the ZeroTier peers) and `all` (emergency access), and `host-list-keys` reads `cloud`. A host without `peer` joins no mesh, and no check fails. The other tags (`darwin`, `hetzner`, `gcp`, `gpu`, `laptop`, `workstation`, `fleet`, `controller`, `deployer-workstation`) select hosts only on the command line.
 - `description`: free text, the clan inventory machine's description.
 

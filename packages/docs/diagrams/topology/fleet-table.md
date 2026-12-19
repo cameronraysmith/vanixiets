@@ -3,7 +3,7 @@
 | Host | Platform | Service roles | Declared services | Fleet networks |
 |---|---|---|---|---|
 | argentum | darwin | nix-builders/builder, omnigraph-access/client, otel-collector/agent, user-cameron/default, vanixiets/peer | — | vanixiets (peer), zerotier (external) |
-| blackphos | darwin | user-crs58/default | — | zerotier (external) |
+| blackphos | darwin | user-crs58/default | — | — |
 | cinnabar | nixos | hermes-agent/default, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/controller | hermes, matrix, ntfy, radicle | vanixiets (peer), zerotier (controller) |
 | electrum | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
 | galena | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
@@ -18,7 +18,7 @@ Service roles held by every host: emergency-access/default.
 | Fleet network | Module | Members |
 |---|---|---|
 | vanixiets | tincr | argentum (peer), cinnabar (peer), electrum (peer), galena (peer), magnetite (peer), pixel11 (device), pyrite (peer), rosegold (peer), scheelite (peer), stibnite (peer) |
-| zerotier | zerotier | argentum (external), blackphos (external), cinnabar (controller), electrum (peer), galena (peer), magnetite (peer), pixel11 (external), pixel7 (external), pyrite (peer), rosegold (external), scheelite (peer), stibnite (external) |
+| zerotier | zerotier | argentum (external), cinnabar (controller), electrum (peer), galena (peer), magnetite (peer), pixel11 (external), pixel7 (external), pyrite (peer), rosegold (external), scheelite (peer), stibnite (external) |
 
 | Public hostname | Host | Service | Ports |
 |---|---|---|---|

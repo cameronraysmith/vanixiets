@@ -26,9 +26,6 @@ keys:
   - &claude-sandbox-user age1sfddwr9waenu8du9mpxj7l4cfz7w3pkng4tc6xk4k4z09wj9tu8smr9xcf  # from sops-claude-sandbox in Bitwarden via ssh-to-age (2026-11-21)
   - &runner-user age1e4stxh6x4xzvyjhc5rg3vj2e4u5696mu0szccaxeg5hnuw65duvstap9n8  # from sops-runner-user-ssh (runner, stibnite's test account)
 
-  # Darwin host keys: ssh-to-age of the host key pinned in modules/system/ssh-known-hosts.nix
-  - &blackphos age1ez8lkukzdjn8vqj8ly4k5y9eql5gz00mwyz3h2qhkh5m5tdzmc3swxkmdq   # from sops-blackphos-ssh
-
   # NixOS machine age keys (clan vars, deployed to /var/lib/sops-nix/key.txt)
   - &cinnabar age1j3wqa539kjrdtthzm8qep0f2llsycs5wz8g0v7596jrkj60qjdnq4acjaj
   - &electrum age195r8vrsxqxmljgmxf3reeqyxzj2lh6mldxep8uf7npjs2f2e7q7shxlsfp
@@ -128,17 +125,6 @@ creation_rules:
         - *magnetite
         - *pyrite
 
-  # Host-specific secrets
-  - path_regex: secrets/hosts/blackphos/.*\.yaml$
-    key_groups:
-      - age:
-        - *admin
-        - *admin-user
-        - *root-stibnite-32720546
-        - *root-pyrite-32720759
-        - *recovery
-        - *blackphos
-
   # Kubernetes cluster secrets (local dev cluster - operator + CI access)
   - path_regex: secrets/clusters/local/.*\.yaml$
     key_groups:
@@ -169,4 +155,3 @@ creation_rules:
         - *root-stibnite-32720546
         - *root-pyrite-32720759
         - *recovery
-        - *blackphos

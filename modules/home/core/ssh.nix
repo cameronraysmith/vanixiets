@@ -38,7 +38,7 @@ let
   # (modules/system/ssh-known-hosts.nix; not the phone) look the key up under
   # that name.
   blocksNamed =
-    hostName: address:
+    hostName: address: members:
     lib.mapAttrs' (
       name: login:
       lib.nameValuePair (hostName name) (
@@ -48,13 +48,16 @@ let
         // login
         // lib.optionalAttrs (hosts.${name}.class != "android") { HostKeyAlias = hostName name; }
       )
-    ) logins;
+    ) members;
 
-  # ZeroTier blocks, `<name>.zt`, until ZeroTier is retired.
-  ztBlocks = blocksNamed (name: "${name}.zt") (host: host.zerotier.address);
+  # ZeroTier blocks, `<name>.zt`, for the hosts that are ZeroTier members,
+  # until ZeroTier is retired.
+  ztBlocks = blocksNamed (name: "${name}.zt") (host: host.zerotier.address) (
+    lib.filterAttrs (name: _: hosts.${name}.zerotier != null) logins
+  );
 
   # Mesh blocks under each member's canonical name.
-  meshBlocks = blocksNamed (name: hosts.${name}.fqdn) (host: host.address);
+  meshBlocks = blocksNamed (name: hosts.${name}.fqdn) (host: host.address) logins;
 
   # Key exchange names OpenSSH 9.9 introduced.
   pqKex = [

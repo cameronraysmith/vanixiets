@@ -2,7 +2,7 @@
 #
 # dnsmasq serves authoritative A and AAAA records for .zt hostnames,
 # resolving service names (matrix, etc.) to cinnabar and machine
-# hostnames (stibnite, blackphos, etc.) to their zerotier addresses.
+# hostnames (stibnite, argentum, etc.) to their zerotier addresses.
 # Non-.zt queries are forwarded to quad9 for clients that use
 # zerotier-pushed DNS globally.
 # The zerotier controller pushes this DNS server to all network members.
@@ -41,7 +41,6 @@ in
       "galena"
       "scheelite"
       "stibnite"
-      "blackphos"
       "argentum"
       "rosegold"
       "magnetite"

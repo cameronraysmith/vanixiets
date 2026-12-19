@@ -3,9 +3,9 @@
 #
 # Public data only: .sops.yaml, sops/users/*/key.json, sops/machines/*/key.json,
 # the sops headers of every encrypted file under secrets/, sops/secrets/ and
-# vars/, flake.secretRotation.readerKeys and flake.lib.darwinHostKeys. No host
-# configuration is evaluated and nothing is decrypted, so the key set is
-# static (one name, one system).
+# vars/, and flake.secretRotation.readerKeys. No host configuration is
+# evaluated and nothing is decrypted, so the key set is static (one name, one
+# system).
 #
 # A .sops.yaml anchor is named after the readerKeys entry it is the recipient
 # of, so registering a key and anchoring it needs no change here. Recipients
@@ -14,14 +14,13 @@
 #
 # Fails when:
 # - an anchor is not a readerKeys entry, or differs from that entry's
-#   recipient; or an entry with the root, home, ci or recovery role, an
-#   enrolled NixOS machine or a host-key anchor below has no anchor;
+#   recipient; or an entry with the root, home, ci or recovery role or an
+#   enrolled NixOS machine has no anchor;
 # - a clan user's sops/users/<u>/key.json does not list exactly the
 #   recipients of the readerKeys entries whose clanUsers name <u> (a clan
 #   user holding two keys is named by two entries), no entry names <u>, or an
 #   entry names a clan user that does not exist;
 # - a machine anchor differs from sops/machines/<m>/key.json;
-# - a host-key anchor differs from ssh-to-age of the pinned darwin host key;
 # - a file under secrets/ carries recipients other than the anchors of the
 #   first .sops.yaml rule whose path_regex matches it, or matches no rule;
 # - an entry that declares `reads` is a recipient of a file outside that list,
@@ -54,15 +53,10 @@ let
     lib.filterAttrs (_: k: lib.any (r: lib.elem r anchoredRoles) k.roles) readerKeys
   );
   # anchor = clan machine name: every enrolled NixOS host. A darwin host's
-  # machine key is no .sops.yaml recipient; its anchor, where it has one, is
-  # its pinned host key below.
+  # machine key is no .sops.yaml recipient.
   machineAnchors = lib.attrNames (
     lib.filterAttrs (_: host: host.enrolled && host.class == "nixos") config.flake.lib.hosts
   );
-  # anchor -> host in flake.lib.darwinHostKeys
-  hostKeyAnchors = {
-    blackphos = "blackphos";
-  };
 
   tsv = attrs: lib.concatStrings (lib.mapAttrsToList (k: v: "${k}\t${v}\n") attrs);
   lines = lib.concatMapStrings (x: "${x}\n");
@@ -89,7 +83,6 @@ in
         pkgs.runCommand "sops-correspondence"
           {
             nativeBuildInputs = [
-              pkgs.ssh-to-age
               pkgs.jq
               pkgs.yq-go
             ];
@@ -98,7 +91,6 @@ in
             clanUserKeys = pairs (_: k: map (u: "${u}\t${k.recipient}") k.clanUsers);
             readsKeys = tsv (lib.mapAttrs (_: k: k.recipient) restricted);
             readsPaths = pairs (n: k: map (p: "${n}\t${p}") (if k.reads == null then [ ] else k.reads));
-            hostKeyAnchors = tsv (lib.mapAttrs (_: h: config.flake.lib.darwinHostKeys.${h}) hostKeyAnchors);
             machineAnchors = lines machineAnchors;
             inherit deployerAge;
             deployerTargets = lines fleetDeployer.targets;
@@ -108,7 +100,6 @@ in
               "clanUserKeys"
               "readsKeys"
               "readsPaths"
-              "hostKeyAnchors"
               "machineAnchors"
               "deployerTargets"
             ];
@@ -131,7 +122,7 @@ in
 
             # The registry data, copied so that a mutant can change it.
             mkdir data
-            for f in readerKeys anchoredKeys clanUserKeys readsKeys readsPaths hostKeyAnchors machineAnchors deployerTargets; do
+            for f in readerKeys anchoredKeys clanUserKeys readsKeys readsPaths machineAnchors deployerTargets; do
               p=''${f}Path
               cp "''${!p}" "data/$f"
             done
@@ -173,7 +164,7 @@ in
               done < anchors
               while read -r a; do
                 [ -n "$(key_of "$a")" ] || fail "readerKeys entry '$a' has no anchor"
-              done < <(cat "$k/anchoredKeys" "$k/machineAnchors"; cut -f1 "$k/hostKeyAnchors")
+              done < <(cat "$k/anchoredKeys" "$k/machineAnchors")
 
               for dir in "$d"/sops/users/*/; do
                 u=$(basename "$dir")
@@ -194,10 +185,6 @@ in
                 [ "$(key_of "$m")" = "$(jq -r '.[0].publickey' "$d/sops/machines/$m/key.json" 2>/dev/null)" ] \
                   || fail "machine anchor '$m' differs from sops/machines/$m/key.json"
               done < "$k/machineAnchors"
-              while IFS=$'\t' read -r a ssh; do
-                [ "$(key_of "$a")" = "$(printf '%s\n' "$ssh" | ssh-to-age)" ] \
-                  || fail "host-key anchor '$a' is not ssh-to-age of its pinned host key"
-              done < "$k/hostKeyAnchors"
 
               yq -o=json '[.creation_rules[].path_regex]' "$d/.sops.yaml" > regexes.json
               grep '^secrets/' scanned > files
@@ -294,7 +281,6 @@ in
             mutant user-anchor swap raquel-user "$other"
             mutant pq-anchor-unrecorded swap admin-user "$pq"
             mutant machine-anchor swap magnetite "$other"
-            mutant host-key-anchor swap blackphos "$other"
             mutant rule-recipients awk -i inplace '
               { print }
               /secrets\/shared/ { inrule = 1 }

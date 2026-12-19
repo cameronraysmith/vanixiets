@@ -154,17 +154,6 @@ in
       roles = [ "home" ];
       description = "Derived by ssh-to-age from the SSH key the .sops.yaml anchor names sops-runner-user-ssh.";
     };
-    blackphos = {
-      recipient = "age1ez8lkukzdjn8vqj8ly4k5y9eql5gz00mwyz3h2qhkh5m5tdzmc3swxkmdq";
-      type = "x25519-from-ssh";
-      custody = [
-        "file"
-        "password-manager"
-      ];
-      holder = "blackphos";
-      roles = [ "machine" ];
-      description = "Derived from blackphos's SSH host key, also the Bitwarden item sops-blackphos-ssh. The anchor reads no encrypted file today.";
-    };
   };
 
   flake.secretRotation.secrets =
@@ -374,9 +363,19 @@ in
       "outside:ssh-host-key-stibnite" = darwinHostKey "stibnite";
       "outside:ssh-host-key-rosegold" = darwinHostKey "rosegold";
       "outside:ssh-host-key-argentum" = darwinHostKey "argentum";
-      # blackphos's reader key is derived from this host key: one value.
+      # The Mac that held the name blackphos was erased; the vault item
+      # sops-blackphos-ssh still holds its host key, and ssh-to-age of that
+      # key is the retired `&blackphos` reader. It unlocks no reader today,
+      # but it opens every revision that reader could read: secrets/shared.yaml
+      # and secrets/test.yaml until the narrowing that retired `&dev`, the two
+      # step-ca files of secrets/clusters/local/ until their re-encryption for
+      # `&ci`, and earlier files since removed. Those values stay due as held
+      # by a removed reader that is not destroyed. Once the item is deleted,
+      # this entry goes and the reader key joins destroyedReaders.
       "outside:ssh-host-key-blackphos" = darwinHostKey "blackphos" // {
-        unlocks = [ "blackphos" ];
+        select = "The SSH host key of the Mac that held the name blackphos, erased with that Mac and kept only as the Bitwarden item sops-blackphos-ssh; it unlocks no current reader but opens every revision the retired &blackphos reader could read";
+        origin = "imported";
+        place = "keystore";
       };
     };
 }

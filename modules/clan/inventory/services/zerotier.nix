@@ -13,14 +13,15 @@
     roles.controller.extraModules = [ config.flake.modules.nixos.zerotier-mss-clamp ];
     roles.controller.tags.controller = { };
     roles.controller.settings = {
-      # External members: every darwin host and phone, which do not run the
-      # clan zerotier service, in registry name order; addresses and member
-      # ids live in flake.fleet.hosts.
+      # External members: every darwin host and phone that is a ZeroTier
+      # member, none of which runs the clan zerotier service, in registry name
+      # order; addresses and member ids live in flake.fleet.hosts.
       allowedIps = map (h: h.zerotier.address) (
         lib.attrValues (
           lib.filterAttrs (
             _: h:
-            lib.elem h.class [
+            h.zerotier != null
+            && lib.elem h.class [
               "darwin"
               "android"
             ]

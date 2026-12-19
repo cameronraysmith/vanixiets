@@ -17,11 +17,12 @@ let
     lib.mapAttrs' (
       name: publicKey:
       lib.nameValuePair "${name}.zt" {
-        hostNames = [
-          "${name}.zt"
-          hosts.${name}.zerotier.address
-          hosts.${name}.fqdn
-        ];
+        hostNames =
+          lib.optionals (hosts.${name}.zerotier != null) [
+            "${name}.zt"
+            hosts.${name}.zerotier.address
+          ]
+          ++ [ hosts.${name}.fqdn ];
         inherit publicKey;
       }
     ) hostKeys

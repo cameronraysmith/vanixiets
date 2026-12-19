@@ -2,7 +2,7 @@
 
 ### Requirement: The correspondence check runs on public data at static cost
 
-`checks.x86_64-linux.sops-correspondence` SHALL exist on x86_64-linux only, under an attribute name that depends on no evaluated host configuration, and SHALL read only `.sops.yaml`, `sops/users/*/key.json`, `sops/machines/*/key.json`, the sops metadata of files under `secrets/`, `sops/secrets/` and `vars/`, `flake.secretRotation.readerKeys` and the static darwin host-key attribute.
+`checks.x86_64-linux.sops-correspondence` SHALL exist on x86_64-linux only, under an attribute name that depends on no evaluated host configuration, and SHALL read only `.sops.yaml`, `sops/users/*/key.json`, `sops/machines/*/key.json`, the sops metadata of files under `secrets/`, `sops/secrets/` and `vars/`, and `flake.secretRotation.readerKeys`.
 It SHALL fail when it finds no anchor, no rule or no file, or a file whose metadata names no age recipient.
 
 #### Scenario: The check runs on the repository as it is
@@ -39,7 +39,7 @@ Any other `sops/users/<u>` that no entry names, and an entry naming a clan user 
 
 ### Requirement: The correspondence check accounts for every anchor
 
-The check SHALL fail when a `.sops.yaml` anchor is not named after a `flake.secretRotation.readerKeys` entry, or when an entry with the `root`, `home`, `ci` or `recovery` role, an enrolled NixOS machine, or a host-key anchor the check names has no anchor.
+The check SHALL fail when a `.sops.yaml` anchor is not named after a `flake.secretRotation.readerKeys` entry, or when an entry with the `root`, `home`, `ci` or `recovery` role or an enrolled NixOS machine has no anchor.
 
 #### Scenario: An unclassified anchor is added
 - **WHEN** a mutant case adds an anchor `&stranger` with a valid age key

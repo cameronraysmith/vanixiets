@@ -31,7 +31,7 @@ vanixiets keeps secrets in two sops trees that share one operator identity.
 
 **Bitwarden** holds the SSH key pairs (items of type SSH key named `sops-<identity>-user-ssh`) whose `ssh-to-age` images are the legacy tree's user recipients today. It is the source for bridge keys. It holds no clan machine key. It holds the post-quantum recovery key, `&recovery`, which is to replace the `&admin` key; `&admin` is an offline recovery key, not in Bitwarden.
 
-The flake check `checks.x86_64-linux.sops-correspondence` keeps the public keys in agreement: every `.sops.yaml` anchor against the recipient of the `flake.secretRotation.readerKeys` entry it is named after, every clan user's `key.json` against the recipients of the entries whose `clanUsers` name it, machine anchors against `sops/machines`, the blackphos host-key anchor against its pinned host key, every file's recipients against its `.sops.yaml` rule, and a key whose entry declares `reads` against exactly those files. NixOS hosts also fail evaluation when a bridge key they use is not encrypted to them.
+The flake check `checks.x86_64-linux.sops-correspondence` keeps the public keys in agreement: every `.sops.yaml` anchor against the recipient of the `flake.secretRotation.readerKeys` entry it is named after, every clan user's `key.json` against the recipients of the entries whose `clanUsers` name it, machine anchors against `sops/machines`, every file's recipients against its `.sops.yaml` rule, and a key whose entry declares `reads` against exactly those files. NixOS hosts also fail evaluation when a bridge key they use is not encrypted to them.
 
 ## Clan vars
 

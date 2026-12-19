@@ -20,7 +20,12 @@ Each entry SHALL carry the declared fields `system`, `endpoints`, `deployUser`, 
 #### Scenario: The declared fields have their types
 
 - **WHEN** the option's submodule is read
-- **THEN** `system` is `nullOr (enum [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ])`, `endpoints` and `services` are `listOf str`, `deployUser` is `nullOr str`, `zerotier` is `{ address : str; memberId : str; }`, `primaryUser` is `nullOr (enum (attrNames flake.users))`, `memory` is `nullOr (either ints.positive (enum [ "unknown" ]))`, `nixClassic` is `bool`, `machineCheck` is `enum [ "build" "evaluate" ]` with default `"build"`, and `stateVersion` is `nullOr (either ints.positive str)`
+- **THEN** `system` is `nullOr (enum [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ])`, `endpoints` and `services` are `listOf str`, `deployUser` is `nullOr str`, `zerotier` is `nullOr { address : str; memberId : str; }` with default `null`, `primaryUser` is `nullOr (enum (attrNames flake.users))`, `memory` is `nullOr (either ints.positive (enum [ "unknown" ]))`, `nixClassic` is `bool`, `machineCheck` is `enum [ "build" "evaluate" ]` with default `"build"`, and `stateVersion` is `nullOr (either ints.positive str)`
+
+#### Scenario: A reserved name is no ZeroTier member
+
+- **WHEN** `flake.lib.hosts.blackphos.zerotier` is evaluated while no machine has taken the name
+- **THEN** it is null, and no `blackphos.zt` name appears in `flake.lib.ztRecords`, in any host's `programs.ssh.knownHosts` or in any home's ssh blocks
 
 ### Requirement: The submodule sets the read-only fields of each entry
 
@@ -191,17 +196,22 @@ The inventory tag `controller` SHALL be carried only by cinnabar, the ZeroTier c
 
 ### Requirement: The ZeroTier controller's allowedIps is derived from class
 
-The cinnabar controller's `allowedIps` SHALL be the `zerotier.address` of every `flake.fleet.hosts` entry whose class is `darwin` or `android`, in attribute-name order.
+The cinnabar controller's `allowedIps` SHALL be the `zerotier.address` of every `flake.fleet.hosts` entry whose class is `darwin` or `android` and whose `zerotier` is not null, in attribute-name order.
 
 #### Scenario: The admitted addresses are the same six
 
-- **WHEN** the setting is read before and after
+- **WHEN** the setting is read before and after the registry was typed, while blackphos still carried a ZeroTier address
 - **THEN** the two lists hold the same six addresses, and differ only in order
 
 #### Scenario: Only the declared derivations change
 
 - **WHEN** `just drv-diff <parent> <tip> openspec/changes/type-the-fleet-host-registry/drv-delta.txt` runs
 - **THEN** it exits 0: `nixos.cinnabar`, `checks.x86_64-linux.nixos-cinnabar`, `checks.x86_64-linux.eval-fleet-topology`, `checks.x86_64-linux.fleet-topology-fresh` and `checks.x86_64-linux.fleet-alert` changed, every check that builds or consumes the docs package changed on each system it is declared for, `checks.x86_64-linux.eval-inventory-members` was added, and no other dumped attribute differs outside the oracle's base allow-list
+
+#### Scenario: A non-member is not admitted
+
+- **WHEN** the setting is read with blackphos's `zerotier` null
+- **THEN** it holds the addresses of argentum, pixel11, pixel7, rosegold and stibnite, and cinnabar's `zerotier-autoaccept-zerotier` script differs from the one with blackphos's former address only by that address's allow line
 
 ### Requirement: The machine-check asserts are kept
 

@@ -57,7 +57,7 @@ Each file whose recipients were narrowed SHALL have been re-encrypted with a new
 
 ### Requirement: The correspondence check runs on public data at static cost
 
-`checks.x86_64-linux.sops-correspondence` SHALL exist on x86_64-linux only, under an attribute name that depends on no evaluated host configuration, SHALL read only `.sops.yaml`, `sops/users/*/key.json`, `sops/machines/*/key.json`, sops metadata of files under `secrets/`, user `meta.sshKeys` and the static darwin host-key attribute, and SHALL fail when it finds no anchor, no rule or no file.
+`checks.x86_64-linux.sops-correspondence` SHALL exist on x86_64-linux only, under an attribute name that depends on no evaluated host configuration, SHALL read only `.sops.yaml`, `sops/users/*/key.json`, `sops/machines/*/key.json`, sops metadata of files under `secrets/` and user `meta.sshKeys`, and SHALL fail when it finds no anchor, no rule or no file.
 
 #### Scenario: The check runs on the repository as it is
 - **WHEN** `nix build .#checks.x86_64-linux.sops-correspondence` runs on a tree satisfying every invariant
@@ -83,14 +83,6 @@ The check SHALL fail when a `.sops.yaml` machine anchor differs from the public 
 - **WHEN** a mutant case replaces the `&magnetite` key
 - **THEN** that case fails naming `magnetite`
 
-### Requirement: The correspondence check compares host-key anchors with pinned darwin host keys
-
-The check SHALL fail when a `.sops.yaml` host-key anchor differs from `ssh-to-age` of the darwin host key the flake pins for that host.
-
-#### Scenario: The host-key anchor is changed
-- **WHEN** a mutant case replaces the `&blackphos` key
-- **THEN** that case fails naming `blackphos`
-
 ### Requirement: The correspondence check compares each file's recipients with its rule
 
 The check SHALL fail when a tracked file under `secrets/` carries a recipient set different from the keys of the anchors listed by the first `.sops.yaml` rule whose `path_regex` matches its repository-relative path.
@@ -101,7 +93,7 @@ The check SHALL fail when a tracked file under `secrets/` carries a recipient se
 
 ### Requirement: The correspondence check accounts for every anchor
 
-The check SHALL fail when a `.sops.yaml` anchor is not classified in its static table as user, machine, host key, runner or recovery, or when a classified name has no anchor.
+The check SHALL fail when a `.sops.yaml` anchor is not classified in its static table as user, machine, runner or recovery, or when a classified name has no anchor.
 
 #### Scenario: An unclassified anchor is added
 - **WHEN** a mutant case adds an anchor `&stranger` with a valid age key
@@ -109,11 +101,15 @@ The check SHALL fail when a `.sops.yaml` anchor is not classified in its static 
 
 ### Requirement: Darwin host keys are static flake data
 
-The darwin host keys the fleet pins SHALL be defined once as a flake-level attribute of literal strings, read both by `modules/system/ssh-known-hosts.nix` and by the correspondence check, so that reading them evaluates no host configuration.
+The darwin host keys the fleet pins SHALL be defined once as a flake-level attribute of literal strings, `flake.lib.darwinHostKeys`, naming exactly the enrolled darwin hosts, and read by `modules/system/ssh-known-hosts.nix` and by `checks.x86_64-linux.host-list-keys`, so that reading them evaluates no host configuration.
 
 #### Scenario: The known-hosts entries are evaluated after the hoist
-- **WHEN** `programs.ssh.knownHosts."blackphos.zt".publicKey` and `."stibnite.zt".publicKey` are evaluated for a host before and after the hoist
-- **THEN** the values are identical
+- **WHEN** `programs.ssh.knownHosts."stibnite.zt".publicKey` is evaluated for a host
+- **THEN** it equals `flake.lib.darwinHostKeys.stibnite`
+
+#### Scenario: A reserved name has no pinned key
+- **WHEN** `host-list-keys` runs while blackphos is a darwin host that is not enrolled
+- **THEN** it passes only if `flake.lib.darwinHostKeys` has no `blackphos` entry, and no host's known_hosts has a `blackphos.zt` entry
 
 ### Requirement: Each NixOS host asserts it is a recipient of the bridge files it uses
 
