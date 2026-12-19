@@ -121,14 +121,22 @@
       };
 
       # The notifier's scripts against a temporary stamp directory (`$TMPDIR`
-      # expands when they run) and an ntfy-send that records each post.
+      # expands when they run) and an ntfy-send that refuses the first
+      # NTFY_STUB_REFUSE (default 0) attempts, counted in NTFY_STUB_TRIES,
+      # and records each post it accepts. A 4 s retry window with 1 s waits
+      # stands for the deployed 60 s and 10 s.
       ntfyStub = pkgs.writeShellScript "ntfy-send-stub" ''
+        tries=$(( $(< "$NTFY_STUB_TRIES") + 1 ))
+        echo "$tries" > "$NTFY_STUB_TRIES"
+        [ "$tries" -gt "''${NTFY_STUB_REFUSE:-0}" ] || exit 1
         printf '%s|%s\n' "$1" "$2" >> "$NTFY_STUB_LOG"
       '';
       rehearsedNotify = self.lib.observabilityNotifyScripts pkgs {
         ntfySend = "${ntfyStub}";
         stampDir = "$TMPDIR/notify";
         hostName = "rehearsal";
+        retrySec = 4;
+        retryDelaySec = 1;
       };
       notifierRehearsal =
         pkgs.runCommand "observability-notify-rehearsal"
@@ -137,11 +145,12 @@
               pkgs.coreutils
               pkgs.gnugrep
             ];
-            meta.description = "behavioural check: a crash loop yields one FAILED/RESOLVED pair per interval and one failed.log line per posted FAILED";
+            meta.description = "behavioural check: a crash loop yields one FAILED/RESOLVED pair per interval and one failed.log line per posted FAILED, and a refused FAILED is retried within a bounded window";
           }
           ''
             set -euo pipefail
-            export NTFY_STUB_LOG="$TMPDIR/posts" OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC=900
+            export NTFY_STUB_LOG="$TMPDIR/posts" NTFY_STUB_TRIES="$TMPDIR/tries" OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC=900
+            echo 0 > "$NTFY_STUB_TRIES"
             # systemd gives services UMask 0022; 0077 here shows the script
             # sets failed.log's mode itself.
             umask 077
@@ -216,8 +225,51 @@
               fi
               echo "ok: mutant $1 rejected"
             }
+            # retry NOTIFIER: NOTIFIER, run by OnFailure, posts a FAILED that
+            # ntfy refuses twice, leaving the stamp and one log line, and
+            # gives up within the window on a FAILED ntfy always refuses,
+            # leaving no stamp, post or log line.
+            retry() {
+              local notifier=$1 began
+              rm -rf "$TMPDIR/notify"
+              mkdir "$TMPDIR/notify"
+              : > "$NTFY_STUB_LOG"
+              echo 0 > "$NTFY_STUB_TRIES"
+              t0=$(date +%s)
+              if ! NTFY_STUB_REFUSE=2 "$notifier" "$unit"; then
+                echo "FAIL: a FAILED refused twice failed the notifier" >&2
+                return 1
+              fi
+              expect "a FAILED refused twice is posted once" "$failed"
+              expectLog "the retried FAILED logs one line" 1
+              [ "$(< "$TMPDIR/notify/$unit")" = posted ] || return 1
+
+              rm -rf "$TMPDIR/notify"
+              mkdir "$TMPDIR/notify"
+              : > "$NTFY_STUB_LOG"
+              echo 0 > "$NTFY_STUB_TRIES"
+              began=$SECONDS
+              if NTFY_STUB_REFUSE=1000 "$notifier" "$unit"; then
+                echo "FAIL: the notifier succeeded on a FAILED ntfy always refuses" >&2
+                return 1
+              fi
+              if [ "$(< "$NTFY_STUB_TRIES")" -lt 2 ] || [ $((SECONDS - began)) -gt 6 ] \
+                || [ -e "$TMPDIR/notify/$unit" ] || [ -e "$TMPDIR/notify/failed.log" ]; then
+                echo "FAIL: an always-refused FAILED took $(< "$NTFY_STUB_TRIES") attempts in $((SECONDS - began)) s or left a stamp or log line" >&2
+                return 1
+              fi
+              expect "an always-refused FAILED posts nothing" ""
+              echo "ok: an always-refused FAILED fails the notifier after $(< "$NTFY_STUB_TRIES") attempts"
+            }
 
             rehearse ${rehearsedNotify.failed}
+            rehearse ${rehearsedNotify.failedRetry}
+            retry ${rehearsedNotify.failedRetry}
+            if (retry ${rehearsedNotify.failed}); then
+              echo "FAIL: the rehearsal accepted the notifier without its retry" >&2
+              exit 1
+            fi
+            echo "ok: mutant no-retry rejected"
             mutant drop-append '>> "$log"'
             mutant drop-mode 'install -m 0644'
             touch "$out"
@@ -1133,8 +1185,8 @@
             lib.all startResolves i.notifyUnits
           ))
           (check
-            "R3.1: notifier is not the rehearsed observability-notify-failed script with a 900 s interval"
-            (notifier == "${deployedNotify.failed} %i" && i.notifierInterval == "900")
+            "R3.1: notifier is not the rehearsed observability-notify-failed-retry script with a 900 s interval"
+            (notifier == "${deployedNotify.failedRetry} %i" && i.notifierInterval == "900")
           )
 
           # Startup (host-metrics-collection "The collector starts after the databases exist").

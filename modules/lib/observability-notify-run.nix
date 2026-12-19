@@ -2,13 +2,14 @@
 # launchd (ADR-009 item 11; S3 design D3, D4, D9; design D6).
 #
 # flake.lib.observabilityNotifyScripts pkgs { ntfySend; stampDir; hostName;
-# topic ? "fleet-alerts"; logFile ? "<stampDir>/failed.log"; } returns the
-# `failed` and `resolved` scripts that observability-notify@.service and its
-# hooks run on NixOS; with the defaults their text, and so their store paths,
-# are what modules/nixos/observability-notify.nix rendered before they moved
-# here, so NixOS notices are unchanged. A function, so that
-# checks.x86_64-linux.otel-collector-config can rehearse them against a
-# temporary stamp directory and a recording ntfy-send.
+# topic ? "fleet-alerts"; logFile ? "<stampDir>/failed.log"; retrySec ? 60;
+# retryDelaySec ? 10; } returns the `failed` and `resolved` scripts, and
+# `failedRetry`, which observability-notify@.service runs on NixOS and which
+# retries `failed` while its post is refused; with the defaults the text of
+# `failed` and `resolved`, and so their store paths, are what
+# modules/nixos/observability-notify.nix rendered before they moved here. A
+# function, so that checks.x86_64-linux.otel-collector-config can rehearse
+# them against a temporary stamp directory and a recording ntfy-send.
 #
 # flake.lib.observabilityNotifyRun pkgs { label; host; topic ? "fleet-alerts";
 # tokenFile; stateDir; logFile; minIntervalSec ? 900; } is the launchd
@@ -34,8 +35,10 @@ let
       hostName,
       topic ? "fleet-alerts",
       logFile ? "${stampDir}/failed.log",
+      retrySec ? 60,
+      retryDelaySec ? 10,
     }:
-    {
+    rec {
       # One post per failure episode: skip while the stamp exists. A unit
       # whose last FAILED was posted less than OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC
       # ago opens a `suppressed` episode instead, which the resolve hooks end
@@ -84,6 +87,22 @@ let
           fi
         fi
         exit 0
+      '';
+
+      # `failed` until it succeeds, waiting retryDelaySec after each failure
+      # while another attempt can start within retrySec of the first, so a
+      # relay that is unreachable or rate-limiting for under retrySec leaves
+      # no failed notifier unit, and one broken for longer still does. Each
+      # attempt is bounded by ntfy-send's 5 s timeout, so a run ends within
+      # retrySec + 5 s, inside systemd's default 90 s TimeoutStartSec.
+      failedRetry = pkgs.writeShellScript "observability-notify-failed-retry" ''
+        deadline=$((SECONDS + ${toString retrySec}))
+        until ${failed} "$1"; do
+          if [ $((SECONDS + ${toString retryDelaySec})) -gt "$deadline" ]; then
+            exit 1
+          fi
+          ${pkgs.coreutils}/bin/sleep ${toString retryDelaySec}
+        done
       '';
     };
 in

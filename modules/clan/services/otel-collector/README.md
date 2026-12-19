@@ -372,8 +372,12 @@ The start hook is what ends an episode across automatic restarts, because system
 A per-unit timestamp in `/var/lib/observability-notify/last-failed/<unit>` rate-limits the posts.
 A failure within `OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC` (900 s) of the last posted `FAILED` writes a stamp containing `suppressed`, and the hooks remove that stamp without posting.
 A crash loop therefore yields one `FAILED`/`RESOLVED` pair, then at most one new pair per 15 minutes per unit.
-A failed `FAILED` post writes no stamp, so the next failure posts again; a failed `RESOLVED` post leaves the stamp for the next start or successful stop.
-`observability-notify@*.service` is in `systemdUnits`, so a notifier instance whose post failed is a failed unit the collector reports, and the alert evaluator raises `SystemdUnitFailed` for it once it has stayed failed for the rule's 5-minute `for`, retrying that post on every run until ntfy accepts it; the rule's exclusion of notified units does not match these template instances.
+A refused or unanswered `FAILED` post is retried every 10 s for 60 s (`failedRetry` in `flake.lib.observabilityNotifyScripts`), which covers a deploy or reboot of cinnabar and ntfy's per-visitor rate limit (a burst of 60 posts, then one per 5 s), so a brief outage leaves no failed instance.
+A new failure of the same unit while its notifier instance is still retrying is merged into the running job and gets no notice of its own; the running instance already reports that unit as failed.
+The darwin wrapper does not retry and leaves no failed unit, so a notice ntfy refuses there is lost.
+A post still refused after 60 s writes no stamp, so the next failure posts again; a failed `RESOLVED` post leaves the stamp for the next start or successful stop.
+`observability-notify@*.service` is in `systemdUnits`, so a notifier instance whose post failed for the whole 60 s is a failed unit the collector reports, and the alert evaluator raises `SystemdUnitFailed` for it once it has stayed failed for the rule's 5-minute `for`, posting that warning once; the rule's exclusion of notified units does not match these template instances.
+Such an instance stays failed until the notified unit fails again and its post succeeds, or `systemctl reset-failed` clears it.
 A switch runs `reset-failed`, so an instance that failed during a deploy is cleared within that window and its post is never retried (on 2026-10-25 about 75 s after the failure).
 
 For each posted `FAILED` the notifier appends one line `<epoch> <unit> <host>` to `/var/lib/observability-notify/failed.log`, which it creates with mode `0644` so the alert evaluator, a `DynamicUser`, can read it; a suppressed episode and a failed post append nothing.
@@ -437,7 +441,7 @@ The ps fixtures under `modules/checks/otel-collector-darwin/ps/` are listings co
 
 `flake.lib.observabilityNotifyRun` (`modules/lib/observability-notify-run.nix`) is the notifier wrapper, the launchd counterpart of `OnFailure` and the resolve hooks.
 `observability-notify-run -- <command>` runs the command and exits with its code; it posts `FAILED <label> on <host>` when a run fails after a pass or a first run fails, and `RESOLVED <label> on <host>` when a run passes after a posted `FAILED`.
-It shares the `failed` and `resolved` scripts with the NixOS template through `flake.lib.observabilityNotifyScripts`, so the stamps, the 900 s rate limit and the post format are the same on both platforms.
+It shares the `failed` and `resolved` scripts with the NixOS template through `flake.lib.observabilityNotifyScripts`, so the stamps, the 900 s rate limit and the post format are the same on both platforms; only the NixOS template retries a refused `FAILED` post, through `failedRetry`.
 On stibnite its stamps live in `/var/lib/otel-envelope` and each posted `FAILED` appends a line to `/var/lib/otel-envelope/notify.log`; its posts, and a failed post, are logged in `/var/log/otelcol/otel-envelope.log` with the envelope's output.
 It sets `NTFY_TOKEN_FILE` to the token's path only for `ntfy-send`'s calls, and `ntfy-send` posts with the store curl on both platforms and verifies `ntfy.vanixiets.internal` against caddy's root (`pkgs/by-name/ntfy-send/package.nix`).
 A failed `FAILED` post writes no stamp, so the next failing run posts again; no unit stays failed, so nothing like `SystemdUnitFailed` reports it.
