@@ -75,9 +75,13 @@ Constraints are non-negotiable restrictions arising from business context, laws,
 
 **Encryption requirements**:
 - All secrets must be encrypted with strong encryption (age, 256-bit)
-- Disk encryption required for VPS (LUKS)
 - No secrets in nix store (must use runtime paths like /run/secrets/)
 - Reason: Data protection and security compliance
+
+**Disk encryption**:
+- Workstations encrypt their disks: pyrite with LUKS, unlocked at its own keyboard, and the Macs with FileVault
+- Rented hosts run unencrypted roots
+- Reason: the provider can read a running rented host's disk and memory whatever its disk encryption, so encryption there would guard only a copy of a stopped disk, and a host that waited after each reboot for a person to unlock it would stop CI and alerting until someone did
 
 ### Licensing constraints
 

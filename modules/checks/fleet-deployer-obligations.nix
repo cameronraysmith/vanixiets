@@ -214,7 +214,7 @@
               readable = true;
             }
             {
-              path = "vars/per-machine/h/initrd-ssh/id_ed25519";
+              path = "vars/per-machine/h/activation/key";
               readable = true;
             }
           ];

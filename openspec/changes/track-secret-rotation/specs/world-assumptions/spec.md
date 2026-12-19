@@ -192,6 +192,25 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** a later age-plugin-yubikey, sops or YubiKey firmware stops decrypting either stanza version, shows an on-screen touch prompt, or decrypts with the key absent
 - **THEN** this assumption is void, and the design's acceptance line that every reader of a tagged stanza reads both versions, and the person steps at a key, must be re-checked on the key
 
+### Requirement: A730 — Whoever controls a rented host's hosting account reads that host's disk and memory
+
+It is true of a rented host, independent of what this fleet builds, that whoever controls the hosting account it runs in, the provider's staff or anyone holding the account's credentials or API token, can read its disk and memory, and so reaches whatever its root reaches, its machine key at `/var/lib/sops-nix/key.txt` and every secret that key decrypts included.
+A requirement relying on this assumption SHALL name it.
+
+**Commentary**: the rented hosts are cinnabar and magnetite on Hetzner Cloud and, once provisioned, electrum on Hetzner Cloud and galena and scheelite on Google Compute Engine. The Hetzner API token, the clan secret `hetzner-api-token` (`sops:hetzner-api-token`, class `cloud-admin`), is therefore a credential that reaches every Hetzner host's secrets, and the GCP service-account key (`sops:gcp-service-account-json`) every GCP host's. The registry records no `unlocks` for this reach: `unlocks` names the reader keys whose private halves the entry's own files hold (D16), and the reader-key rule of D3 reads it to demand post-quantum readers on those files, whereas the token holds no key and reaches a machine key by acting at the provider, not by decrypting anything. Encrypting a rented host's disk would not remove the reach, because the key is in the running host's memory and the provider can change the unencrypted boot files before the next unlock; it would protect only a copy of a stopped disk, and every reboot would wait for a person. The rented hosts therefore run unencrypted roots and have no initrd SSH server.
+
+**Evidence**: the Hetzner Cloud API's server actions include `create_image`, `enable_rescue`, `reset_password` and `request_console`, each available to any holder of the project's API token (https://docs.hetzner.cloud/reference/cloud, read 2026-12-18); the QEMU monitor dumps guest memory with `dump-guest-memory`, `memsave` and `pmemsave` (https://www.qemu.org/docs/master/system/monitor.html); cinnabar and magnetite run the QEMU guest agent, which srvos enables for Hetzner's password reset, and keep their machine keys on ZFS datasets with encryption off (`logs/track-secret-rotation/encrypted-hosted-roots-20261218.md`, "What encryption on a cloud VM does and does not protect" and "This repository").
+
+#### Scenario: Read on 2026-12-18
+
+- **WHEN** the Hetzner Cloud API's server actions and the configurations of cinnabar and magnetite were read on 2026-12-18
+- **THEN** a holder of the project's API token could image a server's disk, boot it into the rescue system, reset root's password through the guest agent and open its console, and each host's machine key was a file on its unencrypted root
+
+#### Scenario: A rented host's secrets stop depending on its provider
+
+- **WHEN** a rented host runs as a confidential virtual machine whose memory and disk its provider cannot read and whose keys are released only after attestation, or moves to hardware the fleet controls
+- **THEN** this assumption is void for that host, and its unencrypted root and the reach of its provider's `cloud-admin` credential over its secrets must be re-decided
+
 ## MODIFIED Requirements
 
 ### Requirement: Grounded vocabulary for behavioral requirements

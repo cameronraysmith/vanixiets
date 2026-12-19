@@ -97,7 +97,7 @@ The requirement is decidable by `nix eval` of `.#nixosConfigurations.pyrite.conf
 
 #### Scenario: the profile supplies the modules that base does not
 
-- **WHEN** pyrite imports no module the fleet shares that contributes to `boot.initrd.kernelModules`, since `initrd-networking`, which contributes `virtio_pci` and `virtio_net`, is imported only by `modules/nixos/hetzner-cloud.nix` and `modules/nixos/gcp-cloud.nix`
+- **WHEN** pyrite imports no module the fleet shares that contributes to `boot.initrd.kernelModules`, since the fleet's contributions to that list reach only the hosts that import a cloud provider aspect, and pyrite imports neither
 - **THEN** the SPI modules arrive from the imported profile, which sets `boot.initrd.kernelModules` — the option that force-loads — rather than `availableKernelModules`, which only makes a module present
 - **AND** a two-way evaluation carrying the facter report and differing only by the import gives `["dm_mod" "i915"]` without the profile and `["applesmc" "applespi" "dm_mod" "i915" "intel_lpss_pci" "spi_pxa2xx_platform"]` with it, so all four are the profile's marginal contribution and none is supplied elsewhere
 
@@ -117,13 +117,13 @@ Initrd networking SHALL be off on pyrite because no module enables it, and the p
 - **WHEN** the intent is to drop an entry another module contributes, for which `lib.mkForce [ ... ]` is the natural-looking mechanism
 - **THEN** it MUST NOT be used, because the option accumulates from an open set of sources this specification does not close over — the profile's `applespi`/`spi_pxa2xx_platform`/`intel_lpss_pci`/`applesmc`, `common/gpu/intel`'s `i915`, facter's own `i915` (`nixos/modules/hardware/facter/graphics/default.nix:33`), and stock nixpkgs modules that no configuration imports deliberately, among them `dm_mod` (`nixos/modules/system/boot/kernel.nix:379`) and `zfs` (`nixos/modules/tasks/filesystems/zfs.nix:726`) — and `mkForce` discards every definition it does not name
 - **AND** the openness of that set is the ground for the prohibition rather than a gap in it, since a prohibition that does not depend on enumerating the contributors cannot be defeated by finding another one
-- **AND** the stock contributions are decidable by `nix eval` without pyrite's hardware: `nix eval --json .#nixosConfigurations.cinnabar.config.boot.initrd.kernelModules` returns `["af_packet","dm_mod","virtio_balloon","virtio_console","virtio_gpu","virtio_net","virtio_pci","virtio_rng","zfs"]` on a machine that imports no nixos-hardware profile
+- **AND** the stock contributions are decidable by `nix eval` without pyrite's hardware: `nix eval --json .#nixosConfigurations.cinnabar.config.boot.initrd.kernelModules`, on a machine that imports no nixos-hardware profile, contains `dm_mod` and `zfs`, which no profile supplies
 - **AND** `nix eval --json .#nixosConfigurations.pyrite.config.boot.initrd.kernelModules` returns `["applesmc","applespi","dm_mod","i915","intel_lpss_pci","spi_pxa2xx_platform","zfs"]`
 - **AND** the resulting configuration would evaluate cleanly, build cleanly, and boot to an unlock prompt that is invisible or unanswerable, on a machine with no macOS to fall back to
 
 #### Scenario: initrd SSH is disabled without touching the module list
 
-- **WHEN** pyrite imports neither cloud provider aspect, so no module imports `initrd-networking`
+- **WHEN** no module pyrite imports sets `boot.initrd.network.enable`
 - **THEN** `nix eval .#nixosConfigurations.pyrite.config.boot.initrd.network.enable` returns `false`, its default, and there is no initrd SSH, which suits a machine whose only NIC is `brcmfmac` WiFi that will not associate in initrd
 - **AND** a module enabling it fails pyrite's evaluation on the host module's assertion, because nixpkgs' `hardware/facter/networking/initrd.nix` would then put `brcmfmac` in stage 1, where its per-vendor sub-module cannot load and the failed attach leaves the machine with no network device
 - **AND** this is a distinct option from `boot.initrd.kernelModules` and requires no list override

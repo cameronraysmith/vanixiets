@@ -5,13 +5,11 @@
   ],
   "cinnabar": [
     "sops/machines/cinnabar",
-    "sops/secrets/cinnabar-age.key",
-    "vars/per-machine/cinnabar/initrd-ssh/id_ed25519"
+    "sops/secrets/cinnabar-age.key"
   ],
   "magnetite": [
     "sops/machines/magnetite",
-    "sops/secrets/magnetite-age.key",
-    "vars/per-machine/magnetite/initrd-ssh/id_ed25519"
+    "sops/secrets/magnetite-age.key"
   ],
   "pyrite": [
     "sops/machines/pyrite",
