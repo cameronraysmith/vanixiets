@@ -88,7 +88,7 @@ vanixiets/
 | File | Machine | User | Description |
 |------|---------|------|-------------|
 | `modules/machines/darwin/stibnite.nix` | stibnite | crs58 | Primary workstation |
-| `modules/machines/darwin/blackphos.nix` | blackphos | raquel, crs58 | Secondary workstation |
+| `modules/machines/darwin/blackphos.nix` | blackphos | raquel, crs58 | Reserved name, no machine: template for the next MacBook |
 | `modules/machines/darwin/rosegold.nix` | rosegold | janettesmith, cameron | Family workstation |
 | `modules/machines/darwin/argentum.nix` | argentum | christophersmith, raquel, cameron | Family workstation |
 

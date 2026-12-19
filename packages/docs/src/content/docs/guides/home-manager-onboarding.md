@@ -27,7 +27,7 @@ Users in this infrastructure are configured in one of two ways:
 **Integrated users** (most common):
 - Configured within darwin/NixOS machine configs
 - Home-manager activates automatically with system deployment
-- Examples: crs58 on stibnite, raquel on blackphos
+- Examples: crs58 on stibnite, janettesmith on rosegold
 
 **Standalone users** (rare):
 - Use home-manager independently from system config

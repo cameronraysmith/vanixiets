@@ -48,7 +48,7 @@ The system provides enhanced modularity, type safety, and multi-host coordinatio
 
 Darwin hosts (aarch64-darwin):
 - `stibnite` primary daily workstation (crs58)
-- `blackphos` secondary workstation (raquel, admin: crs58)
+- `blackphos` reserved name with no machine; its configuration (raquel, admin: crs58) is the template for the next MacBook
 - `rosegold` family workstation (janettesmith, admin: cameron)
 - `argentum` family workstation (christophersmith, raquel, admin: cameron)
 
@@ -100,7 +100,7 @@ NixOS VPS hosts (x86_64-linux):
 
 Current architecture maximizes type safety through deeper module system integration and enables systematic multi-host management across 8-machine fleet.
 Infrastructure operational with:
-- 4 darwin hosts (stibnite, blackphos, rosegold, argentum) on aarch64-darwin
+- 3 darwin hosts (stibnite, rosegold, argentum) on aarch64-darwin, and the name blackphos reserved for the next MacBook
 - 4 NixOS VPS hosts (cinnabar, electrum, galena, scheelite) on x86_64-linux
 - Zerotier overlay networking connecting all machines
 - Declarative secrets management via clan vars

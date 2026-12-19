@@ -232,7 +232,7 @@ nixos-rebuild switch --flake .#cinnabar
 
 **Darwin hosts** (all aarch64-darwin):
 - `stibnite`: crs58's primary workstation
-- `blackphos`: raquel's primary workstation
+- `blackphos`: reserved name with no machine; its configuration (raquel primary) is the template for the next MacBook
 - `rosegold`: janettesmith's primary workstation
 - `argentum`: christophersmith's primary workstation
 

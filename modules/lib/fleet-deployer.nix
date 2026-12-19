@@ -4,9 +4,9 @@
 #
 # Targets are derived, never listed: every NixOS or darwin inventory machine
 # that is enabled (flake.fleet.hosts.<name>.cloud.enabled for a cloud machine,
-# present in the inventory otherwise), minus the operator's workstations
-# stibnite and blackphos. Re-enabling a cloud machine makes it a target with
-# no edit here.
+# present in the inventory otherwise), minus the deployment controller
+# stibnite and the reserved name blackphos, which has no machine.
+# Re-enabling a cloud machine makes it a target with no edit here.
 #
 # Reach is a role policy over flake.lib.hosts.<name>.primaryUser: a shared
 # server (no primary user) is reachable by every operator; a personal machine

@@ -189,7 +189,7 @@ Clan deploys full machine config including home-manager.
 | Hostname | Platform | Type | Primary User |
 |----------|----------|------|--------------|
 | stibnite | aarch64-darwin | Laptop | crs58 |
-| blackphos | aarch64-darwin | Laptop | raquel |
+| blackphos | aarch64-darwin | Reserved name, no machine (template for the next MacBook) | raquel |
 | rosegold | aarch64-darwin | Laptop | janettesmith |
 | argentum | aarch64-darwin | Laptop | christophersmith |
 | cinnabar | x86_64-linux | VPS (Hetzner) | cameron |

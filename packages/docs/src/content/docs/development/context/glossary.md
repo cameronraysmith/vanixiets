@@ -251,7 +251,7 @@ Related: overlay network, controller, peer, VPN.
 **argentum**: Darwin host (aarch64), testing and backup environment.
 Meaning: Silver (element Ag), continuing precious metal naming theme.
 
-**blackphos**: Darwin host (aarch64), secondary development environment, first darwin migration in November 2024.
+**blackphos**: Darwin host name (aarch64) reserved for the next MacBook, with no machine behind it; its configuration, the first darwin migration in November 2024, is kept as that machine's template.
 Meaning: Black phosphorus (allotrope of element P), continuing element naming theme.
 
 **cinnabar**: NixOS VPS (x86_64), Hetzner Cloud CX53, zerotier controller, foundation infrastructure.

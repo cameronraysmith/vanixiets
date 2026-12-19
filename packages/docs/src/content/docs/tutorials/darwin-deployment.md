@@ -48,11 +48,11 @@ nix-darwin handles the parts that macOS allows external tools to configure.
 
 ### Darwin vs NixOS in this fleet
 
-The infrastructure includes four darwin machines and four NixOS machines:
+The infrastructure includes three darwin machines, a darwin configuration kept under the reserved name blackphos for the next MacBook, and four NixOS machines:
 
 **Darwin machines:**
 - **stibnite** - crs58's primary workstation (single user)
-- **blackphos** - raquel's workstation (dual user: raquel primary, crs58 admin)
+- **blackphos** - reserved name with no machine; its configuration (dual user: raquel primary, crs58 admin) is the template for the next MacBook
 - **rosegold** - janettesmith's workstation (dual user: janettesmith primary, cameron admin)
 - **argentum** - christophersmith's workstation (three users: christophersmith primary, raquel, cameron admin)
 

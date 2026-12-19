@@ -497,7 +497,7 @@ in
         "laptop"
         "fleet"
       ];
-      description = "raquel's laptop (primary user), crs58 admin";
+      description = "reserved name with no machine, for the next MacBook; its configuration (raquel primary user, crs58 admin) is that machine's template";
     };
     argentum = {
       system = "aarch64-darwin";
@@ -531,6 +531,7 @@ in
       };
       memory = 8;
       nixClassic = false;
+      sshClientVersion = "10.5p1";
       stateVersion = 4;
       tags = [
         "darwin"

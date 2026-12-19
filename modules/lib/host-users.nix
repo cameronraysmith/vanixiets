@@ -265,8 +265,9 @@ in
           };
         };
     };
-    # raquel is deployed while she has no screen session on blackphos, so her
-    # home may run no gui-domain launchd agent.
+    # blackphos is a reserved name with no machine; these attachments are the
+    # template for the next MacBook. raquel is to be deployed while she has no
+    # screen session there, so her home may run no gui-domain launchd agent.
     blackphos.users = {
       crs58 = {
         admin = true;

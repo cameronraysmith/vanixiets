@@ -220,7 +220,7 @@ Homes install whatever their host chose (`home/development/nix-tools.nix`), so t
 | cinnabar, electrum | 16 GiB (declared) | iets | 1 x 2048 | yes, new on cinnabar |
 | stibnite | 64 GiB | iets | 3 workers | none on darwin |
 | argentum, rosegold | 8 GiB | iets | 1 worker | none on darwin |
-| blackphos | unknown | stock | | none |
+| blackphos | unknown (reserved name, no machine) | stock | | none |
 
 ### Measurements behind the bounds
 
@@ -729,7 +729,7 @@ Its script ran 47.85 s and 55.96 s on Pyrite on 2026-12-02, most of it the boot,
 
 ## On-demand darwin clone tests
 
-No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, blackphos) before it has passed in a clone, and a task whose verification is such a step cites the passing record.
+No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) before it has passed in a clone, and a task whose verification is such a step cites the passing record.
 A system-level effect is one that reaches beyond the acting account's own home, preferences and keychain: another account, privacy grants, the system's accounts and groups, launchd's system domain, `/etc`, or the boot.
 
 A darwin clone test runs in a disposable macOS virtual machine on stibnite, cloned from a suspended base and deleted after the run.

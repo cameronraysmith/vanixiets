@@ -234,7 +234,7 @@ Current machines managed by clan:
 | Hostname | Type | Platform | Role | Deployment |
 |----------|------|----------|------|------------|
 | stibnite | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `clan vars upload`) |
-| blackphos | Darwin laptop | aarch64-darwin | Workstation | `just activate` |
+| blackphos | Darwin laptop, reserved name with no machine | aarch64-darwin | Template for the next MacBook | none until a machine takes the name |
 | rosegold | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `clan vars upload`) |
 | argentum | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `clan vars upload`) |
 | cinnabar | NixOS VPS | x86_64-linux | Zerotier controller | `clan machines update` |

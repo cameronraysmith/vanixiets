@@ -63,7 +63,7 @@ modules/
     ├── darwin/              # Darwin host configurations
     │   ├── stibnite/        # Single-user (crs58)
     │   │   └── default.nix
-    │   ├── blackphos/       # Multi-user (raquel primary, crs58 admin)
+    │   ├── blackphos/       # Reserved name, no machine: template for the next MacBook (raquel primary, crs58 admin)
     │   │   └── default.nix
     │   ├── rosegold/        # Multi-user (janettesmith primary, cameron admin)
     │   │   └── default.nix
@@ -144,7 +144,7 @@ in
 
 ### Multi-user darwin host
 
-**Example**: blackphos (raquel's workstation, crs58 as admin)
+**Example**: blackphos (a reserved name with no machine, kept as the template for the next MacBook: raquel primary, crs58 as admin)
 
 ```nix
 # modules/machines/darwin/blackphos/default.nix
@@ -337,7 +337,7 @@ creation_rules:
 | Host | Primary User | Admin User | Platform |
 |------|--------------|------------|----------|
 | stibnite | crs58 | crs58 | Darwin |
-| blackphos | raquel | crs58 | Darwin |
+| blackphos (reserved, no machine) | raquel | crs58 | Darwin |
 | rosegold | janettesmith | cameron | Darwin |
 | argentum | christophersmith | cameron | Darwin |
 | cinnabar | cameron | cameron | NixOS |

@@ -11,7 +11,7 @@ The workflow differs significantly between darwin (macOS) and NixOS platforms.
 
 | Platform | Hosts | Deployment command | Secrets |
 |----------|-------|-------------------|---------|
-| Darwin (nix-darwin) | stibnite, blackphos, rosegold, argentum | `just activate` | Clan vars (machine key installed with `clan vars upload`) + legacy sops tree |
+| Darwin (nix-darwin) | stibnite, rosegold, argentum (blackphos: reserved name, no machine) | `just activate` | Clan vars (machine key installed with `clan vars upload`) + legacy sops tree |
 | NixOS (clan-managed) | cinnabar, electrum, galena, scheelite, magnetite, pyrite | `clan machines update` | Clan vars + legacy sops tree |
 
 Darwin hosts use nix-darwin with standalone builds.
@@ -75,7 +75,7 @@ No declaration produces these; each is done once, in this order, and a check fai
 
 ## Darwin host onboarding (macOS)
 
-Use this for Apple Silicon Macs: stibnite, blackphos, rosegold, argentum.
+Use this for Apple Silicon Macs: stibnite, rosegold, argentum, and the next MacBook, which takes the reserved name blackphos.
 
 ### Prerequisites
 

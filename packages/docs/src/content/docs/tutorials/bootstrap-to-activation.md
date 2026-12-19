@@ -185,7 +185,7 @@ ls modules/machines/nixos/
 
 The current fleet includes:
 
-- **Darwin**: stibnite, blackphos, rosegold, argentum
+- **Darwin**: stibnite, rosegold, argentum, and blackphos, a reserved name with no machine whose configuration is the template for the next MacBook
 - **NixOS**: cinnabar, electrum, galena, scheelite
 
 Find your machine's directory.
