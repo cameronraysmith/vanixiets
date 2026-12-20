@@ -69,8 +69,8 @@ let
   keys = {
     age = "age107c7zd4v6wm6t3f8kfe87ly4y2f4zh2yeg34n0n9addc6fzfcf9sl9mpaw";
     ssh = {
-      current = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnu4jxBMb1qSCgURz/E7mqrQvakcuuand4ZWFby+eGR fleet-deployer@cinnabar";
-      previous = null;
+      current = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCvkfEZGuR+Hqq54Z7xqfdTNDcT9yhq9RRf3sHAYpUP9wN7cfvLHD90u/1eXSQCGjO60yVUctIP0y0FFA4PuhuTvUb+GdcPo7vi574lCKb909cTI3xKHVhmwbef4ZFCsHRedd8d1GFB+MJqCFyiRnNmLAt03J5hGZX4tWQChQS0yYdFR9lWwG2irTHgHsnMIC+Jrvy8Zc0WAs86qvrudWoUCP2CpYy5ORfZJ4iaXUGFyrdVTXEhDg4O7UzBUZw1/aydcYsXs0edWbt4nXAq1VOX1/pKlj22IkaSAd8gtCqy3NSUDJNHmcxvuxO+MEGXxA43VNS0xERXQOblKp7dlMSoXXcJnf0C5hBlVAik6tyzZYqRxV4sXsam7lH+FGDZYwV+Kq8A/Ss8ShcjvpIj0yb6xC86gwHkgr7Oxt2ycO64T6hHo2KQ3qpu22M3CHetVesKXAQeqlvKblZKUwmf5r04wDlV5X+ZxENjU5mKzNL+c3XC8P1zvJqTL0EHehj7fVfB1gbn05ost5irZ2XOsGDW7Dxg9wAAU9fKh1FRjedhZyVBQMoSGsXBs8l2+hngMu9VgeWhnIkpHdmlKhT7FLfweWiDb1oRj7iRVqXK0SQOkYJ/mYNvqtf3vAnTGmS5Wua0/l4tWM6SWco7fhdmd4cfL6iuHvjEXg61LnL0DbF/1w== fleet-deployer@cinnabar";
+      previous = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnu4jxBMb1qSCgURz/E7mqrQvakcuuand4ZWFby+eGR fleet-deployer@cinnabar";
     };
   };
 
