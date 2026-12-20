@@ -284,7 +284,7 @@ Each user has a module directory in `modules/home/users/<username>/default.nix`:
         defaultSopsFile = ../../../../secrets/home-manager/users/crs58/secrets.yaml;
         secrets = {
           github-token = { };
-          ssh-signing-key = { mode = "0400"; };
+          atuin-key = { };
         };
       };
     };

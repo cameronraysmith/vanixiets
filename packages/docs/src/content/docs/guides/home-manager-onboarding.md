@@ -142,7 +142,7 @@ Example key names (values are written in the editor and never committed in plain
 
 ```yaml
 github-token: <value>
-ssh-signing-key: <value>
+atuin-key: <value>
 ```
 
 ### Step 4: Reference secrets in user module
@@ -158,10 +158,7 @@ Use sops in the user module, leaving the age key file location to `base-sops`, w
       defaultSopsFile = ../../../../secrets/home-manager/users/raquel/secrets.yaml;
       secrets = {
         "github-token" = { };
-        "ssh-signing-key" = {
-          path = "${config.home.homeDirectory}/.ssh/id_ed25519_signing";
-          mode = "0600";
-        };
+        "atuin-key" = { };
       };
     };
   };

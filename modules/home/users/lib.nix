@@ -37,22 +37,22 @@ let
     shell
     terminal
   ];
-  # defaultAggregates is assembled around development-radicle so that the
-  # list without it keeps every other member in the same order.
-  defaultAggregatesHead = interactiveAggregates ++ [ homeModules.development-gui ];
-  defaultAggregatesTail = with homeModules; [
-    development-vcs-personal
-    base-sops
-    agents
-    bioinformatics
-    compute
-    database
-    languages
-    publishing
-    security
-    tools
-    agents-md
-  ];
+  defaultAggregates =
+    interactiveAggregates
+    ++ (with homeModules; [
+      development-gui
+      development-vcs-personal
+      base-sops
+      agents
+      bioinformatics
+      compute
+      database
+      languages
+      publishing
+      security
+      tools
+      agents-md
+    ]);
   signingKeyLine = lib.types.strMatching "ssh-ed25519 [A-Za-z0-9+/]+=*( .*)?";
   loginKeyLine = lib.types.strMatching "(ssh-ed25519|ssh-rsa) [A-Za-z0-9+/]+=*( .*)?";
   steeringKeyLine = lib.types.strMatching "sk-ssh-ed25519@openssh\\.com [A-Za-z0-9+/]+=*( .*)?";
@@ -136,12 +136,11 @@ in
   # interactiveAggregates gives a person a shell, terminal, editor and tools,
   # and is a prefix of defaultAggregates, the list most people take, which
   # adds the parts of development that need a secret or a display.
-  # defaultAggregatesWithoutRadicle is defaultAggregates for a person who does
-  # not use Radicle, whose home then neither runs a node nor writes its key.
+  # development-radicle is in no list: a home that runs a Radicle node
+  # appends it to its aggregates, and its secrets file holds the node key
+  # `radicle-key`.
   config.flake.lib.interactiveAggregates = interactiveAggregates;
-  config.flake.lib.defaultAggregates =
-    defaultAggregatesHead ++ [ homeModules.development-radicle ] ++ defaultAggregatesTail;
-  config.flake.lib.defaultAggregatesWithoutRadicle = defaultAggregatesHead ++ defaultAggregatesTail;
+  config.flake.lib.defaultAggregates = defaultAggregates;
   # The user context, skill corpus and agent tools that every agent sandbox
   # profile takes after `base-sops` and `sandbox`.
   config.flake.lib.agentSandboxAggregates = with homeModules; [

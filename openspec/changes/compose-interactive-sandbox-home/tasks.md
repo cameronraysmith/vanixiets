@@ -5,6 +5,7 @@
 ## 2. Split and the service-manager fact (one commit and pull request)
 
 - [x] 2.1 Make radicle, the GUI parts with their fonts, and the personal version-control variants with `vcs-signing` the aggregates `development-radicle`, `development-gui` and `development-vcs-personal`, their files staying under `modules/home/development/`, listed in `defaultAggregates`; add the naming sentence to the home README; the editor stays in `development` — verify: `just drv-diff` on the three systems exits 0 with no home or toplevel in `allow`; `just nix home-package-names` unchanged for every home
+  - Amended 2026-12-20: `development-radicle` is in no shared list, so a home runs a Radicle node only by appending it, and its key is the home's own secret `radicle-key`.
 - [x] 2.2 Declare `vanixiets.sandbox.userServiceManager` in `sandbox` at `lib.mkDefault false` with the per-user-service-manager description; make `jj-pr-sync`, `ssh-agent` (replacing `sandbox`'s force), `gpg-agent`, `home-manager-auto-expire` and the rclone unit read it with `or true`; update the home README's Contract paragraph — verify: `just drv-diff` on the three systems exits 0 with no home or toplevel in `allow`; `systemd.user` of `antigravity@x86_64-linux` with `tools` added evaluates empty
 
 ## 3. Platform modes, posture rules and the interactive Antigravity home (one commit and pull request)

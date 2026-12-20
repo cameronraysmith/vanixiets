@@ -2,7 +2,7 @@
 
 ### Requirement: Shared aggregate lists are named values
 
-(C1) `modules/home/users/lib.nix` SHALL define `flake.lib.interactiveAggregates` (`core`, `development`, `shell`, `terminal`), `flake.lib.defaultAggregates` as `interactiveAggregates` followed by the remaining aggregates of `defaultAggregates` (`base-sops`, `agents`, `bioinformatics`, `compute`, `database`, `languages`, `publishing`, `security`, `tools`, `agents-md`) and the `development-*` aggregates of C2, and `flake.lib.agentSandboxAggregates`, the aggregates the sandbox profiles share.
+(C1) `modules/home/users/lib.nix` SHALL define `flake.lib.interactiveAggregates` (`core`, `development`, `shell`, `terminal`), `flake.lib.defaultAggregates` as `interactiveAggregates` followed by C2's `development-gui` and `development-vcs-personal` and by `base-sops`, `agents`, `bioinformatics`, `compute`, `database`, `languages`, `publishing`, `security`, `tools` and `agents-md`, and `flake.lib.agentSandboxAggregates`, the aggregates the sandbox profiles share.
 
 **Discharged by**: `modules/home/users/lib.nix`.
 
@@ -27,7 +27,7 @@ No profile SHALL restate the lists' members, and no person's home SHALL gain an 
 
 ### Requirement: Parts some homes cannot take are `development-*` aggregates
 
-(C2) A part of `development` that declares a sops secret, enables a systemd user unit regardless of the fact of C3, or installs a graphical application SHALL be its own aggregate named `development-<part>` with its files under `modules/home/development/`: `development-radicle`, `development-gui` and `development-vcs-personal`; `defaultAggregates` SHALL list them and neither `interactiveAggregates` nor `agentSandboxAggregates` SHALL.
+(C2) A part of `development` that declares a sops secret, enables a systemd user unit regardless of the fact of C3, or installs a graphical application SHALL be its own aggregate named `development-<part>` with its files under `modules/home/development/`: `development-radicle`, `development-gui` and `development-vcs-personal`; `defaultAggregates` SHALL list the last two, a home running a Radicle node SHALL append the first, and no other shared list SHALL list any.
 
 **Discharged by**: the split of `development`; the assertions of C5 for secrets and units and the check of C6 for graphical aggregates; review alone for a graphical part added to an aggregate not marked graphical.
 
@@ -81,8 +81,8 @@ No profile SHALL restate the lists' members, and no person's home SHALL gain an 
 
 #### Scenario: A mutant defines radicle's secret
 
-- **WHEN** the structure check calls `sandboxSecretProblems` on the secret `ssh-signing-key` defined in `modules/home/development/radicle.nix`
-- **THEN** the function returns one problem naming `ssh-signing-key`, and the check passes only because the mutant names exactly that
+- **WHEN** the structure check calls `sandboxSecretProblems` on the secret `radicle-key` defined in `modules/home/development/radicle.nix`
+- **THEN** the function returns one problem naming `radicle-key`, and the check passes only because the mutant names exactly that
 
 #### Scenario: A sandbox home enables a unit
 

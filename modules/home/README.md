@@ -156,7 +156,7 @@ The fifth builds the `claude-sandbox` profile, which runs in a hosted agent sand
 - `core/` — fontconfig, XDG, Catppuccin, session variables, SSH, Bitwarden; imported by every user.
 - `database/` — database engines and clients (PostgreSQL, SQLite, DuckDB, DataFusion, Turso, Supabase).
 - `development/` — editors (LazyVim neovim, helix), version control (git, jujutsu, radicle), terminal emulators (ghostty, wezterm) and the fonts they render, general and Nix development tools, and their configuration; agent CLIs live in `agents/`.
-  Its parts some homes cannot take are their own aggregates: `development-radicle` (radicle and its signing secret), `development-gui` (ghostty, wezterm, Zed's settings, dino and the fonts) and `development-vcs-personal` (the personal git, gh and jujutsu variants and `vcs-signing`).
+  Its parts some homes cannot take are their own aggregates: `development-radicle` (a Radicle node with its key `radicle-key`, in no shared list, so a home that runs one appends it), `development-gui` (ghostty, wezterm, Zed's settings, dino and the fonts) and `development-vcs-personal` (the personal git, gh and jujutsu variants and `vcs-signing`).
 - `herdr/` — the herdr terminal multiplexer, `browser-terminal`, its ttyd front end for the sandbox, and the `htab` and `osc52-pane` helpers; secret-free.
 - `languages/` — one file per language toolchain (Rust, TypeScript, Go, Scala, Python, Haskell, OCaml, Elixir, proof assistants) at the latest stable version nixpkgs ships.
   For quick experiments with other versions, use proto as a dynamic version manager or a reproducible language-specific flake instead of editing these files.

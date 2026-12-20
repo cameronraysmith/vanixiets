@@ -27,12 +27,12 @@ let
     secret-radicle = {
       actual = sandboxSecretProblems "antigravity" [
         {
-          name = "ssh-signing-key";
+          name = "radicle-key";
           file = "${source}/modules/home/development/radicle.nix, via option flake.modules.homeManager.development-radicle";
         }
       ];
       expected = [
-        "the sandbox home defines the secret ssh-signing-key in modules/home/development/radicle.nix, outside modules/home/users/antigravity/; a sandbox home declares only its own profile's secrets"
+        "the sandbox home defines the secret radicle-key in modules/home/development/radicle.nix, outside modules/home/users/antigravity/; a sandbox home declares only its own profile's secrets"
       ];
     };
     secret-other-user = {

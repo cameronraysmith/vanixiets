@@ -5,9 +5,6 @@
     # (secrets/home-manager/users/runner/secrets.yaml).
     sops.secrets = {
       github-token = { };
-      ssh-signing-key = {
-        mode = "0400";
-      };
       bitwarden-email = { };
       atuin-key = { };
     };
@@ -27,7 +24,11 @@
     in
     {
       "${file}#github-token" = fixture;
-      "${file}#ssh-signing-key" = fixture;
+      # No configuration declares it; the canary stays in the file until it
+      # is unset there.
+      "${file}#ssh-signing-key" = fixture // {
+        retired = true;
+      };
       "${file}#bitwarden-email" = fixture;
       "${file}#atuin-key" = fixture;
     };

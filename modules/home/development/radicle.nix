@@ -26,7 +26,7 @@ in
       nodeRuns = pkgs.radicle-node.version != "1.10.3";
     in
     {
-      sops.secrets.ssh-signing-key.path = "${radHome}/keys/radicle";
+      sops.secrets.radicle-key.path = "${radHome}/keys/radicle";
 
       programs.radicle = {
         enable = true;
@@ -56,8 +56,9 @@ in
         };
       };
 
-      # sops.secrets.ssh-signing-key decrypts to ~/.radicle/keys/radicle, the
-      # node identity; no git or jj configuration signs with it.
+      # sops.secrets.radicle-key, a key the home holds for Radicle alone,
+      # decrypts to ~/.radicle/keys/radicle, the node identity; no git or jj
+      # configuration signs with it.
 
       # State only a running node maintains, such as the COB cache that
       # Radicle Desktop requires to be current, never exists unless a node
