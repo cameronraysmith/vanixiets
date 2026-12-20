@@ -9,10 +9,12 @@
 #   flake.lib.fleetDeployer.keys and sops/users/fleet-deployer. It
 #   makes one SSH key of each type in sshKeyFiles, each only when absent, so
 #   a new type is added beside the key in use and the deployer can be moved
-#   to it while every target trusts both.
+#   to it while every target trusts both. The deployer offers offeredKeyFile
+#   alone, through its SSH configuration and fleet-deploy-request's `-i`.
 # - fleet-deployer-keycheck fails, daily and at start, when the keys' modes
-#   or owner differ from what the flake declares, or when a declared public
-#   half is held by none of the key files.
+#   or owner differ from what the flake declares, when a declared public
+#   half is held by none of the key files, or when the offered key file does
+#   not hold keys.ssh.current.
 # - fleet-deploy-notify, started by a path unit on requests.jsonl, posts one
 #   message per request to the fleet-deploy topic with the alerter token,
 #   which stays root-only; the request command never holds it (D12). ntfy's
@@ -52,9 +54,12 @@ in
             --set FLEET_DEPLOY_CONFIG ${requestConfig}
         '';
       };
+      # The SSH key file the deployer offers; fleet-deploy-request names the
+      # same file with `-i`.
+      offeredKeyFile = "id_rsa";
       sshConfig = pkgs.writeText "fleet-deployer-ssh-config" ''
         Host *
-          IdentityFile ${keyDir}/id_ed25519
+          IdentityFile ${keyDir}/${offeredKeyFile}
           IdentitiesOnly yes
           ForwardAgent no
           BatchMode yes
@@ -109,6 +114,12 @@ in
                 fi
               '') declaredSsh
             )}
+          ''}
+          ${lib.optionalString (cfg.keys != null) ''
+            if [ "$(ssh-keygen -y -f ${keyDir}/${offeredKeyFile} | cut -d' ' -f1-2)" != ${lib.escapeShellArg (lib.concatStringsSep " " (lib.take 2 (lib.splitString " " cfg.keys.ssh.current)))} ]; then
+              echo "${keyDir}/${offeredKeyFile}, the key file the deployer offers, does not hold flake.lib.fleetDeployer.keys.ssh.current"
+              fail=1
+            fi
           ''}
           exit "$fail"
         '';
@@ -186,7 +197,7 @@ in
                 ssh = {
                   current = lib.mkOption {
                     type = lib.types.str;
-                    description = "The SSH public key the deployer is to use.";
+                    description = "The SSH public key the deployer offers, held by keys/${offeredKeyFile}.";
                   };
                   previous = lib.mkOption {
                     type = lib.types.nullOr lib.types.str;

@@ -192,7 +192,7 @@ class Deployer:
         self.steering = steering
         self.state = Path(config["stateDir"])
         self.run_dir = Path(config["runDir"])
-        self.ssh_key = self.state / "keys" / "id_ed25519"
+        self.ssh_key = self.state / "keys" / "id_rsa"
         self.age_key = self.state / "keys" / "age.key"
         self.mirror = self.state / "mirror.git"
         self.id = uuid.uuid4().hex[:12]

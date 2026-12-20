@@ -2,7 +2,9 @@
 # fleet-converge-health and the rollback watcher on a converging NixOS
 # `target`, which evaluates each signed `deploy` head of the `deployer`'s
 # forge from this flake's source, offline, and may only substitute from the
-# deployer's signed cache; the deployer's requests hold and release it.
+# deployer's signed cache; the deployer's requests hold and release it,
+# logging in with the RSA key fleet-deployer-keys generates while the target
+# authorizes the Ed25519 key beside it.
 # Only the remote, poller period, signer, windows, settle, probes and the
 # recording ntfy-send are the test's; the gate's timer is off, so every
 # judgement comes from comin's post-build command or a case starting it.
@@ -405,9 +407,11 @@
             for s in systems.values():
                 target.fail(f"nix-store --check-validity {s['out']}")
 
-            pub = deployer.succeed("cat /var/lib/fleet-deployer/keys/id_ed25519.pub").strip()
+            offered = deployer.succeed("ssh-keygen -l -E sha256 -f /var/lib/fleet-deployer/keys/id_rsa.pub").split()[1]
             target.succeed("mkdir -p /root/.ssh && chmod 700 /root/.ssh")
-            target.succeed(f"echo {shlex.quote('restrict ' + pub)} >> /root/.ssh/authorized_keys")
+            for f in ("id_rsa", "id_ed25519"):
+                pub = deployer.succeed(f"cat /var/lib/fleet-deployer/keys/{f}.pub").strip()
+                target.succeed(f"echo {shlex.quote('restrict ' + pub)} >> /root/.ssh/authorized_keys")
             deployer.succeed("install -m 600 ${keys.snakeOilPrivateKey} /root/requester")
             deployer.succeed("install -m 600 ${keys.snakeOilEd25519PrivateKey} /root/deploy-key")
             deployer.succeed(f"mkdir -p /var/lib/test-cache && touch /var/lib/test-cache/$(basename {HELD})")
@@ -687,6 +691,13 @@
 
             with subtest("the target posted the rejection alone"):
                 assert len(target_posts()) == 1, target_posts()
+
+            with subtest("the deployer logs in with the RSA key alone"):
+                logins = target.succeed(
+                    "journalctl -u sshd --no-pager | grep 'Accepted publickey for root ' | grep -o 'SHA256:[^ ]*' || true"
+                ).split()
+                print(f"root logins by key: {logins}; offered {offered}")
+                assert logins and set(logins) == {offered}, (logins, offered)
           '';
         }
       );

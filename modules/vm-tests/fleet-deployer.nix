@@ -19,9 +19,11 @@
 # requests serialised, a failed unit (7, kept), a deploy that cuts SSH
 # rolled back by the target itself and read back on its previous closure
 # (8), one notice per request, high
-# priority for 3, 7 and 8, the key check failing on a widened key file, and a
+# priority for 3, 7 and 8, the key check failing on a widened key file, a
 # deploy of the deployer itself, reached over loopback, whose switch
-# restarts sshd and replaces the request command while the request runs.
+# restarts sshd and replaces the request command while the request runs,
+# and every login of the deployer on a target, which authorizes both of its
+# generated keys, made with the RSA key.
 #
 # It establishes nothing about clan, the forge, niks3, ntfy or darwin, which
 # the change's verification observes on the fleet.
@@ -270,15 +272,18 @@
             deployer.wait_for_unit("multi-user.target")
             deployer.wait_for_unit("fleet-deployer-keys.service")
             deployer.succeed("systemctl start fleet-deployer-keycheck.service")
-            # The RSA key is generated beside the Ed25519 one the deployer uses.
+            # The deployer offers the RSA key; the targets authorize it and the
+            # Ed25519 key beside it, as every target does while both are declared.
             deployer.succeed("test \"$(stat -c '%a %U' /var/lib/fleet-deployer/keys/id_rsa)\" = '400 fleet-deployer'")
             deployer.succeed("ssh-keygen -l -f /var/lib/fleet-deployer/keys/id_rsa.pub | grep -q '^4096 .* (RSA)$'")
+            offered = deployer.succeed("ssh-keygen -l -E sha256 -f /var/lib/fleet-deployer/keys/id_rsa.pub").split()[1]
 
-            pub = deployer.succeed("cat /var/lib/fleet-deployer/keys/id_ed25519.pub").strip()
+            pubs = [deployer.succeed(f"cat /var/lib/fleet-deployer/keys/{f}.pub").strip() for f in ("id_rsa", "id_ed25519")]
             deployer_ip = "${nodes.deployer.networking.primaryIPAddress},${nodes.deployer.networking.primaryIPv6Address}"
             target.succeed("mkdir -p /root/.ssh && chmod 700 /root/.ssh")
-            line = 'from="%s",restrict %s' % (deployer_ip, pub)
-            target.succeed(f"echo {shlex.quote(line)} >> /root/.ssh/authorized_keys")
+            for pub in pubs:
+                line = 'from="%s",restrict %s' % (deployer_ip, pub)
+                target.succeed(f"echo {shlex.quote(line)} >> /root/.ssh/authorized_keys")
 
             deployer.succeed("install -m 600 ${keys.snakeOilPrivateKey} /root/requester")
             deployer.succeed("mkdir -p /var/lib/test-cache")
@@ -318,6 +323,12 @@
 
             def accepted():
                 return int(target.succeed("journalctl -u sshd --no-pager | grep -c 'Accepted publickey' || true").strip())
+
+            def root_logins(machine):
+                """The fingerprint of the key each root login on `machine` was accepted with."""
+                return machine.succeed(
+                    "journalctl -u sshd --no-pager | grep 'Accepted publickey for root ' | grep -o 'SHA256:[^ ]*' || true"
+                ).split()
 
             with subtest("a merged commit is deployed and confirmed"):
                 c1 = commit("next", {"closure": "${spec "next"}"})
@@ -458,8 +469,9 @@
 
             with subtest("a request that switches the deployer's own system survives the switch"):
                 # The deployer reaches its own host by name over loopback.
-                own = 'from="127.0.0.1,::1,%s",restrict %s' % (deployer_ip, pub)
-                deployer.succeed(f"mkdir -p /root/.ssh && chmod 700 /root/.ssh && echo {shlex.quote(own)} >> /root/.ssh/authorized_keys")
+                for pub in pubs:
+                    own = 'from="127.0.0.1,::1,%s",restrict %s' % (deployer_ip, pub)
+                    deployer.succeed(f"mkdir -p /root/.ssh && chmod 700 /root/.ssh && echo {shlex.quote(own)} >> /root/.ssh/authorized_keys")
                 sshd_before = deployer.succeed("systemctl show -p MainPID --value sshd.service").strip()
                 request_before = deployer.succeed("readlink -f /run/current-system/sw/bin/fleet-deploy-request").strip()
                 commit("switched", {"closure": "${switched}", "host": "root@deployer"})
@@ -471,6 +483,11 @@
                 last = json.loads(deployer.succeed("tail -n1 /var/log/deploy-record.jsonl"))
                 assert last["closure"] == "${switched}", last
                 assert records()[-1]["outcome"] == "deployed" and records()[-1]["machine"] == "deployer", records()[-1]
+
+            with subtest("the deployer logs in with the RSA key alone"):
+                logins = root_logins(target) + root_logins(deployer)
+                print(f"root logins by key: {logins}; offered {offered}")
+                assert logins and set(logins) == {offered}, (logins, offered)
           '';
         }
       );

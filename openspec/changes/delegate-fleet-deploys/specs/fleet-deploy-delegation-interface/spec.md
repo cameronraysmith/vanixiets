@@ -87,7 +87,7 @@ For a target of class `nixos`, it SHALL refuse with status 3 when `nix path-info
 - `SOPS_AGE_KEY_FILE` set to `/var/lib/fleet-deployer/keys/age.key`;
 - `CLAN_NO_COMMIT=1`;
 - no `SSH_AUTH_SOCK` or `SSH_AGENT_PID` in its environment;
-- an SSH configuration naming only one of the deployer's SSH key files under `/var/lib/fleet-deployer/keys/`.
+- an SSH configuration naming only `/var/lib/fleet-deployer/keys/id_rsa`, the key file that holds `keys.ssh.current`.
 
 #### Scenario: a darwin target is deployed
 - **WHEN** rosegold is deployed through the deployer
@@ -171,7 +171,7 @@ Every darwin target's configuration SHALL declare that job in launchd's `system`
 On the deployer host:
 - `fleet-deployer-keys` SHALL run with `UMask=0277`;
 - `systemd.tmpfiles` SHALL declare `/var/lib/fleet-deployer/keys` mode `0700` owned by `fleet-deployer`;
-- `fleet-deployer-keycheck.service` SHALL fail when `keys/` or a key file has another mode or owner, or when a public half in `flake.lib.fleetDeployer.keys` is held by no key file.
+- `fleet-deployer-keycheck.service` SHALL fail when `keys/` or a key file has another mode or owner, when a public half in `flake.lib.fleetDeployer.keys` is held by no key file, or when `keys/id_rsa`, the key file the deployer offers, does not hold `keys.ssh.current`.
 
 No other machine SHALL declare the `fleet-deployer` account or its key service.
 
