@@ -2,9 +2,12 @@
 # agree. Evaluation reads the vars/ and sops/secrets/ directory names, the
 # registry's relations and clan's age plugin list into findings, and judges
 # the check's own fixtures; the derivation parses the files under secrets/,
-# compares their encrypted leaves with the legacy ids, prints every finding
-# and fails on any. Its inputs are secrets/, the legacy ids, the findings
-# and the script, so a commit that changes none of them leaves its drvPath
+# compares their encrypted leaves with the legacy ids, compares the reader
+# keys that .sops.yaml, sops/users and sops/machines name and the sops
+# headers of every encrypted file with readerKeys, prints every finding and
+# fails on any. Its inputs are those files, the legacy ids, the reader keys,
+# the entries that unlock one, the dated batches, the findings and the
+# scripts, so a commit that changes none of them leaves its drvPath
 # unchanged.
 {
   self,
@@ -316,21 +319,39 @@ in
       legacyIds = pkgs.writeText "secret-rotation-legacy-ids.json" (
         builtins.toJSON (lib.filter (lib.hasPrefix "legacy:") ids)
       );
+      readerData = pkgs.writeText "secret-rotation-reader-keys.json" (
+        builtins.toJSON {
+          readerKeys = lib.mapAttrs (_: k: { inherit (k) recipient type roles; }) registry.readerKeys;
+          unlocks = lib.mapAttrs (_: s: s.unlocks) (
+            lib.filterAttrs (_: s: s.unlocks != [ ]) registry.secrets
+          );
+          batches = lib.mapAttrs (_: b: {
+            inherit (b) retiresReaderTypes enforced;
+          }) registry.datedBatches;
+        }
+      );
       findings = pkgs.writeText "secret-rotation-findings.json" (builtins.toJSON liveFindings);
-      secrets = lib.fileset.toSource {
+      source = lib.fileset.toSource {
         root = ../..;
-        fileset = ../../secrets;
+        fileset = lib.fileset.unions [
+          ../../.sops.yaml
+          ../../secrets
+          ../../sops/users
+          ../../sops/machines
+          ../../sops/secrets
+          ../../vars
+        ];
       };
       python = pkgs.python3.withPackages (p: [ p.pyyaml ]);
       legacy = pkgs.runCommand "secret-rotation-registry" { } ''
-        if ${python}/bin/python3 ${./secret-rotation-registry/legacy_leaves.py} \
-          ${secrets} ${legacyIds} ${findings} > result; then
-          cat result
-          mv result $out
-        else
-          cat result
-          exit 1
-        fi
+        failed=0
+        ${python}/bin/python3 ${./secret-rotation-registry/legacy_leaves.py} \
+          ${source} ${legacyIds} ${findings} > result || failed=1
+        ${python}/bin/python3 ${./secret-rotation-registry/reader_keys.py} \
+          ${source} ${readerData} >> result || failed=1
+        cat result
+        [ "$failed" -eq 0 ]
+        mv result $out
       '';
     in
     lib.optionalAttrs (system == "x86_64-linux") {

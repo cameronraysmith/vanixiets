@@ -11,10 +11,18 @@ The date of a value (D4 of the change track-secret-rotation):
 - otherwise the sops `lastmodified` of the earliest revision, following
   renames, whose ciphertext of the value equals the current one, walking past
   a revision that changed the recipients and re-encrypted every value of a
-  file holding several (a data-key renewal, not a replacement);
+  file holding several (a data-key renewal, not a replacement), and past a
+  revision a dated batch lists in `reencryptions` that changed every value of
+  the file and left it no reader of a type the batch retires;
 - for a generator, the oldest date of its secret files;
 - without git history, the file's current `lastmodified`, and the report
   says the dates are file-level.
+
+A reader removed since the value's current ciphertext appeared makes it due,
+unless its key is in `destroyedReaders` or it is of a retired type and left in
+a listed re-encryption. In a single-value file a changed ciphertext may be
+only a re-encryption, so the readers of the revision before it count as
+having held the value.
 """
 
 import argparse
@@ -135,8 +143,10 @@ def parse_sops(text):
             for i, v in enumerate(node):
                 walk(v, prefix + (str(i),))
         elif isinstance(node, str) and node.startswith("ENC["):
-            match = re.search(r"data:([^,]*)", node)
-            values["/".join(prefix)] = match.group(1) if match else node
+            # The whole ENC[...] string is the value's ciphertext: sops keeps a
+            # value's iv when it renews the data key, so the data of a value a
+            # few bytes long can coincide across a renewal while its tag differs.
+            values["/".join(prefix)] = node
 
     walk({k: v for k, v in document.items() if k != "sops"}, ())
     recipients = frozenset(a["recipient"] for a in meta.get("age") or [] if "recipient" in a)
@@ -163,13 +173,43 @@ def renewal(newer, older):
     return all(newer["values"][k] != older["values"][k] for k in shared)
 
 
+def every_value_changed(newer, older):
+    keys = newer["values"].keys() & older["values"].keys()
+    return bool(keys) and all(newer["values"][k] != older["values"][k] for k in keys)
+
+
+def reencrypted(newer, older, retired, typer):
+    """A listed re-encryption holds for a file when it changed every value's
+    ciphertext and left the file no reader of a type its batch retires."""
+    return every_value_changed(newer, older) and not any(typer(r) in retired for r in newer["recipients"])
+
+
+def declared_reencryptions(registry):
+    """Each commit a dated batch lists in `reencryptions`, with the reader
+    types the batches listing it retire."""
+    declared = {}
+    for batch in registry.get("datedBatches", {}).values():
+        for sha in batch.get("reencryptions", []):
+            declared.setdefault(sha, set()).update(batch["retiresReaderTypes"])
+    return declared
+
+
 UNCERTAIN = "replaced or only re-encrypted, not distinguishable from history"
 
 
-def date_of_ciphertext(tree, path, leaf):
-    """The walk for one value of one file. Returns a dict with `date`,
-    `commit`, `readers`, `removed`, `removedAt`, `uncertain` and `basis`, or
-    None when the file or the value is missing."""
+def date_of_ciphertext(tree, path, leaf, declared=None, typer=None, replaced_in=None):
+    """The walk for one value of one file. `declared` maps a listed
+    re-encryption commit to the reader types its batches retire, and `typer`
+    types a recipient. `replaced_in` is the commit the tree records as the
+    value's replacement through a committed public half, if any. Returns a
+    dict with `date`, `commit`, `readers`, `held`, `removed`, `exempt`,
+    `removedAt`, `uncertain` and `basis`, or None when the file or the value
+    is missing. `held` is every reader since the current ciphertext appeared,
+    and in a single-value file whose ciphertext change is not that recorded
+    replacement, the readers before the change too; `removed` those of them
+    no longer readers that make the value due, and `exempt` those a listed
+    re-encryption removed."""
+    declared = declared or {}
     current = tree.doc(None, path)
     if current is None:
         return None
@@ -181,7 +221,9 @@ def date_of_ciphertext(tree, path, leaf):
             "date": current["lastmodified"],
             "commit": None,
             "readers": current["recipients"],
+            "held": current["recipients"],
             "removed": frozenset(),
+            "exempt": frozenset(),
             "removedAt": {},
             "uncertain": None,
             "basis": "file lastmodified, no git history",
@@ -192,6 +234,7 @@ def date_of_ciphertext(tree, path, leaf):
     cipher = mine
     earliest = 0
     changed_before = False
+    passed = {}
     for i in range(1, len(states)):
         doc = states[i][1]
         if doc is None:
@@ -202,25 +245,42 @@ def date_of_ciphertext(tree, path, leaf):
         if theirs == cipher:
             earliest = i
             continue
-        if renewal(states[i - 1][1], doc):
+        newer_sha, newer = states[i - 1]
+        retired = declared.get(newer_sha)
+        if retired is not None and reencrypted(newer, doc, retired, typer):
+            passed[newer_sha] = retired
+            cipher = theirs
+            earliest = i
+            continue
+        if renewal(newer, doc):
             cipher = theirs
             earliest = i
             continue
         changed_before = True
         break
     sha, doc = states[earliest]
-    held = frozenset().union(*(s[1]["recipients"] for s in states[: earliest + 1]))
-    removed = held - current["recipients"]
+    recorded = replaced_in is not None and sha == replaced_in
+    before = 1 if changed_before and len(current["values"]) == 1 and not recorded else 0
+    holding = states[: earliest + 1 + before]
+    held = frozenset().union(*(s[1]["recipients"] for s in holding))
+    removed = set()
+    exempt = set()
     removed_at = {}
-    for recipient in removed:
-        j = next(i for i in range(1, earliest + 1) if recipient in states[i][1]["recipients"])
+    for recipient in held - current["recipients"]:
+        j = next(i for i in range(1, len(holding)) if recipient in holding[i][1]["recipients"])
         left = states[j - 1][0]
         removed_at[recipient] = (left, dates.get(left))
+        if left in passed and typer(recipient) in passed[left]:
+            exempt.add(recipient)
+        else:
+            removed.add(recipient)
     return {
         "date": doc["lastmodified"],
         "commit": sha,
         "readers": current["recipients"],
-        "removed": removed,
+        "held": held,
+        "removed": frozenset(removed),
+        "exempt": frozenset(exempt),
         "removedAt": removed_at,
         "uncertain": UNCERTAIN if changed_before and len(current["values"]) == 1 else None,
         "basis": "sops lastmodified of the earliest revision carrying this ciphertext"
@@ -288,7 +348,9 @@ def merge(results):
         "basis": first["basis"] if first else None,
         "uncertain": first.get("uncertain") if first else None,
         "readers": frozenset().union(*(r["readers"] for r in real)) if real else frozenset(),
+        "held": frozenset().union(*(r["held"] for r in real)) if real else frozenset(),
         "removed": frozenset().union(*(r["removed"] for r in real)) if real else frozenset(),
+        "exempt": frozenset().union(*(r["exempt"] for r in real)) if real else frozenset(),
         "removedAt": {k: v for r in real for k, v in r.get("removedAt", {}).items()},
     }
 
@@ -347,12 +409,18 @@ def values_of(tree, registry, entry_id, entry, github, grants=None):
     store = entry["store"]
     select = entry["select"]
     unlocked = [registry["readerKeys"][k]["recipient"] for k in entry.get("unlocks", [])]
+    declared = declared_reencryptions(registry)
+
+    def walk(path, leaf, replaced_in=None):
+        return date_of_ciphertext(tree, path, leaf, declared, lambda r: reader_type(registry, r), replaced_in)
+
     out = []
     if store == "vars":
         for suffix, hosts, directory, file in instances(tree, select):
             secrets, publics, certificates = vars_files(directory, file)
-            dated = merge([date_of_ciphertext(tree, rel(s), "data") for s in secrets])
             public = public_half(tree, [rel(p) for p in publics]) if publics else None
+            replaced_in = public["commit"] if public else None
+            dated = merge([walk(rel(s), "data", replaced_in) for s in secrets])
             if public:
                 dated.update(public)
             if hosts is None:
@@ -368,17 +436,16 @@ def values_of(tree, registry, entry_id, entry, github, grants=None):
                 }
             )
         return out
+    added = (recipient_added(tree, unlocked[0]) or {}) if unlocked else {}
     if store == "clan-secret":
         path = f"sops/secrets/{select}/secret"
-        dated = date_of_ciphertext(tree, path, "data") or merge([])
-        if unlocked:
-            dated.update(recipient_added(tree, unlocked[0]) or {})
+        dated = walk(path, "data", added.get("commit")) or merge([])
+        dated.update(added)
         return [{"id": entry_id, "hosts": [], "files": [path], "expires": None, **dated}]
     if store == "legacy":
         path, _, leaf = select.partition("#")
-        dated = date_of_ciphertext(tree, path, leaf) or merge([])
-        if unlocked:
-            dated.update(recipient_added(tree, unlocked[0]) or {})
+        dated = walk(path, leaf, added.get("commit")) or merge([])
+        dated.update(added)
         return [{"id": entry_id, "hosts": [], "files": [path], "expires": None, **dated}]
     # outside: no ciphertext here; a committed public half, GitHub or the
     # grant's own database dates it
@@ -546,6 +613,10 @@ def reader_type(registry, recipient):
         if recipient.startswith(prefix):
             return kind
     return "x25519"
+
+
+def types_of(registry, recipients):
+    return sorted({reader_type(registry, r) for r in recipients})
 
 
 def classify(value, entry, cls, destroyed, as_of):
@@ -803,15 +874,116 @@ def reader_types(registry, tree, rows):
     return [{"types": list(types), "files": names} for types, names in sorted(grouped.items())]
 
 
-def build(registry, tree, as_of, place, github, with_custody=False, grants=None):
-    for name, batch in registry.get("datedBatches", {}).items():
-        if batch.get("reencryptions"):
-            raise SystemExit(
-                f"datedBatches.{name} lists re-encryption commits, and this report "
-                "does not yet implement the declared re-encryption rule (D4, D17): "
-                "it would date the values those commits re-encrypted as replaced. "
-                "Run it before the commits are listed, or with the rule built."
+def split_reencryptions(registry, tree, files):
+    """Pairs of commits that look like one re-encryption split in two: the
+    first only removed readers of a retired type from a file, the second then
+    changed every value's ciphertext and no reader. Unlisted, the second
+    reads as a replacement of a value the removed readers held, a false
+    `replaced`."""
+    retired = {t for batch in registry.get("datedBatches", {}).values() for t in batch["retiresReaderTypes"]}
+    out = []
+    for path in files:
+        log = tree.log(path)
+        docs = [tree.doc(sha, at) for sha, _, at in log]
+        for k in range(len(log) - 2):
+            second, first, before = docs[k], docs[k + 1], docs[k + 2]
+            if second is None or first is None or before is None:
+                continue
+            dropped = before["recipients"] - first["recipients"]
+            only_removed = (
+                dropped
+                and first["recipients"] <= before["recipients"]
+                and first["values"] == before["values"]
+                and all(reader_type(registry, r) in retired for r in dropped)
             )
+            if only_removed and second["recipients"] == first["recipients"] and every_value_changed(second, first):
+                out.append({"file": path, "removedIn": log[k + 1][0], "reencryptedIn": log[k][0]})
+    return out
+
+
+def encrypted_files(tree):
+    """Every file under secrets/, and every vars and clan secret, with sops readers."""
+    root = tree.root
+    found = [p for p in (root / "secrets").rglob("*") if p.is_file() and not p.name.startswith(".")]
+    for store in ("sops/secrets", "vars"):
+        found += [p for p in (root / store).rglob("secret") if p.is_file()]
+    return sorted(p.relative_to(root).as_posix() for p in found)
+
+
+BATCH_CLASSES = ("still-classical", "re-encrypted", "replaced", "accepted", "not-secret", "no-ciphertext")
+CIPHERTEXT_CLASSES = BATCH_CLASSES[:3]
+RISKS = ("outside", "trust", "inside", "data")
+
+
+def batch_progress(registry, tree, rows, name, mirror_rows):
+    """Every live value of the batch's tree classified: its file still
+    has a reader of a retired type, or none has but one held the value since
+    its last change, or none ever has; or its risk is accepted or none; or it
+    is held only outside the repository. An outside value with a copy in the
+    repository takes the class of that copy. `destroyedReaders` does not
+    enter: a classical reader's exposure is cleared only by a new value."""
+    batch = registry["datedBatches"][name]
+    retired = set(batch["retiresReaderTypes"])
+    secrets = registry["secrets"]
+
+    def ciphertext(row):
+        if retired & set(row["readerTypes"]):
+            return "still-classical"
+        if retired & set(row["heldTypes"]):
+            return "re-encrypted"
+        return "replaced"
+
+    values = {kind: [] for kind in BATCH_CLASSES}
+    for entry_id, entry_rows in sorted(rows.items()):
+        entry = secrets[entry_id]
+        if entry.get("retired"):
+            continue
+        risk = entry.get("risk") or registry["classes"][entry["class"]]["risk"]
+        for row in entry_rows:
+            if risk == "accepted":
+                kind = "accepted"
+            elif risk == "none":
+                kind = "not-secret"
+            elif entry["store"] == "outside":
+                copies = [r for m in entry.get("mirrors", []) if secrets[m]["store"] != "outside" for r in mirror_rows(m)]
+                kind = min(map(ciphertext, copies), key=CIPHERTEXT_CLASSES.index) if copies else "no-ciphertext"
+            else:
+                kind = ciphertext(row)
+            values[kind].append({"id": row["id"], "risk": risk, "place": row["place"] or "unrecorded"})
+    grouped = {}
+    for kind in CIPHERTEXT_CLASSES:
+        by_risk = {}
+        for risk in RISKS:
+            by_place = {}
+            for value in values[kind]:
+                if value["risk"] == risk:
+                    by_place.setdefault(value["place"], []).append(value["id"])
+            if by_place:
+                by_risk[risk] = dict(sorted(by_place.items()))
+        grouped[kind] = by_risk
+    names = {key["recipient"]: n for n, key in registry["readerKeys"].items()}
+    classical = []
+    for file in encrypted_files(tree):
+        doc = tree.doc(None, file)
+        if doc is None:
+            continue
+        left = sorted(names.get(r, r) for r in doc["recipients"] if reader_type(registry, r) in retired)
+        if left:
+            classical.append({"file": file, "readers": left})
+    return {
+        "name": name,
+        "date": batch.get("date"),
+        "counts": {kind: len(values[kind]) for kind in BATCH_CLASSES},
+        "values": grouped,
+        "accepted": [v["id"] for v in values["accepted"]],
+        "noCiphertext": [v["id"] for v in values["no-ciphertext"]],
+        "classicalFiles": classical,
+    }
+
+
+def build(registry, tree, as_of, place, github, with_custody=False, grants=None, batch=None):
+    if batch is not None and batch not in registry.get("datedBatches", {}):
+        raise SystemExit(f"--batch {batch}: no such dated batch; declared: {', '.join(registry.get('datedBatches', {}))}")
     classes = registry["classes"]
     destroyed = registry.get("destroyedReaders", [])
     sections = {"due": [], "unknown": [], "never": {}, "event": 0, "later": 0, "uncertain": 0}
@@ -852,7 +1024,8 @@ def build(registry, tree, as_of, place, github, with_custody=False, grants=None)
                 )
                 if section == "due"
                 else [],
-                "readerTypes": sorted({reader_type(registry, r) for r in value.get("readers", ())}),
+                "readerTypes": types_of(registry, value.get("readers", ())),
+                "heldTypes": types_of(registry, value.get("held", ())),
                 "readers": sorted(value.get("readers", ())),
                 "files": value.get("files", []),
             }
@@ -876,6 +1049,17 @@ def build(registry, tree, as_of, place, github, with_custody=False, grants=None)
     for row in sections["unknown"]:
         problems.append(("date", row["id"], f"When was {row['id']} last replaced? ({row['reasons'][0]})"))
     sections["due"].sort(key=lambda r: (as_of.isoformat() if r["due"] == "now" else r["due"], r["place"] or "", r["id"]))
+
+    def mirror_rows(entry_id):
+        if entry_id in rows:
+            return rows[entry_id]
+        found = values_of(tree, registry, entry_id, registry["secrets"][entry_id], github, grants)
+        return [
+            {"readerTypes": types_of(registry, v.get("readers", ())), "heldTypes": types_of(registry, v.get("held", ()))}
+            for v in found
+        ]
+
+    files = sorted({f for entry_rows in rows.values() for r in entry_rows for f in r["files"]})
     return {
         "asOf": as_of.isoformat(),
         "history": tree.history,
@@ -885,12 +1069,14 @@ def build(registry, tree, as_of, place, github, with_custody=False, grants=None)
         "neverDue": sections["never"],
         "eventOnly": sections["event"],
         "notYetDue": sections["later"],
+        "splitReencryptions": split_reencryptions(registry, tree, files) if tree.history else [],
         "batches": plan_batches(sections["due"], rows, registry),
         **(
             {"custody": custody(registry, rows), "readerTypes": reader_types(registry, tree, rows)}
             if with_custody
             else {}
         ),
+        **({"batch": batch_progress(registry, tree, rows, batch, mirror_rows)} if batch else {}),
     }
 
 
@@ -935,6 +1121,15 @@ def render(report):
             out.append(f"    because: {'; '.join(row['reasons'])}")
             if row["removedReaders"]:
                 out.append(f"    removed readers: {', '.join(row['removedReaders'])}")
+    if report["splitReencryptions"]:
+        out.append("")
+        out.append(f"== Warnings ({len(report['splitReencryptions'])}): a re-encryption split in two commits")
+        for pair in report["splitReencryptions"]:
+            out.append(
+                f"{pair['file']}: {pair['removedIn'][:12]} only removed readers of a retired type and "
+                f"{pair['reencryptedIn'][:12]} then renewed the data key; unlisted, the pair reads as a "
+                "replacement and gives a false replaced"
+            )
     if report["batches"]:
         out.append("")
         out.append(f"== Batches ({len(report['batches'])}): one sitting per place, soonest first")
@@ -977,6 +1172,22 @@ def render(report):
         out.append("== Reader types of the encrypted files")
         for group in report["readerTypes"]:
             out.append(f"-- {', '.join(group['types']) or 'no readers'}: {len(group['files'])} files")
+    if "batch" in report:
+        batch = report["batch"]
+        out.append("")
+        out.append(f"== Dated batch {batch['name']} (date {batch['date'] or 'not set'})")
+        out.append("   " + ". ".join(f"{kind}: {n}" for kind, n in batch["counts"].items()) + ".")
+        for kind, by_risk in batch["values"].items():
+            for risk, by_place in by_risk.items():
+                for where, ids in by_place.items():
+                    out.append(f"-- {kind}, risk {risk}, place {where} ({len(ids)})")
+                    out.extend(f"    {i}" for i in ids)
+        for title, ids in (("accepted", batch["accepted"]), ("no repository ciphertext", batch["noCiphertext"])):
+            if ids:
+                out.append(f"-- {title} ({len(ids)})")
+                out.extend(f"    {i}" for i in ids)
+        out.append(f"-- files with a reader of a retired type ({len(batch['classicalFiles'])})")
+        out.extend(f"    {f['file']}: {', '.join(f['readers'])}" for f in batch["classicalFiles"])
     return "\n".join(out) + "\n"
 
 
@@ -1005,11 +1216,19 @@ def main(argv=None):
         help="date omp grants from the sign-in time in their agent.db, over ssh for another host",
     )
     parser.add_argument("--custody", action="store_true", help="list what one stolen copy of each reader key opens")
+    parser.add_argument("--batch", help="classify every value by the progress of this dated batch")
     args = parser.parse_args(argv)
     registry = json.loads(Path(args.registry).read_text())
     github = github_dates() if args.github else None
     report = build(
-        registry, Tree(args.tree), args.as_of, args.place, github, args.custody, read_grants if args.omp_grants else None
+        registry,
+        Tree(args.tree),
+        args.as_of,
+        args.place,
+        github,
+        args.custody,
+        read_grants if args.omp_grants else None,
+        args.batch,
     )
     sys.stdout.write(json.dumps(report, indent=2) + "\n" if args.json else render(report))
     return 0

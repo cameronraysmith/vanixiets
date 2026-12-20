@@ -29,17 +29,21 @@ def run(*args, cwd, env=None):
 
 
 class Scratch:
-    """A git repository with two throwaway age keys and one sops file."""
+    """A git repository with throwaway age keys, post-quantum by default and
+    classical where named, and one sops file."""
 
-    def __init__(self):
+    def __init__(self, post_quantum=("alpha", "beta"), classical=()):
         self.dir = Path(tempfile.mkdtemp())
         self.root = self.dir / "repo"
         self.root.mkdir()
         self.keys = {}
-        for name in ("alpha", "beta"):
+        self.types = {}
+        for name in (*post_quantum, *classical):
             key = self.dir / f"{name}.txt"
-            run("age-keygen", "-o", str(key), cwd=self.dir)
+            flags = ["-pq=false"] if name in classical else []
+            run("age-keygen", *flags, "-o", str(key), cwd=self.dir)
             self.keys[name] = run("age-keygen", "-y", str(key), cwd=self.dir)
+            self.types[name] = "x25519" if name in classical else "mlkem768-x25519"
         identities = self.dir / "identities.txt"
         identities.write_text("".join((self.dir / f"{n}.txt").read_text() for n in self.keys))
         self.env = {
@@ -63,7 +67,7 @@ class Scratch:
     def readers(self, *names):
         recipients = ",".join(self.keys[n] for n in names)
         (self.root / ".sops.yaml").write_text(
-            f"creation_rules:\n  - path_regex: secrets/.*\n    age: {recipients}\n"
+            f"creation_rules:\n  - path_regex: (secrets|vars)/.*\n    age: {recipients}\n"
         )
 
     def create(self, path, values, *names):
@@ -102,6 +106,13 @@ def registry(secrets, keys=None, destroyed=()):
                 "neverReplaced": False,
             },
             "fixture": {"intervalDays": None, "triggers": [], "neverReplaced": True},
+            "event": {
+                "intervalDays": None,
+                "expiryLeadDays": None,
+                "triggers": ["exposure", "reader-removed"],
+                "neverReplaced": False,
+                "risk": "trust",
+            },
         },
         "readerKeys": {
             name: {"recipient": recipient, "type": "x25519", "custody": ["file"], "holder": "test"}
@@ -223,12 +234,198 @@ class Dates(unittest.TestCase):
         self.assertIn("No git history", report.render(built))
 
 
+class Batch(unittest.TestCase):
+    """The declared re-encryption, the two-commit warning and the classes of a
+    dated batch, on a single-value file encrypted to throwaway classical and
+    post-quantum keys. The value's class has no interval, so it is due only
+    through a removed reader."""
+
+    path = "secrets/one.yaml"
+    entry = "legacy:secrets/one.yaml#only"
+
+    def setUp(self):
+        self.s = Scratch(post_quantum=("new",), classical=("old", "other"))
+
+    def tearDown(self):
+        self.s.close()
+
+    def create(self, *names):
+        self.s.create(self.path, {"only": "1"}, *names)
+        return self.s.commit("create")
+
+    def reencrypt(self, *names):
+        """Readers changed to `names` and the data key renewed, in one commit."""
+        self.s.readers(*names)
+        self.s.sops("updatekeys", "-y", self.path)
+        self.s.sops("-r", "-i", self.path)
+        return self.s.commit("re-encrypt")
+
+    def build(self, listed=(), destroyed=()):
+        """The report with the batch, and the commit the value is dated by."""
+        secrets = legacy(self.path, "only", **{"class": "event"})
+        reg = registry(secrets, destroyed=destroyed)
+        reg["readerKeys"] = {
+            name: {"recipient": key, "type": self.s.types[name], "custody": ["file"], "holder": "test"}
+            for name, key in self.s.keys.items()
+        }
+        reg["datedBatches"] = {
+            "pq": {
+                "date": None,
+                "retiresReaderTypes": ["x25519", "x25519-from-ssh"],
+                "reencryptions": list(listed),
+                "enforced": False,
+            }
+        }
+        tree = report.Tree(self.s.root)
+        [value] = report.values_of(tree, reg, self.entry, secrets[self.entry], None)
+        return report.build(reg, tree, DAY, None, None, batch="pq"), value["commit"]
+
+    def kind(self, built):
+        batch = built["batch"]
+        grouped = [
+            kind
+            for kind, by_risk in batch["values"].items()
+            for by_place in by_risk.values()
+            for ids in by_place.values()
+            if self.entry in ids
+        ]
+        apart = (("accepted", batch["accepted"]), ("no-ciphertext", batch["noCiphertext"]))
+        return grouped + [kind for kind, ids in apart if self.entry in ids]
+
+    def removed(self, built):
+        return [name.split(" [", 1)[0] for row in built["due"] for name in row["removedReaders"]]
+
+    def test_a_listed_reencryption_is_no_rotation_and_exempts_its_removed_readers(self):
+        created = self.create("old", "new")
+        listed = self.reencrypt("new")
+        built, commit = self.build(listed=[listed])
+        self.assertEqual(commit, created)
+        self.assertEqual(self.kind(built), ["re-encrypted"])
+        self.assertEqual(built["due"], [])
+
+    def test_an_unlisted_reencryption_is_a_rotation_and_its_removed_readers_make_the_value_due(self):
+        self.create("old", "new")
+        rotated = self.reencrypt("new")
+        built, commit = self.build()
+        self.assertEqual(commit, rotated)
+        self.assertEqual(self.removed(built), ["old"])
+
+    def test_a_listed_commit_leaving_a_classical_reader_is_a_rotation(self):
+        self.create("old", "other", "new")
+        listed = self.reencrypt("other", "new")
+        built, commit = self.build(listed=[listed])
+        self.assertEqual(commit, listed)
+        self.assertEqual(self.removed(built), ["old"])
+        self.assertEqual(self.kind(built), ["still-classical"])
+
+    def test_a_reader_removed_outside_a_listed_reencryption_keeps_the_value_due(self):
+        created = self.create("old", "other", "new")
+        self.s.readers("old", "new")
+        self.s.sops("updatekeys", "-y", self.path)
+        self.s.commit("remove other")
+        listed = self.reencrypt("new")
+        built, commit = self.build(listed=[listed])
+        self.assertEqual(commit, created)
+        self.assertEqual(self.removed(built), ["other"])
+
+    def test_updatekeys_and_rotate_in_two_commits_are_warned_of(self):
+        self.create("old", "new")
+        self.s.readers("new")
+        self.s.sops("updatekeys", "-y", self.path)
+        removed = self.s.commit("remove old")
+        self.s.sops("-r", "-i", self.path)
+        rotated = self.s.commit("rotate")
+        built, _ = self.build()
+        self.assertEqual(
+            built["splitReencryptions"], [{"file": self.path, "removedIn": removed, "reencryptedIn": rotated}]
+        )
+
+    def test_a_value_replaced_after_a_listed_reencryption_is_replaced(self):
+        self.create("old", "new")
+        listed = self.reencrypt("new")
+        self.s.sops("set", self.path, '["only"]', '"2"')
+        replaced = self.s.commit("replace")
+        built, commit = self.build(listed=[listed])
+        self.assertEqual(commit, replaced)
+        self.assertEqual(self.kind(built), ["replaced"])
+
+    def test_a_mixed_file_is_still_classical(self):
+        self.create("old", "new")
+        built, _ = self.build()
+        self.assertEqual(self.kind(built), ["still-classical"])
+        self.assertEqual(built["batch"]["classicalFiles"], [{"file": self.path, "readers": ["old"]}])
+
+    def test_a_value_a_destroyed_reader_held_is_not_replaced(self):
+        self.create("old", "new")
+        self.s.readers("new")
+        self.s.sops("updatekeys", "-y", self.path)
+        self.s.commit("remove old")
+        built, _ = self.build(destroyed=[self.s.keys["old"]])
+        self.assertEqual(built["due"], [])
+        self.assertEqual(self.kind(built), ["re-encrypted"])
+
+    secret = "vars/per-machine/host/pair/key/secret"
+    public = "vars/per-machine/host/pair/key.pub/value"
+
+    def key_pair(self, value, public, *names):
+        """A vars key pair: its secret encrypted to `names`, its public half committed beside it."""
+        self.s.readers(*names)
+        for path, text in ((self.secret, value), (self.public, public)):
+            (self.s.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.s.root / path).write_text(text)
+        self.s.sops("-e", "-i", self.secret)
+
+    def key_pair_removed(self):
+        """The removed readers named for the key pair's value, which is due only through them."""
+        secrets = {
+            "vars:pair": {
+                "store": "vars",
+                "select": "pair",
+                "class": "event",
+                "place": "console",
+                "procedure": "regenerate",
+                "mirrors": [],
+                "unlocks": [],
+            }
+        }
+        built = report.build(registry(secrets, keys=self.s.keys), report.Tree(self.s.root), DAY, None, None)
+        return self.removed(built)
+
+    def test_a_reencrypted_key_pair_with_a_classical_reader_left_stays_due_through_the_removed_one(self):
+        self.key_pair("one", "public one", "old", "other", "new")
+        self.s.commit("create")
+        self.s.readers("other", "new")
+        self.s.sops("updatekeys", "-y", self.secret)
+        self.s.sops("-r", "-i", self.secret)
+        self.s.commit("re-encrypt")
+        self.assertEqual(self.key_pair_removed(), ["old"])
+
+    def test_a_replacement_recorded_by_its_public_half_is_not_due_through_the_old_readers(self):
+        self.key_pair("one", "public one", "old", "new")
+        self.s.commit("create")
+        self.key_pair("two", "public two", "new")
+        self.s.commit("regenerate")
+        self.assertEqual(self.key_pair_removed(), [])
+
+
 class Sections(unittest.TestCase):
     """The rules that decide where a value is listed, on values given as data."""
 
     token = {"intervalDays": 90, "triggers": ["reader-removed"], "neverReplaced": False}
     certificate = {"intervalDays": None, "expiryLeadDays": 30, "triggers": [], "neverReplaced": False}
     fixture = {"intervalDays": None, "triggers": [], "neverReplaced": True}
+
+    def test_a_renewal_that_left_a_short_values_data_unchanged_is_still_a_renewal(self):
+        # sops keeps each iv across `sops rotate`, so a one-byte value's data
+        # can come out the same under the new data key; its tag cannot.
+        def doc(two_tag, other):
+            return report.parse_sops(
+                f"one: ENC[AES256_GCM,data:{other},iv:a,tag:{other}1,type:int]\n"
+                f"two: ENC[AES256_GCM,data:3A==,iv:b,tag:{two_tag},type:int]\n"
+                "sops: {}\n"
+            )
+
+        self.assertTrue(report.renewal(doc("after", "9w=="), doc("before", "8A==")))
 
     def test_a_value_is_due_on_the_last_day_of_its_interval(self):
         value = {"date": datetime.date(2026, 1, 1), "removed": []}
