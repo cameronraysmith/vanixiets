@@ -10,9 +10,13 @@
 #   another steering key (once per holder, the same person's included), or
 #   a login or signing key.
 # - hostProblems fails a missing primary-user account, a non-target or a
-#   second account carrying the deployer's key, a target without exactly the
-#   restricted key line (on the deployer host, the line that also admits
-#   loopback, F82; elsewhere, the line that does not), a deployer account whose keys are not the
+#   second account carrying one of the deployer's keys or a line with the
+#   deployer's options, a target whose deploy account does not carry exactly
+#   one restricted line per declared key (on the deployer host, the line
+#   that also admits loopback; elsewhere, the line that does not): a
+#   declared key missing, a line twice, or a deployer line with an
+#   undeclared key, with one key declared and with two during a key's
+#   replacement; a deployer account whose keys are not the
 #   requesters' forced-command lines, a deployer host whose key
 #   directory or key generation is declared wider, and a darwin target whose
 #   rollback watcher job is undeclared, bootstrapped outside launchd's system
@@ -32,6 +36,11 @@
       reqKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIRequesterRequesterRequesterRequesterReq req";
       line = d.targetKeyLine false key;
       deployerLine = d.targetKeyLine true key;
+      # The key a replacement adds beside `key`, and a deployer line with a
+      # key nobody declared.
+      newKey = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQFixtureNewDeployerKeyFixtureNewDeployerKeyFixtur deployer-new";
+      newLine = d.targetKeyLine false newKey;
+      strayLine = d.targetKeyLine false other;
       requesterLines = [ (d.requestKeyLine "cameron" reqKey) ];
       deployerUnit = {
         keysUMask = d.keyUMask;
@@ -199,7 +208,7 @@
         isDarwin = false;
         deployUser = "root";
         primaryUser = null;
-        sshPublicKey = key;
+        sshPublicKeys = [ key ];
         inherit requesterLines;
         isDeployer = false;
         facts = {
@@ -220,6 +229,31 @@
           ];
           watcher = null;
         };
+      };
+      # A target during a key's replacement: both keys declared and carried.
+      overlap = host // {
+        sshPublicKeys = [
+          key
+          newKey
+        ];
+        facts = host.facts // {
+          users = host.facts.users // {
+            root = [
+              line
+              newLine
+            ];
+          };
+        };
+      };
+      overlapWithRoot = root: {
+        args = overlap // {
+          facts = overlap.facts // {
+            users = overlap.facts.users // {
+              inherit root;
+            };
+          };
+        };
+        problems = 1;
       };
       deployer = host // {
         isTarget = true;
@@ -309,7 +343,7 @@
         };
         unprovisionedTarget = {
           args = host // {
-            sshPublicKey = null;
+            sshPublicKeys = [ ];
             facts = host.facts // {
               users.root = [ ];
             };
@@ -354,6 +388,87 @@
               users = host.facts.users // {
                 root = [ ];
               };
+            };
+          };
+          problems = 1;
+        };
+        strayDeployerLine = {
+          args = host // {
+            facts = host.facts // {
+              users = host.facts.users // {
+                root = [
+                  line
+                  strayLine
+                ];
+              };
+            };
+          };
+          problems = 1;
+        };
+        secondAccountCarriesStrayLine = {
+          args = host // {
+            facts = host.facts // {
+              users = host.facts.users // {
+                alice = [ strayLine ];
+              };
+            };
+          };
+          problems = 1;
+        };
+        nonTargetCarriesStrayLine = {
+          args = host // {
+            isTarget = false;
+            facts = host.facts // {
+              users.alice = [ strayLine ];
+            };
+          };
+          problems = 1;
+        };
+        overlapAccepted = {
+          args = overlap;
+          problems = 0;
+        };
+        overlapAcceptedDeployer = {
+          args = deployer // {
+            sshPublicKeys = overlap.sshPublicKeys;
+            facts = deployer.facts // {
+              users = deployer.facts.users // {
+                root = [
+                  (d.targetKeyLine true newKey)
+                  deployerLine
+                ];
+              };
+            };
+          };
+          problems = 0;
+        };
+        overlapLacksPrevious = overlapWithRoot [ newLine ];
+        overlapLacksCurrent = overlapWithRoot [ line ];
+        overlapLineTwice = overlapWithRoot [
+          line
+          newLine
+          newLine
+        ];
+        overlapStrayDeployerLine = overlapWithRoot [
+          line
+          newLine
+          strayLine
+        ];
+        overlapSecondAccountCarriesPrevious = {
+          args = overlap // {
+            facts = overlap.facts // {
+              users = overlap.facts.users // {
+                alice = [ line ];
+              };
+            };
+          };
+          problems = 1;
+        };
+        overlapNonTargetCarriesCurrent = {
+          args = overlap // {
+            isTarget = false;
+            facts = overlap.facts // {
+              users.alice = [ newLine ];
             };
           };
           problems = 1;

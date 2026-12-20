@@ -10,9 +10,11 @@
 #   runs as root whichever user armed it; a job submitted with sudo from an
 #   SSH session lands in that user's domain and cannot roll back (F84).
 # - Once the deployer's keys are committed (flake.lib.fleetDeployer.keys is
-#   not null), adds its SSH key to the deploy account's authorized keys
-#   (root on NixOS, flake.lib.hosts.<name>.deployUser on darwin), restricted
-#   to the deployer's addresses, and on the deployer host also to loopback.
+#   not null), adds one line per declared SSH key (keys.ssh.current, and
+#   keys.ssh.previous while it is set) to the deploy account's authorized
+#   keys (root on NixOS, flake.lib.hosts.<name>.deployUser on darwin), each
+#   restricted to the deployer's addresses, and on the deployer host also to
+#   loopback.
 #
 # The deployer reads a target's secrets through the sops group
 # fleet-deployers, which is a reader of exactly what `clan machines update`
@@ -23,9 +25,10 @@
 # the machine and flag every existing var for `clan vars fix`.
 #
 # flake.lib.fleetDeployer.failures, asserted by modules/checks/machines.nix,
-# fails a target whose deploy account lacks exactly that line and any other
-# machine whose accounts carry the key, and a darwin target whose watcher job
-# is not a root job in the system domain that runs the watcher once.
+# fails a target whose deploy account lacks exactly those lines and any other
+# machine whose accounts carry one of the keys, and a darwin target whose
+# watcher job is not a root job in the system domain that runs the watcher
+# once.
 { config, lib, ... }:
 let
   inherit (config.flake.lib) fleetDeployer hosts;
@@ -41,9 +44,9 @@ let
     lib.mkIf isTarget {
       environment.systemPackages = [ pkgs.fleet-deploy-watch ];
       users.users = lib.mkIf provisioned {
-        ${deployUser}.openssh.authorizedKeys.keys = [
-          (fleetDeployer.targetKeyLine (name == fleetDeployer.deployerHost) fleetDeployer.keys.ssh)
-        ];
+        ${deployUser}.openssh.authorizedKeys.keys = map (fleetDeployer.targetKeyLine (
+          name == fleetDeployer.deployerHost
+        )) fleetDeployer.sshPublicKeys;
       };
     };
 

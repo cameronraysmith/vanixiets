@@ -460,7 +460,7 @@ Each of these judges also runs over fixtures and its mutants in its own check on
 
 The fleet deployer's evaluation-time regulators are in the PR lane:
 - every NixOS and darwin machine check asserts `flake.lib.fleetDeployer.failures`:
-  a primary user's account, the deployer's key only on targets' deploy accounts, and the deployer account and key modes only on cinnabar;
+  a primary user's account, exactly the deployer's declared keys (`keys.ssh.current`, and `keys.ssh.previous` while one is declared) only on targets' deploy accounts, and the deployer account and key modes only on cinnabar;
   on darwin targets, a rollback watcher job declared in launchd's system domain, run as root and not kept alive, since one in the deploy user's domain can neither confirm nor roll back;
 - the machine checks module asserts `flake.lib.fleetDeployer.problems` (no disabled or excluded target, no reach outside the role policy);
 - `checks.x86_64-linux.fleet-deployer-obligations` runs both judges over fixtures and mutants;

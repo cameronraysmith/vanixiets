@@ -6,9 +6,13 @@
 # - Its age and SSH keys are generated here on first start by
 #   fleet-deployer-keys (UMask 0277, so files are 0400 in a 0700 directory)
 #   and never leave the host; only their public halves are committed, to
-#   flake.lib.fleetDeployer.keys and sops/users/fleet-deployer (D2).
-# - fleet-deployer-keycheck fails, daily and at start, when the keys' modes,
-#   owner or public halves differ from what the flake declares (D12, Q8).
+#   flake.lib.fleetDeployer.keys and sops/users/fleet-deployer. It
+#   makes one SSH key of each type in sshKeyFiles, each only when absent, so
+#   a new type is added beside the key in use and the deployer can be moved
+#   to it while every target trusts both.
+# - fleet-deployer-keycheck fails, daily and at start, when the keys' modes
+#   or owner differ from what the flake declares, or when a declared public
+#   half is held by none of the key files.
 # - fleet-deploy-notify, started by a path unit on requests.jsonl, posts one
 #   message per request to the fleet-deploy topic with the alerter token,
 #   which stays root-only; the request command never holds it (D12). ntfy's
@@ -55,13 +59,21 @@ in
           ForwardAgent no
           BatchMode yes
       '';
-      declared = lib.optionalAttrs (cfg.keys != null) cfg.keys;
+      # The SSH key files fleet-deployer-keys makes, each with its ssh-keygen
+      # arguments.
+      sshKeyFiles = {
+        id_ed25519 = "-t ed25519";
+        id_rsa = "-t rsa -b 4096";
+      };
+      # The declared SSH public halves, by their name in keys.ssh.
+      declaredSsh = if cfg.keys == null then { } else lib.filterAttrs (_: key: key != null) cfg.keys.ssh;
       keycheck = pkgs.writeShellApplication {
         name = "fleet-deployer-keycheck";
         runtimeInputs = [
           pkgs.coreutils
           pkgs.age
           pkgs.openssh
+          pkgs.gnugrep
         ];
         text = ''
           fail=0
@@ -76,18 +88,27 @@ in
           }
           check ${keyDir} 700
           check ${keyDir}/age.key 400
-          check ${keyDir}/id_ed25519 400
-          ${lib.optionalString (declared ? age) ''
-            if [ "$(age-keygen -y ${keyDir}/age.key)" != ${lib.escapeShellArg declared.age} ]; then
+          ${lib.concatMapStrings (file: ''
+            check ${keyDir}/${file} 400
+          '') (lib.attrNames sshKeyFiles)}
+          ${lib.optionalString (cfg.keys != null) ''
+            if [ "$(age-keygen -y ${keyDir}/age.key)" != ${lib.escapeShellArg cfg.keys.age} ]; then
               echo "age.key's public key differs from flake.lib.fleetDeployer.keys.age"
               fail=1
             fi
           ''}
-          ${lib.optionalString (declared ? ssh) ''
-            if [ "$(ssh-keygen -y -f ${keyDir}/id_ed25519 | cut -d' ' -f1-2)" != ${lib.escapeShellArg (lib.concatStringsSep " " (lib.take 2 (lib.splitString " " declared.ssh)))} ]; then
-              echo "id_ed25519's public key differs from flake.lib.fleetDeployer.keys.ssh"
-              fail=1
-            fi
+          ${lib.optionalString (declaredSsh != { }) ''
+            held=$(for file in ${lib.concatStringsSep " " (lib.attrNames sshKeyFiles)}; do
+              ssh-keygen -y -f "${keyDir}/$file" | cut -d' ' -f1-2
+            done)
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: key: ''
+                if ! grep -qxF ${lib.escapeShellArg (lib.concatStringsSep " " (lib.take 2 (lib.splitString " " key)))} <<<"$held"; then
+                  echo "no key file in ${keyDir} holds flake.lib.fleetDeployer.keys.ssh.${name}"
+                  fail=1
+                fi
+              '') declaredSsh
+            )}
           ''}
           exit "$fail"
         '';
@@ -155,10 +176,30 @@ in
           description = "The alerter token fleet-deploy-notify posts with; root-only.";
         };
         keys = lib.mkOption {
-          type = lib.types.nullOr (lib.types.attrsOf lib.types.str);
+          type = lib.types.nullOr (
+            lib.types.submodule {
+              options = {
+                age = lib.mkOption {
+                  type = lib.types.str;
+                  description = "The age recipient of keys/age.key.";
+                };
+                ssh = {
+                  current = lib.mkOption {
+                    type = lib.types.str;
+                    description = "The SSH public key the deployer is to use.";
+                  };
+                  previous = lib.mkOption {
+                    type = lib.types.nullOr lib.types.str;
+                    default = null;
+                    description = "The SSH public key the deployer is moving from, while targets still authorize it.";
+                  };
+                };
+              };
+            }
+          );
           default = d.keys;
           defaultText = lib.literalExpression "flake.lib.fleetDeployer.keys";
-          description = "The public halves fleet-deployer-keycheck compares the generated keys with; null checks modes only.";
+          description = "The public halves fleet-deployer-keycheck finds in the generated keys; null checks modes only.";
         };
       };
 
@@ -203,9 +244,15 @@ in
             # age 1.4 makes post-quantum keys by default; -pq=false keeps this
             # key classical, so its type changes only by an explicit rotation.
             [ -e ${keyDir}/age.key ] || age-keygen -pq=false -o ${keyDir}/age.key
-            [ -e ${keyDir}/id_ed25519 ] || ssh-keygen -q -t ed25519 -N "" -C ${account}@${config.networking.hostName} -f ${keyDir}/id_ed25519
+            ${lib.concatStrings (
+              lib.mapAttrsToList (file: type: ''
+                [ -e ${keyDir}/${file} ] || ssh-keygen -q ${type} -N "" -C ${account}@${config.networking.hostName} -f ${keyDir}/${file}
+              '') sshKeyFiles
+            )}
             # ssh-keygen sets 0600 on the private key itself, past the UMask.
-            chmod 0400 ${keyDir}/age.key ${keyDir}/id_ed25519
+            chmod 0400 ${keyDir}/age.key ${
+              lib.concatMapStringsSep " " (file: "${keyDir}/${file}") (lib.attrNames sshKeyFiles)
+            }
           '';
         };
 

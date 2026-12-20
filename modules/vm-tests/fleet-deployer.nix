@@ -270,6 +270,9 @@
             deployer.wait_for_unit("multi-user.target")
             deployer.wait_for_unit("fleet-deployer-keys.service")
             deployer.succeed("systemctl start fleet-deployer-keycheck.service")
+            # The RSA key is generated beside the Ed25519 one the deployer uses.
+            deployer.succeed("test \"$(stat -c '%a %U' /var/lib/fleet-deployer/keys/id_rsa)\" = '400 fleet-deployer'")
+            deployer.succeed("ssh-keygen -l -f /var/lib/fleet-deployer/keys/id_rsa.pub | grep -q '^4096 .* (RSA)$'")
 
             pub = deployer.succeed("cat /var/lib/fleet-deployer/keys/id_ed25519.pub").strip()
             deployer_ip = "${nodes.deployer.networking.primaryIPAddress},${nodes.deployer.networking.primaryIPv6Address}"

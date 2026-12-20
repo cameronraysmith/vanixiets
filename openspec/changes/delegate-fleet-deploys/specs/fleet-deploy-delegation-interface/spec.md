@@ -87,7 +87,7 @@ For a target of class `nixos`, it SHALL refuse with status 3 when `nix path-info
 - `SOPS_AGE_KEY_FILE` set to `/var/lib/fleet-deployer/keys/age.key`;
 - `CLAN_NO_COMMIT=1`;
 - no `SSH_AUTH_SOCK` or `SSH_AGENT_PID` in its environment;
-- an SSH configuration naming only `/var/lib/fleet-deployer/keys/id_ed25519`.
+- an SSH configuration naming only one of the deployer's SSH key files under `/var/lib/fleet-deployer/keys/`.
 
 #### Scenario: a darwin target is deployed
 - **WHEN** rosegold is deployed through the deployer
@@ -95,7 +95,7 @@ For a target of class `nixos`, it SHALL refuse with status 3 when `nix path-info
 
 ### Requirement: Only deploy targets accept the deployer's key
 
-When `flake.lib.fleetDeployer.keys` is set, every target SHALL carry `flake.lib.fleetDeployer.targetKeyLine (name == deployerHost) keys.ssh` exactly once, on its deploy account and on no other account. That line is `from="<cinnabar's tincr, ZeroTier IPv6 and IPv4 addresses>",restrict <key>`. On the deployer host itself, the `from=` list also admits loopback (`127.0.0.1,::1`), because the host resolves its own name to a loopback address (F82). The deploy account is root on NixOS and `flake.lib.hosts.<name>.deployUser` on darwin. No other machine SHALL carry the key on any account.
+When `flake.lib.fleetDeployer.keys` is set, every target SHALL carry exactly the declared deployer keys (`keys.ssh.current`, and `keys.ssh.previous` while one is declared), each once as `flake.lib.fleetDeployer.targetKeyLine (name == deployerHost) <key>`, on its deploy account and on no other account. Each line is `from="<cinnabar's tincr, ZeroTier IPv6 and IPv4 addresses>",restrict <key>`. On the deployer host itself, the `from=` list also admits loopback (`127.0.0.1,::1`), because the host resolves its own name to a loopback address (F82). The deploy account is root on NixOS and `flake.lib.hosts.<name>.deployUser` on darwin. No other machine SHALL carry any of the keys on any account.
 
 #### Scenario: an excluded host gains the key
 - **WHEN** the host judge is given stibnite, which is not a target, with the deployer's key on any account
@@ -171,7 +171,7 @@ Every darwin target's configuration SHALL declare that job in launchd's `system`
 On the deployer host:
 - `fleet-deployer-keys` SHALL run with `UMask=0277`;
 - `systemd.tmpfiles` SHALL declare `/var/lib/fleet-deployer/keys` mode `0700` owned by `fleet-deployer`;
-- `fleet-deployer-keycheck.service` SHALL fail when `keys/`, `keys/age.key` or `keys/id_ed25519` have another mode or owner, or when their public halves differ from `flake.lib.fleetDeployer.keys`.
+- `fleet-deployer-keycheck.service` SHALL fail when `keys/` or a key file has another mode or owner, or when a public half in `flake.lib.fleetDeployer.keys` is held by no key file.
 
 No other machine SHALL declare the `fleet-deployer` account or its key service.
 

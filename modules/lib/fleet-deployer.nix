@@ -60,11 +60,18 @@ let
   requesterNames = lib.attrNames config.flake.fleet.workers;
 
   # The public halves of the deployer's keys, generated on cinnabar by
-  # fleet-deployer-keys on 2026-11-18 (task 2.2). Setting this to null
-  # withdraws every target's trust in the deployer.
+  # fleet-deployer-keys. Setting this to null withdraws every target's trust
+  # in the deployer. `ssh.current` is the key the deployer is to use, and
+  # `ssh.previous`, while not null, the key it is moving from: every target
+  # authorizes both, so no deploy finds a target refusing the key the
+  # deployer offers while its own configuration moves from one to the
+  # other, and `previous` is dropped once the deployer no longer offers it.
   keys = {
     age = "age107c7zd4v6wm6t3f8kfe87ly4y2f4zh2yeg34n0n9addc6fzfcf9sl9mpaw";
-    ssh = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnu4jxBMb1qSCgURz/E7mqrQvakcuuand4ZWFby+eGR fleet-deployer@cinnabar";
+    ssh = {
+      current = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnu4jxBMb1qSCgURz/E7mqrQvakcuuand4ZWFby+eGR fleet-deployer@cinnabar";
+      previous = null;
+    };
   };
 
   enabledOf = name: hosts.${name}.cloud == null || hosts.${name}.cloud.enabled;
@@ -172,19 +179,21 @@ let
     ++ map (r: r.address) (lib.filter (r: r.name == "${deployerHost}.zt") ztRecords)
   );
 
-  # The single authorized_keys line a target's deploy account carries. On the
-  # deployer host itself the deployer reaches `<host>.zt` over loopback (the
-  # host maps its own name to 127.0.0.2), so that line also admits loopback
-  # (F82); every other target admits only the deployer's addresses.
+  # The authorized_keys line a target's deploy account carries for one of the
+  # deployer's keys. On the deployer host itself the deployer reaches
+  # `<host>.zt` over loopback (the host maps its own name to 127.0.0.2), so
+  # that line also admits loopback; every other target admits only the
+  # deployer's addresses.
   loopbackAddresses = [
     "127.0.0.1"
     "::1"
   ];
-  targetKeyLine =
-    onDeployer: sshPublicKey:
+  targetKeyOptions =
+    onDeployer:
     ''from="${
       lib.concatStringsSep "," (deployerAddresses ++ lib.optionals onDeployer loopbackAddresses)
-    }",restrict ${sshPublicKey}'';
+    }",restrict '';
+  targetKeyLine = onDeployer: sshPublicKey: targetKeyOptions onDeployer + sshPublicKey;
   # The line the deployer account carries for one requester's session key.
   requestKeyLine =
     name: sshPublicKey:
@@ -203,6 +212,15 @@ let
   # The key's base64 body, so a line carries it whatever its options.
   keyBody = key: lib.elemAt (lib.splitString " " key) 1;
   carries = key: line: lib.hasInfix (keyBody key) line;
+  # A line that is one of the deployer's: it carries a declared deployer key,
+  # or it has a deployer line's options, whatever key follows them.
+  deployerShaped =
+    keys: line:
+    lib.any (key: carries key line) keys
+    || lib.any (onDeployer: lib.hasPrefix (targetKeyOptions onDeployer) line) [
+      false
+      true
+    ];
 
   # Policy judge over derived data, run on the real data by the machine
   # checks' module and on fixtures by checks.x86_64-linux.fleet-deployer-obligations.
@@ -260,22 +278,22 @@ let
       isDarwin,
       deployUser,
       primaryUser,
-      sshPublicKey,
+      sshPublicKeys,
       requesterLines,
       isDeployer,
     }:
     let
       holders = lib.attrNames (
-        lib.filterAttrs (_: lines: lib.any (carries sshPublicKey) lines) facts.users
+        lib.filterAttrs (_: lines: lib.any (deployerShaped sshPublicKeys) lines) facts.users
       );
-      expectedLine = targetKeyLine isDeployer sshPublicKey;
+      expectedLines = lib.sort lib.lessThan (map (targetKeyLine isDeployer) sshPublicKeys);
       deployLines = facts.users.${deployUser} or [ ];
       deployerLines = facts.users.${account} or [ ];
     in
     lib.optional (
       primaryUser != null && !(facts.users ? ${primaryUser})
     ) "${name}'s primary user ${primaryUser} has no account on it"
-    ++ lib.optionals (sshPublicKey != null && isTarget) (
+    ++ lib.optionals (sshPublicKeys != [ ] && isTarget) (
       map (
         secret: "${name}: ${secret.path} is decrypted by the deployer but fleet-deployers is not a reader"
       ) (lib.filter (secret: !secret.readable) facts.localSecrets)
@@ -307,16 +325,20 @@ let
           )
         ) "${name}: the rollback watcher's job does not run fleet-deploy-watch --run"
     )
-    ++ lib.optionals (sshPublicKey != null) (
+    # The deploy account carries exactly one line per declared key: a missing
+    # key, a second copy, a line with other options and a deployer line with
+    # an undeclared key each fail.
+    ++ lib.optionals (sshPublicKeys != [ ]) (
       if isTarget then
         lib.optional (holders != [ deployUser ] && holders != [ ])
-          "${name}: accounts other than ${deployUser} accept the deployer's key (${lib.concatStringsSep ", " holders})"
-        ++ lib.optional (
-          lib.filter (carries sshPublicKey) deployLines != [ expectedLine ]
-        ) "${name}: ${deployUser} does not carry exactly the deployer's key line ${expectedLine}"
+          "${name}: accounts other than ${deployUser} accept the deployer's keys (${lib.concatStringsSep ", " holders})"
+        ++
+          lib.optional
+            (lib.sort lib.lessThan (lib.filter (deployerShaped sshPublicKeys) deployLines) != expectedLines)
+            "${name}: ${deployUser} does not carry exactly the deployer's key lines ${lib.concatStringsSep "; " expectedLines}"
       else
         lib.optional (holders != [ ])
-          "${name} is not a deploy target but ${lib.concatStringsSep ", " holders} accept the deployer's key"
+          "${name} is not a deploy target but ${lib.concatStringsSep ", " holders} accept the deployer's keys"
     )
     ++ (
       if isDeployer then
@@ -385,7 +407,12 @@ let
     watcher = hostConfig.vanixiets.fleetDeployWatch or null;
   };
 
-  sshPublicKey = if keys == null then null else keys.ssh;
+  # Every key a target authorizes for the deployer.
+  sshPublicKeys =
+    if keys == null then
+      [ ]
+    else
+      lib.optional (keys.ssh.previous != null) keys.ssh.previous ++ [ keys.ssh.current ];
   requesterLines = lib.concatLists (
     lib.mapAttrsToList (
       name: r:
@@ -397,7 +424,7 @@ let
   failures =
     name: hostConfig:
     hostProblems {
-      inherit name sshPublicKey requesterLines;
+      inherit name sshPublicKeys requesterLines;
       facts = factsOf name hostConfig;
       isTarget = lib.elem name targets;
       isDarwin = classOf name == "darwin";
@@ -415,6 +442,14 @@ in
     holder = "${account} on ${deployerHost}";
     roles = [ "deployer" ];
     description = "Generated on ${deployerHost} as /var/lib/${account}/keys/age.key; the clan user ${account} names it.";
+  };
+
+  flake.secretRotation.secrets."outside:fleet-deployer-ssh-key" = lib.mkIf (keys != null) {
+    select = "The fleet deployer's SSH login key, generated on ${deployerHost} by fleet-deployer-keys under /var/lib/${account}/keys, readable only by ${account}, never committed and held in no vault; only its public half is committed, as flake.lib.fleetDeployer.keys.ssh. It opens root on every NixOS deploy target and the deploy user on every darwin target, from ${deployerHost}'s addresses only and without a terminal or forwarding";
+    origin = "generated";
+    place = "host-local";
+    procedure = "signing-overlap";
+    class = "signing-key";
   };
 
   flake.lib.fleetDeployer = {
@@ -436,7 +471,7 @@ in
       requestKeyLine
       steeringKeyLine
       requesterLines
-      sshPublicKey
+      sshPublicKeys
       isTarget
       targetsFrom
       reachRule
