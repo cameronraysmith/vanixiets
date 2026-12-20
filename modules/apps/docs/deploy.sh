@@ -615,9 +615,10 @@ pull_request_closed() {
   delete_preview "pr-$pr"
 }
 
-# cf prints an API error to stderr as `[<code>] <message>` and has no
-# machine-readable error channel for API commands. Without --force it asks
-# for confirmation and, with no terminal, aborts.
+# With stderr redirected cf is non-interactive, so it reports a failure as
+# a JSON line `{"error": {..., "errors": [{"code": ...}]}}` on stderr,
+# possibly among plain-text lines. Without --force it asks for confirmation
+# and, with no terminal, aborts.
 delete_preview() {
   local name=$1 stderr
   stderr="$tmpdir/cf-preview-delete.stderr"
@@ -626,7 +627,8 @@ delete_preview() {
     return
   fi
   cat "$stderr" >&2
-  grep -qF '[10025]' "$stderr" || die "cf previews delete failed for $name"
+  jq -Rne '[inputs | fromjson? | .error?.errors?[]?.code] | any(. == 10025)' \
+    "$stderr" > /dev/null || die "cf previews delete failed for $name"
   echo "DEPLOY-DOCS-PREVIEW: absent ($name)"
 }
 
