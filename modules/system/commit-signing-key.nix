@@ -67,7 +67,6 @@ in
         "crs58"
         "janettesmith"
         "raquel"
-        "tara"
       ])
       (_: {
         origin = "generated";

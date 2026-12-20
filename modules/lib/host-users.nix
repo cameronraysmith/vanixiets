@@ -70,7 +70,7 @@ let
             shellAndKeysFromUserService = lib.mkOption {
               type = types.bool;
               default = false;
-              description = "Whether the account's clan user service sets its login shell and SSH authorized keys (modules/clan/inventory/services/users/cameron.nix and users/tara.nix do), so the host modules must not set them. A fact about the account: every attachment of one account states the same value (flake.lib.shellAndKeysFromUserService).";
+              description = "Whether the account's clan user service sets its login shell and SSH authorized keys (modules/clan/inventory/services/users/cameron.nix does), so the host modules must not set them. A fact about the account: every attachment of one account states the same value (flake.lib.shellAndKeysFromUserService).";
             };
             omnigraphClient = lib.mkOption {
               type = types.bool;

@@ -75,10 +75,6 @@ in
             home-manager-crs58.class = "small";
             home-manager-janettesmith.class = "small";
             home-manager-raquel.class = "small";
-            home-manager-tara = {
-              class = "medium";
-              measured = false;
-            };
           };
           aarch64-darwin = {
             home-manager-crs58.class = "medium";
@@ -86,7 +82,6 @@ in
               class = "medium";
               reason = "a boundary: rebuilding the home builds its home-manager derivations one after another on stibnite";
             };
-            home-manager-tara.class = "medium";
           };
         }
         .${system} or { };

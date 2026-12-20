@@ -127,17 +127,6 @@ in
       roles = [ "home" ];
       description = "Derived by ssh-to-age from an SSH key. The clan user christophersmith names the same recipient.";
     };
-    tara-user = {
-      recipient = "age1krkf4ht5r2uufp0qkj6eu7pj9j04n7lz0tjlazmqzc3lhnjqt99sam42yp";
-      type = "x25519-from-ssh";
-      custody = [
-        "file"
-        "password-manager"
-      ];
-      holder = "tara";
-      roles = [ "home" ];
-      description = "Derived from the Bitwarden SSH key sops-tara-user-ssh; the identity is secrets/bridge/tara-age-key.enc, installed on the NixOS hosts that bridge it.";
-    };
     claude-sandbox-user = {
       recipient = "age1sfddwr9waenu8du9mpxj7l4cfz7w3pkng4tc6xk4k4z09wj9tu8smr9xcf";
       type = "x25519-from-ssh";
@@ -234,14 +223,6 @@ in
         unlocks = [ "admin-user" ];
         mirrors = [ "outside:reader-admin-user" ];
       };
-      "legacy:secrets/bridge/tara-age-key.enc#data" = {
-        origin = "imported";
-        place = "keystore";
-        procedure = "rekey-reader";
-        class = "recipient-key";
-        unlocks = [ "tara-user" ];
-        mirrors = [ "outside:reader-tara-user" ];
-      };
 
       "${argocd}/name" = identifier "k3d";
       # The one label's key contains `/`, so the mapping is entered whole.
@@ -312,9 +293,6 @@ in
         select = "The recovery key's identity, an item in crs58's Bitwarden vault, on Bitwarden's servers and every device logged in to the vault";
       };
       "outside:reader-crs58-home-stibnite" = reader "workstation" "crs58-home-stibnite";
-      "outside:reader-tara-user" = reader "keystore" "tara-user" // {
-        mirrors = [ "legacy:secrets/bridge/tara-age-key.enc#data" ];
-      };
       "outside:reader-claude-sandbox-user" = reader "keystore" "claude-sandbox-user" // {
         mirrors = [ "outside:cloud-environment-SOPS_AGE_KEY" ];
       };
