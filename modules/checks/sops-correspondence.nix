@@ -297,13 +297,13 @@ in
             mutant headerless-secret sh -c "echo '{}' > m/$(awk -F '\t' '$1 ~ /^vars\// { print $1; exit }' tree-headers)"
             mutant unmatchable-rule yq -i '.creation_rules[0].path_regex = "("' m/.sops.yaml
 
-            # The first key whose reads are declared, or tara-user standing in
+            # The first key whose reads are declared, or runner-user standing in
             # for one: declared as exactly the files that name it (control),
             # then named by a third file, then declared to read that file.
             if [ -s data/readsKeys ]; then
               IFS=$'\t' read -r rk rr < data/readsKeys
             else
-              rk=tara-user rr=$(awk -F '\t' '$1 == "tara-user" { print $2 }' data/readerKeys)
+              rk=runner-user rr=$(awk -F '\t' '$1 == "runner-user" { print $2 }' data/readerKeys)
             fi
             third=$(awk -F '\t' -v r="$rr" '
               $2 == r { reads[$1] = 1 } { seen[NR] = $1 }
