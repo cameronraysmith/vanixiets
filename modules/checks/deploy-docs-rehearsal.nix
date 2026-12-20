@@ -7,7 +7,7 @@
 #
 # One python server stands in for the network: nixbot's build API from
 # fixture files, GitHub's check-runs and pulls APIs, and a Cloudflare API
-# implementing the endpoints cf 1.1.0 calls for `previews deploy` of an
+# implementing the endpoints cf 1.2.0 calls for `previews deploy` of an
 # assets directory, `previews delete`, `workers get`, `workers versions list`
 # and `workers deployments list`. An absent Preview answers 404 with API error
 # 10025, "Preview not found". Every request is logged as JSONL: GitHub and
