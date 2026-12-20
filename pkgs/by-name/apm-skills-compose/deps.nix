@@ -9,7 +9,8 @@
   apm,
   git,
   cacert,
-  yq,
+  jq,
+  yq-go,
   apmDepsHash,
 }:
 let
@@ -91,13 +92,73 @@ let
     }
     git init -q "$TMPDIR/mp"
     git -C "$TMPDIR/mp" fetch -q --depth 1 --filter=blob:none https://github.com/mattpocock/skills "$mp_ref"
-    upstream=$(git -C "$TMPDIR/mp" show "$mp_ref:.claude-plugin/plugin.json" | yq -r '.skills[] | split("/") | last' | LC_ALL=C sort)
+    upstream=$(git -C "$TMPDIR/mp" show "$mp_ref:.claude-plugin/plugin.json" | jq -r '.skills[] | split("/") | last' | LC_ALL=C sort)
     if [ "$declared" != "$upstream" ]; then
       echo "apm-deps: mattpocock/skills skills declared in the plugin apm.yml files differ from upstream .claude-plugin/plugin.json at $mp_ref:" >&2
       diff <(printf '%s\n' "$declared") <(printf '%s\n' "$upstream") >&2 || true
       exit 1
     fi
   '';
+
+  # apm writes a commit-prefix version such as 0497524 or 1e5aae3 as a plain
+  # scalar, which a YAML loader may resolve as an octal int, an int or a float;
+  # yq-go re-emits every scalar as apm wrote it, which tests.lock-filter holds.
+  lockFilter = ''del(.generated_at, .apm_version) | .dependencies |= map(select(.source != "local"))'';
+
+  lockFilterTest =
+    runCommand "apm-deps-lock-filter-test"
+      {
+        nativeBuildInputs = [ yq-go ];
+        fixture = ''
+          lockfile_version: '1'
+          generated_at: '2026-01-01T00:00:00+00:00'
+          apm_version: 0.0.0
+          dependencies:
+            - repo_url: owner/octal-like
+              resolved_commit: 04975245fb55e2e1fac3f5bc8781d1c1f27a3d24
+              version: 0497524
+            - repo_url: owner/int-like
+              resolved_commit: 16975210b87cf9cf2b256035e1526b366586add2
+              version: 1697521
+            - repo_url: owner/float-like
+              resolved_commit: 1e5aae3000000000000000000000000000000000
+              version: 1e5aae3
+            - repo_url: owner/quoted
+              resolved_commit: 0123456000000000000000000000000000000000
+              version: '0123456'
+            - repo_url: _local/group
+              source: local
+        '';
+        expected = ''
+          lockfile_version: '1'
+          dependencies:
+            - repo_url: owner/octal-like
+              resolved_commit: 04975245fb55e2e1fac3f5bc8781d1c1f27a3d24
+              version: 0497524
+            - repo_url: owner/int-like
+              resolved_commit: 16975210b87cf9cf2b256035e1526b366586add2
+              version: 1697521
+            - repo_url: owner/float-like
+              resolved_commit: 1e5aae3000000000000000000000000000000000
+              version: 1e5aae3
+            - repo_url: owner/quoted
+              resolved_commit: 0123456000000000000000000000000000000000
+              version: '0123456'
+        '';
+        passAsFile = [
+          "fixture"
+          "expected"
+        ];
+      }
+      ''
+        yq ${lib.escapeShellArg lockFilter} "$fixturePath" > filtered.yaml
+        grep -n 'version:' filtered.yaml
+        if ! diff -u "$expectedPath" filtered.yaml; then
+          echo "lock-filter: the filter changed the lockfile beyond dropping generated_at, apm_version and local entries" >&2
+          exit 1
+        fi
+        touch "$out"
+      '';
 in
 runCommand "apm-deps-${guard.digest}"
   {
@@ -105,12 +166,16 @@ runCommand "apm-deps-${guard.digest}"
       apm
       git
       cacert
-      yq
+      jq
+      yq-go
     ];
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
     outputHash = apmDepsHash;
-    passthru = { inherit guard; };
+    passthru = {
+      inherit guard;
+      tests.lock-filter = lockFilterTest;
+    };
   }
   ''
     export HOME=$TMPDIR/home APM_CACHE_DIR=$TMPDIR/apm-cache APM_E2E_TESTS=1
@@ -135,6 +200,5 @@ runCommand "apm-deps-${guard.digest}"
     rm -rf apm_modules/_local
     mkdir "$out"
     cp -R apm_modules "$out/apm_modules"
-    yq -y 'del(.generated_at, .apm_version) | .dependencies |= map(select(.source != "local"))' \
-      apm.lock.yaml > "$out/apm.lock.yaml"
+    yq ${lib.escapeShellArg lockFilter} apm.lock.yaml > "$out/apm.lock.yaml"
   ''

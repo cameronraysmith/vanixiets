@@ -1,7 +1,7 @@
 {
   "name": "mergify-cli-bin",
-  "version": "2026.12.14",
-  "realizedVersion": "2026.12.14",
+  "version": "2026.12.22",
+  "realizedVersion": "2026.12.22",
   "source": {
     "githubRelease": {
       "owner": "Mergifyio",
@@ -28,15 +28,15 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-c6DXgMtXdAtUwel+e5mImWGX5Mr9XsLc+HnaOyHeFls=",
-          "aarch64-linux": "sha256-35teTek6jETtOuD6SjCeZfA2RkqaJGw0iTMHqpsXAYY=",
-          "x86_64-darwin": "sha256-MyDcvstRxksQJKH7a7KAXqec/GYr/XtAhF2+/V5e3cs=",
-          "aarch64-darwin": "sha256-MciXfSC/eHiIZpJb0ceMAQM/JlQM5ISFg9nXFXlqBKw="
+          "x86_64-linux": "sha256-JVJnWJyy8UNXRQdIc/rnNMsINdO1ZmhqAgj6VKGpICg=",
+          "aarch64-linux": "sha256-G04MunfDfSxeoAqUKpKS5unSDVj42Oi4tfbeORtaRqI=",
+          "x86_64-darwin": "sha256-sthXpZGk+aNqAZ3i4r59xC/NUWjrsNX7ruNq5cZfm+0=",
+          "aarch64-darwin": "sha256-bLWYjww4fmeV5n5v/764AyJpXMdCk6Suv3Ac4zAzYAA="
         }
       }
     }
   },
-  "rev": "16975210b87cf9cf2b256035e1526b366586add2",
+  "rev": "04975245fb55e2e1fac3f5bc8781d1c1f27a3d24",
   "companions": [
     {
       "path": "modules/home/ai/plugins/version-control-and-forge/apm.yml",

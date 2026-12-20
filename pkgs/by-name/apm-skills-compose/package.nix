@@ -138,6 +138,7 @@ runCommandLocal "apm-skills-compose"
       skillNames = if skillIndex == null then null else skillIndex.names;
       firstPartySkills = map (s: s.name) firstPartySkills;
       deps = apmDeps;
+      inherit (apmDeps) tests;
     }
     // lib.optionalAttrs (skillIndex != null) {
       unindexed = callPackage ./package.nix {
