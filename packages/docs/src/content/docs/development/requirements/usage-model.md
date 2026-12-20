@@ -366,7 +366,7 @@ inventory.machines = {
 
 **Postconditions**:
 - Zerotier controller operational on cinnabar VPS
-- All darwin hosts (stibnite, blackphos, rosegold, argentum) connected as peers
+- All darwin hosts (stibnite, rosegold, argentum) connected as peers; blackphos is a reserved name with no machine and no ZeroTier membership
 - Optional VPS peers (electrum, galena, scheelite) connected when active
 - Private overlay network established (e.g., 10.147.17.0/24)
 - Encrypted communication between all hosts

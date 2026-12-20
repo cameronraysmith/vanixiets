@@ -60,7 +60,7 @@ Infra operates within the Nix ecosystem providing declarative, reproducible infr
 
 **Infrastructure deployment**:
 - **4 NixOS VPS machines**: cinnabar (Hetzner zerotier controller), electrum (Hetzner), galena (GCP CPU), scheelite (GCP GPU) ✓
-- **4 Darwin workstations**: stibnite, blackphos, rosegold, argentum (all aarch64-darwin) ✓
+- **3 Darwin workstations**: stibnite, rosegold, argentum (all aarch64-darwin), and blackphos, a reserved name with no machine whose configuration is the template for the next MacBook ✓
 - **8-machine overlay network**: Zerotier mesh with cinnabar as controller, all others as peers ✓
 - **Migration complete**: All hosts migrated from nixos-unified to deferred module composition + clan architecture ✓
 
@@ -121,11 +121,11 @@ External Dependencies                System Boundary
               │                                                          │
    ┌──────────▼─────────┐                              ┌────────────────▼────────┐
    │  VPS Infrastructure│                              │  Darwin Workstations    │
-   │  (4 machines)      │                              │  (4 machines)           │
+   │  (4 machines)      │                              │  (3 + 1 reserved)       │
    │                    │                              │                         │
    │  ┌──────────────┐  │                              │  ┌──────────────────┐   │
    │  │ cinnabar     │  │                              │  │ stibnite         │   │
-   │  │ (Hetzner)    │  │                              │  │ blackphos        │   │
+   │  │ (Hetzner)    │  │                              │  │ blackphos (rsvd) │   │
    │  │              │  │                              │  │ rosegold         │   │
    │  │ Roles:       │  │                              │  │ argentum         │   │
    │  │ - ZT ctrl    │◄─┼──────────────────────────────┼─►│ (all aarch64)    │   │

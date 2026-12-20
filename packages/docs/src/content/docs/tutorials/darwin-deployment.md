@@ -263,7 +263,7 @@ The zerotier network (ID: `db4344343b14b903`) creates a virtual Layer 2 network 
         ┌──────────────────┼──────────────────┐
         │                  │                  │
    ┌────┴────┐       ┌────┴────┐       ┌────┴────┐
-   │stibnite │       │blackphos│       │ galena  │
+   │stibnite │       │rosegold │       │ galena  │
    │ (peer)  │       │ (peer)  │       │ (peer)  │
    └─────────┘       └─────────┘       └─────────┘
 ```

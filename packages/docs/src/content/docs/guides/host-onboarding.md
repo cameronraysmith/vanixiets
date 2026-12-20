@@ -480,7 +480,7 @@ sudo zerotier-cli listpeers
 
 Zerotier roles are defined in `modules/clan/inventory/services/zerotier.nix`:
 - **Controller**: cinnabar (authorizes peers)
-- **Peers**: electrum, galena, scheelite, stibnite, blackphos, rosegold, argentum
+- **Peers**: the NixOS machines tagged `peer`; darwin hosts and phones run no clan zerotier service and join as external members, which the controller admits by the ZeroTier address each has in the host registry, so blackphos, a reserved name with no machine and no address, is not a member
 
 ### Step 8: Verify deployment
 

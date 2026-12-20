@@ -587,7 +587,7 @@ nix-store --query --tree $(nix eval --raw .#darwinConfigurations.<hostname>.conf
 **Deprecated**: nixos-unified removed from active use (November 2024)
 
 **Machine fleet** (8 total):
-- Darwin hosts (4): stibnite, blackphos, rosegold, argentum
+- Darwin hosts (3): stibnite, rosegold, argentum; blackphos is a reserved name with no machine, its configuration kept as the template for the next MacBook
 - NixOS hosts (4): cinnabar (permanent VPS), electrum, galena, scheelite (ephemeral VPS)
 
 **Module organization**:

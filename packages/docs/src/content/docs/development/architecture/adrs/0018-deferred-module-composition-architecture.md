@@ -361,7 +361,7 @@ Result: 8-machine fleet fully operational under deferred module composition arch
 
 The decision above stands; these statements describe the repository as it was in November 2024 and are no longer current.
 
-- The fleet is 10 machines, 6 NixOS (cinnabar, electrum, galena, scheelite, magnetite, pyrite) and 4 darwin (blackphos, stibnite, rosegold, argentum), not 8 machines across 4 darwin laptops and 4 NixOS servers; "Current structure" below describes how they are registered.
+- The fleet is 9 machines, 6 NixOS (cinnabar, electrum, galena, scheelite, magnetite, pyrite) and 3 darwin (stibnite, rosegold, argentum), with a fourth darwin configuration under blackphos, a reserved name with no machine kept as the template for the next MacBook, not 8 machines across 4 darwin laptops and 4 NixOS servers; "Current structure" below describes how they are registered.
 - The users are those `flake.users` declares (`modules/home/users/`), not a fixed 5.
 - A host does not import `flakeModulesHome."users/crs58"` (the machine configuration example above) or write `home-manager.users` in its body: a user's home modules are `flake.users.<user>.modules`, and a host gains an account's home through an attachment `flake.fleet.hosts.<host>.users.<account>` (`modules/lib/host-users.nix`), from which `flake.modules.{nixos,darwin}.home-manager-integration` (`modules/system/home-manager-integration.nix`) composes `flake.users.<account>.modules`, the attachment's `extraImports` and its `overrides`.
 
