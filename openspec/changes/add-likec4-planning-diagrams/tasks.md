@@ -6,6 +6,7 @@
 
 - [x] 2.1 Add `pkgs/by-name/likec4` with `pin.json` (1.61.1, `depsHash.pnpm`) and the four patches; assert the patched Playwright equals the `playwright-web-flake` driver's — verify: built uncached on stibnite in 237 s, from 753 s before `dontStrip` and `dontPatchShebangs`, and on magnetite, whose install check ran `likec4 --version` (the description of the commit that adds the package)
 - [x] 2.2 Declare `package-likec4` `medium` on x86_64-linux and aarch64-darwin with the build each rests on — verify: `checks.<system>.test-size-classes` builds
+- [x] 2.3 Restate the Playwright requirement, D3, D4 and the proposal to match the package at likec4 1.62.0: the build fails in `postPatch` while upstream's catalog Playwright differs from the driver's, there is no `playwright-version.patch`, the dependency fetch applies no patch, and `vite-cache-dir.patch` is the only patch — verify: a build with the catalog's Playwright set to 1.64.1 fails naming 1.64.1 and 1.65.1; `checks.<system>.package-likec4`, `package-planning-diagrams` and `pin-realized` build on aarch64-darwin and x86_64-linux
 
 ## 3. Planning diagrams
 

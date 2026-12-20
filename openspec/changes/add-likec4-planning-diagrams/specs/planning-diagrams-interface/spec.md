@@ -2,7 +2,7 @@
 
 ### Requirement: likec4 is built from its tagged source
 
-`pkgs/by-name/likec4` SHALL build likec4 from `fetchFromGitHub` at the tag of `pin.json`'s `version`, with `fetchPnpmDeps` hashed by `depsHash.pnpm.hash`, and SHALL install the files `npm pack` publishes for `likec4`, `@likec4/icons` and `@likec4/log` beside their production dependencies, with `dontStrip` and `dontPatchShebangs` set.
+`pkgs/by-name/likec4` SHALL build likec4 from `fetchFromGitHub` at the tag of `pin.json`'s `version`, with `fetchPnpmDeps` hashed by `depsHash.pnpm.hash` and applying no patch, and SHALL install the files `npm pack` publishes for `likec4`, `@likec4/icons` and `@likec4/log` beside their production dependencies, with `dontStrip` and `dontPatchShebangs` set.
 
 Trust boundary: build results; not that a later LikeC4 release still builds with these patches.
 
@@ -19,14 +19,14 @@ Trust boundary: build results; not that a later LikeC4 release still builds with
 ### Requirement: likec4 uses the flake's Playwright browsers
 
 The `likec4` wrapper SHALL set `PLAYWRIGHT_BROWSERS_PATH` to the `playwright-web-flake` driver's browsers and `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, and on Linux a default `FONTCONFIG_FILE`.
-Evaluation SHALL fail while the Playwright version in `playwright-version.patch` differs from the `playwright-web-flake` driver's version.
+The build SHALL fail while the Playwright version upstream's pnpm catalog pins differs from the version of that driver; no patch changes upstream's Playwright.
 
-Trust boundary: evaluated attributes; not that a browser of that version renders every view.
+Trust boundary: build results; not that a browser of that version renders every view.
 
-#### Scenario: The fork and the patch disagree
+#### Scenario: Upstream's Playwright and the fork's disagree
 
-- **WHEN** `playwright-version.patch` sets a Playwright version other than `inputs.playwright-web-flake.packages.<system>.playwright-driver.version`
-- **THEN** evaluating `packages.<system>.likec4` fails with a message naming both versions and the order of the fix
+- **WHEN** upstream's pnpm catalog pins a Playwright version other than `inputs.playwright-web-flake.packages.<system>.playwright-driver.version`
+- **THEN** building `packages.<system>.likec4` fails in `postPatch` with a message naming both versions and the fix
 
 ### Requirement: pin.json accepts a pnpm dependency hash
 

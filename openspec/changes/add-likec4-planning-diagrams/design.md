@@ -17,15 +17,15 @@ The repository pins source-built packages in `pkgs/by-name/<name>/pin.json`, rea
 - **Choice**: `depsHash.pnpm.hash` in `lib/pins.nix`; in `realize-pin`, `PnpmDepsHash` and the fixed-output attribute `PnpmDeps`, recomputed by nix-update with `--no-src` on `pnpmDeps`, as `npm` is on `npmDeps`.
 - **Why**: the pin then drives the source hash and the dependency hash together, and Renovate's pull request for a LikeC4 release is realized like any other pin.
 
-### D3. Playwright is the fork's, asserted at evaluation
+### D3. Playwright is the fork's, checked at build
 
-- **Choice**: `playwright-version.patch` sets Playwright 1.65.1 in the pnpm catalog and the lockfile; the package reads that version from the patch and asserts it equals `playwright-web-flake`'s driver version; the wrapper sets `PLAYWRIGHT_BROWSERS_PATH` to the flake's browsers and `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, and on Linux a default `FONTCONFIG_FILE`, without which headless Chromium renders zero-height text.
-- **Why**: Playwright looks for the browser builds of its own version, so any other version finds none. The assertion turns a mismatch into an evaluation error that names the fix: rebase and tag the fork for the Playwright LikeC4 needs, then bump likec4.
+- **Choice**: upstream's pnpm catalog and lockfile pin Playwright 1.65.1, the version of `playwright-web-flake`'s driver, and no patch changes them; the package's `postPatch` reads the version the catalog pins and fails unless it equals the driver's version; the wrapper sets `PLAYWRIGHT_BROWSERS_PATH` to that driver's browsers and `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, and on Linux a default `FONTCONFIG_FILE`, without which headless Chromium renders zero-height text.
+- **Why**: Playwright looks for the browser builds of its own version, so any other version finds none. The check turns a mismatch into a build error that names both versions and the fix: rebase and tag the fork for the Playwright LikeC4 needs, or patch the catalog and lockfile to the fork's version. The version upstream pins is in the fetched source, so reading it at evaluation would be import from derivation.
 
-### D4. Three more patches, and no fixup over `node_modules`
+### D4. One more patch, and no fixup over `node_modules`
 
-- **Choice**: `vite-cache-dir.patch` moves Vite's dependency cache to `$LIKEC4_CACHE_DIR`, else `$XDG_CACHE_HOME/likec4`, else `~/.cache/likec4`, per version, because the package is read-only; `vite-optimize-deps.patch` pre-bundles `likec4/core`, which the app imports, so `likec4 serve` prints no "Failed to resolve dependency" warnings; `no-declarations.patch` stops tsdown emitting TypeScript declarations, which the command never reads. `dontStrip` and `dontPatchShebangs` are set.
-- **Why**: on aarch64-darwin the declarations took the turbo build from 48 s to 197 s, and stripping and shebang patching over `node_modules` made most of a 394 s fixup in a 753 s build. Nothing under `node_modules` runs through its shebang, since the wrapper runs `node` on the entry point. The uncached build on stibnite then took 237 s. These figures are in the description of the commit that adds the package.
+- **Choice**: `vite-cache-dir.patch` moves Vite's dependency cache to `$LIKEC4_CACHE_DIR`, else `$XDG_CACHE_HOME/likec4`, else `~/.cache/likec4`, per version, because the package is read-only; it sets `cacheDir` in the Vite configuration the CLI's app source shares with every build, the dev server and the preview. Upstream emits TypeScript declarations with tsrs, a prebuilt executable that on Linux is patched for the Nix dynamic linker and `libgcc_s` before the build. `dontStrip` and `dontPatchShebangs` are set.
+- **Why**: with tsrs the turbo build of likec4 1.62.0 took 41 s on stibnite, declarations included, so they are no longer suppressed; stripping and shebang patching over `node_modules` made most of a 394 s fixup in a 753 s build. Nothing under `node_modules` runs through its shebang, since the wrapper runs `node` on the entry point.
 
 ### D5. One package for the planning commands, and recipes that only call it
 
@@ -47,4 +47,4 @@ The repository pins source-built packages in `pkgs/by-name/<name>/pin.json`, rea
 - On x86_64-linux the package has only run `likec4 --version` in its install check; `planning-diagrams validate`, `pdf` and `gen` were run on aarch64-darwin only, and `serve` was not run here.
 - Each size class rests on one build.
 - The PDF's six pages are named in `planning-diagrams.sh`; a view renamed in the `plan` project fails `pdf` until the list is updated.
-- A LikeC4 release that moves Playwright, or patches upstream changes, needs the patches rebased by hand before Renovate's pull request can be realized.
+- A LikeC4 release that pins another Playwright, or whose changes break `vite-cache-dir.patch`, needs the fork or the patch updated by hand before Renovate's pull request can be realized.

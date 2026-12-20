@@ -30,9 +30,9 @@ Building it from its tagged source with pnpm, as the repository's other source-b
 
 **LikeC4 built from source**
 - From: no `likec4` package.
-- To: `pkgs/by-name/likec4` builds likec4 1.61.1 from the tagged source with pnpm and upstream's lockfile through turbo, installs the published files of `likec4`, `@likec4/icons` and `@likec4/log` beside their production dependencies, and wraps `bin/likec4.mjs` with the `playwright-web-flake` browsers. Four patches: Vite's dependency cache moves out of the read-only package into `$LIKEC4_CACHE_DIR`, else the user cache directory; tsdown emits no TypeScript declaration files; Playwright in the pnpm catalog and lockfile moves to the fork's version, 1.65.1; the dev server pre-bundles `likec4/core` instead of the absent `@likec4/core`. Evaluation fails while the patched Playwright version differs from the `playwright-web-flake` driver's. `node_modules` is neither stripped nor shebang-patched.
+- To: `pkgs/by-name/likec4` builds likec4 from the tagged source with pnpm and upstream's lockfile through turbo, installs the published files of `likec4`, `@likec4/icons` and `@likec4/log` beside their production dependencies, and wraps `bin/likec4.mjs` with the `playwright-web-flake` browsers. One patch: Vite's dependency cache moves out of the read-only package into `$LIKEC4_CACHE_DIR`, else the user cache directory. Upstream pins the fork's Playwright, 1.65.1, and the build fails while the Playwright upstream's pnpm catalog pins differs from the `playwright-web-flake` driver's. `node_modules` is neither stripped nor shebang-patched.
 - Reason: a source build is the only way to a package that does not download browsers, and the Playwright version selects which browser builds Playwright looks for.
-- Impact: a LikeC4 release that moves upstream's Playwright breaks the lockfile patch, and one that needs a newer Playwright than the fork's fails evaluation, so the fork is rebased onto that Playwright and tagged before likec4 is bumped.
+- Impact: a LikeC4 release that pins another Playwright fails to build, so the fork is rebased onto that Playwright and tagged, or the catalog and lockfile are patched to the fork's version, before likec4 is bumped.
 
 **Planning diagrams and their recipes**
 - From: nothing.
@@ -44,7 +44,7 @@ Building it from its tagged source with pnpm, as the repository's other source-b
 
 ### New Capabilities
 - `planning-diagrams` (stratum: behavioral): a person in the repository can check, view and render the planning diagrams with one command each, from source the repository builds, with no browser downloaded at run time.
-- `planning-diagrams-interface` (stratum: interface): the `likec4` and `planning-diagrams` packages, the `planning-diagrams` app and the `planning` recipe module, the `pnpm` dependency-hash tag, the Playwright version assertion, and the size classes of the two package checks. Trust boundary: evaluated attributes, builds, and the commands' output on a fleet Mac; not that the diagrams are correct.
+- `planning-diagrams-interface` (stratum: interface): the `likec4` and `planning-diagrams` packages, the `planning-diagrams` app and the `planning` recipe module, the `pnpm` dependency-hash tag, the Playwright version check, and the size classes of the two package checks. Trust boundary: evaluated attributes, builds, and the commands' output on a fleet Mac; not that the diagrams are correct.
 
 ## Impact
 

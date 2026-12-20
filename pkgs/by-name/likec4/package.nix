@@ -1,9 +1,10 @@
 # LikeC4 built from its tagged source with pnpm and upstream's lockfile, for
 # the planning diagrams (pkgs/by-name/planning-diagrams) and the default
 # devshell. Why each patch exists is recorded in the openspec change
-# add-likec4-planning-diagrams. playwright-version.patch must set the
-# playwright-web-flake driver's version, which the assertion below checks:
-# rebase and tag the fork for a new Playwright before bumping likec4.
+# add-likec4-planning-diagrams. Upstream's pnpm catalog must pin the
+# playwright-web-flake driver's Playwright version, which postPatch checks:
+# when they differ, rebase and tag the fork for the Playwright likec4 needs,
+# or patch the catalog and lockfile to the driver's version.
 # source: https://github.com/likec4/likec4
 {
   inputs,
@@ -12,6 +13,7 @@
   fetchFromGitHub,
   fetchPnpmDeps,
   pnpmConfigHook,
+  autoPatchelfHook,
   pnpm,
   nodejs_24,
   jq,
@@ -30,13 +32,6 @@ let
   playwrightDriver =
     inputs.playwright-web-flake.packages.${stdenv.hostPlatform.system}.playwright-driver;
 
-  playwrightPatch = ./playwright-version.patch;
-
-  # The Playwright version the catalog patch sets, read from the patch itself.
-  patchedPlaywright = lib.head (
-    builtins.match ".*\n\\+  playwright: ([0-9.]+)\n.*" (builtins.readFile playwrightPatch)
-  );
-
   # chrome-headless-shell is unwrapped upstream and, with no fontconfig on
   # Linux, renders zero-height text rather than failing.
   wrapperArgs = [
@@ -53,10 +48,6 @@ let
     "${makeFontsConf { fontDirectories = [ dejavu_fonts ]; }}"
   ];
 in
-assert lib.assertMsg (patchedPlaywright == playwrightDriver.version) ''
-  likec4: playwright-version.patch sets Playwright ${patchedPlaywright}, but the
-  playwright-web-flake input provides ${playwrightDriver.version}. Rebase and
-  tag the fork for the Playwright likec4 needs first, then update the patch.'';
 stdenv.mkDerivation (finalAttrs: {
   pname = "likec4";
   inherit (pin) version;
@@ -65,15 +56,19 @@ stdenv.mkDerivation (finalAttrs: {
 
   patches = [
     ./vite-cache-dir.patch
-    ./vite-optimize-deps.patch
-    ./no-declarations.patch
-    playwrightPatch
   ];
+
+  postPatch = ''
+    catalogPlaywright=$(sed -n 's/^  playwright: //p' pnpm-workspace.yaml)
+    if [[ $catalogPlaywright != "${playwrightDriver.version}" ]]; then
+      echo "likec4 pins Playwright '$catalogPlaywright' in its pnpm catalog, but the playwright-web-flake input provides ${playwrightDriver.version}; rebase and tag the fork for the Playwright likec4 needs, or patch the catalog and lockfile to the driver's version" >&2
+      exit 1
+    fi
+  '';
 
   pnpmWorkspaces = [ "likec4..." ];
 
-  # Only the Playwright patch changes what is installed, so only it is part
-  # of the dependency fetch; the others change no dependency hash.
+  # No patch changes what is installed, so the dependency fetch takes none.
   pnpmDeps = fetchPnpmDeps {
     inherit (finalAttrs)
       pname
@@ -82,7 +77,6 @@ stdenv.mkDerivation (finalAttrs: {
       pnpmWorkspaces
       ;
     inherit pnpm;
-    patches = [ playwrightPatch ];
     fetcherVersion = 5;
     hash = sourceBuild.depsHash.pnpm.hash;
   };
@@ -93,7 +87,8 @@ stdenv.mkDerivation (finalAttrs: {
     pnpmConfigHook
     jq
     makeBinaryWrapper
-  ];
+  ]
+  ++ lib.optionals stdenv.hostPlatform.isLinux [ autoPatchelfHook ];
 
   env = {
     TURBO_TELEMETRY_DISABLED = "1";
@@ -107,8 +102,18 @@ stdenv.mkDerivation (finalAttrs: {
   dontStrip = true;
   dontPatchShebangs = true;
 
+  # The build emits declarations with tsrs, a prebuilt executable that on
+  # Linux needs the Nix dynamic linker and libgcc_s. Only it is patched; it
+  # is a development dependency the output does not carry, and the output's
+  # native modules are loaded by node and need no patching.
+  dontAutoPatchelf = true;
+
   buildPhase = ''
     runHook preBuild
+    ${lib.optionalString stdenv.hostPlatform.isLinux ''
+      addAutoPatchelfSearchPath ${lib.getLib stdenv.cc.cc}/lib
+      autoPatchelf node_modules/.pnpm/@tsrs+linux-*
+    ''}
     pnpm exec turbo run build --filter=likec4 --no-daemon --env-mode=loose
     runHook postBuild
   '';
@@ -168,7 +173,6 @@ stdenv.mkDerivation (finalAttrs: {
 
   passthru = {
     inherit pin pinPlan;
-    playwrightVersion = patchedPlaywright;
   };
 
   meta = {

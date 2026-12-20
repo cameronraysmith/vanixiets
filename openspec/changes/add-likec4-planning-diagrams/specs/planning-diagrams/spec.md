@@ -31,7 +31,7 @@ The planning directory SHALL state that its diagrams are working material that m
 
 ### Requirement: A LikeC4 release reaches the repository through the pin
 
-A new LikeC4 release SHALL be proposed and realized through the package's pin like any other pinned package, and a release that needs a Playwright other than the one the repository's browser set provides SHALL fail evaluation with a message naming the fix rather than build a package that cannot find its browsers.
+A new LikeC4 release SHALL be proposed and realized through the package's pin like any other pinned package, and a release that pins a Playwright other than the one the repository's browser set provides SHALL fail to build with a message naming the fix rather than build a package that cannot find its browsers.
 
 #### Scenario: A release with the same Playwright
 
@@ -40,5 +40,5 @@ A new LikeC4 release SHALL be proposed and realized through the package's pin li
 
 #### Scenario: A release that moves Playwright
 
-- **WHEN** a LikeC4 release needs a newer Playwright than the repository's browser set
-- **THEN** the package fails to evaluate or its Playwright patch fails to apply, and the browser set's fork is rebased onto that Playwright and tagged before LikeC4 is bumped
+- **WHEN** a LikeC4 release pins a Playwright other than the repository's browser set's
+- **THEN** the package fails to build, and the browser set's fork is rebased onto that Playwright and tagged, or the catalog and lockfile are patched to the fork's version, before LikeC4 is bumped
