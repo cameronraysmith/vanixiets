@@ -13,13 +13,11 @@
       inherit (flake.lib)
         accountOf
         commitSigningGenerator
-        commitSigningLegacyMachines
         agentFreeSshKeygen
         allowedSigners
         ;
       username = config.home.username;
       meta = flake.users.${username}.meta;
-      machine = if osConfig == null then null else osConfig.clan.core.settings.machine.name or null;
       generated =
         if osConfig == null then
           null
@@ -34,20 +32,14 @@
 
       options.vcs.signing.keyFile = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
-        default =
-          if lib.elem machine commitSigningLegacyMachines then
-            config.sops.secrets.ssh-signing-key.path
-          else if generated == null then
-            null
-          else
-            generated.files.key.path;
+        default = if generated == null then null else generated.files.key.path;
         defaultText = lib.literalExpression "config.vanixiets.secrets.<person>-commit-signing-key.files.key.path";
         description = ''
           Private key file git and jj sign with: the machine's generated
-          `<person>-commit-signing-key`, the login key file `ssh-signing-key` on
-          a machine in `flake.lib.commitSigningLegacyMachines`, or null in a
-          standalone home, which then configures no signing. The default is
-          also null when the home's user does not own the key.
+          `<person>-commit-signing-key`, or null in a standalone home and on a
+          machine in `flake.lib.commitSigningLegacyMachines`, which has no such
+          key; a home whose key file is null configures no signing. The default
+          is also null when the home's user does not own the key.
         '';
       };
 

@@ -56,9 +56,8 @@ in
         };
       };
 
-      # Signing key: sops.secrets.ssh-signing-key decrypts to ~/.radicle/keys/radicle.
-      # Same key serves radicle node identity, git signing, and jj signing.
-      # Public key deployed via user module (e.g. modules/home/users/crs58/).
+      # sops.secrets.ssh-signing-key decrypts to ~/.radicle/keys/radicle, the
+      # node identity; no git or jj configuration signs with it.
 
       # State only a running node maintains, such as the COB cache that
       # Radicle Desktop requires to be current, never exists unless a node

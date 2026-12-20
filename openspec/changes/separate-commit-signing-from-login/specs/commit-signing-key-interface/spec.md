@@ -71,16 +71,21 @@ For every profile whose `signingKey` is not null, its key material (type and bas
 - **WHEN** `checks.x86_64-linux.commit-signing-key` applies the predicate to `signingKeyIsLoginKey` (`signingKey` is `head meta.sshKeys`, the key `expected.signingPublicKey` named before this change), `signingKeyIsRecommentedLoginKey` (the same key with another comment) and `signingKeyIsOthersLoginKey` (another profile's login key)
 - **THEN** each fails the predicate, and the check fails if any of these outcomes is inverted
 
-### Requirement: One named list holds the machines that sign with the login key
+### Requirement: One named list holds the machines whose homes do not sign
 
 `flake.lib.commitSigningLegacyMachines` SHALL be `[ "blackphos" ]`.
-A listed host SHALL declare no `*-commit-signing-key` generator and no signing worker, and each of its homes SHALL sign with its sops `ssh-signing-key` file through `agentFreeSshKeygen`.
-The cases `legacyNoGenerator` and `legacyUnenrolled` SHALL fail a listed host that declares one, or that has `sops/machines/<name>`.
+A listed host SHALL declare no `*-commit-signing-key` generator and no signing worker, and none of its homes SHALL configure commit signing.
+The cases `legacyNoGenerator` and `legacyUnenrolled` SHALL fail a listed host that declares one, or that has `sops/machines/<name>`, and `legacyHomesUnsigned` one with a signing home.
 
 #### Scenario: blackphos is evaluated
 
 - **WHEN** `darwinConfigurations.blackphos.config` is evaluated
-- **THEN** it declares no `*-commit-signing-key` generator, its crs58 and raquel homes sign with their `ssh-signing-key` path through `agentFreeSshKeygen`, and `commitSigningObligations.failures` is `[]`
+- **THEN** it declares no `*-commit-signing-key` generator, its crs58 and raquel homes configure no signing, crs58's home declares no sops `ssh-signing-key`, and `commitSigningObligations.failures` is `[]`
+
+#### Scenario: The unsigned-home mutants are evaluated
+
+- **WHEN** `checks.x86_64-linux.commit-signing-key` applies `homeUnsigned` to `unsignedControl`, a home with no signing settings, and to `unsignedSigningHome`, `unsignedSignByDefault` (git `signing.signByDefault` set) and `unsignedJjSigning` (jj `signing` settings present)
+- **THEN** the control holds and each mutant fails, and the check fails if any outcome is inverted
 
 #### Scenario: blackphos is enrolled but stays listed
 
@@ -147,7 +152,7 @@ The case `signingKeyUnauthorized` of `flake.lib.commitSigningObligations.failure
 
 ### Requirement: A home's signing key file comes from its machine's generator
 
-`vcs.signing.keyFile` SHALL default to the `key` path of `osConfig`'s `<person>-commit-signing-key` in a home embedded in a host declaring it, to the home's sops `ssh-signing-key` path on a host in `commitSigningLegacyMachines`, and to null otherwise; the ubuntu profile SHALL set it to its home-manager sops secret `commit-signing-key`.
+`vcs.signing.keyFile` SHALL default to the `key` path of `osConfig`'s `<person>-commit-signing-key` in a home embedded in a host declaring it, and to null otherwise, a host in `commitSigningLegacyMachines` included; no default SHALL name a sops `ssh-signing-key` path; the ubuntu profile SHALL set it to its home-manager sops secret `commit-signing-key`.
 
 #### Scenario: A standalone home of a clan profile is evaluated
 
@@ -174,7 +179,7 @@ The case `signingKeyUnauthorized` of `flake.lib.commitSigningObligations.failure
 
 ### Requirement: A home's signing configuration is regulated on every host
 
-The case `homeSigningBound` SHALL fail a host if, for any `home-manager.users.<name>` that is a `flake.users` key, git's or jj's signing key differs from that person's generator `key` path (the `ssh-signing-key` path on a listed host), either program differs from the host's `agentFreeSshKeygen`, or the signers file differs from the lines the obligation assembles from `meta.signingKey`, `meta.retiredSigningKeys` and `meta.gitEmail`.
+The case `homeSigningBound` SHALL fail a host not in `commitSigningLegacyMachines` if, for any `home-manager.users.<name>` that is a `flake.users` key, git's or jj's signing key differs from that person's generator `key` path, either program differs from the host's `agentFreeSshKeygen`, or the signers file differs from the lines the obligation assembles from `meta.signingKey`, `meta.retiredSigningKeys` and `meta.gitEmail`; a listed host's homes are judged by `legacyHomesUnsigned`.
 
 #### Scenario: The darwin branch returns
 

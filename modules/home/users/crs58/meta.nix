@@ -24,7 +24,7 @@
       ];
     };
     aggregates =
-      config.flake.lib.defaultAggregates
+      config.flake.lib.defaultAggregatesWithoutRadicle
       ++ (with config.flake.modules.homeManager; [
         ai
         herdr

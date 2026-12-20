@@ -5,9 +5,9 @@ let
   inherit (config.flake.lib) accountOf;
   commitSigningGenerator = person: "${person}-commit-signing-key";
 
-  # Machines whose homes sign with the login key (`ssh-signing-key`) because they
-  # have no clan machine key to receive a generated var; that key's signatures
-  # stop verifying at its cutover. Only these may omit the generated key.
+  # Machines with no clan machine key to receive a generated var, so their homes
+  # configure no commit signing; a machine signs once it is enrolled and leaves
+  # this list. Only these may omit the generated key.
   commitSigningLegacyMachines = [ "blackphos" ];
 
   signerLine =
@@ -135,6 +135,14 @@ let
     && (jj.backends.ssh.program or null) == program
     && (home.xdg.configFile."git/allowed_signers".text or null) == expectedSigners;
 
+  # A home on a listed machine signs nothing: no git or jj signing key, no
+  # signing by default, and no jj signing settings.
+  homeUnsigned =
+    home:
+    (home.programs.git.signing.key or null) == null
+    && (home.programs.git.signing.signByDefault or null) != true
+    && (home.programs.jujutsu.settings.signing or { }) == { };
+
   personGenerator =
     { generator, owner }:
     generator != null
@@ -209,12 +217,7 @@ let
           null;
       inherit (hostConfig.vanixiets.commitSigning) program;
       loginKeys = lib.concatMap (user: user.meta.sshKeys) (lib.attrValues users);
-      keyPathOf =
-        account:
-        if legacy then
-          homes.${account}.sops.secrets.ssh-signing-key.path or null
-        else
-          secrets.${commitSigningGenerator (accountOf account)}.files.key.path or null;
+      keyPathOf = account: secrets.${commitSigningGenerator (accountOf account)}.files.key.path or null;
       cases = {
         signingKeyUnauthorized = unauthorized {
           inherit isDarwin hostConfig;
@@ -230,15 +233,6 @@ let
             recipients = generatedFor person;
           }
         ) persons;
-        homeSigningBound = lib.all (
-          account:
-          homeSigningBound {
-            home = homes.${account};
-            meta = users.${account}.meta;
-            inherit program;
-            keyPath = keyPathOf account;
-          }
-        ) (lib.attrNames homes);
       }
       // (
         if legacy then
@@ -249,9 +243,19 @@ let
                 lib.attrNames (config.flake.lib.secretsBackend.generatorsOf hostConfig)
               );
             legacyUnenrolled = unenrolled name;
+            legacyHomesUnsigned = lib.all (account: homeUnsigned homes.${account}) (lib.attrNames homes);
           }
         else
           {
+            homeSigningBound = lib.all (
+              account:
+              homeSigningBound {
+                home = homes.${account};
+                meta = users.${account}.meta;
+                inherit program;
+                keyPath = keyPathOf account;
+              }
+            ) (lib.attrNames homes);
             personGenerator = lib.all (
               person:
               personGenerator {
@@ -288,6 +292,7 @@ in
         loginSources
         unauthorized
         homeSigningBound
+        homeUnsigned
         personGenerator
         workerSigningKey
         signingKeyPresent

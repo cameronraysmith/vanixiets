@@ -158,14 +158,11 @@ let
         };
       };
 
-      # sops-nix configuration for crs58/cameron user
-      # 22 secrets: development-radicle + development-vcs-personal + ai + shell aggregates
+      # sops-nix configuration for crs58/cameron user: the secrets of
+      # development-vcs-personal, ai, shell and this home.
       sops = {
         secrets = {
           github-token = { };
-          ssh-signing-key = {
-            mode = "0400";
-          };
           glm-api-key = { };
           tm-source-drive-data-root = { };
           firecrawl-api-key = { };
@@ -240,8 +237,6 @@ let
             bearer_token = config.sops.placeholder."nsc-token";
           };
         };
-
-        # Note: Radicle keys deployed via home.file below (not sops.templates due to pure eval path issues)
       };
 
       # The token is a bearer credential for registering this host with Moshi,
@@ -258,16 +253,6 @@ let
       # `nsc --keychain <name>` is unaffected because --keychain bypasses
       # the variable.
       home.sessionVariables.NSC_TOKEN_FILE = config.sops.templates."nsc-token.json".path;
-
-      # Deploy radicle public key (not secret - can be plaintext, but identity-bound)
-      # This is the SSH public key used for Radicle node identity
-      home.file.".radicle/keys/radicle.pub".text = ''
-        ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINdO9rInDa9HvdtZZxmkgeEdAlTupCy3BgA/sqSGyUH+ ${flake.users.crs58.meta.email}
-      '';
-
-      # Note: Radicle signing key linked via activation script in radicle.nix
-      # Cannot use home.file.source with sops.secrets.path due to pure eval mode restrictions
-      # TODO: Investigate sops-nix symlink option or activation script approach
 
       programs.git.settings = {
         # buzz-nsec keeps the default sops path while git-credentials and
@@ -341,11 +326,14 @@ in
       };
       "${file}#rclone-gdrive-client-secret" = issued "google-oauth" "app-key";
       "${file}#rclone-gdrive-token" = issued "google-oauth" "forge-token";
+      # The withdrawn login key: no configuration declares it, and its
+      # ciphertext stays in the file until it is unset there.
       "${file}#ssh-signing-key" = {
         origin = "imported";
         place = "keystore";
         procedure = "reissue-legacy";
         class = "signing-key";
+        retired = true;
       };
       "${file}#ssh-public-key" = {
         origin = "imported";

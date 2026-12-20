@@ -268,6 +268,23 @@
           !bound (home {
             signers = unboundedSigners;
           });
+        unsignedControl = o.homeUnsigned {
+          programs.git.signing.key = null;
+          programs.jujutsu.settings = { };
+        };
+        unsignedSigningHome = !o.homeUnsigned (home { });
+        unsignedSignByDefault =
+          !o.homeUnsigned {
+            programs.git.signing = {
+              key = null;
+              signByDefault = true;
+            };
+          };
+        unsignedJjSigning =
+          !o.homeUnsigned {
+            programs.git.signing.key = null;
+            programs.jujutsu.settings.signing.backend = "ssh";
+          };
 
         presenceControl = o.signingKeyPresent {
           signingKey = null;
