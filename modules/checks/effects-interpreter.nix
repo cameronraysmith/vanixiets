@@ -33,11 +33,13 @@
 # effect, its build_finished `when` selects failed builds only, neither
 # carries `when.permission` (trust is nixbot's CI approval), and all three
 # runs share one lock, since build_finished may carry no pull request to
-# expand {pr}; flake-update is the one effect of its own onSchedule entry,
-# Tuesdays and Fridays at 10:00 UTC, with a checkout and no audience, and no
-# onPush or onEvent kind has it. The live onPush listing is pinned for a push
-# to main and is empty for a tag push, which nixbot would otherwise run every
-# onPush effect for. Rows passing nixbot's
+# expand {pr}; flake-update and flake-update-nixpkgs are each the one effect
+# of their own onSchedule entry, every day at 08:00 UTC and on Tuesdays and
+# Fridays at 10:00 UTC, with a checkout and no audience, the second taking
+# nixpkgs alone and the first every other input but playwright-web-flake,
+# and no onPush or onEvent kind has either. The live onPush listing is
+# pinned for a push to main and is empty for a tag push, which nixbot would
+# otherwise run every onPush effect for. Rows passing nixbot's
 # NIXBOT_API_URL/NIXBOT_API_TOKEN show the rendered script leaves them in
 # the program's environment.
 #
@@ -66,6 +68,10 @@ in
     { pkgs, system, ... }:
     let
       rev = "0123456789abcdef0123456789abcdef01234567";
+      flakeUpdateNames = [
+        "flake-update"
+        "flake-update-nixpkgs"
+      ];
 
       recordedVars = [
         "CLOUDFLARE_API_TOKEN"
@@ -243,13 +249,14 @@ in
         scheduleHasAudience = lib.mapAttrs (name: _: scheduledEffect name ? idTokenAudiences) schedules;
         scheduleLock = (scheduledEffect "scheduled").lock;
         scheduleSecretsMap = builtins.fromJSON (scheduledEffect "scheduled").secretsMap;
-        # The live flake-update registration nixbot receives, read from the
-        # flake's herculesCI output.
+        # The live flake-update registrations nixbot receives, read from the
+        # flake's herculesCI output, and the inputs each program takes.
         liveSchedules = builtins.attrNames liveOutputs.onSchedule;
-        liveFlakeUpdate =
+        liveFlakeUpdates = lib.genAttrs flakeUpdateNames (
+          name:
           let
-            schedule = liveOutputs.onSchedule.flake-update;
-            effect = schedule.outputs.effects.flake-update;
+            schedule = liveOutputs.onSchedule.${name};
+            effect = schedule.outputs.effects.${name};
           in
           {
             inherit (schedule) when;
@@ -257,10 +264,14 @@ in
             checkout = effect.__nixbot_effect_checkout or null;
             hasAudience = effect ? idTokenAudiences;
             inherit (effect) lock;
-          };
-        flakeUpdateOutsideSchedule =
-          liveOutputs.onPush.default.outputs.effects ? flake-update
-          || lib.any (effects: effects ? flake-update) (builtins.attrValues liveOutputs.onEvent);
+          }
+        );
+        flakeUpdateSelections = self.lib.flakeUpdateSelections;
+        flakeUpdateOutsideSchedule = lib.any (
+          name:
+          liveOutputs.onPush.default.outputs.effects ? ${name}
+          || lib.any (effects: effects ? ${name}) (builtins.attrValues liveOutputs.onEvent)
+        ) flakeUpdateNames;
         liveMainNames = builtins.attrNames liveOutputs.onPush.default.outputs.effects;
         liveTagMainNames = builtins.attrNames liveTagOutputs.onPush.default.outputs.effects;
       };
@@ -350,24 +361,46 @@ in
         };
         scheduleLock = "scheduled";
         scheduleSecretsMap.CLOUDFLARE_API_TOKEN = "CLOUDFLARE_API_TOKEN";
-        liveSchedules = [ "flake-update" ];
+        liveSchedules = flakeUpdateNames;
         # hercules-ci-effects' typed `when` option normalises the declared
-        # { dayOfWeek; hour = 10; minute = 0; }: hour becomes a list and the
-        # unset dayOfMonth null. This is the value nixbot reads.
-        liveFlakeUpdate = {
-          when = {
-            dayOfMonth = null;
-            dayOfWeek = [
-              "Tue"
-              "Fri"
-            ];
-            hour = [ 10 ];
-            minute = 0;
+        # schedules: hour becomes a list and an unset day field null. These
+        # are the values nixbot reads, and it reads a null day field as every
+        # day.
+        liveFlakeUpdates = {
+          flake-update = {
+            when = {
+              dayOfMonth = null;
+              dayOfWeek = null;
+              hour = [ 8 ];
+              minute = 0;
+            };
+            effects = [ "flake-update" ];
+            checkout = true;
+            hasAudience = false;
+            lock = "flake-update";
           };
-          effects = [ "flake-update" ];
-          checkout = true;
-          hasAudience = false;
-          lock = "flake-update";
+          flake-update-nixpkgs = {
+            when = {
+              dayOfMonth = null;
+              dayOfWeek = [
+                "Tue"
+                "Fri"
+              ];
+              hour = [ 10 ];
+              minute = 0;
+            };
+            effects = [ "flake-update-nixpkgs" ];
+            checkout = true;
+            hasAudience = false;
+            lock = "flake-update";
+          };
+        };
+        flakeUpdateSelections = {
+          flake-update.excludeInputs = [
+            "playwright-web-flake"
+            "nixpkgs"
+          ];
+          flake-update-nixpkgs.inputs = [ "nixpkgs" ];
         };
         flakeUpdateOutsideSchedule = false;
         liveMainNames = [
@@ -537,6 +570,10 @@ in
           pullRequest = [ "GITHUB_FORGE_TOKEN" ];
         };
         flake-update.schedule = [
+          "FLAKE_UPDATER_APP_ID"
+          "FLAKE_UPDATER_PRIVATE_KEY"
+        ];
+        flake-update-nixpkgs.schedule = [
           "FLAKE_UPDATER_APP_ID"
           "FLAKE_UPDATER_PRIVATE_KEY"
         ];
@@ -1033,6 +1070,19 @@ in
                 name = "registry: flake-update schedule receives exactly the App id and key, without --rev or the guard";
                 kind = "schedule";
                 entry = registry.flake-update;
+                idTokenEndpoint = false;
+                secretsJson = everySecret;
+                status = 0;
+                argv = [ ];
+                env = {
+                  FLAKE_UPDATER_APP_ID = "dummy-app-id";
+                  FLAKE_UPDATER_PRIVATE_KEY = "dummy-private-key";
+                };
+              }
+              {
+                name = "registry: flake-update-nixpkgs schedule receives exactly the App id and key, without --rev or the guard";
+                kind = "schedule";
+                entry = registry.flake-update-nixpkgs;
                 idTokenEndpoint = false;
                 secretsJson = everySecret;
                 status = 0;

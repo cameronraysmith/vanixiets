@@ -1,14 +1,17 @@
-# flake-update: the program behind the scheduled flake-update effect
-# (./effects.nix), and checks.flake-update-rehearsal, which runs the same
-# program against a fake forge.
+# flake-update and flake-update-nixpkgs: the programs behind the two
+# scheduled flake-update effects (./effects.nix), and
+# checks.flake-update-rehearsal, which runs both against a fake forge.
 #
-# Both come from mkFlakeUpdate, a function of pkgs and the nix executable
-# nixbot's script runs, so the rehearsal differs from production only in a
-# stand-in nix. The program (./flake-update.sh) mints an installation token
-# of the vanixiets-flake-updater App and runs nixbot's vendored flakeUpdate
-# script (inputs.nixbot, herculesCI/nixbot-flake-update.py) with it: one
-# branch `update-<input>` and pull request per moved root input, every input
-# but playwright-web-flake, no auto-merge, commits by the App's bot user.
+# All come from mkFlakeUpdate, a function of pkgs, the nix executable
+# nixbot's script runs and a selection of root inputs, so the rehearsal
+# differs from production only in a stand-in nix. The program
+# (./flake-update.sh) mints an installation token of the
+# vanixiets-flake-updater App and runs nixbot's vendored flakeUpdate script
+# (inputs.nixbot, herculesCI/nixbot-flake-update.py) with it: one branch
+# `update-<input>` and pull request per moved root input of its selection,
+# no auto-merge, commits by the App's bot user. flake-update takes every root
+# input of flake.lock but playwright-web-flake and nixpkgs, read from the
+# lock at each run; flake-update-nixpkgs takes nixpkgs alone.
 #
 # The rehearsal, after nixbot's checks/effects-lib-flake-update.nix: a bare
 # repository behind git's smart HTTP and a fake GitHub API on 127.0.0.1
@@ -17,14 +20,17 @@
 # build, and a stand-in nix that rewrites flake.lock and commits as
 # `nix flake update <input> --commit-lock-file` does, deterministically, so a
 # second run sees no input move.
-#   case 1: two runs over a lock with nixpkgs, playwright-web-flake, systems
-#     and utils. Each signs a JWT the forge verifies against the test key and
-#     App id, logs the installation it found, mints a token restricted to the
-#     repository and two permissions, makes every later API and git request
-#     with it and revokes it at exit. After the first, update-nixpkgs,
-#     update-systems and update-utils are one bot-authored commit ahead of
-#     main and have pull requests, and no update-playwright-web-flake exists;
-#     the second changes no branch head.
+#   case 1: two rounds over a lock with nixpkgs, playwright-web-flake,
+#     systems and utils, each running flake-update and then
+#     flake-update-nixpkgs. Each run signs a JWT the forge verifies against
+#     the test key and App id, logs the installation it found, mints a token
+#     restricted to the repository and two permissions, makes every later API
+#     and git request with it and revokes it at exit. After flake-update in
+#     the first round, update-systems and update-utils are one bot-authored
+#     commit ahead of main and have pull requests, and no update-nixpkgs or
+#     update-playwright-web-flake exists; flake-update-nixpkgs then adds
+#     update-nixpkgs the same way and touches no other branch. The second
+#     round changes no branch head.
 #   case 2: the installation lookup answers 404: the program fails, names no
 #     installation, and makes no push and no pull request call.
 #   case 3, after every run: no file in the checkout, its git objects, the
@@ -41,22 +47,25 @@
 }:
 let
   identity = config.flake.lib.flakeUpdaterIdentity;
+  selections = config.flake.lib.flakeUpdateSelections;
 
   mkFlakeUpdate =
-    pkgs: nix:
+    pkgs: nix: name:
     let
-      update = (inputs.nixbot.lib.effects { inherit pkgs; }).flakeUpdate {
-        perInput = true;
-        updateBranch = "update";
-        excludeInputs = [ "playwright-web-flake" ];
-        forgeType = "github";
-        createPullRequest = true;
-        autoMergeMethod = null;
-        inherit nix;
-      };
+      update = (inputs.nixbot.lib.effects { inherit pkgs; }).flakeUpdate (
+        {
+          perInput = true;
+          updateBranch = "update";
+          forgeType = "github";
+          createPullRequest = true;
+          autoMergeMethod = null;
+          inherit nix;
+        }
+        // selections.${name}
+      );
     in
     pkgs.writeShellApplication {
-      name = "flake-update";
+      inherit name;
       runtimeInputs = [
         pkgs.git
         pkgs.curl
@@ -121,7 +130,7 @@ let
         '';
       };
 
-      program = lib.getExe (mkFlakeUpdate pkgs standInNix);
+      programs = lib.mapAttrs (name: _: lib.getExe (mkFlakeUpdate pkgs standInNix name)) selections;
 
       seedLock = builtins.toJSON {
         nodes = {
@@ -164,24 +173,32 @@ let
         };
         repositories = [ "widget" ];
       };
-      run = [
-        lookup
-        {
-          method = "POST";
-          path = "/api/v3/app/installations/777/access_tokens";
-          auth = "jwt";
-          body = mintRequest;
-        }
-        (pull "nixpkgs")
-        (pull "systems")
-        (pull "utils")
-        {
-          method = "DELETE";
-          path = "/api/v3/installation/token";
-          auth = "minted";
-          body = null;
-        }
-      ];
+      run =
+        moved:
+        [
+          lookup
+          {
+            method = "POST";
+            path = "/api/v3/app/installations/777/access_tokens";
+            auth = "jwt";
+            body = mintRequest;
+          }
+        ]
+        ++ map pull moved
+        ++ [
+          {
+            method = "DELETE";
+            path = "/api/v3/installation/token";
+            auth = "minted";
+            body = null;
+          }
+        ];
+      round =
+        run [
+          "systems"
+          "utils"
+        ]
+        ++ run [ "nixpkgs" ];
       requestLines =
         entries: pkgs.writeText "requests" (lib.concatMapStrings (e: builtins.toJSON e + "\n") entries);
 
@@ -202,7 +219,7 @@ let
           pkgs.diffutils
           (pkgs.python3.withPackages (ps: [ ps.cryptography ]))
         ];
-        meta.description = "behavioural check: the flake-update program against a fake forge";
+        meta.description = "behavioural check: the flake-update programs against a fake forge";
       }
       ''
         set -euo pipefail
@@ -259,8 +276,8 @@ let
           git -C "$bare" for-each-ref --format='%(refname:short) %(objectname)' refs/heads
         }
 
-        # run_program <label>: a fresh checkout as nixbot sets one up, then
-        # the program as the registry's entry point runs it.
+        # run_program <label> <program>: a fresh checkout as nixbot sets one
+        # up, then the program as the registry's entry point runs it.
         run_program() {
           rm -rf checkout home run-tmp nix-calls violations
           mkdir home run-tmp
@@ -284,7 +301,7 @@ let
               FAKE_NIX_CALLS="$TMPDIR/nix-calls" \
               FAKE_NIX_VIOLATIONS="$TMPDIR/violations" \
               FAKE_NIX_KEY_LINE="$TMPDIR/key/line" \
-              ${program}
+              "$2"
           ) >"$1.out" 2>&1 || status=$?
           sed "s/^/$1> /" "$1.out"
         }
@@ -328,59 +345,73 @@ let
             fail "$1: authentication check: nix's access token is not the minted token"
         }
 
+        # check_run <label>: what every successful run satisfies.
+        check_run() {
+          check_no_key "$1"
+          check_jwt "$1"
+          check_auth "$1"
+          [ "$status" = 0 ] || fail "$1: the program exited $status"
+          [ "$(tail -n1 requests | jq -r '"\(.method) \(.path) \(.auth)"')" = "DELETE /api/v3/installation/token minted" ] ||
+            fail "$1: the minted token was not revoked at exit"
+        }
+
+        # check_moved <label> <input>...: the forge has main and an
+        # update-<input> branch for exactly the inputs named, each one
+        # bot-authored commit ahead of main.
+        check_moved() {
+          label="$1"
+          shift
+          expected="$(printf '%s\n' main "''${@/#/update-}" | sort)"
+          [ "$(git -C "$bare" for-each-ref --format='%(refname:short)' refs/heads | sort)" = "$expected" ] ||
+            fail "$label: branches are $(git -C "$bare" for-each-ref --format='%(refname:short)' refs/heads | tr '\n' ' '), expected $(echo $expected)"
+          for input in "$@"; do
+            branch="update-$input"
+            [ "$(git -C "$bare" rev-parse "$branch^")" = "$base" ] &&
+              [ "$(git -C "$bare" rev-list --count "main..$branch")" = 1 ] ||
+              fail "$label: $branch is not one commit ahead of main"
+            who="$(git -C "$bare" log -1 --format='%an <%ae>|%cn <%ce>' "$branch")"
+            [ "$who" = ${lib.escapeShellArg "${author}|${author}"} ] ||
+              fail "$label: commit author and committer of $branch are '$who', expected '${author}'"
+          done
+        }
+
         case_1() {
           seed
           start_forge installed
 
-          run_program "case 1 run 1"
-          check_no_key "case 1 run 1"
-          check_jwt "case 1 run 1"
-          check_auth "case 1 run 1"
+          run_program "case 1 run 1" ${programs.flake-update}
+          check_run "case 1 run 1"
           grep -qxF "flake-update: App installation 777 on acme/widget" "case 1 run 1.out" ||
             fail "case 1 run 1: the log does not name the installation it looked up"
           mint="$(jq -c 'select(.path | endswith("/access_tokens")) | .body' requests | sort -u)"
           [ "$mint" = ${lib.escapeShellArg (builtins.toJSON mintRequest)} ] ||
             fail "case 1 run 1: the mint request is not restricted to the repository and two permissions: $mint"
-          [ "$status" = 0 ] || fail "case 1 run 1: the program exited $status"
-          [ "$(tail -n1 requests | jq -r '"\(.method) \(.path) \(.auth)"')" = "DELETE /api/v3/installation/token minted" ] ||
-            fail "case 1 run 1: the minted token was not revoked at exit"
           grep -q '"request":"POST git-receive-pack?"' git-requests || fail "case 1 run 1: nothing was pushed"
-          for branch in $(git -C "$bare" for-each-ref --format='%(refname:short)' refs/heads); do
-            case "$branch" in
-              main | update-nixpkgs | update-systems | update-utils) ;;
-              *) fail "case 1 run 1: unexpected branch $branch" ;;
-            esac
-          done
-          for input in nixpkgs systems utils; do
-            branch="update-$input"
-            git -C "$bare" rev-parse -q --verify "refs/heads/$branch" >/dev/null ||
-              fail "case 1 run 1: missing branch $branch"
-            [ "$(git -C "$bare" rev-parse "$branch^")" = "$base" ] &&
-              [ "$(git -C "$bare" rev-list --count "main..$branch")" = 1 ] ||
-              fail "case 1 run 1: $branch is not one commit ahead of main"
-            who="$(git -C "$bare" log -1 --format='%an <%ae>|%cn <%ce>' "$branch")"
-            [ "$who" = ${lib.escapeShellArg "${author}|${author}"} ] ||
-              fail "case 1 run 1: commit author and committer of $branch are '$who', expected '${author}'"
-          done
-          [ "$(grep -c . nix-calls)" = 3 ] || fail "case 1 run 1: expected one update per input: $(cat nix-calls)"
+          check_moved "case 1 run 1" systems utils
+          [ "$(grep -c . nix-calls)" = 2 ] || fail "case 1 run 1: expected one update per input: $(cat nix-calls)"
+
+          run_program "case 1 run 1 nixpkgs" ${programs.flake-update-nixpkgs}
+          check_run "case 1 run 1 nixpkgs"
+          check_moved "case 1 run 1 nixpkgs" nixpkgs systems utils
+          [ "$(grep -c . nix-calls)" = 1 ] && grep -q ' flake update nixpkgs ' nix-calls ||
+            fail "case 1 run 1 nixpkgs: expected an update of nixpkgs alone: $(cat nix-calls)"
 
           before="$(heads)"
-          run_program "case 1 run 2"
-          check_no_key "case 1 run 2"
-          check_jwt "case 1 run 2"
-          check_auth "case 1 run 2"
-          [ "$status" = 0 ] || fail "case 1 run 2: the program exited $status"
+          run_program "case 1 run 2" ${programs.flake-update}
+          check_run "case 1 run 2"
+          run_program "case 1 run 2 nixpkgs" ${programs.flake-update-nixpkgs}
+          check_run "case 1 run 2 nixpkgs"
           [ "$(heads)" = "$before" ] || fail "case 1 run 2: a branch head changed with no input moved"
 
           stop_forge
-          diff -u ${requestLines (run ++ run)} requests || fail "case 1: unexpected API requests"
+          diff -u ${requestLines (round ++ round)} requests || fail "case 1: unexpected API requests"
         }
 
         case_2() {
           seed
           start_forge uninstalled
           before="$(heads)"
-          run_program "case 2"
+          run_program "case 2" ${programs.flake-update}
           check_no_key "case 2"
           check_jwt "case 2"
           if grep -qF "flake-update: App installation" "case 2.out"; then
@@ -405,18 +436,33 @@ in
     email = "246545483+vanixiets-flake-updater[bot]@users.noreply.github.com";
   };
 
+  # The root inputs each flake-update program takes, as nixbot's flakeUpdate
+  # arguments. nixpkgs is the one package set the hosts build from, and an
+  # update of it can change stdenv and so rebuild everything, so it has a
+  # program of its own that runs only on Tuesdays and Fridays
+  # (./effects.nix); the nightly program takes every other root input of
+  # flake.lock, read from the lock at each run.
+  flake.lib.flakeUpdateSelections =
+    let
+      held = [ "nixpkgs" ];
+    in
+    {
+      flake-update.excludeInputs = [ "playwright-web-flake" ] ++ held;
+      flake-update-nixpkgs.inputs = held;
+    };
+
   perSystem =
     { pkgs, system, ... }:
     let
       linux = system == "x86_64-linux";
     in
     {
-      apps = lib.optionalAttrs linux {
-        flake-update = {
+      apps = lib.optionalAttrs linux (
+        lib.mapAttrs (name: _: {
           type = "app";
-          program = lib.getExe (mkFlakeUpdate pkgs pkgs.nix);
-        };
-      };
+          program = lib.getExe (mkFlakeUpdate pkgs pkgs.nix name);
+        }) selections
+      );
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
         flake-update-rehearsal.class = "small";
       };

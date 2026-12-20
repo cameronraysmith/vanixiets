@@ -41,26 +41,32 @@
 # concurrently; a {pr} lock would not do, since nixbot skips it on an event
 # without a pull request. Under it main resolves the build for `--rev` itself.
 #
-# flake-update refreshes the branch-tracking flake inputs on Tuesdays and
-# Fridays at 10:00 UTC, one `update-<input>` branch and pull request per
-# moved input, playwright-web-flake excluded (./flake-update.nix). nixbot
-# matches `when` against the UTC clock and knows no time zone
-# (nixbot/schedules.py), so the run starts at 05:00 New York time in winter
-# and 06:00 in summer, on the same Tuesday and Friday: its burst of builds
-# lands hours before the working day. magnetite's store collection
-# (harmonia-gc) runs hourly; while one that deletes holds gc.lock, builds and
-# substitutions register their temporary roots over its gc-socket and go on.
-# nixbot runs the effect from the default branch's tip in a checkout of it;
-# run it by hand with
-# `nbo schedule run flake-update flake-update -f`. It writes as the GitHub
-# App vanixiets-flake-updater: the program signs a JWT with the App's key,
-# looks up the App's installation on this repository and mints a one-hour
-# installation token narrowed to it with contents and pull_requests write,
-# which it revokes on exit. The key is in the run's sandbox for the whole
-# run, in nixbot's read-only secrets file even after the program drops its
-# own copies, and nixbot scopes secrets per repository, not per effect, so
-# any effect declared on main could name these two secrets; this `secrets`
-# list is a convention that review enforces.
+# flake-update refreshes the branch-tracking flake inputs every day at
+# 08:00 UTC, one `update-<input>` branch and pull request per moved input,
+# playwright-web-flake and nixpkgs excluded (./flake-update.nix). With no
+# dayOfWeek the run is daily. flake-update-nixpkgs refreshes nixpkgs alone
+# on Tuesdays and Fridays at 10:00 UTC: a nixpkgs update can change stdenv
+# and rebuild everything the hosts build, so it runs only on those two days.
+# The hours are UTC: nixbot matches `when` against the UTC clock and knows
+# no time zone (nixbot/schedules.py), so the nightly run starts at 03:00
+# New York time in winter and 04:00 in summer, and the nixpkgs run at 05:00
+# and 06:00, the local hour moving by one with daylight saving; each burst
+# of builds lands hours before the working day. magnetite's store collection
+# (harmonia-gc) runs hourly; while one that deletes holds gc.lock, builds
+# and substitutions register their temporary roots over its gc-socket and
+# go on.
+# nixbot runs each effect from the default branch's tip in a checkout of it;
+# run one by hand with `nbo schedule run flake-update flake-update -f` or
+# `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`. Both
+# write as the GitHub App vanixiets-flake-updater: the program signs a JWT
+# with the App's key, looks up the App's installation on this repository and
+# mints a one-hour installation token narrowed to it with contents and
+# pull_requests write, which it revokes on exit. The key is in the run's
+# sandbox for the whole run, in nixbot's read-only secrets file even after
+# the program drops its own copies, and nixbot scopes secrets per
+# repository, not per effect, so any effect declared on main could name
+# these two secrets; these `secrets` lists are a convention that review
+# enforces.
 #
 # pull-request-notes notes each commit a push to main added with the pull
 # request that landed it, under refs/notes/pull-requests
@@ -163,6 +169,23 @@
 
       flake-update = {
         program = config.apps.flake-update.program;
+        rehearsals = [ config.checks.flake-update-rehearsal ];
+        triggers.schedule = {
+          when = {
+            hour = 8;
+            minute = 0;
+          };
+          checkout = true;
+          lock = "flake-update";
+          secrets = [
+            "FLAKE_UPDATER_APP_ID"
+            "FLAKE_UPDATER_PRIVATE_KEY"
+          ];
+        };
+      };
+
+      flake-update-nixpkgs = {
+        program = config.apps.flake-update-nixpkgs.program;
         rehearsals = [ config.checks.flake-update-rehearsal ];
         triggers.schedule = {
           when = {

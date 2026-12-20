@@ -12,7 +12,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: Schedules are read from another ref or at another time
 
 - **WHEN** a pinned nixbot registers `onSchedule` definitions from a pull-request build or a non-default branch, drops them on a red default-branch build, or runs a scheduled effect from a commit other than the default branch's tip
-- **THEN** this assumption is void, and the `flake-input-refresh` requirement `The flake-input updater runs twice a week and on demand` loses the argument that the runs follow the schedule declared on the default branch and execute only reviewed code
+- **THEN** this assumption is void, and the `flake-input-refresh` requirement `The flake-input updater runs every day, nixpkgs twice a week, and on demand` loses the argument that the runs follow the schedule declared on the default branch and execute only reviewed code
 
 ### Requirement: A123 — nixbot runs a scheduled occurrence only within five minutes of its time, and never catches one up
 
