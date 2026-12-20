@@ -19,6 +19,7 @@
     { self', system, ... }:
     let
       declared = {
+        apm-skills-compose = [ "lock-filter" ];
         atomic = [ "help" ];
         carly-memory-sync = [ "integration" ];
         comment-gate = [ "self-test" ];
@@ -98,6 +99,10 @@
       testSizes.checks =
         {
           x86_64-linux = {
+            package-apm-skills-compose-test-lock-filter = {
+              class = "small";
+              measured = false;
+            };
             package-atomic-test-help.class = "small";
             package-carly-memory-sync-test-integration.class = "small";
             package-comment-gate-test-self-test.class = "small";
@@ -132,6 +137,10 @@
             package-with-sops-identity-test-integration.class = "small";
           };
           aarch64-darwin = {
+            package-apm-skills-compose-test-lock-filter = {
+              class = "small";
+              measured = false;
+            };
             package-atomic-test-help.class = "small";
             package-carly-memory-sync-test-integration.class = "small";
             package-comment-gate-test-self-test.class = "small";
