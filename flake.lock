@@ -522,16 +522,16 @@
     "gateway-api-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1793293058,
-        "narHash": "sha256-gZ4vp7BgHaej34AYy70wVYA5Ha/P5/3sn2BR0Kv6LoU=",
+        "lastModified": 1797622668,
+        "narHash": "sha256-tNqJDs86isY1JkGJTS8ydPwgE9iBiGAS1d8UP3ZZtAk=",
         "owner": "kubernetes-sigs",
         "repo": "gateway-api",
-        "rev": "e26d183dbbc1bb782b78addbd26faba03955c152",
+        "rev": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
         "type": "github"
       },
       "original": {
         "owner": "kubernetes-sigs",
-        "ref": "v1.7.0",
+        "ref": "v1.7.1",
         "repo": "gateway-api",
         "type": "github"
       }
