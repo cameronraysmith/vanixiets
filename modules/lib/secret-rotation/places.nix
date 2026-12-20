@@ -3,6 +3,9 @@
     clan = {
       description = "clan: regenerate the generator, then deploy the hosts that hold it";
     };
+    gitea = {
+      description = "Gitea on magnetite: change the account's password in Gitea, e.g. with `gitea admin user change-password` run as the gitea user";
+    };
     cloudflare = {
       description = "Cloudflare dashboard: My Profile > API Tokens; R2 > Manage API tokens";
       url = "https://dash.cloudflare.com/profile/api-tokens";

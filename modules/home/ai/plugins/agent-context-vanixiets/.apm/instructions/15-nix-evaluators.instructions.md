@@ -6,7 +6,7 @@ description: vanixiets many-attribute evaluators — which host evaluates with i
 
 Two evaluators answer to `nix-eval-jobs` in this fleet, and which one a host has is decided by its memory.
 A host with a known memory class (`flake.lib.hosts.<name>.memoryGiB` in `lib/hosts.nix`, turned into a bound by `flake.lib.nixEvalJobsBoundRules`) has [iets](https://github.com/numtide/iets) as `nix-eval-jobs`, capped at the bound's workers, and stock nix-eval-jobs beside it as `nix-eval-jobs-stock`.
-A host without one (blackphos, whose memory is `"unknown"`) has stock as `nix-eval-jobs` and no second name.
+A host without one has stock as `nix-eval-jobs` and no second name; the record without one is blackphos, a reserved name with no machine, whose memory is `"unknown"`.
 The bound is the default when you pass no `--workers` and the ceiling when you pass more, so asking for 4 workers on an 8 GiB Mac gets 1.
 The per-host table of memory, evaluator, bound and lock is in `modules/README.md` §Evaluators; read it there rather than from a copy.
 nixbot on magnetite evaluates pull requests with its own lock-wrapped iets (`vanixiets.nixbot.ietsEvaluator`), whatever the host's PATH holds.
