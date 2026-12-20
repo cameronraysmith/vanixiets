@@ -368,8 +368,9 @@ launchctl list | grep <service>  # darwin
 ```bash
 # Generate vars for all hosts
 # NixOS VPS: cinnabar (controller), electrum, galena, scheelite (peers)
-# Darwin: stibnite, blackphos, rosegold, argentum (peers)
-for host in cinnabar electrum galena scheelite stibnite blackphos rosegold argentum; do
+# Darwin: stibnite, rosegold, argentum (peers); blackphos is a reserved name with
+# no machine, so it is neither generated for nor deployed
+for host in cinnabar electrum galena scheelite stibnite rosegold argentum; do
   clan vars generate $host
 done
 
@@ -383,7 +384,6 @@ clan machines update scheelite
 
 # Deploy Darwin peers
 clan machines update stibnite
-clan machines update blackphos
 clan machines update rosegold
 clan machines update argentum
 

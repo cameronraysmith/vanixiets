@@ -428,7 +428,7 @@ Supports ADR-0014 principle 2 (Template duality): forces us to use what we build
 
 ## Measurement approach
 
-Fleet configuration: 4 darwin machines (stibnite, blackphos, rosegold, argentum) and 4 nixos machines (cinnabar, electrum, galena, scheelite).
+Fleet configuration: 3 darwin machines (stibnite, rosegold, argentum), a darwin configuration under the reserved name blackphos with no machine, kept as the template for the next MacBook, and 4 nixos machines (cinnabar, electrum, galena, scheelite).
 
 ### Reproducibility metrics
 

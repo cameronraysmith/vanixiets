@@ -812,7 +812,7 @@ Migration completed across 8-machine fleet (4 darwin: stibnite, blackphos, roseg
 - Deployment method (darwin-rebuild or clan machines)
 
 **Outputs**:
-- Darwin machines (stibnite, blackphos, rosegold, argentum) updated via darwin-rebuild
+- Darwin machines (stibnite, rosegold, argentum) updated via darwin-rebuild; blackphos is a reserved name with no machine, so nothing deploys its configuration
 - NixOS VPS (cinnabar, electrum, galena, scheelite) updated via clan machines
 - Services restarted as needed
 - New generation activated

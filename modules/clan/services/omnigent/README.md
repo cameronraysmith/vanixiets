@@ -303,7 +303,7 @@ Cameron's workers select `personal` and `work`; Janette's select only `personal`
 Claude setup-token delivery remains disabled.
 A deploy request generator, named `<worker-user>-deploy-request` with file `key`, has no prompt: it runs `ssh-keygen -t ed25519` into a shared secret services `key` (worker-owned, mode `0400`) and a public `key.pub`, which the fleet deployer on cinnabar authorizes for that worker.
 When the key is selected, the worker's Home Manager declares the `fleet-deployer` SSH alias (the deployer endpoint, `IdentitiesOnly`, `ForwardAgent no`) and a `fleet-deploy` command running `ssh fleet-deployer deploy "$@"`.
-Every inventory worker declares it disabled through the single `deployRequestEnrolled` flag in `modules/clan/inventory/services/omnigent.nix`; enrollment generates `vars/shared/<worker-user>-deploy-request` and flips the flag in the same commit.
+Every inventory worker takes its enablement from the single `deployRequestEnrolled` flag in `modules/clan/inventory/services/omnigent.nix`, which is `true`, so every worker's key is enabled, with each worker user's key enrolled under `vars/shared/<worker-user>-deploy-request`; setting the flag to `false` drops the key from every worker's credential sources.
 These declarations do not enroll ciphertext: the real machine configuration must fail its credential source assertions until the operator enrolls every selected source under `vars/shared`.
 Worker `enable = false` does not bypass that prerequisite for building or deploying the machine.
 The fleet obligations read the five declarations and their generator files directly from each real machine configuration, without synthetic delivery copies.

@@ -48,7 +48,7 @@ nix run .#darwin -- <hostname> . --dry
 
 | Argument | Required | Description |
 |----------|----------|-------------|
-| `hostname` | Yes | Darwin machine hostname (e.g., `stibnite`, `blackphos`) |
+| `hostname` | Yes | Darwin machine hostname (e.g., `stibnite`, `rosegold`) |
 | `flake` | No | Flake path (default: remote GitHub repo) |
 | `NH_FLAGS` | No | Flags passed to nh: `--dry`, `--verbose`, `--ask` |
 
@@ -59,7 +59,7 @@ nix run .#darwin -- <hostname> . --dry
 nix run .#darwin -- stibnite . --dry
 
 # Apply with verbose output
-nix run .#darwin -- blackphos . --verbose
+nix run .#darwin -- rosegold . --verbose
 
 # Ask for confirmation before applying
 nix run .#darwin -- stibnite . --ask

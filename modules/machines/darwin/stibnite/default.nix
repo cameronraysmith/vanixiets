@@ -103,7 +103,7 @@ in
       # service (modules/clan/inventory/services/nix-builders.nix): stibnite
       # dispatches native x86_64-linux work to magnetite and x86_64-linux kvm
       # work to pyrite, the fleet's only /dev/kvm, and serves aarch64-darwin
-      # builds to magnetite as `nixbuild`, on battery or AC.
+      # builds to magnetite and pyrite through nix-grpc-daemon, on battery or AC.
 
       # Colima for OCI container management
       services.colima = {

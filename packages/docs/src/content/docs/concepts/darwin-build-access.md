@@ -27,30 +27,33 @@ Nothing lands locally, so a caller that needs the output path locally wants the 
 
 | | Remote builder | Remote store |
 |---|---|---|
-| Configured as | `nix.buildMachines`, set by the service's `dispatcher` role | `/etc/nix/<builder>-store-uri` on each dispatcher, one per builder it uses |
+| Configured as | `nix.buildMachines`, set by the service's `dispatcher` role | nothing in the service: `--store ssh-ng://<host>.vanixiets.internal` on one invocation, under the caller's own login |
 | Evaluation | caller | caller |
 | Build | the builder | the builder |
 | Output closure | copied back to the caller | stays in the builder's store |
 | Intended caller | nixbot building `checks.aarch64-darwin`, or a developer or operator who needs an aarch64-darwin result locally, such as building or testing Darwin configurations from magnetite | a machine whose store is empty and stays empty |
 
-Both mechanisms speak `ssh-ng` to the same account through the same ssh alias, which is what the `nix-builders-wiring` check pins.
-Legacy `ssh://`, which would run `nix-store --serve` on the far side, is deliberately not served.
+The service configures only the remote builder.
+Each dispatcher's entry names the builder as `grpc://[<builder's mesh address>]:50051?ca-cert=/run/nix-grpc-store/ca.crt&connect-timeout=5`, the address being the builder's `address` in the host registry, and the `nix-builders-wiring` check pins that URI and every other field of the entry.
+The client key that URI needs is mode `0400`, owned by root, or by `nix-grpc-daemon` on a machine that also builds, because the dispatcher's build hook runs as root inside its nix daemon; a user's own `nix` therefore cannot open a `grpc://` store, and a remote store build goes over that user's ssh login instead.
 
 ## Who dispatches to whom
 
 Stibnite dispatches to magnetite and pyrite, for native x86_64-linux work and x86_64-linux kvm work respectively, and does not dispatch to rosegold or argentum.
 Magnetite dispatches aarch64-darwin work, nixbot's included, to stibnite only, with `builders-use-substitutes` so a builder fetches from the shared binary cache what it can rather than receiving it over ZeroTier, and does not dispatch to pyrite.
-Magnetite excludes rosegold and argentum until the binary cache holds nixbot's darwin outputs; re-admitting one means deleting its name from magnetite's `exclude` in `modules/clan/inventory/services/nix-builders.nix` and redeploying magnetite.
-Every builder authorizes every dispatcher's key, so an exclusion decides only where a dispatcher sends work, not who may connect.
+Pyrite dispatches x86_64-linux work to magnetite and aarch64-darwin work to stibnite, also with `builders-use-substitutes`, and builds locally when neither is reachable.
+Every dispatcher excludes rosegold and argentum until the binary cache holds nixbot's darwin outputs; re-admitting one means deleting its name from a dispatcher's `exclude` in `modules/clan/inventory/services/nix-builders.nix` and redeploying that dispatcher.
+Every builder grants every other dispatcher's certificate the `trusted` role, so an exclusion decides only where a dispatcher sends work, not who may connect.
 
-On every builder, darwin included, the forced command is `nix-daemon --stdio` directly.
+On every builder, darwin included, `nix-grpc-daemon` listens on port 50051 in front of the local nix daemon.
+A NixOS builder binds the wildcard through socket activation and opens the port only on its mesh interfaces; nix-darwin has no per-interface firewall, so a darwin builder binds its mesh address instead and keeps the daemon running.
 A darwin laptop accepts dispatched builds on battery or AC.
 Darwin builders also run the nix daemon with `nix.daemonProcessType = "Background"` and `nix.daemonIOLowPriority = true`, so the owner's foreground work keeps the CPU and disk.
 Those two settings are host-wide and apply to the owner's local builds too.
 
 A builder that cannot be reached is skipped rather than waited on.
-Every dispatcher's ssh block sets `BatchMode yes`, so the daemon is never parked on a prompt it cannot answer, `ConnectTimeout 5`, so an asleep or off-mesh host does not absorb the full TCP retry schedule, and `ServerAliveInterval 15` with `ServerAliveCountMax 2`, so a session to a host that suspends mid-transfer is torn down.
-Nix then marks that machine disabled for the rest of the build and reconsiders the remaining builders, or builds locally where it can.
+Every dispatcher's store URI sets `connect-timeout=5`, well below the plugin's 30 s default, so an asleep or off-mesh laptop does not hold a build for half a minute.
+After its connection retries Nix marks that builder disabled for the rest of the build hook's lifetime and reconsiders the remaining builders, or builds locally where it can.
 Work that only the missing builder could take fails as `missing system features` rather than degrading to some other route.
 
 ## What the builder entries claim, and why
@@ -58,9 +61,9 @@ Work that only the missing builder could take fails as `missing system features`
 `systems` is `aarch64-darwin` alone on every darwin builder.
 `nix config show extra-platforms` on stibnite reports `aarch64-darwin` and nothing else, so advertising `x86_64-darwin` would route derivations the machine refuses to build.
 
-Stibnite's `maxJobs` is 4.
-Stibnite has 18 logical cores, 12 performance and 6 efficiency, and 64 GiB of memory, and it is also a laptop in interactive use that commits 12 cores and 48 GiB to colima when it runs.
-The remote share is deliberately a minority of the machine.
+Stibnite's `maxJobs` is 16.
+Stibnite has 18 logical cores and 64 GiB of memory, and most darwin work dispatched to it is small derivations whose cost is the latency of each dispatch rather than CPU.
+The cost of that share is that 16 jobs can oversubscribe memory when colima, which takes 48 GiB, runs during several large builds.
 
 Rosegold's and argentum's `maxJobs` is 2.
 Their machine files record no hardware notes to size a share from, so they take the service contract's fallback of 2 rather than a number chosen without measurement.
@@ -87,18 +90,14 @@ No login key authorizes building on another machine.
 
 ## What an operator must do
 
-Three steps are the operator's.
+Adding a builder or a dispatcher is an entry under `roles.builder.machines` or `roles.dispatcher.machines` in `modules/clan/inventory/services/nix-builders.nix`; a builder's entry names its systems, features, job share and its `address`, read from the host registry.
+The `nix-builders-wiring` check lists the builders and dispatchers and every entry each dispatcher schedules, so the same change updates its lists and expected entries.
 
-Run `clan vars generate <dispatcher>` when a dispatcher's keypair is rotated or first created, and commit the resulting encrypted private half and public value under `vars/per-machine/<dispatcher>/`.
-The builders' authorizations read those values at evaluation time, so an ungenerated key is an evaluation failure rather than a silent grant.
+Run `clan vars generate <machine>` for each machine the change adds or whose builder addresses change, and commit the result under `vars/`.
+The CA, generator `nix-grpc-ca`, is generated once and shared by every machine; each machine's certificate, generator `nix-grpc-cert`, is signed by it at generation time and regenerated when its subject alternative names change, as they do when a machine becomes a builder.
 
-Activate every builder and every dispatcher the change touches: `clan machines update magnetite` or `clan machines update pyrite` for the NixOS ends, and `just activate` on stibnite, rosegold and argentum for the darwin ends.
-A dispatcher's activation installs its build-machine entries, ssh aliases and store URIs, and a builder's installs the account and its authorized keys.
-
-Creating a macOS account requires Full Disk Access when `darwin-rebuild` runs over ssh, so the first activation of each Mac that gains `nixbuild` should run in a graphical session on the machine.
-Each darwin builder's activation also adds `nixbuild` to macOS's `com.apple.access_ssh` service ACL: it checks membership with `dseditgroup -o checkmember` and adds the account with `dseditgroup -o edit -a nixbuild -t user com.apple.access_ssh` only when it is missing.
-That ACL nests only the admin group, so without the entry the build account is refused by sshd before the key is ever consulted, and the failure reads as `Permission denied (publickey)` with a correct key installed.
-The builder setting `authorizeSshAccessGroup = false` turns that step off for a host whose ACL is managed by hand.
+Deploy every builder and every dispatcher the change touches: `clan machines update magnetite` or `clan machines update pyrite` for the NixOS ends, and `just activate` on stibnite, rosegold and argentum for the darwin ends.
+A dispatcher's deploy installs its build-machine entries, the `grpc://` store plugin and the links to its certificate, key and CA under `/run/nix-grpc-store`, and a builder's installs `nix-grpc-daemon` with its certificate and the CN rules that name the dispatchers.
 
 ## What CI asks of the darwin builders
 

@@ -279,7 +279,7 @@ resource.google_compute_instance.galena = {
 | Output | Command |
 |--------|---------|
 | `darwinConfigurations.stibnite` | `clan machines update stibnite` |
-| `darwinConfigurations.blackphos` | `clan machines update blackphos` |
+| `darwinConfigurations.blackphos` | none: a reserved name with no machine, kept as the template for the next MacBook |
 | `nixosConfigurations.cinnabar` | `clan machines update cinnabar` |
 | `homeConfigurations."crs58@aarch64-darwin"` | `nh home switch` |
 

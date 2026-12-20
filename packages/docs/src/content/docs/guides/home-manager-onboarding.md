@@ -187,8 +187,10 @@ Deploy the machine configuration:
 
 **Darwin:**
 ```bash
-darwin-rebuild switch --flake .#blackphos
+darwin-rebuild switch --flake .#<hostname>
 ```
+
+blackphos, the host in the examples above, is a reserved name with no machine, so until a MacBook takes the name its configuration is only built: `nix build .#darwinConfigurations.blackphos.system`.
 
 **NixOS:**
 ```bash

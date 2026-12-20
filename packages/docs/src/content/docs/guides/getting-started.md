@@ -134,7 +134,7 @@ darwin-rebuild switch --flake .#<hostname>
 
 # Examples:
 darwin-rebuild switch --flake .#stibnite
-darwin-rebuild switch --flake .#blackphos
+darwin-rebuild switch --flake .#rosegold
 ```
 
 ## Essential commands
