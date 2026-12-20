@@ -354,6 +354,11 @@ If your editor shows a conflict after you mark, your mark is not saved: reload a
 - W1 Docs fix #1233
 ```
 
+## Who reads the queue
+
+The queue's one reader is the person steering, who reads it cold, often hours after it was written and on a phone.
+Every item, thread entry and reply about an item passes `agent-context-core` §What the reader already knows: a word that reader cannot look up is replaced by what it stands for.
+
 ## Common mistakes
 
 - Folding Expedite into Decisions: stale state already costing now goes first, with the action that clears it.

@@ -10,7 +10,7 @@ The grounding is Williams, Gopen & Swan, Pinker, Thomas & Turner, and McEnerney;
 
 ## The rules
 
-1. Curse of knowledge: before writing, name the intended reader.
+1. Curse of knowledge: before writing, name the intended reader, as `agent-context-core` §What the reader already knows requires of every message, chat and briefs included.
     Define any term that reader would pause on.
     Give a one-sentence map before a multi-paragraph argument.
     A frequent case is an undefined internal reference: a stage, wave or task number, a conversational code such as Q3, an agent name, "the operator", or "the plan", which the reader has no way to look up.

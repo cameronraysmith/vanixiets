@@ -1,5 +1,5 @@
 ---
-description: Reference-code convention for findings and decisions, the scr/foc/ref/eli aliases, copying to the clipboard with cb and writing the human's commands for fish, avoided phrases, the blocking-questions numbered-list protocol, and the rule that keeps coordination labels out of commits, pull requests, issues, comments and docs.
+description: Reference-code convention for findings and decisions, the scr/foc/ref/eli aliases, copying to the clipboard with cb and writing the human's commands for fish, avoided phrases, the blocking-questions numbered-list protocol, writing every message for what its reader already knows, and the rule that keeps coordination labels out of commits, pull requests, issues, comments and docs.
 ---
 
 ## Communication
@@ -27,6 +27,13 @@ The questions are printed in the response.
 
 Lead with the conclusion and follow with evidence; closing lines carry the decision or the next action, not a summary of what was already said.
 
+### What the reader already knows
+
+Before sending anything to a person or to another agent, chat included, model what that reader already knows: check each term the reader has not been given in the same text or exchange.
+A term the reader cannot look up, in the repository, in a system they can open, or in a definition given in the same text, is replaced by what it stands for.
+Do "the commands you run yourself, once, because they need your private key, take about 45 minutes", not "the sitting takes 45 minutes".
+The fault is the curse of knowledge, and its symptom is private vocabulary, a term coined inside the work and then used as if shared (`preferences-prose-clarity` rule 1); a reference code passes once its item has been given in the same exchange or file.
+
 ## Outward-facing writing
 
 Commit subjects and bodies, pull-request titles, bodies and review comments, Linear issue titles and descriptions, code comments, docs, ADRs, changelogs and messages shown to users are read later by someone who was not there.
@@ -36,7 +43,8 @@ Take every noun from the repository — a package, file, option, check, systemd 
 Use a term we coined only where the text says what it means.
 A name points to more detail; it never replaces saying what changed.
 
-Labels invented to coordinate the work meet neither requirement, so they stay in conversation, subagent briefs and the plan that defines them: stage, wave or task numbers, codes such as Q1 or D3, agent and session names, "the operator" as the one who decides, jj change ids of unpublished work, and "the plan" or "the earlier fix" when the text does not say which.
+Labels invented to coordinate the work meet neither requirement, so they stay out of outward-facing text: stage, wave or task numbers, codes such as Q1 or D3, agent and session names, "the operator" as the one who decides, jj change ids of unpublished work, and "the plan" or "the earlier fix" when the text does not say which.
+In a conversation, a brief or a plan, such a label appears only where that same text says what it means, or after the reader has been given its meaning in the same exchange.
 An OpenSpec change's own files (`openspec/changes/**`) may use its task numbers and design ids and, like ADRs and other decision records, hold the dated record of who decided what; cited from anywhere else, state what the task does or the reason the decision gives, then give the file.
 A new heading in those files should name its content rather than an ordinal.
 Everywhere else, state what the repository now does and the reason, never who chose it or that and when it was decided, approved or authorized: no "the operator", "we decided", "per the decision of <date>", "approved by" or "at the request of".
