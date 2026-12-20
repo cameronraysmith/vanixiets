@@ -165,10 +165,15 @@ in
     };
 
   flake.secretRotation.secrets = {
+    # The value is the admin account's password only when the account is
+    # created: gitea-setup passes it to `gitea admin user create` while no
+    # account exists, and never afterwards, so regenerating the var changes
+    # no password. The password is changed in Gitea, and the new value is
+    # then stored in the var.
     "vars:gitea-admin-password" = {
       origin = "generated";
-      place = "clan";
-      procedure = "regenerate";
+      place = "gitea";
+      procedure = "reissue-set";
       class = "service-shared";
       risk = "outside";
     };

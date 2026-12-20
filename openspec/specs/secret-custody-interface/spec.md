@@ -57,7 +57,8 @@ Each file whose recipients were narrowed SHALL have been re-encrypted with a new
 
 ### Requirement: The correspondence check runs on public data at static cost
 
-`checks.x86_64-linux.sops-correspondence` SHALL exist on x86_64-linux only, under an attribute name that depends on no evaluated host configuration, SHALL read only `.sops.yaml`, `sops/users/*/key.json`, `sops/machines/*/key.json`, sops metadata of files under `secrets/` and user `meta.sshKeys`, and SHALL fail when it finds no anchor, no rule or no file.
+`checks.x86_64-linux.sops-correspondence` SHALL exist on x86_64-linux only, under an attribute name that depends on no evaluated host configuration, and SHALL read only `.sops.yaml`, `sops/users/*/key.json`, `sops/machines/*/key.json`, sops metadata under `secrets/`, `sops/secrets/` and `vars/`, `flake.secretRotation.readerKeys`, the enrolled NixOS hosts and `flake.lib.fleetDeployer`.
+It SHALL fail when it finds no anchor, no rule or no file.
 
 #### Scenario: The check runs on the repository as it is
 - **WHEN** `nix build .#checks.x86_64-linux.sops-correspondence` runs on a tree satisfying every invariant
@@ -69,7 +70,8 @@ Each file whose recipients were narrowed SHALL have been re-encrypted with a new
 
 ### Requirement: The correspondence check compares user anchors and clan user keys with login keys
 
-The check SHALL fail when a `.sops.yaml` user anchor, or a `sops/users/<u>/key.json` public key, differs from `ssh-to-age` of the first `meta.sshKeys` entry of the flake user it is mapped to by the check's static table.
+The check SHALL fail when a `.sops.yaml` anchor differs from the `recipient` of the `flake.secretRotation.readerKeys` entry it is named after, or when `sops/users/<u>/key.json` does not list exactly the recipients of the entries whose `clanUsers` name `<u>`; `sops/users/fleet-deployer/key.json` SHALL instead equal `flake.lib.fleetDeployer.keys.age`.
+It compares no login key and no host key.
 
 #### Scenario: A user anchor is changed
 - **WHEN** a mutant case replaces the `&raquel-user` key with another valid age key
@@ -93,7 +95,7 @@ The check SHALL fail when a tracked file under `secrets/` carries a recipient se
 
 ### Requirement: The correspondence check accounts for every anchor
 
-The check SHALL fail when a `.sops.yaml` anchor is not classified in its static table as user, machine, runner or recovery, or when a classified name has no anchor.
+The check SHALL fail when a `.sops.yaml` anchor is not named after a `flake.secretRotation.readerKeys` entry, or when an entry with the `root`, `home`, `ci` or `recovery` role or an enrolled NixOS machine has no anchor.
 
 #### Scenario: An unclassified anchor is added
 - **WHEN** a mutant case adds an anchor `&stranger` with a valid age key

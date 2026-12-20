@@ -60,7 +60,7 @@ QEMU tests need `kvm`, which only Pyrite advertises, and systemd-nspawn containe
 The form that keeps a runtime test on Pyrite is `ssh pyrite.vanixiets.internal nix build --builders '' '<source>#vmTests.x86_64-linux.<name>'` against a source already on Pyrite, a checkout there or the store path `nix flake archive --to ssh-ng://pyrite.vanixiets.internal` prints.
 `nix build --store ssh-ng://pyrite… --builders ''` from another host does not: the flag does not reach Pyrite's daemon, which on 2026-11-24 handed such a `fleet-ingress` build to Magnetite (`magnetite: building …` in `logs/tsc-1-fleet-ingress-20261124-111732.log`).
 
-No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, blackphos) before it has passed in a clone, and a task whose verification is such a step cites the passing record under `/Users/Shared/vanixiets/darwin-vm-test/passed/`.
+No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) before it has passed in a clone, and a task whose verification is such a step cites the passing record under `/Users/Shared/vanixiets/darwin-vm-test/passed/`.
 A system-level effect is one that reaches beyond the acting account's own home, preferences and keychain: another account, privacy grants, the system's accounts and groups, launchd's system domain, `/etc`, or the boot.
 The clones are darwin clone tests, `darwinVmTests.aarch64-darwin.<name>`, run by hand on stibnite with `just host darwin-vm-test <name>` (`modules/README.md` §On-demand darwin clone tests); `apps.test-account-reset` runs the reset only after a passing run of `darwin-test-account-reset` recorded that exact build.
 

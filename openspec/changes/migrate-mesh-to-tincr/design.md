@@ -69,7 +69,7 @@ The table states the contract as it stands on `main`; a change to any row is des
 | Field | `fqdn` | `"<name>.${fleet.domain}"`, derived, never written |
 | Field | `address` | `mesh.addressOf mesh.instance name`, derived, never written |
 | Field | `endpoints` | `[ "<public name or address> [port]" ]` other peers dial; `[ ]` behind NAT (cinnabar and magnetite have one each) |
-| Field | `meshCrypto` | `"default"` or `"pq"`, default `mesh.crypto`; `"pq"` writes `SPTPSCipher` and `SPTPSKex` into the member's host file on every peer; a phone's record refuses `"pq"`. The six NixOS hosts are `"pq"`, the Macs and phones `"default"` |
+| Field | `meshCrypto` | `"default"` or `"pq"`, default `mesh.crypto`; `"pq"` writes `SPTPSCipher` and `SPTPSKex` into the member's host file on every peer; a phone's record refuses `"pq"`. Every NixOS and darwin member is `"pq"`, the phones `"default"` |
 | Field | `deployUser` | `"root"` for NixOS, the admin account for darwin, `null` for android |
 | Field | `targetHost` | `"<deployUser>@<name>.zt"`, derived, `null` without a `deployUser`: the one address every deploy path names (darwin `clan.core.networking.targetHost`, inventory `deploy.targetHost`, the fleet deployer's probe); D13 moves it to `fqdn` at the flip |
 | Field | `enrolled` | derived: whether `sops/machines/<name>` exists in the committed flake source; only enrolled non-phone members are peers |
@@ -204,14 +204,14 @@ Each group is one stacked pull request on top of C, except A and B, whose work i
 - **Alternatives considered**: tincr through Homebrew or by hand, rejected as a repeat of today's out-of-band ZeroTier install; wireguard for the Macs, rejected because it is hub-and-spoke and unnecessary once tincr's darwin module covers them (F22).
 - **Boundary**: source-versus-delivered: the darwin module has no `openFirewall`, `dns` or `socketActivation` options, so what reaches the host is read after activation (`launchctl print system/org.tincr.vanixiets`, `ifconfig utun10`, `scutil --dns`).
 
-### D9: The key exchange is chosen per host, post-quantum between the servers
+### D9: The key exchange is chosen per host, post-quantum between every NixOS and darwin member
 
 - **Choice**: each registry record carries `meshCrypto`, passed to the service as that peer's `crypto` setting.
   `"pq"` writes `SPTPSCipher = aes-256-gcm` and `SPTPSKex = x25519-mlkem768` into the member's host file as every peer renders it; `"default"` writes neither, so the link uses ChaCha20-Poly1305 and X25519.
-  The six NixOS hosts are `"pq"`; the Macs and the phones keep `"default"`, and a phone's record refuses `"pq"`.
-- **Rationale**: tincr applies `SPTPSCipher` and `SPTPSKex` per link, only when both ends' host files ask for them, and ignores them in `tinc.conf` (tincr `docs/COMPAT.md`, `docs/OPERATING.md` "Post-quantum key exchange"); so a link between two servers takes the hybrid exchange and every link to a Mac or a phone stays classical.
+  Every NixOS and darwin member is `"pq"`: the six NixOS hosts first, then stibnite, argentum and rosegold one at a time. An android member cannot carry the hybrid exchange, so a phone's record refuses `"pq"` and the phones stay classical.
+- **Rationale**: tincr applies `SPTPSCipher` and `SPTPSKex` per link, only when both ends' host files ask for them, and ignores them in `tinc.conf` (tincr `docs/COMPAT.md`, `docs/OPERATING.md` "Post-quantum key exchange"); so a link between two NixOS or darwin members takes the hybrid exchange and every link to a phone stays classical.
   A C tinc node such as tincapp ignores the two lines in other members' files and keeps the defaults on its own links, which `vmTests.x86_64-linux.tincr-mesh` witnesses with a C tinc device joined to a `"pq"` hub.
-  One fleet-wide switch could not be rolled out host by host: each end decides a link's exchange from its own copies of both host files, and a deployed and an undeployed node disagree and refuse the link, so the servers move together and the Macs are not tied to their deploys.
+  One fleet-wide switch could not be rolled out host by host: each end decides a link's exchange from its own copies of both host files, and a pair whose files disagree does not fall back to the classical exchange and does not connect. So a host and its peers must run commits on the same side of a change to that host's `meshCrypto`: the servers moved together, each Mac moved alone, and after its switch a host is never activated from, or rolled back to, a commit older than the switch.
 - **Alternatives considered**: tincr's default crypto mesh-wide, the instance's first setting, with `"pq"` available but not enabled; replaced once the servers could move together.
   tincr's own Android app is in the pinned source (`tincr-app`, with an `android-mesh` check) but its publication was not verified (2026-11-18); revisit the phones' client, and their crypto, when it is published.
 
