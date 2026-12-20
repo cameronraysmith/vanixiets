@@ -72,14 +72,19 @@ A check whose recent runs on the build service take longer than its size class a
 
 ### Requirement: A check declared without a measurement is reported once its runs measure it
 
-A check declared without a measured run SHALL reach the operator as a low-priority alert once it has three runs within 30 days, naming its median and slowest run, its declared class and the class its runs give, so that its declaration is corrected.
+A check declared without a measured run SHALL reach the operator once a week, once it has three runs within 30 days, in one low-priority alert that lists every such check with its median, its run count, its declared class and the class its runs give, and names how to print the table that corrects their declarations. Such a check is a declaration to complete, not a fault, so it SHALL NOT be posted one alert per check nor every day.
 
-**Discharged by**: `test-size-classes-interface` requirement `CheckOutgrewItsClass reports a check over its class limit`, resting on world assumption `A223 — nixbot times an attribute's build from its builder slot to its completion, and an output already present gets no duration`.
+**Discharged by**: `test-size-classes-interface` requirement `ChecksReadyToClassify lists the unmeasured checks with three runs once a week`, resting on world assumption `A223 — nixbot times an attribute's build from its builder slot to its completion, and an output already present gets no duration`.
 
 #### Scenario: A check declared without a measurement gains three runs
 
 - **WHEN** a check declared medium and unmeasured has three runs in the last 30 days, each taking about 30 seconds
-- **THEN** a low-priority alert names the check, its median, its slowest run, its declared class and the class its runs give, small
+- **THEN** the next Monday's low-priority alert lists the check, its median, its run count, its declared class and the class its runs give, small
+
+#### Scenario: Many checks are ready at once
+
+- **WHEN** a hundred checks declared without a measurement have three runs each
+- **THEN** one alert is posted that Monday, listing the first 25 and the number of the rest, and no other day posts about them
 
 ### Requirement: Every enormous test runs weekly with a visible result
 

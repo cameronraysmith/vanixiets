@@ -15,13 +15,16 @@
 # flake.lib.enormousTests lists the x86_64-linux runtime tests declared
 # enormous. flake.lib.checkSizes maps every check of the two gated systems,
 # by the attribute path nixbot records (`checks.<system>.<name>`), to its
-# `class` and `measured`; fleet-alert's CheckOutgrewItsClass renders its
-# per-check limits from it (design D10).
+# `class` and `measured`; fleet-alert's CheckOutgrewItsClass and
+# ChecksReadyToClassify render their per-check lists from it.
+# flake.lib.checkSizeDeclarations adds where each entry is declared, which
+# `just nix classify-ready` prints.
 {
   config,
   lib,
   flake-parts-lib,
   withSystem,
+  self,
   ...
 }:
 let
@@ -101,5 +104,46 @@ in
         )
       ) config.flake.lib.gatedSystems
     );
+    # The file of the definition holding each gated check's entry,
+    # relative to the flake's root, and the line of its name when that
+    # definition is an attribute set written out literally; null when the
+    # names are generated, as in a mapAttrs. A definition under mkIf or
+    # mkMerge, as a module-level mkIf leaves it, is unwrapped first.
+    checkSizeDeclarations =
+      let
+        plain =
+          v:
+          {
+            "if" = if v.condition then plain v.content else [ ];
+            merge = lib.concatMap plain v.contents;
+            override = plain v.content;
+            order = plain v.content;
+          }
+          .${v._type or ""} or [ v ];
+      in
+      lib.listToAttrs (
+        lib.concatMap (
+          system:
+          withSystem system (
+            { options, ... }:
+            lib.concatMap (
+              d:
+              lib.concatMap (
+                value:
+                map (
+                  name:
+                  lib.nameValuePair "checks.${system}.${name}" (
+                    config.flake.lib.checkSizes."checks.${system}.${name}"
+                    // {
+                      file = lib.removePrefix "${self.outPath}/" (builtins.head (lib.splitString ", via " d.file));
+                      line = (builtins.unsafeGetAttrPos name value).line or null;
+                    }
+                  )
+                ) (builtins.attrNames value)
+              ) (plain d.value)
+            ) options.testSizes.checks.definitionsWithLocations
+          )
+        ) config.flake.lib.gatedSystems
+      );
   };
 }

@@ -86,6 +86,13 @@
 #   sizeWindowLeg, the one leg on the deployed table, that the window's
 #   five evaluations post one check once and that the query the evaluator
 #   reads lists every check the gated systems declare once in each list.
+# - readyRuleClause: ChecksReadyToClassify scans only the checks declared
+#   `measured = false`, opens on Mondays only, posts at priority low to the
+#   evaluator's topic and returns no row with nothing to list; the mutants
+#   readyEveryDay, readyWarning, readyNoHaving and readyMeasuredListed must
+#   each fail. The fixture leg readyWeeklyLeg requires one post on a Monday,
+#   none on the other six days, and one again the next Monday, and the
+#   runtime mutant readyDailyWindow, the rule opening every day, must fail it.
 # - withdrawnClause: a withdrawn rule is in neither the evaluator's rule
 #   list nor promtool's file, CheckOutgrewItsClass is deployed, and the
 #   mutants withdrawnReEnabled and sizeWithdrawnByDefault must fail.
@@ -146,7 +153,8 @@
 # ietsHealthRule cases run PullRequestQueueWaitBurn's and
 # IetsEvaluationUnhealthy's queries on GreptimeDB 1.2.1,
 # and its convergenceRule case ConvergenceBehind's;
-# vmTests.x86_64-linux.alert-rule-sql runs CheckOutgrewItsClass's.
+# vmTests.x86_64-linux.alert-rule-sql runs CheckOutgrewItsClass's and
+# ChecksReadyToClassify's.
 {
   self,
   lib,
@@ -1975,6 +1983,78 @@
           touch "$out"
         '';
 
+      # ChecksReadyToClassify scans only the checks declared
+      # `measured = false`, opens on Mondays only, posts at priority low to
+      # the evaluator's topic and returns no row with nothing to list.
+      readyRuleFindings =
+        checkSizes: rule:
+        let
+          unmeasured = lib.filter (n: !checkSizes.${n}.measured) (builtins.attrNames checkSizes);
+          clause =
+            if unmeasured == [ ] then
+              "WHERE false AND "
+            else
+              "WHERE attr IN (${lib.concatMapStringsSep ", " (n: "'${n}'") unmeasured}) AND ";
+        in
+        lib.optional (!lib.hasInfix clause rule.expr) "no scan clause ${builtins.toJSON clause}"
+        ++
+          lib.optional ((rule.window.weekday or null) != 1 || (rule.window.daily or false))
+            "its window ${builtins.toJSON (rule.window or null)} does not open on Mondays only"
+        ++ lib.optional (
+          rule.severity != "info"
+        ) "its severity ${rule.severity} does not post at priority low"
+        ++ lib.optional (rule ? topic) "it posts to ${rule.topic}, not the evaluator's topic"
+        ++ lib.optional (
+          !lib.hasSuffix " HAVING count(*) > 0" rule.expr
+        ) "it returns a row when no check is ready";
+      readyRuleOf =
+        checkSizes:
+        lib.findFirst (r: r.alert == "ChecksReadyToClassify")
+          (throw "fleet-alert check: no ChecksReadyToClassify")
+          (self.lib.fleetAlertRules { inherit lib hosts checkSizes; }).rules;
+      readyDeployed = readyRuleOf self.lib.checkSizes;
+      readyActual =
+        readyRuleFindings self.lib.checkSizes readyDeployed
+        ++ readyRuleFindings fixtureCheckSizes (readyRuleOf fixtureCheckSizes);
+      readyMutants = {
+        readyEveryDay = readyRuleFindings self.lib.checkSizes (
+          readyDeployed
+          // {
+            window = removeAttrs readyDeployed.window [ "weekday" ] // {
+              daily = true;
+            };
+          }
+        );
+        readyWarning = readyRuleFindings self.lib.checkSizes (readyDeployed // { severity = "warning"; });
+        readyNoHaving = readyRuleFindings self.lib.checkSizes (
+          readyDeployed
+          // {
+            expr = lib.removeSuffix " HAVING count(*) > 0" readyDeployed.expr;
+          }
+        );
+        # Every check scanned, the measured ones too.
+        readyMeasuredListed = readyRuleFindings fixtureCheckSizes (
+          readyRuleOf (lib.mapAttrs (_: e: e // { measured = false; }) fixtureCheckSizes)
+        );
+      };
+      readyRuleClause =
+        assert lib.assertMsg (
+          readyActual == [ ]
+        ) "fleet-alert ChecksReadyToClassify rendering: ${builtins.toJSON readyActual}";
+        assert lib.assertMsg (lib.all (f: f != [ ]) (lib.attrValues readyMutants))
+          "fleet-alert accepted a ChecksReadyToClassify rendering mutant: ${
+            builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) readyMutants))
+          }";
+        pkgs.runCommand "fleet-alert-ready-rule-clause" { } ''
+          echo "ok: ChecksReadyToClassify scans the ${
+            toString (lib.count (e: !e.measured) (builtins.attrValues self.lib.checkSizes))
+          } unmeasured checks and opens on Mondays at priority low"
+          ${lib.concatMapStrings (n: ''
+            echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head readyMutants.${n}}"}
+          '') (builtins.attrNames readyMutants)}
+          touch "$out"
+        '';
+
       # A withdrawn rule stays in `rules`, rendered and tested, and is in
       # neither the evaluator's list nor promtool's file; the deployed table
       # holds CheckOutgrewItsClass. The mutant withdrawnReEnabled, the table
@@ -3365,6 +3445,52 @@
         listed = declaredChecks;
       };
 
+      # ChecksReadyToClassify's answer on a run: the list, or no row.
+      readyList = at: list: {
+        inherit at;
+        series = lib.optionalAttrs (list != null) { ChecksReadyToClassify = [ { value = list; } ]; };
+      };
+      readyOne = "checks.x86_64-linux.fixture-unmeasured (medium): median 4.0 s of 3 runs, gives small";
+      readyTwo = "${readyOne}\nchecks.aarch64-darwin.fixture-later (medium): median 6.0 s of 3 runs, gives small";
+      # Mondays at 08:30 New York time: one post with the list, none when it
+      # changes inside the window, the instance ended outside it, the list
+      # answered and never queried on the other six days at 08:30, posted
+      # again the next Monday, and no row and no post the Monday after.
+      readyWeeklyLeg = {
+        name = "ChecksReadyToClassify posts its list once on Monday at 08:30 New York time, on no other weekday, and again the next Monday";
+        steps = [
+          (readyList 1793017800 readyOne) # Mon 08:30 EDT, the Monday before windowLeg's first
+          (readyList 1793017920 readyTwo) # 08:32
+          (readyList 1793018700 readyOne) # 08:45
+          (readyList 1793104200 readyOne) # Tue 08:30
+          (readyList 1793190600 readyOne) # Wed
+          (readyList 1793277000 readyOne) # Thu
+          (readyList 1793363400 readyOne) # Fri
+          (readyList 1793449800 readyOne) # Sat
+          (readyList 1793539800 readyOne) # Sun 08:30 EST, the day standard time begins
+          (readyList 1793626200 readyOne) # Mon 08:30 EST, windowLeg's second Monday
+          (readyList 1794231000 null) # Mon 08:30 EST, a week later
+        ];
+        expect = [
+          "0 [FIRING] ChecksReadyToClassify low"
+          "9 [FIRING] ChecksReadyToClassify low"
+        ];
+        transitions = [
+          "0 fired ChecksReadyToClassify -"
+          "2 resolved ChecksReadyToClassify -"
+          "9 fired ChecksReadyToClassify -"
+          "10 resolved ChecksReadyToClassify -"
+        ];
+        messages = [ "value ${readyOne}" ];
+        recorded = map (devloopQuery "ChecksReadyToClassify") [
+          0
+          1
+          9
+          10
+        ];
+        unqueried = map (devloopQuery "ChecksReadyToClassify") (lib.range 2 8);
+      };
+
       restartLoopOn =
         host: unit: (seriesOn host "SystemdUnitRestartLoop") // { systemd_unit_name = unit; };
       budgetUnits = n: map (i: "budget-${toString i}.service") (lib.range 1 n);
@@ -4019,6 +4145,7 @@
           datasetQuotaLeg
           windowLeg
           dailyListLeg
+          readyWeeklyLeg
           budgetFleetLeg
           budgetLaptopLeg
           budgetFailedLogLeg
@@ -4260,6 +4387,42 @@
             (m.posts [ ])
             (m.message "value ${heldList}")
           ];
+        };
+        # ChecksReadyToClassify opening every day: it is queried and posts
+        # on Tuesday, and its instance, seen each day, never ends, so the
+        # next Monday posts nothing.
+        readyDailyWindow = {
+          evaluator = realEvaluator;
+          config = checkConfig (
+            map (
+              r:
+              if r.alert == "ChecksReadyToClassify" then
+                r
+                // {
+                  window = removeAttrs r.window [ "weekday" ] // {
+                    daily = true;
+                  };
+                }
+              else
+                r
+            ) evaluatorRules
+          );
+          legs = [ readyWeeklyLeg ];
+          fails =
+            m:
+            map m.outsideWindow (lib.range 3 8)
+            ++ [
+              (m.posts [
+                "0 [FIRING] ChecksReadyToClassify low"
+                "3 [FIRING] ChecksReadyToClassify low"
+              ])
+              (m.transitions [
+                "0 fired ChecksReadyToClassify -"
+                "2 resolved ChecksReadyToClassify -"
+                "3 fired ChecksReadyToClassify -"
+                "10 resolved ChecksReadyToClassify -"
+              ])
+            ];
         };
         # A windowed rule queried on every run.
         windowQueried = {
@@ -4728,10 +4891,10 @@
       # derivation near 100 s; 1000 runs in all is about 24 min of work,
       # about 1.5 min on 16 cores, so the longest leg stays the bound.
       # The budget guards this check's cost; a window's boundary step, or a
-      # window's five evaluations, is worth its runs, so runs are added for
-      # them rather than freed elsewhere.
+      # window's five evaluations, or a weekly window's seven days, is worth
+      # its runs, so runs are added for them rather than freed elsewhere.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1008;
+      fixtureRunBudget = 1030;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;
@@ -4840,6 +5003,7 @@
                   pingTransport
                   deadmanClause
                   sizeRuleClause
+                  readyRuleClause
                   withdrawnClause
                   staleRenderClause
                   ietsSettlementClause
@@ -4859,6 +5023,7 @@
               test -e ${pingTransport}
               test -e ${deadmanClause}
               test -e ${sizeRuleClause}
+              test -e ${readyRuleClause}
               test -e ${withdrawnClause}
               test -e ${staleRenderClause}
               test -e ${ietsSettlementClause}
