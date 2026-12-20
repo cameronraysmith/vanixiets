@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 #
-# Env-or-file contract, mirroring modules/apps/cluster/k3d-bootstrap-secrets.sh:
+# Env-or-file contract:
 #   SOPS_AGE_KEY        (env)  age secret key for the profile being activated
 #   SOPS_AGE_KEY_FILE   (path) a file holding the same value
 #

@@ -4,27 +4,24 @@
 #
 # Env-var contract:
 #   Transitively required (consumed by k3d-bootstrap-secrets, the leaf):
-#     SOPS_AGE_KEY      age key body for sops-secrets-operator inside the
-#                       ephemeral k3d cluster. Enforcement is deferred to
-#                       the leaf script (k3d-bootstrap-secrets.sh) which
-#                       accepts the env-or-file dual-branch; this wrapper
-#                       does NOT add a top-level `${SOPS_AGE_KEY:?…}` guard
-#                       so that local-dev runs using the file-branch
-#                       ($HOME/.config/sops/age/keys.txt) remain usable.
+#     SOPS_AGE_KEY      the `&ci` identity of .sops.yaml, for
+#                       sops-secrets-operator inside the ephemeral k3d
+#                       cluster. Enforcement lives in the leaf script
+#                       (k3d-bootstrap-secrets.sh), which reads no key file
+#                       and refuses any key other than that identity.
 #   No optional config: the manifest source is selected by building the
 #   local-k3d-ci nixidy environment (see modules/nixidy.nix), not by an
 #   environment variable.
 #
 #   Caller mechanisms:
-#     - Local dev:      .envrc dotenv or file-branch ($HOME/.config/sops/...)
+#     - Local dev:      SOPS_AGE_KEY exported from the Bitwarden SSH key
+#                       sops-ci-ssh converted by `ssh-to-age -private-key`
 #     - GHA env:        job-level `env:` block populates SOPS_AGE_KEY from
 #                       repo secrets (.github/workflows/test-cluster.yaml)
 #
-# NB: required-env guard via the `:?` idiom lives in the leaf
-# k3d-bootstrap-secrets.sh; this file intentionally has no top-level
-# `${SOPS_AGE_KEY:?…}` enforcement (the transitive contract is surfaced
-# via k3d-bootstrap-secrets.sh's fail-fast behaviour when neither env nor
-# file is present).
+# NB: this file intentionally has no top-level `${SOPS_AGE_KEY:?…}`
+# enforcement; k3d-bootstrap-secrets.sh fails fast when the key is absent
+# or is not the `&ci` identity.
 set -euo pipefail
 
 case "${1:-}" in
