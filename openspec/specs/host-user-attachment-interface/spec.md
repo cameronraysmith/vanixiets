@@ -190,15 +190,6 @@ No `home-manager.extraSpecialArgs`, `homeManagerConfiguration` `extraSpecialArgs
 - **WHEN** both options are read for every attached and standalone home before and after
 - **THEN** every value is equal
 
-### Requirement: The stibnite session modules' file name matches its keys
-
-`flake.modules.nixos.stibnite-session` and `flake.modules.darwin.stibnite-session-host` SHALL be defined in `modules/system/stibnite-session.nix`, and `modules/system/stibnite-access.nix` SHALL NOT exist.
-
-#### Scenario: The rename keeps the modules
-
-- **WHEN** `checks.x86_64-linux.nix-builders-wiring` is built after the rename
-- **THEN** it succeeds
-
 ### Requirement: Only the declared derivations change
 
 The change SHALL leave every dumped derivation unchanged except those its `drv-delta.txt` names.

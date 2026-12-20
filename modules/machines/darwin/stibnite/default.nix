@@ -7,7 +7,6 @@ let
   inherit (config.flake.lib)
     activationOrder
     devloopCollection
-    vars
     workerAccountsOn
     ;
 in
@@ -24,7 +23,6 @@ in
         darwin-workstation
         casks
         colima
-        stibnite-session-host
         shared-reference-tree
       ];
 
@@ -106,23 +104,6 @@ in
       # dispatches native x86_64-linux work to magnetite and x86_64-linux kvm
       # work to pyrite, the fleet's only /dev/kvm, and serves aarch64-darwin
       # builds to magnetite as `nixbuild`, on battery or AC.
-
-      # The session key from magnetite is authorized separately from its build
-      # key for independent revocation and rotation. It is broad: it logs in as
-      # admin-group crs58, a Nix trusted user, so it has build authority plus
-      # shell access. It is read from magnetite's committed public file under
-      # vars/per-machine/magnetite/stibnite-agent-session, not from magnetite's
-      # configuration; checks.x86_64-linux.nix-builders-wiring holds it to
-      # magnetite's generated key.
-      services.stibnite-session-host = {
-        keys = [
-          (vars.public {
-            machine = "magnetite";
-            generator = "stibnite-agent-session";
-            file = "key.pub";
-          })
-        ];
-      };
 
       # Colima for OCI container management
       services.colima = {

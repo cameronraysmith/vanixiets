@@ -9,7 +9,7 @@ Trust boundary: the obligation compares a NixOS host's own generated key with th
 
 ### Requirement: No host configuration reads another host's evaluated configuration
 
-No module imported by a `nixosConfigurations.<h>` or `darwinConfigurations.<h>` configuration SHALL read `nixosConfigurations`, `darwinConfigurations` or a `flake` module argument's configurations. In particular, `flake.modules.{nixos,darwin}.ssh-known-hosts` SHALL take no `flake` module argument, and stibnite's `services.stibnite-session-host.keys` SHALL be read through `flake.lib.vars`.
+No module imported by a `nixosConfigurations.<h>` or `darwinConfigurations.<h>` configuration SHALL read `nixosConfigurations`, `darwinConfigurations` or a `flake` module argument's configurations. In particular, `flake.modules.{nixos,darwin}.ssh-known-hosts` SHALL take no `flake` module argument.
 
 **Trust boundary**: this constrains the modules a host imports. Checks under `checks.<system>` and tests under `vmTests.<system>` may still read host configurations, and do so as drift oracles.
 
@@ -22,7 +22,7 @@ No module imported by a `nixosConfigurations.<h>` or `darwinConfigurations.<h>` 
 
 #### Scenario: Mutant restoring one cross-host read
 
-- **WHEN** a throwaway tree restores `stibnite/default.nix`'s read of `inputs.self.nixosConfigurations.magnetite`
+- **WHEN** a throwaway tree adds to `stibnite/default.nix` a read of `inputs.self.nixosConfigurations.magnetite`
 - **THEN** the source search reports that line
 
 ### Requirement: flake.lib.vars reads the committed vars layout in one place

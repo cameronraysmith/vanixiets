@@ -10,7 +10,7 @@ Magnetite, which carries both CI services, is x86_64-linux, so it can evaluate a
 Remote building is declared once for the whole fleet by the `nix-builders` clan service (`modules/clan/services/nix-builders/`, instance in `modules/clan/inventory/services/nix-builders.nix`), which gives each machine a `builder` role, a `dispatcher` role, or both.
 Stibnite is the primary aarch64-darwin builder, and rosegold and argentum are opportunistic ones: laptops that take darwin work when they are awake and on the mesh.
 No dispatcher sends work to rosegold or argentum yet; their builder side is in place, and each dispatcher excludes them.
-Before that service, only stibnite was declared as a darwin build target, and before `stibnite-session.nix` (then named `stibnite-access.nix`) nothing was, which left darwin derivations without a build target at all rather than with a slow one.
+Before that service, only stibnite was declared as a darwin build target, and before that nothing was, which left darwin derivations without a build target at all rather than with a slow one.
 
 ## Two mechanisms, two callers
 
@@ -72,26 +72,18 @@ Stibnite's `supportedFeatures` is `apple-virt` and `big-parallel`, and rosegold'
 Stibnite is the only machine whose `apple-virt` has been confirmed.
 `benchmark` is dropped because timings taken on a laptop under interactive load are not measurements, and `nixos-test` is dropped because it is a Linux sandbox capability that nix lists unconditionally.
 
-## Two keys, two authorizations
+## One build identity per machine
 
-The build and session keys are separately authorized so they can be revoked or rotated independently.
+Building on another machine needs no ssh login and no account on the builder.
+Each builder runs `nix-grpc-daemon` in front of its nix daemon and requires mutual TLS against the instance CA, the shared `clan.core.vars` generator `nix-grpc-ca`, whose private key is never deployed.
+Each machine holds one certificate from that CA, the generator `nix-grpc-cert`, with the machine's name as CN, presented as server by a builder and as client by a dispatcher.
+A builder grants the `trusted` role only to a certificate whose CN names another dispatcher.
 
-Each dispatcher generates its own build keypair as the `clan.core.vars` generator `nix-remote-build`.
-Magnetite alone also generates `stibnite-agent-session`, the session keypair for stibnite.
-No plaintext private key material is committed.
-Each private half is committed age/SOPS-encrypted under `vars/per-machine/<dispatcher>/` and is decryptable only by that machine and the authorized users recorded beside it.
-The public halves are committed under the same path, and each builder's configuration reads them at evaluation time.
+The daemon's proxy user is a Nix trusted user, because an untrusted user cannot receive unsigned store paths that a caller evaluated itself.
+That membership is store-root-equivalent on the builder: a trusted dispatcher can cause arbitrary paths to enter the store and influence what the daemon trusts.
 
-The build keys are authorized on the build account, `builder` on NixOS and `nixbuild` on darwin, a non-admin account that exists only to serve the build protocol.
-Each authorized-keys entry carries `restrict` and a forced command, which restricts the key to starting that program with no pty, forwarding, shell, or other command.
-The forced command does not bound the nix daemon's authority.
-The build account deliberately belongs to Nix's `trusted-users` because an untrusted account cannot receive unsigned store paths that a caller evaluated itself.
-That membership is store-root-equivalent on the builder: the account can cause arbitrary paths to enter the store and influence what the daemon trusts.
-
-The session key is the broader credential: it authorizes an ordinary login as `crs58` on stibnite, an admin-group member who is already a Nix trusted user through `@admin`.
-It therefore includes build authority plus shell access, while giving automated sessions an identity that can be revoked or rotated independently of the human's keys and the build keys.
-
-The `nix-builders-wiring` check asserts the separation in both directions: the session key does not appear in any build account's authorized keys, no build key appears in the session account's, and each build-account line is exactly the forced command plus one dispatcher's key.
+The `nix-builders-wiring` check pins each builder's CA, certificate and CN rules, and that the build accounts (`builder`, `nixbuild`) and the `nix-remote-build` keys of the retired ssh transport stay gone.
+No login key authorizes building on another machine.
 
 ## What an operator must do
 

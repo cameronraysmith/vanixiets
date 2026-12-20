@@ -43,7 +43,6 @@ in
         magnetite-user-slice-guard
         niks3
         ssh-known-hosts
-        stibnite-session
         zt-dns
         nixbot
         gitea-mq
@@ -113,12 +112,6 @@ in
       #     entirely in that builder's store with nothing copied back.
       # nixbot also builds checks.aarch64-darwin through these builders, and
       # requires them like every other check.
-
-      # The build and session keys are separately authorized for independent
-      # revocation and rotation. Only the build key is confined to the Nix
-      # protocol by `restrict` and a forced command. The session key is broader:
-      # it grants an unrestricted login as admin-group crs58, already a Nix
-      # trusted user, with build authority plus shell.
 
       # User configuration managed via clan inventory users service (modules/clan/inventory/services/users/cameron.nix).
 

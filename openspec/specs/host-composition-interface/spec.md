@@ -75,7 +75,7 @@ Trust boundary: the drvPath diff shows only that evaluated derivations are equal
 
 ### Requirement: Importing a module is the decision
 
-The modules memory-pressure-guards, colima, shared-reference-tree, greptimedb, `stibnite-session`, `stibnite-session-host`, homebrew, moshi and dnscrypt-proxy SHALL take effect wherever imported, with no `enable` option. `custom.profile` SHALL NOT exist. A reader of a deleted flag SHALL test the option's existence. A home-manager `programs.<name>` module SHALL keep its flag, as SHALL a flag that some importers leave unset, that VM tests switch, or whose module nothing imports.
+The modules memory-pressure-guards, colima, shared-reference-tree, greptimedb, homebrew, moshi and dnscrypt-proxy SHALL take effect wherever imported, with no `enable` option. `custom.profile` SHALL NOT exist. A reader of a deleted flag SHALL test the option's existence. A home-manager `programs.<name>` module SHALL keep its flag, as SHALL a flag that some importers leave unset, that VM tests switch, or whose module nothing imports.
 
 #### Scenario: A deleted flag is searched for
 

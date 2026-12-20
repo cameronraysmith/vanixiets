@@ -303,20 +303,6 @@
             null;
       };
 
-      stibnite = configOf "stibnite";
-      magnetite = configOf "magnetite";
-
-      # stibnite's interactive session identity, generated on magnetite. It
-      # is ssh and unrelated to the build transport; the check keeps pinning
-      # its authorization because nothing else does.
-      sessionKey =
-        lib.removeSuffix "\n"
-          magnetite.vanixiets.secrets.stibnite-agent-session.files."key.pub".value;
-      sessionUser = stibnite.services.stibnite-session-host.user;
-      sessionAuthorized = lib.concatStringsSep "\n" (
-        map plain stibnite.users.users.${sessionUser}.openssh.authorizedKeys.keys
-      );
-
       toMagnetite = expectedDispatch {
         builder = "magnetite";
         systems = [ "x86_64-linux" ];
@@ -389,7 +375,6 @@
             };
             dispatchers = lib.genAttrs dispatchers dispatcherSide;
             builders = lib.genAttrs builders builderSide;
-            sessionKeyAuthorizedForSessions = lib.hasInfix sessionKey sessionAuthorized;
           };
           expected = {
             stibnite = {
@@ -412,7 +397,6 @@
             };
             dispatchers = lib.genAttrs dispatchers expectedDispatcherSide;
             builders = lib.genAttrs builders expectedBuilderSide;
-            sessionKeyAuthorizedForSessions = true;
           };
         };
       };
