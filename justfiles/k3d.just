@@ -13,7 +13,7 @@ up:
     {{ nix_cmd }} run --no-warn-dirty .#k3d-full -- up
 
 # Body lives in modules/apps/cluster/k3d-bootstrap-secrets.{nix,sh}.
-[doc('Bootstrap the secrets required before first deployment (idempotent), from SOPS_AGE_KEY in CI or from files locally')]
+[doc('Bootstrap the secrets required before first deployment (idempotent), from SOPS_AGE_KEY, which must hold only the &ci identity')]
 bootstrap-secrets *ARGS:
     {{ nix_cmd }} run --no-warn-dirty .#k3d-bootstrap-secrets -- {{ ARGS }}
 

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# Idempotent: reapplies cleanly and does not mutate the secret when the key source has not changed.
+# Idempotent: reapplies cleanly and does not mutate the secret when the key has not changed.
 #
 # Env-var contract:
-#   One of the following MUST be satisfied (narrow exception; env-first):
-#     SOPS_AGE_KEY                       (env)  single-line AGE-SECRET-KEY-…
-#                                               body (GHA CI)
-#     $HOME/.config/sops/age/keys.txt    (file) local dev pathway
+#   SOPS_AGE_KEY         (env, required) the private half of the reader key
+#                        `&ci` in .sops.yaml, the one reader of
+#                        secrets/clusters/local held for the cluster
+#   K3D_SOPS_RECIPIENT   set by the app's wrapper to readerKeys.ci's
+#                        recipient; the key is refused unless it is exactly
+#                        one identity whose public half is that recipient
 #
 #   This is the ONLY flake app in modules/apps/ that intentionally consumes
 #   SOPS_AGE_KEY directly. No effect or other app is permitted to expose
@@ -14,15 +16,16 @@
 #   ephemeral cluster for sops-secrets-operator to decrypt SopsSecret CRs
 #   at runtime — this is a load-bearing narrow exception.
 #
+#   No key file is read: a workstation's sops key file holds the person's
+#   own identities, which read files the cluster has no business opening,
+#   so only the `&ci` identity ever enters the cluster.
+#
 #   Caller mechanisms:
-#     - Local dev:    file-branch via $HOME/.config/sops/age/keys.txt
+#     - Local dev:    SOPS_AGE_KEY exported from the Bitwarden SSH key
+#                     sops-ci-ssh converted by `ssh-to-age -private-key`
 #     - GHA env:      `env:` block with SOPS_AGE_KEY from repo secrets in
 #                     .github/workflows/test-cluster.yaml, reached through
 #                     the transitive caller (k3d-integration-ci)
-#
-# NB: intentionally uses if-else ladder rather than `: "${VAR:?…}"` because
-# the "try env, fall back to file" behaviour is the contract shape; a single
-# `:?` guard cannot express the env-OR-file dual branch.
 set -euo pipefail
 
 case "${1:-}" in
@@ -36,31 +39,42 @@ SopsSecret CRs. Idempotent: subsequent invocations leave the secret
 byte-identical. Requires kubectl context pointing at the live k3d
 cluster.
 
-Key source (first found):
-  SOPS_AGE_KEY                  environment variable (CI)
-  ~/.config/sops/age/keys.txt   file (local dev)
+Key source:
+  SOPS_AGE_KEY   environment variable holding the &ci identity of
+                 .sops.yaml and nothing else (CI: the repository secret;
+                 locally: the Bitwarden SSH key sops-ci-ssh converted by
+                 ssh-to-age -private-key). No key file is read.
 EOF
     exit 0
     ;;
 esac
 
-# Validate key source BEFORE any kubectl invocation so the failure surface
-# points at the contract (SOPS_AGE_KEY env OR the keys.txt file) rather
-# than an opaque kubectl/api error.
-if [ -n "${SOPS_AGE_KEY:-}" ]; then
-  echo "Using SOPS_AGE_KEY from environment variable"
-  KEYFILE=$(mktemp)
-  echo "${SOPS_AGE_KEY}" > "$KEYFILE"
-  trap 'rm -f "$KEYFILE"' EXIT
-else
-  echo "Using SOPS age key from file: ${HOME}/.config/sops/age/keys.txt"
-  KEYFILE="${HOME}/.config/sops/age/keys.txt"
-  if [ ! -f "$KEYFILE" ]; then
-    echo "error: age key file not found: $KEYFILE" >&2
-    echo "  either set SOPS_AGE_KEY or create the file" >&2
-    exit 1
-  fi
+: "${K3D_SOPS_RECIPIENT:?K3D_SOPS_RECIPIENT is set by the app wrapper; run this through nix run .#k3d-bootstrap-secrets}"
+
+# Validate the key BEFORE any kubectl invocation so the failure surface
+# points at the contract rather than an opaque kubectl/api error.
+if [ -z "${SOPS_AGE_KEY:-}" ]; then
+  echo "error: SOPS_AGE_KEY is not set" >&2
+  echo "  set it to the &ci identity (recipient ${K3D_SOPS_RECIPIENT}); no key file is read" >&2
+  exit 1
 fi
+
+KEYFILE=$(mktemp)
+trap 'rm -f "$KEYFILE"' EXIT
+printf '%s\n' "${SOPS_AGE_KEY}" > "$KEYFILE"
+
+# age-keygen's stderr is discarded because a parse error may quote the input.
+if ! recipients=$(age-keygen -y "$KEYFILE" 2>/dev/null); then
+  echo "error: SOPS_AGE_KEY is not an age identity" >&2
+  exit 1
+fi
+if [ "$recipients" != "$K3D_SOPS_RECIPIENT" ]; then
+  echo "error: SOPS_AGE_KEY must hold only the &ci identity (recipient ${K3D_SOPS_RECIPIENT})" >&2
+  echo "  its public halves are:" >&2
+  printf '    %s\n' "$recipients" >&2
+  exit 1
+fi
+echo "Using the &ci identity from SOPS_AGE_KEY"
 
 kubectl create namespace sops-secrets-operator \
   --dry-run=client -o yaml | kubectl apply -f -
