@@ -153,6 +153,7 @@ Build, check, update and measure the flake: check, check-quick, update-package, 
 | `just nix check` |  | Check nix flake |
 | `just nix check-integration` |  | Run integration tests (VM tests - Linux only): the VM test framework, then every machine booting |
 | `just nix check-quick` |  | Run fast validation checks (fleet pins, home exports, secrets, terraform) |
+| `just nix classify-ready` |  | Print each check declared measured = false with its runs, medians, slowest run, the class its median gives and its testSizes entry's file:line |
 | `just nix clean` |  | Remove build output link (no garbage collection) |
 | `just nix composition` | `name` | Print each named module a host or home composes, with its route and importing file (modules/lib/composition.nix), and for a home the systems it is built for |
 | `just nix dev` |  | Manually enter dev shell |

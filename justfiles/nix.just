@@ -111,6 +111,11 @@ update-package package version="":
 check-quick:
     {{ nix_cmd }} build --print-build-logs .#checks.x86_64-linux.structure-fleet .#checks.x86_64-linux.home-module-exports .#checks.x86_64-linux.secrets-encryption-integrity .#checks.x86_64-linux.terraform-validate
 
+# modules/apps/classify-ready.nix holds the program; it evaluates the working copy's flake and reads the telemetry store on magnetite through obs-query.
+# Print each check declared measured = false with its runs, medians, slowest run, the class its median gives and its testSizes entry's file:line
+classify-ready:
+    @{{ nix_cmd }} run --no-warn-dirty .#classify-ready
+
 # Run integration tests (VM tests - Linux only): the VM test framework, then every machine booting
 check-integration:
     {{ nix_cmd }} build .#checks.x86_64-linux.vm-test-framework --print-build-logs

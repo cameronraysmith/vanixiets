@@ -8,10 +8,16 @@
 # hosts it lists the held and waiting ones; each mutant changes the answer.
 #
 # CheckOutgrewItsClass: over fixture checks it returns exactly the checks
-# with a median over their limit, unmeasured with three runs or with a run
-# over an hour, each with the conditions it met; each mutant changes the
-# answer. Its EXPLAIN ANALYZE over the flushed rows prints the scan's
-# output bytes and the largest operator's peak memory.
+# with a median over their limit or with a run over an hour, each with the
+# conditions it met, and not an unmeasured check for its three runs alone;
+# each mutant changes the answer. Its EXPLAIN ANALYZE over the flushed rows
+# prints the scan's output bytes and the largest operator's peak memory.
+#
+# ChecksReadyToClassify: over the same checks it returns one row listing
+# the unmeasured checks with three runs, no row when none has, and over
+# more ready checks than its cap the capped list and how many more; each
+# mutant changes the answer. That it is queried on Mondays only is
+# checks.x86_64-linux.fleet-alert's.
 { self, lib, ... }:
 let
   inherit (self.lib) devloopCollection otelCollectorSchema;
@@ -65,6 +71,8 @@ let
       "checks.x86_64-linux.fx-two" = "medium";
       # nine runs of 10 s and one of 3,700 s
       "checks.x86_64-linux.fx-hour" = "small";
+      # two runs of 100 s and one row under 1 s
+      "checks.x86_64-linux.fx-floor-grown" = "small";
       # three runs of 30 s beside three cached rows of 400 s
       "checks.x86_64-linux.fx-cached" = "small";
       # three runs of 30 s beside three failed rows of 400 s
@@ -90,13 +98,39 @@ let
           # three runs of 3,700 s
           "checks.x86_64-linux.fx-both" = "medium";
         };
-  sizeRule =
-    lib.findFirst (r: r.alert == "CheckOutgrewItsClass")
-      (throw "alert-rule-sql: no CheckOutgrewItsClass rule")
-      (self.lib.fleetAlertRules {
-        inherit lib;
-        checkSizes = lib.mapAttrs (_: e: { measured = true; } // e) sizeChecks;
-      }).rules;
+  rulesOver =
+    checks:
+    (self.lib.fleetAlertRules {
+      inherit lib;
+      checkSizes = lib.mapAttrs (_: e: { measured = true; } // e) checks;
+    }).rules;
+  ruleIn =
+    alert: rules: lib.findFirst (r: r.alert == alert) (throw "alert-rule-sql: no ${alert} rule") rules;
+  sizeRule = ruleIn "CheckOutgrewItsClass" (rulesOver sizeChecks);
+  readyRule = ruleIn "ChecksReadyToClassify" (rulesOver sizeChecks);
+  # The same checks with only fx-floor, which has two runs, unmeasured.
+  noneReadyRule = ruleIn "ChecksReadyToClassify" (
+    rulesOver (
+      sizeChecks
+      // {
+        "checks.aarch64-darwin.fx-unmeasured".class = "medium";
+        "checks.x86_64-linux.fx-both".class = "medium";
+      }
+    )
+  );
+  # More ready checks than the list's cap: the fixture checks and
+  # readyExtra more unmeasured ones, each with three runs of 5 s.
+  readyExtra = 26;
+  readyExtraChecks = lib.listToAttrs (
+    map (
+      i:
+      lib.nameValuePair "checks.x86_64-linux.fx-ready-${lib.fixedWidthNumber 2 i}" {
+        class = "medium";
+        measured = false;
+      }
+    ) (lib.range 1 readyExtra)
+  );
+  manyReadyRule = ruleIn "ChecksReadyToClassify" (rulesOver (sizeChecks // readyExtraChecks));
 in
 {
   perSystem =
@@ -222,7 +256,11 @@ in
             runs("checks.x86_64-linux.fx-today", [420] * 3, days_ago=0)
             runs("checks.aarch64-darwin.fx-unmeasured", [30] * 3)
             runs("checks.aarch64-darwin.fx-floor", [30, 30, 0.4, 0.9])
+            runs("checks.x86_64-linux.fx-floor-grown", [100, 100, 0.9])
             runs("checks.x86_64-linux.fx-both", [3700] * 3)
+            READY_EXTRA = [f"checks.x86_64-linux.fx-ready-{i:02d}" for i in range(1, ${toString readyExtra} + 1)]
+            for attr in READY_EXTRA:
+                runs(attr, [5] * 3)
             # A name with no entry: the rule judges declared checks only.
             runs("checks.x86_64-linux.fx-undeclared", [4000] * 3)
             sql(
@@ -233,9 +271,7 @@ in
             sql("admin", "ADMIN flush_table('ci_attribute')")
             assert rows('SELECT count(*) FROM "ci_attribute"') == [[len(SIZE_ROWS)]]
             OUTGROWN = [
-                ["checks.aarch64-darwin.fx-unmeasured", "medium", 300, "measured = false with three runs",
-                 "median 30.0 s, slowest 30.0 s, 3 runs in the 30 days before today, which give small"],
-                ["checks.x86_64-linux.fx-both", "medium", 300, "a run over an hour, median over its limit, measured = false with three runs",
+                ["checks.x86_64-linux.fx-both", "medium", 300, "a run over an hour, median over its limit",
                  "median 3700.0 s, slowest 3700.0 s, 3 runs in the 30 days before today, which give over enormous"],
                 ["checks.x86_64-linux.fx-grown", "medium", 300, "median over its limit",
                  "median 420.0 s, slowest 420.0 s, 3 runs in the 30 days before today, which give large"],
@@ -266,7 +302,10 @@ in
                     "noWindow": (" AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days'", ""),
                     "todayJudged": (" AND finished_at < date_trunc('day', now())", ""),
                     "noHourArm": ("r.slowest_s > 3600 OR ", ""),
-                    "noUnmeasuredArm": ("NOT l.measured OR ", ""),
+                    # The rule before the ready checks moved to their own:
+                    # fx-unmeasured returns for its three runs alone.
+                    "unmeasuredArm": ("(r.runs >= 3 AND r.median_s > l.limit_s)",
+                                      "(r.runs >= 3 AND (NOT l.measured OR r.median_s > l.limit_s))"),
                 }
                 for name, (old, new) in SIZE_MUTANTS.items():
                     assert old in SIZE, f"mutant {name} found nothing to replace"
@@ -278,6 +317,63 @@ in
                 got = outgrown(head.replace(dropped, "") + " JOIN (VALUES " + tail)
                 assert got != OUTGROWN, f"mutant inListDropped left the answer {got}"
                 print(f"mutant inListDropped rejected: {[row[0] for row in got]}", flush=True)
+
+            READY = json.loads(${builtins.toJSON (builtins.toJSON readyRule.expr)})
+            NONE_READY = json.loads(${builtins.toJSON (builtins.toJSON noneReadyRule.expr)})
+            MANY_READY = json.loads(${builtins.toJSON (builtins.toJSON manyReadyRule.expr)})
+            assert ${builtins.toJSON readyRule.database} == "devloop", "ChecksReadyToClassify is not on devloop"
+
+
+            def ready_line(attr, median, runs, gives):
+                return f"{attr} (medium): median {median} s of {runs} runs, gives {gives}"
+
+
+            READY_LINES = [
+                ready_line("checks.aarch64-darwin.fx-unmeasured", "30.0", 3, "small"),
+                ready_line("checks.x86_64-linux.fx-both", "3700.0", 3, "over enormous"),
+            ]
+            ALL_READY = sorted(READY_LINES + [ready_line(attr, "5.0", 3, "small") for attr in READY_EXTRA])
+            MANY_LINES = ALL_READY[:25] + [f"and {len(ALL_READY) - 25} more"]
+
+
+            def ready_list(query):
+                answer = rows(query)
+                if not answer:
+                    return None
+                assert len(answer) == 1 and len(answer[0]) == 1, answer
+                return answer[0][0].split("\n") if answer[0][0] is not None else [None]
+
+
+            with subtest("ChecksReadyToClassify returns one row listing the unmeasured checks with three runs"):
+                got = ready_list(READY)
+                print(f"ChecksReadyToClassify: {got}", flush=True)
+                assert got == READY_LINES, got
+
+            with subtest("ChecksReadyToClassify returns no row when no unmeasured check has three runs"):
+                got = ready_list(NONE_READY)
+                assert got is None, got
+
+            with subtest("ChecksReadyToClassify lists 25 checks and how many more"):
+                got = ready_list(MANY_READY)
+                print(f"ChecksReadyToClassify over {len(ALL_READY)} ready checks: {len(got)} lines, ending {got[-2:]}", flush=True)
+                assert got == MANY_LINES, got
+
+            with subtest("each ChecksReadyToClassify mutant changes the answer"):
+                in_list = "WHERE attr IN ("
+                every_check = in_list + SIZE.split(in_list, 1)[1].split(")", 1)[0] + ")"
+                unmeasured = in_list + READY.split(in_list, 1)[1].split(")", 1)[0] + ")"
+                for name, query, expected, old, new in [
+                    ("minimumTwo", READY, READY_LINES, "r.runs >= 3", "r.runs >= 2"),
+                    ("noFloor", READY, READY_LINES, " AND finished_at - started_at >= INTERVAL '1 second'", ""),
+                    # The scan over every declared check, as CheckOutgrewItsClass's.
+                    ("measuredListed", READY, READY_LINES, unmeasured, every_check),
+                    ("noHaving", NONE_READY, None, " HAVING count(*) > 0", ""),
+                    ("noCap", MANY_READY, MANY_LINES, " WHERE rn <= 25", ""),
+                ]:
+                    assert old in query, f"mutant {name} found nothing to replace"
+                    got = ready_list(query.replace(old, new))
+                    assert got != expected, f"mutant {name} left the answer {got}"
+                    print(f"mutant {name} rejected: {got if got is None else len(got)} lines", flush=True)
 
             with subtest("CheckOutgrewItsClass's EXPLAIN ANALYZE over flushed rows"):
                 plan = "\n".join(row[-1] for row in rows("EXPLAIN ANALYZE " + SIZE))
