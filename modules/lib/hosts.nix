@@ -530,6 +530,7 @@ in
     rosegold = {
       system = "aarch64-darwin";
       endpoints = [ ];
+      meshCrypto = "pq";
       deployUser = "cameron";
       services = [ ];
       zerotier = {
