@@ -168,6 +168,18 @@
               }
             '';
 
+            # LazyVim names catppuccin/nvim "catppuccin", but lazy.nvim
+            # identifies a dev plugin by the folder its Lua modules sit in,
+            # and lazyvim-nix names that folder after the repository, "nvim".
+            # Under any other name require("catppuccin...") returns the module
+            # without loading the plugin, so its setup() and opts never run.
+            catppuccin = ''
+              return {
+                "catppuccin/nvim",
+                name = "nvim",
+              }
+            '';
+
             # lean.nvim calls on_imports_out_of_date on every diagnostics report
             # saying "Imports are out of date and must be rebuilt", and its
             # default opens a vim.ui.select prompt each time. The no-op keeps
