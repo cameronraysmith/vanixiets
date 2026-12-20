@@ -147,16 +147,16 @@
     "cilium-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1794888428,
-        "narHash": "sha256-b6iM3b0wcadFOKzfi8kbliQbOk31YoHp/CFgYu0ycL4=",
+        "lastModified": 1797501930,
+        "narHash": "sha256-ogRgiGKREDe60dByngYDMPkY9WnR8qcG2+UiH0m3SvM=",
         "owner": "cilium",
         "repo": "cilium",
-        "rev": "150121410c147fad575ac5dcbce6de923be69042",
+        "rev": "377d3a6afa357478bf7cabc31ffd86cbc68dab3b",
         "type": "github"
       },
       "original": {
         "owner": "cilium",
-        "ref": "v1.20.5",
+        "ref": "v1.20.6",
         "repo": "cilium",
         "type": "github"
       }
