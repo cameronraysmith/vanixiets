@@ -25,11 +25,11 @@
 #   first .sops.yaml rule whose path_regex matches it, or matches no rule;
 # - an entry that declares `reads` is a recipient of a file outside that list,
 #   or a listed file does not name it;
-# - the fleet deployer's reach differs from flake.lib.fleetDeployer: before
-#   its keys are committed, sops/users/fleet-deployer and any fleet-deployers
-#   group must not exist; after, the user's key.json must be keys.age, the
-#   group must hold only that user, every target's machine key must name the
-#   group, and no other machine key, shared var or other machine's var may;
+# - the fleet deployer reads a secret: before its keys are committed,
+#   sops/users/fleet-deployer and any fleet-deployers group must not exist;
+#   after, the user's key.json must be keys.age and the group must hold only
+#   that user; in both states no secret may name the group or the user, and
+#   no sops header may name keys.age, since a deploy uploads nothing;
 # - the scan finds no anchor, no rule or no file.
 # Each failure mode has a mutant case that must fail, so the check cannot pass
 # vacuously.
@@ -93,7 +93,6 @@ in
             readsPaths = pairs (n: k: map (p: "${n}\t${p}") (if k.reads == null then [ ] else k.reads));
             machineAnchors = lines machineAnchors;
             inherit deployerAge;
-            deployerTargets = lines fleetDeployer.targets;
             passAsFile = [
               "readerKeys"
               "anchoredKeys"
@@ -101,7 +100,6 @@ in
               "readsKeys"
               "readsPaths"
               "machineAnchors"
-              "deployerTargets"
             ];
             tree = lib.fileset.toSource {
               root = ../..;
@@ -122,7 +120,7 @@ in
 
             # The registry data, copied so that a mutant can change it.
             mkdir data
-            for f in readerKeys anchoredKeys clanUserKeys readsKeys readsPaths machineAnchors deployerTargets; do
+            for f in readerKeys anchoredKeys clanUserKeys readsKeys readsPaths machineAnchors; do
               p=''${f}Path
               cp "''${!p}" "data/$f"
             done
@@ -222,24 +220,15 @@ in
                   || fail "clan user 'fleet-deployer' key.json is not flake.lib.fleetDeployer.keys.age"
                 [ "$(ls "$d/sops/groups/fleet-deployers/users" 2>/dev/null)" = fleet-deployer ] \
                   || fail "sops group fleet-deployers does not hold exactly fleet-deployer"
-                while read -r m; do
-                  [ -e "$d/sops/secrets/$m-age.key/groups/fleet-deployers" ] \
-                    || fail "$m-age.key does not name the fleet-deployers group"
-                done < "$k/deployerTargets"
               fi
               while IFS= read -r -d "" g; do
-                rel=''${g#"$d"/}
-                case "$rel" in
-                  sops/secrets/*-age.key/groups/fleet-deployers)
-                    m=''${rel#sops/secrets/}; m=''${m%-age.key/groups/fleet-deployers} ;;
-                  vars/per-machine/*)
-                    m=''${rel#vars/per-machine/}; m=''${m%%/*} ;;
-                  *) m="" ;;
-                esac
-                if [ -z "$m" ] || ! grep -qx -- "$m" "$k/deployerTargets"; then
-                  fail "$rel gives the fleet deployer a secret outside its targets' machine keys and vars"
-                fi
+                fail "''${g#"$d"/} gives the fleet deployer a secret"
               done < <(find "$d/sops/secrets" "$d/vars" \( -path '*/groups/fleet-deployers' -o -path '*/users/fleet-deployer' \) -print0 2>/dev/null | sort -z)
+              if [ -n "$deployerAge" ]; then
+                while read -r p; do
+                  fail "$p is encrypted to the fleet deployer's key"
+                done < <(awk -F '\t' -v r="$deployerAge" '$2 == r { print $1 }' headers | sort -u)
+              fi
 
               [ "$n_anchors" -gt 0 ] || fail "no anchors in .sops.yaml"
               [ "$n_rules" -gt 0 ] || fail "no creation rules in .sops.yaml"
@@ -335,8 +324,13 @@ in
               mutant deployer-user-early sh -c 'mkdir -p m/sops/users/fleet-deployer && echo "[{\"publickey\":\"age1x\",\"type\":\"age\"}]" > m/sops/users/fleet-deployer/key.json'
             else
               mutant deployer-key-changed sh -c "sed -i 's/$deployerAge/$other/' m/sops/users/fleet-deployer/key.json"
-              first=$(head -1 data/deployerTargets)
-              mutant deployer-group-missing rm "m/sops/secrets/$first-age.key/groups/fleet-deployers"
+              encrypted_to_deployer() {
+                jq --arg r "$deployerAge" '.sops.age += [{recipient: $r, enc: "-"}]' m/sops/secrets/rosegold-age.key/secret > s.json \
+                  && mv s.json m/sops/secrets/rosegold-age.key/secret
+              }
+              mutant deployer-encrypted-to encrypted_to_deployer
+              grep -qF "FAIL: sops/secrets/rosegold-age.key/secret is encrypted to the fleet deployer's key" mutant.log \
+                || { echo "mutant 'deployer-encrypted-to' failed without naming rosegold's machine key"; cat mutant.log; exit 1; }
             fi
 
             touch "$out"

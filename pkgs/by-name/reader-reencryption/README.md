@@ -146,11 +146,27 @@ The current key is the one `sops/machines/NAME/key.json` names at that commit, t
 | 4 re-encryption | `reencrypt-all`, with the current key's identity as the only one in reach |
 | 5 leftover files | as in the whole run |
 | 6 comparison | each rotated file opened with the new identity alone and compared with its version at COMMIT opened with the current key; the stored file's identities checked against the new public half and the current key |
-| 7 installed key | the stored file's contents written through `sudo` to `/var/lib/sops-nix/key.txt` (`--installed` names another file), then its public halves read back |
+| 7 installed key | `/var/lib/sops-nix/key.txt` (`--installed` names another file) read through `sudo`, and the step refuses, writing nothing, unless it holds the current key; then the stored file's contents written there with mode 400, as clan's upload writes it, and its public halves read back |
 
 The new identity is in memory from step 2 to the end of the run.
 A run that finds the key stored by an earlier run cannot open the stored file with the machine's key, so it opens it with the caller's own identity and says to run the same command under `with-root-key`, one touch; it never makes the key again.
 The command writes nothing outside the repository, `DIR` and the installed key file, runs no jj command and commits nothing.
+
+### On another machine, over ssh
+
+`--install-over-ssh LOGIN@HOST` installs the key on HOST instead of here, so the command runs at a workstation for a machine it reaches over ssh.
+The installed key file is then piped in over ssh too, and the command reads and writes it through `ssh LOGIN@HOST`: directly when LOGIN is root, through `sudo -n` otherwise, so a login whose sudo asks for a password is refused rather than prompted.
+
+```sh
+ssh root@cinnabar.vanixiets.internal cat /var/lib/sops-nix/key.txt \
+  | replace-keys-and-reencrypt --machine-key cinnabar --expect <commit> DIR --install-over-ssh root@cinnabar.vanixiets.internal
+ssh cameron@argentum.vanixiets.internal sudo -n cat /var/lib/sops-nix/key.txt \
+  | replace-keys-and-reencrypt --machine-key argentum --expect <commit> DIR --install-over-ssh cameron@argentum.vanixiets.internal
+```
+
+Each machine's run takes its own `DIR`, since the directory's tables belong to one run.
+Runs for several machines follow one another on the same working copy with the same `--expect`: a file two of them read is rotated by each in turn, and each run's comparison opens the version at COMMIT with its own current key.
+A squash into the prepared change between two runs rewrites its commit, so the next run names the new one.
 
 ## Removing a leaf from several files
 

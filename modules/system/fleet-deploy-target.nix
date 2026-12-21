@@ -16,13 +16,9 @@
 #   restricted to the deployer's addresses, and on the deployer host also to
 #   loopback.
 #
-# The deployer reads a target's secrets through the sops group
-# fleet-deployers, which is a reader of exactly what `clan machines update`
-# decrypts on the deployer: the machine key and the activation-phase vars
-# (design D3, option a). The group is added per file with clan's own
-# `clan secrets groups add-secret` and group links, not through
-# clan.core.sops.defaultGroups, which would make it a reader of every var of
-# the machine and flag every existing var for `clan vars fix`.
+# The deployer reads none of a target's secrets: a deploy uploads nothing,
+# and checks.x86_64-linux.sops-correspondence fails on any secret that names
+# the sops group fleet-deployers or the deployer's age key.
 #
 # flake.lib.fleetDeployer.failures, asserted by modules/checks/machines.nix,
 # fails a target whose deploy account lacks exactly those lines and any other

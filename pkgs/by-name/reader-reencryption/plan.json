@@ -7,7 +7,7 @@
       "registry": "modules/lib/secret-rotation/machines.nix",
       "stored": "sops/secrets/argentum-age.key/secret",
       "keepsEarlier": true,
-      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "fleet-deployer"]
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery"]
     },
     {
       "name": "cinnabar",
@@ -17,7 +17,7 @@
       "registry": "modules/lib/secret-rotation/machines.nix",
       "stored": "sops/secrets/cinnabar-age.key/secret",
       "keepsEarlier": true,
-      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "fleet-deployer"]
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery"]
     },
     {
       "name": "electrum",
@@ -45,7 +45,7 @@
       "registry": "modules/lib/secret-rotation/machines.nix",
       "stored": "sops/secrets/magnetite-age.key/secret",
       "keepsEarlier": true,
-      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "fleet-deployer"]
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery"]
     },
     {
       "name": "pyrite",
@@ -55,7 +55,7 @@
       "registry": "modules/lib/secret-rotation/machines.nix",
       "stored": "sops/secrets/pyrite-age.key/secret",
       "keepsEarlier": true,
-      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "fleet-deployer"]
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery"]
     },
     {
       "name": "rosegold",
@@ -64,7 +64,7 @@
       "registry": "modules/lib/secret-rotation/machines.nix",
       "stored": "sops/secrets/rosegold-age.key/secret",
       "keepsEarlier": true,
-      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "fleet-deployer"]
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery"]
     },
     {
       "name": "scheelite",

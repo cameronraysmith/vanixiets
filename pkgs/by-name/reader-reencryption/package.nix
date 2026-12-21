@@ -488,9 +488,29 @@ let
             test = "test_a_run_stopped_after_the_key_is_stored_resumes_without_making_it_again";
           };
           installed-key-not-written = {
-            from = "    if installed() == want:\n";
+            from = "    if found == want:\n";
             to = "    if True:\n";
             test = "test_one_run_replaces_the_key_reencrypts_compares_and_installs";
+          };
+          installed-mode-not-set = {
+            from = " && chmod 400 \"$1.new\"";
+            to = "";
+            test = "test_one_run_replaces_the_key_reencrypts_compares_and_installs";
+          };
+          remote-install-done-here = {
+            from = "    if remote is None:\n        return [\"sudo\", *command]\n";
+            to = "    if True:\n        return [\"sudo\", *command]\n";
+            test = "test_a_remote_run_reads_and_writes_the_installed_key_over_ssh";
+          };
+          foreign-key-file-replaced = {
+            from = "    if found is None or key[\"old\"] not in found:\n";
+            to = "    if found is None:\n";
+            test = "test_a_key_file_without_the_current_key_is_left_alone";
+          };
+          expect-compared-with-working-tree = {
+            from = "\"diff\", \"--quiet\", commit, head, \"--\", *ours";
+            to = "\"diff\", \"--quiet\", commit, \"--\", *ours";
+            test = "test_a_second_machine_is_replaced_on_the_same_tree_with_the_same_commit";
           };
         };
     unset-leaf =

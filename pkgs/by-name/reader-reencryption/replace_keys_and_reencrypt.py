@@ -4,6 +4,8 @@ Usage: with-operator-key replace-keys-and-reencrypt --expect COMMIT [DIR] [--roo
        replace-keys-and-reencrypt --make-directory [DIR]
        sudo cat /var/lib/sops-nix/key.txt | replace-keys-and-reencrypt --machine-key NAME --expect COMMIT DIR
            [--root DIR] [--plan FILE] [--installed FILE]
+       ssh LOGIN@HOST [sudo -n] cat /var/lib/sops-nix/key.txt | replace-keys-and-reencrypt --machine-key NAME
+           --expect COMMIT DIR --install-over-ssh LOGIN@HOST [--root DIR] [--plan FILE] [--installed FILE]
 
 One command for the whole re-encryption, run by a person at a terminal with
 one identity in reach that opens every file as it stands, which is what
@@ -126,11 +128,17 @@ and the current one and no other; the public halves; the re-encryption of
 every file the current key reads; leftover files; the comparison, which
 opens each rotated file with the new identity alone and compares it with its
 version at COMMIT opened with the current key; and the installed key, which
-writes the stored file's contents to FILE (default /var/lib/sops-nix/key.txt)
-through `sudo`, and reads back its public halves. A run that finds the new
+reads FILE (default /var/lib/sops-nix/key.txt) through `sudo`, refuses unless
+it holds NAME's current key, so that another machine's key file is never
+replaced, writes the stored file's contents there with mode 400, as clan's
+upload does, and reads back its public halves. A run that finds the new
 key stored by an earlier run takes the new identity from the stored file with
 the caller's own identity, as `with-root-key` gives it, and never makes the
 key again. Besides the repository and DIR it writes only FILE.
+
+With `--install-over-ssh LOGIN@HOST` FILE is on HOST, not here: it is read
+and written through `ssh LOGIN@HOST`, directly when LOGIN is root and
+through `sudo -n` otherwise.
 """
 
 import json
@@ -166,11 +174,14 @@ USAGE = (
     "  COMMIT: the commit the workspace was made at, or at least its first 12 characters\n"
     f"       {ME} {MAKE} [DIR]\n"
     f"       sudo cat /var/lib/sops-nix/key.txt | {ME} --machine-key NAME --expect COMMIT DIR [--root DIR] [--plan FILE] "
-    "[--installed FILE]"
+    "[--installed FILE]\n"
+    f"       ssh LOGIN@HOST [sudo -n] cat /var/lib/sops-nix/key.txt | {ME} --machine-key NAME --expect COMMIT DIR "
+    "--install-over-ssh LOGIN@HOST [--root DIR] [--plan FILE] [--installed FILE]"
 )
 INSTALLED = "/var/lib/sops-nix/key.txt"
 # The wrapper of this program names the path it was called by, for the line that resumes a run.
 INVOKED_AS = "READER_REENCRYPTION_INVOKED_AS"
+REMOTE = re.compile(r"([a-z_][a-z0-9_-]*)@[A-Za-z0-9][A-Za-z0-9.-]*")
 
 
 class Stop(Exception):
@@ -191,6 +202,17 @@ def said(result):
 
 def git(root, *args):
     return tool("git", "-C", str(root), *args, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+
+
+def as_root(remote, *command):
+    """`command` as root where the installed key file is: here through sudo,
+    or on `remote` through ssh, directly as root and with `sudo -n` as any
+    other login. The remote line holds no single quote of its own, so the
+    login's shell, POSIX or fish, reads it alike."""
+    if remote is None:
+        return ["sudo", *command]
+    elevated = list(command) if REMOTE.fullmatch(remote).group(1) == "root" else ["sudo", "-n", *command]
+    return ["ssh", remote, shlex.join(elevated)]
 
 
 def flush_folder(folder):
@@ -222,10 +244,11 @@ class Run:
         self.names = [key["name"] for key in self.keys]
         self.pub, self.private = state / "public", state / "private"
         self.notes = {}
-        # With --machine-key: the machine, its installed key file, the
-        # identities piped in, the commit the comparison reads, the earlier
-        # identity kept in the stored file, and what this run stored.
-        self.machine, self.installed, self.held, self.base = None, None, "", "HEAD"
+        # With --machine-key: the machine, its installed key file and the
+        # login that reaches it over ssh, if any, the identities piped in,
+        # the commit the comparison reads, the earlier identity kept in the
+        # stored file, and what this run stored.
+        self.machine, self.installed, self.remote, self.held, self.base = None, None, None, "", "HEAD"
         self.earlier, self.made = None, {}
 
     def half(self, name):
@@ -993,7 +1016,7 @@ def machine_start_checks(run):
     if len(halves) != len(held) or current not in halves:
         raise Stop(
             f"standard input holds no identity of {name}'s current key. Pipe in its installed key file: "
-            f"sudo cat {shlex.quote(run.installed)} | …"
+            f"{shlex.join(as_root(run.remote, 'cat', run.installed))} | …"
         )
     run.earlier = held[halves.index(current)] + "\n"
     del held
@@ -1075,27 +1098,37 @@ def machine_compare(run):
 
 
 def install(run):
-    """The stored file's contents become the installed key file, through sudo."""
+    """The stored file's contents become the installed key file, through sudo
+    here or through ssh on the machine named by --install-over-ssh."""
     key = run.keys[0]
     want = [apply_public_halves.public_half(run.half(key["name"])), key["old"]]
-    keygen = shutil.which("age-keygen") or "age-keygen"
+    where = f"{run.remote}:{run.installed}" if run.remote else run.installed
+    script = 'umask 077 && mkdir -p "${1%/*}" && cat > "$1.new" && chmod 400 "$1.new" && mv -f "$1.new" "$1"'
 
     def installed():
-        shown = tool("sudo", keygen, "-y", run.installed)
-        return shown.stdout.decode(errors="replace").split() if shown.returncode == 0 else None
+        read = tool(*as_root(run.remote, "cat", run.installed))
+        if read.returncode != 0:
+            return None, said(read)
+        shown = tool("age-keygen", "-y", stdin=read.stdout)
+        del read
+        return (shown.stdout.decode(errors="replace").split() if shown.returncode == 0 else None), said(shown)
 
-    if installed() == want:
-        return f"already done: {run.installed} holds the new identity and the current one"
-    written = tool(
-        "sudo", "/bin/sh", "-c", 'umask 077 && mkdir -p "${1%/*}" && cat > "$1.new" && mv -f "$1.new" "$1"', "sh",
-        run.installed, stdin=run.plain,
-    )  # fmt: skip
-    if written.returncode != 0 or installed() != want:
+    found, why = installed()
+    if found == want:
+        return f"already done: {where} holds the new identity and the current one"
+    if found is None or key["old"] not in found:
         raise Stop(
-            f"{run.installed} could not be written through sudo, or does not hold the new identity and the current one "
-            f"afterwards: {said(written)}. The repository holds the new key; run the same command again"
+            f"{where} could not be read, or does not hold {key['name']}'s current key, so it is not the key file of the "
+            f"machine whose key was piped in{': ' + why if why else ''}. Nothing was written there. The repository holds "
+            "the new key; name that machine's key file and run the same command again"
         )
-    return f"ran: {run.installed} holds the new identity and the current one, readable by root alone"
+    written = tool(*as_root(run.remote, "/bin/sh", "-c", script, "sh", run.installed), stdin=run.plain)
+    if written.returncode != 0 or installed()[0] != want:
+        raise Stop(
+            f"{where} could not be written, or does not hold the new identity and the current one afterwards: "
+            f"{said(written)}. The repository holds the new key; run the same command again"
+        )
+    return f"ran: {where} holds the new identity and the current one, readable by root alone"
 
 
 MACHINE_STEPS = [
@@ -1114,13 +1147,20 @@ def machine_summary(run):
     say(f"{ME}: every step is done and the comparison passed.")
     say(f"  key: {run.notes.get('made', 0)} made in this run; files: {run.notes['rotated']} rotated in this run")
     say(f"  comparison: {run.notes['comparison']}")
-    say(f"  {run.installed} holds the new key first and the current one after it, as {key['stored']} does.")
+    where = f"{run.remote}:{run.installed}" if run.remote else run.installed
+    say(f"  {where} holds the new key first and the current one after it, as {key['stored']} does.")
     say("What follows, with no key: an agent session checks the tree and puts these paths into the prepared change:")
     say(f"  {key['registry']} {key['keyJson']} {key['stored']} and the {run.notes['named']} files that named the current key")
-    say(
-        f"Once that change is on main, activate {key['name']} from it: just activate --main. Until then an activation from "
-        "a tree that names the current key stops at the machine-key check."
-    )
+    if run.remote:
+        say(
+            f"Once that change is on main, deploy {key['name']} from it. Until then its running system decrypts with the "
+            "current key, which the installed file holds second."
+        )
+    else:
+        say(
+            f"Once that change is on main, activate {key['name']} from it: just activate --main. Until then an activation "
+            "from a tree that names the current key stops at the machine-key check."
+        )
 
 
 def summary(run):
@@ -1210,7 +1250,9 @@ def main(argv):
             print(USAGE, file=sys.stderr)
             return 2
         return make_directory(Path(args[0]) if args else default_directory())
-    options = {"--root": None, "--plan": None, "--expect": None, "--machine-key": None, "--installed": None}
+    options = {
+        "--root": None, "--plan": None, "--expect": None, "--machine-key": None, "--installed": None, "--install-over-ssh": None,
+    }  # fmt: skip
     for flag in options:
         if flag in args:
             at = args.index(flag)
@@ -1219,21 +1261,23 @@ def main(argv):
                 break
             options[flag] = args[at + 1]
             del args[at : at + 2]
-    expect, machine = options["--expect"] or "", options["--machine-key"]
+    expect, machine, remote = options["--expect"] or "", options["--machine-key"], options["--install-over-ssh"]
     if (
         len(args) > 1
         or any(a.startswith("-") for a in args)
         or not re.fullmatch(r"[0-9a-f]{12,40}", expect)
         or (options["--installed"] and not machine)
+        or (remote is not None and not (machine and REMOTE.fullmatch(remote)))
     ):
         print(USAGE, file=sys.stderr)
         return 2
     installed = options["--installed"] or INSTALLED
+    reading = shlex.join(as_root(remote, "cat", installed))
     held = ""
     if machine:
         # Read before anything is printed, while sudo may be asking for its password at the terminal.
         if os.isatty(0):
-            print(f"{ME}: pipe in the machine's installed key file: sudo cat {shlex.quote(installed)} | {ME} …", file=sys.stderr)
+            print(f"{ME}: pipe in the machine's installed key file: {reading} | {ME} …", file=sys.stderr)
             return 2
         held = sys.stdin.buffer.read(1 << 20).decode(errors="replace")
     root = Path(options["--root"] or Path.cwd())
@@ -1254,14 +1298,18 @@ def main(argv):
             print(f"{ME}: the plan {plan_file} names no running machine {machine} with a stored key", file=sys.stderr)
             return 2
         plan = {"keys": [{**entry, "old": None}], "retired": [], "gains": []}
-        again[1:1] = ["--machine-key", machine] + ["--installed", installed] * bool(options["--installed"])
-        resume = f"sudo cat {shlex.quote(installed)} | {shlex.join(again)}"
+        again[1:1] = (
+            ["--machine-key", machine]
+            + ["--installed", installed] * bool(options["--installed"])
+            + ["--install-over-ssh", remote] * bool(remote)
+        )
+        resume = f"{reading} | {shlex.join(again)}"
     else:
         resume = shlex.join(["with-operator-key", *again])
     run = Run(root, state, plan, resume, expect, shlex.join([invoked, MAKE, *args]))
     steps = MACHINE_STEPS if machine else STEPS
     if machine:
-        run.machine, run.installed, run.held = machine, installed, held
+        run.machine, run.installed, run.remote, run.held = machine, installed, remote, held
         run.home = tempfile.mkdtemp(prefix=f"{ME}.")
     del held
     try:
