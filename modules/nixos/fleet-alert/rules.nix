@@ -64,15 +64,27 @@
 # is the one the evaluator reads system_memory_usage_bytes from, the
 # selector `reporting` comes from. PullRequestQueueWaitBurn (design D1),
 # IetsEvaluationUnhealthy, CheckOutgrewItsClass, ChecksReadyToClassify,
-# RuntimeTestCostDrift, EnormousTestStale, ConvergenceBehind and
-# ConvergenceHeldOrWaiting read
-# devloop's ci_build, eval_run, ci_attribute, runtime_test_result and
-# deploy_record in SQL, which promtool cannot parse;
+# RuntimeTestCostDrift, EnormousTestStale, ConvergenceBehind,
+# ConvergenceHeldOrWaiting, SshLoginWithUndeclaredKey and
+# SshLoginRecordSilent read
+# devloop's ci_build, eval_run, ci_attribute, runtime_test_result,
+# deploy_record and login_event in SQL, which promtool cannot parse;
 # vmTests.x86_64-linux.devloop-ingest's burnRule, ietsHealthRule,
 # runtimeRules and convergenceRule cases and
 # vmTests.x86_64-linux.alert-rule-sql run them on GreptimeDB 1.2.1.
-# A rule with a `topic` posts there instead of the evaluator's topic.
+# A rule with a `topic` posts there instead of the evaluator's topic. A rule
+# with `storedEvents` true is not frozen while its host reports no host
+# memory; a rule without it, or with it false, is.
 { config, ... }:
+let
+  # SshLoginWithUndeclaredKey's SQL holds this where the declared login set's
+  # VALUES rows go. The set is a derivation's output
+  # (pkgs.login-envelope-fingerprints.rowsOf flake.lib.loginEnvelope), which
+  # evaluation cannot read, so the rule renders the placeholder and
+  # flake.lib.fleetAlertDeclaredLogins replaces it in the evaluator's
+  # configuration at build time.
+  declaredLoginsPlaceholder = "@declaredLogins@";
+in
 {
   flake.lib.fleetAlertRules =
     {
@@ -108,6 +120,20 @@
         start = "08:30";
         end = "08:35";
       },
+      # SshLoginWithUndeclaredKey's declared set, as VALUES rows of host,
+      # account, key type, fingerprint, forced command and source
+      # restriction; a test passes rows of its own.
+      declaredLogins ? declaredLoginsPlaceholder,
+      # The one account SshLoginWithUndeclaredKey does not judge, as
+      # { host; account; }: Gitea's, whose keys Gitea writes from its own
+      # database, not the repository. modules/nixos/fleet-alert.nix passes
+      # the evaluator host's services.gitea.user where that host runs Gitea.
+      giteaLogin ? null,
+      # SshLoginWithUndeclaredKey judges only logins whose `ts` is at or after
+      # this UTC time ("YYYY-MM-DDTHH:MM:SSZ"), or every login in its window
+      # when null. Setting it leaves unjudged the history a receiver's first
+      # start replays from the hosts' journals.
+      loginJudgedFrom ? null,
     }:
     let
       # A host is expected, or always-on, only once it collects (S4 design
@@ -1009,6 +1035,91 @@
           };
           annotations.summary = "Converging hosts kept from converging: the value names each held host with its requester, commit and expiry, and each host waiting for a push deploy with the commit. A hold ends at its expiry, or by `ssh fleet-deployer release <host>` from the session that set it; push-deploy a waiting host (just host update-ask <host>) to send its secrets, after which it converges";
         }
+        # A login a collecting NixOS host's sshd accepted by a method other
+        # than a public key, or with a key the declared set
+        # (flake.lib.loginEnvelope) does not hold for that host and account.
+        # One instance per host, account, key type, fingerprint and method
+        # over the rows received in the last 12 h (received_at, the store's
+        # stamp), so a late backlog is judged when it arrives. The LEFT JOIN
+        # ... IS NULL makes a row with a null account, key type or
+        # fingerprint, as an `unparsed` row's are, fire with "null" labels.
+        # One login is the whole event, so `for` is 0; the instance resolves
+        # 12 h after the last such row arrived.
+        {
+          alert = "SshLoginWithUndeclaredKey";
+          database = "devloop";
+          language = "sql";
+          # Its rows are already stored, so a host that stops reporting host
+          # memory does not freeze it (transition.jq's `frozen`).
+          storedEvents = true;
+          expr =
+            let
+              # Gitea's users log in to Gitea's account under its forced
+              # command with keys Gitea, not the repository, decides; their
+              # logins stay recorded.
+              exempt =
+                if giteaLogin == null then
+                  ""
+                else
+                  assert lib.assertMsg
+                    (lib.all (n: builtins.match "[a-z_][a-z0-9_-]*" n != null) [
+                      giteaLogin.host
+                      giteaLogin.account
+                    ])
+                    "fleetAlertRules: giteaLogin's host and account must match [a-z_][a-z0-9_-]*, so the exemption needs no escape; got ${builtins.toJSON giteaLogin}";
+                  " AND NOT coalesce(l.host = '${giteaLogin.host}' AND l.account = '${giteaLogin.account}' AND l.method = 'publickey', false)";
+              judgedFrom =
+                if loginJudgedFrom == null then
+                  ""
+                else
+                  assert lib.assertMsg (
+                    builtins.match "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z" loginJudgedFrom != null
+                  ) "fleetAlertRules: loginJudgedFrom must be YYYY-MM-DDTHH:MM:SSZ; got ${loginJudgedFrom}";
+                  " AND ts >= CAST('${loginJudgedFrom}' AS TIMESTAMP)";
+            in
+            lib.concatStringsSep " " [
+              "SELECT l.host AS host_name, l.account, l.key_type, l.fingerprint, l.method,"
+              "concat(CAST(count(*) AS STRING), CASE WHEN count(*) = 1 THEN ' login' ELSE ' logins' END, ', first ', CAST(min(l.ts) AS STRING), ', last ', CAST(max(l.ts) AS STRING), ', from ', coalesce(string_agg(DISTINCT l.source_address, ' '), 'no address')) AS value"
+              "FROM (SELECT CAST(host AS STRING) AS host, CAST(account AS STRING) AS account, CAST(method AS STRING) AS method, CAST(key_type AS STRING) AS key_type, CAST(fingerprint AS STRING) AS fingerprint, CAST(source_address AS STRING) AS source_address, ts FROM login_event WHERE received_at >= now() - INTERVAL '12 hours'${judgedFrom}) AS l"
+              "LEFT JOIN (VALUES ${declaredLogins}) AS d (host, account, key_type, fingerprint, forced_command, source_restricted)"
+              "ON d.host = l.host AND d.account = l.account AND d.key_type = l.key_type AND d.fingerprint = l.fingerprint"
+              "WHERE (coalesce(l.method, '') <> 'publickey' OR d.host IS NULL)${exempt}"
+              "GROUP BY l.host, l.account, l.key_type, l.fingerprint, l.method"
+            ];
+          for = "0s";
+          severity = "critical";
+          annotations.summary = "sshd on this host accepted a login with a key the repository does not declare for this account here, or by a method other than a public key; the labels name the account, key type, fingerprint and method, and the value the logins, the first and last time and the source addresses. If login keys changed today, deploy magnetite and then this host; it resolves 12 h after the last such login arrived. Otherwise treat the host as entered: on it run ssh-keygen -lf over /etc/ssh/authorized_keys.d/<account> and ~<account>/.ssh/authorized_keys to find the line and remove a hand-added one, list every login by this fingerprint with just obs sql devloop, and replace what the account could read";
+        }
+        # A collecting NixOS host that sent host memory in the last 24 h and
+        # no login_event row the store received in that time: its sshd-login
+        # receiver stopped, sshd logs under another unit, or sshd words the
+        # line so it no longer begins `Accepted `, any of which would leave
+        # SshLoginWithUndeclaredKey silent for that host. The hosts are
+        # those that collect, from `hosts`, and their memory is read from the
+        # fleet database in the same query, as ConvergenceBehind reads it; a
+        # host switched off sends no memory and is not listed. It keeps the
+        # host freeze: a host that stops reporting, as a sleeping one does,
+        # has left no fresh evidence of a stopped receiver.
+        {
+          alert = "SshLoginRecordSilent";
+          database = "devloop";
+          language = "sql";
+          expr =
+            assert lib.assertMsg
+              (nixosHosts != [ ] && lib.all (n: builtins.match "[a-z0-9-]+" n != null) nixosHosts)
+              "fleetAlertRules: the collecting NixOS hosts must be non-empty names matching [a-z0-9-]+, so the IN list needs no escape; got ${builtins.toJSON nixosHosts}";
+            lib.concatStringsSep " " [
+              "SELECT m.host AS host_name, concat('host memory last reported ', CAST(m.last_seen AS STRING), ', and no login row received in 24 h') AS value"
+              "FROM (SELECT host, max(greptime_timestamp) AS last_seen FROM (SELECT CAST(host_name AS STRING) AS host, greptime_timestamp FROM fleet.system_memory_usage_bytes WHERE host_name IN (${
+                lib.concatMapStringsSep ", " (n: "'${n}'") nixosHosts
+              }) AND greptime_timestamp >= now() - INTERVAL '24 hours') AS s GROUP BY host) AS m"
+              "LEFT JOIN (SELECT DISTINCT CAST(host AS STRING) AS host FROM login_event WHERE received_at >= now() - INTERVAL '24 hours') AS r ON r.host = m.host"
+              "WHERE r.host IS NULL"
+            ];
+          for = "1h";
+          severity = "warning";
+          annotations.summary = "This host sent host memory in the last 24 h and the store received no accepted-login row from it in that time, so SshLoginWithUndeclaredKey cannot see its logins. On the host, journalctl -u sshd.service -g '^Accepted ' --since -1d counts its logins; if there are some, read the collector's journal for journald/sshd-login (sudo journalctl -u opentelemetry-collector --since -1d | grep sshd-login) and compare sshd's line with flake.lib.sshLoginRecord's expression";
+        }
         {
           alert = "StoreQueryFailing";
           for = "3m";
@@ -1056,7 +1167,7 @@
         builtins.filter (r: !builtins.elem r.alert withdrawn) rules;
     in
     {
-      inherit rules;
+      inherit rules declaredLoginsPlaceholder;
       json = builtins.toJSON (map (r: r // { for = seconds r.for; }) deployed);
       yaml = builtins.toJSON {
         groups = [

@@ -43,19 +43,21 @@ This stamps when the row is written, after any queue at the ingress, so a store 
 
 `flake.lib.loginEnvelope` lists, for every collecting NixOS host, each account and authorized key line the registries declare, without evaluating any host.
 A fleet obligation in each machine check requires the host's evaluated `users.users.*.openssh.authorizedKeys.keys` to equal it per account, and `loginSources`' list of key sources it cannot judge to be empty.
-A derivation turns the lines into fingerprints with `ssh-keygen -lf`, because Nix has no base64 decoder, and writes the rule's list into the evaluator's configuration when magnetite's system is built; nothing evaluated reads it back.
+A derivation turns the lines into fingerprints with `ssh-keygen -lf`, because Nix has no base64 decoder, and a second (`flake.lib.fleetAlertDeclaredLogins`) writes them into the evaluator's configuration when magnetite's system is built, in place of the placeholder the rule renders, so every other rule is rendered as before and passes through unchanged; nothing evaluated reads either output back.
 
 ### D5: The alert and the silence warning
 
-`SshLoginWithUndeclaredKey`, critical, `for = "0s"`: one instance per host, account, key type, fingerprint and method among rows received in the last 12 hours whose method is not `publickey` or whose triple is not in the set, by `NOT EXISTS`, so a row with a null account or fingerprint fires.
-`gitea` on magnetite is exempt, its logins still recorded.
-A warning names a collecting NixOS host that sent metrics but no `login_event` row in the last 24 hours, which catches a receiver that stops, a renamed unit or a reworded line; the fleet deployer's probes alone keep every server above zero.
+`SshLoginWithUndeclaredKey`, critical, `for = "0s"`: one instance per host, account, key type, fingerprint and method among rows received in the last 12 hours whose method is not `publickey` or whose host, account, key type and fingerprint match no declared row, by a `LEFT JOIN` to the set and `IS NULL`, so a row with a null account, key type or fingerprint fires; GreptimeDB plans no anti-join with a `VALUES` table on its left, and `NOT IN` would drop a null.
+Public-key logins of Gitea's account on the host that runs Gitea are exempt, the account and host taken from that host's `services.gitea`; their logins are still recorded.
+An optional start time, `loginJudgedFrom`, absent by default, leaves logins before it unjudged, for the owner to set if the backfill's posts are not wanted.
+The rule sets `storedEvents`, which the evaluator reads to skip its freeze of a host whose memory metric stopped: the rule's evidence is a row the store has already stamped, so a host whose metrics path breaks while its login path works still has its logins judged.
+`SshLoginRecordSilent`, warning, `for = "1h"`, names a collecting NixOS host that sent host memory but no `login_event` row in the last 24 hours, which catches a receiver that stops, a renamed unit or a reworded line; it reads `fleet.system_memory_usage_bytes` from the `devloop` query, as `ConvergenceBehind` does, and keeps the freeze, since a host that stops reporting, as a sleeping one does, gives it no fresh evidence.
 
 ### D6: Tests
 
 `checks.x86_64-linux.login-record-parser` runs the receiver's operators in a sandboxed collector over recorded journal entries (RSA, Ed25519, an Ed25519 security key, IPv6, a certificate, a password login, a garbled line), with the mutant that drops the fingerprint capture.
 `fleet-ingress`'s `loginRecord` case runs a real sshd in the test container: logins with an Ed25519, an RSA and an ECDSA key made in the test reach `login_event` once through each collector, with the key type and fingerprint `ssh-keygen -l` prints, the client's address and port, the monitor's process and `received_at` not before `ts`; `fleet-ingress-login-fingerprint-uncaptured` is its mutant.
-The alert's SQL runs in `alert-rule-sql` over fixture rows, one mutant per condition, including a row whose `ts` is three days old and whose `received_at` is now.
+The alert's SQL runs in `alert-rule-sql` over fixture rows, one mutant per condition, including a row whose `ts` is three days old and whose `received_at` is now, and against a real sshd's logins in `fleet-ingress`'s `loginRecord`; `checks.x86_64-linux.fleet-alert` replays both rules' posts and runs the build-time substitution.
 
 ## Risks / Trade-offs
 
@@ -65,7 +67,8 @@ What the record does not protect against is stated in the operations runbook ("A
 
 Deploy magnetite first, then cinnabar, then pyrite, each watched for `otel-envelope` failures.
 The acceptance measurement is the backfill: per server, the rows of one whole hour after the first start settles equal `journalctl -u sshd.service -g '^Accepted '` over the same hour, and the backfill's total equals the journal's.
-With the alert deployed, the backfill posts two critical alerts, one per undeclared key the journals hold; they are announced to the owner beforehand, and their absence is the finding.
+With the alert deployed, the backfill is judged: each (host, account, fingerprint) the retained journals hold for a key no longer declared posts one critical alert.
+Their number is counted from the three journals before magnetite's deploy and told to the owner, who chooses between taking them once and setting the rule's start time; a missing post is the finding.
 Rollback is the previous generation; the table and its rows stay and harm nothing.
 
 ## Open Questions

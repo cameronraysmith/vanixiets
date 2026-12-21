@@ -409,6 +409,12 @@ No panel query reads `ci_attribute` except `failing-checks`, within the panel's 
 It requires the records to equal a literal, the garbled line among them as `method = "unparsed"`, and rejects the mutant `fingerprintUncaptured`, whose records must equal the literal without the fingerprint.
 A real sshd's lines, the store's `received_at` and the route through both collectors are verified by `fleet-ingress`'s `loginRecord` case, not by this check.
 
+`checks.x86_64-linux.fleet-alert` replays `SshLoginWithUndeclaredKey`'s answer for one login, which must post one `[FIRING] SshLoginWithUndeclaredKey <host>` at priority high carrying the account, key type, fingerprint and method and nothing on the next run, and `SshLoginRecordSilent`'s, which must post once at priority default after its hour.
+The login rule sets `storedEvents`, so `transition.jq` does not freeze it while its host reports no host memory: a login answered for a host that reports none must post at once, and the mutant `storedEventsFrozen`, the freeze applied to it, must post nothing.
+The check's `declaredLoginsClause` runs `flake.lib.fleetAlertDeclaredLogins`, which writes the declared set into the evaluator's configuration at build time: over fixture rows the login rule's expression must equal the rule rendered with those rows and every other rule must pass through byte for byte, the program must refuse an empty set, a table with no placeholder and one with two, and magnetite's configuration must hold the real set and Gitea's account as the one exemption.
+`checks.x86_64-linux.login-envelope` requires the real set to hold root's keys on every collecting NixOS host and none for Gitea's account on magnetite.
+The rules' SQL is run on a real store by `alert-rule-sql` and, against a real sshd's logins, by `fleet-ingress`'s `loginRecord` case.
+
 ### Collector envelope
 
 `checks.x86_64-linux.otel-envelope` needs no running collector.
@@ -461,6 +467,7 @@ Each of these judges also runs over fixtures and its mutants in its own check on
   - no darwin machine sets an inventory `deploy.targetHost`, which would bypass the network peers.
 - `flake.lib.cacheNixosOrgObligations` (`lib/cache-nixos-org.nix`; check `checks.x86_64-linux.cache-nixos-org-obligations`): every NixOS and darwin machine's `nix.settings` lists `https://cache.nixos.org` and `lib/caches.nix`'s `cache.nixos.org-1` key, so the host keeps that cache whether or not nixpkgs or nix-darwin also appends it.
 - `flake.lib.omnigraphAccess` (`lib/omnigraph-access.nix`; check `checks.x86_64-linux.omnigraph-access-obligations`): on every NixOS and darwin machine declaring an `omnigraph-access` person's token, an attachment of the person owns it and that home reads it as its server target's `file` source; on the instance's server, the person's `extraBearerTokenFiles` entry is that same file.
+- `flake.lib.loginEnvelope` (`lib/login-envelope.nix`; check `checks.x86_64-linux.login-envelope`): on every NixOS machine, each account's `users.users.<account>.openssh.authorizedKeys.keys` equal, as a set, the lines the registries declare for it (the people's login keys on crs58 and on each attached account whose clan user service sets them, root as the union of the wheel accounts' lines plus the fleet deployer's target lines, and the requesters' lines on cinnabar's `fleet-deployer`), and no key source the judge cannot read at evaluation (`authorizedKeys.keyFiles`, an `AuthorizedKeysCommand`, an unlisted `AuthorizedKeysFile`) is configured. Initrd SSH keys are outside it. A key change edits the registry, never this judge. Its fingerprints, built with magnetite's system, are the set `SshLoginWithUndeclaredKey` reads.
 
 ### Fleet deployer
 
@@ -673,13 +680,13 @@ Name each log in the pull request.
 ### `fleet-ingress`
 
 `fleet-ingress` runs in one systemd-nspawn container: the telemetry store, a collector of both roles with its `otlp/mesh` receiver on loopback, and Electrum's evaluated non-ingress collector exporting to it over mutual TLS with throwaway certificates.
-`fleet-ingress` is a medium run, each case inside a subtest of its name (146.93 s of script on Pyrite on 2026-12-21 with `loginRecord`, which took 7.01 s; 154.70 s on 2026-12-03 before that case, with its waits polling each second and its fixed sleeps removed, against 204.71 s on 2026-12-02 before them).
+`fleet-ingress` is a medium run, each case inside a subtest of its name (163.04 s of script on Pyrite on 2026-12-21 with the rule half of `loginRecord`, which then took 9.81 s; 146.93 s earlier that day with `loginRecord`'s record half alone, which took 7.01 s; 154.70 s on 2026-12-03 before that case, with its waits polling each second and its fixed sleeps removed, against 204.71 s on 2026-12-02 before them).
 `fleet-ingress-outage`, the enormous run of its outage, queue, crash-loop, long-run and Langfuse-timer cases, measured 1,660.34 s of script and 1,676 s whole on Pyrite on 2026-11-24, and 1,588.96 s of script on 2026-12-03 with its cases as subtests (langfuse 176.91 s, backPressure 399.96 s, lossControls 275.68 s, crashLoop 395.92 s, longRun 286.73 s, absentClientCa 41.92 s).
 Its telemetry reads fail when a collector's endpoint does not answer, so a stopped collector never reads as an empty queue or as no failed send.
 It establishes that:
 - the receiver refuses a client without a certificate, with a rogue CA's certificate or at TLS 1.2;
 - metrics and deploy records cross the ingress into the store;
-- logins to a real sshd in the container with an Ed25519, an RSA and an ECDSA key made in the test reach `devloop.login_event` exactly once through each collector, the ingress host's own and Electrum's, with the key type and fingerprint `ssh-keygen -l` prints, the client's address and port, the `sshd-session` process that logged the line, and the store's `received_at` not before `ts`;
+- logins to a real sshd in the container with an Ed25519, an RSA and an ECDSA key made in the test reach `devloop.login_event` exactly once through each collector, the ingress host's own and Electrum's, with the key type and fingerprint `ssh-keygen -l` prints, the client's address and port, the `sshd-session` process that logged the line, and the store's `received_at` not before `ts`; `SshLoginWithUndeclaredKey`, as magnetite renders it, with a set declaring the Ed25519 and RSA keys returns exactly the ECDSA login on each host, nothing with the ECDSA key declared too, and the Ed25519 login as well without it;
 - back-pressure from a stopped store or a refusing limiter fills the agent's queue without loss;
 - each envelope clause fails on its negative control when run as its unit;
 - each budget fixture fails its clause on the ingress host's unit.
@@ -687,7 +694,7 @@ It establishes that:
 Its loopback stands in for Magnetite's ZeroTier address and it generates its own certificates.
 It therefore establishes nothing about the real address, the `zt+` firewall opening, the deployed certificates or the refusal over the mesh, which are observed at deployment.
 
-`fleet-ingress-login-fingerprint-uncaptured`, a medium test not yet measured as a class (15.94 s of script on Pyrite on 2026-12-21), runs `loginRecord` alone with Electrum's `journald/sshd-login` operators missing the fingerprint capture, and passes only when `loginRecord` fails on Electrum's rows.
+`fleet-ingress-login-fingerprint-uncaptured`, a medium test not yet measured as a class (15.94 s of script on Pyrite on 2026-12-21, and 17.65 s later that day with `loginRecord`'s rule half, which it does not reach), runs `loginRecord` alone with Electrum's `journald/sshd-login` operators missing the fingerprint capture, and passes only when `loginRecord` fails on Electrum's rows.
 
 ### `caddy-root-from-vars`
 
@@ -704,8 +711,8 @@ Those are covered by cinnabar's build-time check, its deploy and `caddy-root-che
 
 `alert-rule-sql`, a small test on Pyrite or Magnetite (`uid-range`), runs the telemetry store from `flake.modules.nixos.greptimedb` in one systemd-nspawn container with the devloop tables its rules read, and answers fleet-alert rules' SQL over fixture rows as the read-only `regulator` account.
 What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
-Run it before merging a change to the SQL of `CheckOutgrewItsClass`, `ChecksReadyToClassify` or `ConvergenceHeldOrWaiting`, or to the GreptimeDB package or its version.
-Its script ran 8.48 s on Pyrite on 2026-12-05.
+Run it before merging a change to the SQL of `CheckOutgrewItsClass`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `SshLoginWithUndeclaredKey` or `SshLoginRecordSilent`, or to the GreptimeDB package or its version.
+Its script ran 8.48 s on Pyrite on 2026-12-05, and 12.53 s on 2026-12-21 with the cases of `SshLoginWithUndeclaredKey` and `SshLoginRecordSilent`.
 
 ### `tuwunel-server-name-guard`
 

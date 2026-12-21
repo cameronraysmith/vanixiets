@@ -371,6 +371,8 @@ A `critical` alert that stays firing is posted again once every 24 hours; a `war
 | `PostgresqlCollationDrift` | warning | for 10 min, a PostgreSQL database's recorded collation version (`datcollversion`, where one is recorded) differed from the one the host's glibc provides, so its text indexes may be stale; the message's `datname` names the database and `collversion_recorded` and `collversion_actual` the versions, one instance per database; a parked service's database (`vanixiets.postgresqlCollation.parkedDatabases`) is not reported | on the host, for each named database, `sudo -u postgres psql -d <db> -c 'REINDEX DATABASE "<db>"' -c 'ALTER DATABASE "<db>" REFRESH COLLATION VERSION'`; reindex first, because the refresh alone only silences the drift |
 | `OmnigraphNotServing` | warning | for 5 min, `omnigraph-probe` found `omnigraph-server` not ready (`vanixiets_omnigraph_ready` 0, whether `/readyz` answered not ready or nothing answered) or serving a blocked graph (`vanixiets_omnigraph_graphs{state="blocked"}` above 0); a start that serves within 5 min is not reported, and a start of magnetite's server over its R2 root takes about 4 min 50 s, so a slow one can fire it | on the host `systemctl status omnigraph-server` and `sudo journalctl -u omnigraph-server -n 100 --no-pager`, then "Answering OmnigraphNotServing" in [the OmniGraph runbook](/development/operations/omnigraph/) |
 | `OmnigraphBackupStale` | warning | for 10 min, the last successful nightly backup of a local omnigraph root (`vanixiets_omnigraph_backup_last_success_timestamp_seconds`, stamped by `restic-backups-omnigraph` and republished every minute by `omnigraph-backup-metric`) was more than 36 h old, so one missed night fires it about 12 h later; a host that never completed a backup ages from the publisher's first run; only hosts whose row notifies `restic-backups-omnigraph`, which `vanixiets.omnigraphBackup.enable` requires, are expected to report the stamp, and no host has the backup on yet | on the host `systemctl status restic-backups-omnigraph.timer restic-backups-omnigraph.service` and `sudo journalctl -u restic-backups-omnigraph -n 100 --no-pager`, then "Answering OmnigraphBackupStale" in [the OmniGraph runbook](/development/operations/omnigraph/) |
+| `SshLoginWithUndeclaredKey` | critical | a collecting NixOS host's sshd accepted a login, received by the store in the last 12 h, by a method other than a public key or with a key the declared set does not hold for that host and account; one instance per host, account, key type, fingerprint and method, posted at its first evaluation (`for` 0s), whose labels name them and whose value gives the number of logins, the first and last time and the source addresses; a row whose account or key is null, as an `unparsed` row's are, fires with `null` labels; Gitea's account on magnetite is not judged by a public key; it resolves 12 h after the last such row arrived; it judges rows already stored (`storedEvents`), so unlike other host alerts it is not frozen while the host reports no host memory | see "When SshLoginWithUndeclaredKey fires" under "Accepted SSH logins" |
+| `SshLoginRecordSilent` | warning | for 1 h, a collecting NixOS host sent host memory in the last 24 h and the store received no `login_event` row from it in that time, so its logins are not being judged: the receiver stopped, its unit was renamed, or sshd no longer begins the line with `Accepted `; a host that is switched off sends no memory and does not fire. Read the post as: no login was seen from that host in 24 hours, or none was recorded; it does not say an intrusion happened, and in a week when nobody logs in it posts once for each quiet server | on the host `journalctl -u sshd.service -g '^Accepted ' --since -1d \| wc -l`; if it counts none, nobody logged in and nothing needs doing; if it counts logins, read `sudo journalctl -u opentelemetry-collector --since -1d \| grep sshd-login` and compare sshd's line with `flake.lib.sshLoginRecord`'s expression |
 
 The file-system rules and the pool rules measure different things.
 `FilesystemFillingWarn` and `FilesystemFull` judge each ZFS mount against the size `statfs` reports for it, which for a dataset with a quota is close to that quota and for a dataset without one is its own use plus the pool's free space, so the ratio of a dataset without a quota rises only as the pool's free space runs out.
@@ -390,6 +392,7 @@ ZFS keeps two error logs, the current one and the one of the last completed scru
 `ZfsPoolErrors` keeps firing until then; the "Time since each pool's last finished scrub" panel tells an entry left from before the last scrub from one recorded after it.
 
 While a host reports no `system_memory_usage_bytes`, its alerts are frozen: they neither resolve nor post again, so a sleeping laptop does not churn, and their 5 minutes of absence start only when the host reports again.
+A rule that judges rows the store already holds sets `storedEvents` and is not frozen this way; `SshLoginWithUndeclaredKey` is the one that does.
 
 An outage of ntfy or cinnabar themselves is reported by email from healthchecks.io, outside the fleet.
 cinnabar's `fleet-deadman` pings the check `fleet-deadman cinnabar` at the end of each 5-minute run that found ntfy refusing anonymous heartbeats, a heartbeat from magnetite in the last 10 minutes, and every alert it raised posted.
@@ -1064,15 +1067,52 @@ SQL
 )"
 ```
 
-What the record does not protect against:
+`SshLoginWithUndeclaredKey` judges these rows every minute against the declared set, `pkgs.login-envelope-fingerprints.rowsOf flake.lib.loginEnvelope`, built with magnetite's system and written into the evaluator's configuration in place of the rule's `@declaredLogins@`: one row per host, account, key type and fingerprint, with whether the line carries a forced command or a source restriction.
+It is the same set every NixOS host's machine check holds that host's authorized keys to, so a key declared in the repository is in it once the commit that declares it is deployed to magnetite.
+Keys an account reads from its home `~/.ssh/authorized_keys` (magnetite's and pyrite's sshd read that file) and Gitea's keys on magnetite are never in it.
+The rule selects rows by `received_at`, not `ts`, so a host's backlog is judged when it arrives; a key change therefore deploys magnetite first, and a withdrawn key that still logs in on a host not yet deployed fires, which is wanted.
+The rule may be given a start time, `loginJudgedFrom` in `modules/nixos/fleet-alert/rules.nix`, absent by default, before which it judges no login by its `ts`; that leaves unjudged the history a receiver's first start replays.
+
+#### When SshLoginWithUndeclaredKey fires
+
+If login keys changed today and the fingerprint is the new or the old key, deploy magnetite and then the host; the instance resolves 12 h after the last such login arrived.
+Otherwise treat the host as entered.
+On the host, `sudo ssh-keygen -lf /etc/ssh/authorized_keys.d/<account>` and `sudo ssh-keygen -lf ~<account>/.ssh/authorized_keys` find the line with the fingerprint; remove a hand-added one, then list every login by that fingerprint across the fleet:
+
+```sh
+just obs sql devloop --table "$(cat <<'SQL'
+SELECT "ts", "host", "account", "source_address", "received_at"
+FROM "login_event"
+WHERE "fingerprint" = 'SHA256:<fingerprint>'
+ORDER BY "ts"
+SQL
+)"
+```
+
+and replace what the account could read.
+An instance with `method=unparsed` and `null` labels is a line the collector could not take apart: read the host's `journalctl -u sshd.service -g '^Accepted '` around the value's times and the parser in `flake.lib.sshLoginRecord`.
+
+If `fleet-alert.service` itself is down for longer than the rule's 12-hour window while the store keeps writing, rows age out of the window unjudged; the dead-man on cinnabar announces that outage as `AlertEvaluatorSilent`.
+After such an outage, run the rule's query once by hand on magnetite over the outage, its window widened to cover it (here 3 days):
+
+```sh
+config=$(systemctl show -P Environment fleet-alert | tr ' ' '\n' | sed -n 's/^FLEET_ALERT_CONFIG=//p')
+jq -r '.rules[] | select(.alert == "SshLoginWithUndeclaredKey") | .expr' "$config" |
+  sed "s/INTERVAL '12 hours'/INTERVAL '3 days'/" |
+  curl -sS --fail-with-body \
+    --config <(printf 'user = "regulator:%s"\n' "$(sudo cat /run/secrets/vars/per-machine/magnetite/greptimedb-users/regulator-password)") \
+    -H 'x-greptime-db-name: devloop' --data-urlencode 'sql@-' http://127.0.0.1:4000/v1/sql | jq .
+```
+
+What the record and its alerts do not protect against:
 
 - Root on a host can stop its collector or this receiver, or write forged lines from then on; rows the collector already exported are out of its reach.
-- A stopped collector on magnetite or cinnabar raises `RuleSignalMissing <host>`, and on any other host raises nothing; a receiver that stops while its collector runs raises nothing on any host, and no comparison of a host's journal with its stored rows runs.
-- Any holder of an `otel-ca` certificate can add false rows under any host name, but cannot change or remove a stored row.
-- `admin` on the store, root on magnetite, whoever holds the R2 bucket's credentials or the Cloudflare account, and the 365-day retention can delete rows.
+- A stopped collector on magnetite or cinnabar raises `RuleSignalMissing <host>`; a receiver that stops while its collector runs, on any collecting NixOS host that sends host memory, raises `SshLoginRecordSilent` after a day without a login row; no comparison of a host's journal with its stored rows runs, so a receiver that loses some lines and keeps others raises nothing.
+- Any holder of an `otel-ca` certificate can add false rows under any host name, but cannot change or remove a stored row; a false row can raise `SshLoginWithUndeclaredKey`.
+- `admin` on the store, root on magnetite, whoever holds the R2 bucket's credentials or the Cloudflare account, and the 365-day retention can delete rows; root on magnetite can also change the rule, its declared set or the evaluator.
 - Logins to the initrd's SSH server, which unlocks disks at boot, and any login while a host's journal is not persisted, are not recorded.
 - The Macs are not covered: their sshd writes no accepted-login line that the unified log keeps, and reading that log needs root or the `admin` group.
-- Gitea's registration on magnetite is open to anyone with a GitHub account: `DISABLE_REGISTRATION = false` with `ALLOW_ONLY_EXTERNAL_REGISTRATION = true` and GitHub OAuth's `ENABLE_AUTO_REGISTRATION = true` (`modules/nixos/gitea.nix`) let such a person register on `git.scientistexperience.net`, add an SSH key, and log in over SSH to magnetite's `gitea` account under Gitea's forced command; each such login is recorded with account `gitea`, and Gitea, not the repository, decides those keys.
+- Gitea's registration on magnetite is open to anyone with a GitHub account: `DISABLE_REGISTRATION = false` with `ALLOW_ONLY_EXTERNAL_REGISTRATION = true` and GitHub OAuth's `ENABLE_AUTO_REGISTRATION = true` (`modules/nixos/gitea.nix`) let such a person register on `git.scientistexperience.net`, add an SSH key, and log in over SSH to magnetite's `gitea` account under Gitea's forced command; each such login is recorded with account `gitea`, and Gitea, not the repository, decides those keys, so `SshLoginWithUndeclaredKey` does not judge that account's public-key logins.
 
 ### The three questions
 

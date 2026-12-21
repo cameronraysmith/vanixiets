@@ -15,6 +15,7 @@
 # frozen; `reporting` (system_memory_usage_bytes) and state.hosts come from
 # RuleSignalMissing's database, and a host missing from `reporting` freezes
 # the instances labelled with it (stand-up-devloop-collection review F7).
+# A rule that sets `storedEvents` is exempt from that freeze.
 # Frozen time is not absence: absence counts from `absenceFrom`, the run the
 # instance was last seen on or, after a freeze, the first unfrozen run (a
 # state written before the field existed counts from `lastSeen`). A pending
@@ -108,10 +109,14 @@ def conditions($observations; $rules; $hosts; $now):
               end )
         end );
 
-def frozen($inst; $observations):
+# A rule with `storedEvents` true judges rows the store has already received,
+# which a host's missing memory sample says nothing about, so its instances
+# are not frozen for a silent host; a failing store still freezes them.
+def frozen($inst; $observations; $rules):
   if $inst.alert == "StoreQueryFailing" then false
   elif store_failed($observations; database_of($inst)) then true
   elif $inst.alert == "RuleSignalMissing" then false
+  elif (rule_named($rules; $inst.alert) // {}).storedEvents == true then false
   elif ($inst.labels.host_name // null) == null then false
   else (($inst.labels.host_name) as $h | any(($observations.reporting // [])[]; . == $h) | not)
   end;
@@ -193,7 +198,7 @@ def transition($observations; $now; $rules):
   | ( reduce $ids[] as $id ({};
         $state.instances[$id] as $inst
         | $conds[$id] as $cond
-        | if frozen(($inst // {alert: $cond.rule.alert, labels: $cond.labels, database: $cond.rule.database}); $observations) then
+        | if frozen(($inst // {alert: $cond.rule.alert, labels: $cond.labels, database: $cond.rule.database}); $observations; $rules) then
             (if $inst == null then . else .[$id] = ($inst | .absenceFrom = null) end)
           else
             # A pending instance frozen on the previous run counts its `for`
@@ -215,7 +220,7 @@ def transition($observations; $now; $rules):
       posts: ( [ $ids[] as $id
                  | $instances[$id] as $inst
                  | select($inst != null)
-                 | select(frozen($inst; $observations) | not)
+                 | select(frozen($inst; $observations; $rules) | not)
                  | post_for($id; $inst; $now; $observations) ]
                + budget_post($next; $observations; $now) ),
       events: [ $ids[] as $id

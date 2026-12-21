@@ -52,7 +52,8 @@
 #   LaunchdJobNotRunning's unloaded arm without its kept-alive exclusion,
 #   LaunchdJobFailed without its kept-alive arm's launch window, a daily
 #   window read as a weekday, every rule posted to the evaluator's topic,
-#   and a windowed rule queried outside its window)
+#   a windowed rule queried outside its window, and the host freeze applied
+#   to a rule that sets storedEvents)
 #   must each fail their leg with exactly the misses they state, the posts
 #   and transitions they make among them; the store freezes only the
 #   instances of the database that failed (review F7). The legs about pyrite render
@@ -102,6 +103,13 @@
 # - ietsSettlementClause: IetsEvaluationUnhealthy judges an evaluation by its
 #   build's first settlement after it and leaves out a cancelled one, and
 #   the mutants cancelledJudged and anySettlement must each fail.
+# - declaredLoginsClause: flake.lib.fleetAlertDeclaredLogins puts a fixture
+#   set's VALUES rows into SshLoginWithUndeclaredKey's placeholder, giving
+#   the expression the rule renders with those rows, and passes every other
+#   rule and setting through byte for byte; its program refuses a set with
+#   no row, a table with no rule holding the placeholder and one with two;
+#   magnetite's deployed configuration holds the real set, no placeholder,
+#   and Gitea's account as the one exemption.
 # - convergenceRenderClause:
 #   ConvergenceBehind renders every host of the wave plan with its holding
 #   time and converging only when enrolled and not observe-only, and the
@@ -2214,6 +2222,96 @@
           touch "$out"
         '';
 
+      # flake.lib.fleetAlertDeclaredLogins over the fixture table with two
+      # fixture rows: the login rule's expression must equal the one the rule
+      # renders with those rows spliced at evaluation, every other part of
+      # the configuration must pass through jq byte for byte, and the
+      # program must refuse each malformed input with its own message.
+      loginRowsText = "('alpha', 'root', 'RSA', 'SHA256:fx-a', false, false),\n('beta', 'root', 'ED25519', 'SHA256:fx-b', true, false)";
+      loginTemplate =
+        rulesList:
+        pkgs.writeText "fleet-alert-login-template.json" (
+          builtins.toJSON {
+            topic = "fleet-alerts";
+            rules = rulesList;
+          }
+        );
+      loginRowsFile = pkgs.writeText "fleet-alert-login-rows" (loginRowsText + "\n");
+      loginSubstituted = self.lib.fleetAlertDeclaredLogins pkgs {
+        config = loginTemplate evaluatorRules;
+        rows = loginRowsFile;
+      };
+      loginExpected =
+        (ruleIn (builtins.fromJSON
+          (tableOf { declaredLogins = loginRowsText; }).json
+        ) "SshLoginWithUndeclaredKey").expr;
+      loginRefusals = {
+        emptySet = {
+          config = loginTemplate evaluatorRules;
+          rows = pkgs.writeText "fleet-alert-login-rows-empty" "\n";
+          message = "the declared login set holds no VALUES row";
+        };
+        noPlaceholder = {
+          config = loginTemplate (
+            builtins.fromJSON (tableOf { withdrawn = [ "SshLoginWithUndeclaredKey" ]; }).json
+          );
+          rows = loginRowsFile;
+          message = "exactly one rule must hold ${loginSubstituted.placeholder} exactly once; 0 rules hold it";
+        };
+        twoPlaceholders = {
+          config = loginTemplate (evaluatorRules ++ [ (ruleIn evaluatorRules "SshLoginWithUndeclaredKey") ]);
+          rows = loginRowsFile;
+          message = "exactly one rule must hold ${loginSubstituted.placeholder} exactly once; 2 rules hold it";
+        };
+      };
+      magnetiteAlertConfig = magnetite.systemd.services.fleet-alert.environment.FLEET_ALERT_CONFIG;
+      declaredLoginsClause =
+        pkgs.runCommand "fleet-alert-declared-logins-clause" { nativeBuildInputs = [ pkgs.jq ]; }
+          ''
+            login=SshLoginWithUndeclaredKey
+            jq -e --arg login "$login" --arg expected ${lib.escapeShellArg loginExpected} \
+              '[.rules[] | select(.alert == $login) | .expr] == [$expected]' ${loginSubstituted} > /dev/null || {
+              echo "FAIL: the substituted expression is not the rule rendered with the fixture rows" >&2
+              exit 1
+            }
+            others='del(.rules[] | select(.alert == $login))'
+            [ "$(jq -c --arg login "$login" "$others" ${loginSubstituted})" = "$(jq -c --arg login "$login" "$others" ${loginTemplate evaluatorRules})" ] || {
+              echo "FAIL: the substitution changed another rule or setting" >&2
+              exit 1
+            }
+            [ "$(jq -c . ${loginTemplate evaluatorRules})" = "$(cat ${loginTemplate evaluatorRules})" ] || {
+              echo "FAIL: jq -c does not reproduce the rendered configuration byte for byte" >&2
+              exit 1
+            }
+            echo "ok: the fixture rows replace the placeholder and nothing else changes"
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: r: ''
+                if jq -c --arg p ${lib.escapeShellArg loginSubstituted.placeholder} --rawfile rows ${r.rows} \
+                    -f ${loginSubstituted.program} ${r.config} > /dev/null 2> ${name}.err; then
+                  echo ${lib.escapeShellArg "FAIL: ${name}: the program accepted it"} >&2
+                  exit 1
+                fi
+                grep -qF ${lib.escapeShellArg r.message} ${name}.err || {
+                  echo ${lib.escapeShellArg "FAIL: ${name}: the refusal does not say: ${r.message}"} >&2
+                  cat ${name}.err >&2
+                  exit 1
+                }
+                echo ${lib.escapeShellArg "ok: ${name} refused"}
+              '') loginRefusals
+            )}
+            jq -e --arg login "$login" --arg p ${lib.escapeShellArg loginSubstituted.placeholder} \
+              --arg row ${lib.escapeShellArg "('magnetite', 'root', "} \
+              --arg exempt ${lib.escapeShellArg "l.host = 'magnetite' AND l.account = '${magnetite.services.gitea.user}'"} '
+              [.rules[] | select(.alert == $login) | .expr] as $e
+              | ($e | length) == 1 and ($e[0] | contains($p) | not) and ($e[0] | contains($row)) and ($e[0] | contains($exempt))
+            ' ${magnetiteAlertConfig} > /dev/null || {
+              echo "FAIL: magnetite's evaluator configuration lacks the real set or Gitea's exemption, or keeps the placeholder" >&2
+              exit 1
+            }
+            echo "ok: magnetite's configuration holds the real set and Gitea's exemption"
+            touch "$out"
+          '';
+
       # ConvergenceBehind's host table holds one tuple per host of
       # flake.lib.fleetConvergence.waves with the spec's holding time,
       # converging only when enrolled and not observe-only, and its IN
@@ -2520,19 +2618,30 @@
 
       # An SQL answer in GreptimeDB 1.2.1's records shape
       # (GreptimeTeam/greptimedb@v1.2.1 src/servers/src/http.rs:291-338): the
-      # column `value` and one array per row; no row keeps the schema, as
-      # HttpRecordsOutput::try_new does for an empty result (:365-375).
-      sqlAnswer = rows: {
-        records = {
-          schema.column_schemas = [
-            {
-              name = "value";
-              data_type = "Float64";
-            }
-          ];
-          rows = map (row: [ row.value ]) rows;
+      # column `value`, then one column per other key of the rows, which the
+      # evaluator reads as labels, and one array per row; no row keeps the
+      # schema, as HttpRecordsOutput::try_new does for an empty result
+      # (:365-375).
+      sqlAnswer =
+        rows:
+        let
+          labels = lib.unique (lib.concatMap (row: builtins.attrNames (removeAttrs row [ "value" ])) rows);
+        in
+        {
+          records = {
+            schema.column_schemas = [
+              {
+                name = "value";
+                data_type = "Float64";
+              }
+            ]
+            ++ map (name: {
+              inherit name;
+              data_type = "String";
+            }) labels;
+            rows = map (row: [ row.value ] ++ map (name: row.${name} or null) labels) rows;
+          };
         };
-      };
 
       attributionAnswers =
         at: host:
@@ -3588,6 +3697,90 @@
         messages = [ "value 0.15" ];
       };
 
+      # SshLoginWithUndeclaredKey's row for one login on pyrite, answered on
+      # two runs while pyrite reports: one FIRING at priority high on the
+      # first, titled with the host and carrying the labels and the value,
+      # and nothing on the second.
+      loginUndeclaredLeg = {
+        name = "SshLoginWithUndeclaredKey answered one login on pyrite posts once at high priority with its labels and nothing on the next run";
+        steps = map (n: {
+          at = minute n;
+          reporting = [ "pyrite" ];
+          series.SshLoginWithUndeclaredKey = [
+            {
+              host_name = "pyrite";
+              account = "cameron";
+              key_type = "ED25519";
+              fingerprint = "SHA256:fx-undeclared";
+              method = "publickey";
+              value = "1 login, first 2026-12-21 10:00:00, last 2026-12-21 10:00:00, from 10.0.0.1";
+            }
+          ];
+        }) (lib.range 0 1);
+        expect = [ "0 [FIRING] SshLoginWithUndeclaredKey pyrite high" ];
+        transitions = [ "0 fired SshLoginWithUndeclaredKey pyrite" ];
+        messages = [
+          "account=cameron"
+          "key_type=ED25519"
+          "fingerprint=SHA256:fx-undeclared"
+          "method=publickey"
+          "value 1 login, first 2026-12-21 10:00:00, last 2026-12-21 10:00:00, from 10.0.0.1"
+        ];
+      };
+
+      # SshLoginRecordSilent's row for pyrite, answered at minutes 0, 59, 60
+      # and 61 while pyrite reports: pending until its `for` of 1 h, one
+      # FIRING at priority default at minute 60 (run 2), and nothing at 61.
+      loginSilentLeg = {
+        name = "SshLoginRecordSilent answered for pyrite fires once at default priority after 1 h and posts nothing on the next run";
+        steps =
+          map
+            (n: {
+              at = minute n;
+              reporting = [ "pyrite" ];
+              series.SshLoginRecordSilent = [
+                {
+                  host_name = "pyrite";
+                  value = "host memory last reported 2026-12-21 10:00:00, and no login row received in 24 h";
+                }
+              ];
+            })
+            [
+              0
+              59
+              60
+              61
+            ];
+        expect = [ "2 [FIRING] SshLoginRecordSilent pyrite default" ];
+        messages = [ "no login row received in 24 h" ];
+      };
+
+      # SshLoginWithUndeclaredKey's row for a login on pyrite while pyrite
+      # reports no host memory: the rule sets storedEvents, so its instance
+      # is not frozen and posts at once. The mutant storedEventsFrozen,
+      # transition.jq without that exemption, posts nothing.
+      loginSilentHostLeg = {
+        name = "SshLoginWithUndeclaredKey answered for pyrite while pyrite reports no host memory posts at once at high priority";
+        steps = [
+          {
+            at = minute 0;
+            series.SshLoginWithUndeclaredKey = [
+              {
+                host_name = "pyrite";
+                account = "root";
+                key_type = "ED25519";
+                fingerprint = "SHA256:fx-silent-host";
+                method = "publickey";
+                value = "1 login, first 2026-12-21 10:00:00, last 2026-12-21 10:00:00, from 10.0.0.1";
+              }
+            ];
+          }
+        ];
+        expect = [ "0 [FIRING] SshLoginWithUndeclaredKey pyrite high" ];
+        transitions = [ "0 fired SshLoginWithUndeclaredKey pyrite" ];
+        messages = [ "fingerprint=SHA256:fx-silent-host" ];
+      };
+
       # Design D17's two-database leg (tasks.md 5.5): one PromQL rule on fleet
       # and the burn rule on devloop in one run. The server records each
       # request's path and database; the leg requires exactly one PromQL
@@ -4153,6 +4346,9 @@
           unreadableLogLeg
           retryLeg
           burnRuleLeg
+          loginUndeclaredLeg
+          loginSilentLeg
+          loginSilentHostLeg
           devloopFailureLeg
           pendingAcrossFreeze
           pendingAfterWake
@@ -4376,6 +4572,22 @@
           config = realConfig;
           legs = [ oomFiresLeg ];
           fails = m: [ (m.postedEarly 0) ];
+        };
+        # The host freeze applied to a storedEvents rule: the login on a host
+        # that reports no host memory posts nothing.
+        storedEventsFrozen = {
+          evaluator = evaluatorWith (
+            mutantTransition "storedEventsFrozen"
+              "elif (rule_named($rules; $inst.alert) // {}).storedEvents == true then false\n  "
+              ""
+          );
+          config = realConfig;
+          legs = [ loginSilentHostLeg ];
+          fails = m: [
+            (m.posts [ ])
+            (m.transitions [ ])
+            (m.message "fingerprint=SHA256:fx-silent-host")
+          ];
         };
         # A daily window read as a weekday never opens.
         dailyIgnored = {
@@ -4891,10 +5103,11 @@
       # derivation near 100 s; 1000 runs in all is about 24 min of work,
       # about 1.5 min on 16 cores, so the longest leg stays the bound.
       # The budget guards this check's cost; a window's boundary step, or a
-      # window's five evaluations, or a weekly window's seven days, is worth
-      # its runs, so runs are added for them rather than freed elsewhere.
+      # window's five evaluations, or a weekly window's seven days, or a new
+      # rule's first post and the run after it, is worth its runs, so runs
+      # are added for them rather than freed elsewhere.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1030;
+      fixtureRunBudget = 1038;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;
@@ -5007,6 +5220,7 @@
                   withdrawnClause
                   staleRenderClause
                   ietsSettlementClause
+                  declaredLoginsClause
                   convergenceRenderClause
                   dailyListRenderClause
                   ;
@@ -5027,6 +5241,7 @@
               test -e ${withdrawnClause}
               test -e ${staleRenderClause}
               test -e ${ietsSettlementClause}
+              test -e ${declaredLoginsClause}
               test -e ${convergenceRenderClause}
               test -e ${dailyListRenderClause}
               touch "$out"

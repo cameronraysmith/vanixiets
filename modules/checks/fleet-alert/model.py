@@ -13,7 +13,8 @@ one StoreQueryFailing per failing database, labelled `database`, which is
 never frozen; `reporting` and the hosts' last reports are read from
 RuleSignalMissing's database; a
 rule or instance without `database` is on fleet; a host without
-system_memory_usage_bytes freezes its instances; RuleSignalMissing per
+system_memory_usage_bytes freezes its instances, unless their rule sets
+`storedEvents` true; RuleSignalMissing per
 presence selector while an expected host reports, and per always-on host
 absent for 10 min from the last run it reported on (or the first run the
 state saw it missing), with no `for` and no host freeze; R9.1's 24 h count
@@ -113,12 +114,14 @@ def conditions(observations, rules, hosts, now):
     return found
 
 
-def frozen(alert, labels, database, observations):
+def frozen(alert, labels, database, observations, rules):
     if alert == "StoreQueryFailing":
         return False
     if database in store_errors(observations):
         return True
     if alert == "RuleSignalMissing":
+        return False
+    if (rule_named(rules, alert) or {}).get("storedEvents") is True:
         return False
     host = labels.get("host_name")
     if host is None:
@@ -250,7 +253,7 @@ def transition(state, observations, now, rules):
             alert, labels, database = instance["alert"], instance["labels"], database_of(instance)
         else:
             alert, labels, database = condition[0]["alert"], condition[1], database_of(condition[0])
-        if frozen(alert, labels, database, observations):
+        if frozen(alert, labels, database, observations, rules):
             if instance is not None:
                 instances[iid] = dict(instance, absenceFrom=None)
             continue
@@ -270,7 +273,7 @@ def transition(state, observations, now, rules):
     posts = []
     for iid in ids:
         instance = instances.get(iid)
-        if instance is None or frozen(instance["alert"], instance["labels"], database_of(instance), observations):
+        if instance is None or frozen(instance["alert"], instance["labels"], database_of(instance), observations, rules):
             continue
         kind = post_kind(instance, now)
         if kind is not None:

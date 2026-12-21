@@ -2,10 +2,9 @@
 
 ### Requirement: A login with an undeclared key or by another method reaches a person as a critical alert
 
-A person SHALL be told by a critical alert naming the host, the account and the key's fingerprint when a host's accepted login, received by the telemetry store in the last 12 hours, was by a method other than a public key, or with a key the repository does not declare for that account on that host.
-Logins to magnetite's `gitea` account SHALL be exempt, because Gitea, not the repository, decides its keys.
+A person SHALL be told by a critical alert naming the host, the account and the key's fingerprint when a host's accepted login, received by the telemetry store in the last 12 hours, was by a method other than a public key, or with a key the repository does not declare for that account on that host, whether or not that host still reports its metrics.
 
-**Discharged by**: `fleet-alerting-interface` requirement `The undeclared-login rule judges rows by their receive time against the declared set`, resting on world assumption `A734 — Gitea writes the keys of magnetite's gitea account from its own database`.
+**Discharged by**: `fleet-alerting-interface` requirement `The undeclared-login rule judges rows by their receive time against the declared set`.
 
 #### Scenario: A key added by hand
 
@@ -16,6 +15,23 @@ Logins to magnetite's `gitea` account SHALL be exempt, because Gitea, not the re
 
 - **WHEN** a host sends, after a day off the mesh, a login with an undeclared key made a day earlier
 - **THEN** the alert fires, because the store received the row within the window
+
+### Requirement: Gitea's account and logins before a declared start are not judged
+
+Public-key logins to the `gitea` account on magnetite, the host that runs Gitea, SHALL be exempt from the undeclared-login alert, because Gitea, not the repository, decides its keys.
+When the rule declares a start time, a login whose time precedes it SHALL NOT be judged; without one, every login in the window is.
+
+**Discharged by**: `fleet-alerting-interface` requirement `The undeclared-login rule exempts Gitea's account and may declare a start`, resting on world assumption `A734 — Gitea writes the keys of magnetite's gitea account from its own database`.
+
+#### Scenario: A Gitea user's key
+
+- **WHEN** a user registered on Gitea logs in over SSH to magnetite's `gitea` account with a key Gitea holds
+- **THEN** the login is recorded and no alert names it
+
+#### Scenario: The journals' history before a declared start
+
+- **WHEN** the rule declares a start time and a host's first start replays a login made before it with a key no longer declared
+- **THEN** no alert names that login
 
 ### Requirement: A host whose login rows stop reaches a person as a warning
 

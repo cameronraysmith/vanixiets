@@ -4,7 +4,9 @@
 # equal the literal below. The fixture keys are throwaway keys whose private
 # halves were never kept; each literal fingerprint is the unpadded base64 of
 # the SHA-256 of the key's decoded body, computed outside ssh-keygen.
-# Real hosts are judged in modules/checks/machines.nix.
+# The real rows, the set SshLoginWithUndeclaredKey reads, must hold root's
+# keys on every collecting NixOS host and none for Gitea's account on
+# magnetite. Real hosts are judged in modules/checks/machines.nix.
 { self, lib, ... }:
 let
   ed25519 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIORwfxUbPBzKZ9XwngxfA1Ne6xQhCziGjadDFUYMOgO+ fixture-ed25519";
@@ -264,10 +266,12 @@ in
                 exit 1
               }
               ${malformedRuns}
-              grep -qF "('magnetite', 'root', " ${real} || {
-                echo "login-envelope: the real rows have none for root on magnetite" >&2
-                exit 1
-              }
+              ${lib.concatMapStrings (host: ''
+                grep -qF ${lib.escapeShellArg "('${host}', 'root', "} ${real} || {
+                  echo ${lib.escapeShellArg "login-envelope: the real rows have none for root on ${host}"} >&2
+                  exit 1
+                }
+              '') o.collectingHosts}
               if grep -F "('magnetite', 'gitea', " ${real}; then
                 echo "login-envelope: the real rows declare a key for gitea on magnetite" >&2
                 exit 1

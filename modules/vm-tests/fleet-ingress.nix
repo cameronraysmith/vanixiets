@@ -372,6 +372,12 @@
           };
           sshLogin = self.lib.sshLoginRecord;
           fingerprintCapture = "(?P<fingerprint>\\S+)";
+          # SshLoginWithUndeclaredKey as magnetite renders it, with the
+          # placeholder its declared set replaces at build time.
+          loginRules = self.lib.fleetAlertRules { inherit lib; };
+          loginRule = lib.findFirst (
+            r: r.alert == "SshLoginWithUndeclaredKey"
+          ) (throw "fleet-ingress: no SshLoginWithUndeclaredKey rule") loginRules.rules;
           agentMutants = {
             # The agent's metrics queue at 64 KiB, a few minutes of this
             # container's agent (about 16 KiB a minute), so it fills
@@ -466,7 +472,12 @@
           # type word and fingerprint `ssh-keygen -l` prints, which the alert
           # compares the stored ones with, the session's SSH_CLIENT, and the
           # sshd-session monitor, the parent of the session's own
-          # sshd-session process, which logs the line.
+          # sshd-session process, which logs the line. Then
+          # SshLoginWithUndeclaredKey, its placeholder replaced by a set
+          # declaring the Ed25519 and RSA keys on both hosts, returns exactly
+          # the ECDSA login on each; with the ECDSA key declared too it
+          # returns nothing, and without the Ed25519 key it returns that
+          # login on each host as well.
           loginRecord = ''
             fresh_start()
             assert gsql("SELECT count(*) FROM login_event", "devloop") == [[0]], "login_event holds rows before any login"
@@ -530,7 +541,33 @@
                     )
             login_failed = send_failed()
             assert login_failed == {INGRESS_PORT: 0, AGENT_PORT: 0}, login_failed
-            print("ok: loginRecord: three logins, one row each per collector, received_at not before ts", flush=True)
+            print("  three logins, one row each per collector, received_at not before ts", flush=True)
+            login_rule = json.loads(${builtins.toJSON (builtins.toJSON loginRule.expr)})
+            login_placeholder = ${builtins.toJSON loginRules.declaredLoginsPlaceholder}
+            assert login_rule.count(login_placeholder) == 1, "the rule does not hold its placeholder once"
+
+
+            def login_undeclared(declared):
+                rows = ",\n".join(
+                    f"('{host}', 'loginprobe', '{login_keys[key][0]}', '{login_keys[key][1]}', false, false)"
+                    for host in ("store", "electrum") for key in declared
+                )
+                return sorted(row[:5] for row in gsql(login_rule.replace(login_placeholder, rows), "devloop"))
+
+
+            def login_instances(keys):
+                return sorted([host, "loginprobe", *login_keys[key], "publickey"] for host in ("store", "electrum") for key in keys)
+
+
+            login_got = login_undeclared(("k1", "k2"))
+            assert login_got == login_instances(("k3",)), f"SshLoginWithUndeclaredKey returned {login_got}"
+            login_got = login_undeclared(("k1", "k2", "k3"))
+            assert login_got == [], f"mutant ecdsaDeclared returned {login_got}"
+            print("  mutant ecdsaDeclared rejected: no instance", flush=True)
+            login_got = login_undeclared(("k2",))
+            assert login_got == login_instances(("k1", "k3")), f"mutant ed25519Undeclared returned {login_got}"
+            print("  mutant ed25519Undeclared rejected: the Ed25519 login on each host too", flush=True)
+            print("ok: loginRecord: three logins, one row each per collector, received_at not before ts; SshLoginWithUndeclaredKey returns the ECDSA login on each host", flush=True)
           '';
 
           backPressure = ''

@@ -33,7 +33,10 @@
 #
 # Site-neutral and free of clan vars, as modules/nixos/greptimedb.nix is:
 # the host sets tokenFile and regulatorPasswordFile. The rules come from
-# fleet-alert/rules.nix with the host's services.observability-notify.units.
+# fleet-alert/rules.nix with the host's services.observability-notify.units,
+# Gitea's account where the host runs Gitea, and the declared login set
+# substituted into SshLoginWithUndeclaredKey at build time
+# (fleetAlertDeclaredLogins).
 # The check runs flake.lib.fleetAlertEvaluator, the same function, against a
 # fixture server with a recording ntfy-send. R9.5 is an assertion below:
 # fleet-alert.service runs with MemoryMax = 64M, and a run's worst case,
@@ -68,6 +71,37 @@ let
         path = transition;
       }
     ];
+
+  # The evaluator's configuration `config` with SshLoginWithUndeclaredKey's
+  # placeholder replaced by the declared login set, the VALUES rows in the
+  # file `rows`, at build time: the set is a derivation's output, which
+  # evaluation never reads. Every other rule passes through jq unchanged.
+  # The build fails unless the set holds rows and exactly one rule holds the
+  # placeholder exactly once. `program` and `placeholder` are in passthru,
+  # so checks.x86_64-linux.fleet-alert can run the program on the inputs it
+  # must refuse.
+  fleetAlertDeclaredLogins =
+    pkgs:
+    { config, rows }:
+    let
+      placeholder = (flakeLib.fleetAlertRules { inherit lib; }).declaredLoginsPlaceholder;
+      program = pkgs.writeText "fleet-alert-declared-logins.jq" ''
+        ($rows | sub("\\s+$"; "")) as $set
+        | if ($set | test("^\\(")) then . else error("the declared login set holds no VALUES row") end
+        | [.rules[] | select((.expr // "") | contains($p))] as $holding
+        | if ($holding | length) == 1 and ($holding[0].expr | split($p) | length) == 2 then .
+          else error("exactly one rule must hold \($p) exactly once; \($holding | length) rules hold it") end
+        | .rules |= map(if (.expr // "") | contains($p) then .expr |= (split($p) | join($set)) else . end)
+      '';
+    in
+    pkgs.runCommand "fleet-alert-config.json"
+      {
+        nativeBuildInputs = [ pkgs.jq ];
+        passthru = { inherit program placeholder; };
+      }
+      ''
+        jq -c --arg p ${lib.escapeShellArg placeholder} --rawfile rows ${rows} -f ${program} ${config} > $out
+      '';
 
   fleetAlertEvaluator =
     pkgs:
@@ -614,6 +648,7 @@ in
   flake.lib = {
     inherit
       fleetAlertEvaluator
+      fleetAlertDeclaredLogins
       fleetAlertDeadman
       fleetAlertDeadmanConfig
       fleetDeadmanPing
@@ -655,6 +690,16 @@ in
       rendered = flakeLib.fleetAlertRules {
         inherit lib;
         inherit (cfg.evaluator) checkSizes;
+        # Gitea's account on this host, where this host runs Gitea; nowhere
+        # else does the evaluator know which host that is.
+        giteaLogin =
+          if config.services.gitea.enable then
+            {
+              host = config.networking.hostName;
+              account = config.services.gitea.user;
+            }
+          else
+            null;
       };
       # The run's time budget (design D13), read by R9.5's relation below.
       deadlines = {
@@ -689,19 +734,22 @@ in
       worstRunSec =
         lib.max (deadlines.queryDeadlineSec + postTimeoutSec) deadlines.postDeadlineSec
         + 2 * postTimeoutSec;
-      evaluatorConfig = pkgs.writeText "fleet-alert-config.json" (
-        builtins.toJSON (
-          deadlines
-          // {
-            inherit (cfg.evaluator) storeUrl topic heartbeatTopic;
-            user = "regulator";
-            stateFile = "/var/lib/fleet-alert/state.json";
-            transitionFile = flakeLib.devloopCollection.alertTransitionFile;
-            failedLog = "/var/lib/observability-notify/failed.log";
-            rules = builtins.fromJSON rendered.json;
-          }
-        )
-      );
+      evaluatorConfig = fleetAlertDeclaredLogins pkgs {
+        config = pkgs.writeText "fleet-alert-config-template.json" (
+          builtins.toJSON (
+            deadlines
+            // {
+              inherit (cfg.evaluator) storeUrl topic heartbeatTopic;
+              user = "regulator";
+              stateFile = "/var/lib/fleet-alert/state.json";
+              transitionFile = flakeLib.devloopCollection.alertTransitionFile;
+              failedLog = "/var/lib/observability-notify/failed.log";
+              rules = builtins.fromJSON rendered.json;
+            }
+          )
+        );
+        rows = pkgs.login-envelope-fingerprints.rowsOf flakeLib.loginEnvelope;
+      };
       evaluator = fleetAlertEvaluator pkgs { ntfySend = lib.getExe pkgs.ntfy-send; };
       unit = config.systemd.services.fleet-alert.serviceConfig;
 

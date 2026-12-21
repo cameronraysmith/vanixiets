@@ -18,6 +18,15 @@
 # more ready checks than its cap the capped list and how many more; each
 # mutant changes the answer. That it is queried on Mondays only is
 # checks.x86_64-linux.fleet-alert's.
+#
+# SshLoginWithUndeclaredKey: over a set of its own it returns exactly the
+# logins by an undeclared key, a declared key on another account, host or
+# key type, another method or null fields, received in the last 12 h
+# whatever their `ts`; not a declared login, Gitea's public-key login or an
+# older row, nor with a start time a login before it. SshLoginRecordSilent
+# returns exactly the collecting NixOS hosts with host memory and no login
+# row in 24 h. Each mutant changes the answer by exactly what its
+# condition decides.
 { self, lib, ... }:
 let
   inherit (self.lib) devloopCollection otelCollectorSchema;
@@ -131,6 +140,61 @@ let
     ) (lib.range 1 readyExtra)
   );
   manyReadyRule = ruleIn "ChecksReadyToClassify" (rulesOver (sizeChecks // readyExtraChecks));
+  # SshLoginWithUndeclaredKey over a declared set of its own, with Gitea's
+  # account on magnetite not judged by a public key; judgedRule also with a
+  # start time, which the test script moves to six hours before its start.
+  declaredLoginRows = [
+    [
+      "alpha"
+      "cameron"
+      "ED25519"
+      "SHA256:fx-declared-a"
+    ]
+    [
+      "alpha"
+      "root"
+      "RSA"
+      "SHA256:fx-declared-b"
+    ]
+    [
+      "beta"
+      "cameron"
+      "ED25519"
+      "SHA256:fx-declared-a"
+    ]
+    [
+      "magnetite"
+      "root"
+      "RSA"
+      "SHA256:fx-declared-b"
+    ]
+    [
+      "electrum"
+      "root"
+      "RSA"
+      "SHA256:fx-declared-b"
+    ]
+  ];
+  loginRuleOver =
+    args:
+    ruleIn "SshLoginWithUndeclaredKey"
+      (self.lib.fleetAlertRules (
+        {
+          inherit lib;
+          declaredLogins = lib.concatMapStringsSep ",\n" (
+            row: "(${lib.concatMapStringsSep ", " (v: "'${v}'") row}, false, false)"
+          ) declaredLoginRows;
+          giteaLogin = {
+            host = "magnetite";
+            account = "gitea";
+          };
+        }
+        // args
+      )).rules;
+  judgedStart = "2000-01-01T00:00:00Z";
+  loginRule = loginRuleOver { };
+  judgedRule = loginRuleOver { loginJudgedFrom = judgedStart; };
+  silentRule = ruleIn "SshLoginRecordSilent" (self.lib.fleetAlertRules { inherit lib; }).rules;
 in
 {
   perSystem =
@@ -620,6 +684,161 @@ in
                     got = written(mutant)["records"]
                     assert got == expected, f"mutant {name} read {got}"
                     print(f"mutant {name} rejected: it reads {len(got)} records", flush=True)
+
+            LOGIN = json.loads(${builtins.toJSON (builtins.toJSON loginRule.expr)})
+            JUDGED = json.loads(${builtins.toJSON (builtins.toJSON judgedRule.expr)})
+            SILENT = json.loads(${builtins.toJSON (builtins.toJSON silentRule.expr)})
+            DECLARED = json.loads(${builtins.toJSON (builtins.toJSON declaredLoginRows)})
+            assert ${builtins.toJSON loginRule.database} == "devloop", "SshLoginWithUndeclaredKey is not on devloop"
+            assert ${builtins.toJSON silentRule.database} == "devloop", "SshLoginRecordSilent is not on devloop"
+            sql("admin", json.loads(${builtins.toJSON (builtins.toJSON devloopCollection.ddl.login_event)}))
+            LOGIN_ROWS = []
+
+
+            def login(host, account, method, key_type, fingerprint, ago=HOUR, received_ago=None, address="10.0.0.1", port=True):
+                """One login_event row, its ts ago seconds back and received_at received_ago (default ago) back."""
+                def text(value):
+                    return "NULL" if value is None else f"'{value}'"
+                source_port = 40000 + len(LOGIN_ROWS) if port else "NULL"
+                LOGIN_ROWS.append(
+                    f"({text(host)}, {text(account)}, {text(method)}, {text(key_type)}, {text(fingerprint)}, {text(address)}, "
+                    f"{source_port}, {1000 + len(LOGIN_ROWS)}, '{at(ago if received_ago is None else received_ago)}', '{at(ago)}')"
+                )
+
+
+            login("alpha", "cameron", "publickey", "ED25519", "SHA256:fx-declared-a")
+            login("alpha", "cameron", "publickey", "ED25519", "SHA256:fx-undeclared", ago=2 * HOUR, address="10.0.0.1")
+            login("alpha", "cameron", "publickey", "ED25519", "SHA256:fx-undeclared", ago=HOUR, address="10.0.0.2")
+            login("alpha", "crs58", "publickey", "ED25519", "SHA256:fx-declared-a")
+            login("gamma", "cameron", "publickey", "ED25519", "SHA256:fx-declared-a")
+            login("alpha", "cameron", "publickey", "RSA", "SHA256:fx-declared-a")
+            login("alpha", "cameron", "hostbased", "ED25519", "SHA256:fx-declared-a")
+            login("alpha", "cameron", "password", None, None)
+            login("magnetite", None, "unparsed", None, None, address=None, port=False)
+            login("alpha", "cameron", "publickey", "ED25519", None)
+            login("magnetite", "gitea", "publickey", "ED25519", "SHA256:fx-gitea")
+            login("magnetite", "gitea", "password", None, None)
+            login("magnetite", "root", "publickey", "RSA", "SHA256:fx-declared-b")
+            login("magnetite", "root", "publickey", "ED25519", "SHA256:fx-magnetite-root")
+            login("electrum", "root", "publickey", "RSA", "SHA256:fx-declared-b")
+            login("alpha", "root", "publickey", "ED25519", "SHA256:fx-aged", ago=14 * HOUR, received_ago=13 * HOUR)
+            login("alpha", "root", "publickey", "ED25519", "SHA256:fx-backlog", ago=3 * DAY, received_ago=60)
+            login("delta", "cameron", "publickey", "ED25519", "SHA256:fx-before-start", ago=7 * HOUR)
+            login("delta", "cameron", "publickey", "ED25519", "SHA256:fx-after-start", ago=5 * HOUR)
+            login("pyrite", "cameron", "publickey", "RSA", "SHA256:fx-pyrite", ago=26 * HOUR, received_ago=25 * HOUR)
+            sql(
+                "admin",
+                'INSERT INTO "login_event" ("host", "account", "method", "key_type", "fingerprint", "source_address", '
+                '"source_port", "pid", "received_at", "ts") VALUES ' + ", ".join(LOGIN_ROWS),
+            )
+            assert rows('SELECT count(*) FROM "login_event"') == [[len(LOGIN_ROWS)]]
+            UNDECLARED = ["alpha", "cameron", "ED25519", "SHA256:fx-undeclared", "publickey"]
+            NULL_FINGERPRINT = ["alpha", "cameron", "ED25519", None, "publickey"]
+            BACKLOG = ["alpha", "root", "ED25519", "SHA256:fx-backlog", "publickey"]
+            BEFORE_START = ["delta", "cameron", "ED25519", "SHA256:fx-before-start", "publickey"]
+            UNDECLARED_LOGINS = [
+                UNDECLARED,
+                ["alpha", "crs58", "ED25519", "SHA256:fx-declared-a", "publickey"],
+                ["gamma", "cameron", "ED25519", "SHA256:fx-declared-a", "publickey"],
+                ["alpha", "cameron", "RSA", "SHA256:fx-declared-a", "publickey"],
+                ["alpha", "cameron", "ED25519", "SHA256:fx-declared-a", "hostbased"],
+                ["alpha", "cameron", None, None, "password"],
+                ["magnetite", None, None, None, "unparsed"],
+                NULL_FINGERPRINT,
+                ["magnetite", "gitea", None, None, "password"],
+                ["magnetite", "root", "ED25519", "SHA256:fx-magnetite-root", "publickey"],
+                BACKLOG,
+                BEFORE_START,
+                ["delta", "cameron", "ED25519", "SHA256:fx-after-start", "publickey"],
+            ]
+
+
+            def by_text(row):
+                return [str(v) for v in row]
+
+
+            def instances(query):
+                return sorted((row[:5] for row in rows(query)), key=by_text)
+
+
+            def changed(expected, removed=(), added=()):
+                return sorted([r for r in expected if r not in removed] + list(added), key=by_text)
+
+
+            with subtest("SshLoginWithUndeclaredKey returns exactly the logins the declared set does not allow"):
+                answer = rows(LOGIN)
+                for row in answer:
+                    print(f"SshLoginWithUndeclaredKey: {row}", flush=True)
+                assert instances(LOGIN) == changed(UNDECLARED_LOGINS), instances(LOGIN)
+                value = next(row[5] for row in answer if row[:5] == UNDECLARED)
+                assert value.startswith("2 logins, first ") and "10.0.0.1" in value and "10.0.0.2" in value, value
+                value = next(row[5] for row in answer if row[4] == "unparsed")
+                assert value.startswith("1 login, first ") and value.endswith(", from no address"), value
+
+            with subtest("SshLoginWithUndeclaredKey with a start time leaves out the logins before it"):
+                start = datetime.datetime.fromtimestamp(NOW - 6 * HOUR, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                clause = " AND ts >= CAST('${judgedStart}' AS TIMESTAMP)"
+                assert clause in JUDGED and clause not in LOGIN, "the start time's clause is not where its case expects it"
+                judged = JUDGED.replace("${judgedStart}", start)
+                assert instances(judged) == changed(UNDECLARED_LOGINS, removed=[BACKLOG, BEFORE_START]), instances(judged)
+                got = instances(judged.replace(clause.replace("${judgedStart}", start), ""))
+                assert got == changed(UNDECLARED_LOGINS), f"mutant startIgnored read {got}"
+                print("mutant startIgnored rejected: it returns the logins before the start", flush=True)
+
+            with subtest("each SshLoginWithUndeclaredKey mutant changes the answer by the rows its condition decides"):
+                in_set = ", ".join(f"'{' '.join(row)}'" for row in DECLARED)
+                for name, old, new, removed, added in [
+                    ("windowOnTs", "WHERE received_at >= now()", "WHERE ts >= now()", [BACKLOG], []),
+                    ("noWindow", " WHERE received_at >= now() - INTERVAL '12 hours'", "", [],
+                     [["alpha", "root", "ED25519", "SHA256:fx-aged", "publickey"], ["pyrite", "cameron", "RSA", "SHA256:fx-pyrite", "publickey"]]),
+                    ("notIn", "OR d.host IS NULL)",
+                     f"OR (l.host || ' ' || l.account || ' ' || l.key_type || ' ' || l.fingerprint) NOT IN ({in_set}))",
+                     [NULL_FINGERPRINT], []),
+                    ("exemptionEveryAccount", "l.host = 'magnetite' AND l.account = 'gitea'", "l.host = 'magnetite'",
+                     [["magnetite", "root", "ED25519", "SHA256:fx-magnetite-root", "publickey"]], []),
+                    ("exemptionEveryMethod", " AND l.method = 'publickey', false)", ", false)",
+                     [["magnetite", "gitea", None, None, "password"]], []),
+                    ("keyTypeUnmatched", " AND d.key_type = l.key_type", "", [["alpha", "cameron", "RSA", "SHA256:fx-declared-a", "publickey"]], []),
+                    ("accountUnmatched", " AND d.account = l.account", "", [["alpha", "crs58", "ED25519", "SHA256:fx-declared-a", "publickey"]], []),
+                    ("hostUnmatched", "ON d.host = l.host AND ", "ON ", [["gamma", "cameron", "ED25519", "SHA256:fx-declared-a", "publickey"]], []),
+                    ("fingerprintUnmatched", " AND d.fingerprint = l.fingerprint", "", [UNDECLARED, NULL_FINGERPRINT], []),
+                    ("methodUnjudged", "(coalesce(l.method, ''') <> 'publickey' OR d.host IS NULL)", "(d.host IS NULL)",
+                     [["alpha", "cameron", "ED25519", "SHA256:fx-declared-a", "hostbased"]], []),
+                ]:
+                    assert old in LOGIN, f"mutant {name} found nothing to replace"
+                    got = instances(LOGIN.replace(old, new))
+                    assert got != changed(UNDECLARED_LOGINS), f"mutant {name} left the answer {got}"
+                    assert got == changed(UNDECLARED_LOGINS, removed, added), f"mutant {name} changed other rows: {got}"
+                    print(f"mutant {name} rejected: removed {removed}, added {added}", flush=True)
+
+            fleet_sql(
+                'INSERT INTO "system_memory_usage_bytes" ("host_name", "state", "greptime_value", "greptime_timestamp") VALUES '
+                + memory("galena", 25 * HOUR)
+            )
+            SILENT_HOSTS = [["cinnabar"], ["pyrite"]]
+
+
+            def silent(query):
+                return sorted(row[:1] for row in rows(query))
+
+
+            with subtest("SshLoginRecordSilent returns the collecting NixOS hosts with host memory and no login row in 24 h"):
+                answer = rows(SILENT)
+                print(f"SshLoginRecordSilent: {answer}", flush=True)
+                assert silent(SILENT) == SILENT_HOSTS, answer
+                assert all(row[1].startswith("host memory last reported ") for row in answer), answer
+
+            with subtest("each SshLoginRecordSilent mutant changes the answer by the host its condition decides"):
+                for name, old, new, expected in [
+                    ("loginWindowDropped", " WHERE received_at >= now() - INTERVAL '24 hours'", "", [["cinnabar"]]),
+                    ("memoryWindowDropped", " AND greptime_timestamp >= now() - INTERVAL '24 hours'", "", [["cinnabar"], ["galena"], ["pyrite"]]),
+                    ("darwinHostsListed", "WHERE host_name IN (", "WHERE host_name IN ('argentum', 'rosegold', ", [["argentum"], ["cinnabar"], ["pyrite"]]),
+                    ("loginsIgnored", "WHERE r.host IS NULL", "WHERE true", [["cinnabar"], ["magnetite"], ["pyrite"]]),
+                ]:
+                    assert old in SILENT, f"mutant {name} found nothing to replace"
+                    got = silent(SILENT.replace(old, new))
+                    assert got == expected, f"mutant {name} read {got}"
+                    print(f"mutant {name} rejected: it returns {got}", flush=True)
           '';
         };
       };
