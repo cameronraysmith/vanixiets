@@ -123,6 +123,10 @@
             package-likec4.class = "medium";
             package-linear-cli.class = "small";
             package-live-voice-bridge.class = "small";
+            package-login-envelope-fingerprints = {
+              class = "medium";
+              measured = false;
+            };
             package-markdown-tree-parser.class = "small";
             package-mergify-cli-bin.class = "small";
             package-mops-bin.class = "small";
@@ -267,6 +271,10 @@
             package-likec4.class = "medium";
             package-linear-cli.class = "small";
             package-live-voice-bridge.class = "small";
+            package-login-envelope-fingerprints = {
+              class = "medium";
+              measured = false;
+            };
             package-markdown-tree-parser.class = "medium";
             package-mergify-cli-bin.class = "small";
             package-mops-bin.class = "small";
