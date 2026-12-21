@@ -2,13 +2,13 @@
 
 ### Requirement: The flake-input updater runs every day, nixpkgs once a week, and on demand
 
-The flake-input updater SHALL start a run for every input it refreshes except nixpkgs every day at 08:00 UTC, and a run for nixpkgs alone every Saturday at 08:00 UTC, and the operator SHALL be able to start either run by hand.
+The flake-input updater SHALL start a run for every input it refreshes except nixpkgs every day at 08:00 UTC, and a run for nixpkgs alone every Saturday at 09:00 UTC, and the operator SHALL be able to start either run by hand.
 
 **Discharged by**: the `flake-input-refresh-interface` requirement `The scheduled update is declared from the repository with a fixed schedule`; resting on world assumptions `A122 — nixbot registers a schedule only after a successful default-branch build, and runs each occurrence from that branch's tip` and `A123 — nixbot runs a scheduled occurrence only within five minutes of its time, and never catches one up`.
 
 #### Scenario: A scheduled time arrives
 
-- **WHEN** 08:00 UTC arrives on any day, or on a Saturday for the run for nixpkgs, while the service that runs the flake-input updater is up
+- **WHEN** 08:00 UTC arrives on any day, or 09:00 UTC on a Saturday for the run for nixpkgs, while the service that runs the flake-input updater is up
 - **THEN** the run for that time starts within five minutes
 
 #### Scenario: The operator starts a run by hand

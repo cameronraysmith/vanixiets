@@ -45,15 +45,18 @@
 # 08:00 UTC, one `update-<input>` branch and pull request per moved input,
 # playwright-web-flake and nixpkgs excluded (./flake-update.nix). With no
 # dayOfWeek the run is daily. flake-update-nixpkgs refreshes nixpkgs alone
-# on Saturdays at 08:00 UTC: a nixpkgs update can change stdenv and rebuild
+# on Saturdays at 09:00 UTC: a nixpkgs update can change stdenv and rebuild
 # everything the hosts build, so it runs once a week; an earlier update is
 # run by hand. The hours are UTC: nixbot matches `when` against the UTC
-# clock and knows no time zone (nixbot/schedules.py), so both runs start at
-# 03:00 New York time in winter and 04:00 in summer, the local hour moving
-# by one with daylight saving; each burst of builds lands hours before the
-# working day. The nixpkgs run starts in the same minute as that day's
-# nightly run, and nixbot does not apply `lock` to scheduled effects, so
-# the two overlap. magnetite's store collection
+# clock and knows no time zone (nixbot/schedules.py), so the nightly run
+# starts at 03:00 New York time in winter and 04:00 in summer and the
+# nixpkgs run at 04:00 and 05:00, the local hour moving by one with
+# daylight saving; each burst of builds lands hours before the working day.
+# The nixpkgs run starts an hour after that day's nightly run, so the
+# nightly run's pull requests, whose builds are shorter, reach nixbot
+# before the nixpkgs rebuild. nixbot does not apply `lock` to scheduled
+# effects, so the `lock` lines below serialize nothing and a run that
+# overruns the hour overlaps the next. magnetite's store collection
 # (harmonia-gc) runs hourly; while one that deletes holds gc.lock, builds
 # and substitutions register their temporary roots over its gc-socket and
 # go on.
@@ -192,7 +195,7 @@
         triggers.schedule = {
           when = {
             dayOfWeek = [ "Sat" ];
-            hour = 8;
+            hour = 9;
             minute = 0;
           };
           checkout = true;

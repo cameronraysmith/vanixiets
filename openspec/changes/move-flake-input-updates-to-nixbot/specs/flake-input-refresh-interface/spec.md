@@ -2,12 +2,12 @@
 
 ### Requirement: The scheduled update is declared from the repository with a fixed schedule
 
-The flake's `herculesCI` output SHALL declare `onSchedule.flake-update` with the schedule `{ hour = 8; minute = 0; }` and `onSchedule.flake-update-nixpkgs` with the schedule `{ dayOfWeek = [ "Sat" ]; hour = 8; minute = 0; }`, each with exactly one effect, `outputs.effects.<name>` of its own name, produced by the vanixiets effects registry's `schedule` trigger kind from the registry entry of that name.
+The flake's `herculesCI` output SHALL declare `onSchedule.flake-update` with the schedule `{ hour = 8; minute = 0; }` and `onSchedule.flake-update-nixpkgs` with the schedule `{ dayOfWeek = [ "Sat" ]; hour = 9; minute = 0; }`, each with exactly one effect, `outputs.effects.<name>` of its own name, produced by the vanixiets effects registry's `schedule` trigger kind from the registry entry of that name.
 
 #### Scenario: The declaration is evaluated
 
 - **WHEN** `herculesCI.onSchedule` is evaluated from the flake
-- **THEN** it has the attribute `flake-update` whose `when` is `{ dayOfMonth = null; dayOfWeek = null; hour = [ 8 ]; minute = 0; }` and the attribute `flake-update-nixpkgs` whose `when` is `{ dayOfMonth = null; dayOfWeek = [ "Sat" ]; hour = [ 8 ]; minute = 0; }`, the values nixbot reads, which hercules-ci-effects' typed `when` option normalises from those schedules, and each one's `outputs.effects` has exactly the attribute of its own name
+- **THEN** it has the attribute `flake-update` whose `when` is `{ dayOfMonth = null; dayOfWeek = null; hour = [ 8 ]; minute = 0; }` and the attribute `flake-update-nixpkgs` whose `when` is `{ dayOfMonth = null; dayOfWeek = [ "Sat" ]; hour = [ 9 ]; minute = 0; }`, the values nixbot reads, which hercules-ci-effects' typed `when` option normalises from those schedules, and each one's `outputs.effects` has exactly the attribute of its own name
 
 #### Scenario: The registry entry declares no trigger
 
