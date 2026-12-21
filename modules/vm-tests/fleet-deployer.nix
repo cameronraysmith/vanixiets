@@ -19,11 +19,15 @@
 # requests serialised, a failed unit (7, kept), a deploy that cuts SSH
 # rolled back by the target itself and read back on its previous closure
 # (8), one notice per request, high
-# priority for 3, 7 and 8, the key check failing on a widened key file, a
-# deploy of the deployer itself, reached over loopback, whose switch
-# restarts sshd and replaces the request command while the request runs,
-# and every login of the deployer on a target, which authorizes both of its
-# generated keys, made with the RSA key.
+# priority for 3, 7 and 8, the key check failing on a widened key file, the
+# deployer's classical and post-quantum age identities, a secret encrypted
+# to either one alone decrypted by the deploy step with the key file the
+# request hands it, the key check over the registry's recipient against
+# each set of identities on disk, a deploy of the deployer itself, reached
+# over loopback, whose switch restarts sshd and replaces the request
+# command while the request runs, and every login of the deployer on a
+# target, which authorizes both of its generated keys, made with the RSA
+# key.
 #
 # It establishes nothing about clan, the forge, niks3, ntfy or darwin, which
 # the change's verification observes on the fleet.
@@ -53,6 +57,7 @@
               pkgs.coreutils
               pkgs.openssh
               pkgs.jq
+              pkgs.sops
             ];
             text = ''
               [ -n "''${HOME:-}" ] && [ -w "$HOME" ] || { echo "${name}: HOME unusable" >&2; exit 90; }
@@ -187,6 +192,13 @@
                     cacheCheckCommand = stub "cache-check" ''test -e "/var/lib/test-cache/$(basename "$1")"'';
                     deployCommand = stub "deploy" ''
                       ${worktreeOf}
+                      # A commit carrying `sops-secret` is decrypted the way
+                      # clan decrypts a machine key, with the request's
+                      # SOPS_AGE_KEY_FILE; a failure fails the deploy.
+                      rm -f /var/lib/fleet-deployer/decrypted
+                      if [ -e "$tree/sops-secret" ]; then
+                        sops --config /dev/null decrypt --input-type json --output-type binary "$tree/sops-secret" >/var/lib/fleet-deployer/decrypted
+                      fi
                       log=/var/lib/fleet-deployer/deploy.log
                       echo "start $(date +%s.%N) $4" >>"$log"
                       if [ -e "$tree/no-switch" ]; then
@@ -226,6 +238,8 @@
                 environment.systemPackages = [
                   pkgs.git
                   pkgs.nix
+                  pkgs.age
+                  pkgs.sops
                   nodePkgs.fleet-deploy-watch
                 ];
                 nix.settings.experimental-features = [ "nix-command" ];
@@ -290,7 +304,7 @@
 
             # The forge: main carries `next`; a branch carries `broken` unmerged.
             def commit(name, files, branch="main"):
-                script = f"cd /srv/work && git checkout -q -B {branch} && rm -f closure host vars-broken no-switch hold"
+                script = f"cd /srv/work && git checkout -q -B {branch} && rm -f closure host vars-broken no-switch hold sops-secret"
                 for path, text in files.items():
                     script += f" && printf %s {shlex.quote(text)} > {path}"
                 script += f" && git add -A && git commit -q -m {name} && git push -q -f origin {branch}"
@@ -337,6 +351,34 @@
                 last = json.loads(target.succeed("tail -n1 /var/log/deploy-record.jsonl"))
                 assert last["closure"] == "${spec "next"}", last
                 assert records()[-1]["outcome"] == "deployed" and records()[-1]["commit"] == c1
+
+            age_dir = "/var/lib/fleet-deployer/keys"
+
+            with subtest("the keys unit makes a classical and a post-quantum age identity"):
+                for f in ("age.key", "age-pq.key", "age-pq.pub", "age-keys.txt"):
+                    deployer.succeed(f"test \"$(stat -c '%a %U' {age_dir}/{f})\" = '400 fleet-deployer'")
+                pq_recipient = deployer.succeed(f"cat {age_dir}/age-pq.pub").strip()
+                classical_recipient = deployer.succeed(f"age-keygen -y {age_dir}/age.key").strip()
+                assert pq_recipient.startswith("age1pq1"), pq_recipient
+                assert pq_recipient == deployer.succeed(f"age-keygen -y {age_dir}/age-pq.key").strip()
+                assert classical_recipient.startswith("age1") and not classical_recipient.startswith("age1pq1"), classical_recipient
+                held = deployer.succeed(f"age-keygen -y {age_dir}/age-keys.txt").split()
+                print(f"age-keys.txt holds: {[r[:16] for r in held]}")
+                assert held == [pq_recipient, classical_recipient], held
+
+            with subtest("the deploy step decrypts a secret encrypted to either age identity alone"):
+                for name, recipient in (("post-quantum", pq_recipient), ("classical", classical_recipient)):
+                    value = f"only-{name}"
+                    deployer.succeed(f"printf %s {value} > /tmp/plain")
+                    secret = deployer.succeed(
+                        f"sops --config /dev/null encrypt --age {recipient} --input-type binary --output-type json /tmp/plain"
+                    )
+                    assert [r["recipient"] for r in json.loads(secret)["sops"]["age"]] == [recipient]
+                    commit(f"secret-{name}", {"closure": "${spec "next"}", "sops-secret": secret})
+                    request("deploy target", 0)
+                    got = deployer.succeed("cat /var/lib/fleet-deployer/decrypted")
+                    print(f"secret encrypted only to the {name} identity decrypted to {got!r}")
+                    assert got == value, (name, got)
 
             with subtest("a deploy of the running closure ends its watcher once confirmed"):
                 # The link never changes, so only the confirmation ends the
@@ -466,6 +508,80 @@
                 deployer.fail("systemctl start fleet-deployer-keycheck.service")
                 deployer.succeed("chmod 0400 /var/lib/fleet-deployer/keys/age.key")
                 deployer.succeed("systemctl start fleet-deployer-keycheck.service")
+
+            with subtest("the key check passes exactly when an identity on disk has the registry's recipient"):
+                # Each disk state: its age files, with age-keys.txt as the keys
+                # unit assembles it from the identity files present.
+                deployer.succeed(
+                    f"mkdir -p /root/age && cd /root/age && mkdir both classical-only post-quantum-only wrong none"
+                    f" && cp {age_dir}/age.key {age_dir}/age-pq.key {age_dir}/age-pq.pub {age_dir}/age-keys.txt both/"
+                    f" && cp both/age.key classical-only/ && cp both/age.key classical-only/age-keys.txt"
+                    f" && cp both/age-pq.key both/age-pq.pub post-quantum-only/ && cp both/age-pq.key post-quantum-only/age-keys.txt"
+                    f" && age-keygen -pq=false -o wrong/age.key 2>/dev/null && age-keygen -pq -o wrong/age-pq.key 2>/dev/null"
+                    f" && age-keygen -y wrong/age-pq.key > wrong/age-pq.pub && cat wrong/age-pq.key wrong/age.key > wrong/age-keys.txt"
+                )
+                dropin = "/run/systemd/system/fleet-deployer-keycheck.service.d"
+
+                def keycheck(registry, disk):
+                    deployer.succeed(
+                        f"rm -f {age_dir}/age* && cp /root/age/{disk}/. {age_dir}/ -r"
+                        f" && find {age_dir} -name 'age*' -exec chown fleet-deployer:fleet-deployer {{}} + -exec chmod 0400 {{}} +"
+                        f" && mkdir -p {dropin}"
+                        f" && printf '[Service]\\nEnvironment=FLEET_DEPLOYER_AGE_RECIPIENT=%s\\n' {registry} > {dropin}/registry.conf"
+                        " && systemctl daemon-reload && systemctl reset-failed fleet-deployer-keycheck.service"
+                    )
+                    status, _ = deployer.execute("systemctl start fleet-deployer-keycheck.service")
+                    if status == 0:
+                        return True
+                    # A failure counts only when it is the check's own, naming
+                    # keys.age; a start limit or a crash is not one.
+                    invocation = deployer.succeed("systemctl show -p InvocationID --value fleet-deployer-keycheck.service").strip()
+                    deployer.wait_until_succeeds(
+                        f"journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID={invocation} | grep -qF 'has flake.lib.fleetDeployer.keys.age'",
+                        timeout=10,
+                    )
+                    return False
+
+                expected = {
+                    ("classical", "classical-only"): True,
+                    ("classical", "both"): True,
+                    ("classical", "post-quantum-only"): False,
+                    ("classical", "wrong"): False,
+                    ("classical", "none"): False,
+                    ("post-quantum", "classical-only"): False,
+                    ("post-quantum", "both"): True,
+                    ("post-quantum", "post-quantum-only"): True,
+                    ("post-quantum", "wrong"): False,
+                    ("post-quantum", "none"): False,
+                }
+                registry = {"classical": classical_recipient, "post-quantum": pq_recipient}
+                for (named, disk), passes in expected.items():
+                    got = keycheck(registry[named], disk)
+                    print(f"key check, registry names {named}, disk holds {disk}: {'passes' if got else 'fails'}")
+                    assert got == passes, (named, disk, got)
+                deployer.succeed(
+                    f"rm -f {age_dir}/age* {dropin}/registry.conf && cp /root/age/both/. {age_dir}/ -r"
+                    f" && chown fleet-deployer:fleet-deployer {age_dir}/age* && chmod 0400 {age_dir}/age*"
+                    " && systemctl daemon-reload && systemctl reset-failed fleet-deployer-keycheck.service"
+                    " && systemctl start fleet-deployer-keycheck.service"
+                )
+
+            with subtest("the key check fails when started without its recipient variable"):
+                deployer.succeed(
+                    f"mkdir -p {dropin} && printf '[Service]\\nUnsetEnvironment=FLEET_DEPLOYER_AGE_RECIPIENT\\n' > {dropin}/unset.conf"
+                    " && systemctl daemon-reload && systemctl reset-failed fleet-deployer-keycheck.service"
+                )
+                deployer.fail("systemctl start fleet-deployer-keycheck.service")
+                invocation = deployer.succeed("systemctl show -p InvocationID --value fleet-deployer-keycheck.service").strip()
+                said = deployer.wait_until_succeeds(
+                    f"journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID={invocation} | grep -F 'FLEET_DEPLOYER_AGE_RECIPIENT is unset'",
+                    timeout=10,
+                )
+                print(f"key check without its recipient variable: fails: {said.strip()}")
+                deployer.succeed(
+                    f"rm {dropin}/unset.conf && systemctl daemon-reload && systemctl reset-failed fleet-deployer-keycheck.service"
+                    " && systemctl start fleet-deployer-keycheck.service"
+                )
 
             with subtest("a request that switches the deployer's own system survives the switch"):
                 # The deployer reaches its own host by name over loopback.

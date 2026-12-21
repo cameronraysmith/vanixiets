@@ -84,7 +84,7 @@ For a target of class `nixos`, it SHALL refuse with status 3 when `nix path-info
 ### Requirement: The deployer deploys with clan to the commit's own target
 
 `fleet-deploy-request` SHALL take the target from the deployed commit: `clan.inventory.machines.<m>.deploy.targetHost` for a NixOS machine, `darwinConfigurations.<m>.config.clan.core.networking.targetHost` for a darwin machine. It SHALL then run `clan machines update --flake <worktree> <m> --target-host <target>` with:
-- `SOPS_AGE_KEY_FILE` set to `/var/lib/fleet-deployer/keys/age.key`;
+- `SOPS_AGE_KEY_FILE` set to `/var/lib/fleet-deployer/keys/age-keys.txt`, which holds every age identity of the deployer;
 - `CLAN_NO_COMMIT=1`;
 - no `SSH_AUTH_SOCK` or `SSH_AGENT_PID` in its environment;
 - an SSH configuration naming only `/var/lib/fleet-deployer/keys/id_rsa`, the key file that holds `keys.ssh.current`.
@@ -171,13 +171,22 @@ Every darwin target's configuration SHALL declare that job in launchd's `system`
 On the deployer host:
 - `fleet-deployer-keys` SHALL run with `UMask=0277`;
 - `systemd.tmpfiles` SHALL declare `/var/lib/fleet-deployer/keys` mode `0700` owned by `fleet-deployer`;
-- `fleet-deployer-keycheck.service` SHALL fail when `keys/` or a key file has another mode or owner, when a public half in `flake.lib.fleetDeployer.keys` is held by no key file, or when `keys/id_rsa`, the key file the deployer offers, does not hold `keys.ssh.current`.
+- `fleet-deployer-keys` SHALL create the post-quantum age identity `keys/age-pq.key` when it is absent, beside the classical `keys/age.key`, never replacing an existing key, write its public half to `keys/age-pq.pub`, and assemble `keys/age-keys.txt` from `age-pq.key` followed by `age.key`;
+- `fleet-deployer-keycheck.service` SHALL be given `keys.age`, or `none` when `keys` is null, as `FLEET_DEPLOYER_AGE_RECIPIENT`, and SHALL fail when that variable is unset, when `keys/` or a key file has another mode or owner, when no age identity in `keys/age-keys.txt` has the recipient `flake.lib.fleetDeployer.keys.age`, when an age identity file present is not in `keys/age-keys.txt`, when an SSH public half in `flake.lib.fleetDeployer.keys` is held by no key file, or when `keys/id_rsa`, the key file the deployer offers, does not hold `keys.ssh.current`.
 
 No other machine SHALL declare the `fleet-deployer` account or its key service.
 
 #### Scenario: a key file is widened in the VM test
 - **WHEN** the VM test makes `age.key` mode `0440`
 - **THEN** `fleet-deployer-keycheck.service` fails, and passes again once the mode is restored
+
+#### Scenario: a secret encrypted to either age identity alone is decrypted in the VM test
+- **WHEN** the VM test commits a secret encrypted only to `keys/age-pq.pub`, and then one encrypted only to the recipient of `keys/age.key`, and requests a deploy of each
+- **THEN** the deploy step decrypts each with the request's `SOPS_AGE_KEY_FILE`
+
+#### Scenario: the key check follows the registry's age recipient in the VM test
+- **WHEN** the VM test gives `fleet-deployer-keycheck.service` the classical or the post-quantum recipient as `keys.age`, against key files holding the classical identity only, both, the post-quantum identity only, two other identities, or none
+- **THEN** it passes exactly when an identity on disk has that recipient: for the classical recipient with the classical identity only or both, for the post-quantum recipient with both or the post-quantum identity only
 
 #### Scenario: the declared modes are widened
 - **WHEN** the host judge is given a deployer host whose key directory is declared `0755` or whose key service runs with `UMask=0077`

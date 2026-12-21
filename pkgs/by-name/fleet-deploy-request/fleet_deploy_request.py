@@ -193,7 +193,8 @@ class Deployer:
         self.state = Path(config["stateDir"])
         self.run_dir = Path(config["runDir"])
         self.ssh_key = self.state / "keys" / "id_rsa"
-        self.age_key = self.state / "keys" / "age.key"
+        # Every age identity of the deployer, written by fleet-deployer-keys.
+        self.age_key = self.state / "keys" / "age-keys.txt"
         self.mirror = self.state / "mirror.git"
         self.id = uuid.uuid4().hex[:12]
 

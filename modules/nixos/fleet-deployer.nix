@@ -6,15 +6,20 @@
 # - Its age and SSH keys are generated here on first start by
 #   fleet-deployer-keys (UMask 0277, so files are 0400 in a 0700 directory)
 #   and never leave the host; only their public halves are committed, to
-#   flake.lib.fleetDeployer.keys and sops/users/fleet-deployer. It
+#   flake.lib.fleetDeployer.keys and sops/users/fleet-deployer. It makes a
+#   classical age identity (age.key) and a post-quantum one (age-pq.key,
+#   public half age-pq.pub), each only when absent, and assembles
+#   ageKeyFile from them, post-quantum first; fleet-deploy-request hands
+#   sops that file, so a secret encrypted to either identity decrypts. It
 #   makes one SSH key of each type in sshKeyFiles, each only when absent, so
 #   a new type is added beside the key in use and the deployer can be moved
 #   to it while every target trusts both. The deployer offers offeredKeyFile
 #   alone, through its SSH configuration and fleet-deploy-request's `-i`.
 # - fleet-deployer-keycheck fails, daily and at start, when the keys' modes
-#   or owner differ from what the flake declares, when a declared public
-#   half is held by none of the key files, or when the offered key file does
-#   not hold keys.ssh.current.
+#   or owner differ from what the flake declares, when keys.age is held by
+#   no identity in ageKeyFile or an identity file is missing from it, when
+#   a declared SSH public half is held by none of the key files, or when the
+#   offered key file does not hold keys.ssh.current.
 # - fleet-deploy-notify, started by a path unit on requests.jsonl, posts one
 #   message per request to the fleet-deploy topic with the alerter token,
 #   which stays root-only; the request command never holds it (D12). ntfy's
@@ -57,6 +62,34 @@ in
       # The SSH key file the deployer offers; fleet-deploy-request names the
       # same file with `-i`.
       offeredKeyFile = "id_rsa";
+      # The age identity files, in the order ageKeyFile holds them; sops tries
+      # them in that order.
+      ageIdentityFiles = [
+        "age-pq.key"
+        "age.key"
+      ];
+      # The file fleet-deploy-request sets as SOPS_AGE_KEY_FILE.
+      ageKeyFile = "age-keys.txt";
+      # Exits 0 only when an identity in the key file (default ageKeyFile)
+      # has the given recipient.
+      ageCheck = pkgs.writeShellApplication {
+        name = "fleet-deployer-age-check";
+        runtimeInputs = [
+          pkgs.age
+          pkgs.gnugrep
+        ];
+        text = ''
+          recipient=$1 file=''${2:-${keyDir}/${ageKeyFile}}
+          if ! held=$(age-keygen -y "$file"); then
+            echo "$file holds no readable age identity"
+            exit 1
+          fi
+          if ! grep -qxF -- "$recipient" <<<"$held"; then
+            echo "no age identity in $file has the recipient $recipient"
+            exit 1
+          fi
+        '';
+      };
       sshConfig = pkgs.writeText "fleet-deployer-ssh-config" ''
         Host *
           IdentityFile ${keyDir}/${offeredKeyFile}
@@ -79,29 +112,56 @@ in
           pkgs.age
           pkgs.openssh
           pkgs.gnugrep
+          ageCheck
         ];
         text = ''
           fail=0
           check() {
             local path=$1 mode=$2
             local actual
-            actual=$(stat -c '%a %U %G' "$path")
+            actual=$(stat -c '%a %U %G' "$path") || actual=missing
             if [ "$actual" != "$mode ${account} ${account}" ]; then
               echo "$path is '$actual', expected '$mode ${account} ${account}'"
               fail=1
             fi
           }
           check ${keyDir} 700
-          check ${keyDir}/age.key 400
+          check ${keyDir}/${ageKeyFile} 400
+          # Each identity file present must be in the file sops is handed;
+          # which ones must be present follows from keys.age alone.
+          for file in ${lib.concatStringsSep " " ageIdentityFiles}; do
+            [ -e "${keyDir}/$file" ] || continue
+            check "${keyDir}/$file" 400
+            if ! fleet-deployer-age-check "$(age-keygen -y "${keyDir}/$file")"; then
+              echo "${keyDir}/${ageKeyFile} does not hold ${keyDir}/$file"
+              fail=1
+            fi
+          done
+          if [ -e ${keyDir}/age-pq.key ]; then
+            check ${keyDir}/age-pq.pub 400
+            if [ "$(cat ${keyDir}/age-pq.pub)" != "$(age-keygen -y ${keyDir}/age-pq.key)" ]; then
+              echo "age-pq.pub is not the public half of age-pq.key"
+              fail=1
+            fi
+          fi
           ${lib.concatMapStrings (file: ''
             check ${keyDir}/${file} 400
           '') (lib.attrNames sshKeyFiles)}
-          ${lib.optionalString (cfg.keys != null) ''
-            if [ "$(age-keygen -y ${keyDir}/age.key)" != ${lib.escapeShellArg cfg.keys.age} ]; then
-              echo "age.key's public key differs from flake.lib.fleetDeployer.keys.age"
+          # The unit always sets FLEET_DEPLOYER_AGE_RECIPIENT: keys.age, or
+          # `none` when keys is null.
+          case "''${FLEET_DEPLOYER_AGE_RECIPIENT:-}" in
+            "")
+              echo "FLEET_DEPLOYER_AGE_RECIPIENT is unset; the age recipient rule cannot run"
               fail=1
-            fi
-          ''}
+              ;;
+            none) echo "keys is null; no age recipient is checked" ;;
+            *)
+              if ! fleet-deployer-age-check "$FLEET_DEPLOYER_AGE_RECIPIENT"; then
+                echo "no age identity in ${keyDir}/${ageKeyFile} has flake.lib.fleetDeployer.keys.age"
+                fail=1
+              fi
+              ;;
+          esac
           ${lib.optionalString (declaredSsh != { }) ''
             held=$(for file in ${lib.concatStringsSep " " (lib.attrNames sshKeyFiles)}; do
               ssh-keygen -y -f "${keyDir}/$file" | cut -d' ' -f1-2
@@ -192,7 +252,7 @@ in
               options = {
                 age = lib.mkOption {
                   type = lib.types.str;
-                  description = "The age recipient of keys/age.key.";
+                  description = "The age recipient that one of the identities in keys/${ageKeyFile} must have.";
                 };
                 ssh = {
                   current = lib.mkOption {
@@ -255,6 +315,18 @@ in
             # age 1.4 makes post-quantum keys by default; -pq=false keeps this
             # key classical, so its type changes only by an explicit rotation.
             [ -e ${keyDir}/age.key ] || age-keygen -pq=false -o ${keyDir}/age.key
+            if [ ! -e ${keyDir}/age-pq.key ]; then
+              rm -f ${keyDir}/age-pq.key.new
+              age-keygen -pq -o ${keyDir}/age-pq.key.new
+              mv ${keyDir}/age-pq.key.new ${keyDir}/age-pq.key
+            fi
+            rm -f ${keyDir}/age-pq.pub.new ${keyDir}/${ageKeyFile}.new
+            age-keygen -y ${keyDir}/age-pq.key >${keyDir}/age-pq.pub.new
+            mv ${keyDir}/age-pq.pub.new ${keyDir}/age-pq.pub
+            cat ${
+              lib.concatMapStringsSep " " (file: "${keyDir}/${file}") ageIdentityFiles
+            } >${keyDir}/${ageKeyFile}.new
+            mv ${keyDir}/${ageKeyFile}.new ${keyDir}/${ageKeyFile}
             ${lib.concatStrings (
               lib.mapAttrsToList (file: type: ''
                 [ -e ${keyDir}/${file} ] || ssh-keygen -q ${type} -N "" -C ${account}@${config.networking.hostName} -f ${keyDir}/${file}
@@ -272,6 +344,7 @@ in
           wantedBy = [ "multi-user.target" ];
           after = [ "fleet-deployer-keys.service" ];
           requires = [ "fleet-deployer-keys.service" ];
+          environment.FLEET_DEPLOYER_AGE_RECIPIENT = if cfg.keys == null then "none" else cfg.keys.age;
           serviceConfig = {
             Type = "oneshot";
             ExecStart = lib.getExe keycheck;
