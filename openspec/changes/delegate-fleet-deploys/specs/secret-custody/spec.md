@@ -8,6 +8,14 @@ The operator identity SHALL be a reader of every secret file in the repository, 
 - **WHEN** the operator re-applies the reader rules to a secret file holding another person's secrets
 - **THEN** the file is recovered with the operator identity alone, and the person still recovers it with their personal key
 
+#### Scenario: A classical key is tried on a current file
+- **WHEN** a key that is not post-quantum, the earlier operator key among them, is used to read any secret file at the current revision
+- **THEN** the secret is not recovered
+
+#### Scenario: A switched-off machine is installed without a root key or the recovery key
+- **WHEN** a process that holds neither a root key nor the recovery key starts the installation of a machine that is switched off
+- **THEN** neither the machine's key nor the cloud account's credentials are recovered, so nothing is installed
+
 #### Scenario: The operator re-applies readers to a deployable host's machine key
 - **WHEN** the operator re-applies the readers of a deployable host's machine key
 - **THEN** the file is recovered with the operator identity alone, and the deployer still recovers it with its own key

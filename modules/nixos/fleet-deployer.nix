@@ -9,8 +9,8 @@
 #   flake.lib.fleetDeployer.keys and sops/users/fleet-deployer. It makes a
 #   classical age identity (age.key) and a post-quantum one (age-pq.key,
 #   public half age-pq.pub), each only when absent, and assembles
-#   ageKeyFile from them, post-quantum first; fleet-deploy-request hands
-#   sops that file, so a secret encrypted to either identity decrypts. It
+#   ageKeyFile from them, post-quantum first. No request hands sops either
+#   identity: a deploy uploads no secret and decrypts none. It
 #   makes one SSH key of each type in sshKeyFiles, each only when absent, so
 #   a new type is added beside the key in use and the deployer can be moved
 #   to it while every target trusts both. The deployer offers offeredKeyFile
@@ -48,7 +48,16 @@ in
       stateDir = cfg.requestConfig.stateDir;
       keyDir = "${stateDir}/keys";
       clan = pkgs.clan-cli;
-      requestConfig = pkgs.writeText "fleet-deploy-config.json" (builtins.toJSON cfg.requestConfig);
+      requestConfig = pkgs.writeText "fleet-deploy-config.json" (
+        builtins.toJSON (
+          cfg.requestConfig
+          // {
+            # The age a NixOS target substitutes to read its machine key's
+            # public half: this host's own, which CI built with its system.
+            agePackage = "${pkgs.age}";
+          }
+        )
+      );
       request = pkgs.symlinkJoin {
         name = "fleet-deploy-request-${account}";
         paths = [ pkgs.fleet-deploy-request ];
@@ -63,12 +72,12 @@ in
       # same file with `-i`.
       offeredKeyFile = "id_rsa";
       # The age identity files, in the order ageKeyFile holds them; sops tries
-      # them in that order.
+      # them in that order when the file is handed to it.
       ageIdentityFiles = [
         "age-pq.key"
         "age.key"
       ];
-      # The file fleet-deploy-request sets as SOPS_AGE_KEY_FILE.
+      # Every age identity of the deployer, in one file.
       ageKeyFile = "age-keys.txt";
       # Exits 0 only when an identity in the key file (default ageKeyFile)
       # has the given recipient.
@@ -127,7 +136,7 @@ in
           }
           check ${keyDir} 700
           check ${keyDir}/${ageKeyFile} 400
-          # Each identity file present must be in the file sops is handed;
+          # Each identity file present must be in ageKeyFile;
           # which ones must be present follows from keys.age alone.
           for file in ${lib.concatStringsSep " " ageIdentityFiles}; do
             [ -e "${keyDir}/$file" ] || continue

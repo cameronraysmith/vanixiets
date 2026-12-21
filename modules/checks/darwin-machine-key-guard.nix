@@ -82,7 +82,9 @@
             chmod 700 root; mv root/key.txt root/key.bak; chmod 000 root
             if machine-key-guard argentum "$expected" 2> out; then fail "an absent key was accepted"; fi
             grep -q 'found:    missing' out || fail "absent key not reported missing: $(cat out)"
-            grep -qF 'fleet-deploy argentum' out || fail "remedy not named: $(cat out)"
+            grep -qF 'just host update-ask argentum' out && grep -qF 'with-root-key clan vars upload argentum --directory "$dir"' out \
+              || fail "remedy not named: $(cat out)"
+            if grep -qF 'fleet-deploy' out; then fail "the remedy names the fleet deployer, which uploads no key: $(cat out)"; fi
             if machine-key-guard stibnite "$expected" 2> out; then fail "an absent key was accepted"; fi
             grep -qF 'with-root-key clan vars upload stibnite --directory "$dir"' out || fail "stibnite's remedy not named: $(cat out)"
             chmod 700 root; mv root/key.bak root/key.txt; chmod 000 root

@@ -265,9 +265,6 @@ let
   # Per-host judge. `facts` is what the machine's configuration declares:
   #   users        name -> list of authorized_keys lines
   #   deployerUnit { keysUMask; tmpfiles } on the deployer host, else null
-  #   localSecrets the secrets `clan machines update` decrypts on the
-  #                deployer for this machine, each { path; readable; }, where
-  #                readable says the sops group fleet-deployers is a reader
   #   watcher      on darwin, the rollback watcher's launchd job
   #                (vanixiets.fleetDeployWatch: { domain; job; }), else null
   hostProblems =
@@ -293,11 +290,6 @@ let
     lib.optional (
       primaryUser != null && !(facts.users ? ${primaryUser})
     ) "${name}'s primary user ${primaryUser} has no account on it"
-    ++ lib.optionals (sshPublicKeys != [ ] && isTarget) (
-      map (
-        secret: "${name}: ${secret.path} is decrypted by the deployer but fleet-deployers is not a reader"
-      ) (lib.filter (secret: !secret.readable) facts.localSecrets)
-    )
     # The darwin watcher must be a root job in launchd's system domain that
     # runs once: in a user's domain it can neither roll back nor create the
     # directory the deployer confirms in (F84).
@@ -361,36 +353,6 @@ let
         ) "${name} is not the deployer host but declares the ${account} account or service"
     );
 
-  # What `clan machines update` decrypts on the deployer (clan-core d718bcf,
-  # clan_lib/vars/secret_modules/sops.py populate_dir, called with the phases
-  # activation, users and services by clan_lib/vars/upload.py:21): the
-  # machine key, and every secret var whose neededFor is "activation".
-  # Partitioning vars are decrypted only by `clan machines install`; users
-  # and services vars travel encrypted and are decrypted on the target.
-  localSecretsOf =
-    name: hostConfig:
-    let
-      generators = config.flake.lib.secretsBackend.generatorsOf hostConfig;
-      varPath =
-        generator: file:
-        vars.relPath {
-          inherit generator file;
-          machine = if generators.${generator}.share then null else name;
-        };
-      activation = lib.concatLists (
-        lib.mapAttrsToList (
-          generator: spec:
-          map (file: varPath generator file) (
-            lib.attrNames (lib.filterAttrs (_: file: file.secret && file.neededFor == "activation") spec.files)
-          )
-        ) generators
-      );
-    in
-    map (path: {
-      inherit path;
-      readable = builtins.pathExists (../.. + "/${path}/groups/fleet-deployers");
-    }) ([ "sops/secrets/${name}-age.key" ] ++ activation);
-
   factsOf = name: hostConfig: {
     users = lib.mapAttrs (_: user: user.openssh.authorizedKeys.keys or [ ]) (
       lib.filterAttrs (_: user: user ? openssh) hostConfig.users.users
@@ -403,7 +365,6 @@ let
         }
       else
         null;
-    localSecrets = if lib.elem name targets then localSecretsOf name hostConfig else [ ];
     watcher = hostConfig.vanixiets.fleetDeployWatch or null;
   };
 
@@ -534,6 +495,11 @@ in
       # How long a deploy, its hold written, waits for comin on the target to
       # finish an evaluation, build or deployment before it ends busy.
       cominWait = 3600;
+      # Whether a darwin target is deployed; while false a request for one is
+      # refused before anything is held or run on it. The darwin deploy step,
+      # darwin-rebuild switch run by the deployer on the Mac, is a
+      # system-level step on a person's Mac that has passed no clone test.
+      deploysDarwin = false;
     };
   };
 }

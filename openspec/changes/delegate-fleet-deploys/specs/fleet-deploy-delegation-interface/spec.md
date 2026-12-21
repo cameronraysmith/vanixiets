@@ -75,23 +75,41 @@ For a target of class `nixos`, it SHALL refuse with status 3 when `nix path-info
 
 ### Requirement: The deployer checks every machine's secrets before it deploys
 
-`fleet-deploy-request` SHALL run `clan vars check` for every inventory machine in the deploy worktree, and SHALL refuse with status 3, before contacting the target, when any check fails. `clan machines update` therefore never generates or re-encrypts a var on cinnabar.
+`fleet-deploy-request` SHALL run `clan vars check` for every inventory machine in the deploy worktree, and SHALL refuse with status 3, before contacting the target, when any check fails, so no var is generated or re-encrypted on cinnabar. The check reads each secret's recipients from its cleartext sops metadata and SHALL run with no age identity in its environment.
 
 #### Scenario: a vars check fails in the VM test
 - **WHEN** the VM test requests a merged commit for which the stand-in vars check fails
 - **THEN** the request exits 3 and its record's reason names the vars check
 
-### Requirement: The deployer deploys with clan to the commit's own target
+### Requirement: The deployer activates the commit's system on the commit's own target without uploading a secret
 
-`fleet-deploy-request` SHALL take the target from the deployed commit: `clan.inventory.machines.<m>.deploy.targetHost` for a NixOS machine, `darwinConfigurations.<m>.config.clan.core.networking.targetHost` for a darwin machine. It SHALL then run `clan machines update --flake <worktree> <m> --target-host <target>` with:
-- `SOPS_AGE_KEY_FILE` set to `/var/lib/fleet-deployer/keys/age-keys.txt`, which holds every age identity of the deployer;
-- `CLAN_NO_COMMIT=1`;
+`fleet-deploy-request` SHALL take the target from the deployed commit: `clan.inventory.machines.<m>.deploy.targetHost` for a NixOS machine, `darwinConfigurations.<m>.config.clan.core.networking.targetHost` for a darwin machine.
+While `flake.lib.fleetDeployer.requestConfig.deploysDarwin` is false, it SHALL end a deploy request for a darwin target with status 3 and the reason `<host> is a Mac; the fleet deployer does not deploy Macs yet. Deploy it by hand: just host update-ask <host>`, before it fetches the commit, writes a hold or runs any command on the target.
+Before it arms the rollback watcher, it SHALL compare the public halves of the identities in the target's `/var/lib/sops-nix/key.txt`, read as root on the target, with the keys `sops/machines/<m>/key.json` names at the commit, and SHALL end the request with status 3, without activating, when none matches.
+It SHALL then activate the commit's system without `clan machines update` and without sending the target any file of the repository's secrets:
+- on a NixOS target, as root: `nix-store --realise <toplevel>`, `nix-env -p /nix/var/nix/profiles/system --set <toplevel>`, then `<toplevel>/bin/switch-to-configuration boot` and `switch`, each in a transient systemd unit;
+- on a darwin target: `nix copy` of the commit's source to the target, then `sudo /run/current-system/sw/bin/darwin-rebuild switch --flake <source>#<m>` there.
+Every command it starts SHALL have:
+- no age identity, by `SOPS_AGE_KEY_FILE` or otherwise;
+- `CLAN_NO_COMMIT=1` where it is clan;
 - no `SSH_AUTH_SOCK` or `SSH_AGENT_PID` in its environment;
 - an SSH configuration naming only `/var/lib/fleet-deployer/keys/id_rsa`, the key file that holds `keys.ssh.current`.
 
+#### Scenario: a darwin target is refused while Macs are not deployed
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` requests a deploy of its darwin fixture target with `deploysDarwin` false
+- **THEN** the request exits 3 with that reason, no hold line is appended to the target's deploy record, and no command runs on the target
+
 #### Scenario: a darwin target is deployed
-- **WHEN** rosegold is deployed through the deployer
+- **WHEN** rosegold is deployed through the deployer with `deploysDarwin` true
 - **THEN** the command's target is the commit's declared `cameron@…`, never `root@`, and clan's network selection is not consulted
+
+#### Scenario: a deployer with no age identity deploys in the VM test
+- **WHEN** the VM test moves every age identity out of `/var/lib/fleet-deployer/keys` and requests a deploy of a configuration with a unit that reads a sops secret
+- **THEN** the request exits 0, the target's `/var/lib/sops-nix/key.txt` has the digest, modification time, inode and mode it had before, and the unit is active
+
+#### Scenario: a target without the commit's machine key in the VM test
+- **WHEN** the VM test requests a commit whose `sops/machines/target/key.json` names a key the target's key file does not hold
+- **THEN** the request exits 3 naming `key.json`, the target's running system and deploy record gain no activation, and no rollback watcher is armed
 
 ### Requirement: Only deploy targets accept the deployer's key
 
@@ -180,9 +198,9 @@ No other machine SHALL declare the `fleet-deployer` account or its key service.
 - **WHEN** the VM test makes `age.key` mode `0440`
 - **THEN** `fleet-deployer-keycheck.service` fails, and passes again once the mode is restored
 
-#### Scenario: a secret encrypted to either age identity alone is decrypted in the VM test
-- **WHEN** the VM test commits a secret encrypted only to `keys/age-pq.pub`, and then one encrypted only to the recipient of `keys/age.key`, and requests a deploy of each
-- **THEN** the deploy step decrypts each with the request's `SOPS_AGE_KEY_FILE`
+#### Scenario: the deploy step is handed no age identity in the VM test
+- **WHEN** the VM test requests a deploy
+- **THEN** the vars check the request starts sees no `SOPS_AGE_KEY_FILE`
 
 #### Scenario: the key check follows the registry's age recipient in the VM test
 - **WHEN** the VM test gives `fleet-deployer-keycheck.service` the classical or the post-quantum recipient as `keys.age`, against key files holding the classical identity only, both, the post-quantum identity only, two other identities, or none

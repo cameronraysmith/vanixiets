@@ -39,7 +39,19 @@ named in it, which the VM test and the fixture check use in place of the
 forge's flake, the binary cache, clan and the targets: resolveCommand,
 cacheCheckCommand, varsCheckCommand and deployCommand each receive the same
 flake reference the real step uses; sshCommand receives the target and the
-command it would run there.
+command it would run there. A deployCommand replaces the whole deploy step,
+the machine-key comparison included.
+
+The deploy step is what `clan machines update` runs on the target without
+its secrets upload (clan_lib/machines/update.py at clan-core 0bf280e5), so
+the deployer reads no secret and holds no age identity for it, and the
+target's /var/lib/sops-nix stays as it is. Before activating, it compares the
+public keys of the target's /var/lib/sops-nix/key.txt with
+sops/machines/<machine>/key.json at the commit and refuses when none matches.
+A NixOS target substitutes the system CI built and activates it as clan's
+_nixos_activate does; a darwin target receives the commit's source by
+`nix copy` and runs `darwin-rebuild switch` on it, as clan's
+upload_sources and _update_darwin do.
 """
 
 from __future__ import annotations
@@ -193,8 +205,6 @@ class Deployer:
         self.state = Path(config["stateDir"])
         self.run_dir = Path(config["runDir"])
         self.ssh_key = self.state / "keys" / "id_rsa"
-        # Every age identity of the deployer, written by fleet-deployer-keys.
-        self.age_key = self.state / "keys" / "age-keys.txt"
         self.mirror = self.state / "mirror.git"
         self.id = uuid.uuid4().hex[:12]
 
@@ -401,17 +411,154 @@ class Deployer:
                 raise Outcome("refused", f"clan vars check failed for {machine}; nothing is generated here")
 
     def env(self) -> dict:
-        # os.environ is already private_environment's; clan also gets the key.
+        # os.environ is already private_environment's. clan vars check reads
+        # recipients from the files' cleartext sops metadata and needs no key.
         env = dict(os.environ)
-        env["SOPS_AGE_KEY_FILE"] = str(self.age_key)
         env["CLAN_NO_COMMIT"] = "1"
         return env
 
-    def deploy(self, ref: str, machine: str, target: str, closure: str) -> bool:
+    def on_target(self, machine: str, target: str, command: str, **kwargs) -> subprocess.CompletedProcess:
+        return self.ssh(target, self.root(machine, command), **kwargs)
+
+    def expected_keys(self, tree: str, machine: str) -> set[str]:
+        path = Path(tree) / "sops" / "machines" / machine / "key.json"
+        try:
+            keys = {entry["publickey"] for entry in json.loads(path.read_text())}
+        except (OSError, ValueError, KeyError, TypeError):
+            raise Outcome("refused", f"the commit names no readable machine key for {machine} "
+                                     f"(sops/machines/{machine}/key.json)")
+        if not keys:
+            raise Outcome("refused", f"sops/machines/{machine}/key.json names no key")
+        return keys
+
+    def source_path(self, ref: str) -> str:
+        """The store path of the commit's source, as clan's _flake_store_path finds it."""
+        metadata = json.loads(output(["nix", "flake", "metadata", "--json", ref]))
+        if "path" in metadata:
+            return metadata["path"]
+        return json.loads(output(["nix", "flake", "prefetch", "--json", ref]))["storePath"]
+
+    def copy_source(self, target: str, source: str) -> bool:
+        # clan's upload_sources for darwin: the daemon through a login shell.
+        url = f"ssh-ng://{target}?remote-program=bash -lc 'exec nix-daemon --stdio'"
+        env = dict(os.environ)
+        env["NIX_SSHOPTS"] = shlex.join(self.ssh_argv(target)[1:-1])
+        return run(["nix", "copy", "--to", url, "--no-check-sigs", source], env=env).returncode == 0
+
+    def prepare(self, ref: str, tree: str, machine: str, target: str, closure: str) -> str | None:
+        """Bring what the activation needs onto the target and refuse a target
+        whose machine key is not one the commit names. Returns the source
+        path a darwin target activates from."""
+        if self.config.get("deployCommand"):
+            return None
+        expected = self.expected_keys(tree, machine)
+        source = None
+        if self.config["targets"][machine]["class"] == "nixos":
+            if self.on_target(machine, target, f"nix-store --realise {closure}",
+                              stdout=subprocess.DEVNULL).returncode != 0:
+                raise Outcome("failed", f"{target} could not substitute {closure}")
+            # The deployer's own age, the fleet's x86_64-linux build, which CI
+            # built as part of the deployer host's system.
+            age = self.config["agePackage"]
+            if self.on_target(machine, target, f"nix-store --realise {age}",
+                              stdout=subprocess.DEVNULL).returncode != 0:
+                raise Outcome("failed", f"{target} could not substitute {age}")
+        else:
+            source = self.source_path(ref)
+            if not self.copy_source(target, source):
+                raise Outcome("failed", f"could not copy the commit's source to {target}")
+            # The commit's own age for this Mac, built or substituted there.
+            attribute = shlex.quote(f'{source}#darwinConfigurations."{machine}".pkgs.age')
+            built = self.on_target(
+                machine, target,
+                f"/run/current-system/sw/bin/nix build --no-link --print-out-paths --option accept-flake-config true {attribute}",
+                capture_output=True, text=True)
+            paths = built.stdout.split()
+            if built.returncode != 0 or not paths:
+                raise Outcome("failed", f"{target} could not build age from the commit")
+            age = paths[-1]
+        held = self.on_target(machine, target, f"{age}/bin/age-keygen -y /var/lib/sops-nix/key.txt",
+                              capture_output=True, text=True)
+        if held.returncode == 255:
+            raise Outcome("failed", f"could not read the machine key of {target}")
+        holds = set(held.stdout.split()) if held.returncode == 0 else set()
+        if not holds & expected:
+            def short(keys):
+                return ", ".join(sorted(k[:16] + "…" for k in keys))
+            raise Outcome("refused", f"{target} holds {short(holds) or 'no readable key'} in /var/lib/sops-nix/key.txt, "
+                                     f"not a key sops/machines/{machine}/key.json names ({short(expected)}); "
+                                     "its secrets could not be installed, so it is not activated; "
+                                     "install its machine key with a root key first")
+        return source
+
+    def deploy(self, ref: str, machine: str, target: str, closure: str, source: str | None) -> bool:
         custom = self.config.get("deployCommand")
-        argv = ([custom, ref, machine, target, closure] if custom else
-                ["clan", "machines", "update", "--flake", ref, machine, "--target-host", target])
-        return run(argv, env=self.env()).returncode == 0
+        if custom:
+            return run([custom, ref, machine, target, closure], env=self.env()).returncode == 0
+        if self.config["targets"][machine]["class"] == "nixos":
+            return self.activate_nixos(machine, target, closure)
+        # clan's _update_darwin with the target as its own build host, as root.
+        command = ("/run/current-system/sw/bin/darwin-rebuild switch --show-trace --option keep-going true "
+                   "--option accept-flake-config true -L --flake " + shlex.quote(f"{source}#{machine}"))
+        return self.on_target(machine, target, command).returncode == 0
+
+    def activate_nixos(self, machine: str, target: str, closure: str) -> bool:
+        """clan's _nixos_activate: set the system profile, register the boot
+        entry, then switch. The switch runs in a unit of its own, polled, so
+        a switch that cuts this connection or restarts sshd keeps running."""
+        if self.on_target(machine, target, f"test -e {closure}/nixos-version").returncode != 0:
+            say(f"{closure} is not a NixOS system (no nixos-version)")
+            return False
+        if self.on_target(machine, target, f"nix-env -p /nix/var/nix/profiles/system --set {closure}").returncode != 0:
+            return False
+
+        def unit(action: str, wait: bool) -> str:
+            options = "--pipe --wait --collect" if wait else "-p RemainAfterExit=yes"
+            return (f"systemd-run {options} --quiet --no-ask-password --service-type=exec "
+                    f"--unit=fleet-deploy-{action}-{self.id} -E LOCALE_ARCHIVE -E NIXOS_INSTALL_BOOTLOADER=0 "
+                    f"-- {closure}/bin/switch-to-configuration {action}")
+
+        if self.on_target(machine, target, unit("boot", True)).returncode != 0:
+            say("switch-to-configuration boot failed")
+            return False
+        name = f"fleet-deploy-switch-{self.id}"
+        if self.on_target(machine, target, unit("switch", False)).returncode != 0:
+            return False
+        timeout = self.config["probeTimeout"]
+        deadline = time.monotonic() + self.config["activationWait"]
+        silent_since = None
+        while True:
+            asked = time.monotonic()
+            try:
+                shown = self.on_target(machine, target, f"systemctl show -p ActiveState -p SubState {name}",
+                                       capture_output=True, text=True, timeout=timeout + 5)
+                state = (dict(line.split("=", 1) for line in shown.stdout.splitlines() if "=" in line)
+                         if shown.returncode == 0 else None)
+            except subprocess.TimeoutExpired:
+                state = None
+            if state is not None:
+                silent_since = None
+                if (state.get("ActiveState"), state.get("SubState")) != ("active", "running"):
+                    break
+            else:
+                # A restarting sshd refuses for a moment; a target that stays
+                # silent is left to the confirmation and its watcher.
+                silent_since = silent_since or asked
+                if time.monotonic() - silent_since >= timeout:
+                    say(f"{target} stopped answering during the switch")
+                    return True
+            if time.monotonic() >= deadline:
+                say(f"the switch was still running after {self.config['activationWait']} s")
+                return False
+            time.sleep(1)
+        self.on_target(machine, target, f"systemctl stop {name} ; systemctl reset-failed {name}",
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if (state.get("ActiveState"), state.get("SubState")) == ("active", "exited"):
+            return True
+        # As clan concludes after a failed switch: the target is switched when
+        # it runs the closure; failed units are the health check's to report.
+        say("switch-to-configuration switch failed")
+        return self.running(target) == closure
 
     def arm(self, machine: str, target: str) -> None:
         c = self.config
@@ -511,6 +658,11 @@ class Deployer:
         if request["verb"] == "release":
             return self.release(request, entry)
         machine = request["machine"]
+        # A Mac is refused before anything is fetched, held or run on it
+        # until deploysDarwin is set.
+        if self.config["targets"][machine]["class"] == "darwin" and not self.config["deploysDarwin"]:
+            raise Outcome("refused", f"{machine} is a Mac; the fleet deployer does not deploy Macs yet. "
+                                     f"Deploy it by hand: just host update-ask {machine}")
         commit = self.gate(request["commit"])
         entry["commit"] = commit
         say(f"{machine} at {commit}")
@@ -523,7 +675,7 @@ class Deployer:
         tree = tempfile.mkdtemp(prefix="deploy-", dir=self.state / "trees")
         run(["git", "-C", str(self.mirror), "worktree", "add", "--quiet", "--detach", tree, commit], check=True)
         # One reference for every step, so the resolve, the cache check, clan's
-        # vars check and deploy, and the running-system check see one closure.
+        # vars check, the deploy and the running-system check see one closure.
         ref = flake_ref(tree, commit)
         try:
             # Evaluation and the deploy each hold one of the slots, which bound
@@ -565,11 +717,13 @@ class Deployer:
                 if previous is None:
                     raise Outcome("failed", f"could not read the running system of {target}")
                 entry["previous"] = previous
+                source = self.prepare(ref, tree, machine, target, closure)
                 self.arm(machine, target)
-                if not self.deploy(ref, machine, target, closure):
+                if not self.deploy(ref, machine, target, closure, source):
                     self.disarm(machine, target)
-                    # clan can fail after switch-to-configuration activated,
-                    # and a release after an activation would let comin revert it.
+                    # A switch can fail after the activation relinked the
+                    # system, and a release after an activation would let
+                    # comin revert it.
                     running = self.running(target)
                     if running == closure:
                         raise Activated("failed", f"the deploy command failed, but {target} runs {closure}; "
@@ -659,10 +813,11 @@ def flake_ref(tree: str, commit: str) -> str:
     """The flake reference of a deploy: the worktree's git tree at the commit.
 
     A git reference takes only tracked files, so it yields the source, and the
-    closures, that nixbot builds and clan deploys. A path: reference would also
-    copy the worktree's .git file, giving every NixOS closure a hash that CI
-    never built (F80). clan reads its secrets from the worktree it names
-    (clan_lib/flake/flake.py takes the path from the reference's file:// URL).
+    closures, that nixbot builds and the deployer deploys. A path: reference
+    would also copy the worktree's .git file, giving every NixOS closure a
+    hash that CI never built. clan vars check reads the vars tree from
+    the worktree it names (clan_lib/flake/flake.py takes the path from the
+    reference's file:// URL).
     """
     return f"git+file://{tree}?rev={commit}"
 
