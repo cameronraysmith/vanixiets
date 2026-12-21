@@ -142,7 +142,7 @@ No row routes to a Gherkin scenario, so the change lays out no `.feature` file: 
 
 | Requirement | Capability | Stratum | Modality | Witness |
 |---|---|---|---|---|
-| The flake-input updater runs every day, nixpkgs twice a week, and on demand | `flake-input-refresh` | behavioral | build gate (interpreter rows) and smoke (nixbot, forge) | tasks 5.2, 7.3, 9.1, 9.5; the scenario "The build service is down at the scheduled time" rests on A123 and no task observes it |
+| The flake-input updater runs every day, nixpkgs once a week, and on demand | `flake-input-refresh` | behavioral | build gate (interpreter rows) and smoke (nixbot, forge) | tasks 5.2, 7.3, 9.1, 9.5; the scenario "The build service is down at the scheduled time" rests on A123 and no task observes it |
 | Each moved branch-tracking flake input gets an update pull request of its own | `flake-input-refresh` | behavioral | rehearsal and smoke (forge) | tasks 4.2, 9.1; "One input cannot be refreshed" by A125 and the rehearsal's reading of the vendored script, not by a live failure |
 | The flake-input updater leaves the Playwright flake input and pinned flake inputs alone | `flake-input-refresh` | behavioral | rehearsal and smoke (forge) | tasks 4.2, 4.4, 9.1, 9.7 |
 | Each branch-tracking flake input has at most one open update pull request, and a stale one is withdrawn | `flake-input-refresh` | behavioral | rehearsal and smoke (forge) | tasks 4.2, 9.3, 9.4; "The repository already has the update" rests on A125 and is observed only if it occurs, recorded as pending otherwise |

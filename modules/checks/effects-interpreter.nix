@@ -34,8 +34,8 @@
 # carries `when.permission` (trust is nixbot's CI approval), and all three
 # runs share one lock, since build_finished may carry no pull request to
 # expand {pr}; flake-update and flake-update-nixpkgs are each the one effect
-# of their own onSchedule entry, every day at 08:00 UTC and on Tuesdays and
-# Fridays at 10:00 UTC, with a checkout and no audience, the second taking
+# of their own onSchedule entry, every day at 08:00 UTC and on Saturdays at
+# 08:00 UTC, with a checkout and no audience, the second taking
 # nixpkgs alone and the first every other input but playwright-web-flake,
 # and no onPush or onEvent kind has either. The live onPush listing is
 # pinned for a push to main and is empty for a tag push, which nixbot would
@@ -382,11 +382,8 @@ in
           flake-update-nixpkgs = {
             when = {
               dayOfMonth = null;
-              dayOfWeek = [
-                "Tue"
-                "Fri"
-              ];
-              hour = [ 10 ];
+              dayOfWeek = [ "Sat" ];
+              hour = [ 8 ];
               minute = 0;
             };
             effects = [ "flake-update-nixpkgs" ];

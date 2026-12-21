@@ -249,14 +249,14 @@ The `flake-update` and `flake-update-nixpkgs` effects refresh the flake inputs t
 | Trigger | nixbot effect | Program | Lock |
 |---------|---------------|---------|------|
 | `schedule` (every day, 08:00 UTC, with a checkout) | `herculesCI.onSchedule.flake-update.outputs.effects.flake-update` | `flake-update` | `flake-update` |
-| `schedule` (Tuesday and Friday, 10:00 UTC, with a checkout) | `herculesCI.onSchedule.flake-update-nixpkgs.outputs.effects.flake-update-nixpkgs` | `flake-update-nixpkgs` | `flake-update` |
+| `schedule` (Saturday, 08:00 UTC, with a checkout) | `herculesCI.onSchedule.flake-update-nixpkgs.outputs.effects.flake-update-nixpkgs` | `flake-update-nixpkgs` | `flake-update` |
 
 The programs (`modules/effects/vanixiets/flake-update.{nix,sh}`) run nixbot's own `flakeUpdate` script from the locked `nixbot` input with `perInput = true`: for each input it takes, it rebuilds the branch `update-<input>` from `main`, runs `nix flake update <input> --commit-lock-file`, force-pushes only when the result differs from the branch on GitHub, and opens a pull request titled `Update <input>` whose body is the lock change, treating GitHub's "already exists" answer as success.
-`flake-update` takes every root input of `main`'s `flake.lock` except `playwright-web-flake` and `nixpkgs`; `flake-update-nixpkgs` takes `nixpkgs` alone, because a `nixpkgs` update can change stdenv and rebuild everything the hosts build, so it runs only on Tuesday and Friday.
+`flake-update` takes every root input of `main`'s `flake.lock` except `playwright-web-flake` and `nixpkgs`; `flake-update-nixpkgs` takes `nixpkgs` alone, because a `nixpkgs` update can change stdenv and rebuild everything the hosts build, so it runs once a week, on Saturday; an earlier update is run by hand with `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`.
 The selections are `flake.lib.flakeUpdateSelections`.
 When `main` already has an input's update, the branch is deleted; one failing input does not stop the others, and the run fails naming them.
 Pull requests are not auto-merged: a person enqueues them into gitea-mq, as Renovate's.
-nixbot reads the schedules in UTC with no time zone, so the nightly run starts at 03:00 New York time in winter and 04:00 in summer, and the `nixpkgs` run at 05:00 and 06:00, before the working day; magnetite's store collection (`harmonia-gc`) runs hourly, and builds go on while it deletes.
+nixbot reads the schedules in UTC with no time zone, so both runs start at 03:00 New York time in winter and 04:00 in summer, before the working day, and on Saturday they start in the same minute; nixbot does not apply `lock` to scheduled effects, so the two overlap. magnetite's store collection (`harmonia-gc`) runs hourly, and builds go on while it deletes.
 
 Both write as the GitHub App `vanixiets-flake-updater`, whose commits carry the author and committer `vanixiets-flake-updater[bot] <246545483+vanixiets-flake-updater[bot]@users.noreply.github.com>`.
 Each run reads the App id and key (`FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY`), signs a nine-minute JWT with `gh-token`, looks up the App's installation on the repository named by the checkout's `origin`, and mints a one-hour installation token restricted to that repository with `contents` and `pull_requests` write.
@@ -313,7 +313,7 @@ The allowlist admits the task through one anchored pattern, `^nix run \.#realize
 Pin pull requests open at any hour of any day, at most 4 per hour.
 Two limits hold that bound: the instance's `prCommitsPerRunLimit = 4` with one run per hour, and the pin rule's `prHourlyLimit: 4`, which counts every pull request Renovate created on a `renovate/` branch in the current clock hour, so Renovate's other pull requests share those 4.
 The number of pin pull requests open at once is not limited (`prConcurrentLimit` and `branchConcurrentLimit` are 0).
-Since pin branches have no schedule, they can open and rebase during the flake-update effects' bursts, every day at 08:00 UTC and on Tuesday and Friday at 10:00 UTC.
+Since pin branches have no schedule, they can open and rebase during the flake-update effects' bursts, every day at 08:00 UTC, which on Saturday includes the `nixpkgs` run.
 realize-pin's prefetches and hash builds run on magnetite inside the Renovate unit, under its `Nice = 10`, `CPUWeight = 20`, `MemoryHigh = 4G` and `MemoryMax = 8G`.
 Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to go green, and none is merged automatically: a person enqueues each into gitea-mq.
 The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at most 2 pull requests per hour and 6 open, was superseded on 2026-11-25 by the hourly cadence above (design D7 of the `automate-package-version-bumps` change).

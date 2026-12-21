@@ -43,7 +43,7 @@ Every day, 08:00 UTC (or `nbo schedule run flake-update flake-update -f`)
 └── flake-update effect   one update-<input> branch and pull request
                           per moved branch-tracking flake input but nixpkgs
 
-Tuesday and Friday, 10:00 UTC (or `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`)
+Saturday, 08:00 UTC (or `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`)
 └── flake-update-nixpkgs effect   update-nixpkgs and its pull request
                                   when nixpkgs moved
 ```
@@ -234,10 +234,10 @@ Runs the `flake-update` and `flake-update-nixpkgs` programs, which refresh each 
 | Trigger | nixbot effect | Program | Secrets | Lock | Forge token |
 |---------|---------------|---------|---------|------|-------------|
 | `schedule` (every day, 08:00 UTC; checkout) | `onSchedule.flake-update.outputs.effects.flake-update` | `flake-update` | `FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY` | `flake-update` | No |
-| `schedule` (Tuesday and Friday, 10:00 UTC; checkout) | `onSchedule.flake-update-nixpkgs.outputs.effects.flake-update-nixpkgs` | `flake-update-nixpkgs` | `FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY` | `flake-update` | No |
+| `schedule` (Saturday, 08:00 UTC; checkout) | `onSchedule.flake-update-nixpkgs.outputs.effects.flake-update-nixpkgs` | `flake-update-nixpkgs` | `FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY` | `flake-update` | No |
 
-Every pull request of both effects edits `flake.lock`, and on Tuesday and Friday the `nixpkgs` pull request opens beside the nightly ones, so once one lands the others may no longer apply to `main`.
-Each run rebuilds its `update-<input>` branches from the current `main` and force-pushes each one that differs from its branch on GitHub, so the nightly pull requests are brought up to date at the next 08:00 UTC run, while `update-nixpkgs` stays on the `main` of its last run until the next Tuesday or Friday; to bring it up to date sooner, run `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f` rather than changing its schedule.
+Every pull request of both effects edits `flake.lock`, and on Saturday the `nixpkgs` pull request opens beside the nightly ones, so once one lands the others may no longer apply to `main`.
+Each run rebuilds its `update-<input>` branches from the current `main` and force-pushes each one that differs from its branch on GitHub, so the nightly pull requests are brought up to date at the next 08:00 UTC run, while `update-nixpkgs` stays on the `main` of its last run until the next Saturday; to bring it up to date sooner, run `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f` rather than changing its schedule.
 
 Each run signs a JWT with the App's key, looks up the App's installation on the repository and mints a one-hour installation token restricted to it with `contents` and `pull_requests` write, then runs nixbot's `flakeUpdate` script with `perInput = true` and that token, and revokes the token on exit.
 For each input it takes it rebuilds `update-<input>` from `main`, runs `nix flake update <input> --commit-lock-file`, pushes when the result differs from the branch on GitHub, and opens the pull request `Update <input>`; commits carry the author and committer `vanixiets-flake-updater[bot]`.

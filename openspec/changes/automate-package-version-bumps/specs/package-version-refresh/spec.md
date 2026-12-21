@@ -91,7 +91,7 @@ A package whose package pin the dependency updater reads SHALL have no other upd
 
 The dependency updater SHALL open or update a package's update pull request only inside the update window, Monday and Thursday from 14:00 to 17:59 UTC.
 It SHALL open at most two such update pull requests in any clock hour and SHALL keep at most six open at once.
-The update window SHALL share no hour with the flake-input updater's runs, 08:00 UTC daily and 10:00 UTC on Tuesday and Friday, or with the daily deletion of unused build outputs from magnetite's binary cache, at 04:00 New York time.
+The update window SHALL share no hour with the flake-input updater's runs, 08:00 UTC daily and, for nixpkgs, on Saturday, or with the daily deletion of unused build outputs from magnetite's binary cache, at 04:00 New York time.
 
 **Discharged by**: the `package-version-refresh-interface` requirement `The pin rule fixes the branch, the task and the update window`; resting on world assumption `A227 — Renovate 44.247.1 honours schedule and limits inside a package rule and counts them across the repository`, and on the `dependency-update-interface` requirement `The updater runs on a fixed schedule within a bounded envelope`.
 

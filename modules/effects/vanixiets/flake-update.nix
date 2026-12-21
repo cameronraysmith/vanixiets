@@ -439,7 +439,7 @@ in
   # The root inputs each flake-update program takes, as nixbot's flakeUpdate
   # arguments. nixpkgs is the one package set the hosts build from, and an
   # update of it can change stdenv and so rebuild everything, so it has a
-  # program of its own that runs only on Tuesdays and Fridays
+  # program of its own that runs only on Saturdays
   # (./effects.nix); the nightly program takes every other root input of
   # flake.lock, read from the lock at each run.
   flake.lib.flakeUpdateSelections =
