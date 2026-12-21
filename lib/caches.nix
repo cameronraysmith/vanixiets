@@ -1,9 +1,10 @@
 # must equal ../flake.nix nixConfig as sets; checks.x86_64-linux.nix-config-caches enforces it
 {
-  # Each third-party cache stays only while CI's builders, nixbot on magnetite
-  # and the darwin builder on stibnite, substitute from it something that
-  # cache.nixos.org lacks and that would otherwise build from source; the
-  # hosts themselves receive those paths from the fleet's own cache.
+  # A third-party cache stays while it serves something cache.nixos.org lacks
+  # and that would otherwise build from source, either to CI's builders
+  # (nixbot on magnetite and the darwin builder on stibnite) or to a host or
+  # role the fleet declares, whether or not that host is running. Hosts
+  # receive what CI builds from the fleet's own cache.
   substituters = [
     "https://cache.nixos.org"
     # sops-install-secrets, python3.14-onnxruntime, nix-index-database and
@@ -17,6 +18,13 @@
     "https://cache.numtide.com?priority=42"
     "https://cache.clan.lol?priority=42"
     "https://cache.scientistexperience.net?priority=45"
+    # The NixOS CUDA team's cache of CUDA-enabled builds, which cache.nixos.org
+    # does not carry because they are unfree: the CUDA libraries, NCCL, magma
+    # and triton-cuda that torch with cudaSupport (modules/nixos/nvidia.nix)
+    # needs, so a GPU host such as scheelite substitutes them instead of
+    # building. Advertises priority 50, behind cache.nixos.org's 40, so it
+    # needs no explicit priority.
+    "https://cache.nixos-cuda.org"
     # Serves harmonia. Its module builds harmonia with the host's pkgs, so a hit
     # depends on our nixpkgs matching the one this cache built from, not on the
     # harmonia input's nixpkgs. Also radicle-node, nix-tarmac and tincd.
@@ -29,6 +37,7 @@
     "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
     "cache.clan.lol-1:3KztgSAB5R1M+Dz7vzkBGzXdodizbgLXGXKXlcQLA28="
     "cache.scientistexperience.net-1:N9ZeWasooJLXEwaN+rd4MMyBuGpAtcUAXrEUPBT5cXI="
+    "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
     "cache.thalheim.io-1:R7msbosLEZKrxk/lKxf9BTjOOH7Ax3H0Qj0/6wiHOgc="
   ];
 }

@@ -228,6 +228,7 @@
       "https://cache.numtide.com?priority=42"
       "https://cache.clan.lol?priority=42"
       "https://cache.scientistexperience.net?priority=45"
+      "https://cache.nixos-cuda.org"
       "https://cache.thalheim.io?priority=55"
     ];
     extra-trusted-public-keys = [
@@ -237,6 +238,7 @@
       "cache.clan.lol-1:3KztgSAB5R1M+Dz7vzkBGzXdodizbgLXGXKXlcQLA28="
       "cache.thalheim.io-1:R7msbosLEZKrxk/lKxf9BTjOOH7Ax3H0Qj0/6wiHOgc="
       "cache.scientistexperience.net-1:N9ZeWasooJLXEwaN+rd4MMyBuGpAtcUAXrEUPBT5cXI="
+      "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
     ];
   };
 }
