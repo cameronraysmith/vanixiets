@@ -60,9 +60,11 @@ QEMU tests need `kvm`, which only Pyrite advertises, and systemd-nspawn containe
 The form that keeps a runtime test on Pyrite is `ssh pyrite.vanixiets.internal nix build --builders '' '<source>#vmTests.x86_64-linux.<name>'` against a source already on Pyrite, a checkout there or the store path `nix flake archive --to ssh-ng://pyrite.vanixiets.internal` prints.
 `nix build --store ssh-ng://pyrite… --builders ''` from another host does not: the flag does not reach Pyrite's daemon, which on 2026-11-24 handed such a `fleet-ingress` build to Magnetite (`magnetite: building …` in `logs/tsc-1-fleet-ingress-20261124-111732.log`).
 
-No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) before it has passed in a clone, and a task whose verification is such a step cites the passing record under `/Users/Shared/vanixiets/darwin-vm-test/passed/`.
+No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) without the repository owner's explicit go for that step, and a task whose verification is such a step cites that go.
 A system-level effect is one that reaches beyond the acting account's own home, preferences and keychain: another account, privacy grants, the system's accounts and groups, launchd's system domain, `/etc`, or the boot.
-The clones are darwin clone tests, `darwinVmTests.aarch64-darwin.<name>`, run by hand on stibnite with `just host darwin-vm-test <name>` (`modules/README.md` §On-demand darwin clone tests); `apps.test-account-reset` runs the reset only after a passing run of `darwin-test-account-reset` recorded that exact build.
+A passing darwin clone test may stand in for the go once clone tests exist and one covers the step; today none does.
+The clone-test framework exists (`modules/README.md` §On-demand darwin clone tests: the runner `just host darwin-vm-test <name>`, the guest agent, the driver check, the evaluation gate and the baked base on stibnite), but `darwinVmTests.aarch64-darwin` defines no test, none has run, and there is no `/Users/Shared/vanixiets/darwin-vm-test/passed/` directory.
+`apps.test-account-reset` runs the reset only once a passing record of a clone test named `darwin-test-account-reset` names that exact build; no such test is defined, so it refuses every run.
 
 The test size classes of the fleet-wide agent context (§Test sizes) map onto this repository's runners as follows.
 A class says what a test may touch or wait on and how long one run may take, after the feature table of Google's test sizes ([Test Sizes](https://testing.googleblog.com/2010/12/test-sizes.html)), adapted here:
@@ -95,7 +97,7 @@ Two fleet-alert rules of severity `info` judge each check's builds against its d
 `just nix classify-ready` prints the table that classifying them needs, with each entry's file and line.
 Their terms and their queries' cost are in `modules/README.md` §Size classes.
 A runtime test's cost drift and an enormous test's staleness are judged on the weekly run's records, never on one run, by two deployed rules whose terms are in `modules/README.md` §Size classes: `RuntimeTestCostDrift` (severity `info`) posts a test whose script time grows against its own recorded runs or spreads wider than its margin under its class limit.
-`EnormousTestStale` (warning) posts an enormous test with no `passed` or `present` record in 8 days, or none at all; neither rule sees an on-demand `vmTests` run, every darwin clone test run is recorded from stibnite, and a lost record of a non-enormous test goes undetected.
+`EnormousTestStale` (warning) posts an enormous test with no `passed` or `present` record in 8 days, or none at all; neither rule sees an on-demand `vmTests` run, a darwin clone test's run would be recorded from stibnite (none has run), and a lost record of a non-enormous test goes undetected.
 So a week in which the weekly run does not happen or its records do not reach the store, as when Pyrite is off or off the mesh, shows only as `EnormousTestStale`, and only for the enormous tests.
 The `preferences-nix-checks-architecture` skill's `references/test-sizes.md` covers assigning a class, measuring one run, and what to do when a check outgrows its class.
 

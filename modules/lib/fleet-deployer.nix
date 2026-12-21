@@ -498,7 +498,8 @@ in
       # Whether a darwin target is deployed; while false a request for one is
       # refused before anything is held or run on it. The darwin deploy step,
       # darwin-rebuild switch run by the deployer on the Mac, is a
-      # system-level step on a person's Mac that has passed no clone test.
+      # system-level step on a person's Mac, which needs the repository
+      # owner's explicit go.
       deploysDarwin = false;
     };
   };

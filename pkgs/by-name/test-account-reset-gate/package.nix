@@ -80,7 +80,7 @@ else
         if STUB_RAN=$t/ran "$t/gate" home 2>"$t/err"; then fail "not refused ($says)"; fi
         [ ! -e "$t/ran" ] || fail "the reset ran ($says)"
         grep -qF -- "$says" "$t/err" || fail "expected \`$says\`, got: $(cat "$t/err")"
-        grep -qF "just host darwin-vm-test darwin-test-account-reset" "$t/err" || fail "the refusal does not name the clone test: $(cat "$t/err")"
+        grep -qF "the clone test it needs, darwin-test-account-reset, is not defined" "$t/err" || fail "the refusal does not name the clone test: $(cat "$t/err")"
         grep -qF "$out" "$t/err" || fail "the refusal does not name the output: $(cat "$t/err")"
       }
       writeRecord() {

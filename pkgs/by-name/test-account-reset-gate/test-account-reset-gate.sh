@@ -1,7 +1,8 @@
 # reset, operator, root and passed are set above. The reset runs only when a
 # clone run of darwin-test-account-reset recorded that this exact output
 # passed, in a record the deploy account owns under a root no one else may
-# write; anything else refuses before it runs.
+# write; anything else refuses before it runs. No clone test of that name is
+# defined, so every run refuses.
 out=${reset%/bin/*}
 hash=$(basename "$out")
 hash=${hash%%-*}
@@ -9,7 +10,7 @@ record=$passed/darwin-test-account-reset/$hash.json
 
 refuse() {
   echo "test-account-reset: $1." >&2
-  echo "The reset $out has not passed in a clone; run \`just host darwin-vm-test darwin-test-account-reset\` on stibnite first. Nothing was reset." >&2
+  echo "The reset $out has not passed in a clone, and the clone test it needs, darwin-test-account-reset, is not defined in darwinVmTests.aarch64-darwin. Nothing was reset." >&2
   exit 1
 }
 
