@@ -38,7 +38,7 @@ in
                 padding = 0;
               };
 
-              # Opus 5.5 is the session and subagent default (`opus` resolves
+              # Opus 5.6 is the session and subagent default (`opus` resolves
               # through ANTHROPIC_DEFAULT_OPUS_MODEL); Fable is opt-in via
               # `ccfable`. Per-model modelSettings outrank effortLevel, so both
               # run at medium and effortLevel is the floor for every other model.
@@ -49,9 +49,9 @@ in
               ultracode = false;
               modelSettings = {
                 "claude-fable-5-2".effortLevel = "medium";
-                "claude-opus-5-5".effortLevel = "medium";
+                "claude-opus-5-6".effortLevel = "medium";
               };
-              fallbackModel = [ "claude-sonnet-5-5" ];
+              fallbackModel = [ "claude-sonnet-5-6" ];
               forceLoginMethod = "claudeai";
               theme = "dark";
               editorMode = "vim";
@@ -169,10 +169,10 @@ in
               alwaysThinkingEnabled = true;
 
               env = {
-                ANTHROPIC_DEFAULT_HAIKU_MODEL = "claude-sonnet-5-5";
-                ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5";
+                ANTHROPIC_DEFAULT_HAIKU_MODEL = "claude-sonnet-5-6";
+                ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-6";
                 ANTHROPIC_DEFAULT_FABLE_MODEL = "claude-fable-5-2";
-                ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-opus-5-5";
+                ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-opus-5-6";
                 ASTRO_TELEMETRY_DISABLED = "1";
                 CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR = "0";
                 CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY = "1";
@@ -180,7 +180,7 @@ in
                 # A default, not a force: subagent frontmatter and per-invocation
                 # models still win. CLAUDE_CODE_SUBAGENT_MODEL_FORCE would make it
                 # absolute, at the cost of ignoring every definition's own model.
-                CLAUDE_CODE_SUBAGENT_MODEL = "claude-opus-5-5";
+                CLAUDE_CODE_SUBAGENT_MODEL = "claude-opus-5-6";
                 DISABLE_BUG_COMMAND = "1";
                 ENABLE_CLAUDEAI_MCP_SERVERS = "0";
                 # Both stay disabled: DISABLE_TELEMETRY also stops feature-flag
