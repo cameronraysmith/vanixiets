@@ -4,7 +4,8 @@
 # program holds no Tern path. It evaluates with the stock Nix of its runtime
 # inputs on purpose: a drvPath from iets is not written to the store, so
 # `nix copy --derivation` could not send it. A darwin host is refused, because
-# a root install on a Mac has not passed in a darwin clone test.
+# a root install on a Mac is a system-level step that needs the repository
+# owner's explicit go.
 
 if [ "$#" -ne 2 ]; then
   echo "usage: tern-install <host> <archive>" >&2
@@ -24,7 +25,7 @@ flake="git+file://$root?rev=$(git rev-parse origin/main)"
 system=$(nix eval --raw "$flake#lib.hosts.$host.system")
 class=$(nix eval --raw "$flake#lib.hosts.$host.class")
 if [ "$class" = darwin ]; then
-  echo "tern-install: $host is a Mac; installing there as root is a system-level step that has not passed in a darwin clone test, and the Macs run the self-updating Tern.app" >&2
+  echo "tern-install: $host is a Mac; installing there as root is a system-level step that needs the repository owner's explicit go, and the Macs run the self-updating Tern.app" >&2
   exit 1
 fi
 attr="$flake#packages.$system.stencil-tern"

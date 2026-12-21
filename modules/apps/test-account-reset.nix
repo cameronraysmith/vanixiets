@@ -1,7 +1,8 @@
 # nix run .#test-account-reset -- app <name> | home, as a logged-out test
 # account (flake.lib.testAccounts) on its host. The program is the gate
 # (pkgs/by-name/test-account-reset-gate): it runs the reset only after a
-# darwin clone run of darwin-test-account-reset passed that exact build.
+# darwin clone run of darwin-test-account-reset passed that exact build. No
+# clone test of that name is defined, so it refuses every run.
 { lib, ... }:
 {
   perSystem =

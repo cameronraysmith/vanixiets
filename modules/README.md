@@ -752,17 +752,20 @@ Its script ran 47.85 s and 55.96 s on Pyrite on 2026-12-02, most of it the boot,
 
 ## On-demand darwin clone tests
 
-No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) before it has passed in a clone, and a task whose verification is such a step cites the passing record.
+No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) without the repository owner's explicit go for that step, and a task whose verification is such a step cites that go.
 A system-level effect is one that reaches beyond the acting account's own home, preferences and keychain: another account, privacy grants, the system's accounts and groups, launchd's system domain, `/etc`, or the boot.
+A passing clone test may stand in for that go once clone tests exist and one covers the step; today none does.
 
 A darwin clone test runs in a disposable macOS virtual machine on stibnite, cloned from a suspended base and deleted after the run.
-The tests are `darwinVmTests.aarch64-darwin.<name>` (`vm-tests/darwin/default.nix`): a reduced nix-darwin configuration of the fleet's modules with fixtures, a script, mutants the script must fail, and the packages a passing run records.
+Tests are declared as `darwinVmTests.aarch64-darwin.<name>` (`vm-tests/darwin/default.nix`): a reduced nix-darwin configuration of the fleet's modules with fixtures, a script, mutants the script must fail, and the packages a passing run records.
+None is declared: `darwinVmTests.aarch64-darwin` is empty, no clone test has run, and the records root holds no `passed/` directory.
+What exists is the framework: the runner, the guest agent `pkgs/by-name/tart-guest-agent`, the driver check `checks.aarch64-darwin.darwin-vm-test-driver`, the evaluation gate `modules/checks/darwin-vm-test-evaluates.nix`, and the baked base `vanixiets-darwin-base` on stibnite.
 The runner is `apps.aarch64-darwin.darwin-vm-test` (`pkgs/by-name/darwin-vm-test`), a Python program over nixpkgs' test driver whose `TartMachine` runs each command as root through `tart exec`; it uses Tart 2.42.0, the nixpkgs pin's package on that release, by store path.
 
 ```sh
-just host darwin-vm-test-bake                              # the base, once and after it goes stale
-just host darwin-vm-test darwin-first-activation-reboot    # one test
-just host darwin-vm-test darwin-test-account-reset --mutant tccutil
+just host darwin-vm-test-bake                        # the base, once and after it goes stale
+just host darwin-vm-test <name>                      # one test
+just host darwin-vm-test <name> --mutant <mutant>    # one of its mutants
 ```
 
 The app runs only on stibnite, as its deploy account, and refuses while another macOS guest runs under Tart: Apple's licence allows two, and the second stays free.
@@ -785,7 +788,8 @@ The manifest refusal and the closure transfer pass their driver cases but have n
 Records live under the records root `/Users/Shared/vanixiets` (`devloopCollection.darwinVmTestRecordsRoot`), which belongs to stibnite's deploy account with mode 0755; the app refuses to run when it belongs to another account or is writable by others.
 Every run appends one row in `devloop.runtime_test_result`'s shape to the root's `darwin-vm-test/runtime-test-result.jsonl` (`devloopCollection.darwinRuntimeTestResultFile`), which stibnite's collector ships into that table beside pyrite's weekly results.
 A run whose every assertion passed, and that ran no mutant, also writes the root's `darwin-vm-test/passed/<test>/<output-hash>.json` for the configuration's toplevel and for each exercised package, holding the base's manifest and the closure path taken.
-`apps.test-account-reset` (`pkgs/by-name/test-account-reset-gate`) holds the rule in code: it runs the reset only when such a record, owned by that account, names its exact output and the outcome `passed`.
+No run has written either file yet.
+`apps.test-account-reset` (`pkgs/by-name/test-account-reset-gate`) runs the reset only when such a record of the clone test `darwin-test-account-reset`, owned by that account, names its exact output and the outcome `passed`; that test is not defined, so the app refuses every run.
 
 ### Classes and the sandbox exception
 
@@ -794,7 +798,7 @@ A test is declared medium with `measured = false` when added and set from its fi
 The app arms a timer at the class limit when the clone resumes, with the closure transfer and any restart inside it; when it fires, the run ends `timed_out` and the clone is deleted.
 A clone test reaches outside any build sandbox, to Tart and Virtualization.framework, a harmonia listener and stibnite's clock: this is its exception to the rule that a runtime test is a derivation, and why it is an app rather than a check.
 
-Every pull request evaluates each test, its mutants and its exercised packages through `checks.aarch64-darwin.darwin-vm-test-evaluates-<name>`, and `checks.aarch64-darwin.darwin-vm-test-driver` compiles every script and runs `TartMachine` against a stub `tart`.
+Every pull request evaluates each test, its mutants and its exercised packages through `checks.aarch64-darwin.darwin-vm-test-evaluates-<name>`, of which there is none while no test is declared, and `checks.aarch64-darwin.darwin-vm-test-driver` compiles every script and runs `TartMachine` against a stub `tart`.
 A new clone test needs its `testSizes.darwinVmTests` entry and a `testSizes.checks` entry for its `darwin-vm-test-evaluates-<name>` check.
 
 What a passing run does not cover: how a person's Mac differs from the clone (hardware, FileVault, when the store volume mounts, the person's own state), Tart's or Virtualization.framework's correctness, and anything a desktop session would show.
