@@ -411,11 +411,14 @@
                 commit("other-key", {"closure": "${spec "broken"}", "sops/machines/target/key.json": other})
                 out = request("deploy target", 3)
                 assert "not a key sops/machines/target/key.json names" in out, out
-                assert records()[-1]["outcome"] == "refused", records()[-1]
+                refused = records()[-1]
+                assert refused["outcome"] == "refused", refused
                 assert current() == running
                 assert activations() == before, "the target was activated"
                 assert machine_key() == key_before
-                target.fail("systemctl list-units --no-legend 'fleet-deploy-watch-*' | grep -q .")
+                # An earlier deploy's watcher may still be ending; the refused
+                # request armed none of its own and started no switch.
+                target.fail(f"journalctl --no-pager | grep -q -e 'fleet-deploy-watch {refused['id']}' -e 'fleet-deploy-switch-{refused['id']}'")
 
             with subtest("the keys unit makes a classical and a post-quantum age identity"):
                 for f in ("age.key", "age-pq.key", "age-pq.pub", "age-keys.txt"):
