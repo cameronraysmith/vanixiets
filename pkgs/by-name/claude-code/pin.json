@@ -1,7 +1,7 @@
 {
   "name": "claude-code",
-  "version": "2.1.353",
-  "realizedVersion": "2.1.353",
+  "version": "2.1.354",
+  "realizedVersion": "2.1.354",
   "source": {
     "vendorText": {
       "url": "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest",
@@ -28,9 +28,9 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-bIu/QfaTYuhKtiv8JhzW0ZHejIwAT+TEqTd05MCN85k=",
-          "aarch64-linux": "sha256-wKNRA2/DJa8WWUbqYX+AF2Q4i/okrfIR93j8vO+1t1w=",
-          "aarch64-darwin": "sha256-xLWWXdvFoEjwMOSk/8ev5XLIXeET7K8m8e0dvisSXeU="
+          "x86_64-linux": "sha256-kN5PMn45t1DZWS9cUlSzmPQ7XbxvqpHcaItwBpZu1+U=",
+          "aarch64-linux": "sha256-VRk8OexR3RxGKbaXF3YfHOT/L6HxGfjZ2Z5aI8J1Ru8=",
+          "aarch64-darwin": "sha256-JJIwxSP8IChPCeX5RFEXacxGYqDleZs32+VFvY2Idhg="
         }
       }
     }
