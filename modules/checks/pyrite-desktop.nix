@@ -57,6 +57,7 @@ in
           configuration = pkgs.writeText "pyrite-dankgreeter.kdl" greeter.compositor.customConfig;
           launcher = cfg.services.greetd.settings.default_session.command;
           greeterBin = "${greeter.package}/bin/dms-greeter";
+          shell = cfg.home-manager.users.cameron.programs.dank-material-shell.package;
         in
         pkgs.runCommand "pyrite-dankgreeter-config" { } ''
           ${lib.getExe cfg.programs.niri.package} validate -c ${configuration}
@@ -67,8 +68,9 @@ in
           ${pkgs.gnugrep}/bin/grep -F -- '--command' help.txt
           ${pkgs.gnugrep}/bin/grep -F -- '-C, --config' help.txt
           ${pkgs.gnugrep}/bin/grep -F -- '${greeterBin} --cache-dir /var/lib/dms-greeter --command niri' ${launcher}
+          test "$(readlink ${greeter.package}/libexec/libdux-qt-runtime.so.0)" = ${pkgs.dux-qt-runtime}/lib/libdux-qt-runtime.so.0
+          test "$(readlink ${shell}/libexec/libdux-qt-runtime.so.0)" = ${pkgs.dux-qt-runtime}/lib/libdux-qt-runtime.so.0
           ${pkgs.gnugrep}/bin/grep -F -- '${cfg.programs.niri.package}/bin' ${launcher}
-          ${pkgs.gnugrep}/bin/grep -F -- '${greeter.quickshell.package}/bin' ${launcher}
           ${pkgs.gnugrep}/bin/grep -F -- ' -C ' ${launcher}
           mkdir -p "$out"
           cp ${configuration} "$out/config.kdl"
@@ -270,13 +272,12 @@ in
           message = "pyrite desktop: native package identities and configuration pins";
           assertion =
             toString config.programs.niri.package == toString pkgs.niri
+            && !home.programs.quickshell.enable
             && toString niri.package == toString pkgs.niri
             && toString dms.package == toString pkgs.dux-shell
-            && toString dms.quickshell.package == toString pkgs.quickshell
-            && toString home.programs.quickshell.package == toString pkgs.quickshell
             && declaredRef "dms-src" == dmsSrcVersion
             && dmsSrcVersion == "v${pkgs.dux-shell.version}"
-            && pkgs.dux-greeter.version == "2.1.2"
+            && pkgs.dux-greeter.version == "2.2.0"
             &&
               map toString options.programs.niri.enable.declarations == [
                 "${inputs.nixpkgs}/nixos/modules/programs/wayland/niri.nix"
@@ -542,7 +543,6 @@ in
             && lib.hasSuffix "/bin/dms-greeter-start" greetd.settings.default_session.command
             && greeter.compositor.name == "niri"
             && toString greeter.package == toString pkgs.dux-greeter
-            && toString greeter.quickshell.package == toString pkgs.quickshell
             && greeter.configHome == null
             && greeter.configFiles == [ ]
             && config.systemd.services.greetd.preStart == ""

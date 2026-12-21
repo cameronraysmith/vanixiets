@@ -10,7 +10,6 @@
       programs.dank-material-shell = {
         enable = true;
         package = pkgs.dux-shell;
-        quickshell.package = pkgs.quickshell;
         systemd = {
           enable = true;
           target = "niri.service";
