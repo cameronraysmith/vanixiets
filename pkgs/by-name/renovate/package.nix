@@ -12,6 +12,7 @@
   path,
   callPackage,
   fetchFromGitHub,
+  testers,
 }:
 let
   inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "renovate"; })
@@ -25,20 +26,22 @@ in
 if stdenv.hostPlatform.system != "x86_64-linux" then
   null
 else
-  nixpkgsRenovate.overrideAttrs (old: {
-    inherit (pin) version;
+  nixpkgsRenovate.overrideAttrs (
+    finalAttrs: old: {
+      inherit (pin) version;
 
-    src = fetchFromGitHub (
-      planned.src.sourceBuild.fetchFromGitHub // { inherit (pin.artifacts.src.sourceBuild) hash; }
-    );
+      src = fetchFromGitHub (
+        planned.src.sourceBuild.fetchFromGitHub // { inherit (pin.artifacts.src.sourceBuild) hash; }
+      );
 
-    # nixpkgs' pnpmDeps takes pname, version and src from the final attributes,
-    # so only its fixed-output hash changes here.
-    pnpmDeps = old.pnpmDeps.overrideAttrs { outputHash = pin.artifacts.pnpmDeps.sourceBuild.hash; };
+      # nixpkgs' pnpmDeps takes pname, version and src from the final attributes,
+      # so only its fixed-output hash changes here.
+      pnpmDeps = old.pnpmDeps.overrideAttrs { outputHash = pin.artifacts.pnpmDeps.sourceBuild.hash; };
 
-    passthru = old.passthru // {
-      inherit pin pinPlan;
-      # nixosTests.renovate runs the nixpkgs package, not this one.
-      tests = { inherit (old.passthru.tests) version; };
-    };
-  })
+      passthru = old.passthru // {
+        inherit pin pinPlan;
+        # nixosTests.renovate runs the nixpkgs package, not this one.
+        tests.version = testers.testVersion { package = finalAttrs.finalPackage; };
+      };
+    }
+  )
