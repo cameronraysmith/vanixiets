@@ -24,11 +24,6 @@
     in
     {
       "${file}#github-token" = fixture;
-      # No configuration declares it; the canary stays in the file until it
-      # is unset there.
-      "${file}#ssh-signing-key" = fixture // {
-        retired = true;
-      };
       "${file}#bitwarden-email" = fixture;
       "${file}#atuin-key" = fixture;
     };

@@ -30,15 +30,6 @@
         procedure = "reissue-legacy";
         class = "forge-token";
       };
-      # The withdrawn login key: no configuration declares it, and its
-      # ciphertext stays in the file until it is unset there.
-      "${file}#ssh-signing-key" = {
-        origin = "imported";
-        place = "keystore";
-        procedure = "reissue-legacy";
-        class = "signing-key";
-        retired = true;
-      };
       "${file}#ssh-public-key" = {
         origin = "imported";
         place = "keystore";
