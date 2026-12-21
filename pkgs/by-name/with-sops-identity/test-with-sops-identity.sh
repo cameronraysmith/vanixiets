@@ -256,7 +256,6 @@ check_cleanup() {
 refused_forms=(
   "clan machines update magnetite"
   "clan m u magnetite"
-  "clan machines install galena --target-host x"
   "clan vars upload stibnite"
   "clan va upload stibnite"
   "renamed-tool machines update magnetite"
@@ -278,10 +277,13 @@ refused_forms=(
   "nix run"
   "nix run ."
   "nix run .#clan-cli -- machines update magnetite"
+  "nix run .#clan-cli -- machines install galena"
   "nix-stock run .#os -- magnetite ."
   "nix shell nixpkgs#hello -c clan vars upload stibnite"
   "sudo -u root darwin-rebuild switch"
   "env FOO=1 clan machines update magnetite"
+  "env nix run .#home"
+  "sudo nix run .#os -- magnetite ."
   "bash -c clan~machines~update~magnetite"
   "bash -c nix~--accept-flake-config~run~.#vanixiets-activate~--~auto"
   "bash -c sudo~darwin-rebuild~switch"
@@ -297,19 +299,52 @@ allowed_forms=(
   "nix shell nixpkgs#hello -c clan vars list stibnite"
   "sudo ls"
   "bash -c clan~secrets~users~list"
+  "nix run .#terraform"
 )
+# The one deploy with-root-key runs, by name, store path and inside it; the
+# stand-in clan records it, so nothing is installed. with-operator-key
+# refuses each.
+root_install_forms=(
+  "clan machines install galena"
+  "clan machines install galena --update-hardware-config nixos-facter --target-host root@192.0.2.1 -i /tmp/deploy-key --yes"
+  "$work/stubs/clan machines install galena --target-host=root@192.0.2.1"
+  "bash -c clan~machines~install~galena~--yes"
+)
+# Near misses of that form, which both commands refuse.
+install_near_misses=(
+  "clan machines update galena"
+  "clan machines u galena"
+  "clan m install galena"
+  "clan machines install"
+  "clan machines install galena --flake github:example/other"
+  "clan machines install galena --phases kexec,disko,install"
+  "clan machines install galena extra"
+  "clan machines install galena -- --flake x"
+  "clan machines install galena -i"
+  "renamed-tool machines install galena"
+  "env clan machines install galena"
+  "sudo clan machines install galena"
+  "nix shell nixpkgs#hello -c clan machines install galena"
+  "bash -c clan~machines~install~galena~--flake~x"
+)
+
+# refused_as W FORM: succeeds when the last run was refused with status 77 and
+# the rule and ran nothing; otherwise prints why.
+refused_as() {
+  [[ $status == 77 ]] || { echo "$1 $2: exit $status, not 77: $err"; return 1; }
+  grep -q 'deploys and uploads run only from a deployer' <<<"$err" || { echo "$1 $2: no rule in: $err"; return 1; }
+  [[ ! -e "$work/ran" ]] || { echo "$1 $2: the deploy ran: $(cat "$work/ran")"; return 1; }
+}
 
 check_refusal() {
   local d="$1" w form args
   for w in "with-root-key" "with-root-key --alone" "with-operator-key"; do
-    for form in "${refused_forms[@]}"; do
+    for form in "${refused_forms[@]}" "${install_near_misses[@]}"; do
       read -ra args <<<"$form"
       args=("${args[@]//\~/ }")
       # shellcheck disable=SC2086
       run $d/$w "${args[@]}"
-      [[ $status == 77 ]] || { echo "$w $form: exit $status, not 77: $err"; return 1; }
-      grep -q 'deploys and uploads run only from a deployer' <<<"$err" || { echo "$w $form: no rule in: $err"; return 1; }
-      [[ ! -e "$work/ran" ]] || { echo "$w $form: the deploy ran: $(cat "$work/ran")"; return 1; }
+      refused_as "$w" "$form" || return 1
     done
     for form in "${allowed_forms[@]}"; do
       read -ra args <<<"$form"
@@ -318,8 +353,30 @@ check_refusal() {
       run $d/$w "${args[@]}"
       [[ $status == 0 ]] || { echo "$w $form: refused or failed, exit $status: $err"; return 1; }
     done
+    for form in "${root_install_forms[@]}"; do
+      read -ra args <<<"$form"
+      args=("${args[@]//\~/ }")
+      # shellcheck disable=SC2086
+      run $d/$w "${args[@]}"
+      if [[ $w == with-root-key* ]]; then
+        [[ $status == 0 && -e "$work/ran" && "$(<"$work/ran")" == "clan machines install galena"* ]] || { echo "$w $form: the install did not pass, exit $status: $err"; return 1; }
+      else
+        refused_as "$w" "$form" || return 1
+      fi
+    done
+    # An install and an update in one command: the update is still refused.
+    # shellcheck disable=SC2086
+    run $d/$w bash -c 'clan machines install galena; clan machines update galena'
+    [[ $status == 77 ]] || { echo "$w install then update: exit $status, not 77"; return 1; }
+    if [[ $w == with-root-key* ]]; then
+      [[ "$(<"$work/ran")" == "clan machines install galena" ]] || { echo "$w install then update: ran $(cat "$work/ran")"; return 1; }
+    else
+      [[ ! -e "$work/ran" ]] || { echo "$w install then update: ran $(cat "$work/ran")"; return 1; }
+    fi
   done
-  echo "every deploy form is refused with status 77 and the rule, and the other forms run"
+  run "$d/with-root-key" "$d/with-operator-key" clan machines install galena
+  refused_as "with-root-key with-operator-key" "clan machines install galena" || return 1
+  echo "every deploy form is refused with status 77 and the rule, with-root-key runs only the install form, and the other forms run"
 }
 
 check_identity() {
@@ -521,6 +578,14 @@ expect_mutant_fails no-guards check_refusal \
   --replace-fail 'set_env=(PATH="$guard_dir:$caller_path")' 'set_env=(PATH="$caller_path")'
 expect_mutant_fails no-top-level-check check_refusal \
   --replace-fail 'if deploy_form "$@"; then' 'if false; then'
+expect_mutant_fails no-install-exception check_refusal \
+  --replace-fail '[[ "${1:-}" == machines && "${2:-}" == install && -n "${3:-}" && "$3" != -* ]] || return 1' 'return 1'
+expect_mutant_fails any-install-option check_refusal \
+  --replace-fail '      *) return 1 ;;' '      *) ;;'
+expect_mutant_fails operator-runs-install check_refusal \
+  --replace-fail 'if [[ "$me" == with-root-key ]] && root_install "$@"; then' 'if root_install "$@"; then'
+expect_mutant_fails operator-guards-run-install check_refusal \
+  --replace-fail '[[ "$me" != with-root-key ]] || : >"$guard_dir/.with-root-key"' ': >"$guard_dir/.with-root-key"'
 expect_mutant_fails any-line-accepted check_identity \
   --replace-fail '[[ "$line" =~ ^AGE-PLUGIN-YUBIKEY-1[023456789ACDEFGHJKLMNPQRSTUVWXYZ]+$ ]] ||' 'true ||'
 expect_mutant_fails symlink-refused check_identity \

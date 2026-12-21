@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # with-root-key [--alone] and with-operator-key: one command with one sops
-# identity, deploys refused (status 77) also inside it via guards on PATH.
+# identity, deploys refused (status 77) also inside it via guards on PATH,
+# except the one install form with-root-key runs (root_install).
 # sops adds every identity source it finds, so isolation (--alone, always in
 # with-operator-key) empties HOME and XDG_CONFIG_HOME and unsets the other
 # SOPS_AGE_* sources and GNUPGHOME. with-operator-key converts the login key
@@ -90,6 +91,32 @@ clan_deploy() {
       ;;
   esac
   return 1
+}
+
+# root_install COMMAND ARGS...: succeeds when COMMAND ARGS is the one deploy
+# with-root-key runs, `clan machines install <machine>` with no option but
+# those the OpenTofu provisioner passes (modules/terranix), because a machine
+# whose key only the root keys open is installed with one. Another name,
+# subcommand, option or word, or any command in front of it, stays refused.
+root_install() {
+  local n a i names
+  mapfile -t names < <(names_of "$1")
+  for n in "${names[@]}"; do
+    [[ "$n" == clan ]] || return 1
+  done
+  shift
+  [[ "${1:-}" == machines && "${2:-}" == install && -n "${3:-}" && "$3" != -* ]] || return 1
+  for ((i = 4; i <= $#; i++)); do
+    a="${!i}"
+    case "$a" in
+      --yes | --update-hardware-config=* | --target-host=*) ;;
+      --update-hardware-config | --target-host | -i)
+        i=$((i + 1))
+        [[ $i -le $# ]] || return 1
+        ;;
+      *) return 1 ;;
+    esac
+  done
 }
 
 nh_deploy() {
@@ -227,7 +254,10 @@ usage() {
 case "$me" in
   with-root-key | with-operator-key) ;;
   *)
-    if deploy_form "$me" "$@"; then
+    # The guard directory of with-root-key holds the marker .with-root-key.
+    if [[ -f "${0%/*}/.with-root-key" ]] && root_install "$me" "$@"; then
+      :
+    elif deploy_form "$me" "$@"; then
       refuse "$me $*"
     fi
     real="$(resolve "$me")" || die 127 "command not found"
@@ -241,7 +271,9 @@ if [[ "$me" == with-root-key && "${1:-}" == --alone ]]; then
   shift
 fi
 [[ $# -ge 1 && "$1" != -* ]] || usage
-if deploy_form "$@"; then
+if [[ "$me" == with-root-key ]] && root_install "$@"; then
+  :
+elif deploy_form "$@"; then
   refuse "$*"
 fi
 
@@ -295,6 +327,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 guard_dir="$tmp/guards"
 mkdir "$guard_dir"
+[[ "$me" != with-root-key ]] || : >"$guard_dir/.with-root-key"
 for name in "${guard_names[@]}"; do
   ln -s "$self" "$guard_dir/$name"
 done

@@ -47,7 +47,7 @@ The temporary directory, with the guards and the converted key, is removed when 
 
 Deploys and uploads run only from a deployer's key file that holds no root stub, so both commands refuse, on their own command line and inside the command:
 
-- `clan machines update`, `clan machines install` and `clan vars upload`, with their short forms `m`, `u` and `va`;
+- `clan machines update`, `clan machines install` and `clan vars upload`, with their short forms `m`, `u` and `va`, except under `with-root-key` the one install form below;
 - `nh os`, `nh darwin` and `nh home` with `switch`, `boot`, `test` or `rollback`;
 - `darwin-rebuild` with `switch`, `activate` or `rollback`, `nixos-rebuild` with `switch`, `boot`, `test` or `--rollback`, and `home-manager switch`;
 - the programs `vanixiets-activate`, `clan-update-ask`, `fleet-deploy-request` and `home-bootstrap`, and the `darwin-switch`, `nixos-switch` and `home-switch` programs behind the `.#darwin`, `.#os` and `.#home` apps;
@@ -58,12 +58,24 @@ A command is judged by the name it is given and by the name of the file it resol
 Because `just activate` and `just host update-ask` run `nix run` through `PATH`, the `nix` guard refuses them.
 A bare flake reference with no `#` is refused even when its default app is harmless; name the app with `#`.
 
+## The install `with-root-key` runs
+
+`with-root-key` runs one deploy: `clan machines install <machine>` followed by nothing but the options the OpenTofu provisioner in `modules/terranix/hetzner.nix` and `gcp.nix` passes, `--update-hardware-config <value>`, `--target-host <value>`, `-i <file>` and `--yes` (the first two also as `--option=value`).
+A machine that is switched off and created only when needed (electrum, galena, scheelite) has a machine key that only the root keys and the recovery key open, so it is installed with a root key: one touch to decrypt that key.
+The form is allowed on `with-root-key`'s own command line and inside it; a guard knows it runs under `with-root-key` by the empty file `.with-root-key` in its guard directory, so the guards of a `with-operator-key` run started inside it refuse the form.
+
+Every near miss stays refused under both commands: another `clan machines` subcommand (`update`, `u`), the short form `m install`, an install with no machine, any other option (`--flake`, `--phases`) or word, a lone `--`, a renamed link to `clan`, `nix run .#clan-cli -- machines install`, and the install behind `env`, `sudo` or `nix shell -c`.
+`with-operator-key` refuses the install form itself.
+
+`nix run .#terraform`, and `just terraform run`, which runs it, are not refused and never were: `terraform` is not one of the deploy apps.
+The app's wrapper puts its own `clan` ahead of `PATH`, so the `clan machines install` its provisioner runs never reaches a guard; `with-root-key nix run .#terraform` runs that install with the root key in reach whatever the guards decide.
+
 ## What the guards do not catch
 
 The guards prevent a deploy by accident, not by intent. They do not catch:
 
 - a deploy started by absolute store path from inside a script or program;
-- anything that rebuilds `PATH` ahead of the guards, such as entering `nix develop` or a direnv shell and then typing commands, or `sudo -s`;
+- anything that rebuilds `PATH` ahead of the guards, such as entering `nix develop` or a direnv shell and then typing commands, `sudo -s`, or a program whose wrapper puts its own `clan` or `nix` first, as `nix run .#terraform` does;
 - running a built `result/activate` or `switch-to-configuration` directly;
 - `ssh` to another host and deploying there;
 - `nix-shell --run`;
