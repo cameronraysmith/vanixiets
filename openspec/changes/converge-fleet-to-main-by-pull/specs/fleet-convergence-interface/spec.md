@@ -52,31 +52,25 @@ When no `deploy` branch exists, `advance-deploy` run for a pushed commit *C* SHA
 
 ### Requirement: Each deploy commit carries main's tree and names its main commit
 
-Each commit `advance-deploy` pushes for *C* SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`.
+Each commit `advance-deploy` pushes for *C* SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`, which SHALL be its only trailer.
 
 #### Scenario: a forward push
 - **WHEN** `checks.advance-deploy-rehearsal` runs the program for a descendant of the current `Main:` commit
-- **THEN** `deploy` advances to a commit with that tree, those parents and that trailer
+- **THEN** `deploy` advances to a commit with that tree, those parents and that trailer alone
 
-### Requirement: Needs-Push trailers name the hosts whose push-only secrets changed
+### Requirement: No converging host declares a secret that only an upload delivers
 
-`advance-deploy` SHALL add one `Needs-Push: <host>` trailer for each host listed in `flake.lib.fleetConvergence.pushOnlyPaths` with a path that `git diff --name-only --no-renames` reports changed between the previous `Main:` commit and *C*, a renamed file counting at its old path and its new, and none for any other host. It SHALL read the list from `modules/lib/fleet-convergence-push-paths.json` in the checkout and evaluate no host.
+For each host in `flake.lib.fleetConvergence.hosts`, the `fleetConvergence` obligation SHALL fail the host's machine check, naming the host and the file, when one of its `clan.core.vars.generators` declares a secret file whose `neededFor` is `activation`. It SHALL read each file's phase from that `neededFor` in the host's evaluated generators, and from no committed list. A file needed for `partitioning` SHALL NOT count: clan sends it at install only.
 
-#### Scenario: pyrite's activation var changes
-- **WHEN** the rehearsal's fixture changes a file under one of pyrite's listed paths
-- **THEN** the pushed commit carries `Needs-Push: pyrite` and no other `Needs-Push` trailer
+**Reason**: neither a convergence nor a deploy through the deployer uploads anything to a host, and clan sends an activation-phase file only at install, with `clan machines update` or with `clan vars upload`, so a converging host that declared one would activate configurations that changed a file it was never sent. Because the machine check evaluates the host's own generators, the source the retired list was derived from, the pull request that adds such a file fails the check with no list to update.
 
-#### Scenario: a push-only file is moved out of its path
-- **WHEN** the rehearsal's fixture renames a file under one of cinnabar's listed paths to a path no host lists
-- **THEN** the pushed commit carries `Needs-Push: cinnabar`
+#### Scenario: a host declares an activation-phase secret
+- **WHEN** the obligations check judges a fixture host one of whose generators declares a secret file needed for activation, and another whose only such file is needed for partitioning, as pyrite's ZFS key is
+- **THEN** the first yields exactly one problem naming the host and the file, and the second yields none
 
-### Requirement: The push-only path list matches each host's generators
-
-For each host in `flake.lib.fleetConvergence.hosts`, `flake.lib.fleetConvergence.pushOnlyPaths` SHALL list exactly the paths of its activation-phase and partitioning-phase vars and its machine key, as its `clan.core.vars.generators` declare.
-
-#### Scenario: a generator is added without its path
-- **WHEN** the obligations check judges a fixture host with an activation-phase generator whose path the list lacks, and another whose list names a path no generator declares
-- **THEN** each mutant yields exactly one problem naming the host
+#### Scenario: a pull request adds an activation-phase secret
+- **WHEN** a commit gives one generator of a deploy target a secret file whose `neededFor` is `activation`, and changes nothing else
+- **THEN** that host's machine check fails at that commit with a `fleetConvergence` message naming the host and the file
 
 ### Requirement: The deploy head is signed by the deploy signing key and nothing else is accepted
 
@@ -152,10 +146,10 @@ Every converging host's `system.configurationRevision` SHALL be null, on NixOS a
 
 ### Requirement: The gate accepts a generation only when every rule holds
 
-`fleet-converge-gate` SHALL arm the watcher and then run `comin confirmation accept` for the pending generation only when none of the gate's refusal rules in this capability applies. Otherwise it SHALL leave the generation pending and append nothing to the deploy record, except the waiting line the needs-push rule requires.
+`fleet-converge-gate` SHALL arm the watcher and then run `comin confirmation accept` for the pending generation only when none of the gate's refusal rules in this capability applies. Otherwise it SHALL leave the generation pending and append nothing to the deploy record, except the waiting line that its rule for a host with no attributed commit and its machine-key rule each require.
 
 #### Scenario: the accepting fixture
-- **WHEN** `checks.x86_64-linux.fleet-converge-gate` judges a fixture with no hold, a forward commit, no push-only change since the attributed commit, no rejection and a server host
+- **WHEN** `checks.x86_64-linux.fleet-converge-gate` judges a fixture with no hold, a forward commit, a key file holding the machine key the commit names, no rejection and a server host
 - **THEN** the gate accepts
 
 ### Requirement: Run from comin's build, the gate hands off and returns at once
@@ -210,37 +204,63 @@ The gate SHALL refuse unless the generation's `Main:` commit descends from or eq
 - **WHEN** the gate check judges a record whose newest hold names a commit, carries a closure no later activation line names, and has expired
 - **THEN** the hold's commit is not the base of the backward rule, and the host, with no attributed commit, waits for a push
 
-### Requirement: The gate refuses a commit that needs a push until one happened
+### Requirement: The gate refuses a host with no attributed commit until a push deploy attributes one
 
-The gate SHALL refuse a generation when the host has no attributed commit, or when a path the push-only list of the host's attributed commit or of the `Main:` commit gives the host changed between those commits unless the deploy record has an activation line newer than the commit's time whose closure no convergence line names: a push deploy. On the first such refusal for a commit it SHALL append one waiting line naming the commit, and none later.
-
-#### Scenario: needs-push without a later push
-- **WHEN** the gate check judges a push-only change of the host since its attributed commit with no later push line, twice, and then with one
-- **THEN** it refuses the first two, appending one waiting line for the commit, and accepts the third
-
-#### Scenario: a host that slept through the head naming it
-- **WHEN** the gate check judges cinnabar, attributed to main commit A, pending a deploy head that names no host, after an earlier head that changed cinnabar's push-only file and named it
-- **THEN** it refuses for needs-push and appends one waiting line for the pending head's `Main:` commit
-
-#### Scenario: a host whose push-only paths did not change
-- **WHEN** the gate check judges pyrite, attributed to A, pending that same head
-- **THEN** it accepts and appends nothing
+The gate SHALL refuse a generation when the host has no attributed commit: no convergence line, and no hold line whose `closure` an activation line after it names. On the first such refusal for a commit it SHALL append one waiting line naming the commit, with `waiting` equal to `needs-push`, and none later. Only a push deploy that attributes a commit SHALL end the wait; an activation line alone SHALL NOT.
 
 #### Scenario: a host with no attributed commit
-- **WHEN** the gate check judges cinnabar and then galena, which the list gives no path, neither attributed a commit by any line, pending a head whose `Needs-Push:` names no host, and a host whose only line is an activation newer than the commit
-- **THEN** it refuses each for needs-push with one waiting line, reading no trailer and no list, since only a push that attributes a commit ends the wait
+- **WHEN** the gate check judges cinnabar and then galena, neither attributed a commit by any line, each twice, and a host whose only line is an activation newer than the pending commit
+- **THEN** it refuses each for needs-push with one waiting line per host, reading no trailer, since only a push deploy that attributes a commit ends the wait
 
-#### Scenario: a push-only file moved out of its path
-- **WHEN** the gate check judges cinnabar pending a head whose `Main:` commit renames cinnabar's push-only file to a path no host lists
-- **THEN** it refuses for needs-push, since the diff counts the file's old path
+#### Scenario: a push deploy attributes a commit
+- **WHEN** the on-demand VM test's target, enrolled by a push deploy, has comin build its first generation
+- **THEN** the gate does not refuse it for needs-push, and the target converges
 
-#### Scenario: a path dropped from the list as its secret changes
-- **WHEN** the gate check judges cinnabar pending a head whose `Main:` commit removes one of cinnabar's paths from the list and changes a file under it
-- **THEN** it refuses for needs-push, since the attributed commit's list still names the path
+### Requirement: The gate refuses a commit naming a machine key the host does not hold
 
-#### Scenario: the repository cannot tell
-- **WHEN** comin's repository cannot show the push-only list at the attributed or the `Main:` commit, or the diff between them
-- **THEN** the gate refuses with `needs-push-unknown`, a reason in its log, and appends nothing
+The gate SHALL refuse a generation unless one identity in the host's machine key file, the file the host's configuration gives sops-nix as `sops.age.keyFile`, has as its public half a key that `sops/machines/<host>/key.json` lists at the generation's `Main:` commit in comin's repository. A missing key file holds no identity. On the first such refusal for a commit the gate SHALL append one waiting line naming the commit, with `waiting` equal to `machine-key`, and none later.
+
+**Relies on**: `world-assumptions` A593.
+
+**Commentary**: an identity is one private key in the key file. A replaced machine key leaves the file with two, the new one first and the earlier one second, and either counts.
+
+#### Scenario: the commit names a key the host does not hold
+- **WHEN** the gate check judges a host whose key file holds one identity, pending a head whose `Main:` commit lists another public key in the host's `key.json`, twice, and then, with no deploy in between, with that key's identity added to the key file
+- **THEN** it refuses the first two for machine-key, appending one waiting line for the commit, and accepts the third
+
+#### Scenario: a replaced key beside the earlier one
+- **WHEN** the gate check judges a host whose key file holds a new identity followed by the earlier one, pending a head whose `Main:` commit still names the earlier key, and then a head whose `Main:` commit names the new one
+- **THEN** it accepts both and appends nothing
+
+### Requirement: The machine-key rule reads only the key file and the commit
+
+The gate's machine-key rule SHALL read no list of paths, no diff between commits and no `Needs-Push:` trailer, and no deploy record line SHALL end its refusal. When the public halves of the key file's identities cannot be derived, or comin's repository cannot show `key.json` at the `Main:` commit, the gate SHALL refuse with `machine-key-unknown`, a reason in its log, and append nothing. The gate SHALL write public halves only, never an identity.
+
+#### Scenario: files that no deploy sends change
+- **WHEN** the gate check judges pyrite pending a head whose `Main:` commit re-encrypts the stored copy of pyrite's machine key under `sops/secrets/pyrite-age.key` to other readers and changes pyrite's ZFS key file, with `sops/machines/pyrite/key.json` unchanged
+- **THEN** it accepts and appends nothing
+
+#### Scenario: a push deploy does not end the refusal
+- **WHEN** the gate check judges a host refused for machine-key again after a hold line, an activation line naming that hold's closure and a release of the hold
+- **THEN** it still refuses for machine-key and appends no second waiting line
+
+#### Scenario: the key cannot be compared
+- **WHEN** the public halves of the key file's identities cannot be derived, or comin's repository cannot show `sops/machines/<host>/key.json` at the `Main:` commit
+- **THEN** the gate refuses with `machine-key-unknown`, a reason in its log, and appends nothing
+
+### Requirement: A host's gate is enabled only with a gate that knows the machine-key wait
+
+The `fleet-converge-gate` package SHALL state, as data that evaluation reads, the `waiting` values its record judge accepts, and the judge SHALL accept exactly those. The `fleetConvergence` obligation SHALL fail the machine check of an enrolled host outside `flake.lib.fleetConvergence.observeOnly` unless those values include `machine-key`.
+
+**Reason**: a gate from before the value reads a record that holds a `machine-key` waiting line as unreadable and refuses everything. With this check no commit can enable a host's gate before the gate knows the value, so that order does not rest on a migration step.
+
+#### Scenario: a gate enabled before the gate knows the value
+- **WHEN** the obligations check judges a fixture host that is enrolled and not observe-only, with a gate package that states `needs-push` alone, and again with one that states `needs-push` and `machine-key`
+- **THEN** the first yields exactly one problem naming the host, and the second yields none
+
+#### Scenario: the stated values are the judge's own
+- **WHEN** the gate check runs a mutant gate that states `machine-key` among its values while its judge refuses a record holding a `machine-key` waiting line
+- **THEN** the check fails
 
 ### Requirement: The gate on magnetite refuses while nixbot has builds pending or running
 
@@ -276,7 +296,7 @@ The deploy record SHALL admit exactly the activation, hold, release, convergence
 
 ### Requirement: Hold, release and waiting lines
 
-A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","until","ts"}`, where the deployer writes `closure` and `session` is present when the request named one, and is `hand` on the hold a person's `clan-update-ask` writes, a release line `{"host","kind","release","by","steering","ts"}`, where `steering` is `true` and present only for a release by a steering key, and a waiting line `{"host","kind","waiting","commit","ts"}` with `waiting` equal to `needs-push`.
+A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","until","ts"}`, where the deployer writes `closure` and `session` is present when the request named one, and is `hand` on the hold a person's `clan-update-ask` writes, a release line `{"host","kind","release","by","steering","ts"}`, where `steering` is `true` and present only for a release by a steering key, and a waiting line `{"host","kind","waiting","commit","ts"}` whose `waiting` is `needs-push` or `machine-key`.
 
 #### Scenario: the gate reads each
 - **WHEN** the gate check reads one fixture line of each of these kinds
@@ -508,19 +528,27 @@ On a host in `flake.lib.fleetConvergence.observeOnly`, `fleet-converge-gate` SHA
 
 ### Requirement: Outcomes are posted to fleet-converge
 
-The watcher SHALL post each rejected line once to `fleet-converge` at high priority, after the rollback. One fleet-alert rule SHALL post daily, at low priority, the converging hosts held or waiting for a push, from `devloop.deploy_record`, and nothing for an empty list. The gate SHALL post a refusal lasting over an hour once per generation, from host state a reboot keeps; never on an observe-only host, nor for `laptop-active` or `laptop-battery` alone. Every post SHALL use the alerter token.
+The watcher SHALL post each rejected line once to `fleet-converge` at high priority, after the rollback. One fleet-alert rule SHALL post daily, at low priority, the converging hosts held or waiting, from `devloop.deploy_record`, and nothing for an empty list. The gate SHALL post a refusal lasting over an hour once per generation, from host state a reboot keeps; never on an observe-only host, nor for `laptop-active` or `laptop-battery` alone. Every post SHALL use the alerter token.
 
 #### Scenario: a rejection is posted
 - **WHEN** a converging host appends a rejected line in `vmTests.x86_64-linux.fleet-convergence`, with the recording `ntfy-send` on the target node
 - **THEN** one high-priority post naming the host and the commit reaches `fleet-converge`
 
 #### Scenario: the daily list is posted
-- **WHEN** the daily list rule runs over deploy record rows with one host held and one host waiting for a push, in `vmTests.x86_64-linux.alert-rule-sql` for its answer and in `checks.x86_64-linux.fleet-alert` for its post
-- **THEN** one post to `fleet-converge` lists both hosts, the held one with its requester, commit and expiry
+- **WHEN** the daily list rule runs over deploy record rows with one host held, one host waiting for a push deploy and one host waiting for its machine key, in `vmTests.x86_64-linux.alert-rule-sql` for its answer and in `checks.x86_64-linux.fleet-alert` for its post
+- **THEN** one post to `fleet-converge` lists the three hosts, the held one with its requester, commit and expiry, and each waiting one with what it waits for
 
 #### Scenario: a lasting refusal is posted once
 - **WHEN** `checks.x86_64-linux.fleet-converge-gate` runs the gate over one generation refused for over an hour across a restart that empties `/run`, runs it again, then accepts the generation, and runs the same refusal on an observe-only host
 - **THEN** the first run after the hour posts once, naming the host and the generation, the second posts nothing, the acceptance clears the refusal state, and the observe-only host posts nothing
+
+### Requirement: The daily list says what each waiting host waits for
+
+The daily list rule, `ConvergenceHeldOrWaiting`, SHALL list each waiting host with what it waits for, read from the `waiting` value of its newest waiting line: a push deploy for `needs-push`, its machine key for `machine-key`. A wait SHALL end at a later convergence line. A wait for a push deploy SHALL also end at a later hold line followed by an activation line naming that hold's closure; a wait for a machine key SHALL NOT.
+
+#### Scenario: a push deploy ends only the wait for one
+- **WHEN** `vmTests.x86_64-linux.alert-rule-sql` runs the rule over rows for one host waiting for a push deploy and one waiting for its machine key, each followed by a hold line and an activation line naming that hold's closure
+- **THEN** it lists only the second host, as waiting for its machine key
 
 ### Requirement: The commit a host runs is read from its deploy record and nixbot's build outputs
 
@@ -564,7 +592,7 @@ On every converging host, the fleet collector SHALL scrape job `comin` at `127.0
 
 ### Requirement: The fleet-convergence dashboard shows each host's convergence
 
-A Perses dashboard `fleet-convergence` SHALL be provisioned from `modules/nixos/perses/resources/` with a per-host table of the running system, the `main` commit it matches, its generation, the time since that activation, `main` pushes behind, the hold state, any needs-push wait, and comin's last fetch, evaluation, build and deployment results, beside hosts behind over time and rejections. The Dev loop dashboard's Deploys panel SHALL link to it.
+A Perses dashboard `fleet-convergence` SHALL be provisioned from `modules/nixos/perses/resources/` with a per-host table of the running system, the `main` commit it matches, its generation, the time since that activation, `main` pushes behind, the hold state, any wait and what the host waits for, and comin's last fetch, evaluation, build and deployment results, beside hosts behind over time and rejections. The Dev loop dashboard's Deploys panel SHALL link to it.
 
 #### Scenario: the dashboard is served
 - **WHEN** `vmTests.x86_64-linux.perses-greptimedb` provisions the resources and queries each panel of `fleet-convergence` against fixture rows

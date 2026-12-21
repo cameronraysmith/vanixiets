@@ -2,7 +2,7 @@
 
 ### Requirement: A converging host comes to run the newest vetted commit by itself
 
-After a merged commit becomes a vetted commit, every converging host that is reachable, not under a development hold and not waiting for a push SHALL come to run that commit's configuration by convergence, without the operator or any requester deploying it, once its wave is open. Today the converging hosts are cinnabar, pyrite, rosegold, argentum and magnetite.
+After a merged commit becomes a vetted commit, every converging host that is reachable, not under a development hold, not waiting for a push deploy and holding the machine key that commit names for it SHALL come to run that commit's configuration by convergence, without the operator or any requester deploying it, once its wave is open. Today the converging hosts are cinnabar, pyrite, rosegold, argentum and magnetite.
 
 **Discharged by**: `fleet-convergence-interface` requirements `Only the advance effect moves the deploy branch, and only forward`, `Each converging host runs comin on the deploy branch and builds nothing` and `The gate accepts a generation only when every rule holds`.
 
@@ -26,13 +26,17 @@ A converging host SHALL take a configuration by convergence only from a vetted c
 
 ### Requirement: A host never converges to an older commit than the one it runs
 
-A converging host SHALL NOT take by convergence a commit that the commit it last ran, by convergence or by a deploy through the deployer, already contains in its history.
+A converging host SHALL NOT take by convergence a commit that the commit it last ran, by convergence or by a deploy through the deployer, already contains in its history. A converging host whose deploy record ties it to no merged commit SHALL take none by convergence until a push deploy ties it to one, and SHALL be reported as waiting for a push deploy.
 
-**Discharged by**: `fleet-convergence-interface` requirements `The gate accepts a generation only when every rule holds` and `The gate refuses a backward commit`.
+**Discharged by**: `fleet-convergence-interface` requirements `The gate accepts a generation only when every rule holds`, `The gate refuses a backward commit`, `The gate refuses a host with no attributed commit until a push deploy attributes one` and `The daily list says what each waiting host waits for`.
 
 #### Scenario: a session deployed a newer merged commit
 - **WHEN** a requester has deployed cinnabar at a merged commit newer than the newest vetted commit, and the hold has been released
 - **THEN** cinnabar keeps that configuration until a vetted commit containing that commit exists
+
+#### Scenario: pyrite is reinstalled
+- **WHEN** pyrite is reinstalled, so that its deploy record ties it to no merged commit, and a vetted commit appears
+- **THEN** pyrite keeps its configuration and is reported as waiting for a push deploy, until a push deploy of pyrite
 
 ### Requirement: A host builds nothing to converge
 
@@ -146,19 +150,27 @@ When a converging host fails its health check after a convergence, or stops answ
 - **WHEN** a service on cinnabar has failed at the end of the settle period after a convergence
 - **THEN** cinnabar returns to its previous configuration, its deploy record says so, the rollback is announced at high priority, and cinnabar takes the next vetted commit only
 
-### Requirement: A commit that needs a host's secrets sent first waits for a push deploy
+### Requirement: A host does not converge to a commit that names a machine key it does not hold
 
-When a vetted commit changes a secret of a converging host that only a deploy by the operator's tooling sends, that host SHALL NOT converge to it until such a deploy of that host has happened after the commit, and SHALL be reported as waiting for one.
+A converging host SHALL NOT take by convergence a vetted commit that names for it a machine key it does not hold. It SHALL be reported as waiting for its machine key, and SHALL converge without a deploy once the operator has installed that key on it. Convergence SHALL send a host no secret and no key.
 
-**Discharged by**: `fleet-convergence-interface` requirements `The push-only path list matches each host's generators` and `The gate refuses a commit that needs a push until one happened`, resting on `world-assumptions` A593.
+**Discharged by**: `fleet-convergence-interface` requirements `The gate refuses a commit naming a machine key the host does not hold`, `The machine-key rule reads only the key file and the commit`, `No converging host declares a secret that only an upload delivers` and `The daily list says what each waiting host waits for`, resting on `world-assumptions` A593.
+
+#### Scenario: cinnabar's machine key is replaced
+- **WHEN** the operator replaces cinnabar's machine key, so that cinnabar holds the new key beside the earlier one before the commit that names the new key is merged, and that commit becomes a vetted commit
+- **THEN** cinnabar converges to it as to any other vetted commit, with no wait and no deploy
+
+#### Scenario: a commit names a key rosegold does not hold
+- **WHEN** a vetted commit names for rosegold a machine key that rosegold does not hold
+- **THEN** rosegold keeps its configuration and is reported as waiting for its machine key until the operator installs that key on rosegold, and rosegold then converges
 
 #### Scenario: pyrite's disk key changes
 - **WHEN** a vetted commit changes pyrite's disk encryption key
-- **THEN** pyrite keeps its configuration and is reported as waiting for a push, until the operator deploys pyrite
+- **THEN** pyrite converges to it as to any other vetted commit, since no deploy sends that key and pyrite's disk takes it at install only
 
 ### Requirement: Every convergence outcome is recorded and announced
 
-Every convergence, refusal lasting over an hour, rollback, hold and wait for a push SHALL be recorded on its host and posted to the notification service.
+Every convergence, refusal lasting over an hour, rollback, hold, wait for a push deploy and wait for a machine key SHALL be recorded on its host and posted to the notification service.
 
 **Discharged by**: `fleet-convergence-interface` requirements `The deploy record's line kinds`, `The telemetry store keeps every field of the deploy record` and `Outcomes are posted to fleet-converge`.
 
@@ -168,7 +180,7 @@ Every convergence, refusal lasting over an hour, rollback, hold and wait for a p
 
 ### Requirement: Each host's convergence is shown in one place
 
-Each converging host's running configuration, the merged commit it matches, how many merges it is behind, its hold, any wait for a push and its host agent's last results SHALL be shown in one place.
+Each converging host's running configuration, the merged commit it matches, how many merges it is behind, its hold, any wait for a push deploy or for its machine key and its host agent's last results SHALL be shown in one place.
 
 **Discharged by**: `fleet-convergence-interface` requirements `The activation line names the system profile generation`, `The commit a host runs is read from its deploy record and nixbot's build outputs`, `A host's main pushes behind are counted from nixbot's build outputs`, `The fleet collector scrapes comin on loopback` and `The fleet-convergence dashboard shows each host's convergence`.
 
@@ -178,7 +190,7 @@ Each converging host's running configuration, the merged commit it matches, how 
 
 ### Requirement: A host left behind raises an alert
 
-A converging host that reports to the telemetry store, is neither held nor waiting for a push, and does not run the configuration of the newest vetted commit its wave has had time to take SHALL raise an alert, after 2 hours per wave if it is not a laptop, or after 24 hours of reporting if it is a laptop.
+A converging host that reports to the telemetry store, is neither held nor waiting for a push deploy or for its machine key, and does not run the configuration of the newest vetted commit its wave has had time to take SHALL raise an alert, after 2 hours per wave if it is not a laptop, or after 24 hours of reporting if it is a laptop.
 
 **Discharged by**: `fleet-convergence-interface` requirements `ConvergenceBehind fires for a reporting, unheld host whose system is behind its wave's target` and `ConvergenceBehind's target follows the host's wave`.
 

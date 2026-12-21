@@ -217,24 +217,26 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** a Mac enrolled with comin activates through comin a configuration that creates, replaces or removes an entry under `/etc/pam.d`, and the activation exits 0
 - **THEN** this assumption is void, and the operator activation it calls for at enrolment and for `/etc/pam.d` changes is dropped
 
-### Requirement: A593 — A host's push-only secrets are those of the commit attributed to it
+### Requirement: A593 — A host's secrets at a commit open with the machine key that commit names for it
 
-It is believed of this fleet's deploy routes, independent of what any commit changes, that every push deploy uploads a host's push-only secrets from the commit its deploy record attributes to that deploy, so that at a host's attributed commit the push-only secrets on the host are those committed at that commit.
-Any requirement whose discharge depends on this belief SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+It is believed of this repository's secret files, and of sops-nix as the fleet's hosts run it, that every secret a host's configuration carries at a commit on `main` is encrypted to a public key that `sops/machines/<host>/key.json` lists at that commit, and that sops-nix on the host recovers it with any identity in the host's machine key file whose public half is that key, whatever else the file holds.
+A requirement relying on this assumption SHALL name it.
 
-**Evidence**: `fleet-deploy-request` (`pkgs/by-name/fleet-deploy-request/fleet_deploy_request.py`) checks the requested commit out as a detached worktree of its mirror (`git worktree add --detach <tree> <commit>`), runs `clan machines update --flake git+file://<tree>?rev=<commit>` (`flake_ref`), whose secrets clan reads from that worktree, and writes that commit into its hold line. `clan-update-ask` deploys from a `git clone --shared --no-checkout` of the repository checked out detached at the revision its hold line records, and clan at the locked revision reads `vars/` and the sops folder under that clone. A convergence uploads nothing, and the gate's needs-push rule refuses every pull deploy that would change a push-only path.
+**Evidence**: read and observed on 2026-12-21. clan-core `0bf280e5`, `nixosModules/clanCore/vars/secret/sops/default.nix`: a host's secret vars become sops-nix secrets, and `sops.age.keyFile` defaults to `/var/lib/sops-nix/key.txt` where the host has a stored machine key; pyrite's evaluates to that path. In the reference copies of Mic92/sops-nix at `d797e27` (`pkgs/sops-install-secrets/main.go:1408-1437`) and getsops/sops at `00fce188a` (`age/keysource.go:420-486,547`), neither the fleet's locked revision, sops-nix hands sops the key file as `SOPS_AGE_KEY_FILE` and sops loads every identity it holds. The `secret-custody-interface` requirement `The correspondence check compares machine anchors with clan machine keys` keeps `.sops.yaml`'s machine anchors equal to `key.json`.
 
-#### Scenario: Read at the source
+**Reconciliation**: until 2026-12-21 this number stated that every push deploy uploads a host's push-only secrets from the commit its deploy record attributes to that deploy. The operator decided on that day that no deploy uploads anything to a host, which makes that statement false of the deployer and ends the rule that rested on it; the number now carries the belief the machine-key rule rests on.
 
-- **WHEN** the deployer's deploy step and `flake_ref`, and `clan-update-ask`'s deploy, are read
-- **THEN** each deploys from a checkout of exactly the commit its hold line names
+#### Scenario: Observed in the tree
 
-#### Scenario: A push deploy from a tree other than its recorded commit
+- **WHEN** the secret files that name each deploy target as a reader (a `machines/<host>` link beside the file) are read at `main` `93d714d19afc`
+- **THEN** every one lists the public key of that target's `key.json` among its recipients: 8 files for argentum, 17 for cinnabar, 75 for magnetite, 37 for pyrite and 7 for rosegold
 
-- **WHEN** the deployer or `clan-update-ask` hands clan a tree whose `vars/` or `sops/` differ from the commit its hold line records
-- **THEN** this assumption is void for that host until its next deploy from a recorded commit
+#### Scenario: A secret is encrypted to a key its commit does not name
 
-#### Scenario: A deploy by a route that records no commit
+- **WHEN** a secret that a host's configuration carries at a commit is found encrypted to no public key that `sops/machines/<host>/key.json` lists at that commit
+- **THEN** this assumption is void for that host; the gate's comparison passes on a host that cannot recover that secret, and the `fleet-convergence` requirement `A host does not converge to a commit that names a machine key it does not hold` loses its discharge for that host until the file is encrypted to the named key
 
-- **WHEN** a host is deployed by `clan machines update` outside the deployer and `clan-update-ask`, which writes an activation line and no hold
-- **THEN** the uploaded secrets are not tied to the host's attributed commit, this assumption is void for that host, and the gate's diff from its attributed commit no longer shows what the host holds
+#### Scenario: sops-nix does not use the identity the gate found
+
+- **WHEN** sops-nix on a converging host takes its identities from somewhere other than the key file the gate reads, or uses only the first identity that file holds
+- **THEN** this assumption is void; a host passes the gate's comparison on an identity sops-nix does not decrypt with, and that requirement loses its discharge until the comparison is re-read against sops-nix

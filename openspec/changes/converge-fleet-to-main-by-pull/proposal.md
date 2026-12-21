@@ -12,6 +12,7 @@ max_review_rounds: 3
 attempt_log:
   - { at: "2026-11-29T01:42:41Z", transition: "Backlog->Todo", outcome: "posted", note: "Created CAM-150 in Todo (team CAM, no project) on proposal.md; no CAM story covered pull convergence; related to CAM-115; description seeded from proposal.md; bind comment posted; awaiting the operator's answers to Q1-Q9" }
   - { at: "2026-11-30T07:44:47Z", transition: "Todo->In Progress", outcome: "posted", note: "Moved to In Progress on 2026-11-30 as the first build pull requests landed (#4605 deploy-record helper, readers and store columns; #4606 darwin memory series and comin scrape; #4607 world-assumptions delta, lock-wrapped nix, fleet-convergence library, obligation and gate)" }
+  - { at: "2026-12-21T16:50:00Z", transition: "proposal->description", outcome: "dropped", note: "proposal.md revised on 2026-12-21 for deploys that upload no key: a host waits for its machine key and not for a push, and clan no longer carries the routine push. The issue description was not re-synced, because the revising session made no Linear write; re-sync it from proposal.md when the revision lands. State unchanged, In Progress" }
 ---
 
 ## Why
@@ -20,7 +21,9 @@ A host runs `main` only when someone deploys it: the operator from stibnite, or 
 
 ## What Changes
 
-Decisions D1-D15 are in `design.md`, and every open question is settled there as a decision. The survey behind them is `logs/pull-deploy-survey-20261128-200227.md` (ignored by git), and the facts behind the revision on comin, iets, magnetite and reporting are in `logs/cam150-revision-research-20261129-003828.md` (ignored by git).
+Decisions D1-D15 are in `design.md`, and the questions Q1 to Q9 are settled there as decisions. The survey behind them is `logs/pull-deploy-survey-20261128-200227.md` (ignored by git), and the facts behind the revision on comin, iets, magnetite and reporting are in `logs/cam150-revision-research-20261129-003828.md` (ignored by git).
+
+Revised on 2026-12-21: the operator decided that no deploy uploads anything to a host, by pull or by push. The rule that a commit needing a push waits for one is therefore replaced by a comparison of machine keys (D11). The analysis behind that decision is `logs/track-secret-rotation/deploy-and-secrets-long-term-options-20261221.md` (ignored by git). The review of the revision, on the same day, decided four of the points it had left open and leaves two questions for the operator; both lists are in `design.md` §Open Questions.
 
 **Two loops on the same hosts (D1)**
 - From: deploys happen only on request, by push.
@@ -47,11 +50,12 @@ Decisions D1-D15 are in `design.md`, and every open question is settled there as
 - A host that was offline converges when it comes back.
 - Laptops apply `main` without switching under the person using them: after 30 minutes of inactivity on mains power, not at next boot. Servers switch.
 - Rollout runs in waves, with a health check and rollback after each host's switch. comin has neither, so this change designs both. The waves are pyrite and argentum, then cinnabar, then rosegold, then magnetite, each soaking 2 h, with an unreachable host holding the next wave for at most 24 h.
-- A commit that needs a host's secrets sent first waits for a push deploy of that host.
+- A host does not converge to a commit that names a machine key it does not hold. It waits, and is reported as waiting, until the operator installs that key; no deploy sends a host a key or a secret (D11).
 - nix-darwin is a deliberate pilot: no known comin user runs comin on darwin. argentum is its first host, beside pyrite in the first wave. It runs observe-only for two weeks and applies only if its evaluations stayed under 3 GiB, free disk stayed at or above 20 GiB and memory pressure was never left at critical, because it has 8 GiB, macOS grows swap into free disk, and nix-darwin can put no memory limit on comin. The collector gains the Macs' memory pressure, swap-out, compressed memory and swap series for this. rosegold follows in a later wave.
 
-**clan keeps its role (D11)**
-- clan keeps installs, vars generation and upload, key rotation and ad-hoc deploys.
+**What clan keeps, and what it no longer does (D11)**
+- clan keeps the inventory, vars generation, installs, and the stored copy of each host's machine key with its upload under a hardware-held root key.
+- clan no longer carries the routine push. The deployer activates what the build service built and uploads nothing, and `clan machines update` remains only in the hand deploy, under a root key, for installing or repairing a machine key and for deploying when the deployer is broken.
 
 **Reporting (D12)**
 - Every convergence, refusal, rollback and hold is recorded on the host and announced.
@@ -69,7 +73,7 @@ Decisions D1-D15 are in `design.md`, and every open question is settled there as
 
 ### New Capabilities
 - `fleet-convergence` (behavioral): after a merge, every converging host comes to run the newest vetted commit by itself. It moves only forward, builds nothing, respects development holds, catches up after being away, spares a person at a laptop, proceeds in waves, and returns a host that fails its health check to its previous configuration. Every outcome is recorded and announced, and a host left behind raises an alert.
-- `fleet-convergence-interface` (interface): the `deploy` branch and the effect that alone moves it; the deploy signing key and comin's signature check; comin's settings on each converging host, its evaluator, its evaluation lock and memory limit; the gate that accepts a pending generation (hold, forward, wave, laptop condition, needs-push trailer, nixbot idle on magnetite); the deploy record's line kinds and the table that keeps them; the armed watcher, health check and rollback; the wave refs; the topic, the comin scrape, the dashboard and the alert rule. Trust boundary: the properties end at the deploy signing key on magnetite and at the merge gates. Root on magnetite, a collaborator who merges harmful code, or the binary cache serving a substituted path are outside it. No guarantee is claimed past the activation a host performs.
+- `fleet-convergence-interface` (interface): the `deploy` branch and the effect that alone moves it; the deploy signing key and comin's signature check; comin's settings on each converging host, its evaluator, its evaluation lock and memory limit; the gate that accepts a pending generation (hold, forward, wave, laptop condition, machine key held, nixbot idle on magnetite); the deploy record's line kinds and the table that keeps them; the armed watcher, health check and rollback; the wave refs; the topic, the comin scrape, the dashboard and the alert rule. Trust boundary: the properties end at the deploy signing key on magnetite and at the merge gates. Root on magnetite, a collaborator who merges harmful code, or the binary cache serving a substituted path are outside it. So is how a machine key reaches a host: the gate only compares the key a host holds with the key a commit names. No guarantee is claimed past the activation a host performs.
 
 ### Modified Capabilities
 - None in this proposal. The designation rows (`vetted commit`, `convergence`, `development hold`, `wave`, `deploy signing key`) and the world assumptions in `design.md` (§World assumptions) become a `world-assumptions` delta in task 1.1, now that every question that would have changed their wording is settled.
@@ -92,6 +96,7 @@ Decisions D1-D15 are in `design.md`, and every open question is settled there as
   - `fleet-deploy-watch`, which gains a local confirm.
 - Interacts with:
   - `delegate-fleet-deploys`, which writes and releases the hold and records the commit it deployed (a task proposed to that change);
+  - `track-secret-rotation`, whose replacement of a machine key writes the new key to the host before the commit that names it merges, so that no host waits at that commit;
   - CAM-112, the agent host and cinnabar's successor, where the signer may move;
   - the fleet alert evaluator.
-- Unchanged: clan's install, vars and update paths; nixbot and gitea-mq; stibnite's `just activate`.
+- Unchanged by this change: clan's install and vars paths; nixbot and gitea-mq; stibnite's `just activate`. `clan machines update` stops being the deployer's deploy step in `delegate-fleet-deploys`, not here.
