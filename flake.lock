@@ -358,16 +358,16 @@
     "dms-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1797534298,
-        "narHash": "sha256-vHWpgtvhaxzwcLhjJ9/ZbW0zItfP4W5VfXVxheklPmw=",
+        "lastModified": 1797622960,
+        "narHash": "sha256-fZ/ghRDW7DhYP9y4jI8hvlNP8E4q0AAnp2XG+VDycrc=",
         "owner": "duxlabs-dev",
         "repo": "dux-shell",
-        "rev": "83d492c64041e891cecec09d661da70e71d00f93",
+        "rev": "52f8e6d44ec9b71078787df55e31fa548709e003",
         "type": "github"
       },
       "original": {
         "owner": "duxlabs-dev",
-        "ref": "v2.2.0",
+        "ref": "v2.2.1",
         "repo": "dux-shell",
         "type": "github"
       }

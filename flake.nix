@@ -34,7 +34,7 @@
     # imported home-manager module is the release the running shell was built
     # from; renovate's github-tags manager bumps the tag and pyrite-desktop.nix
     # holds it to the packaged version.
-    dms-src.url = "github:duxlabs-dev/dux-shell/v2.2.0";
+    dms-src.url = "github:duxlabs-dev/dux-shell/v2.2.1";
     dms-src.flake = false;
 
     # The flake repackages upstream release binaries and publishes no binary
