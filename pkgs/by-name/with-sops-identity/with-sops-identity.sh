@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # with-root-key [--alone] and with-operator-key: one command with one sops
 # identity, deploys refused (status 77) also inside it via guards on PATH,
-# except the install and upload forms with-root-key runs (root_install).
+# except the install and upload forms with-root-key runs (root_install) and
+# the update with-root-key --alone runs (root_update).
 # sops adds every identity source it finds, so isolation (--alone, always in
 # with-operator-key) empties HOME and XDG_CONFIG_HOME and unsets the other
 # SOPS_AGE_* sources and GNUPGHOME. with-operator-key converts the login key
@@ -14,10 +15,12 @@
 [[ $- == *p* ]] || exec "$BASH" -p -- "$0" "$@"
 set -euo pipefail
 
-# package.nix sets runtime_path and root_identity_file ahead of this text.
+# package.nix sets runtime_path, root_identity_file and root_update_hosts
+# ahead of this text.
 caller_path="$PATH"
 PATH="${runtime_path:+$runtime_path:}$PATH"
 root_identity_file="${root_identity_file:-}"
+[[ -v root_update_hosts ]] || root_update_hosts=()
 
 me="${0##*/}"
 self="$(readlink -f "$0")"
@@ -93,6 +96,15 @@ clan_deploy() {
   return 1
 }
 
+# is_clan COMMAND: succeeds when every name COMMAND goes by is clan.
+is_clan() {
+  local n names
+  mapfile -t names < <(names_of "$1")
+  for n in "${names[@]}"; do
+    [[ "$n" == clan ]] || return 1
+  done
+}
+
 # root_install COMMAND ARGS...: succeeds when COMMAND ARGS is a deploy
 # with-root-key runs: `clan machines install <machine>` with no option but
 # those the OpenTofu provisioner passes (modules/terranix), because a machine
@@ -102,11 +114,8 @@ clan_deploy() {
 # root keys open installs it from there. Another name, subcommand, option or
 # word, or any command in front of it, stays refused.
 root_install() {
-  local n a i names
-  mapfile -t names < <(names_of "$1")
-  for n in "${names[@]}"; do
-    [[ "$n" == clan ]] || return 1
-  done
+  local a i
+  is_clan "$1" || return 1
   shift
   if [[ "${1:-}" == vars && "${2:-}" == upload ]]; then
     [[ -n "${3:-}" && "$3" != -* ]] || return 1
@@ -125,6 +134,33 @@ root_install() {
       *) return 1 ;;
     esac
   done
+}
+
+# root_update COMMAND ARGS...: succeeds when COMMAND ARGS is the update
+# clan-update-ask runs, `clan machines update <machine> --flake <dir>
+# --target-host <target>`, optionally followed by `--build-host localhost`,
+# with <machine> one of root_update_hosts and <dir> an existing directory.
+# Only with-root-key --alone runs it, so that sops reads the root identity
+# alone, never the caller's own key files. Any other option, form or word,
+# or any command in front of it, stays refused.
+root_update() {
+  local h listed=false
+  is_clan "$1" || return 1
+  shift
+  [[ "${1:-}" == machines && "${2:-}" == update && -n "${3:-}" ]] || return 1
+  for h in "${root_update_hosts[@]}"; do
+    [[ "$3" != "$h" ]] || listed=true
+  done
+  [[ "$listed" == true ]] || return 1
+  [[ "${4:-}" == --flake && -n "${5:-}" && "$5" != -* && -d "$5" ]] || return 1
+  [[ "${6:-}" == --target-host && -n "${7:-}" && "$7" != -* ]] || return 1
+  [[ $# -eq 7 ]] || [[ $# -eq 9 && "$8" == --build-host && "$9" == localhost ]]
+}
+
+# root_runs COMMAND ARGS...: succeeds when with-root-key runs COMMAND ARGS,
+# alone says whether sops sees the root identity alone.
+root_runs() {
+  root_install "$@" || { [[ "$alone" == true ]] && root_update "$@"; }
 }
 
 nh_deploy() {
@@ -262,8 +298,11 @@ usage() {
 case "$me" in
   with-root-key | with-operator-key) ;;
   *)
-    # The guard directory of with-root-key holds the marker .with-root-key.
-    if [[ -f "${0%/*}/.with-root-key" ]] && root_install "$me" "$@"; then
+    # The guard directory of with-root-key holds the marker .with-root-key,
+    # and of with-root-key --alone also the marker .alone.
+    alone=false
+    [[ ! -f "${0%/*}/.alone" ]] || alone=true
+    if [[ -f "${0%/*}/.with-root-key" ]] && root_runs "$me" "$@"; then
       :
     elif deploy_form "$me" "$@"; then
       refuse "$me $*"
@@ -279,7 +318,7 @@ if [[ "$me" == with-root-key && "${1:-}" == --alone ]]; then
   shift
 fi
 [[ $# -ge 1 && "$1" != -* ]] || usage
-if [[ "$me" == with-root-key ]] && root_install "$@"; then
+if [[ "$me" == with-root-key ]] && root_runs "$@"; then
   :
 elif deploy_form "$@"; then
   refuse "$*"
@@ -336,6 +375,7 @@ trap 'exit 143' TERM
 guard_dir="$tmp/guards"
 mkdir "$guard_dir"
 [[ "$me" != with-root-key ]] || : >"$guard_dir/.with-root-key"
+[[ "$me" != with-root-key || "$alone" != true ]] || : >"$guard_dir/.alone"
 for name in "${guard_names[@]}"; do
   ln -s "$self" "$guard_dir/$name"
 done

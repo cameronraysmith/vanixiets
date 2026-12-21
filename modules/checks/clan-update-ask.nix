@@ -46,7 +46,11 @@
                   echo '{"primary":"ada","agents":true}'
                 fi
                 ;;
-              "eval --raw "*) echo /nix/store/33333333333333333333333333333333-fixture.drv ;;
+              "eval --raw "*)
+                # $FIXTURE/dirty-clone: something writes into the clone.
+                [ ! -e "$FIXTURE/dirty-clone" ] || touch "''${3%%#*}/stray"
+                echo /nix/store/33333333333333333333333333333333-fixture.drv
+                ;;
               "build "*"^*") echo ${deployed} ;;
               "build "*"^out") echo /nix/store/44444444444444444444444444444444-dix ;;
               *) exit 1 ;;
@@ -111,6 +115,14 @@
                 ;;
               *) exit 1 ;;
             esac
+          '')
+          # $FIXTURE/no-root-key: the root identity file is missing.
+          (pkgs.writeShellScriptBin "with-root-key" ''
+            [ "$1" = --alone ] || exit 77
+            shift
+            [ ! -e "$FIXTURE/no-root-key" ] || exit 78
+            [ "$1" = true ] || echo "with-root-key --alone $*" >>"$FIXTURE/log"
+            exec "$@"
           '')
           (pkgs.writeShellScriptBin "dix" "")
           (pkgs.writeShellScriptBin "uname" ''cat "$FIXTURE/node"'')
@@ -200,9 +212,13 @@
                 comin-busy-idle) echo 1 >"$t/comin" ;;
                 comin-busy | mutant-wait) echo 1000 >"$t/comin" ;;
                 logged-out | mutant-session) touch "$t/logged-out" ;;
+                no-root-key | dirty-clone) touch "$t/$1" ;;
+                mutant-head) touch "$t/dirty-clone" ;;
                 no-agents) touch "$t/no-agents" "$t/logged-out" ;;
               esac
-              if (cd "$TMPDIR/repo" && echo "$3" | bash -o errexit -o nounset -o pipefail "''${4:-$source}" "$2") >"$t/out" 2>&1; then
+              args=("$2")
+              [ "$1" != extra-flag ] || args+=(--no-check)
+              if (cd "$TMPDIR/repo" && echo "$3" | bash -o errexit -o nounset -o pipefail "''${4:-$source}" "''${args[@]}") >"$t/out" 2>&1; then
                 status=0
               else
                 status=$?
@@ -316,6 +332,31 @@
             grep -qxF "clan-update-ask: comin on beta has a build and a deployment in progress; waiting" "$t/out" \
               || fail comin-busy "no prefixed progress line: $(cat "$t/out")"
 
+            # The update runs under with-root-key --alone, after a line that
+            # names the host, the commit and the command.
+            run root-key beta y
+            grep -q "^with-root-key --alone clan machines update beta --flake " "$t/log" \
+              || fail root-key "the update did not run under with-root-key --alone: $(cat "$t/log")"
+            grep -qF "clan-update-ask: updating beta to origin/main $rev with the root key: with-root-key --alone clan machines update beta --flake " "$t/out" \
+              || fail root-key "no line naming the host, the commit and the command: $(cat "$t/out")"
+
+            # No root identity: refused before anything is built or held.
+            run no-root-key beta y
+            [ "$status" = 1 ] || fail no-root-key "exit $status, not 1: $(cat "$t/out")"
+            [ ! -s "$t/log" ] || fail no-root-key "the program went on: $(cat "$t/log")"
+            grep -q "no root identity is available here" "$t/out" || fail no-root-key "no plain message: $(cat "$t/out")"
+
+            # An option for clan is refused before anything is built or held.
+            run extra-flag beta y
+            [ "$status" = 2 ] || fail extra-flag "exit $status, not 2: $(cat "$t/out")"
+            [ ! -s "$t/log" ] || fail extra-flag "the program went on: $(cat "$t/log")"
+
+            # A clone that no longer is origin/main unchanged is not deployed.
+            run dirty-clone beta y
+            [ "$status" = 1 ] || fail dirty-clone "exit $status, not 1: $(cat "$t/out")"
+            ! updated || fail dirty-clone "the host was updated"
+            record beta "$released" || fail dirty-clone "the record is not the hold then its release: $(cat "$t/record" 2>/dev/null)"
+
             # mutant <name> <sed program> <host>: the mutant differs from the
             # program, and the case run against it is left in $t.
             mutant() {
@@ -335,11 +376,14 @@
             if mutant mutant-wait 's/^busy=\$(comin-idle-wait /busy=$(true /' beta; then
               ! { [ "$status" = 4 ] && ! updated; } || fail mutant-wait "a program that skips the wait passes the busy comin"
             fi
-            if mutant mutant-tree 's/^clan machines update "\$host" --flake "\$clone" /clan machines update "$host" --flake "$repo" /' beta; then
+            if mutant mutant-tree 's/--flake "\$clone" "\''${update/--flake "$repo" "''${update/' beta; then
               ! grep -qx "tree $rev 0 recorded clean" "$t/log" || fail mutant-tree "a program that updates from the checkout passes the recorded tree"
             fi
             if mutant mutant-session 's/^    if \[\[ \$manager != Aqua \]\]; then$/    if false; then/' beta; then
               ! { [ "$status" = 1 ] && ! updated; } || fail mutant-session "a program that ignores the session passes the logged-out case"
+            fi
+            if mutant mutant-head 's/^if \[\[ \$(git -C "\$clone" rev-parse HEAD) != .*; then$/if false; then/' beta; then
+              ! { [ "$status" = 1 ] && ! updated; } || fail mutant-head "a program that skips the clone check passes the changed clone"
             fi
 
             [ "$failed" = 0 ]

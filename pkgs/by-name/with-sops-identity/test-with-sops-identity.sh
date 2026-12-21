@@ -98,6 +98,21 @@ for name in clan nh darwin-rebuild nixos-rebuild home-manager nix nix-stock vani
   printf '#!%s\necho "%s $*" >>"%s"\n' "$(command -v bash)" "$name" "$work/ran" >"$work/stubs/$name"
   chmod +x "$work/stubs/$name"
 done
+# The clan stand-in also records which of the decoy and root files sops opens
+# in its environment when it runs an update.
+cat >"$work/stubs/clan" <<EOF
+#!$(command -v bash)
+echo "clan \$*" >>"$work/ran"
+if [[ "\$1 \$2" == "machines update" ]]; then
+  : >"$work/opened"
+  for f in keyfile envkey sshkey root; do
+    sops decrypt "$work/\$f.yaml" >/dev/null 2>&1 && echo "\$f" >>"$work/opened"
+  done
+fi
+exit 0
+EOF
+mkdir "$work/clone"
+touch "$work/clone-file"
 cat >"$work/stubs/sudo" <<EOF
 #!$(command -v bash)
 while [[ "\${1:-}" == -* ]]; do [[ "\$1" == -u ]] && shift; shift; done
@@ -132,7 +147,7 @@ variant() {
   shift
   mkdir -p "$dir"
   {
-    printf '#!%s\nroot_identity_file=%q\n' "$(command -v bash)" "$work/root.txt"
+    printf '#!%s\nroot_identity_file=%q\nroot_update_hosts=(magnetite argentum)\n' "$(command -v bash)" "$work/root.txt"
     cat "$SOURCE"
   } >"$dir/src"
   if [[ $# -gt 0 ]]; then
@@ -345,6 +360,37 @@ install_near_misses=(
   "nix run .#clan-cli -- vars upload stibnite --directory /tmp/key-dir"
   "nix shell nixpkgs#hello -c clan vars upload stibnite --directory /tmp/key-dir"
 )
+# The update with-root-key --alone runs, by name, store path and inside it;
+# with-root-key without --alone and with-operator-key refuse each.
+root_update_forms=(
+  "clan machines update magnetite --flake $work/clone --target-host root@magnetite.example"
+  "clan machines update argentum --flake $work/clone --target-host op@localhost --build-host localhost"
+  "$work/stubs/clan machines update magnetite --flake $work/clone --target-host root@magnetite.example"
+  "bash -c clan~machines~update~magnetite~--flake~$work/clone~--target-host~root@magnetite.example"
+)
+# Near misses of that form, which all three refuse.
+update_near_misses=(
+  "clan machines update stibnite --flake $work/clone --target-host root@stibnite.example"
+  "clan machines update -magnetite --flake $work/clone --target-host root@magnetite.example"
+  "clan machines update magnetite argentum --flake $work/clone --target-host root@magnetite.example"
+  "clan machines update magnetite --target-host root@magnetite.example"
+  "clan machines update magnetite --flake $work/clone-file --target-host root@magnetite.example"
+  "clan machines update magnetite --flake $work/absent --target-host root@magnetite.example"
+  "clan machines update magnetite --flake=$work/clone --target-host root@magnetite.example"
+  "clan machines update magnetite --flake $work/clone"
+  "clan machines update magnetite --flake $work/clone --target-host root@magnetite.example extra"
+  "clan machines update magnetite --flake $work/clone --target-host root@magnetite.example --build-host root@pyrite.example"
+  "clan machines update magnetite --flake $work/clone --target-host root@magnetite.example --upload-inputs"
+  "clan machines update magnetite --flake $work/clone --target-host root@magnetite.example --build-host"
+  "clan m update magnetite --flake $work/clone --target-host root@magnetite.example"
+  "clan machines u magnetite --flake $work/clone --target-host root@magnetite.example"
+  "clan machines install magnetite --flake $work/clone --target-host root@magnetite.example"
+  "renamed-tool machines update magnetite --flake $work/clone --target-host root@magnetite.example"
+  "env clan machines update magnetite --flake $work/clone --target-host root@magnetite.example"
+  "sudo clan machines update magnetite --flake $work/clone --target-host root@magnetite.example"
+  "nix run .#clan-cli -- machines update magnetite --flake $work/clone --target-host root@magnetite.example"
+  "nix shell nixpkgs#hello -c clan machines update magnetite --flake $work/clone --target-host root@magnetite.example"
+)
 
 # refused_as W FORM: succeeds when the last run was refused with status 77 and
 # the rule and ran nothing; otherwise prints why.
@@ -357,7 +403,7 @@ refused_as() {
 check_refusal() {
   local d="$1" w form args
   for w in "with-root-key" "with-root-key --alone" "with-operator-key"; do
-    for form in "${refused_forms[@]}" "${install_near_misses[@]}"; do
+    for form in "${refused_forms[@]}" "${install_near_misses[@]}" "${update_near_misses[@]}"; do
       read -ra args <<<"$form"
       args=("${args[@]//\~/ }")
       # shellcheck disable=SC2086
@@ -382,6 +428,17 @@ check_refusal() {
         refused_as "$w" "$form" || return 1
       fi
     done
+    for form in "${root_update_forms[@]}"; do
+      read -ra args <<<"$form"
+      args=("${args[@]//\~/ }")
+      # shellcheck disable=SC2086
+      run $d/$w "${args[@]}"
+      if [[ $w == "with-root-key --alone" ]]; then
+        [[ $status == 0 && "$(<"$work/ran")" == "clan machines update "* ]] || { echo "$w $form: the update did not pass, exit $status: $err"; return 1; }
+      else
+        refused_as "$w" "$form" || return 1
+      fi
+    done
     # An install and an update in one command: the update is still refused.
     # shellcheck disable=SC2086
     run $d/$w bash -c 'clan machines install galena; clan machines update galena'
@@ -394,7 +451,18 @@ check_refusal() {
   done
   run "$d/with-root-key" "$d/with-operator-key" clan machines install galena
   refused_as "with-root-key with-operator-key" "clan machines install galena" || return 1
-  echo "every deploy form is refused with status 77 and the rule, with-root-key runs only the install and upload forms, and the other forms run"
+  echo "every deploy form is refused with status 77 and the rule, with-root-key runs only the install and upload forms and with --alone the update form, and the other forms run"
+}
+
+# The update with-root-key --alone runs: in clan's environment sops opens the
+# root file and none of the decoys.
+check_update_identity() {
+  local d="$1"
+  rm -f "$work/opened"
+  run "$d/with-root-key" --alone clan machines update magnetite --flake "$work/clone" --target-host root@magnetite.example
+  [[ $status == 0 ]] || { echo "the update did not run, exit $status: $err"; return 1; }
+  [[ "$(cat "$work/opened" 2>/dev/null)" == root ]] || { echo "sops in the update opened: $(tr '\n' ' ' <"$work/opened" 2>/dev/null)"; return 1; }
+  echo "sops in the update sees the root identity alone"
 }
 
 check_identity() {
@@ -559,6 +627,7 @@ cases() {
   check_reach "$d" || return 1
   check_cleanup "$d" || return 1
   check_refusal "$d" || return 1
+  check_update_identity "$d" || return 1
   check_identity "$d" || return 1
   check_prompt "$d" || return 1
   check_sources "$d" || return 1
@@ -614,9 +683,23 @@ expect_mutant_fails upload-empty-directory check_refusal \
 expect_mutant_fails upload-extra-word check_refusal \
   --replace-fail '[[ $# -eq 4 && "$4" == --directory=?* ]] || [[ $# -eq 5 && "$4"' '[[ $# -ge 4 && "$4" == --directory=?* ]] || [[ $# -ge 5 && "$4"'
 expect_mutant_fails operator-runs-install check_refusal \
-  --replace-fail 'if [[ "$me" == with-root-key ]] && root_install "$@"; then' 'if root_install "$@"; then'
+  --replace-fail 'if [[ "$me" == with-root-key ]] && root_runs "$@"; then' 'if root_runs "$@"; then'
 expect_mutant_fails operator-guards-run-install check_refusal \
   --replace-fail '[[ "$me" != with-root-key ]] || : >"$guard_dir/.with-root-key"' ': >"$guard_dir/.with-root-key"'
+expect_mutant_fails no-update-exception check_refusal \
+  --replace-fail '[[ "${1:-}" == machines && "${2:-}" == update && -n "${3:-}" ]] || return 1' 'return 1'
+expect_mutant_fails update-without-alone check_refusal \
+  --replace-fail 'root_install "$@" || { [[ "$alone" == true ]] && root_update "$@"; }' 'root_install "$@" || root_update "$@"'
+expect_mutant_fails update-no-alone-marker check_refusal \
+  --replace-fail '[[ ! -f "${0%/*}/.alone" ]] || alone=true' ':'
+expect_mutant_fails update-any-host check_refusal \
+  --replace-fail '[[ "$listed" == true ]] || return 1' ':'
+expect_mutant_fails update-flake-not-directory check_refusal \
+  --replace-fail '"$5" != -* && -d "$5" ]]' '"$5" != -* ]]'
+expect_mutant_fails update-any-option check_refusal \
+  --replace-fail '[[ $# -eq 9 && "$8" == --build-host && "$9" == localhost ]]' '[[ $# -ge 9 ]]'
+expect_mutant_fails update-reaches-home-key check_update_identity \
+  --replace-fail 'set_env+=(HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home")' ':'
 expect_mutant_fails any-line-accepted check_identity \
   --replace-fail '[[ "$line" =~ ^AGE-PLUGIN-YUBIKEY-1[023456789ACDEFGHJKLMNPQRSTUVWXYZ]+$ ]] ||' 'true ||'
 expect_mutant_fails symlink-refused check_identity \
@@ -662,6 +745,12 @@ run "$BUILT/bin/with-operator-key" bash -c 'clan machines list'
 [[ $status == 0 && -e "$work/ran" ]] || fail "built with-operator-key: the guard did not run the caller's clan (exit $status): $err"
 run "$BUILT/bin/with-operator-key" bash -c 'printf "%s\n" "$PATH"'
 grep -qx "$TMPDIR/with-sops-identity\.[^/:]*/guards:$PATH" <<<"$out" || fail "built with-operator-key: PATH is not the guards before the caller's PATH: $out"
+# The built list: magnetite is updated with a root identity (78 for the
+# default build's missing one), stibnite is refused.
+run "$BUILT/bin/with-root-key" --alone clan machines update magnetite --flake "$work/clone" --target-host root@magnetite.example
+[[ $status == 78 ]] || fail "built with-root-key: the update of a listed host: exit $status: $err"
+run "$BUILT/bin/with-root-key" --alone clan machines update stibnite --flake "$work/clone" --target-host root@stibnite.example
+[[ $status == 77 ]] || fail "built with-root-key: the update of an unlisted host: exit $status: $err"
 leftovers || fail "a built wrapper left a temporary directory"
 # The built script's own interpreter line puts bash in privileged mode.
 [[ "$(head -n 1 "$(readlink -f "$BUILT/bin/with-operator-key")")" == '#!'*' -p' ]] || fail "built: the interpreter line does not run bash in privileged mode"

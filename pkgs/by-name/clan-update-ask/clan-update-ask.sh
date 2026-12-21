@@ -1,6 +1,17 @@
-usage="usage: clan-update-ask <host> [clan machines update flags]"
+usage="usage: clan-update-ask <host>"
 host=${1:?$usage}
 shift
+if (($# != 0)); then
+  echo "clan-update-ask: takes the host alone, since with-root-key runs no other clan machines update option; $usage" >&2
+  exit 2
+fi
+
+# The update decrypts the host's machine key, which only the root keys, the
+# recovery key and the fleet deployer read, so it runs under with-root-key.
+if ! command -v with-root-key >/dev/null || ! with-root-key --alone true; then
+  echo "clan-update-ask: no root identity is available here (with-root-key is missing or refuses its identity file), so $host's machine key cannot be decrypted; $host not activated" >&2
+  exit 1
+fi
 
 repo=$(git rev-parse --show-toplevel)
 rev=$(git -C "$repo" rev-parse origin/main)
@@ -162,7 +173,23 @@ if ((status != 0)); then
   echo "clan-update-ask: $host not activated" >&2
   exit "$status"
 fi
-clan machines update "$host" --flake "$clone" "${update[@]}" "$@" || status=$?
+# A touch deploys only origin/main's revision: the clone is still at it, with
+# nothing changed or added.
+if [[ $(git -C "$clone" rev-parse HEAD) != "$rev" || -n $(git -C "$clone" status --porcelain --untracked-files=all) ]]; then
+  why="the clone is no longer origin/main ${rev:0:12} unchanged"
+  if [[ -n $hold ]]; then
+    release "$why"
+  else
+    echo "clan-update-ask: $why" >&2
+  fi
+  echo "clan-update-ask: $host not activated" >&2
+  exit 1
+fi
+cmd=(with-root-key --alone clan machines update "$host" --flake "$clone" "${update[@]}")
+echo "clan-update-ask: updating $host to origin/main $rev with the root key: ${cmd[*]}"
+echo "clan-update-ask: expect one PIN prompt and one touch, for $host's machine key; a second request is a reason to stop with Ctrl-C, not to touch"
+echo "clan-update-ask: this installs the machine key origin/main stores for $host over the one $host holds; do not run it for a host whose replaced key is not on main yet"
+"${cmd[@]}" || status=$?
 # A failed update releases its hold unless the host runs the held closure
 # anyway, since clan can fail after activating, as fleet-deploy-request does.
 if ((status != 0)); then

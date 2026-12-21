@@ -28,12 +28,12 @@ upgrade-cask cask:
     /opt/homebrew/bin/brew upgrade --cask --greedy {{ cask }}
 
 # pkgs/by-name/clan-update-ask holds the program.
-# Usage: just host update-ask magnetite [clan machines update flags]
+# Usage: just host update-ask magnetite
 # A Mac with a launchd.user.agents entry activates only while its primary user
 # is logged in at its desktop, so update-ask refuses one whose user is not.
 [doc('Build a clan machine from origin/main, diff its closure against the running system, and update it only after a yes, since clan has no confirmation step before activation, unlike nh --ask')]
 [positional-arguments]
-update-ask host *FLAGS:
+update-ask host:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#clan-update-ask" -- "$@"
 
 # pkgs/by-name/tern-install holds the program.

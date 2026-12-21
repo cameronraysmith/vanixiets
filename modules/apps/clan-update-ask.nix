@@ -1,4 +1,4 @@
-# nix run .#clan-update-ask -- <host> [clan machines update flags]
+# nix run .#clan-update-ask -- <host>
 # clan has no confirmation step before activation, unlike `nh --ask`.
 { ... }:
 {

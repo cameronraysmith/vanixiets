@@ -47,7 +47,7 @@ The temporary directory, with the guards and the converted key, is removed when 
 
 Deploys and uploads run only from a deployer's key file that holds no root stub, so both commands refuse, on their own command line and inside the command:
 
-- `clan machines update`, `clan machines install` and `clan vars upload`, with their short forms `m`, `u` and `va`, except under `with-root-key` the install and upload forms below;
+- `clan machines update`, `clan machines install` and `clan vars upload`, with their short forms `m`, `u` and `va`, except under `with-root-key` the install and upload forms and under `with-root-key --alone` the update form below;
 - `nh os`, `nh darwin` and `nh home` with `switch`, `boot`, `test` or `rollback`;
 - `darwin-rebuild` with `switch`, `activate` or `rollback`, `nixos-rebuild` with `switch`, `boot`, `test` or `--rollback`, and `home-manager switch`;
 - the programs `vanixiets-activate`, `clan-update-ask`, `fleet-deploy-request` and `home-bootstrap`, and the `darwin-switch`, `nixos-switch` and `home-switch` programs behind the `.#darwin`, `.#os` and `.#home` apps;
@@ -58,9 +58,9 @@ A command is judged by the name it is given and by the name of the file it resol
 Because `just activate` and `just host update-ask` run `nix run` through `PATH`, the `nix` guard refuses them.
 A bare flake reference with no `#` is refused even when its default app is harmless; name the app with `#`.
 
-## The install and upload `with-root-key` runs
+## The install, upload and update `with-root-key` runs
 
-`with-root-key` runs two deploys.
+`with-root-key` runs three deploys.
 The first is `clan machines install <machine>` followed by nothing but the options the OpenTofu provisioner in `modules/terranix/hetzner.nix` and `gcp.nix` passes, `--update-hardware-config <value>`, `--target-host <value>`, `-i <file>` and `--yes` (the first two also as `--option=value`).
 A machine that is switched off and created only when needed (electrum, galena, scheelite) has a machine key that only the root keys and the recovery key open, so it is installed with a root key: one touch to decrypt that key.
 
@@ -68,10 +68,18 @@ The second is `clan vars upload <machine> --directory <dir>` (or `--directory=<d
 It logs in nowhere: it writes the machine key into `<dir>/key.txt`, from which a person installs it with `sudo install`.
 stibnite's machine key is open only to the root keys and the recovery key, and stibnite cannot reach its own mesh address over SSH, so this is how stibnite installs its own key (`packages/docs/src/content/docs/guides/secrets-management.md`, "Installing a darwin host's machine key").
 
-Both forms are allowed on `with-root-key`'s own command line and inside it; a guard knows it runs under `with-root-key` by the empty file `.with-root-key` in its guard directory, so the guards of a `with-operator-key` run started inside it refuse the forms.
+The third, under `with-root-key --alone` only, is `clan machines update <machine> --flake <dir> --target-host <target>`, optionally followed by `--build-host localhost`: the form `clan-update-ask` runs, with nothing else.
+`<machine>` is one of the hosts `package.nix` lists in `updateHosts` (cinnabar, magnetite, pyrite, argentum and rosegold), and `<dir>` an existing directory.
+Since the re-encryption of every file, only the root keys, the recovery key and the fleet deployer read those hosts' machine keys, which `clan machines update` decrypts to upload, so a person's hand deploy needs a root key.
+It needs `--alone` so that sops sees the root identity and nothing else: not the account's key file under `~/.config/sops/age`, `~/.ssh/id_ed25519` or a `SOPS_AGE_*` variable.
+ssh still works there, because it finds its configuration, keys and known hosts through the account's entry in the password database, not through `HOME`.
+Reading clan's source at the locked revision, an update decrypts with the root key once, the machine key at upload, since main has no missing var for clan to generate; so it asks for one touch, which the first real deploy confirms.
+An update installs the machine key main stores for the host over the key file the host holds, so it is not run for a host whose machine key has been replaced on the host while the commit that stores the new key is not on main yet: it would put the earlier key back.
+All three forms are allowed on `with-root-key`'s own command line and inside it; a guard knows it runs under `with-root-key` by the empty file `.with-root-key` in its guard directory, and under `--alone` by the empty file `.alone`, so the guards of a `with-operator-key` run started inside it refuse the forms, and those of a `with-root-key` run without `--alone` refuse the update.
 
 Every near miss stays refused under both commands: another `clan machines` subcommand (`update`, `u`), the short forms `m install` and `va upload`, an install or upload with no machine, an upload without `--directory` (the form that logs in over SSH) or with an empty one, any other option (`--flake`, `--phases`, `--debug`) or word, a lone `--`, a renamed link to `clan`, `nix run .#clan-cli -- machines install` or `-- vars upload`, and either form behind `env`, `sudo` or `nix shell -c`.
-`with-operator-key` refuses both forms itself.
+For the update the same holds, and also an update under `with-root-key` without `--alone`, a host not in `updateHosts` or starting with `-`, a second machine, `--flake` missing, given as `--flake=<dir>` or naming no directory, no `--target-host`, `--build-host` with anything but `localhost`, and any other option or word.
+`with-operator-key` refuses all three forms itself.
 
 `nix run .#terraform`, and `just terraform run`, which runs it, are not refused and never were: `terraform` is not one of the deploy apps.
 The app's wrapper puts its own `clan` ahead of `PATH`, so the `clan machines install` its provisioner runs never reaches a guard; `with-root-key nix run .#terraform` runs that install with the root key in reach whatever the guards decide.

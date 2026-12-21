@@ -2,7 +2,8 @@
 # selected, and refuse deploys (with-sops-identity.sh says what each sets).
 # identityFile is the root identity file; the root-key home module passes its
 # vanixiets.rootKey.identityFile, and the default build names none, so its
-# with-root-key refuses to run.
+# with-root-key refuses to run. updateHosts are the machines with-root-key
+# --alone updates by hand.
 {
   lib,
   stdenv,
@@ -23,6 +24,13 @@
   python3,
   callPackage,
   identityFile ? null,
+  updateHosts ? [
+    "cinnabar"
+    "magnetite"
+    "pyrite"
+    "argentum"
+    "rosegold"
+  ],
 }:
 let
   runtimeInputs = [
@@ -43,6 +51,7 @@ let
       #!${runtimeShell} -p
       runtime_path=${lib.escapeShellArg (lib.makeBinPath runtimeInputs)}
       root_identity_file=${lib.escapeShellArg (if identityFile == null then "" else identityFile)}
+      root_update_hosts=(${lib.escapeShellArgs updateHosts})
       ${builtins.readFile ./with-sops-identity.sh}
     '';
     checkPhase = ''
