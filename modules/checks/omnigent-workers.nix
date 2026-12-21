@@ -569,7 +569,7 @@
           // overrides
         );
       inventoryCases = {
-        publicRecipient = lib.hasInfix "&janettesmith-user age1mqfqckczkulpne7265j5cxn0pspdlxd3d0kav368u2c2fwknnc4qe27dec" (
+        publicRecipient = lib.hasInfix "&janettesmith-home-rosegold ${config.flake.secretRotation.readerKeys.janettesmith-home-rosegold.recipient}" (
           builtins.readFile ../../.sops.yaml
         );
         gitEmailDefault = metaFixture { } == "primary@example.invalid";

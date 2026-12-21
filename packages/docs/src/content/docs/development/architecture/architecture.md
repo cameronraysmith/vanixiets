@@ -285,10 +285,10 @@ Managing secrets with clan vars for machine-level secrets and sops-nix for user-
 
 **sops-nix (user secrets)**:
 
-1. Add a creation rule for secrets/home-manager/users/\<username\>/ in .sops.yaml (recovery key, operator identity, the user's key)
+1. Add a creation rule for secrets/home-manager/users/\<username\>/ in .sops.yaml (the root keys, the recovery key, the home's key)
 2. Edit with sops secrets/home-manager/users/\<username\>/secrets.yaml
 3. Add secret keys and values in editor
-4. Secrets decrypt with the user's age key in ~/.config/sops/age/keys.txt (derived from their Bitwarden SSH key), or on NixOS the key hm-sops-bridge delivers
+4. Secrets decrypt with the home's age key in ~/.config/sops/age/keys.txt (generated in that account on that workstation), or on NixOS the key hm-sops-bridge delivers
 5. Reference secrets in home-manager modules via sops.secrets
 6. Deployment decrypts secrets to home directory
 

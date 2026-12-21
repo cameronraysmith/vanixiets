@@ -80,7 +80,7 @@ The deployer's keys are generated on its host by `fleet-deployer-keys` and never
 To move it, for example to cinnabar's successor:
 
 1. Import `flake.modules.nixos.fleet-deployer` on the new host, set `deployerHost` in `modules/lib/fleet-deployer.nix`, and deploy the new host from stibnite.
-2. Read the new public halves there with `age-keygen -y` and `ssh-keygen -y`, as `fleet-deployer`. Commit them to `flake.lib.fleetDeployer.keys` and `sops/users/fleet-deployer/key.json`.
+2. Read the new public halves there, as `fleet-deployer`: the age one from `/var/lib/fleet-deployer/keys/age-pq.pub`, the SSH one with `ssh-keygen -y`. Commit them to `flake.lib.fleetDeployer.keys` and `sops/users/fleet-deployer/key.json`.
 3. Replace `sops/users/fleet-deployer/key.json` with the new age key (`clan secrets users add -f`), which re-encrypts every file the `fleet-deployers` group reads. Then deploy each target from stibnite so it trusts the new address and key.
 
 The move rotates both keys.

@@ -17,7 +17,7 @@
               pkgs.coreutils
               pkgs.kubectl
             ];
-            runtimeEnv.K3D_SOPS_RECIPIENT = config.flake.secretRotation.readerKeys.ci.recipient;
+            runtimeEnv.K3D_SOPS_RECIPIENT = config.flake.secretRotation.readerKeys.k3d-local.recipient;
             text = builtins.readFile ./k3d-bootstrap-secrets.sh;
           }
         );

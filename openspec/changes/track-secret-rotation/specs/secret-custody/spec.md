@@ -2,14 +2,14 @@
 
 ### Requirement: A workstation's personal key is derived from the person's SSH key in the key store
 
-There SHALL be exactly one convention for a person's personal key on a workstation: it is a copy of the person's identity file, whose public half is the recipient that `flake.secretRotation.readerKeys` records for that person, so the same personal key is on every workstation the person uses.
-No maintenance tool or documented procedure SHALL derive a person's personal key from an SSH key, or generate a personal key that the registry does not record for that person.
+There SHALL be exactly one convention for a home's key on a workstation: it is generated in that account on that workstation, as a post-quantum key, and `flake.secretRotation.readerKeys` records its public half, so no key is on two workstations.
+No maintenance tool or documented procedure SHALL derive such a key from an SSH key, copy it between workstations, or generate one the registry does not record.
 
-**Reason**: each person gets an independent post-quantum key, and ssh-to-age makes only classical keys.
+**Reason**: ssh-to-age makes only classical keys, and a key that never travels has one place to be stolen from.
 
 #### Scenario: A person sets up a second workstation
 - **WHEN** the person follows the documented procedure on a new workstation
-- **THEN** the personal key on it equals the one on their first workstation, and its public half equals the recipient the registry records for them
+- **THEN** the key on it is generated there and differs from the one on their first workstation, and the registry records its public half under that workstation's name before any file names it
 
 #### Scenario: A personal key the registry does not record
 - **WHEN** a `.sops.yaml` anchor or a `sops/users/<u>/key.json` names a recipient that no `readerKeys` entry records for it

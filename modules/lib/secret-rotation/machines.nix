@@ -1,95 +1,124 @@
 { lib, ... }:
+let
+  # The classical recipient of the second identity in each running machine's key file.
+  earlier = {
+    argentum = "age10yhfnyhs4u8t35wruqm6ts7vu4g30489mzt6vtrt95qk6xxkvsfs9f8tew";
+    cinnabar = "age1j3wqa539kjrdtthzm8qep0f2llsycs5wz8g0v7596jrkj60qjdnq4acjaj";
+    magnetite = "age1a7a70qcpjemlvk6q4uaf4k77p9eq7lj7wcal5jdj3xuetznyqdrs3mfnsf";
+    pyrite = "age1eajmgz9zvq639zjnmqcaklst6u3s7un8k68nd4klnnlswgtrnylq7twk4v";
+    rosegold = "age1a5wlgkx7q0xrhs20eye8fz6cg6famvcljmy3dwf7ztn94zn6k4fsuu3fcg";
+    stibnite = "age1uauytegqg9nn2w72s4te8l5n9azyngvwwyehhklcysd0ehaseaxqcxj08e";
+  };
+in
 {
   # Each recipient is sops/machines/<host>/key.json; the private half is
-  # sops/secrets/<host>-age.key, installed as /var/lib/sops-nix/key.txt.
+  # sops/secrets/<host>-age.key, installed as /var/lib/sops-nix/key.txt. A
+  # running machine's key file holds its current identity first and its
+  # classical identity after it, so a rollback still decrypts.
   flake.secretRotation.readerKeys = {
     argentum = {
-      recipient = "age10yhfnyhs4u8t35wruqm6ts7vu4g30489mzt6vtrt95qk6xxkvsfs9f8tew";
-      type = "x25519";
+      recipient = "age1pq1y4vtjl3cyz9y43nqjlzkg767tq5fv8hhffmz0gc5qsf6pa6nr5a4dvlvfsgjrzudddxztw2utfn55jyfq9xxexcazj07c3q596ghshkf5phpwddkz4s9kjthpaj2yngvym6pkjzwpy4dapre4hjtsh5zcdrafwzg72q8c6tyw49e8jgefkqsx82hkkreezttz025jqw2590rzlrcgem7eum2d9py7np6rnqdqtlh7tqpcwxd3ur6r095xklw0fx3pvcsu9cc3t5n8k53eyj6q23ymg52f5fswtjuggvfs349rpaypq7cf29y3uq2xd0rx0fux5c4ywtnyz6zuuz63v53vk8rqxgjq2eme5qzu26gnsw5sn6w0sphq4xt5u9u3l4ka68jxws6dfesmv8armqd407vcnxr5yku2h6r7gld3skt9l6vcjm6eghyetvk5gh7f9f04q9y9jk5yt6233pc3985dyyc2ksyq68uxzdf4duxs8p96rrdpyuxznuh3tfevqlazxenzhzyp3rvq97h5fscjz3a6kqsh79tfmutjtyqd6aq5ka7qhzhsdaj2d52wmt3w7zfzsrmsuygfxtjds95undet963096r7jtymkq2mdwqa24udzxekxcaccqmeeugwdymexemx22nvtxyk340wpsa8upgfg74re60gmhjzfkge895qyygcha8exwwtrn6etyxsqysznn4gjqjwgukk973fvkpf8y5wcf5jg650x2yrfna2ktc435l3hv9fn2u3e4fkkuqklqk9ze9kh46aczvk6m02skcxwjv0kq23a5z562xv9f6ypv07v89pd2gq0szzdetdcnejfs73x54rgygdygycta8ys0wnw2t8pmtx4vhpmvtmfw9hlr3esnfx3s72xu5l2fppprchq64cwlk98ynsdngeszjr6kxgm7lexynqcae8563gjt67l7gx4pqkk3ztfvvqwcn6wyhfxtkn9pwcktmy37uj7z4tjy4tnc4x2gzk2ej5eaxlrqyk0u4k6ev2znlknavuwsnl33df4v49yyp30x2s92xuzw3h73sn6s9pvh2t5rukuu5dwwxkzzy7fe60afpfm8nxhasw4thmaet2mc3453udhslgae9hwnpu9wrdhc69zgpze3hs69sw2e9mkr9t8v8g23jv53ekrg5w7advrxqm8nrmph3xuz49vddxq7fw3esr5n2gzxsjy66r2vtu3tqhff7x29h63keea6ngfgkdzqsxe2wz3yx7lg637kty2npwssj2fzmjjwrk8chtrcxepxyz5xfz4dw74tjhxgxzx93fg7m4flg67uufh92sq4s9dykx2ta2py45xqjdsaqxgsuhsup330wyxejzkmq9wputd5qp5808fa0q5sn2zswqyr8k7j620362pf6834rayz2vdsre84xvtjy9ngywxsqld6g0kvt8r9feamjx5ly5q99g4c3eetu5j7kznqutqlx0vxnjq9twprst959tuzee3w5fz23w744rhfyp24x8007e3jjdz9rnmzluenzygx2szcy082jpdd756duwgakltdmeq3aw045y2mjd448gjggsu85veqsqt20slxn2jkqj04mcq29d6csfy0vup86kpgwf2g8cf04e57xz5a83pdl5d25tvtcs9ezpc3tgancrspkcx6nkv6j3ah43xs6j9vz6v7fsq6znucj0kg6k443h2l5s9n7pemea7gfamgq3j35zl8c7kpa9d3sgea4pdfp099qcagrese8sd5talrhae6qv8map2mxkxafq7gaxg4cg6vv5dx0jqlvcy5t69mjpavzdm3p4ehgc9yyf5vst67yal0h2d6cf6fgsu3t2qcwyvmwp4pql8hy0d32ulp9hmmty7ee6lg746hs245zmdkj8fv2ll4h2ctn9895";
+      type = "mlkem768-x25519";
       custody = [ "file" ];
       holder = "argentum";
       roles = [ "machine" ];
     };
     cinnabar = {
-      recipient = "age1j3wqa539kjrdtthzm8qep0f2llsycs5wz8g0v7596jrkj60qjdnq4acjaj";
-      type = "x25519";
+      recipient = "age1pq159rmjcnvwgvpj7anvzcphxvu6tmyjaxrrhv3hykku2rv4dp5vne8fpn6fmkzcjqz8s2539pdhjvtn9qct3r92e6rwcrvq6cuzkc5vk64yk69ylkzudr7actumu33jv5hjgd0y98ux2kgv3xf2vttnazmdcqnzenl2kcwqk2pxzcfz435r0mtvkh7qvhmvk4js2r80x7xp7kl2cs343xpna6lw0mzkc4qc4g9vju5t09702juqqsv2sqevextv0zfux7d3n92zt3jsxkuc40uv2ptm38q4gmut7npkk4h2s7nd3ch0xgl8pegddzg6m2mj0zfvvpycshf8ypjy8ejt4hgqmtlg4qag4vq6x96nl9zdyhxnsp0qnph2fn3d2g9fsah2y3gdrkc5h5e3yqt2gnn5z72l85z42u0ng6shysdfpszvkjxehzky56jgtw22jqyapukxcq22nqzr02k2pak79faryvca2gg5p3jtcuejp38d9a4sd2t82djmh9n8vnmcmxw255zfzfvn5vkejh9p7f2tpxe8psade6ne93jj782cy7dkrr2w2w5n6zt5p46e58chkyz3d2xxj9akvqw5x9kr9etdj57frhs5594ekpxv6u80l45cttk8y85t37kguenusajqmc5q37mjp6rpxaq6pg3zpvkn4rtxc3055uc9tzhdgqmrwc2g2n5k8m7n834y3sld7scuwck66cc22az2srfz0ruwrpsuxfjjqj34vy6v4c5a8xxr39u0cm4dwz84hqfzqvd2d9qvctp9ve5j2furkv72v5t8222resrwj99cq2x2uyupf8nz402wqg8gutmjr2rqsva2u44lslmdvfkzuktks3rhedn00tvy3eds6yasmdq25lnsdfax38gsw93a6jpg59976qyhflmj9l57nyp9zpav55f9y9q4cq0q45zpw8gn4jj9dtvn8nnx8qjklxrkpy64ed7wcu4c8xqxmlhjfesjku554w0f6kts06u2v6733zu55gt6gdt3jgsvmpsql304x2ykd5ytw6f7s7vphlccc5wwrn6fv29w9qhclur2qf45azey8yhhzpplu5792yzw8mt2wqnw5ltnfef90rqvjc47wpsqvw4rpqfxdc4ejm7dyzu3rlx0hnys4csu50vhyf6hdqncpvsvgxwp9k2u2edqwzq9jdpjjj2xs8fsrv3ydktcqg96vcqplzv24djh99ku6audy65tmjjf5jvr2lkxw4cugulhupq02vtp9dudtaqk52fskpjmjymp7amlu3rpgs5k5vmugzaxmz9jm2erzg92cdrezw6zyu84ke630dyjtj3g0nqtqmvke3vvxtgsvqgm5eegp6nwpr85fpkcxt8ff45nyjxdrpwkgexc5xadvre6sfusst53f73xtpt3s7gdzjvg7mrr47tvtv70pusvg7kp9fr7zwpg8x6pfxjx6u0ufpmk23zhff6zeh6pv965tdjjwxjxewrx4gczqa8ttt7slh3pse9a5rgdwstpvrktvar0fu2qc56jqecsq7ykth5gs60zdkua2nls2z9wfg34ucyklwqsh4yz4f7shqex6a4thj3jl2urpst6z7srkgw58a659jq4keyr3k6qku5lxdt9j3gmlyk937kpqqtuk4h3338zaypa94enjsyejllkh8nyfnqh3uy8sst30tm3wz33vfz5pg3kqxv6z84pvkzsafthgter54kf3nvaz9nz0unxcu5xtrzcfqpcrzk2l059sh3v7j6kuaj4qf6taxfk8fvfdp7yef6ad0mczv9egnv3tazgd3rxeesgs64ndgz77lrccjem9dal92us6ku93znafgmg36fhxdhf4w7eeflyrw4ak2jlw0dhkf8fuxrlt2ullhyxxnxqrj8kaaqv534dldgps82pvfxfm69";
+      type = "mlkem768-x25519";
       custody = [ "file" ];
       holder = "cinnabar";
       roles = [ "machine" ];
     };
     electrum = {
-      recipient = "age195r8vrsxqxmljgmxf3reeqyxzj2lh6mldxep8uf7npjs2f2e7q7shxlsfp";
-      type = "x25519";
+      recipient = "age1pq16mpv6v7rqs5z24h56pjt34v4psc94qpq23e3qwe4k7h7kz7qx534rgcvpppkzq9d2xmshjkt549nl6furf6spzmr2q6a5wdf26u5m9m6y3w0epqeugl09x4exgstqc48ct7tvpj8ce88vtrnvgsny726t89xgwfxqad4x2yqn76j0suegdfrp00e7xp3t5ydnxtj9xwxqm9tnduyxawn2sgh2pvg0p0ghfq8e969my0uvcqdexzr4qyerxdaw6jaa2qj79axkfvsnruj3ckwqzjlwunppv528ransksps5y4gte4qwhwj5r0amq2z0wch4es0gvzrj9235y6h6zfj9fpp2vaqk0qan8r9ermhz327ej39vgw5r2w2eelvetj0y99x0z4ey9d5jc7gczclmqcd0sr5zq5z84w9xmfnvktmgswlryevt3tdtcq8yxxmsxxd7zkvfyvuclfy6v6j0zmy3ema9y22kjrldy92h6hycpe8xr3323enrgysnlftz8twzvkku3xkear9n6twvrrthgtw474rxzx4mrl53cf4fjzgwgtf07tvc6gvaazu66xyx5kntz9x85vr2jcjcnlswr3v8yg84uydp2jq2443suw3v3ehjfp5708vtmn0jzljc634asszvpkkq2txjf9z35wdjjuut2tl9w285a85amr4quvm4pcdj24cf5fr4p2zzvy4ze6xyuwtzdpxaeynrp2j6kkpgrz0mqp0jyy5uy4q7dsy7naxqa99wjck7untxgqwpscga3k4dwkxkeq6afv4yhvzr8c2hml08ycp93z6v6ruvd69velddh2kxay6ypuvsyq8udpzkvked9py2yu0c22u9z23xurreqlkguyayvccu56n8a6ax5v8n6z5drwsednh523yk3p4h7qcsk993xd9vxsl6v2f4ymn0pcxen3q4x7mzwy0x9xc0x2z27ge5a52v83wspecy2y2a33u62cqr5js00usd6hlc3s8t3r88vhdknm2zgx38yl27au66y4p34hk0kfpz0tn9xwa9cmvmr89kxgy3pvnscqlqa5wnz7gm6txy030j36xsppyxrud649vkahmjvvw4jys8ckdzdvmw2kaa34vg8srvat3fy73t8xgdk2m992uhj5r0p5g5u4y60qhfrz5w9g79d5gyjqqcvlh23fapp5sxt9dmnm4a3jgx05gv720395lt52n3k85gttczmkwgrdmypjuy2cwknnfv3mcda68y089hzca5c4wszucqzfzaaxefnw65uwqpfgcqnfy2gad35zyd7c7a2putmn23vg09m8ej486am4v46mnj5r64ytj02dy5057uuwwfcl9xm9xjkhr6xlqyv7an9vspau0t922u4y3lnfpqmlqfkc82a7t47vh243eqcdtd9k2jg2nwtdjqc8dcatk300pwtdhsak82xpzn9r66chflgdxw86asq8ygswfaj9y2845nrhwrvmn2s6hjc3k27f3e9eh0ju5hdr9w4lwlqz9g5nwlvyc6vfg6uy24vktef295ee8wgc8lquke34x3s44wn23uyg5m9qkazn9rh9d3fpce6tzjdy3m6meckr0vmltjsq7e2d8tcmjlmne2zqwpdgzxgdh5snjuxg6nnr94xgx4kgngxjnvyds8jfsu8fkeszpgpjvupuh2p0y3783ahsp4h7trmz8sfsmee6aeqeewf485l8p8h74q4cuq78dz46pl3qkmdvczgarvft764eds9szquy080t4nwmce3nuj2ds22xk2zpsmykhq27f2w70w4v356cyx55yhp7rpzdzfzs4eyg3j2rf3acat067q06cmtzj7674nu547l95u2revlwuesglaqp4e978e0xv68g58w9hvkc4em27l7jpnvj34t2nudr7969u0mtxuqzqk5y";
+      type = "mlkem768-x25519";
       custody = [ "file" ];
       holder = "electrum";
       roles = [ "machine" ];
     };
     galena = {
-      recipient = "age1jlzegwjhm0kkk5l9qm4s8m0z4fcxvngwlfpzxsjfhq0h8yschehsf72cg7";
-      type = "x25519";
+      recipient = "age1pq1qgy4s89yk5ngp2l62j7yl4x838z65kh3t5czt90nw7nml56k84f63pf4gsggw0kyzqjwlangwjk8e65cgu3a2vt37d38vx5gnl69ngqzszdjkn2srw6r3ute324rxh4x3376wh6c6znhtc7q7xrr3ppg4lghvjaq6sdxc9s0saftuz4py7v4gyh8676jj9m46j622al4emquzvfl8p4jmscy00wtvsu3ys8ezj8pw3dqvzg0nztknrghv6z0tt7djjllh9nn4qnu6hgpzyrxk2gkkkjq4c3q26fnlztqcjq8qmy9dvw3ayc0at260z62rmdq8zs0cs8ugjj3hpfx54hmdc92fy27ulp7539p2v4666zeyafly5lc4fnwg6n8awcj2rvj5hwgvlf5g5sdeazm7mfsve54z4g3nfsyxcse55xw4t6hcr2ugrkms69aaxk7n32axe2fm0r49x5gwwx57vpnz5fqm9mc606x8n99xfavqxue6jzdz3apdjdjct29t2vet3dneuz6cdqmta2k2ezxz52yeqz6rucgnx38nj5g95vupyjuvpd58e9z80uz2zrnwjz75fdhz3heau6msdck58d4wuyzf2uskv89yxkpylj82tqvt7dn336qq6knpa3ha2fqljt3p55zhx09f088rs9522z9rd6hv600wzgyuqy8yq49q4dhrx7fc8snxdfgcphwtfxfhfyfhp2pf02ncuc3ask0yjqrqnmhxlkhpvcfvwl0ulrvyquehp4f0m4nwlvpksg3jk0nnz5nxmzt2cpyesu6cwj0z74g6verqyjhcgnce3ks3ty8lxnusxyzw67g5uf84a4grzj9qchqxwqe37f9l4jnka6khpfgsat0xhx8xlxtx4sc2fpe9z8cqddrnh9lmqeujgns8dpq3svanz2wydtdh4qy77zhs0a0fj3mc5nr7k6s9m7xhaah9mr7p39zjgg0jffhp0jzda3ye0epg5hqpj80g0qsg69swc29clmcvuvfx58mnfzzsf4m3dk6tql7npg33wj4pqkp2eyqxtkkgxrwsued793ttcqt09mj2vg99atyq7ev6342nqntzgf67dpqwqu5yqyaxzatc0pmk0zrjj65wmy2wffgxhryqs9acfkvsqyk459h2tpm7h9mfap67lyc5zej8h94w2450fsu64c8r0r2lhycn2eudtawwzun0gpltc9hek09qfjrtfwrcg8ms8z2cmvh7nftzuhvcmq3g4l2uefll4v3kmgfnrrwkl0vfjrgrk2hxkj3dhn58suhqsgemdkf6scth3ng2l8ztu9zvm4e7z4z2uuurpcc6v8fwqztk6qg4dujz56f5fdul54uj8rejkvdrdz7j9s44r7vsx6yt35mkrzumdtct65ryssyzj9hn984cxetq5h2hv3u5kcsrjh6duapvgndgarqxuvjmt6n5k4gvqnq4d90wgyyxfzar7533cey9m3weg7k2q96523dylzhsyggglr3jntvgc4dup4z5gjvj6624td94p8wc69m6c52geq5t0m3pyzuc6pn7gle4d38d5vkl2wk5fh9x2809w33dyenx66xlzet5dqz5puk4flm77tpz6gssf8gzz8pt8j5md2axd36fd669a95zs3ltzwcm2mzv4dajgxpngm92zmsd0cy2c5qh8p6s0zmymphrrj4jqmhcglxdjq95uu9xyghswscjj0ga9t6fgtpvac525de033xzn3egs79x7tlvnp4mqwvrl78wqgcz6v2j3ux76rj22nnx6h9j5mtrs5ktctqp2xq0qd94vkwguh6uaxwt8pzjymkp3qy4rvy37r4cyxqgrqz9hkn2njtmh2kvlk5tsw7lqvfk64qzznw25zlfcmr5yegpyhn4chzz2c08p0kqff6rku2hureqs3kghea";
+      type = "mlkem768-x25519";
       custody = [ "file" ];
       holder = "galena";
       roles = [ "machine" ];
     };
     magnetite = {
-      recipient = "age1a7a70qcpjemlvk6q4uaf4k77p9eq7lj7wcal5jdj3xuetznyqdrs3mfnsf";
-      type = "x25519";
+      recipient = "age1pq1dxshvseq8xtx48g03xh4m3ncrssza42tffm9p2790367awgawdftc2lhnu7mj0zzev6f9genks3604jfgvdqjgdjcc5429p3faq4p43qfswapj5pj94py3jr874zh32ekzpmck28e32vmgm8kwf648vmzgplylaw7992k9vqpqu36pvh9pr6k0rlgd54kce0j7eec9rmkcxvy4eu3zz66zgz7fmhgd04sj2f3y98gswjt93r0ay4xz35n8vr3q64agensfgmrmvqtf9kql48kyygzzfvk56ruaqzq8h493q5whhrmq69s2jplqczh8fje9ntzc4upxu05xfhl646k8rxd5ukxhkr555fjss7uv9ee726g4h9frn3jgsxmpevp8deh3n5d9lkkgpchrqcnwr65c2k3scsf9p2fjerdfp5xgu09fdxamn6d67vw5ezlvafz0rew7kv084e3tg2dz9rr37vsu4nx9qhwye63q02sdg973f2nhr6mh7xzplsc9ym203rzasqd45xsgm69we3jn0mvfp4qq7kdmzrq5ce3xpgy46scra7cg4kw23xn6qknhtqyr2rzf28hvpxenqkhp55d5engawe5evhcvsvj5uls8gm8m6kzz2t5cwpw3upc64v4k983ne69ylxvqcsjqztlunszv2gauqjfl48gqz3zdfc0ck9m9rztyvhfdwwe2un4gslh5xt859nl3x3yaguzs860gaepuay09rp7w7yzjk7qwjqu5eqz6kdkhkzrqv3rr2qccu6x08yxs5xzff8s27nwz52w3e4ksyekpcaw8qy94pztualwthnu72lgptlaljpwjd497k9y65mg7uw4yvlh9vpakz2ynadesgqqzsu66j8e6asly0xn3dph3st3vt246405qetasvzjyj2pg56dqwf0ugtsacsxaveg8uck6rrspwuvf25c99p76yhp4yp80ku6ps5swn9vmcumjq8fysr8y0acryxz9slxhgnenk4nylpq8kcue8t2sp29txp0xmevwrmq8mnkj0gm339806z0d8mja9ax0vxxz54eqzygtqe8wln5fu9tn7waf949gg4zfct9gtrhr6dpsyvuxqa5sxdcg6crn6xsl55vejprrxfgz4axzctzqz62jr93seykcw72dsqkaunc6p6d7rhysusl24l0qjv0qu3kxqryh2cfgp4xg6y8km069ru40huj9xc3xz63v3md3xzq0ssttyqe87uvkld6qhz63dghe6zp60s5hrazu2053c8x4mamvycwa6rp9ha8rqnkcgryvf3xs69we9pr6cg52zrupelzdfcslvejvkr25wyd2gmg38lvarqxrs4p6xm2kkvrf93ydcu6lye80zhhekupl3r56vuswrh7fn6qgdzttrzc84stj2duwsjr3x8acgszdgqx5sh0xryd9e2c7qv85xzhwvg233ndwyf5vfxenq4ypky5vx2dmfd2tyyrp2k39y6y0cpymg88vt2jtjagernzuflhvw2m592g5v45zf86eya4d5mk7pmuhkkwkqpxe9j52hy26a7jts5hx252cs8sqhtq3yhv24wndahz2vr0ujr40mw2ufcugq4hqk97drnccyyg0dhkdey68rhnp4kd9g5x5njwyqwsdjeeectq2gyythvyene5gq7k2smx9vctgstyx04w3kkvez77jauflzl4fwpd5x8hravfxwprgt22j5dqadqec9qtk2sgdeqh95r46fg2c4z4wtxd8g0q3cruy2rmwgml9zpv3crf7sdycxgxpxrt7fxg3av40dyefxtyn732kzsudgdvkvlfkfdqvf2rdhqygxprucydkam4scwx2zxy0ydj903nj9yhaxfyjy8sa6gheducwz8upc72863c6uwddefhy4dfghd2ca7xg7fe79p";
+      type = "mlkem768-x25519";
       custody = [ "file" ];
       holder = "magnetite";
       roles = [ "machine" ];
     };
     pyrite = {
-      recipient = "age1eajmgz9zvq639zjnmqcaklst6u3s7un8k68nd4klnnlswgtrnylq7twk4v";
-      type = "x25519";
+      recipient = "age1pq12fy3galmhcutkfz77qtrkfgkk2tfcz4vv7kajuug3tztd3mh3yvuvcs4djm04ylx5tq7mswy4m32gn4kfwru8ggyvv0k0jase9eu6ul5n64zscyywyy8gvektkv8c4t9xk7zxlqmlf6vhs6g9ms3jdt2grpmnqz04dea8hr36q7grgejkjqtwzdzsj48ujtkpxcrtveu5euzc56fs3dr4w2lk4uzyph3cr2a80p36f3g4z4t8hjcejlsqwr743hrw778eyy9fj7tkv095rj9fptuqzuxdqdx48ysxmcmv298jj99ly7565nm2ggykuu6hjupvkzmvfssmke8zh7qaxp5za7gwjjjux2ae6tvfdpu3apec2ur53jfuauh8uswsaap8eky9sg59jwe4g3p0f2u6fajttct4kart2jfz3mmv772s9wpf9u5vaflsmudj6sdc6vdm7cktacnfrh48jyah0y0ksc2v42n84hrnp83vmuwwr8xxa6q9atqewqv8uwfs55skz9ugdzuka68ez3kf8gjzlhm63x95eul6ntul2rfj0e5zy3d3g9wx5ps0fce4u0hsjd0y28uvsm0zcz3gpvscsh4cruz2f3tdz9xjsdes7pge74urmeu2dfjn2ps3kpekg6xcrgj5fugxn7rmz8xpa3w5tzuae72f5qw48ala26f2u7qkqwgaheqkwxrcda5v3kl42s9lwfz7xy58h58gstesql6eac9g06qrsvetyme8t8t8dxm2fzlyj52c6s5vwh5jgnatpq9rdk9mz663wqgzhsc3w3g53pq8dnh5p6c0ykjjzmcc6wj02tlqaa8gfd4vnr9e834ztjw8wrpp9xvpv5pu2cj2s939v8xef3ts3s6056j3549e7ldg2p2agz6ttzw6cz23yut2v4gencg2zh0qf3sq6phnrxgrj89gg09m3t3sdfmg0ypar2j4hszsfwe99yeqwrpze4yggy6evds59xz2fq9pptl9w5kyqrcd70vvx8axp8pll9le4zs78ag37xtk3lcjgny6uv67cg6fqdfe654gu4tv7cw06359d2hzvt6y5f93r8prz264kae07xqxz2vvjjeg8eku7xzxygmmezmmgtptqz9j3e8apm8qpfe6g99a7ytetvc89s5aw59dgrydaqhr79687h7v3kdyxfpkryafg6r0sqq89ca236vhvns8228nt54rczu30cggzw557em5f6q57yqsdsqng4rgek0a3npqvreg6f4wuzjg7ul93yuyffvnk5mjegk7q9fkcljnyxw5e7xmutgqg4j427h3vu7h307yvsr3prewq5h6t3jehchk7nfw4cgn6vyem6ejzh8tln6nr3pg60gf67q2jr9zn0yt0pecj0c42rqhup0egv6wxz9vs32q99k5avtjuyxflcyydxj5lthhzsw2d045egkffem6c7qskuj83ypz3etcwwrwrjkks0r9a9nq7668j8fnv6fwt326lezrnq5vtgzhfxyu3n87p9kqvym2r37y5nshdl4fg678mjj6kq8ruddqpdh0qlrckalx44kwz8587q82seyk6v8k5wrsytp77zh8kuvycqq59z9yxewuj350t93slqzq36pvzmtza95s5rjlxncnkvhgzfleq5zs4jp6fmyykccjqwkxytzppfvzamm892y33pqfgghfpyhud4ct4tp7yvsnmzpp484xzrf8vyrqzeer5gc8vlzq3ljyvv6d278ncyfueaxpuwcdc2hxclvzdflgaw2yyq30wxm3x3njqh9y58ndzt9xp2cg2t6pyqu4d5l2a5d5rv3g5m4u8s3ufd7d4p3fekm8gky9tgmg00asa0ujc9uhz3mdeprns4j2ulzs9qrs0hq7ua6wm2m3gakn3auvscv7vq54k4enl9upqqaasxu";
+      type = "mlkem768-x25519";
       custody = [ "file" ];
       holder = "pyrite";
       roles = [ "machine" ];
     };
     rosegold = {
-      recipient = "age1a5wlgkx7q0xrhs20eye8fz6cg6famvcljmy3dwf7ztn94zn6k4fsuu3fcg";
-      type = "x25519";
+      recipient = "age1pq10d2ekmm95qpcvgh3q5ahy09ph726j7uh3xj7g0sndy73demvsrvvm3x5vrxpdjk7q3wwceqcavfhpvc8wx6syy2tzmx44kxqgk539p6p30kxgr8xfpngqnxf3e96ged89aam5n94qj0c42yhlq7rhxx5fun62478j9c96echnrvr59w649uhzz2zmpd69y3uzvuc35up98rgjhf4sc5mqje788t3yzs2dd8h9xt82xh282deuvkpvs4k2le6cx5syee6arr3mqsuzg5vretj4x943sfckzkfsk9eu32mflk6v4zcj4g7tmpfh32j90058rxps3mjulr8zysrvr3sscmkpv53z7p8cgxc465eevufqt290krldqm99su5dpp34ap83pq3zl3n2hwvrsm659nus4xzxhzeqxleh8tj0w0mq6454f5vy42prhjhvypjzpkyp3gf8rys66aqqff3et0nmpqwx39xfxf4f5rej9jnggxl0pndzkevftrqgjrjzm8nj3v4as28a6myrgvf8n3kj8u9jguguqq5ffpkelc8lv930degyuvu6428cx4eq6vv70g2jwk5gftxukct7xfg86pjs8g5ddl62kxfk930rqv5nvsmsarrkwcncr3yq5d256qp572zcw9rrnkvfzcss2peqya9gpdukyvkz5xuwu9n5uclykt4yaa3sezu8g7cxlaj6xn8spjtx024g4ukptmw0xl5ukv5dhqmhlvsm8g82p6ts7d562zc83rc3fq370v9sa56n947rz6dapatqnnm7cy34l5vnyms4qs6gs526svkxq5xcjwjz0pl7xa5da6jyd6ch693zjh3zjn4fykwwdy4uqqsyvm4h68v5h68dv9eha3dyajp4pjf2ny4v88n53p5hwgjv2jedzh2hjlkefwk9q5wfdp3ahp397sstjhyfnawzu9vgda29zenxq76fly500qxhqqc9wg72rvcqfrzc0ck9rf04sdme8zzzk5jzm4jkcsuye4vcwz5yajkgp4ng88c4q7vnytwvrr69v4yk432gx4u4nmjtqw2ykdt445rxm6hqney07ffdrt49s009st8w0n20kluesvhtxmucl8jcup6yqa2xtc3x78jefc9ykz6a7z36cwxu3nj34ujr93nxd5q6e2uvljrx0xejsagjgsn7kx6jpjzh3c53gsxtfynycnqkdzl37fm8tzk60vcfvrknsuyvduj6uvdzmj6972cqsmrwmexdjc4c9qls2uk7hcyrjsgjzqf9yuqsptc7xm6ezl2r93cfven2am9ypswkxecy2v3kwtg55lyxdn33gwxjjdszefeekxfcq85mq92wdvyh99x6ul6wftnq7j3qwlpvgzcuqu5kuwrpfyqk05zg3dnm4r3rqncag22jzhpcxxnh3vdsf4elfn85k9pdp4sssumasy6ywck4crzppyf9as5hjt37zlqqep8ahenjammx4k8en4vyfnnnuceuanmu6fc076sjt0cmdxpe2446wpmkxm3tn2mvckmjsxs77duhlmmre2fdeey2yq8ynqghjfglknn9st3kzrdq6z776dk3j6zn5rcz8ksqwpjgrp8r2cvrgmkjcv3t3x98tgqcz5p3n9ak39ug63j0qls9em3pw0lc0z8r3exxu92cwnpw3erkxnuzxzy0duymuazn8hzvprpwtzlxt90pvy3y9tzhpkxhsu6wdnve2zxq2wqxyaxm5ckxnp6p0r27ue7zzj0vzmhxth62t5axdq4vjdlyd6u8gfj55spt38yz76z2x6lezdxxw4rlfgmjsfqcsj4sancchfhzrvkhu6pw399e2fsfgse049qe357n40ugx5x6st6tukc02suknzdfa363cahhd8yssmspysehu56qe2q4fuqf25tgws3z8ddyc8zz9ft";
+      type = "mlkem768-x25519";
       custody = [ "file" ];
       holder = "rosegold";
       roles = [ "machine" ];
     };
     scheelite = {
-      recipient = "age19udvgudt36yapax0uup3yc6qsqsa62x59sg689jlpp8uhsdv89mq90z3ta";
-      type = "x25519";
+      recipient = "age1pq1evteptqqv5zmw6hnj2mn8c4y2am8mqd8vn39k7ej4p8fwpz2t7ffy7cjktfkjlpxkjq6zsj2jtrcpr2cv00hetxr6pv75st3m2d3r6w83prrsftx4zu2tg56gkd293dmy8yv2qavtzt4ppcz7yusmwgveuqy2zhd6f0zkwmde92yjhlx0luxz7p22uf56es8szgc4th2z9mxj662z663el9nvrae4wu3y6ezrg5f2ppytxcvnz937gqxh4eqxnajwrqp46a3tqdy56d6w0t8wm662fhk5xjqx4svxwljrxk4xkmqh22cufj7ny2cy8dmgqwwtsep5vulga2ugmpmdpkv36vpvqeqjysuf93q37vp0jyqthelzmlsg794p54x3r9fzx0sqggwkkfvax2l0pf6vqx9mg3c3jcmqtwlfr9spcghn6yzegx398rpyw09x9h084y86wc9vp6tndhd5uhrv7wgvzmez8a6crmzvhxcezv2caw2ckjf3lnua4h95ud29v8ehyafeutkclxxa2n22e86j8xhyjmy9p5a83q8hw25wty4nqpg56fqz55u595z62pvnmq2g66eqp93ywav3guj8w968x47ck57qzg7ruww9snmvla9r5qcfg7elpjn96n9sa9m3ylgr9hwp0pzpqp7zvz742wzzryh0zfshd472cwl2xp6s92cpypzqu3cv2jctskuvxqnxtukmq29qv5xjnm8glqw6ty06y9zuv963legp0f64f8wwgj00mnhcvuu4yjwy0fruug2ckppjlffntjcejhmrytuyydps8q7jxr5dktc393th2fmxcnd8nxwvscxztcr26aj38g5wzeww44q7vkxdejhkrjus6ql2jpyu59sqy3nsa5jvmtvgvcmk6l6my447dme9hzndh6xv4fy0fmqtga6atfs86v3cqephguzrycragpjmm5ygtggjshrxjsr2qghh6rp6ldxw239fq0y4daqs35uhetzvyrpezzmvzv4j68n9ypaagqej2jzexxyg3mlq8rh6gw8wdtevjyfyd465uq5htrp4w940tzfdskqnelpstqf2setdwvmnkdfr86udyv4zdz5qmsdmy2wcfvdpngpj8nfjv0nch7c6savt4gmygqgrazykzgqequfv3sqxrqqfz5rp2ducq508zs4q9n42czyguc3gln2nvm7fr5mpq5l2wqy0t9n83hk58j79j8dryqf80pudunky7jsgd2qr3kagr9tf59j706jrvmjnf5vs9373yzz5yv062p2mvm4qnsrkx85jk2hjk9d3rjjtjhu3nt4dxxv5qz4e4c8ramh8whecu6sklj2ck3wdzswgt3mdg5z56zu22unqufvwmq045sehakxv5n52hc9cfjdepz63m2tg4xh8mfvy8n8r2xjuvtp43fcrc8y5mlqxz8tkjhzh4jsn7ahd4t8hsvun9hcceahkeenj9334zju3d3792k84drqn5veqtvmw4643xeqc0ddyw5n65n30rm9d9f3p8dkkp9zu2khgkptjg72jscq28zlhz3p0qgranrs48e5ep6r3l8gv7wu42glxdz4nnvv2xqg9p2antgtuqce9ppxcjguem6k8cmh4y3724myvk5edxpydfsrqr02sv6p5n9u96p5mp3g4l62ydfx3pzu0sxs4smhwd95smju5wxzzch7txnwjzuc4wm2z0txh4xrd8r0ceezvtqemdcpz25qemgqft6eqky54c46xxgen9p6jnw3c5au9djgnn9w9dggy5fkwu7gv7k33fpxuckr505rz0368ga9yyqygxcxphxnfccw2lj6hjvcp0eqaa3lagswsgqk7xl5uspq28xmhjawl0ykt3yzt0yk9tuwk6cxvl5ay4dmukp4spwqw8vcqux05znn73zh9u5ll3ck";
+      type = "mlkem768-x25519";
       custody = [ "file" ];
       holder = "scheelite";
       roles = [ "machine" ];
     };
     stibnite = {
-      recipient = "age1uauytegqg9nn2w72s4te8l5n9azyngvwwyehhklcysd0ehaseaxqcxj08e";
-      type = "x25519";
+      recipient = "age1pq1q0m2yxpke0yvzlmxjkwmkwkzf0utm9ftyl2g08hgcc6ep0pmhp9t6lctyl6vz0etr2ejx93hc45tn47hepqnsvyvsam7u2vwpj3h4vug3fypkf5ft9c80gdpvrqm4x6rerqnqtkhrg7fc225q4ph93a4xctzqlk9s7h4n7rle9msmcv2szmqkfcg6ulnw36tr24twph5vf5h3pkm3z5fn5m0etv548pgdapdzszejyh29s93tgk2gjckvzkrktyjk9xda9c9geg2s0uknsawzcve6y638ev6jkgclng89y27wyqyljyahfrqkxyy9a2nw2f3hg7yz6zc5ysu9sngt59qz9shs2v580rrzuq5l848w2x2wz2fjxva0zqw6vd9lyymxy2ev7ydy3c5vw8yrja0ak23fpesq6yuk64l09ncpgkz8z42cs0shx7jg3wezq0qjvmrt542phgec4y2hq94slr7pyggpxwgk88szujtzt3g69aeyv4f22arkgnpzslcdjsmkssat6m4r4tmtfphsd42ku28mx4da6n6emvvdmp5hl0ynjs8hqlyekuhjr64exj5vnewzzghh39lcfq570mcejd2f4t392zsc0qnxvgt686nudt24lhg5l89awsat6un7eajracm4l7a3fu32sxzcxkg3cmcsd7ffdt83dtrz2dytss4am7g8g3hcwqf2gsmhd8nnyjyyd9ym4tmhgfpk3x7eg2ufcs3seas3qtup7wxyu9ysgwktdj5cecnrvs287dhgjwyhwqvz0p2ysa26fvukwnagn83e9fwd3ekfxduxyyyrl35ev9ygpffnd3g0tmz99tkxejc4p8nn2agkvzpks9nzvv8gmu4yyc26e844calsuuj7xhgdr88g3n9zkr5rxntzr98p77k8607cuv0rzs5rxt2m46ngp6p8z8lkvccwkpy9xm2jr5vln792635x9a89xr76vp545g25hfj0s45n2v8y7ejaus0alefhxwqfzsxnfjs8q8cu4mqdc6td82j57st2axqs7q54vyjrevzu5v6h0w5jmma8yf8g2uw0hn9507zj0kln0hnmq4qk3ghsdemluzfemq42clhjwhlvdguew4gehprznk7vsmzwzw3xwn8lkxpqq9h2j7lvtngfvpzxq9fu55ktp6m894wwsejv2uuhfx9alvqegdrrswxs9j97fs8k09vacjpnd8u3jfhkspdxzww88p2s4vgwqave87rrxhjs6urz2wf8qgmthtut8sqy7rj67dems7qpdp8fzkyqqqkwu0ytffzlw5qlhgtmevz058y279fey3u06yrmcdjf9pfgvx2gl8f7vg4d2tv23gm8nt20dvppja0xtrt87mcv2rh97xr9dx5ve527d6p035cwnw85um45ytcen6gm2yu3xfg4amfcjne062cq4wnssyumjpcqhrvwyg832awpdz7g89dpjdj7kg9j7f5n3enzgl0rpjqgwyyxsq3vlp3wvfx5d43690v4xvjy9e6j42qyhdpzdkc7g7vf6ur6fpmh8k2y7rytrlv7uh9fw46kdtukstk44lagzyse2ae754hf6ur4zqkcfsazthhpsl2uw24qznqjdceyv3vxrz09fuuagqgtpe9fu3vt32p03thsdknq5mxhfstjs33s85v2lt9rsnppejl7xr97vfztqlkjc8lhv9ha3qz025ylk3r94hm2emes2wmw6c2nj2j6ysm4s6wg22jg29qe3qahrzvxuvnetgmk4p59wk4zpem7je64xlc8jrerjek0wgppzxz5dqpn3ee80502fcchqxy4fdy8d8u7t6jx0w3adr7tzzdzrssh8h99u3ljsw4zf6u0hktmvqjkpcnd4zwwmwayl585cz99k37z3fdmjr0umg4en6uufhnds6r8g8ecz3n";
+      type = "mlkem768-x25519";
       custody = [ "file" ];
       holder = "stibnite";
       roles = [ "machine" ];
     };
   };
 
-  flake.secretRotation.secrets = lib.listToAttrs (
-    map
-      (host: {
-        name = "sops:${host}-age.key";
-        value = {
-          origin = "generated";
-          place = "clan";
-          procedure = "rekey-reader";
-          class = "recipient-key";
-          unlocks = [ host ];
-        };
-      })
-      [
-        "argentum"
-        "cinnabar"
-        "electrum"
-        "galena"
-        "magnetite"
-        "pyrite"
-        "rosegold"
-        "scheelite"
-        "stibnite"
-      ]
-  );
+  flake.secretRotation.secrets =
+    lib.listToAttrs (
+      map
+        (host: {
+          name = "sops:${host}-age.key";
+          value = {
+            origin = "generated";
+            place = "clan";
+            procedure = "rekey-reader";
+            class = "recipient-key";
+            unlocks = [ host ];
+          };
+        })
+        [
+          "argentum"
+          "cinnabar"
+          "electrum"
+          "galena"
+          "magnetite"
+          "pyrite"
+          "rosegold"
+          "scheelite"
+          "stibnite"
+        ]
+    )
+    # The earlier machine keys that are still held: each unlocks no reader, but
+    # opens every revision of its machine's secrets that named it, so those
+    # values stay due as held by a removed reader that is not destroyed. Once
+    # the earlier identity is deleted from the stored key file and from the
+    # machine, the entry goes and the recipient joins destroyedReaders.
+    // lib.mapAttrs' (
+      host: was:
+      lib.nameValuePair "outside:reader-${host}-x25519" {
+        select = "The private half of ${host}'s earlier machine key (${was}), kept after the current one in sops/secrets/${host}-age.key and in /var/lib/sops-nix/key.txt on ${host}; it opens every revision of ${host}'s secrets from before it left them";
+        origin = "generated";
+        place = "clan";
+        procedure = "unrecorded";
+        class = "recipient-key";
+      }
+    ) earlier;
 }

@@ -193,6 +193,9 @@ in
           pkgs.age
           pkgs.ssh-to-age
           pkgs.sops
+          # apply-public-halves and reencrypt-all act on the checkout they are
+          # run in, so they come from that checkout's own shell.
+          self'.packages.reader-reencryption
           # Identity administration; version tracks the kanidm server on magnetite
           pkgs.kanidm_1_12
           # Kubernetes cluster management

@@ -4,9 +4,9 @@
 #
 # Env-var contract:
 #   SOPS_AGE_KEY         (env, required) the private half of the reader key
-#                        `&ci` in .sops.yaml, the one reader of
+#                        `&k3d-local` in .sops.yaml, the one reader of
 #                        secrets/clusters/local held for the cluster
-#   K3D_SOPS_RECIPIENT   set by the app's wrapper to readerKeys.ci's
+#   K3D_SOPS_RECIPIENT   set by the app's wrapper to readerKeys.k3d-local's
 #                        recipient; the key is refused unless it is exactly
 #                        one identity whose public half is that recipient
 #
@@ -18,11 +18,11 @@
 #
 #   No key file is read: a workstation's sops key file holds the person's
 #   own identities, which read files the cluster has no business opening,
-#   so only the `&ci` identity ever enters the cluster.
+#   so only the `&k3d-local` identity ever enters the cluster.
 #
 #   Caller mechanisms:
-#     - Local dev:    SOPS_AGE_KEY exported from the Bitwarden SSH key
-#                     sops-ci-ssh converted by `ssh-to-age -private-key`
+#     - Local dev:    SOPS_AGE_KEY exported from the k3d-local identity kept
+#                     in the person's Bitwarden vault
 #     - GHA env:      `env:` block with SOPS_AGE_KEY from repo secrets in
 #                     .github/workflows/test-cluster.yaml, reached through
 #                     the transitive caller (k3d-integration-ci)
@@ -40,10 +40,10 @@ byte-identical. Requires kubectl context pointing at the live k3d
 cluster.
 
 Key source:
-  SOPS_AGE_KEY   environment variable holding the &ci identity of
+  SOPS_AGE_KEY   environment variable holding the &k3d-local identity of
                  .sops.yaml and nothing else (CI: the repository secret;
-                 locally: the Bitwarden SSH key sops-ci-ssh converted by
-                 ssh-to-age -private-key). No key file is read.
+                 locally: the same identity, kept in the person's Bitwarden
+                 vault). No key file is read.
 EOF
     exit 0
     ;;
@@ -55,7 +55,7 @@ esac
 # points at the contract rather than an opaque kubectl/api error.
 if [ -z "${SOPS_AGE_KEY:-}" ]; then
   echo "error: SOPS_AGE_KEY is not set" >&2
-  echo "  set it to the &ci identity (recipient ${K3D_SOPS_RECIPIENT}); no key file is read" >&2
+  echo "  set it to the &k3d-local identity (recipient ${K3D_SOPS_RECIPIENT}); no key file is read" >&2
   exit 1
 fi
 
@@ -69,12 +69,12 @@ if ! recipients=$(age-keygen -y "$KEYFILE" 2>/dev/null); then
   exit 1
 fi
 if [ "$recipients" != "$K3D_SOPS_RECIPIENT" ]; then
-  echo "error: SOPS_AGE_KEY must hold only the &ci identity (recipient ${K3D_SOPS_RECIPIENT})" >&2
+  echo "error: SOPS_AGE_KEY must hold only the &k3d-local identity (recipient ${K3D_SOPS_RECIPIENT})" >&2
   echo "  its public halves are:" >&2
   printf '    %s\n' "$recipients" >&2
   exit 1
 fi
-echo "Using the &ci identity from SOPS_AGE_KEY"
+echo "Using the &k3d-local identity from SOPS_AGE_KEY"
 
 kubectl create namespace sops-secrets-operator \
   --dry-run=client -o yaml | kubectl apply -f -

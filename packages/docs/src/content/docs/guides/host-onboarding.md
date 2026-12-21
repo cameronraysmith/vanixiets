@@ -150,7 +150,7 @@ If this succeeds, deployment should work.
 
 ### Step 5: Install the machine key (hosts with clan vars)
 
-If the repository holds a machine key for this host (`sops/secrets/<hostname>-age.key` exists), install it before the first activation, from a machine that holds the operator identity:
+If the repository holds a machine key for this host (`sops/secrets/<hostname>-age.key` exists), install it before the first activation, with a key that reads that stored machine key ([Installing a darwin host's machine key](/guides/secrets-management#installing-a-darwin-hosts-machine-key)):
 
 ```bash
 clan vars upload <hostname>
@@ -184,25 +184,26 @@ After deployment:
 
 ### Step 7: Set up your workstation age key (legacy sops tree)
 
-Your home-manager secrets (`secrets/home-manager/users/<user>/secrets.yaml`) decrypt with your personal age key in `~/.config/sops/age/keys.txt`.
-That key is generated with `age-keygen` the first time and copied to each further workstation, never derived from an SSH key; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
+Your home-manager secrets (`secrets/home-manager/users/<user>/secrets.yaml`) decrypt with your home key in `~/.config/sops/age/keys.txt`.
+That key is generated with `age-keygen -pq` in your account on this workstation and stays there: each workstation's home has its own key, never copied and never derived from an SSH key; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
 
 A new user's public key is recorded in `flake.secretRotation.readerKeys` (`modules/lib/secret-rotation/`) and added to `.sops.yaml` as an anchor named after that entry, with a rule for that user's home secrets (see the [Secrets Setup Tutorial](/tutorials/secrets-setup)):
 
 ```yaml
 keys:
-  - &yourname-user age1pq1...   # the recipient readerKeys.yourname-user records
+  - &yourname-home-thishost age1pq1...   # the recipient readerKeys.yourname-home-thishost records
 
 creation_rules:
   - path_regex: secrets/home-manager/users/yourname/.*\.yaml$
     key_groups:
       - age:
-        - *admin
-        - *admin-user
-        - *yourname-user
+        - *root-stibnite-32720546
+        - *root-pyrite-32720759
+        - *recovery
+        - *yourname-home-thishost
 ```
 
-Then run `just secrets update-all-keys` and `nix build .#checks.x86_64-linux.sops-correspondence`.
+Then run `just secrets update-all-keys`, with a root key or the recovery key in reach, and `nix build .#checks.x86_64-linux.sops-correspondence`.
 
 #### Verify secrets decrypt
 
@@ -320,7 +321,7 @@ NixOS hosts are managed by [clan](/concepts/clan-integration), which provides:
 
 Before starting, ensure you have:
 - SSH access to deploy machine (or physical access for initial install)
-- Your personal age key at `~/.config/sops/age/keys.txt` (operator identity, for encrypting secrets to the new host)
+- A root key or the recovery key, for encrypting secrets to the new host; no account's own key reads every file
 - Cloud provider credentials (for new VMs):
   - Hetzner: API token
   - GCP: Service account JSON
@@ -624,7 +625,7 @@ After the SSH daemon restarts with the new key, SSH connections will work normal
 
 ## Secrets management
 
-Secrets live in two sops trees that share one operator identity.
+Secrets live in two sops trees; the root keys and the recovery key read every file of both.
 See the [Secrets Management Guide](/guides/secrets-management) for procedures and [Clan Integration](/concepts/clan-integration#secrets-management) for how clan fits in.
 
 ### Clan vars (machine secrets)
@@ -658,7 +659,7 @@ clan vars generate <machine>
 - Personal credentials
 - MCP server secrets
 
-**Setup**: derive your personal age key from your Bitwarden SSH key ([Workstation age key](/guides/secrets-management#workstation-age-key)), then edit your file:
+**Setup**: generate your home age key on the host ([Workstation age key](/guides/secrets-management#workstation-age-key)), then edit your file:
 ```bash
 sops secrets/home-manager/users/<username>/secrets.yaml
 ```
@@ -667,7 +668,7 @@ sops secrets/home-manager/users/<username>/secrets.yaml
 
 **Location on target**: `~/.config/sops-nix/secrets/`
 
-**Platforms**: All (darwin and NixOS), with the personal key provisioned differently per platform: derived from Bitwarden into the XDG path on darwin, and delivered by `hm-sops-bridge` from `/run/secrets/<id>-age-key` on NixOS.
+**Platforms**: All (darwin and NixOS), with the home key provisioned differently per platform: generated in the account into the XDG path on darwin, and delivered by `hm-sops-bridge` from `/run/secrets/<id>-age-key` on NixOS.
 
 ### Platform secret comparison
 
@@ -759,7 +760,7 @@ age-keygen -y ~/.config/sops/age/keys.txt
 yq '.sops.age[].recipient' secrets/home-manager/users/<username>/secrets.yaml
 ```
 
-**Solution**: derive your key from Bitwarden if it is missing ([Workstation age key](/guides/secrets-management#workstation-age-key)); if your anchor is in `.sops.yaml` but not among the file's recipients, run `just secrets update-all-keys`.
+**Solution**: generate your key if it is missing ([Workstation age key](/guides/secrets-management#workstation-age-key)); if your anchor is in `.sops.yaml` but not among the file's recipients, run `just secrets update-all-keys` with a root key or the recovery key.
 
 ### NixOS: clan machines install fails
 
@@ -811,7 +812,7 @@ A successful darwin onboarding:
 - [ ] Nix installed with flakes enabled
 - [ ] Machine key installed (`clan vars upload <hostname>`) if the host has one
 - [ ] `just activate` completes without errors
-- [ ] Personal age key at `~/.config/sops/age/keys.txt`, derived from Bitwarden
+- [ ] Home age key at `~/.config/sops/age/keys.txt`, generated in the account on this host
 - [ ] Zerotier connected to network `db4344343b14b903`
 - [ ] Secrets decrypting via sops-nix
 

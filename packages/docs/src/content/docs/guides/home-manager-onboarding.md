@@ -116,20 +116,21 @@ On a NixOS host, the user's clan instance (`modules/clan/inventory/services/user
 
 User secrets live in the legacy sops tree, one file per user.
 
-The user generates a new age key with `age-keygen`, never deriving it from an SSH key ([Workstation age key](/guides/secrets-management#workstation-age-key)).
-Record its public half in `flake.secretRotation.readerKeys` (`modules/lib/secret-rotation/`) under the anchor's name, with `clanUsers` if the user is also a clan user, then add the anchor to `.sops.yaml` with a rule for their file:
+The user generates a new age key in their own account on the host, with `age-keygen -pq`, never deriving it from an SSH key ([Workstation age key](/guides/secrets-management#workstation-age-key)).
+Record its public half in `flake.secretRotation.readerKeys` (`modules/lib/secret-rotation/`) under the anchor's name, `<user>-home-<host>`, then add the anchor to `.sops.yaml` with a rule for their file:
 
 ```yaml
 keys:
-  - &raquel-user age1xxx...
+  - &raquel-home-argentum age1pq1xxx...
 
 creation_rules:
   - path_regex: secrets/home-manager/users/raquel/.*\.yaml$
     key_groups:
       - age:
-        - *admin        # offline recovery
-        - *admin-user   # operator, to maintain the file
-        - *raquel-user
+        - *root-stibnite-32720546   # root keys, to maintain the file
+        - *root-pyrite-32720759
+        - *recovery                 # recovery
+        - *raquel-home-argentum
 ```
 
 `checks.x86_64-linux.sops-correspondence` fails until the anchor equals the recorded recipient. Then create the secrets file:
@@ -170,8 +171,8 @@ On a NixOS host whose attachment bridges this user's key (`sopsBridge`, true by 
 
 ### Step 5: Provision the user's age key
 
-On a darwin host, the user derives the key from their SSH key in Bitwarden and appends it to `~/.config/sops/age/keys.txt`; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
-Never generate an unrelated age key: the key must be the image of the SSH key the repository records for the user, or the correspondence check fails.
+On a darwin host, the user generates the key in their own account and appends it to `~/.config/sops/age/keys.txt`; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
+Record its public half in `flake.secretRotation.readerKeys` before any file names it, or the correspondence check fails.
 
 On a clan-managed NixOS host, do not generate a key on the host.
 Set `flake.users.<user>.meta.sopsAgeKeyId`, attach the user to the host (`flake.fleet.hosts.<host>.users.<user> = { };`, which bridges the key on NixOS), and commit the user's age private key as `secrets/bridge/<id>-age-key.enc` encrypted to that machine's age key.
@@ -380,7 +381,7 @@ All users use [sops-nix](/concepts/clan-integration#secrets-management) for pers
 
 ### Derive your age key
 
-Your key is derived from your SSH key in Bitwarden, never generated separately; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
+Your key is generated in your account on this host, never derived from an SSH key and never copied from another host; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
 
 ### Get public key
 
@@ -392,15 +393,16 @@ age-keygen -y ~/.config/sops/age/keys.txt
 
 ```yaml
 keys:
-  - &raquel-user age1xxx...
+  - &raquel-home-argentum age1pq1xxx...
 
 creation_rules:
   - path_regex: secrets/home-manager/users/raquel/.*\.yaml$
     key_groups:
       - age:
-        - *admin
-        - *admin-user
-        - *raquel-user
+        - *root-stibnite-32720546
+        - *root-pyrite-32720759
+        - *recovery
+        - *raquel-home-argentum
 ```
 
 ### Create secrets file
@@ -480,7 +482,7 @@ systemctl --user start sops-nix
 age-keygen -y ~/.config/sops/age/keys.txt
 ```
 
-If the file is missing, derive the key again from Bitwarden ([Workstation age key](/guides/secrets-management#workstation-age-key)); it is the same key every time, so `.sops.yaml` needs no change.
+If the file is missing, the key is gone: generate a new one ([Workstation age key](/guides/secrets-management#workstation-age-key)) and have it recorded in place of the old one, in the registry, in `.sops.yaml` and in your secrets file.
 
 ### User module not found
 

@@ -1,0 +1,188 @@
+{
+  "keys": [
+    {
+      "name": "argentum",
+      "old": "age10yhfnyhs4u8t35wruqm6ts7vu4g30489mzt6vtrt95qk6xxkvsfs9f8tew",
+      "keyJson": "sops/machines/argentum/key.json",
+      "registry": "modules/lib/secret-rotation/machines.nix",
+      "stored": "sops/secrets/argentum-age.key/secret",
+      "keepsEarlier": true,
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "fleet-deployer"]
+    },
+    {
+      "name": "cinnabar",
+      "old": "age1j3wqa539kjrdtthzm8qep0f2llsycs5wz8g0v7596jrkj60qjdnq4acjaj",
+      "anchor": true,
+      "keyJson": "sops/machines/cinnabar/key.json",
+      "registry": "modules/lib/secret-rotation/machines.nix",
+      "stored": "sops/secrets/cinnabar-age.key/secret",
+      "keepsEarlier": true,
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "fleet-deployer"]
+    },
+    {
+      "name": "electrum",
+      "old": "age195r8vrsxqxmljgmxf3reeqyxzj2lh6mldxep8uf7npjs2f2e7q7shxlsfp",
+      "anchor": true,
+      "keyJson": "sops/machines/electrum/key.json",
+      "registry": "modules/lib/secret-rotation/machines.nix",
+      "stored": "sops/secrets/electrum-age.key/secret",
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery"]
+    },
+    {
+      "name": "galena",
+      "old": "age1jlzegwjhm0kkk5l9qm4s8m0z4fcxvngwlfpzxsjfhq0h8yschehsf72cg7",
+      "anchor": true,
+      "keyJson": "sops/machines/galena/key.json",
+      "registry": "modules/lib/secret-rotation/machines.nix",
+      "stored": "sops/secrets/galena-age.key/secret",
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery"]
+    },
+    {
+      "name": "magnetite",
+      "old": "age1a7a70qcpjemlvk6q4uaf4k77p9eq7lj7wcal5jdj3xuetznyqdrs3mfnsf",
+      "anchor": true,
+      "keyJson": "sops/machines/magnetite/key.json",
+      "registry": "modules/lib/secret-rotation/machines.nix",
+      "stored": "sops/secrets/magnetite-age.key/secret",
+      "keepsEarlier": true,
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "fleet-deployer"]
+    },
+    {
+      "name": "pyrite",
+      "old": "age1eajmgz9zvq639zjnmqcaklst6u3s7un8k68nd4klnnlswgtrnylq7twk4v",
+      "anchor": true,
+      "keyJson": "sops/machines/pyrite/key.json",
+      "registry": "modules/lib/secret-rotation/machines.nix",
+      "stored": "sops/secrets/pyrite-age.key/secret",
+      "keepsEarlier": true,
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "fleet-deployer"]
+    },
+    {
+      "name": "rosegold",
+      "old": "age1a5wlgkx7q0xrhs20eye8fz6cg6famvcljmy3dwf7ztn94zn6k4fsuu3fcg",
+      "keyJson": "sops/machines/rosegold/key.json",
+      "registry": "modules/lib/secret-rotation/machines.nix",
+      "stored": "sops/secrets/rosegold-age.key/secret",
+      "keepsEarlier": true,
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "fleet-deployer"]
+    },
+    {
+      "name": "scheelite",
+      "old": "age19udvgudt36yapax0uup3yc6qsqsa62x59sg689jlpp8uhsdv89mq90z3ta",
+      "anchor": true,
+      "keyJson": "sops/machines/scheelite/key.json",
+      "registry": "modules/lib/secret-rotation/machines.nix",
+      "stored": "sops/secrets/scheelite-age.key/secret",
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery"]
+    },
+    {
+      "name": "stibnite",
+      "old": "age1uauytegqg9nn2w72s4te8l5n9azyngvwwyehhklcysd0ehaseaxqcxj08e",
+      "keyJson": "sops/machines/stibnite/key.json",
+      "registry": "modules/lib/secret-rotation/machines.nix",
+      "stored": "sops/secrets/stibnite-age.key/secret",
+      "keepsEarlier": true,
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "crs58-home-stibnite"]
+    },
+    {
+      "name": "k3d-local",
+      "old": "age1ldx73kk4kvl3mycjdhngxrrv69wn7cvhreqwzl0gphuftnj5pulqaprgel",
+      "anchor": true,
+      "outside": [
+        "k3d-local, for local cluster runs: store the AGE-SECRET-KEY-PQ-1 line of {file} as a new item of your password manager",
+        "k3d-local, for the test-cluster workflow, which decrypts with it from then on: gh secret set SOPS_AGE_KEY --repo cameronraysmith/vanixiets < {file}"
+      ],
+      "registry": "modules/lib/secret-rotation/operator.nix"
+    },
+    {
+      "name": "claude-sandbox",
+      "old": "age1sfddwr9waenu8du9mpxj7l4cfz7w3pkng4tc6xk4k4z09wj9tu8smr9xcf",
+      "anchor": true,
+      "outside": [
+        "claude-sandbox: store the AGE-SECRET-KEY-PQ-1 line of {file} as a new item of your password manager",
+        "claude-sandbox, for the cloud environment, whose sessions decrypt with it from then on: on claude.ai, in the environment's settings, replace the value of SOPS_AGE_KEY with that line, typed into the settings directly, never through chat or the clipboard"
+      ],
+      "registry": "modules/lib/secret-rotation/operator.nix"
+    },
+    {
+      "name": "raquel-home-argentum",
+      "old": "age12w0rmmskrds6m334w7qrcmpms5lpe3llah6wf8ry5jtatvuxku2sarl8ut",
+      "anchor": true,
+      "registry": "modules/lib/secret-rotation/operator.nix"
+    },
+    {
+      "name": "christophersmith-home-argentum",
+      "old": "age1xz7gmqx7m0pn8u2nq8x05efq6dj52ym6c9gat5xj4am6x9sauq6sfzd2fn",
+      "anchor": true,
+      "registry": "modules/lib/secret-rotation/operator.nix"
+    },
+    {
+      "name": "janettesmith-home-rosegold",
+      "old": "age1mqfqckczkulpne7265j5cxn0pspdlxd3d0kav368u2c2fwknnc4qe27dec",
+      "anchor": true,
+      "registry": "modules/lib/secret-rotation/operator.nix"
+    },
+    {
+      "name": "runner-home-stibnite",
+      "old": "age1e4stxh6x4xzvyjhc5rg3vj2e4u5696mu0szccaxeg5hnuw65duvstap9n8",
+      "anchor": true,
+      "registry": "modules/lib/secret-rotation/operator.nix"
+    },
+    {
+      "name": "crs58-home-nixos",
+      "old": null,
+      "anchor": true,
+      "registry": "modules/lib/secret-rotation/operator.nix",
+      "stored": "secrets/bridge/crs58-age-key.enc",
+      "storedReaders": [
+        "root-stibnite-32720546",
+        "root-pyrite-32720759",
+        "recovery",
+        "cinnabar",
+        "electrum",
+        "galena",
+        "magnetite",
+        "pyrite",
+        "scheelite"
+      ]
+    },
+    {
+      "name": "crs58-home-argentum",
+      "old": null,
+      "anchor": true,
+      "registry": "modules/lib/secret-rotation/operator.nix"
+    },
+    {
+      "name": "crs58-home-rosegold",
+      "old": null,
+      "anchor": true,
+      "registry": "modules/lib/secret-rotation/operator.nix"
+    }
+  ],
+  "retired": [
+    "age1vn8fpkmkzkjttcuc3prq3jrp7t5fsrdqey74ydu5p88keqmcupvs8jtmv8",
+    "age1vy7wsnf8eg5229evq3ywup285jzk9cntsx5hhddjtwsjh0kf4c6s9fmalv"
+  ],
+  "gains": [
+    {
+      "file": "secrets/home-manager/users/crs58/secrets.yaml",
+      "inPlaceOf": "age1vn8fpkmkzkjttcuc3prq3jrp7t5fsrdqey74ydu5p88keqmcupvs8jtmv8",
+      "keys": ["crs58-home-nixos", "crs58-home-argentum", "crs58-home-rosegold"]
+    }
+  ],
+  "mustLack": {
+    "leaf": "ssh-signing-key",
+    "files": [
+      "secrets/home-manager/users/crs58/secrets.yaml",
+      "secrets/home-manager/users/raquel/secrets.yaml",
+      "secrets/home-manager/users/janettesmith/secrets.yaml",
+      "secrets/home-manager/users/christophersmith/secrets.yaml",
+      "secrets/home-manager/users/runner/secrets.yaml"
+    ]
+  },
+  "afterwards": [
+    "Until this change is on main, a test-cluster workflow run after the GitHub secret is set, and a cloud session after the environment's setting is replaced, do not decrypt.",
+    "An agent session then checks the result with no key: every file's readers against the readers before, `clan vars check` for each machine, and the checks sops-correspondence, secret-rotation-registry and secrets-encryption-integrity.",
+    "Only then is the working copy squashed into the prepared change and published. This command does neither."
+  ]
+}

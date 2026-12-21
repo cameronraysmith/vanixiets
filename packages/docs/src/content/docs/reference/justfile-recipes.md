@@ -125,7 +125,7 @@ Run the local k3d cluster and its integration tests: up, deploy, full, integrati
 
 | Recipe | Parameters | Description |
 |--------|------------|-------------|
-| `just k3d bootstrap-secrets` | `*ARGS` | Bootstrap the secrets required before first deployment (idempotent), from SOPS_AGE_KEY, which must hold only the &ci identity |
+| `just k3d bootstrap-secrets` | `*ARGS` | Bootstrap the secrets required before first deployment (idempotent), from SOPS_AGE_KEY, which must hold only the &k3d-local identity |
 | `just k3d configure-dns` | `*ARGS` | Configure CoreDNS to answer &lt;name&gt;.&lt;a.b.c.d&gt;.sslip.io in-cluster with a.b.c.d, forwarding only other sslip.io names to public DNS resolvers |
 | `just k3d deploy` |  | Deploy to the k3d cluster in stages: foundation (CNI) first, since infrastructure pods cannot schedule before it is ready, then infrastructure |
 | `just k3d down` |  | Delete local k3d cluster |

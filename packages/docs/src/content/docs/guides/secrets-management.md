@@ -10,26 +10,26 @@ For a learning-oriented walkthrough, see the [Secrets Setup Tutorial](/tutorials
 
 ## Architecture
 
-vanixiets keeps secrets in two sops trees that share one operator identity.
+vanixiets keeps secrets in two sops trees.
+The two YubiKey root keys and the recovery key read every file of both; every other key reads only the files of the machine, home or cluster it serves, and every reader is post-quantum.
 
-**Clan's store** (`sops/` and `vars/`) holds admin keys, machine keys and generated secrets.
+**Clan's store** (`sops/` and `vars/`) holds the root and recovery keys, machine keys and generated secrets.
 
-- **Admin keys:** `sops/users/{cameron,crs58}/key.json` are both the `ssh-to-age` image of crs58's Ed25519 key ending `sqSGyUH+`, which no host authorizes for login; the recipient does not depend on that key being a login key. The same key is the `.sops.yaml` anchor `&admin-user`, the operator identity.
 - **Root and recovery keys:** `sops/users/root/key.json` lists the two YubiKey root keys and `sops/users/recovery/key.json` the post-quantum recovery key. Both users are members of the sops group `custodians`, which every clan secret names and which is every machine's `clan.core.sops.defaultGroups`, so both keys read every secret and var clan stores. The root keys need the YubiKey, its PIN and a touch. The recovery key is an item in crs58's Bitwarden vault and needs neither, so the vault alone opens every secret in both trees, wherever it is synced and unlocked: on Bitwarden's servers in encrypted form and on every device logged in to it, phones included. That stays true once the classical keys are retired, and for every revision already committed.
 - **stibnite's home key:** `sops/users/crs58-home-stibnite/key.json` is crs58's home key file on stibnite, `~/.config/sops/age/home.txt`. It reads crs58's home secrets and, because stibnite deploys itself from that account, stibnite's machine key, and nothing else.
-- **Machine keys:** `sops/machines/<machine>/key.json` holds each machine's public key, for the six NixOS hosts and for stibnite, rosegold and argentum. Each private key is in `sops/secrets/<machine>-age.key/secret`, encrypted to the admin user, which is the recovery chain for machine keys.
-- **Generated secrets:** `clan vars generate` writes them under `vars/per-machine/<machine>/` and `vars/shared/`, encrypted to the machine and its users.
+- **Machine keys:** `sops/machines/<machine>/key.json` holds each machine's public key, for the six NixOS hosts and for stibnite, rosegold and argentum. Each private key is in `sops/secrets/<machine>-age.key/secret`, encrypted to the root keys and the recovery key and to the key that deploys the machine: the fleet deployer's for cinnabar, magnetite, pyrite, argentum and rosegold, and stibnite's home key for stibnite. The cloud machines that are switched off (electrum, galena, scheelite) have no deployer among their readers: only the root keys and the recovery key read their machine keys and the OpenTofu credentials, so only the person holding one of those can install such a machine (`with-root-key nix run .#terraform`, which runs `clan machines install`). A machine that was running when its key was last replaced holds the earlier identity after the current one, in the stored file and in `/var/lib/sops-nix/key.txt`, so that a rollback to an earlier generation still decrypts.
+- **Generated secrets:** `clan vars generate` writes them under `vars/per-machine/<machine>/` and `vars/shared/`, encrypted to the machine, the root keys and the recovery key.
 - **On the host:** sops-nix reads the machine key from `/var/lib/sops-nix/key.txt`. Only `clan machines update`, `clan machines install` and `clan vars upload <machine>` write that file; a local activation never does. Darwin hosts are activated locally with `just activate`, so each needs `clan vars upload <host>` once, and the activation guard enforces it (see [Installing a darwin host's machine key](#installing-a-darwin-hosts-machine-key)).
 
 **The legacy tree** (`.sops.yaml` and `secrets/`) carries the secrets that are not clan vars.
 
-- **Home-manager user secrets:** `secrets/home-manager/users/<user>/secrets.yaml`, set as `sops.defaultSopsFile` in `modules/home/users/<user>/default.nix`. Each home decrypts them with `~/.config/sops/age/keys.txt` (`modules/home/base/sops.nix`).
-- **Bridge keys:** on NixOS, `hm-sops-bridge` delivers a user's age key from `secrets/bridge/<identity>-age-key.enc`, which is encrypted to the NixOS machine keys, so NixOS homes need no hand-placed `keys.txt`.
-- **Operator credentials:** `secrets/shared.yaml` (forge, DNS and cache credentials), read by `just` recipes. Only the operator identity, the root keys and the two recovery keys can read it.
-- **Cluster secrets:** `secrets/clusters/local/`, also read in CI through the `SOPS_AGE_KEY` secret (the `&ci` key).
+- **Home-manager user secrets:** `secrets/home-manager/users/<user>/secrets.yaml`, set as `sops.defaultSopsFile` in `modules/home/users/<user>/default.nix`. Each home decrypts them with its own home key, generated in that account on that host and held nowhere else: `~/.config/sops/age/keys.txt` on a Mac (`modules/home/base/sops.nix`), `~/.config/sops/age/home.txt` for crs58 on stibnite.
+- **Bridge keys:** on NixOS, `hm-sops-bridge` delivers crs58's NixOS home key from `secrets/bridge/crs58-age-key.enc`, which is encrypted to the NixOS machine keys, the root keys and the recovery key, so NixOS homes need no hand-placed `keys.txt`. The key was generated straight into that file and exists nowhere else.
+- **Operator credentials:** `secrets/shared.yaml` (forge, DNS and cache credentials), read by `just` recipes. Only the root keys and the recovery key can read it.
+- **Cluster secrets:** `secrets/clusters/local/`, read by the local k3d cluster's key `&k3d-local`, which a workflow run takes from the `SOPS_AGE_KEY` secret and a local run from the person's Bitwarden vault.
 - **The `claude-sandbox` profile**, whose key the Claude Code cloud environment supplies in `SOPS_AGE_KEY`.
 
-**Bitwarden** holds the SSH key pairs (items of type SSH key named `sops-<identity>-user-ssh`) whose `ssh-to-age` images are the legacy tree's user recipients today. It is the source for bridge keys. It holds no clan machine key. It holds the post-quantum recovery key, `&recovery`, which is to replace the `&admin` key; `&admin` is an offline recovery key, not in Bitwarden.
+**Bitwarden** holds the recovery key `&recovery`, the `&k3d-local` identity and the `claude-sandbox` identity. It holds no clan machine key, no home key and no bridge key. The SSH keys whose `ssh-to-age` images were readers before every reader became post-quantum, the earlier operator key's `sops-admin-user-ssh` among them, read no current file; a copy that is kept opens only earlier revisions, and the registry lists each as an `outside:` entry until it is destroyed.
 
 The flake check `checks.x86_64-linux.sops-correspondence` keeps the public keys in agreement: every `.sops.yaml` anchor against the recipient of the `flake.secretRotation.readerKeys` entry it is named after, every clan user's `key.json` against the recipients of the entries whose `clanUsers` name it, machine anchors against `sops/machines`, every file's recipients against its `.sops.yaml` rule, and a key whose entry declares `reads` against exactly those files. NixOS hosts also fail evaluation when a bridge key they use is not encrypted to them.
 
@@ -71,50 +71,33 @@ On the host, sops-nix installs them under `/run/secrets/` during activation.
 A darwin host whose machine key exists in the repository (`sops/secrets/<host>-age.key`) needs `/var/lib/sops-nix/key.txt` before its first activation and after any machine-key rotation.
 Without it, sops-nix cannot install the host's secrets and activation fails.
 
-Install it from a machine that holds the operator identity:
+Install it with a key that reads the host's stored machine key. On stibnite that is crs58's home key there, so run it from that account:
 
 ```bash
 clan vars upload <host>
 ```
 
+For argentum and rosegold the fleet deployer's deploy (`clan machines update`) uploads the key before it activates.
+A root key cannot upload: `with-root-key` refuses `clan vars upload`.
+
 `just activate` and `just host darwin <host>` check the key first.
 When the file is missing or holds a different key, they stop before activating and print the expected and found public keys with this command; with `--dry` they print the same message and continue.
+A key file of two identities passes when the first is the expected post-quantum key; the second is the key it replaced, kept for rollbacks.
 The expected keys are in `flake.lib.darwinMachineKeys`.
 
 ## Workstation age key
 
-A person's workstation key is their identity file: the private half of the reader key that `flake.secretRotation.readerKeys` records for them, kept where that entry's `custody` says.
-Every key made from now on is generated with `age-keygen`, whose fleet version makes post-quantum keys, and never derived from an SSH key; the registry records it before any file names it.
-The exception is the classical keys in use today, the operator key among them, which are `ssh-to-age` images of SSH keys (type `x25519-from-ssh` in the registry); they stay until the classical readers are removed.
-
-A new key is appended to the key file, and `age-keygen` prints its public half; record that as the next section describes:
+A home's key on a workstation is generated in that account on that workstation and never leaves it: one key per home and host, recorded in `flake.secretRotation.readerKeys` as `<user>-home-<host>` with its custody.
+It is generated with `age-keygen -pq`, never derived from an SSH key and never copied to another workstation, and the registry records it before any file names it.
 
 ```bash
 mkdir -p ~/.config/sops/age && chmod 700 ~/.config/sops/age
-( umask 077; age-keygen >> ~/.config/sops/age/keys.txt )
+( umask 077; age-keygen -pq >> ~/.config/sops/age/keys.txt )
 ```
 
-On a further workstation, copy the identity from a workstation that already holds it, so the key is the same on every workstation and matches the recipient the correspondence check verifies.
-A key whose registry entry carries the `deployer` role or declares `reads` is tied to one workstation and is never copied by this procedure.
-
-```bash
-pub=$(nix eval --raw .#secretRotation.readerKeys.<name>.recipient)
-mkdir -p ~/.config/sops/age && chmod 700 ~/.config/sops/age
-if [ -f ~/.config/sops/age/keys.txt ] && age-keygen -y ~/.config/sops/age/keys.txt | grep -qxF "$pub"; then
-  echo "already present"
-else
-  ssh <workstation> sh -s "$pub" <<'EOF' | ( umask 077; cat >> ~/.config/sops/age/keys.txt )
-grep '^AGE-SECRET-KEY-' ~/.config/sops/age/keys.txt | while read -r id; do
-  [ "$(printf '%s\n' "$id" | age-keygen -y)" = "$1" ] && printf '%s\n' "$id"
-done
-EOF
-fi
-```
-
-`<name>` is your entry in the registry, for example `raquel-user`, and `<workstation>` one that already decrypts your files.
-The identity travels over the SSH session and is written only into `keys.txt`, which the `umask` creates with mode 600 when it does not exist yet.
-The procedure only appends: `keys.txt` may hold identities for other repositories, so never overwrite it.
-Check the result: `age-keygen -y ~/.config/sops/age/keys.txt` lists `$pub`.
+`age-keygen` prints the key's public half; record it as [Changing recipients and rotating keys](#changing-recipients-and-rotating-keys) describes.
+The command only appends: `keys.txt` may hold identities for other repositories, so never overwrite it.
+Check the result: `age-keygen -y ~/.config/sops/age/keys.txt` lists the public half.
 
 ### A workstation that holds a root key
 
@@ -154,16 +137,19 @@ Deploy with `just activate` (darwin, or a standalone home) or `clan machines upd
 
 ## Changing recipients and rotating keys
 
-No tool writes `.sops.yaml` or a host key; these are procedures, and the correspondence check confirms the result.
+No tool writes `.sops.yaml` or a host key from the key store or from private material; these are procedures, and the correspondence check confirms the result.
+The one tool that writes public halves is `apply-public-halves`, for keys the person's own key-generation commands produced in the same procedure: it copies each public half into `.sops.yaml`, the `key.json` files and the registry, refuses a directory that does not hold exactly the keys its plan names, and writes the table `reencrypt-all` then follows, one `sops rotate` per file, which replaces the readers and renews the data key together.
+Before the result is committed, `compare-reencrypted` opens every file with a reader that stays, given in `REENCRYPTION_RECOVERY_KEY` for that one command, and compares each rotated file with what its version at the parent commit decrypts to; it prints counts and file names only.
+For a re-encryption of every file, `with-operator-key replace-keys-and-reencrypt --expect <commit>` makes the keys the repository stores and runs those three programs in order under one passphrase; it starts only on the commit it is told to expect, asks for the recovery key at the terminal when the comparison starts, resumes after any stop with the same command, and changes nothing outside the machine (`pkgs/by-name/reader-reencryption/README.md`).
 
 **A machine key:** rotate it with clan (`clan vars generate`, `clan vars fix`, `clan secrets key update`), deploy with `clan machines update <machine>` (NixOS) or `clan vars upload <host>` then `just activate` (darwin), and update the machine's `.sops.yaml` anchor if it has one.
 
 **A recipient of the legacy tree** (adding, replacing or removing a person, machine or host key):
 
 1. Record the key in `flake.secretRotation.readerKeys` (`modules/lib/secret-rotation/`) with its recipient, type, custody and roles, `clanUsers` for each clan user whose `key.json` lists it, and `reads` when it may read only certain files. Name its `.sops.yaml` anchor after the entry, then edit the anchor or the rule.
-2. Re-apply the rules: `just secrets update-all-keys`.
+2. Re-apply the rules: `just secrets update-all-keys`, with a root key or the recovery key in reach, since no other key reads every file.
 3. For each file that lost a recipient, renew its data key: `sops rotate --in-place <file>`. `updatekeys` keeps the old data key, so without this a removed recipient could read values written later. Earlier commits stay readable by their recipients of the time; rotate the credential values themselves if that matters.
-4. If a bridge identity is affected, re-provision it: `just secrets provision-bridge-key <identity> [bitwarden-item]`. It encrypts the derived key straight from a pipe; no plaintext touches disk.
+4. A bridge key is generated straight into its file, to the `secrets/bridge/` rule's recipients, and never derived from an SSH key: `age-keygen -pq 2>bridge.pub | sops --config /dev/null encrypt --age <recipients> --filename-override crs58-age-key.enc --input-type binary --output-type json > bridge.enc`, then move `bridge.enc` onto `secrets/bridge/crs58-age-key.enc` and record the public half in `bridge.pub`. `just secrets provision-bridge-key` derives a classical key from a Bitwarden SSH key and is not used for this.
 5. Run `nix build .#checks.x86_64-linux.sops-correspondence` and deploy the hosts that read the changed files.
 
 A new NixOS machine that uses the bridge needs its anchor in the `secrets/bridge/` rule and `just secrets update-all-keys` before its configuration evaluates.
@@ -172,9 +158,9 @@ A new NixOS machine that uses the bridge needs its anchor in the `secrets/bridge
 
 **Activation stops with "Machine key check failed":** run `clan vars upload <host>`, then activate again.
 
-**`sops -d` fails with "could not decrypt data key":** your key is not a recipient of that file. Compare `age-keygen -y ~/.config/sops/age/keys.txt` with the anchors in `.sops.yaml` and the file's `sops.age[].recipient` list; if the anchor is right but the file is stale, run `just secrets update-all-keys`.
+**`sops -d` fails with "could not decrypt data key":** your key is not a recipient of that file. Compare `age-keygen -y ~/.config/sops/age/keys.txt` with the anchors in `.sops.yaml` and the file's `sops.age[].recipient` list; if the anchor is right but the file is stale, run `just secrets update-all-keys` with a root key or the recovery key.
 
-**"no key could be found":** `~/.config/sops/age/keys.txt` is missing; follow [Workstation age key](#workstation-age-key). Note that sops also tries `~/.ssh/id_ed25519` as an age identity.
+**"no key could be found":** `~/.config/sops/age/keys.txt` is missing; follow [Workstation age key](#workstation-age-key).
 
 **A NixOS host fails evaluation naming a bridge file:** add the host's anchor to the `secrets/bridge/` rule and run `just secrets update-all-keys`.
 
@@ -190,6 +176,5 @@ A new NixOS machine that uses the bridge needs its anchor in the `secrets/bridge
 
 - [sops](https://github.com/getsops/sops) and its [key management](https://getsops.io/docs/usage/key-management/) notes
 - [age](https://age-encryption.org/)
-- [ssh-to-age](https://github.com/Mic92/ssh-to-age)
 - [sops-nix](https://github.com/Mic92/sops-nix)
 - [clan vars](https://clan.lol/)

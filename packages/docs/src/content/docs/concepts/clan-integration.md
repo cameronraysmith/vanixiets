@@ -158,7 +158,7 @@ sops = {
 
 ## Secrets management
 
-Secrets live in two sops trees that share one operator identity.
+Secrets live in two sops trees; the root keys and the recovery key read every file of both.
 The [Secrets Management Guide](/guides/secrets-management) gives the procedures; this section explains how clan fits in.
 
 ### Secrets architecture
@@ -167,8 +167,8 @@ The [Secrets Management Guide](/guides/secrets-management) gives the procedures;
 
 - **Generated** by clan vars generators (`clan vars generate <machine>`)
 - **Examples**: SSH host keys, zerotier identities, service credentials, certificates
-- **Storage**: `vars/per-machine/<machine>/` and `vars/shared/`, encrypted to each machine's age key and its users
-- **Machine keys**: public in `sops/machines/<machine>/key.json`; private in `sops/secrets/<machine>-age.key/secret`, encrypted to the admin user
+- **Storage**: `vars/per-machine/<machine>/` and `vars/shared/`, encrypted to each machine's age key, the root keys and the recovery key
+- **Machine keys**: public in `sops/machines/<machine>/key.json`; private in `sops/secrets/<machine>-age.key/secret`, encrypted to the root keys, the recovery key and the key that deploys the machine
 - **On the host**: sops-nix reads the machine key from `/var/lib/sops-nix/key.txt`, which only `clan machines update`, `clan machines install` and `clan vars upload <machine>` write
 
 ```
@@ -181,7 +181,7 @@ vars/per-machine/stibnite/nix-grpc-cert/…
 - **Created** with the sops CLI against `.sops.yaml`'s creation rules
 - **Examples**: users' home-manager secrets, operator credentials, cluster secrets, NixOS bridge keys
 - **Storage**: `secrets/home-manager/users/<user>/secrets.yaml`, `secrets/shared.yaml`, `secrets/clusters/local/`, `secrets/bridge/`
-- **Read with**: each person's age key in `~/.config/sops/age/keys.txt` (derived from their Bitwarden SSH key), or on NixOS the bridge key `hm-sops-bridge` delivers
+- **Read with**: each home's age key in `~/.config/sops/age/keys.txt`, generated in that account on that workstation, or on NixOS the bridge key `hm-sops-bridge` delivers
 
 ### Secrets lifecycle
 

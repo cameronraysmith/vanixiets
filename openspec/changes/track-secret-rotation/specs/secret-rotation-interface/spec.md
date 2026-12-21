@@ -244,8 +244,8 @@ A `readerKeys` entry's `type` SHALL count as agreeing with its recipient's prefi
 
 #### Scenario: A tagged recipient typed as a native hybrid
 
-- **WHEN** `readerKeys.ci` has an `age1tagpq1…` recipient and `type = "mlkem768-x25519"`
-- **THEN** `secret-rotation-registry` fails, naming `ci`
+- **WHEN** `readerKeys.k3d-local` has an `age1tagpq1…` recipient and `type = "mlkem768-x25519"`
+- **THEN** `secret-rotation-registry` fails, naming `k3d-local`
 
 ### Requirement: The structural check keeps key material post-quantum and the recovery key complete
 

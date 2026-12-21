@@ -22,12 +22,12 @@ Any other `sops/users/<u>` that no entry names, and an entry naming a clan user 
 **Reason**: each person's key is an independent post-quantum key rather than an image of a login key, so the registry, not ssh-to-age, records what each anchor and clan user must name.
 
 #### Scenario: A user anchor is changed
-- **WHEN** a mutant case replaces the `&raquel-user` key with another valid age key
-- **THEN** that case fails naming `raquel-user`
+- **WHEN** a mutant case replaces the `&raquel-home-argentum` key with another valid age key
+- **THEN** that case fails naming `raquel-home-argentum`
 
 #### Scenario: A plugin recipient matches no record
-- **WHEN** a mutant case adds an `age1tagpq1…` recipient that no `readerKeys` entry records to `sops/users/crs58/key.json`
-- **THEN** that case fails naming `crs58`
+- **WHEN** a mutant case adds an `age1tagpq1…` recipient that no `readerKeys` entry records to `sops/users/crs58-home-stibnite/key.json`
+- **THEN** that case fails naming `crs58-home-stibnite`
 
 #### Scenario: A clan user holds two keys
 - **WHEN** two `readerKeys` entries name the same clan user in `clanUsers`, and that user's `key.json` lists both recipients
@@ -56,8 +56,8 @@ The check SHALL fail when a `.sops.yaml` anchor is not named after a `flake.secr
 The check SHALL compare every anchor and clan user key with the registry as the recipient string is recorded, with no conversion, so a post-quantum (`age1pq1…`) or plugin (`age1tagpq1…`) recipient is judged as a classical one is.
 
 #### Scenario: A post-quantum anchor matches no record
-- **WHEN** a mutant case replaces the `&admin-user` key with an `age1pq1…` recipient that no `readerKeys` entry records
-- **THEN** that case fails naming `admin-user`
+- **WHEN** a mutant case replaces the `&crs58-home-nixos` key with an `age1pq1…` recipient that no `readerKeys` entry records
+- **THEN** that case fails naming `crs58-home-nixos`
 
 ### Requirement: The correspondence check holds a key to the files its entry declares
 

@@ -42,6 +42,13 @@
         pi-acp = [ "initialize" ];
         playwright-cli = [ "smoke" ];
         pull-request-notes = [ "integration" ];
+        reader-reencryption = [
+          "apply-public-halves"
+          "compare-reencrypted"
+          "reencrypt-all"
+          "replace-keys-and-reencrypt"
+          "unset-leaf"
+        ];
         secret-rotation-report = [ "unit" ];
         stack-land = [ "integration" ];
         vanixiets-docs = [
@@ -120,6 +127,26 @@
             package-pi-acp-test-initialize.class = "small";
             package-playwright-cli-test-smoke.class = "small";
             package-pull-request-notes-test-integration.class = "small";
+            package-reader-reencryption-test-apply-public-halves = {
+              class = "medium";
+              measured = false;
+            };
+            package-reader-reencryption-test-compare-reencrypted = {
+              class = "medium";
+              measured = false;
+            };
+            package-reader-reencryption-test-reencrypt-all = {
+              class = "medium";
+              measured = false;
+            };
+            package-reader-reencryption-test-replace-keys-and-reencrypt = {
+              class = "medium";
+              measured = false;
+            };
+            package-reader-reencryption-test-unset-leaf = {
+              class = "medium";
+              measured = false;
+            };
             package-renovate-test-version.class = "small";
             package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "small";
@@ -158,6 +185,26 @@
             package-pi-acp-test-initialize.class = "small";
             package-playwright-cli-test-smoke.class = "medium";
             package-pull-request-notes-test-integration.class = "small";
+            package-reader-reencryption-test-apply-public-halves = {
+              class = "medium";
+              measured = false;
+            };
+            package-reader-reencryption-test-compare-reencrypted = {
+              class = "medium";
+              measured = false;
+            };
+            package-reader-reencryption-test-reencrypt-all = {
+              class = "medium";
+              measured = false;
+            };
+            package-reader-reencryption-test-replace-keys-and-reencrypt = {
+              class = "medium";
+              measured = false;
+            };
+            package-reader-reencryption-test-unset-leaf = {
+              class = "medium";
+              measured = false;
+            };
             package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "medium";
             package-tart-guest-agent-test-closure.class = "small";

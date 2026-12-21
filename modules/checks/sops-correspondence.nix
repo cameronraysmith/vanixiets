@@ -271,39 +271,39 @@ in
               verify_tree m md > mutant.log || { echo "control '$name' failed"; cat mutant.log; exit 1; }
               echo "control '$name' passed"
             }
-            other=$(yq '.keys[] | select(anchor == "admin")' "$tree/.sops.yaml")
+            other=$(yq '.keys[] | select(anchor == "k3d-local")' "$tree/.sops.yaml")
             # Invented recipients in the post-quantum forms; no key is behind them.
             pq=age1pq1$(head -c 1950 /dev/zero | tr '\0' q)
             tagpq=age1tagpq1$(head -c 100 /dev/zero | tr '\0' q)
             swap() { sed -i "s/$(yq ".keys[] | select(anchor == \"$1\")" m/.sops.yaml)/$2/" m/.sops.yaml; }
             user_key() { jq --arg r "$2" "$3" "m/sops/users/$1/key.json" > k.json && mv k.json "m/sops/users/$1/key.json"; }
             new_user() { mkdir -p "m/sops/users/$1" && printf '[{"publickey":"%s","type":"age"}]\n' "$2" > "m/sops/users/$1/key.json"; }
-            mutant user-anchor swap raquel-user "$other"
-            mutant pq-anchor-unrecorded swap admin-user "$pq"
+            mutant user-anchor swap raquel-home-argentum "$other"
+            mutant pq-anchor-unrecorded swap crs58-home-nixos "$pq"
             mutant machine-anchor swap magnetite "$other"
             mutant rule-recipients awk -i inplace '
               { print }
               /secrets\/shared/ { inrule = 1 }
-              inrule && /- \*admin-user/ { print "        - *ci"; inrule = 0 }
+              inrule && /- \*recovery/ { print "        - *k3d-local"; inrule = 0 }
             ' m/.sops.yaml
             mutant unregistered-anchor sed -i "s/^keys:$/keys:\n  - \&stranger $other/" m/.sops.yaml
             mutant dev-reintroduced sed -i "s/^keys:$/keys:\n  - \&dev age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy/" m/.sops.yaml
             mutant unanchored-key sh -c 'echo orphan >> md/anchoredKeys'
-            mutant clan-user-key user_key raquel "$other" '.[0].publickey = $r'
-            mutant plugin-key-unrecorded user_key crs58 "$tagpq" '. + [{publickey: $r, type: "age"}]'
+            mutant clan-user-key user_key recovery "$other" '.[0].publickey = $r'
+            mutant plugin-key-unrecorded user_key crs58-home-stibnite "$tagpq" '. + [{publickey: $r, type: "age"}]'
             mutant unregistered-clan-user new_user stranger "$other"
             mutant clan-user-missing sh -c "printf 'ghost\t%s\n' '$other' >> md/clanUserKeys"
             mutant empty-secrets sh -c 'rm -rf m/secrets && mkdir m/secrets'
             mutant headerless-secret sh -c "echo '{}' > m/$(awk -F '\t' '$1 ~ /^vars\// { print $1; exit }' tree-headers)"
             mutant unmatchable-rule yq -i '.creation_rules[0].path_regex = "("' m/.sops.yaml
 
-            # The first key whose reads are declared, or runner-user standing in
+            # The first key whose reads are declared, or runner-home-stibnite standing in
             # for one: declared as exactly the files that name it (control),
             # then named by a third file, then declared to read that file.
             if [ -s data/readsKeys ]; then
               IFS=$'\t' read -r rk rr < data/readsKeys
             else
-              rk=runner-user rr=$(awk -F '\t' '$1 == "runner-user" { print $2 }' data/readerKeys)
+              rk=runner-home-stibnite rr=$(awk -F '\t' '$1 == "runner-home-stibnite" { print $2 }' data/readerKeys)
             fi
             third=$(awk -F '\t' -v r="$rr" '
               $2 == r { reads[$1] = 1 } { seen[NR] = $1 }

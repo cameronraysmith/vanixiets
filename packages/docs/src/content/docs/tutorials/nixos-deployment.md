@@ -402,8 +402,8 @@ NixOS is migrating toward clan vars for all secrets.
 
 ### Setting up legacy sops-nix on NixOS
 
-The process mirrors darwin: on the NixOS machine, copy your personal identity from a workstation that already holds it, as [Workstation age key](/guides/secrets-management#workstation-age-key) describes.
-That procedure copies the one identity the registry records for you, never the whole `keys.txt`, and never a key tied to one workstation; do not derive a key from an SSH key.
+On a NixOS machine that clan manages, `hm-sops-bridge` delivers the home key from a bridge file encrypted to the machine, so nothing is placed by hand ([Secrets Management](/guides/secrets-management)).
+On any other NixOS machine, generate a home key on that machine, as [Workstation age key](/guides/secrets-management#workstation-age-key) describes; never copy one from another machine and never derive one from an SSH key.
 
 After setting up the key, your user's sops secrets will decrypt during home-manager activation.
 

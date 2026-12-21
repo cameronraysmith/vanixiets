@@ -4,7 +4,7 @@
 #
 # Env-var contract:
 #   Transitively required (consumed by k3d-bootstrap-secrets, the leaf):
-#     SOPS_AGE_KEY      the `&ci` identity of .sops.yaml, for
+#     SOPS_AGE_KEY      the `&k3d-local` identity of .sops.yaml, for
 #                       sops-secrets-operator inside the ephemeral k3d
 #                       cluster. Enforcement lives in the leaf script
 #                       (k3d-bootstrap-secrets.sh), which reads no key file
@@ -14,14 +14,14 @@
 #   environment variable.
 #
 #   Caller mechanisms:
-#     - Local dev:      SOPS_AGE_KEY exported from the Bitwarden SSH key
-#                       sops-ci-ssh converted by `ssh-to-age -private-key`
+#     - Local dev:      SOPS_AGE_KEY exported from the k3d-local identity
+#                       kept in the person's Bitwarden vault
 #     - GHA env:        job-level `env:` block populates SOPS_AGE_KEY from
 #                       repo secrets (.github/workflows/test-cluster.yaml)
 #
 # NB: this file intentionally has no top-level `${SOPS_AGE_KEY:?…}`
 # enforcement; k3d-bootstrap-secrets.sh fails fast when the key is absent
-# or is not the `&ci` identity.
+# or is not the `&k3d-local` identity.
 set -euo pipefail
 
 case "${1:-}" in

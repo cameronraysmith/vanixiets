@@ -293,43 +293,46 @@ Each user has a module directory in `modules/home/users/<username>/default.nix`:
 
 ## Secrets management by user type
 
-### Admin users
+### The root and recovery keys
 
-The admin user's age key (`&admin-user`, derived from crs58's Ed25519 SSH key, held in `~/.config/sops/age/keys.txt`) is the operator identity.
-It is a recipient of every rule in `.sops.yaml`, alongside the offline recovery key `&admin`, the two YubiKey root keys and the post-quantum recovery key `&recovery`, which is kept in Bitwarden and opens every secret with no touch or hardware; these alone read operator credentials:
+No account's own key reads every secret.
+The two YubiKey root keys (`&root-stibnite-32720546`, `&root-pyrite-32720759`) and the post-quantum recovery key `&recovery`, which is kept in Bitwarden and opens every secret with no touch or hardware, are recipients of every rule in `.sops.yaml`; these alone read operator credentials:
 
 ```yaml
 # .sops.yaml (excerpt)
 keys:
-  - &admin age1...        # offline recovery
-  - &admin-user age1...   # operator identity
+  - &recovery age1pq1...                   # recovery
+  - &root-stibnite-32720546 age1tagpq1...  # root key
+  - &root-pyrite-32720759 age1tagpq1...    # root key
 
 creation_rules:
   - path_regex: (secrets/services/.*\.yaml$|secrets/shared\.yaml$|secrets/test\.yaml$)
     key_groups:
       - age:
-          - *admin
-          - *admin-user
+          - *root-stibnite-32720546
+          - *root-pyrite-32720759
+          - *recovery
 ```
 
 Host secrets do not use host SSH keys: each machine reads its clan vars with its own machine key (see [Clan Integration](/concepts/clan-integration#secrets-management)).
 
-### Non-admin users
+### Home keys
 
-Non-admin users read only their own home-manager secrets; the operator identity is also a recipient so the operator can maintain the file:
+Each home reads only its own home-manager secrets, with a key generated in that account on that host; the root keys and the recovery key are the other recipients, so the file is maintained with one of them:
 
 ```yaml
 # .sops.yaml (excerpt)
 keys:
-  - &raquel-user age1...
+  - &raquel-home-argentum age1pq1...
 
 creation_rules:
   - path_regex: secrets/home-manager/users/raquel/.*\.yaml$
     key_groups:
       - age:
-          - *admin
-          - *admin-user
-          - *raquel-user
+          - *root-stibnite-32720546
+          - *root-pyrite-32720759
+          - *recovery
+          - *raquel-home-argentum
 ```
 
 ## Machine fleet user assignments

@@ -32,17 +32,17 @@ Adding new secrets takes 5-10 minutes once you understand the workflow.
 
 ## Understanding secrets architecture
 
-### Two trees, one operator identity
+### Two trees, three keys that read both
 
 **Clan vars** holds machine and generated secrets on every host, NixOS and darwin alike: SSH host keys, zerotier identities, service credentials and certificates.
 Clan generates them (`clan vars generate`) and encrypts them to each machine's own age key, its *machine key*.
 A machine reads them with that key from `/var/lib/sops-nix/key.txt`, which clan installs: `clan machines update` does it for NixOS hosts, and darwin hosts, which are activated locally with `just activate`, need `clan vars upload <host>` once.
 
 **The legacy sops tree** (`.sops.yaml` and `secrets/`) holds secrets people write by hand, chiefly each user's home-manager secrets in `secrets/home-manager/users/<user>/secrets.yaml`.
-Your home decrypts them during home-manager activation with your *personal* age key in `~/.config/sops/age/keys.txt`.
-On NixOS, the `hm-sops-bridge` module delivers that personal key from an encrypted bridge file instead, so NixOS homes need no hand-placed key.
+Your home decrypts them during home-manager activation with your *home* key in `~/.config/sops/age/keys.txt`, generated in your account on that workstation.
+On NixOS, the `hm-sops-bridge` module delivers the home key from an encrypted bridge file instead, so NixOS homes need no hand-placed key.
 
-The operator identity (`&admin-user` in `.sops.yaml`) can read every file in both trees, and an offline recovery key (`&admin`) can read every legacy file.
+The two YubiKey root keys and the post-quantum recovery key (`&recovery`, kept in Bitwarden) can each read every file in both trees; no other key can.
 
 ### Current implementation status
 
@@ -66,17 +66,17 @@ In this infrastructure:
 
 Your age key is generated with `age-keygen`, whose fleet version makes post-quantum keys, and is never derived from an SSH key: `ssh-to-age` makes only classical keys.
 The repository records its public half in `flake.secretRotation.readerKeys`, so it can check from public data alone that your `.sops.yaml` anchor is the key recorded for you.
-The classical keys in use today, the operator key among them, are `ssh-to-age` images of SSH keys; they are the exception until the classical readers are removed.
+Every reader in the repository is such a key; the `ssh-to-age` images that read these files before read no current file.
 
 ## Step 2: Generate your age key
 
 ```bash
 mkdir -p ~/.config/sops/age && chmod 700 ~/.config/sops/age
-( umask 077; age-keygen >> ~/.config/sops/age/keys.txt )   # prints your public key
+( umask 077; age-keygen -pq >> ~/.config/sops/age/keys.txt )   # prints your public key
 ```
 
 Always append: `keys.txt` may hold identities for other repositories.
-On a further workstation, copy this identity rather than generating another, as [Workstation age key](/guides/secrets-management#workstation-age-key) describes.
+On a further workstation, generate another key there in the same way: each workstation's home has its own key, and none is copied ([Workstation age key](/guides/secrets-management#workstation-age-key)).
 
 Verify:
 
@@ -92,21 +92,21 @@ A new user's key and rule look like this:
 
 ```yaml
 keys:
-  - &admin age1…            # offline recovery key
-  - &admin-user age1…       # the operator identity
-  - &yourname-user age1pq1… # your key from Step 2
+  - &recovery age1pq1…                # the recovery key
+  - &yourname-home-thishost age1pq1…  # your key from Step 2
 
 creation_rules:
   - path_regex: secrets/home-manager/users/yourname/.*\.yaml$
     key_groups:
       - age:
-        - *admin
-        - *admin-user
-        - *yourname-user
+        - *root-stibnite-32720546
+        - *root-pyrite-32720759
+        - *recovery
+        - *yourname-home-thishost
 ```
 
-Every rule lists `*admin` (recovery) and `*admin-user` (so the operator can maintain the file).
-The correspondence check requires every anchor to be named after a `flake.secretRotation.readerKeys` entry (`modules/lib/secret-rotation/`) and to equal its recipient, so record your key there first: its recipient, type `mlkem768-x25519`, custody, holder and roles, with `clanUsers` if you are also a clan user.
+Every rule lists the two root keys and `*recovery`, with which the file is maintained.
+The correspondence check requires every anchor to be named after a `flake.secretRotation.readerKeys` entry (`modules/lib/secret-rotation/`) and to equal its recipient, so record your key there first, as `<user>-home-<host>`: its recipient, type `mlkem768-x25519`, custody, holder and roles.
 
 ```bash
 nix build .#checks.x86_64-linux.sops-correspondence
@@ -157,13 +157,13 @@ just activate
 ls -la ~/.config/sops-nix/secrets/   # one file per secret, mode 0400
 ```
 
-If you work on a NixOS host, ask the operator to provision your bridge key (`just secrets provision-bridge-key <identity>`) and add you to `hm-sops-bridge` for that host; the host's evaluation fails until the bridge file is encrypted to its machine key.
+On a NixOS host your home key is not in your account: it is generated straight into a bridge file encrypted to the host's machine key ([Changing recipients and rotating keys](/guides/secrets-management#changing-recipients-and-rotating-keys)), and you are added to `hm-sops-bridge` for that host; the host's evaluation fails until the bridge file is encrypted to its machine key.
 
 ## What you've learned
 
 - **Clan vars** holds machine and generated secrets on every host, read with the machine key that clan installs
 - **The legacy tree** holds hand-written secrets, read with personal keys
-- **Your personal key** is generated once and copied to each further workstation, so it is the same everywhere
+- **Your home key** is generated on each workstation and stays there, so each workstation has its own
 - **The correspondence check** confirms every public key the repository names against the reader-key registry
 
 ## Next steps
@@ -189,7 +189,7 @@ age-keygen -y ~/.config/sops/age/keys.txt                         # your public 
 yq '.sops.age[].recipient' secrets/home-manager/users/yourname/secrets.yaml   # the file's recipients
 ```
 
-If your anchor is right but the file predates it, ask the operator to run `just secrets update-all-keys`.
+If your anchor is right but the file predates it, ask the person who holds a root key to run `just secrets update-all-keys`.
 
 ### Secrets not appearing after activation
 

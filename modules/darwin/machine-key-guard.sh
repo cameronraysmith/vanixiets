@@ -2,8 +2,10 @@
 # public key the repository records for it.
 #
 # Usage: machine-key-guard <host> <expected-public-key> [--dry]
-# Exit 0 when the installed key's public key equals the expected one, 1 otherwise
-# (with a message naming `clan vars upload <host>`). Prints public keys only.
+# Exit 0 when the installed key file holds one identity whose public key equals
+# the expected one, or two of which the first is post-quantum and has the
+# expected public key; 1 otherwise (with a message naming
+# `clan vars upload <host>`). Prints public keys only.
 # MACHINE_KEY_FILE overrides the key path (default /var/lib/sops-nix/key.txt).
 #
 # clan's upload creates /var/lib/sops-nix root-only (0700), so an unprivileged
@@ -42,8 +44,16 @@ else
   fi
 fi
 
-if [ -n "$actual" ] && [ "$actual" = "$expected" ]; then
-  exit 0
+# A key file may hold the machine's post-quantum key followed by the key it
+# replaced, which a rollback to a generation encrypted to that earlier key
+# still needs. No other second identity passes.
+if [ -n "$actual" ]; then
+  mapfile -t identities <<<"$actual"
+  if [ "$actual" = "$expected" ]; then
+    exit 0
+  elif [ "${#identities[@]}" -eq 2 ] && [ "${identities[0]}" = "$expected" ] && [[ $expected == age1pq1* ]]; then
+    exit 0
+  fi
 fi
 
 cat >&2 <<EOF

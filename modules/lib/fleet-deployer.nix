@@ -67,7 +67,7 @@ let
   # deployer offers while its own configuration moves from one to the
   # other, and `previous` is dropped once the deployer no longer offers it.
   keys = {
-    age = "age107c7zd4v6wm6t3f8kfe87ly4y2f4zh2yeg34n0n9addc6fzfcf9sl9mpaw";
+    age = "age1pq1g9n9uvj8frdu4y7c095yawyzqz92k2q3jjsv5chw2526mvuu2mf5p37yh6k6zkprgd9yu9s2qevnnfxthxvnxq2jwclaq8zatnfegxhtgce2w3p052vmwxdyv2m8w6wcvsxs3jfm2cartaddzmfe24thpuxgv5yuqpz5r9svatgxlk48hf7w52ka6qukjek237gzkkgmrrl5xsa5zs8qm2qmrwvk82ex40fjxs4mayrugfvpmmjvjkuttt2tsg7qt39es5rfutu4ktnf5da3ykdmsk2sr6rtevr5f0rggae3z4lf544ajsj2yq55teyzhh4ajqgx9d37yq69wkakqes59s5w0g5f6pswn66dc4jysurv46tmz0y37l8hk8q95j666ejuksqq897e2j7mn6xguakgwkvq2e2qz8k5tq0pglpu4f3hw2fhxtezqjwquullfvtxq0wx88hh4sq4fyr2kj0fh37r4kg69u0sctpnynnl73lu5tzepxj3adwf3dd7kvqx0fm6neqmjcwqlsu2kws2x0pjpyukxpyhhg56umn34729zgz8ssazn6sttf6rsnpmdrxftq5sya76pv649mu9mm6ux3pjxj6vdyxfkcf7tqf8x0my4qmvrnu6ceg5esnwcfq90nmyfwhqxmz84xj80jfu7hnvkuey5spqs285y22unhz08kty9lq5hk064yq59tr279svd3f9gs3ynaujzl80xfq7khqgk8kxtwvgyqpugxq9lwsgfynrtvff067erawvzlzaffhmtlp90scpnsg4d9njyvclw09yyvtcsvqjqtqnd7hujwwydxt7cgqeu2z45p95h5w2gpxswkx8wf5kjgvka5t53qyxwazhs5ta3cq8d3mur77qhns6fqv969yytq2p5dg3uqfcp6hrnqveqw2ljs4epcrmpv0ftugnhwwtj2h2u45p8nss6sfhzw3ewqt28wyxzx4fzn5jqknfrnnqwn8ejymdnv9rctukeu5ezngqcxjx6s9wclzm7hde8gu2pau9g0pfv99tperda6cv7dcg9guvjcy7cm8ta6srhs5nj6zkyu4uhf7mcumm4yae77u4al85k5ydsf9fj2f8dgy739fx3wypnys3yqtxjc5ekw4r9rm4kzeh5cp75tjyzw0art9mtwavyq06ccujqx0kdnyx5pjt9zynu9dmvetdy9fdtg9dfdzu6cme7e7zv08rx590kzq2qcchyfqqt9syhxwckw8mxv3n07xy2sctrx62jkk53nyf264rkxaa069gcdxue3qjvdgqvk96jn9awldm2tp5e9pfr2mg3gjwvfeu6urs55xyzcq5cj72jy076qej3hjx8n7s9ttw0qpp26vqrdd5rtp27ucmtsagv0rz7xt0uej527syg7r3y2tacnfc48xyucyk9pfzhfuth66h4plv4jev9yexdyuh7rry332mhxzmtgnvq3ftahg6pqxrz2fgnn4t2kx004jew5ach3xcsvgfjr75cqnysc6ykvacyn0zg4endwa343ydn7c28tgqddg9pem43nxdccqft6qfwkqrsmdg5v7ntpx7zpjq3qg43p556r0qqn2tscfeeddjpzsrv2y2p3h6y9swx8yt30y067d9367rzvmu2vj7nrahxwrkdupcr36c8tzh5z708sdfrpey66fenmq9j9s4y5sfweghgd873f33turm9l7vxsr4kyeyfpgevg70lajg4vlxdhtzg88ta3ruup6w2fc95tlmgx6g33hq0s8ksfccr4v20pj5xy4xdvynsemy8v2wd3g228wmwq9xxp82nq6l0yqmx4l36fpl2lhhyg6vaxfduh3jfw8ghzhye206p3ccs95zcv2dhxn63nkaej5890670d03d25h7zw4c2lcx8lxptkly9zl6clhzv8wu9zu";
     ssh = {
       current = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCvkfEZGuR+Hqq54Z7xqfdTNDcT9yhq9RRf3sHAYpUP9wN7cfvLHD90u/1eXSQCGjO60yVUctIP0y0FFA4PuhuTvUb+GdcPo7vi574lCKb909cTI3xKHVhmwbef4ZFCsHRedd8d1GFB+MJqCFyiRnNmLAt03J5hGZX4tWQChQS0yYdFR9lWwG2irTHgHsnMIC+Jrvy8Zc0WAs86qvrudWoUCP2CpYy5ORfZJ4iaXUGFyrdVTXEhDg4O7UzBUZw1/aydcYsXs0edWbt4nXAq1VOX1/pKlj22IkaSAd8gtCqy3NSUDJNHmcxvuxO+MEGXxA43VNS0xERXQOblKp7dlMSoXXcJnf0C5hBlVAik6tyzZYqRxV4sXsam7lH+FGDZYwV+Kq8A/Ss8ShcjvpIj0yb6xC86gwHkgr7Oxt2ycO64T6hHo2KQ3qpu22M3CHetVesKXAQeqlvKblZKUwmf5r04wDlV5X+ZxENjU5mKzNL+c3XC8P1zvJqTL0EHehj7fVfB1gbn05ost5irZ2XOsGDW7Dxg9wAAU9fKh1FRjedhZyVBQMoSGsXBs8l2+hngMu9VgeWhnIkpHdmlKhT7FLfweWiDb1oRj7iRVqXK0SQOkYJ/mYNvqtf3vAnTGmS5Wua0/l4tWM6SWco7fhdmd4cfL6iuHvjEXg61LnL0DbF/1w== fleet-deployer@cinnabar";
       previous = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnu4jxBMb1qSCgURz/E7mqrQvakcuuand4ZWFby+eGR fleet-deployer@cinnabar";
@@ -437,11 +437,11 @@ in
 
   flake.secretRotation.readerKeys.fleet-deployer = lib.mkIf (keys != null) {
     recipient = keys.age;
-    type = "x25519";
+    type = "mlkem768-x25519";
     custody = [ "file" ];
     holder = "${account} on ${deployerHost}";
     roles = [ "deployer" ];
-    description = "Generated on ${deployerHost} as /var/lib/${account}/keys/age.key; the clan user ${account} names it.";
+    description = "Generated on ${deployerHost} as /var/lib/${account}/keys/age-pq.key; the clan user ${account} names it.";
   };
 
   flake.secretRotation.secrets."outside:fleet-deployer-ssh-key" = lib.mkIf (keys != null) {

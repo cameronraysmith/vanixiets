@@ -20,7 +20,7 @@ Ensure the Cloudflare API token has `Zone:DNS:Edit` permissions for the target d
 External-DNS will create records automatically once deployed.
 
 SOPS decryption keys must be available for cluster bootstrap.
-The `&ci` age key from `.sops.yaml` serves as the production decryption key.
+A production cluster's age key, recorded in `.sops.yaml` and the reader registry before any file names it, serves as the production decryption key; `&k3d-local` reads only the local cluster's files.
 Source this from Bitwarden or secure storage; never commit to git.
 
 Local tooling requirements include `tofu` (OpenTofu), `clan`, `kluctl`, `kubectl`, `sops`, and `age`.
@@ -524,9 +524,9 @@ This is the only secret that must be created manually; all others can use SopsSe
 # Create operator namespace
 kubectl create namespace sops-secrets-operator
 
-# Derive the age key from the CI SSH key item in Bitwarden and pipe it
+# Read the cluster's age key from its Bitwarden item and pipe it
 # straight into the Secret (never written to disk, never stored in git)
-bw get item sops-ci-ssh | jq -r .sshKey.privateKey | ssh-to-age -private-key \
+bw get notes <cluster-key-item> \
   | kubectl create secret generic sops-age-key-file \
       --namespace sops-secrets-operator \
       --from-file=key=/dev/stdin

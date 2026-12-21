@@ -83,11 +83,11 @@ make verify
 
 ### Step 5: Set up secrets (optional, for existing users)
 
-Derive your sops age key from your SSH key in Bitwarden; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
+Generate your home's sops age key on this workstation; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
 
 **What this does:**
 
-- Appends your personal age key to `~/.config/sops/age/keys.txt`, the same key on every workstation you use
+- Appends a home key, generated on this workstation, to `~/.config/sops/age/keys.txt`; each workstation you use has its own
 - Skip this if you're just exploring the configuration
 
 ### Step 6: Activate configuration

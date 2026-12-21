@@ -147,6 +147,10 @@
             package-playwright-cli.class = "small";
             package-pull-request-notes.class = "small";
             package-quarto-bin.class = "small";
+            package-reader-reencryption = {
+              class = "medium";
+              measured = false;
+            };
             package-realize-pin.class = "small";
             package-record-kernel-module-sources.class = "small";
             package-renovate.class = "medium";
@@ -279,6 +283,10 @@
             package-pull-request-notes.class = "small";
             package-quarto-bin.class = "medium";
             package-radicle-desktop.class = "medium";
+            package-reader-reencryption = {
+              class = "medium";
+              measured = false;
+            };
             package-realize-pin.class = "small";
             package-record-kernel-module-sources.class = "small";
             package-renovate-preview.class = "small";

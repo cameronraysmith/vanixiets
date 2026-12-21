@@ -31,8 +31,8 @@
             fail() { echo "FAIL: $*"; exit 1; }
 
             mkdir -p root bin
-            # Classical keys, the kind clan installs as machine keys; the
-            # guard compares public keys as strings, whatever their kind.
+            # A classical key for the cases on one identity; the guard
+            # compares public keys as strings, whatever their kind.
             age-keygen -pq=false -o root/key.txt 2>/dev/null
             expected=$(age-keygen -y root/key.txt)
             other=$(age-keygen -pq=false 2>/dev/null | age-keygen -y)
@@ -97,6 +97,41 @@
             machine-key-guard argentum "$expected" 2> out || fail "readable matching key refused: $(cat out)"
             [ ! -s sudo.log ] || fail "sudo used for a readable file"
             echo "case readable: passes without sudo"
+
+            # 7. Two identities, the post-quantum one first and expected: pass.
+            age-keygen -pq -o pq.txt 2>/dev/null
+            age-keygen -pq -o pq2.txt 2>/dev/null
+            pq=$(age-keygen -y pq.txt)
+            cp root/key.txt old.txt
+            cat pq.txt old.txt > root/key.txt
+            machine-key-guard argentum "$pq" 2> out || fail "a post-quantum key followed by the key it replaced was refused: $(cat out)"
+            echo "case post-quantum-then-earlier: passes"
+
+            # 8. The same file, with the earlier key expected: fails.
+            if machine-key-guard argentum "$expected" 2> out; then fail "the second identity was accepted as the machine key"; fi
+            grep -q "expected: $expected" out || fail "mismatch message lacks the expected key: $(cat out)"
+            echo "case earlier-key-expected: fails as expected"
+
+            # 9. The earlier key first: fails, whichever of the two is expected.
+            cat old.txt pq.txt > root/key.txt
+            if machine-key-guard argentum "$pq" 2> out; then fail "a post-quantum key in second place was accepted"; fi
+            if machine-key-guard argentum "$expected" 2> out; then fail "a classical key followed by another identity was accepted"; fi
+            echo "case earlier-key-first: fails as expected"
+
+            # 10. A third identity: fails.
+            cat pq.txt old.txt pq2.txt > root/key.txt
+            if machine-key-guard argentum "$pq" 2> out; then fail "a key file of three identities was accepted"; fi
+            echo "case three-identities: fails as expected"
+
+            # 11. Another post-quantum key in first place: fails.
+            cat pq2.txt old.txt > root/key.txt
+            if machine-key-guard argentum "$pq" 2> out; then fail "another post-quantum key in first place was accepted"; fi
+            echo "case other-post-quantum-first: fails as expected"
+
+            # 12. The post-quantum key alone: pass.
+            cp pq.txt root/key.txt
+            machine-key-guard argentum "$pq" 2> out || fail "a post-quantum key alone was refused: $(cat out)"
+            echo "case post-quantum-alone: passes"
 
             touch "$out"
           '';

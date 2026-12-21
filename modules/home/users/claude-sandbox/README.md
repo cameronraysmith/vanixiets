@@ -102,7 +102,7 @@ The `sandbox-claude-cloud` skill covers when to use cloud sessions and the CLI's
 
 1. In claude.ai's environment settings, create or pick the environment and paste the bootstrap above into its setup box.
 2. Allow `*.nixos.org`, `*.scientistexperience.net` and `*.linear.app` among its allowed hosts; the first two serve the input sources, the app's wrapper inputs and the closure, the last the Linear skills' API.
-3. Set the variable `SOPS_AGE_KEY` to the private age key of `claude-sandbox-user`, from the Bitwarden SSH key `sops-claude-sandbox`, directly in the settings, never through chat or the clipboard.
+3. Set the variable `SOPS_AGE_KEY` to the `claude-sandbox` identity, the age key kept as an item in the person's Bitwarden vault, directly in the settings, never through chat or the clipboard.
    The key is readable by the model and every process in the session, and opens only the Linear keys in `secrets/home-manager/users/claude-sandbox/secrets.yaml`.
 
 ## What a session sees
@@ -125,10 +125,10 @@ No `setup.log` at all means the app never ran in the container: the bootstrap's 
 
 ## Revoking the Linear credentials
 
-The cloud environment decrypts `secrets/home-manager/users/claude-sandbox/secrets.yaml` with the age key in its `SOPS_AGE_KEY` variable, the recipient `claude-sandbox-user` in `.sops.yaml`.
-To revoke that access, on stibnite with the admin key:
+The cloud environment decrypts `secrets/home-manager/users/claude-sandbox/secrets.yaml` with the age key in its `SOPS_AGE_KEY` variable, the recipient `claude-sandbox` in `.sops.yaml`.
+To revoke that access, with a root key or the recovery key in reach:
 
-1. Remove the recipient: delete `*claude-sandbox-user` from the `secrets/home-manager/users/claude-sandbox/.*\.yaml$` rule in `.sops.yaml`.
-2. Re-encrypt that one file: `sops updatekeys secrets/home-manager/users/claude-sandbox/secrets.yaml`.
+1. Remove the recipient: delete `*claude-sandbox` from the `secrets/home-manager/users/claude-sandbox/.*\.yaml$` rule in `.sops.yaml`.
+2. Re-encrypt that one file and renew its data key: `sops updatekeys secrets/home-manager/users/claude-sandbox/secrets.yaml`, then `sops rotate --in-place` on it.
 3. Rotate both Linear keys in Linear, `linear-api-key-personal` and `linear-api-key-work`, whose values claude-sandbox holds in its own sops file; the old file in git history still opens with the removed key.
 4. Clear the `SOPS_AGE_KEY` variable in the claude.ai cloud environment's settings.

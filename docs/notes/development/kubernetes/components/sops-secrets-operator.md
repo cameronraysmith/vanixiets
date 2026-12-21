@@ -124,24 +124,23 @@ The vanixiets repository maintains age keys in `.sops.yaml` with distinct key cl
 
 | Key class | Purpose | Kubernetes usage |
 |-----------|---------|------------------|
-| `&ci` | CI/CD pipelines (`SOPS_AGE_KEY` in `test-cluster`) | Cluster decryption key for `secrets/clusters/local` |
-| `&admin` | Offline recovery | Emergency access only |
-| `&admin-user` | Operator identity | Operator encrypts and maintains cluster secrets |
-| `&<user>-user` | Personal keys | Not used in Kubernetes |
-| machine and host keys | Clan machine keys, darwin host keys | Not used in Kubernetes |
+| `&k3d-local` | The local k3d cluster, in the `test-cluster` workflow (`SOPS_AGE_KEY`) and on a workstation | Cluster decryption key for `secrets/clusters/local` |
+| `&root-…`, `&recovery` | The two YubiKey root keys and the recovery key | The person encrypts and maintains cluster secrets with one of them |
+| `&<user>-home-<host>` | Home keys | Not used in Kubernetes |
+| machine keys | Clan machine keys | Not used in Kubernetes |
 
-For Kubernetes clusters, the `&ci` key serves as the in-cluster decryption key; the `secrets/clusters/local/` rule lists `&admin`, `&ci` and `&admin-user`.
+For Kubernetes clusters, the `&k3d-local` key serves as the in-cluster decryption key; the `secrets/clusters/local/` rule lists it with the root keys and `&recovery`.
 The same age public key appears in both `.sops.yaml` (for encryption) and as a Kubernetes Secret (for decryption).
 
 ### Key distribution to cluster
 
 Key distribution differs between local development and production:
 
-For local development clusters (kind, k3d, minikube), derive the age private key from the Bitwarden SSH key item and pipe it straight into the Secret, so it never lands on disk:
+For local development clusters (kind, k3d, minikube), read the `k3d-local` identity from its Bitwarden vault item and pipe it straight into the Secret, so it never lands on disk:
 
 ```bash
 export BW_SESSION=$(bw unlock --raw)
-bw get item sops-ci-ssh | jq -r .sshKey.privateKey | ssh-to-age -private-key \
+bw get notes <k3d-local-item> \
   | kubectl create secret generic sops-age-key-file \
       --namespace sops-secrets-operator \
       --from-file=key=/dev/stdin
@@ -229,32 +228,32 @@ Extend the existing vanixiets configuration for Kubernetes secrets:
 
 ```yaml
 keys:
-  - &dev age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy
-  - &ci age1ldx73kk4kvl3mycjdhngxrrv69wn7cvhreqwzl0gphuftnj5pulqaprgel
-  - &admin age1vy7wsnf8eg5229evq3ywup285jzk9cntsx5hhddjtwsjh0kf4c6s9fmalv
+  - &dev age1pq1...
+  - &k3d-local age1pq1...
+  - &recovery age1pq1...
 
 creation_rules:
   # Kubernetes secrets for local development
   - path_regex: k8s/secrets/local/.*\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *recovery
         - *dev
 
   # Kubernetes secrets for production
   - path_regex: k8s/secrets/production/.*\.yaml$
     key_groups:
       - age:
-        - *admin
-        - *ci
+        - *recovery
+        - *k3d-local
 
   # Shared Kubernetes secrets (both environments)
   - path_regex: k8s/secrets/shared/.*\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *recovery
         - *dev
-        - *ci
+        - *k3d-local
 ```
 
 ### Age encryption setup
@@ -387,8 +386,8 @@ helm install sops-secrets-operator sops/sops-secrets-operator \
   --create-namespace \
   -f values-local.yaml
 
-# Create decryption key secret (age key derived from the Bitwarden SSH item, never written to disk)
-bw get item sops-ci-ssh | jq -r .sshKey.privateKey | ssh-to-age -private-key \
+# Create decryption key secret (the k3d-local identity from its Bitwarden item, never written to disk)
+bw get notes <k3d-local-item> \
   | kubectl create secret generic sops-age-key-file \
       --namespace sops-secrets-operator \
       --from-file=key=/dev/stdin
@@ -396,7 +395,7 @@ bw get item sops-ci-ssh | jq -r .sshKey.privateKey | ssh-to-age -private-key \
 
 ### Production clusters
 
-Production clusters use the `&ci` age key distributed through secure bootstrap mechanisms.
+Production clusters use an age key of their own, distributed through secure bootstrap mechanisms; `&k3d-local` reads only the local cluster's files.
 Options include:
 
 - **Terranix provisioning**: Age key injected during VM provisioning via cloud-init or similar
