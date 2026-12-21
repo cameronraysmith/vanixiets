@@ -136,7 +136,7 @@ It SHALL print at most public keys, never the private key.
 
 #### Scenario: Key file missing on a host with a machine key
 - **WHEN** `just host darwin argentum` runs on argentum and `/var/lib/sops-nix/key.txt` does not exist
-- **THEN** the app exits non-zero before `nh` runs and the message names `fleet-deploy argentum`
+- **THEN** the app exits non-zero before `nh` runs and the message names `just host update-ask argentum` and `with-root-key clan vars upload argentum --directory "$dir"`, and does not name the fleet deployer
 
 #### Scenario: Key file missing on stibnite
 - **WHEN** `just activate` runs on stibnite and `/var/lib/sops-nix/key.txt` does not exist

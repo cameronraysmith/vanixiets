@@ -62,9 +62,10 @@ Machine key check failed for $host ($key_file):
   found:    $found
 sops-nix cannot install this host's secrets without it.
 EOF
-# stibnite's machine key is open only to the root keys and the recovery key,
-# and stibnite cannot reach itself over SSH, so it installs the key from a
-# local directory; the fleet deployer's deploy uploads every other Mac's.
+# The fleet deployer's deploy uploads no machine key, so a person with a root
+# key installs it. stibnite cannot reach itself over SSH, so it installs the
+# key from a local directory; every other Mac takes it from the hand deploy,
+# which uploads it, or from such a directory copied to the host.
 if [ "$host" = stibnite ]; then
   cat >&2 <<'EOF'
 Install it with a root key, in a checkout of the repository:
@@ -75,6 +76,14 @@ Install it with a root key, in a checkout of the repository:
   rm -rf "$dir"
 EOF
 else
-  echo "Install it with a deploy through the fleet deployer, whose clan machines update uploads it: just host update-ask $host (steering key) or fleet-deploy $host (request credential)" >&2
+  cat >&2 <<EOF
+Install it with a root key, from a checkout of the repository: the hand deploy
+  just host update-ask $host
+uploads it; or
+  dir=\$(mktemp -d)
+  with-root-key clan vars upload $host --directory "\$dir"
+and install "\$dir/key.txt" on $host as root at /var/lib/sops-nix/key.txt
+(mode 600, in a directory of mode 700), then rm -rf "\$dir".
+EOF
 fi
 exit 1

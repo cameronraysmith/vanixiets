@@ -26,6 +26,8 @@
 # appended; one after the hand hold expired or was released proceeds.
 # A target that answers no SSH ends unreachable (5) before the commit is
 # evaluated: none of the resolve, cache and vars stand-ins may run (F83).
+# With deploysDarwin false, a deploy of the darwin target is refused (3)
+# naming the hand deploy, with no hold line appended and nothing run on it.
 # The deploy path itself is exercised by vmTests.x86_64-linux.fleet-deployer.
 { lib, ... }:
 {
@@ -246,6 +248,8 @@
           rollbackGrace = 0;
           activationWait = 60;
           cominWait = 12;
+          # The darwin fixture stands for a fleet in which Macs are deployed.
+          deploysDarwin = true;
           cacheStore = "fixture-cache";
           resolveCommand = pkgs.writeShellScript "resolve" ''
             echo '{"closure": "${deployedClosure}", "targetHost": "op@beta"}'
@@ -980,6 +984,25 @@
               || ! jq -e '.outcome == "refused" and .reason == "beta is held by cameron'"'"'s own deploy until ${ahead}; a steering key releases it, or it expires"' <<<"$line" >/dev/null \
               || [ "$(wc -l <"$t/record")" != 1 ] || grep -q -e deploy-record-append -e '^DEPLOY$' "$t/commands"; then
               echo "deploy against a hand hold: status $status, record $line, deploy record: $(tr '\n' ';' <"$t/record"), target commands: $(tr '\n' ';' <"$t/commands")"
+              failed=1
+            fi
+
+            # Macs not deployed: refused before any hold or command on beta.
+            rm -rf "$t"
+            mkdir -p "$t"
+            echo ${previousClosure} >"$t/current"
+            printf '{"host":"beta","closure":"%s","ts":"2026-11-29T12:00:00Z"}\n' ${previousClosure} >"$t/record"
+            : >"$t/commands"
+            jq '.deploysDarwin = false' "$TMPDIR/deploy-config.json" >"$TMPDIR/no-darwin-config.json"
+            set +e
+            FLEET_DEPLOY_CONFIG=$TMPDIR/no-darwin-config.json SSH_ORIGINAL_COMMAND="deploy beta" fleet-deploy-request op >/dev/null
+            status=$?
+            set -e
+            line=$(tail -n 1 "$TMPDIR/deploy-state/requests.jsonl")
+            if [ "$status" != 3 ] \
+              || ! jq -e '.outcome == "refused" and .hold == null and .reason == "beta is a Mac; the fleet deployer does not deploy Macs yet. Deploy it by hand: just host update-ask beta"' <<<"$line" >/dev/null \
+              || [ "$(wc -l <"$t/record")" != 1 ] || [ -s "$t/commands" ]; then
+              echo "deploy of a Mac while Macs are not deployed: status $status, record $line, deploy record: $(tr '\n' ';' <"$t/record"), target commands: $(tr '\n' ';' <"$t/commands")"
               failed=1
             fi
             ${lib.concatMapStrings releaseRun releases}

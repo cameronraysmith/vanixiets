@@ -4,7 +4,7 @@
 
 A requester's agent session SHALL be able, without the operator present and without holding any machine key, to have the deployer deploy one deployable host at one merged commit, and SHALL receive in the same exchange the deploy's log and one outcome that also covers the host's health check after a settle period.
 
-**Discharged by**: `fleet-deploy-delegation-interface` requirements `The deployer answers only its forced command`, `Each request ends in one exit status` and `The deployer deploys with clan to the commit's own target`, resting on world assumptions `A155 — A host's machine key opens every secret meant for that host` and `A156 — clan sends a host its keys at every deploy and checks every host first`.
+**Discharged by**: `fleet-deploy-delegation-interface` requirements `The deployer answers only its forced command`, `Each request ends in one exit status` and `The deployer activates the commit's system on the commit's own target without uploading a secret`, resting on world assumption `A155 — A host's machine key opens every secret meant for that host`.
 
 #### Scenario: a session deploys magnetite at the head of the main branch
 - **WHEN** an agent session of cameron's sends a deploy request for magnetite naming no commit while stibnite is asleep
@@ -76,9 +76,9 @@ When a deployable host is an unreachable host at the moment its deploy request i
 
 **Discharged by**: `fleet-deploy-delegation-interface` requirement `Each request ends in one exit status`, resting on world assumption `A157 — Laptops are often unreachable`.
 
-#### Scenario: rosegold is asleep
-- **WHEN** a deploy request names rosegold while rosegold is asleep
-- **THEN** the requester receives the outcome unreachable within one minute, and rosegold's configuration is unchanged when it wakes
+#### Scenario: pyrite is asleep
+- **WHEN** a deploy request names pyrite while pyrite is asleep
+- **THEN** the requester receives the outcome unreachable within one minute, and pyrite's configuration is unchanged when it wakes
 
 ### Requirement: A host that stops answering after a deploy returns to its previous configuration
 

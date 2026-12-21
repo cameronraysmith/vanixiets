@@ -6,32 +6,39 @@
 # file:// binary cache for niks3, a recording ntfy-send for ntfy, and three
 # stubs for what needs the real flake and clan: resolveCommand reads the
 # closure a test commit names, varsCheckCommand fails when a commit carries
-# `vars-broken`, and deployCommand switches the target to that closure over
-# SSH. `target` imports the deploy record and the rollback watcher; its
-# specialisations are the configurations deployed: `next`, `broken` (a
-# failing unit) and `isolated` (a firewall dropping the deployer's SSH).
+# `vars-broken`, and cacheCheckCommand reads the stand-in cache. The deploy
+# step is the request command's own, with no stand-in: it compares the
+# target's machine key with the commit's sops/machines/<machine>/key.json,
+# then sets the system profile and switches over SSH. `target` imports the
+# deploy record, the rollback watcher and sops-nix with a throwaway machine
+# key; its specialisations are the configurations deployed: `next` (a unit
+# that reads a sops secret), `slow` (an activation that takes 3 s before its
+# deploy record), `half` (an activation that writes its deploy record and
+# exits before relinking /run/current-system), `broken` (a failing unit)
+# and `isolated` (a firewall dropping the deployer's SSH).
 #
 # Requests arrive through sshd's forced command with nixpkgs' snake-oil key.
-# Cases: a merged commit (0), an unmerged commit and a host outside the
-# requester's reach refused before any connection to the target (3), an
-# uncached closure and a failed vars check refused (3), a held host lock
-# (4), a stopped sshd (5, within 15 s, no host lock taken), two concurrent
-# requests serialised, a failed unit (7, kept), a deploy that cuts SSH
+# Cases: a merged commit deployed by a deployer holding no age identity,
+# leaving the target's machine key byte for byte and its modification time
+# as they were, with the secret-reading unit running (0); a target whose
+# key file holds none of the keys the commit names refused and not
+# activated (3); an unmerged commit and a host outside the requester's reach
+# refused before any connection to the target (3), an uncached closure and
+# a failed vars check refused (3), a held host lock (4), a stopped sshd (5,
+# within 15 s, no host lock taken), two concurrent requests serialised, a
+# half activation (7), a failed unit (7, kept), a deploy that cuts SSH
 # rolled back by the target itself and read back on its previous closure
-# (8), one notice per request, high
-# priority for 3, 7 and 8, the key check failing on a widened key file, the
-# deployer's classical and post-quantum age identities, a secret encrypted
-# to either one alone decrypted by the deploy step with the key file the
-# request hands it, the key check over the registry's recipient against
-# each set of identities on disk, a deploy of the deployer itself, reached
-# over loopback, whose switch restarts sshd and replaces the request
-# command while the request runs, and every login of the deployer on a
-# target, which authorizes both of its generated keys, made with the RSA
-# key.
+# (8), one notice per request, high priority for 3, 7 and 8, the key check
+# failing on a widened key file, the deployer's classical and post-quantum
+# age identities, the key check over the registry's recipient against each
+# set of identities on disk, a deploy of the deployer itself, reached over
+# loopback, whose switch restarts sshd and replaces the request command while
+# the request runs, and every login of the deployer on a target, which
+# authorizes both of its generated keys, made with the RSA key.
 #
 # It establishes nothing about clan, the forge, niks3, ntfy or darwin, which
 # the change's verification observes on the fleet.
-{ self, ... }:
+{ self, inputs, ... }:
 {
   perSystem =
     {
@@ -47,7 +54,7 @@
       # Every stand-in needs what clan and nix need from their environment: a
       # writable HOME and XDG_RUNTIME_DIR (clan's cache) and TMPDIR, and
       # records what it got, so the test sees the environment the request
-      # command gives them.
+      # command gives them, including that no sops identity is handed over.
       stub =
         name: text:
         lib.getExe (
@@ -55,15 +62,13 @@
             inherit name;
             runtimeInputs = [
               pkgs.coreutils
-              pkgs.openssh
               pkgs.jq
-              pkgs.sops
             ];
             text = ''
               [ -n "''${HOME:-}" ] && [ -w "$HOME" ] || { echo "${name}: HOME unusable" >&2; exit 90; }
               mkdir -p "''${XDG_RUNTIME_DIR:?}/clan-cache" || { echo "${name}: XDG_RUNTIME_DIR unusable" >&2; exit 91; }
               [ -w "''${TMPDIR:-/tmp}" ] || { echo "${name}: TMPDIR unusable" >&2; exit 92; }
-              printf 'HOME=%s\nXDG_RUNTIME_DIR=%s\nTMPDIR=%s\n' "$HOME" "$XDG_RUNTIME_DIR" "''${TMPDIR:-}" >/var/lib/fleet-deployer/stub-env
+              printf 'HOME=%s\nXDG_RUNTIME_DIR=%s\nTMPDIR=%s\nSOPS_AGE_KEY_FILE=%s\n' "$HOME" "$XDG_RUNTIME_DIR" "''${TMPDIR:-}" "''${SOPS_AGE_KEY_FILE:-unset}" >/var/lib/fleet-deployer/stub-env
               ${text}
             '';
           }
@@ -83,6 +88,26 @@
         tree=''${1#git+file://}
         tree=''${tree%%\?*}
       '';
+      # A throwaway machine key and a second one, the key.json files naming
+      # each, and a secret encrypted to the first.
+      machineKeys =
+        pkgs.runCommand "fleet-deployer-test-machine-keys"
+          {
+            nativeBuildInputs = [
+              nodePkgs.age
+              nodePkgs.sops
+            ];
+          }
+          ''
+            export HOME=$TMPDIR
+            mkdir $out
+            for name in key other; do
+              age-keygen -o $out/$name.txt 2>/dev/null
+              printf '[{"publickey":"%s","type":"age"}]' "$(age-keygen -y $out/$name.txt)" >$out/$name.json
+            done
+            printf 'fixture: secret-value\n' >plain.yaml
+            sops --config /dev/null encrypt --age "$(age-keygen -y $out/key.txt)" plain.yaml >$out/secret.yaml
+          '';
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.vmTests.fleet-deployer = {
@@ -190,43 +215,6 @@
                       test ! -e "$tree/vars-broken"
                     '';
                     cacheCheckCommand = stub "cache-check" ''test -e "/var/lib/test-cache/$(basename "$1")"'';
-                    deployCommand = stub "deploy" ''
-                      ${worktreeOf}
-                      # A commit carrying `sops-secret` is decrypted the way
-                      # clan decrypts a machine key, with the request's
-                      # SOPS_AGE_KEY_FILE; a failure fails the deploy.
-                      rm -f /var/lib/fleet-deployer/decrypted
-                      if [ -e "$tree/sops-secret" ]; then
-                        sops --config /dev/null decrypt --input-type json --output-type binary "$tree/sops-secret" >/var/lib/fleet-deployer/decrypted
-                      fi
-                      log=/var/lib/fleet-deployer/deploy.log
-                      echo "start $(date +%s.%N) $4" >>"$log"
-                      if [ -e "$tree/no-switch" ]; then
-                        # An activation that writes its deploy record and exits 0
-                        # without relinking /run/current-system: a half switch.
-                        # shellcheck disable=SC2029
-                        ssh "$3" half-activate "$4"
-                      else
-                        unit="test-switch-$RANDOM"
-                        # The switch runs in a unit of its own, since it may
-                        # cut this connection; the step ends when the unit
-                        # has ended or the target stops answering. The
-                        # deployer polls its own switch locally, since the
-                        # switch restarts its sshd.
-                        ssh "$3" systemd-run --collect "--unit=$unit" "$4/bin/switch-to-configuration" switch
-                        if [ "$2" = deployer ]; then
-                          while /run/current-system/sw/bin/systemctl is-active --quiet "$unit"; do sleep 0.2; done
-                        else
-                          while timeout 4 ssh -o ConnectTimeout=2 "$3" systemctl is-active --quiet "$unit"; do
-                            sleep 0.2
-                          done
-                        fi
-                      fi
-                      # A commit carrying `hold` keeps its deploy, and so the
-                      # host lock, long enough for a second request to queue.
-                      if [ -e "$tree/hold" ]; then sleep 3; fi
-                      echo "end $(date +%s.%N) $4" >>"$log"
-                    '';
                   };
                 };
                 programs.ssh.extraConfig = "StrictHostKeyChecking no";
@@ -239,7 +227,6 @@
                   pkgs.git
                   pkgs.nix
                   pkgs.age
-                  pkgs.sops
                   nodePkgs.fleet-deploy-watch
                 ];
                 nix.settings.experimental-features = [ "nix-command" ];
@@ -249,20 +236,53 @@
           nodes.target =
             { nodes, pkgs, ... }:
             {
-              imports = [ self.modules.nixos.deploy-record ];
+              imports = [
+                self.modules.nixos.deploy-record
+                inputs.sops-nix.nixosModules.sops
+              ];
               services.openssh.enable = true;
+              # The age the deploy step substitutes on a target, already in
+              # this store: the deployer's own.
               environment.systemPackages = [
                 pkgs.fleet-deploy-watch
-                # Writes the deploy record an activation would and leaves
-                # /run/current-system where it is.
-                (pkgs.writeShellScriptBin "half-activate" ''
-                  ${lib.getExe pkgs.deploy-record-append} "$(printf '{"host":"target","kind":"activation","closure":"%s","previous_closure":"%s"}' \
-                    "$1" "$(readlink -f /run/current-system)")"
-                '')
+                pkgs.age
               ];
               nix.settings.experimental-features = [ "nix-command" ];
+              # The machine key the test installs, as clan's upload does.
+              sops.age.keyFile = "/var/lib/sops-nix/key.txt";
+              sops.age.sshKeyPaths = [ ];
+              sops.gnupg.sshKeyPaths = [ ];
+              # The secret file is a build output; validating it would read
+              # it during evaluation.
+              sops.validateSopsFiles = false;
               specialisation = {
-                next.configuration.environment.etc."deployed".text = "next";
+                next.configuration =
+                  { config, ... }:
+                  {
+                    environment.etc."deployed".text = "next";
+                    sops.secrets.fixture.sopsFile = "${machineKeys}/secret.yaml";
+                    systemd.services.reads-secret = {
+                      wantedBy = [ "multi-user.target" ];
+                      serviceConfig = {
+                        Type = "oneshot";
+                        RemainAfterExit = true;
+                      };
+                      script = ''test "$(cat ${config.sops.secrets.fixture.path})" = secret-value'';
+                    };
+                  };
+                # The record comes after the sleep, so a second request
+                # appending its hold before the first's activation line shows
+                # two deploys at once.
+                slow.configuration.system.activationScripts = {
+                  slow.text = "sleep 3";
+                  deploy-record.deps = [ "slow" ];
+                };
+                # An activation that writes its deploy record and exits 0
+                # without relinking /run/current-system: a half switch.
+                half.configuration.system.activationScripts.zz-half = {
+                  deps = [ "deploy-record" ];
+                  text = "exit 0";
+                };
                 broken.configuration.systemd.services.broken = {
                   wantedBy = [ "multi-user.target" ];
                   serviceConfig.Type = "oneshot";
@@ -279,7 +299,7 @@
             };
 
           testScript = ''
-            import json, shlex, time
+            import calendar, json, shlex, time
 
             start_all()
             target.wait_for_unit("sshd.service")
@@ -301,10 +321,19 @@
 
             deployer.succeed("install -m 600 ${keys.snakeOilPrivateKey} /root/requester")
             deployer.succeed("mkdir -p /var/lib/test-cache")
+            # Each host's machine key, installed as clan's upload leaves it.
+            for machine in (target, deployer):
+                machine.succeed("install -d -m 700 /var/lib/sops-nix && install -m 600 ${machineKeys}/key.txt /var/lib/sops-nix/key.txt")
 
             # The forge: main carries `next`; a branch carries `broken` unmerged.
+            # Every commit names the installed key for both machines unless
+            # its files say otherwise.
             def commit(name, files, branch="main"):
-                script = f"cd /srv/work && git checkout -q -B {branch} && rm -f closure host vars-broken no-switch hold sops-secret"
+                script = (
+                    f"cd /srv/work && git checkout -q -B {branch} && rm -rf closure host vars-broken sops"
+                    " && mkdir -p sops/machines/target sops/machines/deployer"
+                    " && cp ${machineKeys}/key.json sops/machines/target/ && cp ${machineKeys}/key.json sops/machines/deployer/"
+                )
                 for path, text in files.items():
                     script += f" && printf %s {shlex.quote(text)} > {path}"
                 script += f" && git add -A && git commit -q -m {name} && git push -q -f origin {branch}"
@@ -317,7 +346,7 @@
                 " && git remote add origin /srv/forge.git"
             )
             # The stand-in cache holds a marker per built closure.
-            for closure in ("${spec "next"}", "${spec "broken"}", "${spec "isolated"}", "${switched}"):
+            for closure in ("${spec "next"}", "${spec "slow"}", "${spec "half"}", "${spec "broken"}", "${spec "isolated"}", "${switched}"):
                 deployer.succeed(f"touch /var/lib/test-cache/$(basename {closure})")
 
             def request(command, expect):
@@ -335,6 +364,15 @@
             def current():
                 return target.succeed("readlink -f /run/current-system").strip()
 
+            def machine_key():
+                """The target's key file: its digest, modification time, inode and mode."""
+                return target.succeed(
+                    "sha256sum /var/lib/sops-nix/key.txt && stat -c '%y %i %a' /var/lib/sops-nix/key.txt"
+                )
+
+            def activations():
+                return int(target.succeed("grep -c '\"kind\":\"activation\"' /var/log/deploy-record.jsonl || true").strip())
+
             def accepted():
                 return int(target.succeed("journalctl -u sshd --no-pager | grep -c 'Accepted publickey' || true").strip())
 
@@ -344,15 +382,43 @@
                     "journalctl -u sshd --no-pager | grep 'Accepted publickey for root ' | grep -o 'SHA256:[^ ]*' || true"
                 ).split()
 
-            with subtest("a merged commit is deployed and confirmed"):
+            age_dir = "/var/lib/fleet-deployer/keys"
+
+            with subtest("a deployer holding no age identity deploys and leaves the target's machine key as it was"):
+                deployer.succeed(f"mkdir -p /root/held-age && mv {age_dir}/age* /root/held-age/")
+                deployer.fail(f"ls {age_dir}/age*")
+                key_before = machine_key()
                 c1 = commit("next", {"closure": "${spec "next"}"})
                 request("deploy target", 0)
                 assert current() == "${spec "next"}"
                 last = json.loads(target.succeed("tail -n1 /var/log/deploy-record.jsonl"))
                 assert last["closure"] == "${spec "next"}", last
                 assert records()[-1]["outcome"] == "deployed" and records()[-1]["commit"] == c1
+                assert target.succeed("readlink -f /nix/var/nix/profiles/system").strip() == "${spec "next"}"
+                # sops-nix installed the secret with the key already on the
+                # target, and the unit reading it runs on the new system.
+                target.succeed("systemctl is-active reads-secret.service")
+                key_after = machine_key()
+                print(f"machine key before: {key_before!r}, after: {key_after!r}")
+                assert key_after == key_before, (key_before, key_after)
+                got = dict(entry.split("=", 1) for entry in deployer.succeed("cat /var/lib/fleet-deployer/stub-env").splitlines())
+                assert got["SOPS_AGE_KEY_FILE"] == "unset", got
+                deployer.succeed(f"mv /root/held-age/age* {age_dir}/")
 
-            age_dir = "/var/lib/fleet-deployer/keys"
+            with subtest("a target whose key file holds none of the keys the commit names is not activated"):
+                running, key_before, before = current(), machine_key(), activations()
+                other = deployer.succeed("cat ${machineKeys}/other.json")
+                commit("other-key", {"closure": "${spec "broken"}", "sops/machines/target/key.json": other})
+                out = request("deploy target", 3)
+                assert "not a key sops/machines/target/key.json names" in out, out
+                refused = records()[-1]
+                assert refused["outcome"] == "refused", refused
+                assert current() == running
+                assert activations() == before, "the target was activated"
+                assert machine_key() == key_before
+                # An earlier deploy's watcher may still be ending; the refused
+                # request armed none of its own and started no switch.
+                target.fail(f"journalctl --no-pager | grep -q -e 'fleet-deploy-watch {refused['id']}' -e 'fleet-deploy-switch-{refused['id']}'")
 
             with subtest("the keys unit makes a classical and a post-quantum age identity"):
                 for f in ("age.key", "age-pq.key", "age-pq.pub", "age-keys.txt"):
@@ -365,20 +431,6 @@
                 held = deployer.succeed(f"age-keygen -y {age_dir}/age-keys.txt").split()
                 print(f"age-keys.txt holds: {[r[:16] for r in held]}")
                 assert held == [pq_recipient, classical_recipient], held
-
-            with subtest("the deploy step decrypts a secret encrypted to either age identity alone"):
-                for name, recipient in (("post-quantum", pq_recipient), ("classical", classical_recipient)):
-                    value = f"only-{name}"
-                    deployer.succeed(f"printf %s {value} > /tmp/plain")
-                    secret = deployer.succeed(
-                        f"sops --config /dev/null encrypt --age {recipient} --input-type binary --output-type json /tmp/plain"
-                    )
-                    assert [r["recipient"] for r in json.loads(secret)["sops"]["age"]] == [recipient]
-                    commit(f"secret-{name}", {"closure": "${spec "next"}", "sops-secret": secret})
-                    request("deploy target", 0)
-                    got = deployer.succeed("cat /var/lib/fleet-deployer/decrypted")
-                    print(f"secret encrypted only to the {name} identity decrypted to {got!r}")
-                    assert got == value, (name, got)
 
             with subtest("a deploy of the running closure ends its watcher once confirmed"):
                 # The link never changes, so only the confirmation ends the
@@ -436,20 +488,23 @@
                 deployer.wait_until_succeeds(f"flock -n {lock} true", timeout=10)
 
             with subtest("two concurrent requests are serialised"):
-                commit("hold", {"closure": "${spec "next"}", "hold": "x"})
-                deployer.succeed("rm -f /var/lib/fleet-deployer/deploy.log")
+                commit("slow", {"closure": "${spec "slow"}"})
+                mark = int(target.succeed("wc -l < /var/log/deploy-record.jsonl").strip())
                 # The second request starts a second after the first, so it
-                # arrives while the first holds the host lock.
+                # arrives while the first holds the host lock and activates
+                # for at least 3 s before its deploy record.
                 deployer.succeed(
                     "for i in 1 2; do (date +%s.%N > /tmp/req$i.began; ssh -i /root/requester -o StrictHostKeyChecking=no fleet-deployer@localhost 'deploy target' > /tmp/req$i 2>&1; echo $? > /tmp/req$i.status) & sleep 1; done; wait"
                 )
                 deployer.wait_until_succeeds("test -e /tmp/req1.status && test -e /tmp/req2.status", timeout=120)
                 assert deployer.succeed("cat /tmp/req1.status /tmp/req2.status").split() == ["0", "0"]
-                steps = [entry.split() for entry in deployer.succeed("cat /var/lib/fleet-deployer/deploy.log").splitlines()]
-                assert [step[0] for step in steps] == ["start", "end", "start", "end"], steps
+                lines = [json.loads(line) for line in target.succeed(f"tail -n +{mark + 1} /var/log/deploy-record.jsonl").splitlines()]
+                steps = [line["kind"] for line in lines if line["kind"] in ("hold", "activation")]
+                assert steps == ["hold", "activation", "hold", "activation"], lines
+                first = next(r for r in records() if r["hold"] == lines[0]["hold"])
+                first_finished = calendar.timegm(time.strptime(first["finished"], "%Y-%m-%dT%H:%M:%SZ"))
                 second_began = float(deployer.succeed("cat /tmp/req2.began").strip())
-                assert second_began < float(steps[1][1]), ("the second request began after the first deploy ended", second_began, steps)
-                assert float(steps[2][1]) >= float(steps[1][1]), steps
+                assert second_began < first_finished, ("the second request began after the first ended", second_began, first)
 
             with subtest("a stopped sshd ends the request as unreachable within 15 s"):
                 target.succeed("systemctl stop sshd.service sshd.socket || systemctl stop sshd.service")
@@ -463,11 +518,11 @@
 
             with subtest("an activation that leaves the running system unchanged is unhealthy"):
                 running = current()
-                commit("half-switch", {"closure": "${spec "broken"}", "no-switch": "x"})
+                commit("half-switch", {"closure": "${spec "half"}"})
                 out = request("deploy target", 7)
-                assert f"the running system is {running}, not the deployed ${spec "broken"}" in out, out
+                assert f"the running system is {running}, not the deployed ${spec "half"}" in out, out
                 last = json.loads(target.succeed("tail -n1 /var/log/deploy-record.jsonl"))
-                assert last["closure"] == "${spec "broken"}", last
+                assert last["closure"] == "${spec "half"}", last
                 assert current() == running
                 assert records()[-1]["outcome"] == "unhealthy", records()[-1]
 

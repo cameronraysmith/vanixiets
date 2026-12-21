@@ -27,7 +27,7 @@ The operator decided Q1–Q8 and Q30–Q33 on 2026-11-18 (`brainstorm.md`, "Oper
 
 **A deployer that deploys on request**
 - From: a deploy is `clan machines update` or `just activate`, run by the operator on stibnite with the operator's admin key.
-- To: a requester asks one deployer to deploy one machine at one commit that is already on `main`. The deployer checks that the requester may deploy that machine, holds a per-machine lock, uploads the machine's vars, activates the machine, waits a settle period, and checks the host's health. It returns the log and a single outcome to the requester.
+- To: a requester asks one deployer to deploy one machine at one commit that is already on `main`. The deployer checks that the requester may deploy that machine, holds a per-machine lock, checks that the machine holds the machine key the commit names, activates the machine without uploading anything to it, waits a settle period, and checks the host's health. It returns the log and a single outcome to the requester.
 - Reason: deploy power sits in one place that runs no untrusted or session code. A requester's credential can only redeploy what CI and the merge queue already admitted.
 - Impact: non-breaking. The operator can still deploy unmerged work from a workstation.
 

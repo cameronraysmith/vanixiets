@@ -101,14 +101,16 @@ The operator decided Q1-Q8 and, after Gate 1 was approved (Q33), Q30-Q32 on 2026
   - For a NixOS target, the evaluated toplevel must already be in `https://cache.scientistexperience.net` (`nix path-info --store`). For darwin a missing entry is allowed (A158).
 - **Rationale**: the merge queue and the required checks stay the only route to a deployable commit (Q1). A cache check keys on the closure, so it holds for gitea-mq's merge commits.
 
-### D7: Deploys go through `clan machines update` with the commit's own target, after a vars check
+### D7: Deploys run what `clan machines update` runs on the target, without its upload, to the commit's own target, after a vars check and a machine-key comparison
 - **Choice**:
   - Per request, `fleet-deploy-request` evaluates the target at the commit being deployed: `clan.inventory.machines.<m>.deploy.targetHost` for NixOS, `darwinConfigurations.<m>.config.clan.core.networking.targetHost` for darwin.
-  - It runs `clan vars check` for every machine; any failure refuses the request, so clan never generates on cinnabar.
-  - It then runs `clan machines update <m> --flake <worktree> --target-host <target>`, with `SOPS_AGE_KEY_FILE` the deployer's key, `CLAN_NO_COMMIT=1`, no agent socket, and `~/.ssh/config` naming only the deployer's key.
-- **Rationale**: the target follows the deployed commit, so CAM-109's switch of targets to the registry takes effect with the commit that makes it. Passing it explicitly keeps clan's network selection out, so F36 does not apply. clan keeps owning the upload and the darwin activation.
-- **Boundary**: vendored-versus-first-party. Whether `vars check` needs any out-of-scope decryption is observed on cinnabar (task 4.2).
-- **Alternatives considered**: `deployUser@fqdn` from the registry (wrong while targets are still `.zt`); `clan vars upload` plus `nixos-rebuild` (nix-darwin has no remote target).
+  - It runs `clan vars check` for every machine; any failure refuses the request, so clan never generates on cinnabar. The check reads each secret's recipients from its cleartext sops metadata and decrypts nothing (clan-core `0bf280e5`, `clan_lib/vars/check.py`, `sops.py` `needs_fix`, `secrets/sops.py` `get_recipients`), so it runs with no age identity.
+  - Before activating, it compares the public halves of the identities in the target's `/var/lib/sops-nix/key.txt`, read as root, with the keys `sops/machines/<m>/key.json` names at the commit, and refuses (3) when none matches. A NixOS target reads the key with the deployer's own `age`, which it substitutes; a Mac with the commit's `pkgs.age`, which it builds or substitutes.
+  - It then activates without `clan machines update`: on NixOS, as root, `nix-store --realise <toplevel>`, `nix-env -p /nix/var/nix/profiles/system --set <toplevel>`, then `switch-to-configuration boot` and `switch` in transient units (clan's `_nixos_activate`); on darwin, `nix copy` of the commit's source to the Mac and `sudo darwin-rebuild switch --flake <source>#<m>` there (clan's `upload_sources` and `_update_darwin`). No environment it starts holds an age identity; it keeps `CLAN_NO_COMMIT=1` for the vars check, no agent socket, and `~/.ssh/config` naming only the deployer's key.
+  - For now only the servers are deployed: while `requestConfig.deploysDarwin` is false, a request for a Mac is refused (3) before anything is fetched, held or run on it, naming the hand deploy `just host update-ask <host>`. The darwin step above stays written; turning the setting on is a one-line change, made once the step has passed a darwin clone test or the owner waives that.
+- **Rationale**: the target follows the deployed commit, so CAM-109's switch of targets to the registry takes effect with the commit that makes it. Passing it explicitly keeps clan's network selection out, so F36 does not apply. `clan machines update` sends the target its machine key at every deploy (A156), which made the deployer a reader of every target's machine key; without the upload the deployer reads no secret, and the comparison stands in for the check the upload made implicit, that the target holds the key its new system's secrets are encrypted to.
+- **Boundary**: vendored-versus-first-party. The activation steps are clan-core `0bf280e5`'s, reproduced; a clan release that changes them is not followed until this is read again.
+- **Alternatives considered**: `deployUser@fqdn` from the registry (wrong while targets are still `.zt`); `clan vars upload` plus `nixos-rebuild` (nix-darwin has no remote target, and the upload needs a reader); activating a cached darwin system path (the cache is not checked for darwin systems, A158, and nix-darwin's activation outside `darwin-rebuild` has not run here).
 
 ### D8: Targets accept the deployer's SSH key from cinnabar only
 - **Choice**: `fleet-deploy-target` (NixOS and darwin, imported by every base, acting only on targets) installs `fleet-deploy-watch`. Once `keys` is set, it adds `from="<cinnabar's tincr, ZeroTier IPv6 and IPv4 addresses>",restrict <key>` to the deploy account: root on NixOS, `flake.lib.hosts.<m>.deployUser` on darwin (`cameron`, `NOPASSWD`).
@@ -148,7 +150,7 @@ The operator decided Q1-Q8 and, after Gate 1 was approved (Q33), Q30-Q32 on 2026
 - **Choice**: cinnabar is a target. The request process is a child of `sshd`, not a unit activation restarts, and D10's watcher covers a switch that cuts SSH.
 
 ### D14: A darwin host's deploy depends on the darwin machine-key guard
-- **Choice**: no change. The existing guard refuses darwin activation without the host's machine key, and the upload delivers that key before activation; task 6.3 exercises it on rosegold.
+- **Choice**: no change. The existing guard refuses darwin activation without the host's machine key; the deploy uploads no key, so a person with a root key installs it. While Macs are not deployed (D7), a Mac is activated only by hand, where the guard and the hand deploy's upload apply; once they are, D7's comparison refuses a Mac that does not hold its key before `darwin-rebuild` runs. Task 6.3 exercises the guard on rosegold.
 
 ### D15: Regulators sit in the machine checks and in fixture checks
 - **Choice**:

@@ -22,7 +22,7 @@
 # reads through `flake.lib.secretsBackend.generatorsOf`, which returns the
 # backend's whole generator tree of a host; today modules/checks/nix-builders-wiring.nix,
 # modules/home/ai/omnigent/credentials.nix and
-# modules/lib/{commit-signing,fleet-deployer,host-keys,shared-vars-recipients}.nix
+# modules/lib/{commit-signing,host-keys,shared-vars-recipients}.nix
 # use it.
 { lib, ... }:
 let
@@ -56,8 +56,6 @@ let
   expected = [
     # literal fixture: a fixture home's delivered key path (:95)
     "modules/checks/commit-signing-key.nix"
-    # literal fixtures of committed vars paths (:152,207)
-    "modules/checks/fleet-deployer-obligations.nix"
     # runs greptimedb-users' recipe (finalScript), and reads otel-cert's key.pem owner and mode from clan (:513)
     "modules/checks/greptimedb-envelope.nix"
     # literal fixtures: a stub of clan's generator tree for the presence test
