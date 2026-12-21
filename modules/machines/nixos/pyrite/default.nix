@@ -459,7 +459,6 @@ in
       services.displayManager.dux-greeter = {
         enable = true;
         package = pkgs.dux-greeter;
-        quickshell.package = pkgs.quickshell;
         compositor = {
           name = "niri";
           customConfig = greeterConfig;
