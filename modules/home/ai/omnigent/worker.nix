@@ -202,39 +202,39 @@ in
       programs.omp.settings.retry.fallbackOn = "any";
       programs.omp.settings.retry.fallbackChains = {
         default = [
-          "anthropic/claude-sonnet-5-5:medium"
+          "anthropic/claude-sonnet-5-6:medium"
           "google-ai-ultra/gemini-4-neon:high"
         ];
         plan = [
-          "anthropic/claude-opus-5-5:medium"
-          "anthropic/claude-sonnet-5-5:medium"
+          "anthropic/claude-opus-5-6:medium"
+          "anthropic/claude-sonnet-5-6:medium"
           "google-ai-ultra/gemini-4-neon:high"
         ];
         task = [
-          "anthropic/claude-sonnet-5-5:medium"
+          "anthropic/claude-sonnet-5-6:medium"
           "google-ai-ultra/gemini-4-neon:high"
         ];
         vision = [
-          "anthropic/claude-sonnet-5-5:medium"
+          "anthropic/claude-sonnet-5-6:medium"
           "google-ai-ultra/gemini-4-neon:high"
         ];
         slow = [
-          "anthropic/claude-opus-5-5:high"
-          "anthropic/claude-sonnet-5-5:high"
+          "anthropic/claude-opus-5-6:high"
+          "anthropic/claude-sonnet-5-6:high"
           "google-ai-ultra/gemini-4-neon:high"
         ];
         advisor = [
-          "anthropic/claude-opus-5-5:high"
-          "anthropic/claude-sonnet-5-5:high"
+          "anthropic/claude-opus-5-6:high"
+          "anthropic/claude-sonnet-5-6:high"
           "google-ai-ultra/gemini-4-neon:high"
         ];
         scout = [
-          "anthropic/claude-sonnet-5-5:medium"
+          "anthropic/claude-sonnet-5-6:medium"
           "google-ai-ultra/gemini-4-neon:high"
         ];
         "anthropic/claude-fable-5-2" = [
-          "anthropic/claude-opus-5-5"
-          "anthropic/claude-sonnet-5-5"
+          "anthropic/claude-opus-5-6"
+          "anthropic/claude-sonnet-5-6"
           "google-ai-ultra/gemini-4-neon"
         ];
       };

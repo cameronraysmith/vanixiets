@@ -316,39 +316,39 @@ let
             # which is how this stays comparable to the atomic and claude-code
             # splits without pretending the three agents share a role vocabulary.
             #
-            # Opus 5.5 runs the session, planning and delegated work, and
+            # Opus 5.6 runs the session, planning and delegated work, and
             # Fable 5.2 reviews and advises. Every chat role names its model
             # and a fallback list of its own, so none inherits `default`'s.
             # The Anthropic roles run at medium for the same reason they do
             # in atomic and claude-code.
             modelRoles = {
               # The session model.
-              default = lib.mkDefault "anthropic/claude-opus-5-5:medium";
+              default = lib.mkDefault "anthropic/claude-opus-5-6:medium";
               # Plan mode (src/modes/interactive-mode.ts resolveRoleModelWithThinking),
               # on Fable with slow and advisor: low-volume roles, since Fable
               # has a small weekly cap of its own.
               plan = lib.mkDefault "anthropic/claude-fable-5-2:medium";
               # The bundled `task` subagent carries model "@task"
               # (src/task/agents.ts), so this is the delegated-worker model.
-              task = lib.mkDefault "anthropic/claude-opus-5-5:medium";
+              task = lib.mkDefault "anthropic/claude-opus-5-6:medium";
               # The `reviewer` agent carries model "@slow"
               # (src/prompts/agents/reviewer.md), and advisor reuses the slow
               # chain without inheriting the primary.
               slow = lib.mkDefault "anthropic/claude-fable-5-2:high";
               advisor = lib.mkDefault "anthropic/claude-fable-5-2:high";
               # smol drives `sonic`; `scout` has a role of its own below.
-              smol = lib.mkDefault "anthropic/claude-sonnet-5-5:medium";
-              vision = lib.mkDefault "anthropic/claude-opus-5-5:medium";
-              commit = lib.mkDefault "anthropic/claude-sonnet-5-5:medium";
+              smol = lib.mkDefault "anthropic/claude-sonnet-5-6:medium";
+              vision = lib.mkDefault "anthropic/claude-opus-5-6:medium";
+              commit = lib.mkDefault "anthropic/claude-sonnet-5-6:medium";
               # Titles and the unexpected-stop classifier.
               tiny = lib.mkDefault "anthropic/claude-haiku-5-5:medium";
               # mnemopi fact extraction (src/mnemopi/backend.ts
               # resolveMnemopiProviderOptions resolves the memory role chain).
               memory = lib.mkDefault "anthropic/claude-haiku-5-5:medium";
-              widget = lib.mkDefault "anthropic/claude-sonnet-5-5:medium";
+              widget = lib.mkDefault "anthropic/claude-sonnet-5-6:medium";
               # A custom role, so scout's fallback list is its own and never
               # default's.
-              scout = lib.mkDefault "anthropic/claude-opus-5-5:medium";
+              scout = lib.mkDefault "anthropic/claude-opus-5-6:medium";
               # find, auto-graph and eval judge() only, on the zero-retention
               # endpoint that models.yml below pins; the empty list keeps
               # omp's catalog judge list, which names providers outside the
@@ -372,23 +372,23 @@ let
             retry.fallbackChains = {
               default = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
               plan = lib.mkDefault [
-                "anthropic/claude-opus-5-5:medium"
+                "anthropic/claude-opus-5-6:medium"
                 "google-ai-ultra/gemini-4-neon:high"
               ];
               task = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
               vision = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
               slow = lib.mkDefault [
-                "anthropic/claude-opus-5-5:high"
+                "anthropic/claude-opus-5-6:high"
                 "google-ai-ultra/gemini-4-neon:high"
               ];
               advisor = lib.mkDefault [
-                "anthropic/claude-opus-5-5:high"
+                "anthropic/claude-opus-5-6:high"
                 "google-ai-ultra/gemini-4-neon:high"
               ];
-              smol = lib.mkDefault [ "anthropic/claude-opus-5-5:medium" ];
+              smol = lib.mkDefault [ "anthropic/claude-opus-5-6:medium" ];
               commit = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
-              tiny = lib.mkDefault [ "anthropic/claude-sonnet-5-5:medium" ];
-              memory = lib.mkDefault [ "anthropic/claude-sonnet-5-5:medium" ];
+              tiny = lib.mkDefault [ "anthropic/claude-sonnet-5-6:medium" ];
+              memory = lib.mkDefault [ "anthropic/claude-sonnet-5-6:medium" ];
               widget = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
               scout = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
               # A list keyed by model is matched before any role
@@ -397,7 +397,7 @@ let
               # A key without a thinking level matches the model at any level,
               # and an entry without one keeps the session's level.
               "anthropic/claude-fable-5-2" = lib.mkDefault [
-                "anthropic/claude-opus-5-5"
+                "anthropic/claude-opus-5-6"
                 "google-ai-ultra/gemini-4-neon"
               ];
               "google-ai-ultra/gemini-4-neon" = lib.mkDefault [ ];
@@ -425,10 +425,11 @@ let
             # port 0, so a home without the live-voice module fails the call.
             live.endpoint = lib.mkDefault "http://127.0.0.1:0/v1";
 
-            # Fable requests blocked by Anthropic's safety classifier retry on
-            # claude-opus-5-5 server-side (omp 18.2.10
-            # src/session/settings-stream-fn.ts). Off upstream; kept for
-            # sessions where Fable is picked by hand.
+            # Fable requests blocked by Anthropic's safety classifier retry
+            # server-side on the models omp's catalog names for Fable
+            # (`server-side-fallback-models` in packages/catalog's
+            # anthropic.kdl, applied by src/session/settings-stream-fn.ts).
+            # Off upstream; kept for sessions where Fable is picked by hand.
             providers.anthropic.serverSideFallback = lib.mkDefault true;
 
             # Every model compacts at 54% of its context window, so a 1M-token
@@ -588,6 +589,46 @@ let
                 data_collection = "deny";
                 zdr = true;
               };
+
+          # omp through 19.8.6 knows the 5.6 ids only from Anthropic's
+          # /v1/models, which states no modalities, limits or prices, so it
+          # lists them text-only, without a context window and at zero cost.
+          # Delete this block, and the warning below that asks for it, once
+          # `omp models ls anthropic --json` shows the same values without
+          # it. A model override outranks omp's catalog, so one kept past
+          # that point hides upstream's later corrections. `thinking` stays
+          # unset because an override replaces the catalog's thinking
+          # settings whole.
+          models.providers.anthropic.modelOverrides = {
+            "claude-opus-5-6" = {
+              input = [
+                "text"
+                "image"
+              ];
+              contextWindow = 1000000;
+              maxTokens = 128000;
+              cost = {
+                input = 4;
+                output = 20;
+                cacheRead = 0.2;
+                cacheWrite = 5;
+              };
+            };
+            "claude-sonnet-5-6" = {
+              input = [
+                "text"
+                "image"
+              ];
+              contextWindow = 1000000;
+              maxTokens = 128000;
+              cost = {
+                input = 2;
+                output = 10;
+                cacheRead = 0.1;
+                cacheWrite = 2.5;
+              };
+            };
+          };
         };
 
         assertions = [
@@ -601,6 +642,14 @@ let
               "programs.omp model routing (flake.lib.ompModelRouting):\n" + lib.concatLines routingProblems;
           }
         ];
+
+        warnings = lib.optional (cfg.enable && lib.versionOlder "19.8.6" cfg.package.version) ''
+          programs.omp: omp ${cfg.package.version} is newer than 19.8.6, the last release without
+          claude-opus-5-6 and claude-sonnet-5-6 in its bundled catalog. If `omp models ls
+          anthropic --json` shows a context window for both without
+          models.providers.anthropic.modelOverrides, delete those two overrides and this
+          warning from modules/home/ai/omp/default.nix.
+        '';
 
         home.packages = lib.mkIf cfg.enable [ cfg.package ];
 
@@ -751,8 +800,8 @@ in
       programs.omp.settings.task.perCallModel = lib.mkDefault "on";
       programs.omp.settings.task.perCallModelAllow = lib.mkDefault [
         "anthropic/claude-fable-5-2"
-        "anthropic/claude-opus-5-5"
-        "anthropic/claude-sonnet-5-5"
+        "anthropic/claude-opus-5-6"
+        "anthropic/claude-sonnet-5-6"
         "anthropic/claude-haiku-5-5"
         "google-ai-ultra/gemini-4-neon"
       ];
