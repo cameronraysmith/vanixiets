@@ -129,10 +129,11 @@ in
       # database, not the repository. modules/nixos/fleet-alert.nix passes
       # the evaluator host's services.gitea.user where that host runs Gitea.
       giteaLogin ? null,
-      # SshLoginWithUndeclaredKey judges only logins whose `ts` is at or after
-      # this UTC time ("YYYY-MM-DDTHH:MM:SSZ"), or every login in its window
-      # when null. Setting it leaves unjudged the history a receiver's first
-      # start replays from the hosts' journals.
+      # SshLoginWithUndeclaredKey judges only logins whose `ts`, the login's
+      # own journal time, is at or after this UTC time
+      # ("YYYY-MM-DDTHH:MM:SSZ"), or every login in its window when null.
+      # Logins before it are recorded and not judged. It is a fixed start,
+      # not a moving window, and is never raised to silence a post.
       loginJudgedFrom ? null,
     }:
     let
