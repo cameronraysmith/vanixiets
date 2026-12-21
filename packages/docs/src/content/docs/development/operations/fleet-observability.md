@@ -17,6 +17,7 @@ S1's store and collector, S2's dev-loop collection and S3's alert evaluator run 
 - `greptimedb-schema.service` creates the databases and sets their retention each time the store starts.
 - `opentelemetry-collector.service` on magnetite collects magnetite's host, unit, process-memory, ZFS, filesystem, OOM-kill and service metrics, receives the other agents' exports on its tincr address, and writes both to the store; it also copies nixbot's builds and attributes, gitea-mq's batch transitions and queue entries, fleet-alert's alert transitions and every collecting host's deploy records into `devloop`.
 - `opentelemetry-collector.service` on every other collecting host collects that host's own metrics and deploy records and exports them over mutual TLS to magnetite (see "Agent hosts and their certificates").
+- On every collecting NixOS host that runs sshd, magnetite included, the collector's `journald/sshd-login` receiver reads each line of `sshd.service`'s journal that begins `Accepted `, takes it apart on the host and sends one row per accepted login to `devloop.login_event`, without the line itself (see "Accepted SSH logins").
 - `otel-envelope.timer` runs `otel-envelope.service` every 5 min on every collecting host to check that host's collector, and on magnetite also the store's series and row budget once an hour (see "Responding to an otel-envelope failure").
 - `devloop-pg-grants.service` grants the collector's and the reconcile's PostgreSQL roles their columns of nixbot's database once per boot, and at an activation only when the unit changes, after waiting up to 300 s for the columns to exist.
 - `devloop-reconcile.timer` runs `devloop-reconcile.service` at 02:15 UTC to compare the previous UTC day of `devloop` with its sources.
@@ -33,7 +34,7 @@ The store holds three databases.
 | Database | Retention | Written by |
 |---|---|---|
 | `fleet` | 30 days | the collector, from S1 |
-| `devloop` | 365 days | the collector, from S2: nixbot's builds and attributes, gitea-mq's batch transitions and queue entries, fleet-alert's alert transitions and every collecting host's deploy records |
+| `devloop` | 365 days | the collector, from S2: nixbot's builds and attributes, gitea-mq's batch transitions and queue entries, fleet-alert's alert transitions, every collecting host's deploy records and every collecting NixOS host's accepted SSH logins |
 | `agent` | 90 days | nothing until S7 |
 
 The store has four users: `admin` (read and write), `collector` (write only), `perses` (read only) and `regulator` (read only).
@@ -984,7 +985,7 @@ just obs sql devloop --table 'SHOW TABLES'
 just obs promql --table 'count(up) by (host_name)'
 ```
 
-The first lists the eight tables, and the second counts each host's `up` series in `fleet`.
+The first lists the nine tables, and the second counts each host's `up` series in `fleet`.
 The database is `obs sql`'s first argument, or the embedded dashboard's connection database; a query run against `public` finds no table.
 
 On magnetite itself, which needs no checkout, query with curl in bash; the statement goes on standard input and the password through a file descriptor, as `obs-query` sends them:
@@ -1000,7 +1001,7 @@ For PromQL, send `--data-urlencode 'query@-'` to `http://127.0.0.1:4000/v1/prome
 
 The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` prints them.
 
-### The eight tables
+### The nine tables
 
 `flake.lib.otelCollectorSchema.devloop.tables` in `modules/clan/services/otel-collector/schema.nix` is the one list of tables and columns, and the store keeps nothing outside it.
 
@@ -1014,6 +1015,7 @@ The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` pri
 | `deploy_record` | deploy record line of a host: an activation, or a hold, release, converged, rejected or waiting line, told apart by `kind` | `host`, `kind`, `closure`, `previous_closure`, `generation`, `commit`, `hold`, `release`, `by`, `session`, `until`, `converged`, `rejected`, `reason`, `waiting`, `ts` | `host` | `ts` |
 | `eval_run` | nixbot evaluation, from its `evaluation finished` journal line | `build_id`, `evaluator`, `evaluator_version`, `workers`, `max_memory_mib`, `memory_max_bytes`, `memory_peak_bytes`, `oom_kill`, `wall_ms`, `user_ms`, `system_ms`, `budget_kills`, `worker_kills`, `exit_status`, `ts` | `build_id` | `ts` |
 | `runtime_test_result` | runtime test in a weekly run on pyrite | `host`, `test`, `revision`, `drv_path`, `class`, `limit_s`, `outcome`, `script_ms`, `build_ms`, `finished_at` | `host`, `test` | `finished_at` |
+| `login_event` | login a collecting NixOS host's sshd accepted | `host`, `account`, `method`, `key_type`, `fingerprint`, `source_address`, `source_port`, `pid`, `detail`, `boot_id`, `received_at`, `ts` | `host`, `account`, `method`, `key_type`, `fingerprint`, `source_address`, `source_port`, `pid` | `ts` |
 
 - `ci_attribute.status` is nixbot's attribute status: `succeeded`, `skipped_local` (already in the cache, not built), `failed`, `failed_eval`, `dependency_failed`, `ignored_failure`, `cancelled`, `building` or `pending`.
 - `abandoned` is true only for an `ignored_failure` row whose error is nixbot's abandonment marker, an optional attribute that had not finished when the required attributes had settled; other `ignored_failure` rows are real failures of optional attributes.
@@ -1035,6 +1037,42 @@ The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` pri
 - An empty value is stored as `NULL`.
 
 A row that arrives again with the same key and time replaces the stored one, because the tables are created with `append_mode = 'false'`; the collector re-reads every nixbot row about five times while it is younger than five minutes, and the store keeps it once.
+
+### Accepted SSH logins
+
+`login_event` holds one row per login that the SSH server of a collecting NixOS host accepted, kept for `devloop`'s 365 days.
+The host's collector reads the lines of `sshd.service`'s journal that begin `Accepted `, selected by the unit, a field journald sets itself, so no other process on the host can add a line the receiver reads.
+The collector takes each line apart on the host and sends only the columns; the line itself is never stored.
+
+- `host` is the sending collector's host name, and `pid` the `sshd-session` process that logged the line.
+- `method` is the method sshd names, `publickey` for every login the fleet's sshd configuration allows today, or `unparsed` for a line that begins `Accepted ` but that the collector could not take apart, whose account, key and source are then null.
+- `key_type` and `fingerprint` are as sshd prints them, such as `ED25519` and `SHA256:` followed by 43 characters, and the same as `ssh-keygen -lf` prints for the public key; a login by another method has neither.
+- `detail` is what follows the fingerprint, which for a certificate is its ID, serial and authority, and is otherwise null.
+- `ts` is when `sshd-session` wrote the line, the journal's `_SOURCE_REALTIME_TIMESTAMP`, and `received_at` when the store wrote the row, by the store's own clock, whatever the sender stamped; a host that was off the mesh sends its backlog with old `ts` and new `received_at`.
+- Every column the line names is part of the key, so a second write with the same key and time replaces only the row of the same login, and a row sent with another account or fingerprint is a row of its own.
+
+The receiver's first start reads every boot the host's journal still holds, so a deploy that brings it adds that history at once, about 13,000 rows across the three servers in December 2026.
+List one host's logins of the past day:
+
+```sh
+just obs sql devloop --table "$(cat <<'SQL'
+SELECT "ts", "account", "method", "key_type", "fingerprint", "source_address", "received_at"
+FROM "login_event"
+WHERE "host" = 'pyrite' AND "ts" >= now() - INTERVAL '1 day'
+ORDER BY "ts"
+SQL
+)"
+```
+
+What the record does not protect against:
+
+- Root on a host can stop its collector or this receiver, or write forged lines from then on; rows the collector already exported are out of its reach.
+- A stopped collector on magnetite or cinnabar raises `RuleSignalMissing <host>`, and on any other host raises nothing; a receiver that stops while its collector runs raises nothing on any host, and no comparison of a host's journal with its stored rows runs.
+- Any holder of an `otel-ca` certificate can add false rows under any host name, but cannot change or remove a stored row.
+- `admin` on the store, root on magnetite, whoever holds the R2 bucket's credentials or the Cloudflare account, and the 365-day retention can delete rows.
+- Logins to the initrd's SSH server, which unlocks disks at boot, and any login while a host's journal is not persisted, are not recorded.
+- The Macs are not covered: their sshd writes no accepted-login line that the unified log keeps, and reading that log needs root or the `admin` group.
+- Gitea's registration on magnetite is open to anyone with a GitHub account: `DISABLE_REGISTRATION = false` with `ALLOW_ONLY_EXTERNAL_REGISTRATION = true` and GitHub OAuth's `ENABLE_AUTO_REGISTRATION = true` (`modules/nixos/gitea.nix`) let such a person register on `git.scientistexperience.net`, add an SSH key, and log in over SSH to magnetite's `gitea` account under Gitea's forced command; each such login is recorded with account `gitea`, and Gitea, not the repository, decides those keys.
 
 ### The three questions
 
@@ -1187,6 +1225,7 @@ Each receiver keeps its position in the collector's storage directory, `/var/lib
 | `journald/gitea-mq-queue` | `receiver_journald_gitea-mq-queue` | `mq_event` | the whole retained journal of `gitea-mq.service`, across every boot |
 | `file_log/deploy-record` | `receiver_filelog_deploy-record` | `deploy_record` | the whole of `/var/log/deploy-record.jsonl` |
 | `file_log/alert-transition` | `receiver_filelog_alert-transition` | `alert_event` | the whole of `/var/log/fleet-alert/transitions.jsonl` |
+| `journald/sshd-login` | `receiver_journald_sshd-login` | `login_event` | the whole retained journal of `sshd.service`, across every boot, on every collecting NixOS host |
 
 The `exporter_otlp_http_*` files in the same directory hold rows not yet written to the store; never remove one.
 To replay a gap that a reconcile clause names, remove that receiver's position file while the collector is stopped:

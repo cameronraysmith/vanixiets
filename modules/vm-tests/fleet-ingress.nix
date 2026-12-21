@@ -1,11 +1,15 @@
 # Runtime tests of the fleet's certificate-authenticated ingest, built as
-# two tests from the one container below:
+# three tests from the one container below:
 #   - fleet-ingress, the medium test of what the ingress filters, routes,
 #     stamps, refuses and keeps out of storage: processName, refusal,
-#     delivery, agentSession, agentSpans, schemaOrder, handoffCap, budget;
+#     delivery, loginRecord, agentSession, agentSpans, schemaOrder,
+#     handoffCap, budget;
 #   - fleet-ingress-outage, the enormous test of behaviour that needs real
 #     time to occur: langfuse, backPressure, lossControls, crashLoop,
-#     longRun, absentClientCa. Run weekly or on demand after a run notice.
+#     longRun, absentClientCa. Run weekly or on demand after a run notice;
+#   - fleet-ingress-login-fingerprint-uncaptured, loginRecord alone with
+#     electrum's sshd-login parser missing its fingerprint capture, which
+#     passes only when loginRecord fails on electrum's rows.
 #
 # One systemd-nspawn container `store`, on a builder that advertises
 # uid-range (pyrite or magnetite), holds:
@@ -35,7 +39,9 @@
 #   - otel-envelope.service from the agent fragment and agent-envelope.service,
 #     the same unit for the agent collector, both started only by the cases;
 #   - the failure notifier over all four units, posting through an ntfy-send
-#     that records `<topic>|<title>` in /run/ntfy-posts.
+#     that records `<topic>|<title>` in /run/ntfy-posts;
+#   - sshd.service and the account loginprobe, which loginRecord logs in to,
+#     so both collectors' journald/sshd-login read real accepted-login lines.
 # The container's loopback stands in for magnetite's ZeroTier address; the
 # real address and refusal are observed at acceptance. It lives in the
 # non-gating vmTests lane: on-demand evidence, not pull-request coverage.
@@ -57,6 +63,10 @@
       # the timeout. modules/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         fleet-ingress.class = "medium";
+        fleet-ingress-login-fingerprint-uncaptured = {
+          class = "medium";
+          measured = false;
+        };
         fleet-ingress-outage = {
           class = "enormous";
           reason = "its outage, queue, crash-loop, long-run and Langfuse-timer cases wait out real time, which is what they prove";
@@ -360,6 +370,8 @@
                   lib.mkForce "/run/fleet-ingress/absent-ca.crt";
               };
           };
+          sshLogin = self.lib.sshLoginRecord;
+          fingerprintCapture = "(?P<fingerprint>\\S+)";
           agentMutants = {
             # The agent's metrics queue at 64 KiB, a few minutes of this
             # container's agent (about 16 KiB a minute), so it fills
@@ -444,6 +456,81 @@
             failed = send_failed()
             assert failed == {INGRESS_PORT: 0, AGENT_PORT: 0}, failed
             print(f"ok: delivery: electrum in fleet, 3 deploy_record rows, send_failed {failed}", flush=True)
+          '';
+
+          # Three logins to the container's sshd, one with each key type
+          # ssh-keygen makes without hardware, each key throwaway and made
+          # here, reach login_event once through each collector: the ingress
+          # host's own (host `store`, through forward) and electrum's (over
+          # otlp/mesh). The expected values come from the client side: the
+          # type word and fingerprint `ssh-keygen -l` prints, which the alert
+          # compares the stored ones with, the session's SSH_CLIENT, and the
+          # sshd-session monitor, the parent of the session's own
+          # sshd-session process, which logs the line.
+          loginRecord = ''
+            fresh_start()
+            assert gsql("SELECT count(*) FROM login_event", "devloop") == [[0]], "login_event holds rows before any login"
+            store.wait_for_unit("sshd.service")
+            login_keys: dict[str, tuple[str, str]] = {}
+            login_names = ("k1", "k2", "k3")
+            for login_key, login_kind in zip(login_names, ("ed25519", "rsa", "ecdsa")):
+                store.succeed(f'ssh-keygen -q -t {login_kind} -N "" -C {login_key} -f /tmp/login-{login_key}')
+                login_listed = store.succeed(f"ssh-keygen -l -f /tmp/login-{login_key}.pub").split()
+                login_keys[login_key] = (login_listed[-1].strip("()"), login_listed[1])
+            store.succeed(
+                "install -d -m 0700 -o loginprobe -g users /home/loginprobe/.ssh",
+                "cat /tmp/login-k1.pub /tmp/login-k2.pub /tmp/login-k3.pub > /home/loginprobe/.ssh/authorized_keys",
+                "chown loginprobe:users /home/loginprobe/.ssh/authorized_keys",
+                "chmod 0600 /home/loginprobe/.ssh/authorized_keys",
+            )
+            login_expected: list[list[str | int]] = []
+            for login_key in login_names:
+                login_code, login_out = store.execute(
+                    # -F /dev/null: the system ssh_config includes a store file
+                    # that the container's ssh refuses as not owned by root.
+                    f"ssh -F /dev/null -i /tmp/login-{login_key} -o IdentitiesOnly=yes -o BatchMode=yes "
+                    "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
+                    "loginprobe@127.0.0.1 'echo $SSH_CLIENT $(ps -o ppid= -p $PPID)'"
+                )
+                assert login_code == 0, (
+                    f"login with {login_key} refused: "
+                    + store.succeed("journalctl -u sshd.service -n 20 --no-pager -o cat")
+                )
+                login_address, login_port, _, login_monitor = login_out.split()
+                login_type, login_fingerprint = login_keys[login_key]
+                login_expected.append(
+                    ["loginprobe", "publickey", login_type, login_fingerprint, login_address, int(login_port), int(login_monitor)]
+                )
+            print(f"  logins: {login_expected}", flush=True)
+
+
+            def login_rows(host):
+                return gsql(
+                    "SELECT account, method, key_type, fingerprint, source_address, source_port, pid, ts, received_at "
+                    f"FROM login_event WHERE host = '{host}' ORDER BY ts",
+                    "devloop",
+                )
+
+
+            wait_for(
+                lambda: len(login_rows("store")) >= 3 and len(login_rows("electrum")) >= 3,
+                "three login_event rows from each collector",
+                120,
+            )
+            login_all = gsql("SELECT host, account, method, pid FROM login_event ORDER BY host, ts", "devloop")
+            assert len(login_all) == 6, f"login_event holds other rows than the six of three logins: {login_all}"
+            for login_host in ("store", "electrum"):
+                login_stored = login_rows(login_host)
+                assert [row[:7] for row in login_stored] == login_expected, (
+                    f"login_event rows of {login_host}: {login_stored}, expected {login_expected}"
+                )
+                for row in login_stored:
+                    assert row[8] is not None and row[8] >= row[7], (
+                        f"login_event received_at of {login_host} is unset or before ts: {row}"
+                    )
+            login_failed = send_failed()
+            assert login_failed == {INGRESS_PORT: 0, AGENT_PORT: 0}, login_failed
+            print("ok: loginRecord: three logins, one row each per collector, received_at not before ts", flush=True)
           '';
 
           backPressure = ''
@@ -2065,6 +2152,7 @@
             inherit
               refusal
               delivery
+              loginRecord
               backPressure
               lossControls
               crashLoop
@@ -2096,6 +2184,7 @@
             "processName"
             "refusal"
             "delivery"
+            "loginRecord"
             "agentSession"
             "agentSpans"
             "schemaOrder"
@@ -2117,8 +2206,14 @@
 
           # One container definition and one helper file; the two tests
           # differ only in their name and their cases.
+          # `agentCollector` replaces electrum's settings in agent-collector,
+          # and `mutant` makes the test a mutant of the named subtest.
           fleetIngress =
             name: caseNames:
+            {
+              agentCollector ? agentSettings,
+              mutant ? null,
+            }:
             assert lib.assertMsg (reference.services.greptimedb.databases == databases)
               "fleet-ingress: magnetite does not declare flake.lib.otelCollectorSchema.databases: magnetite ${builtins.toJSON reference.services.greptimedb.databases}, flake data ${builtins.toJSON databases}";
             pkgs.testers.runNixOSTest {
@@ -2167,6 +2262,21 @@
                     pkgs.curl
                     pkgs.python3
                   ];
+
+                  # The loginRecord case's sshd and the account it logs in to,
+                  # whose keys the case writes to its home at run time; a
+                  # container's sshd is socket-activated by default.
+                  services.openssh = {
+                    enable = true;
+                    startWhenNeeded = false;
+                    authorizedKeysInHomedir = true;
+                  };
+                  # sshd refuses a locked account ("!") even by key; "*" admits
+                  # no password and is not locked.
+                  users.users.loginprobe = {
+                    isNormalUser = true;
+                    hashedPassword = "*";
+                  };
 
                   services.greptimedb = {
                     inherit databases;
@@ -2276,7 +2386,10 @@
                     serviceConfig = {
                       DynamicUser = true;
                       StateDirectory = "agent-collector";
-                      ExecStart = agentExecStart collector agentSettings;
+                      ExecStart = agentExecStart collector agentCollector;
+                      # nixpkgs' collector unit's group, which journald/sshd-login
+                      # reads the journal through.
+                      SupplementaryGroups = [ "systemd-journal" ];
                       Restart = "always";
                       RestartSec = "5s";
                     };
@@ -2400,12 +2513,31 @@
                     }
                   ) unitMutants;
                 };
-              testScript = builtins.readFile ./fleet-ingress/helpers.py + subtests caseNames;
+              testScript = (if mutant == null then lib.id else self.lib.vmTestMutantScript mutant) (
+                builtins.readFile ./fleet-ingress/helpers.py + subtests caseNames
+              );
             };
         in
         lib.optionalAttrs (system == "x86_64-linux") {
-          fleet-ingress = fleetIngress "fleet-ingress" routingCases;
-          fleet-ingress-outage = fleetIngress "fleet-ingress-outage" outageCases;
+          fleet-ingress = fleetIngress "fleet-ingress" routingCases { };
+          fleet-ingress-outage = fleetIngress "fleet-ingress-outage" outageCases { };
+          # electrum's collector parsing sshd's lines without the fingerprint:
+          # loginRecord must fail on electrum's rows.
+          fleet-ingress-login-fingerprint-uncaptured =
+            fleetIngress "fleet-ingress-login-fingerprint-uncaptured" [ "loginRecord" ]
+              {
+                agentCollector = lib.recursiveUpdate agentSettings {
+                  receivers."journald/sshd-login".operators = sshLogin.operatorsFor (
+                    assert lib.assertMsg (builtins.length (lib.splitString fingerprintCapture sshLogin.regex) == 2)
+                      "fleet-ingress: flake.lib.sshLoginRecord's expression no longer holds ${fingerprintCapture} exactly once";
+                    builtins.replaceStrings [ fingerprintCapture ] [ "\\S+" ] sshLogin.regex
+                  );
+                };
+                mutant = {
+                  subtest = "loginRecord";
+                  failure = "login_event rows of electrum";
+                };
+              };
         };
     };
 }

@@ -25,8 +25,86 @@ let
     mib
     collectorCore
     ;
+
+  # sshd.service's accepted-login lines, parsed on the host into
+  # devloop.login_event's columns; the agent role's journald/sshd-login runs
+  # these operators, and checks.x86_64-linux.login-record-parser runs them
+  # over recorded lines. Selecting by unit uses a field journald sets
+  # itself, so no unprivileged process can add a line that matches.
+  sshLoginRecord =
+    let
+      inherit (flakeLib.devloopCollection) keepAttributes dropBody;
+      keys = [
+        "account"
+        "method"
+        "key_type"
+        "fingerprint"
+        "source_address"
+        "source_port"
+        "pid"
+        "detail"
+        "boot_id"
+      ];
+      regex = ''^Accepted (?P<method>\S+) for (?P<account>\S+) from (?P<source_address>\S+) port (?P<source_port>[0-9]+) ssh2(?:: (?P<key_type>\S+) (?P<fingerprint>\S+)(?: (?P<detail>.+))?)?$'';
+      # Over a given expression, so a check can run the list with a
+      # mutated one.
+      operatorsFor = expression: [
+        # A line the expression does not take apart is still sent, its
+        # method "unparsed", so a changed wording reaches the alert
+        # instead of being dropped.
+        {
+          type = "regex_parser";
+          id = "parse-message";
+          parse_from = "body.MESSAGE";
+          regex = expression;
+          on_error = "send_quiet";
+        }
+        {
+          type = "add";
+          id = "mark-unparsed";
+          "if" = "attributes.method == nil";
+          field = "attributes.method";
+          value = "unparsed";
+        }
+        {
+          type = "move";
+          id = "move-pid";
+          "if" = "body._PID != nil";
+          from = "body._PID";
+          to = "attributes.pid";
+        }
+        {
+          type = "move";
+          id = "move-boot-id";
+          "if" = "body._BOOT_ID != nil";
+          from = "body._BOOT_ID";
+          to = "attributes.boot_id";
+        }
+        # The time sshd-session sent the line; without it the record keeps
+        # the receiver's __REALTIME_TIMESTAMP.
+        {
+          type = "time_parser";
+          id = "source-time";
+          "if" = "body._SOURCE_REALTIME_TIMESTAMP != nil";
+          parse_from = "body._SOURCE_REALTIME_TIMESTAMP";
+          layout_type = "epoch";
+          layout = "us";
+          on_error = "send_quiet";
+        }
+        (keepAttributes keys)
+        dropBody
+      ];
+    in
+    {
+      inherit keys regex operatorsFor;
+      unit = "sshd.service";
+      grep = "^Accepted ";
+      operators = operatorsFor regex;
+    };
 in
 {
+  flake.lib.sshLoginRecord = sshLoginRecord;
+
   flake.modules.nixos.otel-collector-agent =
     {
       config,
@@ -521,6 +599,74 @@ in
             in
             lib.mkMerge (lib.mapAttrsToList recordFile config.vanixiets.otelCollector.devloopRecordFiles);
         })
+
+        # Every login the host's sshd accepts into devloop.login_event,
+        # under the same route condition as the record files. The receiver
+        # stores its cursor before it hands a line on, so retry without an
+        # elapsed limit holds it while the pipeline refuses.
+        (lib.mkIf
+          (
+            config.services.openssh.enable
+            && (!ingress || (config.services.greptimedb.pipelines.devloop or { }) != { })
+          )
+          (
+            let
+              collectorGroups = lib.toList (
+                config.systemd.services.opentelemetry-collector.serviceConfig.SupplementaryGroups or [ ]
+              );
+            in
+            {
+              assertions = [
+                {
+                  assertion = !config.services.openssh.startWhenNeeded;
+                  message = "otel-collector agent on ${hostName}: journald/sshd-login reads the journal of the unit ${sshLoginRecord.unit}, and with services.openssh.startWhenNeeded each connection runs in an sshd@ instance unit instead, whose logins the receiver would never read.";
+                }
+                {
+                  assertion = lib.elem "systemd-journal" collectorGroups;
+                  message = "otel-collector agent on ${hostName}: journald/sshd-login reads the system journal, so opentelemetry-collector.service must keep SupplementaryGroups systemd-journal, which nixpkgs' collector module sets; it has ${builtins.toJSON collectorGroups}.";
+                }
+              ];
+              services.opentelemetry-collector.settings = {
+                receivers."journald/sshd-login" = {
+                  journalctl_path = "${config.vanixiets.otelCollector.journalctlAllBoots}";
+                  units = [ sshLoginRecord.unit ];
+                  inherit (sshLoginRecord) grep operators;
+                  start_at = "beginning";
+                  storage = "file_storage";
+                  retry_on_failure = {
+                    enabled = true;
+                    max_elapsed_time = "0s";
+                  };
+                };
+                processors."resource/devloop-login_event".attributes = [
+                  {
+                    key = "vanixiets.database";
+                    value = "devloop";
+                    action = "upsert";
+                  }
+                  {
+                    key = "vanixiets.table";
+                    value = "login_event";
+                    action = "upsert";
+                  }
+                  {
+                    key = "host.name";
+                    value = hostName;
+                    action = "upsert";
+                  }
+                ];
+                service.pipelines."logs/devloop-login_event" = {
+                  receivers = [ "journald/sshd-login" ];
+                  processors = [
+                    "memory_limiter"
+                    "resource/devloop-login_event"
+                  ];
+                  exporters = agentExport.logs;
+                };
+              };
+            }
+          )
+        )
 
         # The agent's envelope where it exports to the ingress (ADR-003
         # envelope; design D2): the queue literals below against SC's rate

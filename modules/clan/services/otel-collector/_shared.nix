@@ -54,11 +54,12 @@ let
     devloop_deploy_record = mib 4;
     devloop_eval_run = mib 4;
     devloop_runtime_test_result = mib 1;
-    # Two devloop tables beyond those 53 MiB: 1 MiB each holds months of
+    # Three devloop tables beyond those 53 MiB: 1 MiB each holds months of
     # the merge queue's few dozen lines and the alert evaluator's few
-    # transitions a day.
+    # transitions a day, and days of the fleet's accepted logins.
     devloop_mq_event = mib 1;
     devloop_alert_event = mib 1;
+    devloop_login_event = mib 1;
   };
 
   # Imported by both roles. `package` accepts a single definition, and the
@@ -71,7 +72,12 @@ let
     key = "vanixiets/otel-collector-core";
     imports = [
       (
-        { lib, pkgs, ... }:
+        {
+          config,
+          lib,
+          pkgs,
+          ...
+        }:
         {
           options.vanixiets.otelCollector = {
             ingress = lib.mkOption {
@@ -179,6 +185,21 @@ let
                 declare-test-size-classes design D11). The agent role lists
                 the deploy record as `deploy-record`, the receiver id magnetite
                 has used since S2; a host adds its own files beside it.
+              '';
+            };
+            journalctlAllBoots = lib.mkOption {
+              type = lib.types.package;
+              readOnly = true;
+              default = pkgs.writeShellScript "journalctl-all-boots" ''
+                exec ${config.systemd.package}/bin/journalctl --boot=all "$@"
+              '';
+              defaultText = lib.literalMD "a script that runs the host's `journalctl --boot=all` with its arguments";
+              description = ''
+                The journalctl_path of every journald receiver. The receiver
+                always runs `journalctl --follow` with no boot option, and
+                systemd's journalctl then reads only the current boot, so a
+                first start or a replay would skip every line written before
+                the last reboot, including those after the stored cursor.
               '';
             };
           };

@@ -21,6 +21,8 @@
 #     (GreptimeTeam/greptimedb@v1.2.1:src/sql/src/parsers/create_parser.rs:895-936).
 #   - `default`: a string the pipeline stores in a string column for a
 #     record without the attribute (or with ""), instead of null.
+#   - `writeTime = true`: a timestamp column the pipeline sets to the
+#     store's clock as it writes the record, whatever the record carries.
 # `recordTimestamps` names the columns taken from the OTLP record's
 # Timestamp. `eventFilter` = { key; values; } makes the pipeline return null,
 # which drops the record (src/pipeline/src/etl.rs:331-336), unless the log
@@ -134,7 +136,9 @@ in
               .${column.type};
           fallback = if column ? default then vrlString column.default else "null";
         in
-        if lib.elem column.name recordTimestamps then
+        if column.writeTime or false then
+          ".${column.name} = now()"
+        else if lib.elem column.name recordTimestamps then
           ''.${column.name} = if t == 0 { null } else { from_unix_timestamp!(t, unit: "nanoseconds") }''
         else
           ''.${column.name} = if ${attribute} == null || ${attribute} == "" { ${fallback} } else { ${coerced} }'';
@@ -155,7 +159,10 @@ in
         ++ lib.optional ignoreMissing "      ignore_missing: true";
 
       fromAttributes = lib.filter (
-        column: column.type == "timestamp" && !(lib.elem column.name recordTimestamps)
+        column:
+        column.type == "timestamp"
+        && !(lib.elem column.name recordTimestamps)
+        && !(column.writeTime or false)
       ) table.columns;
       required = map (column: column.name) (lib.filter (column: !column.nullable) fromAttributes);
       optional = map (column: column.name) (lib.filter (column: column.nullable) fromAttributes);

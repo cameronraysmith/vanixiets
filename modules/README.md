@@ -403,6 +403,12 @@ The change-flow view classifies a build's lane from `ci_build` alone: `pr_number
 No panel query reads `ci_attribute` except `failing-checks`, within the panel's range; `perses-greptimedb` asserts that bound over the view file.
 `devloop-classify-builds` runs once after each deploy that changes the `ci_build` export query, with the view closed: from a build's attribute rows it writes the repository and the commit onto `ci_build` rows stored without them, and the pull-request number into `merged_pr_number` on rows with neither number, leaving `pr_number` nixbot's.
 
+### Login record
+
+`checks.x86_64-linux.login-record-parser` runs `flake.lib.sshLoginRecord`'s operators, the ones `journald/sshd-login` runs on every collecting NixOS host, in a sandboxed collector over recorded journal entries of sshd's `Accepted ` lines: RSA, Ed25519, an Ed25519 security key, an IPv6 source, a certificate, a password login and a garbled line.
+It requires the records to equal a literal, the garbled line among them as `method = "unparsed"`, and rejects the mutant `fingerprintUncaptured`, whose records must equal the literal without the fingerprint.
+A real sshd's lines, the store's `received_at` and the route through both collectors are verified by `fleet-ingress`'s `loginRecord` case, not by this check.
+
 ### Collector envelope
 
 `checks.x86_64-linux.otel-envelope` needs no running collector.
@@ -667,18 +673,21 @@ Name each log in the pull request.
 ### `fleet-ingress`
 
 `fleet-ingress` runs in one systemd-nspawn container: the telemetry store, a collector of both roles with its `otlp/mesh` receiver on loopback, and Electrum's evaluated non-ingress collector exporting to it over mutual TLS with throwaway certificates.
-`fleet-ingress` is a medium run, each case inside a subtest of its name (154.70 s of script on Pyrite on 2026-12-03 with its waits polling each second and its fixed sleeps removed, against 204.71 s on 2026-12-02 before them).
+`fleet-ingress` is a medium run, each case inside a subtest of its name (146.93 s of script on Pyrite on 2026-12-21 with `loginRecord`, which took 7.01 s; 154.70 s on 2026-12-03 before that case, with its waits polling each second and its fixed sleeps removed, against 204.71 s on 2026-12-02 before them).
 `fleet-ingress-outage`, the enormous run of its outage, queue, crash-loop, long-run and Langfuse-timer cases, measured 1,660.34 s of script and 1,676 s whole on Pyrite on 2026-11-24, and 1,588.96 s of script on 2026-12-03 with its cases as subtests (langfuse 176.91 s, backPressure 399.96 s, lossControls 275.68 s, crashLoop 395.92 s, longRun 286.73 s, absentClientCa 41.92 s).
 Its telemetry reads fail when a collector's endpoint does not answer, so a stopped collector never reads as an empty queue or as no failed send.
 It establishes that:
 - the receiver refuses a client without a certificate, with a rogue CA's certificate or at TLS 1.2;
 - metrics and deploy records cross the ingress into the store;
+- logins to a real sshd in the container with an Ed25519, an RSA and an ECDSA key made in the test reach `devloop.login_event` exactly once through each collector, the ingress host's own and Electrum's, with the key type and fingerprint `ssh-keygen -l` prints, the client's address and port, the `sshd-session` process that logged the line, and the store's `received_at` not before `ts`;
 - back-pressure from a stopped store or a refusing limiter fills the agent's queue without loss;
 - each envelope clause fails on its negative control when run as its unit;
 - each budget fixture fails its clause on the ingress host's unit.
 
 Its loopback stands in for Magnetite's ZeroTier address and it generates its own certificates.
 It therefore establishes nothing about the real address, the `zt+` firewall opening, the deployed certificates or the refusal over the mesh, which are observed at deployment.
+
+`fleet-ingress-login-fingerprint-uncaptured`, a medium test not yet measured as a class (15.94 s of script on Pyrite on 2026-12-21), runs `loginRecord` alone with Electrum's `journald/sshd-login` operators missing the fingerprint capture, and passes only when `loginRecord` fails on Electrum's rows.
 
 ### `caddy-root-from-vars`
 

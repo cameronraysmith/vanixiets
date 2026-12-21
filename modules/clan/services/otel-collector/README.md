@@ -8,7 +8,7 @@ The clan `agent` role reads the `otel-ca`, `otel-cert` and `ntfy-alerter` vars, 
 
 The NixOS module runs one collector per host, so both roles' fragments merge into one `services.opentelemetry-collector` and one `opentelemetry-collector.service`.
 Both roles import `collectorCore`, which carries the shared module key `vanixiets/otel-collector-core` so a host holding both roles loads it once.
-`collectorCore` sets the package to `opentelemetry-collector-contrib`, defines the `memory_limiter` processor (384 MiB) that the agent pipelines and `metrics/ingress` run first, the `file_storage` extension under `/var/lib/opentelemetry-collector/queue`, and the options `vanixiets.otelCollector.ingress`, `caFile`, `smartDevices`, `agentTelemetry` and `envelopeBudget`, and gives the unit `RestartSec = 5s` with `StartLimitIntervalSec = 0`.
+`collectorCore` sets the package to `opentelemetry-collector-contrib`, defines the `memory_limiter` processor (384 MiB) that the agent pipelines and `metrics/ingress` run first, the `file_storage` extension under `/var/lib/opentelemetry-collector/queue`, and the options `vanixiets.otelCollector.ingress`, `caFile`, `smartDevices`, `agentTelemetry`, `envelopeBudget` and the read-only `journalctlAllBoots`, the all-boots `journalctl` wrapper every journald receiver runs, and gives the unit `RestartSec = 5s` with `StartLimitIntervalSec = 0`.
 
 ## Agent hosts and the host table
 
@@ -108,13 +108,16 @@ Each exporter sends `x-greptime-db-name: <database>` and `x-greptime-otlp-metric
 ## Logs path
 
 S2 adds a logs path that copies the dev-loop record into `devloop`, one table per source.
-`modules/nixos/devloop-collection.nix` (`flake.modules.nixos.devloop-collection`, imported by magnetite) defines the first four of the five receivers below and the agent fragment the fifth, each with `storage: file_storage`, so its position survives a restart:
+`modules/nixos/devloop-collection.nix` (`flake.modules.nixos.devloop-collection`, imported by magnetite) defines the first four of the six receivers below and the agent fragment the other two, each with `storage: file_storage`, so its position survives a restart:
 
 - `sqlquery/ci_attribute` and `sqlquery/ci_build` read nixbot's PostgreSQL database every 60 s over the local socket as the peer-authenticated role `opentelemetry-collector`, with a cursor on `finished_at` that re-reads a five-minute overlap in pages of 10,000 rows.
 - `journald/gitea-mq` reads the five `msg="batch …"` lines of `gitea-mq.service` and keeps only the `batch_event` keys.
-  Its `journalctl_path` is a wrapper that runs `journalctl --boot=all`, because the receiver always runs `journalctl --follow` with no boot option, and systemd 261 then reads only the current boot.
+  Its `journalctl_path` is `vanixiets.otelCollector.journalctlAllBoots`, a wrapper that runs `journalctl --boot=all`, because the receiver always runs `journalctl --follow` with no boot option, and systemd 261 then reads only the current boot.
 - `journald/nixbot-eval` reads the `"msg": "evaluation finished"` lines of `nixbot.service`, one JSON object per nixbot evaluation written by `modules/nixos/nixbot-evaluation-record.patch` (CAM-111), with `json_parser` and the same wrapper, and keeps only the `eval_run` keys.
 - `file_log/deploy-record` reads `/var/log/deploy-record.jsonl` with `json_parser`; on pyrite `file_log/runtime-test-result` reads `/var/log/runtime-test-result.jsonl` the same way into `logs/devloop-runtime_test_result`.
+- `journald/sshd-login`, on every collecting NixOS host that runs sshd, reads the lines of `sshd.service` that begin `Accepted ` through the same wrapper, takes each apart on the host with `flake.lib.sshLoginRecord`'s operators into the `login_event` columns (`method = "unparsed"` for a line they cannot take apart), keeps nothing else and drops the body; `logs/devloop-login_event` stamps it like the record files and ends in `forward` on magnetite and in `otlp_http/ingress-logs` elsewhere.
+  The store's pipeline sets `received_at` to its own clock as it writes the row (`writeTime` in `flake.lib.greptimedbLogTable`).
+  The receiver exists only where the devloop route exists, as the record files do, and the agent role asserts that sshd is not socket-activated, because each connection would then run in an `sshd@` instance unit the receiver does not select, and that the collector keeps the `systemd-journal` group.
 
 ```mermaid
 flowchart LR
@@ -476,6 +479,7 @@ Without `darwinMemory` the script's text is unchanged, so no NixOS envelope chan
 Module assertions run whenever a host imports the modules:
 
 - agent: the six process identity attributes are disabled; node_exporter and the smartctl exporter do not open the firewall; the notified units are services with an `ExecStart` and include `opentelemetry-collector` and `otel-envelope`, and with agent telemetry the two agent-session units; at most 40 services, notifier instances apart, match `systemdUnits`; every `omnigent-host-<owner>` service has an alias that contains no owner's name; off the ingress host, the queues and limiter keep the envelope of "Export by role"; and with agent telemetry the agent-session collector keeps its own (see "Agent-session path").
+- agent, where `journald/sshd-login` runs: `services.openssh.startWhenNeeded` is off and the collector keeps `SupplementaryGroups` `systemd-journal`.
 - magnetite: the kill order nix-eval-jobs > `otel-agent-session` > perses > greptimedb > `opentelemetry-collector` > fleet-alert, an absent unit reading as 1000.
 - darwin fragment (`modules/darwin/otel-collector-agent.nix`), which stibnite's activation evaluates before it switches: both ingress exporters queue in `file_storage` by bytes with unlimited retry and the metrics queue holds 24 h at `fleetBytesPerMinute`; the two queues sum below 512 MiB; every receiver, telemetry and node_exporter listener and `otelcol-process`'s exporter is on loopback; none of the five jobs sets `StartCalendarInterval`; every `omnigent-host-<owner>` daemon has an alias free of owner names; `schema.launchdKeptAlive` equals the allow-listed labels whose evaluated `KeepAlive` is `true`; and every long-running `org.nixos.*` daemon matches exactly one glob of `process.darwinFleetExecutables`, the omnigent glob naming the omnigent package's interpreter.
 - clan inventory: each host-table row's `platform` equals its machine's `machineClass`.

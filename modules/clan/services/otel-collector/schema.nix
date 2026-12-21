@@ -588,6 +588,42 @@
           ];
           timeIndex = "finished_at";
         };
+        # One row per login sshd accepts on a collecting NixOS host, from
+        # the `Accepted ` line of sshd.service's journal, parsed on the host
+        # by journald/sshd-login (flake.lib.sshLoginRecord). host is the
+        # collector's host.name stamp. Every field the line names is in the
+        # primary key, so a write of another login at the same time adds a
+        # row and never replaces a stored login's account or fingerprint.
+        # method is "unparsed" for a line the parser could not take apart.
+        # received_at is the store's clock when it wrote the row, whatever
+        # the record carries.
+        login_event = {
+          columns = [
+            ((column "host" "string") // { source.resource = "host.name"; })
+            (column "account" "string")
+            (column "method" "string")
+            (column "key_type" "string")
+            (column "fingerprint" "string")
+            (column "source_address" "string")
+            (column "source_port" "int64")
+            (column "pid" "int64")
+            (column "detail" "string")
+            (column "boot_id" "string")
+            ((column "received_at" "timestamp") // { writeTime = true; })
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "host"
+            "account"
+            "method"
+            "key_type"
+            "fingerprint"
+            "source_address"
+            "source_port"
+            "pid"
+          ];
+          timeIndex = "ts";
+        };
       };
 
     # The agent-session allow-list (agent-session-telemetry design D3, D5):

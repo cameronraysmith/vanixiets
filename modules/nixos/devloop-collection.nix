@@ -41,6 +41,7 @@ let
   recordTimestamps = {
     batch_event = [ "ts" ];
     mq_event = [ "ts" ];
+    login_event = [ "ts" ];
   };
 
   # The table statements and ingest pipelines, rendered by
@@ -929,9 +930,7 @@ in
       collectorGroups = lib.toList (
         config.systemd.services.opentelemetry-collector.serviceConfig.SupplementaryGroups or [ ]
       );
-      journalctlAllBoots = pkgs.writeShellScript "journalctl-all-boots" ''
-        exec ${config.systemd.package}/bin/journalctl --boot=all "$@"
-      '';
+      inherit (config.vanixiets.otelCollector) journalctlAllBoots;
     in
     {
       assertions = [
@@ -1073,16 +1072,8 @@ in
           # pkg/stanza/operator/input/journald/input.go:181-191), so a line
           # the pipeline refuses would be lost; retry_on_failure with no
           # elapsed limit holds the reader until memory_limiter accepts it
-          # (receiver/journaldreceiver/README.md:52-55).
-          # The receiver always runs `journalctl --follow`
-          # (pkg/stanza/operator/input/journald/config_linux.go buildArgs)
-          # and has no boot option, and systemd 261's journalctl reads only
-          # the current boot under --follow unless a --boot is given: on
-          # magnetite the receiver's argv selected 282 of the 772 retained
-          # lines, those since the last reboot, and 772 with --boot=all
-          # (logs/s2-evidence/7.4-batch-lines-*.log). The wrapper reads every
-          # retained boot, including the lines written after the cursor
-          # before a reboot.
+          # (receiver/journaldreceiver/README.md:52-55). journalctlAllBoots
+          # reads every retained boot.
           "journald/gitea-mq" = {
             journalctl_path = "${journalctlAllBoots}";
             units = [ "gitea-mq.service" ];
