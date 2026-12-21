@@ -700,6 +700,9 @@ in
             }
           else
             null;
+        # Logins before this time are recorded and not judged; it stays
+        # fixed and is never raised to silence a post.
+        loginJudgedFrom = "2026-12-20T00:00:00Z";
       };
       # The run's time budget (design D13), read by R9.5's relation below.
       deadlines = {

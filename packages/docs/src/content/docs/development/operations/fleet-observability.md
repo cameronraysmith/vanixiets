@@ -1071,7 +1071,9 @@ SQL
 It is the same set every NixOS host's machine check holds that host's authorized keys to, so a key declared in the repository is in it once the commit that declares it is deployed to magnetite.
 Keys an account reads from its home `~/.ssh/authorized_keys` (magnetite's and pyrite's sshd read that file) and Gitea's keys on magnetite are never in it.
 The rule selects rows by `received_at`, not `ts`, so a host's backlog is judged when it arrives; a key change therefore deploys magnetite first, and a withdrawn key that still logs in on a host not yet deployed fires, which is wanted.
-The rule may be given a start time, `loginJudgedFrom` in `modules/nixos/fleet-alert/rules.nix`, absent by default, before which it judges no login by its `ts`; that leaves unjudged the history a receiver's first start replays.
+The rule judges only logins whose `ts`, the login's own time from the journal in UTC, is at or after its start time, `loginJudgedFrom = "2026-12-20T00:00:00Z"` where `modules/nixos/fleet-alert.nix` renders the evaluator's rules (the parameter is described in `modules/nixos/fleet-alert/rules.nix`).
+Logins before the start time are recorded in `login_event` and never judged, so the journal history a receiver's first start replays posts only for the logins after it.
+The start time is not a moving window: it stays where it is, and it is never raised to silence a post; a post for a login after it is handled as below.
 
 #### When SshLoginWithUndeclaredKey fires
 
