@@ -26,8 +26,8 @@ Any other `sops/users/<u>` that no entry names, and an entry naming a clan user 
 - **THEN** that case fails naming `raquel-home-argentum`
 
 #### Scenario: A plugin recipient matches no record
-- **WHEN** a mutant case adds an `age1tagpq1…` recipient that no `readerKeys` entry records to `sops/users/crs58-home-stibnite/key.json`
-- **THEN** that case fails naming `crs58-home-stibnite`
+- **WHEN** a mutant case adds an `age1tagpq1…` recipient that no `readerKeys` entry records to `sops/users/recovery/key.json`
+- **THEN** that case fails naming `recovery`
 
 #### Scenario: A clan user holds two keys
 - **WHEN** two `readerKeys` entries name the same clan user in `clanUsers`, and that user's `key.json` lists both recipients

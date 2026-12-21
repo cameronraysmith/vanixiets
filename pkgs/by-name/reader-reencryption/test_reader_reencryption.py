@@ -1513,6 +1513,247 @@ class Replace(unittest.TestCase):
         return shown
 
 
+class MachineTree(Scratch):
+    """A prepared change for replacing one running machine's key, m1: its
+    stored file holds its post-quantum identity and a classical one and is
+    read by the root, the recovery key and a home key; m1 reads its own var
+    and a shared one; the commit under the working copy joins the prepared
+    change with another one; `installed` stands for m1's installed key file,
+    written through a stand-in for sudo."""
+
+    STORED, OWN = "sops/secrets/m1-age.key/secret", "vars/per-machine/m1/g/f/secret"
+    SHARED, OTHER = "vars/shared/s/f/secret", "vars/per-machine/m2/g/f/secret"
+
+    def __init__(self):
+        super().__init__(post_quantum=("root", "recovery", "home", "m1", "m2"), classical=("m1old",))
+        k, root = self.key, self.root
+        (root / ".sops.yaml").write_text(
+            f"keys:\n  - &root {k['root']}\n  - &recovery {k['recovery']}\n  - &home {k['home']}\n"
+            "creation_rules:\n  - path_regex: secrets/.*$\n    key_groups:\n      - age:\n        - *root\n        - *recovery\n"
+        )
+        (root / "registry").mkdir()
+        (root / "registry/machines.nix").write_text("{\n" + "".join(f'  {m}.recipient = "{k[m]}";\n' for m in ("m1", "m2")) + "}\n")
+        for m in ("m1", "m2"):
+            file = root / "sops/machines" / m / "key.json"
+            file.parent.mkdir(parents=True)
+            file.write_text(json.dumps([{"publickey": k[m], "type": "age"}], indent=2) + "\n")
+        self.held = (self.dir / "m1.txt").read_text() + (self.dir / "m1old.txt").read_text()
+        self.encrypt_binary(self.STORED, ["root", "recovery", "home"], content=self.held.encode())
+        self.encrypt_binary(self.OWN, ["m1", "root", "recovery"])
+        self.encrypt_binary(self.SHARED, ["m1", "m2", "root", "recovery"], content=b"a shared value\n")
+        self.encrypt_binary(self.OTHER, ["m2", "root", "recovery"])
+        self.encrypt_yaml("secrets/shared.yaml", ["root", "recovery"])
+        self.plain = {f: self.decrypt(f, "m1").stdout for f in (self.OWN, self.SHARED)}
+        self.git("init", "-q")
+        self.commit("the prepared change")
+        self.expect = self.head()
+        (root / "another.txt").write_text("another change\n")
+        self.commit("the join")
+        self.plan = self.dir / "plan.json"
+        self.plan.write_text(
+            json.dumps(
+                {
+                    "keys": [
+                        {
+                            "name": "m1",
+                            "old": k["m1old"],
+                            "keyJson": "sops/machines/m1/key.json",
+                            "registry": "registry/machines.nix",
+                            "stored": self.STORED,
+                            "keepsEarlier": True,
+                            "storedReaders": ["root", "recovery"],
+                        }
+                    ],
+                    "retired": [],
+                    "gains": [],
+                }
+            )
+        )
+        self.installed = self.dir / "installed" / "key.txt"
+        self.installed.parent.mkdir(mode=0o700)
+        self.installed.write_text(self.held)
+        self.installed.chmod(0o600)
+        tools = self.dir / "tools"
+        tools.mkdir()
+        (tools / "sudo").write_text('#!/bin/sh\nexec "$@"\n')
+        self.left_out = self.dir / "left-out-of-backups"
+        (tools / "tmutil").write_text(
+            f"#!/bin/sh\nif [ \"$1\" = addexclusion ]; then printf '%s\\n' \"$2\" >> '{self.left_out}'; fi\n"
+            f"if [ \"$1\" = isexcluded ]; then\n  found='[Included]'\n  if [ -f '{self.left_out}' ]; then\n"
+            "    while IFS= read -r marked; do\n"
+            "      case \"$2\" in \"$marked\"|\"$marked\"/*) found='[Excluded]' ;; esac\n"
+            f"    done < '{self.left_out}'\n  fi\n  printf '%s  %s\\n' \"$found\" \"$2\"\nfi\n"
+        )
+        for tool in tools.iterdir():
+            tool.chmod(0o755)
+        self.state = self.dir / "state"
+        self.pub = self.state / "public"
+        with mock.patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}), contextlib.redirect_stdout(io.StringIO()):
+            if replace_keys_and_reencrypt.main(["--make-directory", str(self.state)]) != 0:
+                raise RuntimeError("--make-directory failed")
+
+    def git_env(self):
+        return {**self.env(), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def git(self, *args):
+        return run("git", "-C", str(self.root), *args, env=self.git_env())
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", message)
+
+    def head(self):
+        return self.git("rev-parse", "HEAD").decode().strip()
+
+    def drive(self, expect=None, held=None, identity=(), stub=None, patch="", log=None):
+        """A run with `held` piped in as `sudo cat` pipes the installed key
+        file, and `identity` as the caller's own."""
+        path = f"{self.dir / 'tools'}" + (f":{stub}" if stub else "")
+        env = {**self.git_env(), **self.env(*identity, path=path)}
+        if log:
+            env["STUB_LOG"] = str(log)
+        command = [
+            sys.executable, "-c", LAUNCH, str(HERE), patch, "--machine-key", "m1", "--expect", expect or self.expect,
+            str(self.state), "--root", str(self.root), "--plan", str(self.plan), "--installed", str(self.installed),
+        ]  # fmt: skip
+        piped = (self.held if held is None else held).encode()
+        result = subprocess.run(command, input=piped, env=env, capture_output=True)
+        shown = result.stdout.decode(errors="replace") + result.stderr.decode(errors="replace")
+        for private in ("AGE-SECRET-KEY", "a clan value", "a shared value"):
+            if private in shown:
+                raise AssertionError(f"the run showed {private!r}:\n{shown}")
+        return result.returncode, shown
+
+    def half(self):
+        return re.search(r"age1[0-9a-z]+", (self.pub / "m1").read_text()).group(0)
+
+    def halves(self, data):
+        return run("age-keygen", "-y", stdin=data).decode().split()
+
+    def everything(self):
+        found = {"installed": self.installed.read_bytes()}
+        for base in (self.root, self.pub):
+            for path in sorted(base.rglob("*")):
+                if path.is_file() and ".git" not in path.relative_to(base).parts:
+                    found[str(path.relative_to(self.dir))] = path.read_bytes()
+        return found
+
+
+STOPS_BEFORE_THE_PUBLIC_HALVES = "driver.MACHINE_STEPS[2] = (driver.MACHINE_STEPS[2][0], lambda run: __import__('os')._exit(70))"
+
+# Each decrypt and rotate says whether its environment holds the caller's key file.
+NOTES_THE_IDENTITY_SOURCE = """
+if args[0] in ('decrypt', 'rotate'):
+    open(os.environ['STUB_LOG'], 'a').write(('caller' if 'SOPS_AGE_KEY_FILE' in os.environ else 'piped') + '\\n')
+"""
+
+
+class MachineKey(unittest.TestCase):
+    def tree(self):
+        t = MachineTree()
+        self.addCleanup(t.close)
+        return t
+
+    def assert_replaced(self, t):
+        k, new = t.key, t.half()
+        self.assertTrue(new.startswith("age1pq1"))
+        self.assertEqual(sorted(t.readers(t.STORED)), sorted([k["root"], k["recovery"]]))
+        self.assertEqual(t.halves(t.decrypt(t.STORED, "recovery").stdout), [new, k["m1"]])
+        self.assertEqual(sorted(t.readers(t.OWN)), sorted([new, k["root"], k["recovery"]]))
+        self.assertEqual(sorted(t.readers(t.SHARED)), sorted([new, k["m2"], k["root"], k["recovery"]]))
+        for file in (t.OWN, t.SHARED):
+            self.assertEqual(t.decrypt(file, "recovery").stdout, t.plain[file], file)
+            self.assertNotEqual(t.decrypt(file, "m1").returncode, 0, file)
+        self.assertEqual(json.loads((t.root / "sops/machines/m1/key.json").read_text())[0]["publickey"], new)
+        self.assertIn(f'm1.recipient = "{new}";', (t.root / "registry/machines.nix").read_text())
+        self.assertEqual(t.halves(t.installed.read_bytes()), [new, k["m1"]])
+        self.assertEqual(stat.S_IMODE(t.installed.stat().st_mode), 0o600)
+        self.assertEqual([f for f in t.root.rglob(".*") if f.is_file() and ".git" not in f.parts], [t.root / ".sops.yaml"])
+
+    def test_one_run_replaces_the_key_reencrypts_compares_and_installs(self):
+        t = self.tree()
+        other = (t.root / t.OTHER).read_bytes()
+        status, shown = t.drive()
+        self.assertEqual(status, 0, shown)
+        for number, (name, _) in enumerate(replace_keys_and_reencrypt.MACHINE_STEPS, 1):
+            self.assertIn(f"step {number} of 7: {name}", shown)
+            self.assertIn(f"ok {name}: ", shown)
+        self.assertIn("2 of 2 rotated files opened with the new key alone, 2 identical", shown)
+        self.assertIn("just activate --main", shown)
+        self.assert_replaced(t)
+        self.assertEqual((t.root / t.OTHER).read_bytes(), other)
+        # A second run, with the root key in reach, finds every step done.
+        before = t.everything()
+        status, shown = t.drive(held=t.installed.read_text(), identity=("root",))
+        self.assertEqual(status, 0, shown)
+        self.assertIn("ok installed key: already done", shown)
+        self.assertEqual(t.everything(), before)
+
+    def assert_refused(self, t, message, **how):
+        before = t.everything()
+        status, shown = t.drive(**how)
+        self.assertEqual(status, 1, shown)
+        self.assertIn("stopped at step 1, start checks", shown)
+        self.assertIn(message, shown)
+        self.assertEqual(t.everything(), before)
+
+    def test_a_piped_key_that_is_not_the_machines_is_refused(self):
+        t = self.tree()
+        self.assert_refused(t, "standard input holds no identity of m1's current key", held=(t.dir / "recovery.txt").read_text())
+
+    def test_a_commit_that_is_not_under_the_working_copy_is_refused(self):
+        t = self.tree()
+        later = t.git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "later")
+        later = later.decode().strip()
+        self.assert_refused(t, "is neither the commit under the working copy", expect=later)
+
+    def test_a_join_that_changes_a_file_this_run_writes_is_refused(self):
+        t = self.tree()
+        registry = t.root / "registry/machines.nix"
+        registry.write_text("# another change\n" + registry.read_text())
+        t.commit("another change to a file this run writes")
+        self.assert_refused(t, "differs from")
+
+    def test_a_commit_that_holds_a_replaced_key_is_refused(self):
+        t = self.tree()
+        status, shown = t.drive()
+        self.assertEqual(status, 0, shown)
+        t.commit("the replacement")
+        self.assert_refused(t, "already has the readers", expect=t.head(), held=t.installed.read_text())
+
+    def test_the_sops_processes_hold_the_piped_key_alone(self):
+        t = self.tree()
+        log = t.dir / "sources.log"
+        status, shown = t.drive(identity=("recovery",), stub=t.stub_sops(NOTES_THE_IDENTITY_SOURCE), log=log)
+        self.assertEqual(status, 0, shown)
+        seen = log.read_text().split()
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {"piped"})
+
+    def test_a_file_that_does_not_hold_what_it_held_stops_before_the_installed_key(self):
+        t = self.tree()
+        t.encrypt_binary(t.OWN, ["m1", "root", "recovery"], content=b"another value\n")
+        status, shown = t.drive()
+        self.assertEqual(status, 1, shown)
+        self.assertIn("stopped at step 6, comparison", shown)
+        self.assertIn(f"differs: {t.OWN}", shown)
+        self.assertEqual(t.installed.read_text(), t.held)
+
+    def test_a_run_stopped_after_the_key_is_stored_resumes_without_making_it_again(self):
+        t = self.tree()
+        status, shown = t.drive(patch=STOPS_BEFORE_THE_PUBLIC_HALVES)
+        self.assertEqual(status, 70, shown)
+        stored = (t.root / t.STORED).read_bytes()
+        status, shown = t.drive()
+        self.assertEqual(status, 1, shown)
+        self.assertIn("Run the same command under with-root-key", shown)
+        self.assertEqual(t.installed.read_text(), t.held)
+        status, shown = t.drive(identity=("root",))
+        self.assertEqual(status, 0, shown)
+        self.assertEqual((t.root / t.STORED).read_bytes(), stored)
+        self.assert_replaced(t)
+
+
 class Unset(unittest.TestCase):
     FILES = ("secrets/a.yaml", "secrets/b.yaml", "secrets/c.yaml")
 

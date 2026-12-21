@@ -290,7 +290,7 @@ in
             mutant dev-reintroduced sed -i "s/^keys:$/keys:\n  - \&dev age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy/" m/.sops.yaml
             mutant unanchored-key sh -c 'echo orphan >> md/anchoredKeys'
             mutant clan-user-key user_key recovery "$other" '.[0].publickey = $r'
-            mutant plugin-key-unrecorded user_key crs58-home-stibnite "$tagpq" '. + [{publickey: $r, type: "age"}]'
+            mutant plugin-key-unrecorded user_key recovery "$tagpq" '. + [{publickey: $r, type: "age"}]'
             mutant unregistered-clan-user new_user stranger "$other"
             mutant clan-user-missing sh -c "printf 'ghost\t%s\n' '$other' >> md/clanUserKeys"
             mutant empty-secrets sh -c 'rm -rf m/secrets && mkdir m/secrets'

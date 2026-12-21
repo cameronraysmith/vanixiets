@@ -1,20 +1,21 @@
 { lib, ... }:
 let
-  # The classical recipient of the second identity in each running machine's key file.
+  # The classical recipient of the second identity in each running machine's
+  # key file. stibnite's key file holds no classical identity, so it has no
+  # entry here; its earlier keys are recorded below.
   earlier = {
     argentum = "age10yhfnyhs4u8t35wruqm6ts7vu4g30489mzt6vtrt95qk6xxkvsfs9f8tew";
     cinnabar = "age1j3wqa539kjrdtthzm8qep0f2llsycs5wz8g0v7596jrkj60qjdnq4acjaj";
     magnetite = "age1a7a70qcpjemlvk6q4uaf4k77p9eq7lj7wcal5jdj3xuetznyqdrs3mfnsf";
     pyrite = "age1eajmgz9zvq639zjnmqcaklst6u3s7un8k68nd4klnnlswgtrnylq7twk4v";
     rosegold = "age1a5wlgkx7q0xrhs20eye8fz6cg6famvcljmy3dwf7ztn94zn6k4fsuu3fcg";
-    stibnite = "age1uauytegqg9nn2w72s4te8l5n9azyngvwwyehhklcysd0ehaseaxqcxj08e";
   };
 in
 {
   # Each recipient is sops/machines/<host>/key.json; the private half is
   # sops/secrets/<host>-age.key, installed as /var/lib/sops-nix/key.txt. A
   # running machine's key file holds its current identity first and its
-  # classical identity after it, so a rollback still decrypts.
+  # earlier identity after it, so a rollback still decrypts.
   flake.secretRotation.readerKeys = {
     argentum = {
       recipient = "age1pq1y4vtjl3cyz9y43nqjlzkg767tq5fv8hhffmz0gc5qsf6pa6nr5a4dvlvfsgjrzudddxztw2utfn55jyfq9xxexcazj07c3q596ghshkf5phpwddkz4s9kjthpaj2yngvym6pkjzwpy4dapre4hjtsh5zcdrafwzg72q8c6tyw49e8jgefkqsx82hkkreezttz025jqw2590rzlrcgem7eum2d9py7np6rnqdqtlh7tqpcwxd3ur6r095xklw0fx3pvcsu9cc3t5n8k53eyj6q23ymg52f5fswtjuggvfs349rpaypq7cf29y3uq2xd0rx0fux5c4ywtnyz6zuuz63v53vk8rqxgjq2eme5qzu26gnsw5sn6w0sphq4xt5u9u3l4ka68jxws6dfesmv8armqd407vcnxr5yku2h6r7gld3skt9l6vcjm6eghyetvk5gh7f9f04q9y9jk5yt6233pc3985dyyc2ksyq68uxzdf4duxs8p96rrdpyuxznuh3tfevqlazxenzhzyp3rvq97h5fscjz3a6kqsh79tfmutjtyqd6aq5ka7qhzhsdaj2d52wmt3w7zfzsrmsuygfxtjds95undet963096r7jtymkq2mdwqa24udzxekxcaccqmeeugwdymexemx22nvtxyk340wpsa8upgfg74re60gmhjzfkge895qyygcha8exwwtrn6etyxsqysznn4gjqjwgukk973fvkpf8y5wcf5jg650x2yrfna2ktc435l3hv9fn2u3e4fkkuqklqk9ze9kh46aczvk6m02skcxwjv0kq23a5z562xv9f6ypv07v89pd2gq0szzdetdcnejfs73x54rgygdygycta8ys0wnw2t8pmtx4vhpmvtmfw9hlr3esnfx3s72xu5l2fppprchq64cwlk98ynsdngeszjr6kxgm7lexynqcae8563gjt67l7gx4pqkk3ztfvvqwcn6wyhfxtkn9pwcktmy37uj7z4tjy4tnc4x2gzk2ej5eaxlrqyk0u4k6ev2znlknavuwsnl33df4v49yyp30x2s92xuzw3h73sn6s9pvh2t5rukuu5dwwxkzzy7fe60afpfm8nxhasw4thmaet2mc3453udhslgae9hwnpu9wrdhc69zgpze3hs69sw2e9mkr9t8v8g23jv53ekrg5w7advrxqm8nrmph3xuz49vddxq7fw3esr5n2gzxsjy66r2vtu3tqhff7x29h63keea6ngfgkdzqsxe2wz3yx7lg637kty2npwssj2fzmjjwrk8chtrcxepxyz5xfz4dw74tjhxgxzx93fg7m4flg67uufh92sq4s9dykx2ta2py45xqjdsaqxgsuhsup330wyxejzkmq9wputd5qp5808fa0q5sn2zswqyr8k7j620362pf6834rayz2vdsre84xvtjy9ngywxsqld6g0kvt8r9feamjx5ly5q99g4c3eetu5j7kznqutqlx0vxnjq9twprst959tuzee3w5fz23w744rhfyp24x8007e3jjdz9rnmzluenzygx2szcy082jpdd756duwgakltdmeq3aw045y2mjd448gjggsu85veqsqt20slxn2jkqj04mcq29d6csfy0vup86kpgwf2g8cf04e57xz5a83pdl5d25tvtcs9ezpc3tgancrspkcx6nkv6j3ah43xs6j9vz6v7fsq6znucj0kg6k443h2l5s9n7pemea7gfamgq3j35zl8c7kpa9d3sgea4pdfp099qcagrese8sd5talrhae6qv8map2mxkxafq7gaxg4cg6vv5dx0jqlvcy5t69mjpavzdm3p4ehgc9yyf5vst67yal0h2d6cf6fgsu3t2qcwyvmwp4pql8hy0d32ulp9hmmty7ee6lg746hs245zmdkj8fv2ll4h2ctn9895";
@@ -73,7 +74,7 @@ in
       roles = [ "machine" ];
     };
     stibnite = {
-      recipient = "age1pq1q0m2yxpke0yvzlmxjkwmkwkzf0utm9ftyl2g08hgcc6ep0pmhp9t6lctyl6vz0etr2ejx93hc45tn47hepqnsvyvsam7u2vwpj3h4vug3fypkf5ft9c80gdpvrqm4x6rerqnqtkhrg7fc225q4ph93a4xctzqlk9s7h4n7rle9msmcv2szmqkfcg6ulnw36tr24twph5vf5h3pkm3z5fn5m0etv548pgdapdzszejyh29s93tgk2gjckvzkrktyjk9xda9c9geg2s0uknsawzcve6y638ev6jkgclng89y27wyqyljyahfrqkxyy9a2nw2f3hg7yz6zc5ysu9sngt59qz9shs2v580rrzuq5l848w2x2wz2fjxva0zqw6vd9lyymxy2ev7ydy3c5vw8yrja0ak23fpesq6yuk64l09ncpgkz8z42cs0shx7jg3wezq0qjvmrt542phgec4y2hq94slr7pyggpxwgk88szujtzt3g69aeyv4f22arkgnpzslcdjsmkssat6m4r4tmtfphsd42ku28mx4da6n6emvvdmp5hl0ynjs8hqlyekuhjr64exj5vnewzzghh39lcfq570mcejd2f4t392zsc0qnxvgt686nudt24lhg5l89awsat6un7eajracm4l7a3fu32sxzcxkg3cmcsd7ffdt83dtrz2dytss4am7g8g3hcwqf2gsmhd8nnyjyyd9ym4tmhgfpk3x7eg2ufcs3seas3qtup7wxyu9ysgwktdj5cecnrvs287dhgjwyhwqvz0p2ysa26fvukwnagn83e9fwd3ekfxduxyyyrl35ev9ygpffnd3g0tmz99tkxejc4p8nn2agkvzpks9nzvv8gmu4yyc26e844calsuuj7xhgdr88g3n9zkr5rxntzr98p77k8607cuv0rzs5rxt2m46ngp6p8z8lkvccwkpy9xm2jr5vln792635x9a89xr76vp545g25hfj0s45n2v8y7ejaus0alefhxwqfzsxnfjs8q8cu4mqdc6td82j57st2axqs7q54vyjrevzu5v6h0w5jmma8yf8g2uw0hn9507zj0kln0hnmq4qk3ghsdemluzfemq42clhjwhlvdguew4gehprznk7vsmzwzw3xwn8lkxpqq9h2j7lvtngfvpzxq9fu55ktp6m894wwsejv2uuhfx9alvqegdrrswxs9j97fs8k09vacjpnd8u3jfhkspdxzww88p2s4vgwqave87rrxhjs6urz2wf8qgmthtut8sqy7rj67dems7qpdp8fzkyqqqkwu0ytffzlw5qlhgtmevz058y279fey3u06yrmcdjf9pfgvx2gl8f7vg4d2tv23gm8nt20dvppja0xtrt87mcv2rh97xr9dx5ve527d6p035cwnw85um45ytcen6gm2yu3xfg4amfcjne062cq4wnssyumjpcqhrvwyg832awpdz7g89dpjdj7kg9j7f5n3enzgl0rpjqgwyyxsq3vlp3wvfx5d43690v4xvjy9e6j42qyhdpzdkc7g7vf6ur6fpmh8k2y7rytrlv7uh9fw46kdtukstk44lagzyse2ae754hf6ur4zqkcfsazthhpsl2uw24qznqjdceyv3vxrz09fuuagqgtpe9fu3vt32p03thsdknq5mxhfstjs33s85v2lt9rsnppejl7xr97vfztqlkjc8lhv9ha3qz025ylk3r94hm2emes2wmw6c2nj2j6ysm4s6wg22jg29qe3qahrzvxuvnetgmk4p59wk4zpem7je64xlc8jrerjek0wgppzxz5dqpn3ee80502fcchqxy4fdy8d8u7t6jx0w3adr7tzzdzrssh8h99u3ljsw4zf6u0hktmvqjkpcnd4zwwmwayl585cz99k37z3fdmjr0umg4en6uufhnds6r8g8ecz3n";
+      recipient = "age1pq1j9k8mdhf9xxvzdjaa99v7zz2qycupqavcyzttnh8543gd6gxjc2re6ycfhvnvk2rj3vpnf7ry8c6ynmkej780xlppspgtuntshahngtjzs5kyzv9jclan5cp48efmdzr3cnl5nzecly4mucr65gyhr0tw4lfwpnlng50gyvx8euv420gqltlep3u4zt7h5edrspck0s99z8qzj2732d8ggskdcjsle94rt9h2gjcu9u57a4l3w3gsfg9gn242f9sgve2cs4pqmp9aua9ge2rqcs33jm0pgyfljpj24zp2zc6ccr350yk039mfynee6733d0f00zfz78uwqt3r2n63cp42d5er8dthx7yemzuxps93dg8xgcwy09w7kezt735z8d24rf6nvq0jge2myl764szujgr7el4yk8aef85tsju8fpkqc4kgcljgafmclvpuc86xgzqcm2fp62h9r0wd2u3kpp28vjf5ldug3spftqngyu4x0z7upeuj894s9zjhmt628waksf5gc7gtgfqct6hsmnl2tf0cdee0rr6n83y202cranc9nzzw5t30xxvwf5t9je634q49vx5wqx3dtyxdqvkm6mhes64s0dny7g0tlpx9qxpu9mm0lxypy6vz2rfqnx0jjtp8pp4v360y7n3scsnhej9lagp8y8zrnuzetz0g20v0qdmwk9zmplvclslpwankq2sd7y8rn9408jucx0mvtnj56rlmfaw5vunwdrggps9yslgwqjr4akghzner6r9tq9pzvp2s9khfx3hcqnnjdqqhsfhezg493vruu2q8zrjnyq4zgker9vey960rpjwg2fylhpu8ekn9s4jhnp5mf2u8dc5xx2mzaf90q6d3vs5kzq0lg420hhmz86pp3p3n3vgwxkvre5q9qg8xj2c99v4mqxdrc4fcxq2hgj8szcmg9fmyjrwrzzqjdasncc3fz4awtwxww9g05x9lgev07mf0ymnnjxhke457g68mj55xnt5sfp4cpswa94ducyweedktmp249xwj9lzx66f26ey8r3tqksvzgrag2mq2zxnhv4tssdqt6stx8varzeddpyu5mr68xc6v0mv9ddg2gy83s0aq53qeswtwfn40gnqrqwm67l2klzk3u6sgp7pxxumqxns4wdvngfykjfeuvecfqgaztulsfsa7z44vvj4j7uf4wsaqzms6nzs45jcevctazaqtaen5kg4zjcdq7umkkkfj0a2hyk7cd3caqanyayvv29qf25kjthc2vljcvm9d4t4fap5mh2tv4y3yrw4azmmnkglyaktqz3vrlqdpd3kcvuaygnfv0fgdt84hdkxklx64p7tkzvcfm42q82h8dszgy0gqkvxdgaf5y7ye333k7a84pydt3yvkn9t6f69j86zwunx4dwhuevy2cmp2hu6dq94y49hgmdprf5dkzrlqvy3zacnpn678rjyuzsksk6un89t58ezp2zmygnem8xmqsf43ctn9m83r7gv2grq79wmwvt0p5gsg98vf3r4jnr9qqtqamy3p52pkq2cjw8hx0j27z8955q5vzzkfsq2fncmq4a2ty8ykpfhxhsz5na4g528xtqas94pu7tk57e2g7v3jmkuvndyyurgnfe6lacryvkfe5ftygf429jgjx6e72py725u9a8ar2hgvtzg5dqhp64gau8kvgn4q5v0wjhugft8wus2dx78ygwc5j5dyqxe3yac59au0c6npt7aw7s2wupjzjr4ejg4zwjcxvq4dx7jy952svm878u6m289fndvevq655md6zj0d2cuayw55szxy6x6ywy86j5ng3yr5pflywu566kkjpuxq5ldgs2y2ely5yjkr7xyeeuypxs972vssj54kh4p4xu8cq6e7rzqy63qcrlyfcdm7df3cnpq8zm98qwccrfs";
       type = "mlkem768-x25519";
       custody = [ "file" ];
       holder = "stibnite";
@@ -120,5 +121,23 @@ in
         procedure = "unrecorded";
         class = "recipient-key";
       }
-    ) earlier;
+    ) earlier
+    # stibnite's two earlier keys. Every revision of its stored key file is
+    # kept in git, so neither is destroyed.
+    // {
+      "outside:reader-stibnite-x25519" = {
+        select = "The private half of stibnite's classical machine key (age1uauytegqg9nn2w72s4te8l5n9azyngvwwyehhklcysd0ehaseaxqcxj08e), no longer in sops/secrets/stibnite-age.key or in /var/lib/sops-nix/key.txt on stibnite but held in the earlier revisions of sops/secrets/stibnite-age.key/secret, which their readers open; it opens every revision of stibnite's secrets from before it left them";
+        origin = "generated";
+        place = "clan";
+        procedure = "unrecorded";
+        class = "recipient-key";
+      };
+      "outside:reader-stibnite-replaced" = {
+        select = "The private half of stibnite's earlier post-quantum machine key (age1pq1q0m2yxpke0yvzlmxjkwmkwkzf0utm9ftyl…), kept after the current one in sops/secrets/stibnite-age.key and in /var/lib/sops-nix/key.txt on stibnite; the revisions of sops/secrets/stibnite-age.key/secret from the re-encryption of every file to post-quantum readers until this key was replaced are also encrypted to crs58's home key on stibnite, a file in that account, so any process of that account opens it, and through it every revision of stibnite's secrets from before they left it, which are due for replacement as held there";
+        origin = "generated";
+        place = "clan";
+        procedure = "unrecorded";
+        class = "recipient-key";
+      };
+    };
 }

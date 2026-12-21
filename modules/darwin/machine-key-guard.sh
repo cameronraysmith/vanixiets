@@ -4,8 +4,8 @@
 # Usage: machine-key-guard <host> <expected-public-key> [--dry]
 # Exit 0 when the installed key file holds one identity whose public key equals
 # the expected one, or two of which the first is post-quantum and has the
-# expected public key; 1 otherwise (with a message naming
-# `clan vars upload <host>`). Prints public keys only.
+# expected public key; 1 otherwise (with a message naming the command that
+# installs the key on that host). Prints public keys only.
 # MACHINE_KEY_FILE overrides the key path (default /var/lib/sops-nix/key.txt).
 #
 # clan's upload creates /var/lib/sops-nix root-only (0700), so an unprivileged
@@ -61,6 +61,20 @@ Machine key check failed for $host ($key_file):
   expected: $expected (sops/machines/$host/key.json)
   found:    $found
 sops-nix cannot install this host's secrets without it.
-Install it with: clan vars upload $host
 EOF
+# stibnite's machine key is open only to the root keys and the recovery key,
+# and stibnite cannot reach itself over SSH, so it installs the key from a
+# local directory; the fleet deployer's deploy uploads every other Mac's.
+if [ "$host" = stibnite ]; then
+  cat >&2 <<'EOF'
+Install it with a root key, in a checkout of the repository:
+  dir=$(mktemp -d)
+  with-root-key clan vars upload stibnite --directory "$dir"
+  sudo install -d -m 700 -o root -g wheel /var/lib/sops-nix
+  sudo install -m 600 -o root -g wheel "$dir/key.txt" /var/lib/sops-nix/key.txt
+  rm -rf "$dir"
+EOF
+else
+  echo "Install it with a deploy through the fleet deployer, whose clan machines update uploads it: just host update-ask $host (steering key) or fleet-deploy $host (request credential)" >&2
+fi
 exit 1

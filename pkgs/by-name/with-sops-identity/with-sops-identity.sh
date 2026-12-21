@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # with-root-key [--alone] and with-operator-key: one command with one sops
 # identity, deploys refused (status 77) also inside it via guards on PATH,
-# except the one install form with-root-key runs (root_install).
+# except the install and upload forms with-root-key runs (root_install).
 # sops adds every identity source it finds, so isolation (--alone, always in
 # with-operator-key) empties HOME and XDG_CONFIG_HOME and unsets the other
 # SOPS_AGE_* sources and GNUPGHOME. with-operator-key converts the login key
@@ -93,11 +93,14 @@ clan_deploy() {
   return 1
 }
 
-# root_install COMMAND ARGS...: succeeds when COMMAND ARGS is the one deploy
-# with-root-key runs, `clan machines install <machine>` with no option but
+# root_install COMMAND ARGS...: succeeds when COMMAND ARGS is a deploy
+# with-root-key runs: `clan machines install <machine>` with no option but
 # those the OpenTofu provisioner passes (modules/terranix), because a machine
-# whose key only the root keys open is installed with one. Another name,
-# subcommand, option or word, or any command in front of it, stays refused.
+# whose key only the root keys open is installed with one; or
+# `clan vars upload <machine> --directory <dir>`, which writes the machine key
+# into a local directory and logs in nowhere, because a Mac whose key only the
+# root keys open installs it from there. Another name, subcommand, option or
+# word, or any command in front of it, stays refused.
 root_install() {
   local n a i names
   mapfile -t names < <(names_of "$1")
@@ -105,6 +108,11 @@ root_install() {
     [[ "$n" == clan ]] || return 1
   done
   shift
+  if [[ "${1:-}" == vars && "${2:-}" == upload ]]; then
+    [[ -n "${3:-}" && "$3" != -* ]] || return 1
+    [[ $# -eq 4 && "$4" == --directory=?* ]] || [[ $# -eq 5 && "$4" == --directory && -n "$5" ]]
+    return
+  fi
   [[ "${1:-}" == machines && "${2:-}" == install && -n "${3:-}" && "$3" != -* ]] || return 1
   for ((i = 4; i <= $#; i++)); do
     a="${!i}"

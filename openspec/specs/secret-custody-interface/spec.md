@@ -123,7 +123,7 @@ For every user in `hm-sops-bridge.users`, the NixOS host's evaluation SHALL fail
 
 ### Requirement: The `.#darwin` app refuses activation without the host's machine key
 
-Before invoking `nh darwin switch`, the `.#darwin` app SHALL, for a hostname whose `sops/secrets/<host>-age.key/secret` exists in the flake it was built from, compare `age-keygen -y /var/lib/sops-nix/key.txt` with `sops/machines/<host>/key.json`, accepting a second identity only after a recorded post-quantum key, and on a missing file or a mismatch SHALL exit non-zero before activation, naming `clan vars upload <host>`.
+Before invoking `nh darwin switch`, the `.#darwin` app SHALL, for a hostname whose `sops/secrets/<host>-age.key/secret` exists in the flake it was built from, compare `age-keygen -y /var/lib/sops-nix/key.txt` with `sops/machines/<host>/key.json`, accepting a second identity only after a recorded post-quantum key, and on a missing file or a mismatch SHALL exit non-zero before activation, naming the host's install command.
 It SHALL print at most public keys, never the private key.
 
 #### Scenario: Dry run
@@ -136,7 +136,11 @@ It SHALL print at most public keys, never the private key.
 
 #### Scenario: Key file missing on a host with a machine key
 - **WHEN** `just host darwin argentum` runs on argentum and `/var/lib/sops-nix/key.txt` does not exist
-- **THEN** the app exits non-zero before `nh` runs and the message names `clan vars upload argentum`
+- **THEN** the app exits non-zero before `nh` runs and the message names `fleet-deploy argentum`
+
+#### Scenario: Key file missing on stibnite
+- **WHEN** `just activate` runs on stibnite and `/var/lib/sops-nix/key.txt` does not exist
+- **THEN** the app exits non-zero before `nh` runs and the message names `with-root-key clan vars upload stibnite --directory "$dir"`
 
 #### Scenario: Matching key
 - **WHEN** the public key of `/var/lib/sops-nix/key.txt` equals `sops/machines/<host>/key.json`

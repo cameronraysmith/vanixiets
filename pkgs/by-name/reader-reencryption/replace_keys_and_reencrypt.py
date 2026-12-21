@@ -2,6 +2,8 @@
 
 Usage: with-operator-key replace-keys-and-reencrypt --expect COMMIT [DIR] [--root DIR] [--plan FILE]
        replace-keys-and-reencrypt --make-directory [DIR]
+       sudo cat /var/lib/sops-nix/key.txt | replace-keys-and-reencrypt --machine-key NAME --expect COMMIT DIR
+           [--root DIR] [--plan FILE] [--installed FILE]
 
 One command for the whole re-encryption, run by a person at a terminal with
 one identity in reach that opens every file as it stands, which is what
@@ -105,6 +107,30 @@ environment or in a file.
 Exit 0 only when the comparison has passed, 1 when a step stopped, 2 on
 usage. This program runs no jj command, commits nothing and changes nothing
 outside the repository and DIR.
+
+With `--machine-key NAME` it replaces one running machine's key, the
+plan's entry for NAME, and nothing else, decrypting with that machine's own
+current key, which it reads from standard input before it prints anything:
+the machine's installed key file, piped in by `sudo cat`, so that sudo asks
+for its password at the terminal. The key is held in memory and handed only
+to the sops processes that need it, as `SOPS_AGE_KEY`, in an environment
+holding no other identity source and an empty HOME. COMMIT is the prepared
+change's commit, which must be the commit under the working copy or one of
+its ancestors, as in a working copy whose parent joins several changes; the
+files this run writes must be the same there as under the working copy. The
+current key is the one `sops/machines/NAME/key.json` names at COMMIT, and the
+stored file there must not already have the planned readers. The steps:
+start checks; the new key stored ahead of the earlier one, which is the
+piped identity of the current key, so the stored file holds the new identity
+and the current one and no other; the public halves; the re-encryption of
+every file the current key reads; leftover files; the comparison, which
+opens each rotated file with the new identity alone and compares it with its
+version at COMMIT opened with the current key; and the installed key, which
+writes the stored file's contents to FILE (default /var/lib/sops-nix/key.txt)
+through `sudo`, and reads back its public halves. A run that finds the new
+key stored by an earlier run takes the new identity from the stored file with
+the caller's own identity, as `with-root-key` gives it, and never makes the
+key again. Besides the repository and DIR it writes only FILE.
 """
 
 import json
@@ -138,8 +164,11 @@ MAKE = "--make-directory"
 USAGE = (
     f"usage: {ME} --expect COMMIT [DIR] [--root DIR] [--plan FILE]\n"
     "  COMMIT: the commit the workspace was made at, or at least its first 12 characters\n"
-    f"       {ME} {MAKE} [DIR]"
+    f"       {ME} {MAKE} [DIR]\n"
+    f"       sudo cat /var/lib/sops-nix/key.txt | {ME} --machine-key NAME --expect COMMIT DIR [--root DIR] [--plan FILE] "
+    "[--installed FILE]"
 )
+INSTALLED = "/var/lib/sops-nix/key.txt"
 # The wrapper of this program names the path it was called by, for the line that resumes a run.
 INVOKED_AS = "READER_REENCRYPTION_INVOKED_AS"
 
@@ -193,6 +222,11 @@ class Run:
         self.names = [key["name"] for key in self.keys]
         self.pub, self.private = state / "public", state / "private"
         self.notes = {}
+        # With --machine-key: the machine, its installed key file, the
+        # identities piped in, the commit the comparison reads, the earlier
+        # identity kept in the stored file, and what this run stored.
+        self.machine, self.installed, self.held, self.base = None, None, "", "HEAD"
+        self.earlier, self.made = None, {}
 
     def half(self, name):
         return self.pub / name
@@ -356,11 +390,15 @@ def no_scratch_file(run):
 
 
 class Parent(apply_public_halves.Tree):
-    """The files of the commit under the working copy."""
+    """The files of the commit under the working copy, or of `rev`."""
+
+    def __init__(self, root, rev="HEAD"):
+        super().__init__(root)
+        self.rev = rev
 
     def text(self, file):
         if file not in self.texts:
-            shown = git(self.root, "show", f"HEAD:./{file}")
+            shown = git(self.root, "show", f"{self.rev}:./{file}")
             if shown.returncode != 0:
                 raise apply_public_halves.Refuse(f"{file} does not exist there")
             self.texts[file] = shown.stdout.decode(errors="replace")
@@ -590,7 +628,9 @@ def store(run, key):
     run.unfinished(name).unlink(missing_ok=True)
 
     earlier = b""
-    if key.get("keepsEarlier"):
+    if run.earlier is not None:
+        earlier = run.earlier.encode()
+    elif key.get("keepsEarlier"):
         opened = tool("sops", "decrypt", str(stored))
         if opened.returncode != 0:
             raise Stop(f"sops could not decrypt {key['stored']}: {said(opened)}")
@@ -622,6 +662,7 @@ def store(run, key):
         run.unfinished(name).unlink(missing_ok=True)
         raise
     publish(run, name)
+    run.made[name] = identity + earlier
     return "made"
 
 
@@ -909,6 +950,179 @@ STEPS = [
 ]
 
 
+def isolated(run, identity):
+    """The environment of a sops process that holds `identity` and no other identity source."""
+    environment = {k: v for k, v in os.environ.items() if k not in compare_reencrypted.OTHER_SOURCES}
+    environment.update(HOME=run.home, XDG_CONFIG_HOME=run.home, SOPS_AGE_KEY=identity)
+    return environment
+
+
+def machine_start_checks(run):
+    key = run.keys[0]
+    name = key["name"]
+    if not (run.root / ".sops.yaml").is_file():
+        raise Stop(f"{run.root} has no .sops.yaml; run from the repository's root or name it with --root")
+    found = git(run.root, "rev-parse", "--verify", "--quiet", f"{run.expect}^{{commit}}")
+    head = git(run.root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    if found.returncode != 0 or head.returncode != 0:
+        raise Stop(f"git in {run.root} knows no commit {run.expect}, or no commit is under the working copy")
+    commit, head = found.stdout.decode().strip(), head.stdout.decode().strip()
+    if git(run.root, "merge-base", "--is-ancestor", commit, head).returncode != 0:
+        raise Stop(
+            f"{commit[:12]}, which this run was told to expect, is neither the commit under the working copy "
+            f"({head[:12]}) nor one of its ancestors. Name the prepared change's commit as it is now: "
+            "jj log --ignore-working-copy --no-graph -r <change> -T commit_id"
+        )
+    run.base = run.notes["parent"] = commit
+    parent = Parent(run.root, commit)
+    try:
+        current = json.loads(parent.text(key["keyJson"]))[0]["publickey"]
+    except (apply_public_halves.Refuse, ValueError, LookupError, TypeError):
+        raise Stop(f"{key['keyJson']} names no key at {commit[:12]}") from None
+    if not current.startswith(POST_QUANTUM):
+        raise Stop(f"{name}'s key at {commit[:12]} is not post-quantum; this command replaces a post-quantum key")
+    key["old"] = current
+    problem = plan_problems(run)
+    if problem:
+        raise Stop(f"the plan cannot be followed: {problem}")
+
+    held = IDENTITY.findall(run.held)
+    run.held = ""
+    shown = tool("age-keygen", "-y", stdin="".join(f"{i}\n" for i in held).encode()) if held else None
+    halves = shown.stdout.decode(errors="replace").split() if shown and shown.returncode == 0 else []
+    if len(halves) != len(held) or current not in halves:
+        raise Stop(
+            f"standard input holds no identity of {name}'s current key. Pipe in its installed key file: "
+            f"sudo cat {shlex.quote(run.installed)} | …"
+        )
+    run.earlier = held[halves.index(current)] + "\n"
+    del held
+
+    public_directory(run)
+    no_scratch_file(run)
+    named = git(run.root, "grep", "-l", "-F", "-e", current, commit, "--", "secrets", "sops", "vars")
+    files = sorted({line.split(":", 1)[1] for line in named.stdout.decode(errors="replace").splitlines()})
+    ours = sorted({".sops.yaml", key["registry"], key["keyJson"], key["stored"], *files})
+    if git(run.root, "diff", "--quiet", commit, head, "--", *ours).returncode != 0:
+        raise Stop(
+            f"the commit under the working copy, {head[:12]}, differs from {commit[:12]} in a file this run writes. "
+            "The change that holds the replacement would not hold what is under the working copy. Make the prepared "
+            "change hold every change to those files, or rebuild the working copy's parent on it"
+        )
+    try:
+        for file, what, form in apply_public_halves.places(key):
+            parent.replace(file, what, form, current, f"unmade-{name}")
+        readers = apply_public_halves.readers_in(parent.text(key["stored"]))
+    except apply_public_halves.Refuse as refusal:
+        raise Stop(f"{commit[:12]} is not the prepared change: {refusal}") from None
+    if len(readers) == len(set(readers)) and set(readers) == run.planned(key):
+        raise Stop(
+            f"at {commit[:12]} {key['stored']} already has the readers this command gives a new key, so that commit "
+            f"holds a key stored by this command. Name a commit that holds {name}'s current key"
+        )
+    sops_encrypts_to_the_planned_readers(run)
+    reencrypt_all.ENVIRONMENT = isolated(run, run.earlier)
+    run.notes["named"] = len(files)
+    return (
+        f"the commit under the working copy is {head[:12]}, on {commit[:12]}, where {len(files)} files name "
+        f"{name}'s current key; nothing was changed"
+    )
+
+
+def stored_contents(run, key):
+    """What the stored file holds, from this run's memory or opened with the
+    caller's own identity, once it holds the new identity and the current one."""
+    name, stored = key["name"], key["stored"]
+    plain = run.made.get(name)
+    if plain is None:
+        opened = tool("sops", "decrypt", str(run.root / stored))
+        if opened.returncode != 0:
+            raise Stop(
+                f"an earlier run stored the new key of {name}, which this run does not hold, and no identity in reach "
+                f"opens {stored}: {said(opened)}. Run the same command under with-root-key, which asks for one touch: "
+                f"{run.resume.replace(' | ', ' | with-root-key ', 1)}"
+            )
+        plain = opened.stdout
+    shown = tool("age-keygen", "-y", stdin=plain)
+    halves = shown.stdout.decode(errors="replace").split() if shown.returncode == 0 else []
+    if halves != [apply_public_halves.public_half(run.half(name)), key["old"]]:
+        raise Stop(f"{stored} does not hold the new identity of {name} followed by its current one, and no other")
+    return IDENTITY.findall(plain.decode(errors="replace"))[0], plain
+
+
+def machine_compare(run):
+    key = run.keys[0]
+    identity, run.plain = stored_contents(run, key)
+    rows = [row for row in table_rows(run) if row[1] or row[2]]
+    try:
+        outcome = compare_reencrypted.compare(run.root, rows, run.base, identity, isolated(run, run.earlier), written_anew=set())
+    finally:
+        del identity
+    failed = compare_reencrypted.report(rows, run.base, len(rows), *outcome)
+    sys.stdout.flush()
+    differs, unopened, parent_unopened, compared, _ = outcome
+    run.notes["comparison"] = (
+        f"{len(rows) - len(unopened)} of {len(rows)} rotated files opened with the new key alone, {compared} identical to "
+        f"their version at {run.base[:12]} opened with the current key; {key['stored']} holds the new identity and the "
+        "current one"
+    )
+    if failed:
+        raise Stop(
+            "the comparison failed for the files named above, and the installed key file is as it was. Do not commit "
+            f"this tree. {run.start_over()}"
+        )
+    return f"ran: {run.notes['comparison']}"
+
+
+def install(run):
+    """The stored file's contents become the installed key file, through sudo."""
+    key = run.keys[0]
+    want = [apply_public_halves.public_half(run.half(key["name"])), key["old"]]
+    keygen = shutil.which("age-keygen") or "age-keygen"
+
+    def installed():
+        shown = tool("sudo", keygen, "-y", run.installed)
+        return shown.stdout.decode(errors="replace").split() if shown.returncode == 0 else None
+
+    if installed() == want:
+        return f"already done: {run.installed} holds the new identity and the current one"
+    written = tool(
+        "sudo", "/bin/sh", "-c", 'umask 077 && mkdir -p "${1%/*}" && cat > "$1.new" && mv -f "$1.new" "$1"', "sh",
+        run.installed, stdin=run.plain,
+    )  # fmt: skip
+    if written.returncode != 0 or installed() != want:
+        raise Stop(
+            f"{run.installed} could not be written through sudo, or does not hold the new identity and the current one "
+            f"afterwards: {said(written)}. The repository holds the new key; run the same command again"
+        )
+    return f"ran: {run.installed} holds the new identity and the current one, readable by root alone"
+
+
+MACHINE_STEPS = [
+    ("start checks", machine_start_checks),
+    ("new key stored ahead of the earlier key", make_keys(stored_ahead, store)),
+    ("public halves", write_public_halves),
+    ("re-encryption", reencrypt),
+    ("leftover files", leftover_files),
+    ("comparison", machine_compare),
+    ("installed key", install),
+]
+
+
+def machine_summary(run):
+    key = run.keys[0]
+    say(f"{ME}: every step is done and the comparison passed.")
+    say(f"  key: {run.notes.get('made', 0)} made in this run; files: {run.notes['rotated']} rotated in this run")
+    say(f"  comparison: {run.notes['comparison']}")
+    say(f"  {run.installed} holds the new key first and the current one after it, as {key['stored']} does.")
+    say("What follows, with no key: an agent session checks the tree and puts these paths into the prepared change:")
+    say(f"  {key['registry']} {key['keyJson']} {key['stored']} and the {run.notes['named']} files that named the current key")
+    say(
+        f"Once that change is on main, activate {key['name']} from it: just activate --main. Until then an activation from "
+        "a tree that names the current key stops at the machine-key check."
+    )
+
+
 def summary(run):
     notes = run.notes
     say(f"{ME}: every step is done and the comparison passed.")
@@ -996,7 +1210,7 @@ def main(argv):
             print(USAGE, file=sys.stderr)
             return 2
         return make_directory(Path(args[0]) if args else default_directory())
-    options = {"--root": None, "--plan": None, "--expect": None}
+    options = {"--root": None, "--plan": None, "--expect": None, "--machine-key": None, "--installed": None}
     for flag in options:
         if flag in args:
             at = args.index(flag)
@@ -1005,10 +1219,23 @@ def main(argv):
                 break
             options[flag] = args[at + 1]
             del args[at : at + 2]
-    expect = options["--expect"] or ""
-    if len(args) > 1 or any(a.startswith("-") for a in args) or not re.fullmatch(r"[0-9a-f]{12,40}", expect):
+    expect, machine = options["--expect"] or "", options["--machine-key"]
+    if (
+        len(args) > 1
+        or any(a.startswith("-") for a in args)
+        or not re.fullmatch(r"[0-9a-f]{12,40}", expect)
+        or (options["--installed"] and not machine)
+    ):
         print(USAGE, file=sys.stderr)
         return 2
+    installed = options["--installed"] or INSTALLED
+    held = ""
+    if machine:
+        # Read before anything is printed, while sudo may be asking for its password at the terminal.
+        if os.isatty(0):
+            print(f"{ME}: pipe in the machine's installed key file: sudo cat {shlex.quote(installed)} | {ME} …", file=sys.stderr)
+            return 2
+        held = sys.stdin.buffer.read(1 << 20).decode(errors="replace")
     root = Path(options["--root"] or Path.cwd())
     state = Path(args[0]) if args else default_directory()
     plan_file = Path(options["--plan"] or Path(__file__).with_name("plan.json"))
@@ -1017,37 +1244,55 @@ def main(argv):
     except (OSError, ValueError) as error:
         print(f"{ME}: the plan {plan_file} cannot be read: {error}", file=sys.stderr)
         return 2
-    again = ["with-operator-key", invoked, "--expect", expect, *args]
+    again = [invoked, "--expect", expect, *args]
     for flag in ("--root", "--plan"):
         if options[flag]:
             again += [flag, options[flag]]
-    run = Run(root, state, plan, shlex.join(again), expect, shlex.join([invoked, MAKE, *args]))
-
-    for number, (name, step) in enumerate(STEPS, 1):
-        say(f"{ME}: step {number} of {len(STEPS)}: {name}")
-        try:
-            result = step(run)
-        except Stop as stop:
-            print(f"{ME}: stopped at step {number}, {name}: {stop}", file=sys.stderr)
-        except KeyboardInterrupt:
-            print(f"\n{ME}: interrupted at step {number}, {name}", file=sys.stderr)
-        except Exception:  # noqa: BLE001
-            traceback.print_exc()
-            print(f"{ME}: stopped at step {number}, {name}, on the error above", file=sys.stderr)
-        else:
-            say(f"ok {name}: {result}")
-            continue
-        if number == 1:
-            print(f"{ME}: nothing was changed. Once that is put right, the same command starts: {run.resume}", file=sys.stderr)
-        else:
-            print(
-                f"{ME}: the steps before it are complete, and the next run skips what is done. "
-                f"The same command resumes: {run.resume}",
-                file=sys.stderr,
-            )
-        return 1
-    summary(run)
-    return 0
+    if machine:
+        entry = next((k for k in plan["keys"] if k["name"] == machine), None)
+        if not (entry and entry.get("stored") and entry.get("keepsEarlier") and entry.get("keyJson")):
+            print(f"{ME}: the plan {plan_file} names no running machine {machine} with a stored key", file=sys.stderr)
+            return 2
+        plan = {"keys": [{**entry, "old": None}], "retired": [], "gains": []}
+        again[1:1] = ["--machine-key", machine] + ["--installed", installed] * bool(options["--installed"])
+        resume = f"sudo cat {shlex.quote(installed)} | {shlex.join(again)}"
+    else:
+        resume = shlex.join(["with-operator-key", *again])
+    run = Run(root, state, plan, resume, expect, shlex.join([invoked, MAKE, *args]))
+    steps = MACHINE_STEPS if machine else STEPS
+    if machine:
+        run.machine, run.installed, run.held = machine, installed, held
+        run.home = tempfile.mkdtemp(prefix=f"{ME}.")
+    del held
+    try:
+        for number, (name, step) in enumerate(steps, 1):
+            say(f"{ME}: step {number} of {len(steps)}: {name}")
+            try:
+                result = step(run)
+            except Stop as stop:
+                print(f"{ME}: stopped at step {number}, {name}: {stop}", file=sys.stderr)
+            except KeyboardInterrupt:
+                print(f"\n{ME}: interrupted at step {number}, {name}", file=sys.stderr)
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
+                print(f"{ME}: stopped at step {number}, {name}, on the error above", file=sys.stderr)
+            else:
+                say(f"ok {name}: {result}")
+                continue
+            if number == 1:
+                print(f"{ME}: nothing was changed. Once that is put right, the same command starts: {run.resume}", file=sys.stderr)
+            else:
+                print(
+                    f"{ME}: the steps before it are complete, and the next run skips what is done. "
+                    f"The same command resumes: {run.resume}",
+                    file=sys.stderr,
+                )
+            return 1
+        (machine_summary if machine else summary)(run)
+        return 0
+    finally:
+        if machine:
+            shutil.rmtree(run.home, ignore_errors=True)
 
 
 if __name__ == "__main__":

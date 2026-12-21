@@ -225,7 +225,8 @@ Machine keys (sops/machines)         NixOS bridge keys (secrets/bridge)
 
 Both systems use sops-nix on the host.
 On NixOS, `clan machines update` installs the machine key and activates.
-Darwin hosts are activated locally with `just activate`, which never installs the machine key, so each darwin host with a machine key needs `clan vars upload <host>` once; `just activate` stops with that remedy when the key is missing or differs.
+Darwin hosts are activated locally with `just activate`, which never installs the machine key, so each darwin host with a machine key needs it installed once; `just activate` stops, naming the command for that host, when the key is missing or differs.
+On stibnite that is `with-root-key clan vars upload stibnite --directory <dir>` followed by `sudo install` of `<dir>/key.txt` into `/var/lib/sops-nix/key.txt`, because only the root keys and the recovery key read its machine key and the SSH form of `clan vars upload` cannot reach stibnite from itself ([Installing a darwin host's machine key](/guides/secrets-management#installing-a-darwin-hosts-machine-key)); for argentum and rosegold the fleet deployer's deploy uploads it.
 
 ## Machine fleet
 
@@ -233,7 +234,7 @@ Current machines managed by clan:
 
 | Hostname | Type | Platform | Role | Deployment |
 |----------|------|----------|------|------------|
-| stibnite | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `clan vars upload`) |
+| stibnite | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `with-root-key clan vars upload --directory`) |
 | blackphos | Darwin laptop, reserved name with no machine | aarch64-darwin | Template for the next MacBook | none until a machine takes the name |
 | rosegold | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `clan vars upload`) |
 | argentum | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `clan vars upload`) |

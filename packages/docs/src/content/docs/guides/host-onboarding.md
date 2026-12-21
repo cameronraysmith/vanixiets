@@ -150,14 +150,22 @@ If this succeeds, deployment should work.
 
 ### Step 5: Install the machine key (hosts with clan vars)
 
-If the repository holds a machine key for this host (`sops/secrets/<hostname>-age.key` exists), install it before the first activation, with a key that reads that stored machine key ([Installing a darwin host's machine key](/guides/secrets-management#installing-a-darwin-hosts-machine-key)):
+If the repository holds a machine key for this host (`sops/secrets/<hostname>-age.key` exists), install it before the first activation ([Installing a darwin host's machine key](/guides/secrets-management#installing-a-darwin-hosts-machine-key)).
+On stibnite, whose machine key only the root keys and the recovery key read, install it with a root key, in a checkout of this repository:
 
 ```bash
-clan vars upload <hostname>
+dir=$(mktemp -d)
+with-root-key clan vars upload stibnite --directory "$dir"
+sudo install -d -m 700 -o root -g wheel /var/lib/sops-nix
+sudo install -m 600 -o root -g wheel "$dir/key.txt" /var/lib/sops-nix/key.txt
+rm -rf "$dir"
 ```
 
-This writes `/var/lib/sops-nix/key.txt`, which sops-nix needs to install the host's clan vars.
-A local activation never writes it, and `just activate` refuses to run while it is missing or differs from `sops/machines/<hostname>/key.json`, printing this command.
+`clan vars upload stibnite` without `--directory` logs in over SSH to stibnite's mesh address, which stibnite cannot reach from itself, and `with-root-key` refuses it.
+For argentum and rosegold the fleet deployer's deploy (`clan machines update`) uploads the key before it activates.
+
+Either way `/var/lib/sops-nix/key.txt` is written, which sops-nix needs to install the host's clan vars.
+A local activation never writes it, and `just activate` refuses to run while it is missing or differs from `sops/machines/<hostname>/key.json`, printing the command for that host.
 A new host gets its machine key the first time `clan vars generate <hostname>` runs.
 
 ### Step 6: Deploy configuration
@@ -742,7 +750,7 @@ nix build .#darwinConfigurations.<hostname>.system --show-trace
 ```
 
 **Common causes**:
-- Machine key missing or stale: run `clan vars upload <hostname>`
+- Machine key missing or stale: install it as [Step 5](#step-5-install-the-machine-key-hosts-with-clan-vars) says; the activation prints the command for the host
 - Missing Xcode CLT: `xcode-select --install`
 - Flake not trusted: Answer `y` to trust prompts
 - Nix store corruption: `sudo nix-store --verify --repair`
@@ -810,7 +818,7 @@ This is a one-time setup per machine.
 
 A successful darwin onboarding:
 - [ ] Nix installed with flakes enabled
-- [ ] Machine key installed (`clan vars upload <hostname>`) if the host has one
+- [ ] Machine key installed ([Step 5](#step-5-install-the-machine-key-hosts-with-clan-vars)) if the host has one
 - [ ] `just activate` completes without errors
 - [ ] Home age key at `~/.config/sops/age/keys.txt`, generated in the account on this host
 - [ ] Zerotier connected to network `db4344343b14b903`

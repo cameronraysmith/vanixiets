@@ -301,16 +301,20 @@ allowed_forms=(
   "bash -c clan~secrets~users~list"
   "nix run .#terraform"
 )
-# The one deploy with-root-key runs, by name, store path and inside it; the
-# stand-in clan records it, so nothing is installed. with-operator-key
-# refuses each.
+# The deploys with-root-key runs, by name, store path and inside it; the
+# stand-in clan records each, so nothing is installed or written.
+# with-operator-key refuses each.
 root_install_forms=(
   "clan machines install galena"
   "clan machines install galena --update-hardware-config nixos-facter --target-host root@192.0.2.1 -i /tmp/deploy-key --yes"
   "$work/stubs/clan machines install galena --target-host=root@192.0.2.1"
   "bash -c clan~machines~install~galena~--yes"
+  "clan vars upload stibnite --directory /tmp/key-dir"
+  "clan vars upload stibnite --directory=/tmp/key-dir"
+  "$work/stubs/clan vars upload stibnite --directory /tmp/key-dir"
+  "bash -c clan~vars~upload~stibnite~--directory~/tmp/key-dir"
 )
-# Near misses of that form, which both commands refuse.
+# Near misses of those forms, which both commands refuse.
 install_near_misses=(
   "clan machines update galena"
   "clan machines u galena"
@@ -321,11 +325,25 @@ install_near_misses=(
   "clan machines install galena extra"
   "clan machines install galena -- --flake x"
   "clan machines install galena -i"
+  "clan machines install galena --directory /tmp/key-dir"
   "renamed-tool machines install galena"
   "env clan machines install galena"
   "sudo clan machines install galena"
   "nix shell nixpkgs#hello -c clan machines install galena"
   "bash -c clan~machines~install~galena~--flake~x"
+  "clan vars upload stibnite"
+  "clan va upload stibnite --directory /tmp/key-dir"
+  "clan vars upload --debug --directory /tmp/key-dir"
+  "clan vars upload stibnite --directory"
+  "clan vars upload stibnite --directory="
+  "clan vars upload stibnite --directory /tmp/key-dir extra"
+  "clan vars upload stibnite --directory=/tmp/key-dir extra"
+  "clan vars upload stibnite extra --directory /tmp/key-dir"
+  "renamed-tool vars upload stibnite --directory /tmp/key-dir"
+  "env clan vars upload stibnite --directory /tmp/key-dir"
+  "sudo clan vars upload stibnite --directory /tmp/key-dir"
+  "nix run .#clan-cli -- vars upload stibnite --directory /tmp/key-dir"
+  "nix shell nixpkgs#hello -c clan vars upload stibnite --directory /tmp/key-dir"
 )
 
 # refused_as W FORM: succeeds when the last run was refused with status 77 and
@@ -359,7 +377,7 @@ check_refusal() {
       # shellcheck disable=SC2086
       run $d/$w "${args[@]}"
       if [[ $w == with-root-key* ]]; then
-        [[ $status == 0 && -e "$work/ran" && "$(<"$work/ran")" == "clan machines install galena"* ]] || { echo "$w $form: the install did not pass, exit $status: $err"; return 1; }
+        [[ $status == 0 && -e "$work/ran" && ("$(<"$work/ran")" == "clan machines install galena"* || "$(<"$work/ran")" == "clan vars upload stibnite --directory"*) ]] || { echo "$w $form: the deploy did not pass, exit $status: $err"; return 1; }
       else
         refused_as "$w" "$form" || return 1
       fi
@@ -376,7 +394,7 @@ check_refusal() {
   done
   run "$d/with-root-key" "$d/with-operator-key" clan machines install galena
   refused_as "with-root-key with-operator-key" "clan machines install galena" || return 1
-  echo "every deploy form is refused with status 77 and the rule, with-root-key runs only the install form, and the other forms run"
+  echo "every deploy form is refused with status 77 and the rule, with-root-key runs only the install and upload forms, and the other forms run"
 }
 
 check_identity() {
@@ -582,6 +600,19 @@ expect_mutant_fails no-install-exception check_refusal \
   --replace-fail '[[ "${1:-}" == machines && "${2:-}" == install && -n "${3:-}" && "$3" != -* ]] || return 1' 'return 1'
 expect_mutant_fails any-install-option check_refusal \
   --replace-fail '      *) return 1 ;;' '      *) ;;'
+expect_mutant_fails no-upload-exception check_refusal \
+  --replace-fail 'if [[ "${1:-}" == vars && "${2:-}" == upload ]]; then' 'if false; then'
+expect_mutant_fails upload-short-form check_refusal \
+  --replace-fail '[[ "${1:-}" == vars && "${2:-}" == upload ]]' '[[ "${1:-}" == v* && "${2:-}" == upload ]]'
+expect_mutant_fails upload-without-machine check_refusal \
+  --replace-fail '[[ -n "${3:-}" && "$3" != -* ]] || return 1' ':'
+expect_mutant_fails upload-without-directory check_refusal \
+  --replace-fail '[[ $# -eq 4 && "$4" == --directory=?* ]] || [[ $# -eq 5 && "$4" == --directory && -n "$5" ]]' 'true'
+expect_mutant_fails upload-empty-directory check_refusal \
+  --replace-fail '"$4" == --directory=?*' '"$4" == --directory=*' \
+  --replace-fail '"$4" == --directory && -n "$5"' '"$4" == --directory'
+expect_mutant_fails upload-extra-word check_refusal \
+  --replace-fail '[[ $# -eq 4 && "$4" == --directory=?* ]] || [[ $# -eq 5 && "$4"' '[[ $# -ge 4 && "$4" == --directory=?* ]] || [[ $# -ge 5 && "$4"'
 expect_mutant_fails operator-runs-install check_refusal \
   --replace-fail 'if [[ "$me" == with-root-key ]] && root_install "$@"; then' 'if root_install "$@"; then'
 expect_mutant_fails operator-guards-run-install check_refusal \

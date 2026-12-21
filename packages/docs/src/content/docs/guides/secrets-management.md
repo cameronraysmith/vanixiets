@@ -16,10 +16,9 @@ The two YubiKey root keys and the recovery key read every file of both; every ot
 **Clan's store** (`sops/` and `vars/`) holds the root and recovery keys, machine keys and generated secrets.
 
 - **Root and recovery keys:** `sops/users/root/key.json` lists the two YubiKey root keys and `sops/users/recovery/key.json` the post-quantum recovery key. Both users are members of the sops group `custodians`, which every clan secret names and which is every machine's `clan.core.sops.defaultGroups`, so both keys read every secret and var clan stores. The root keys need the YubiKey, its PIN and a touch. The recovery key is an item in crs58's Bitwarden vault and needs neither, so the vault alone opens every secret in both trees, wherever it is synced and unlocked: on Bitwarden's servers in encrypted form and on every device logged in to it, phones included. That stays true once the classical keys are retired, and for every revision already committed.
-- **stibnite's home key:** `sops/users/crs58-home-stibnite/key.json` is crs58's home key file on stibnite, `~/.config/sops/age/home.txt`. It reads crs58's home secrets and, because stibnite deploys itself from that account, stibnite's machine key, and nothing else.
-- **Machine keys:** `sops/machines/<machine>/key.json` holds each machine's public key, for the six NixOS hosts and for stibnite, rosegold and argentum. Each private key is in `sops/secrets/<machine>-age.key/secret`, encrypted to the root keys and the recovery key and to the key that deploys the machine: the fleet deployer's for cinnabar, magnetite, pyrite, argentum and rosegold, and stibnite's home key for stibnite. The cloud machines that are switched off (electrum, galena, scheelite) have no deployer among their readers: only the root keys and the recovery key read their machine keys and the OpenTofu credentials, so only the person holding one of those can install such a machine (`with-root-key nix run .#terraform`, which runs `clan machines install`). A machine that was running when its key was last replaced holds the earlier identity after the current one, in the stored file and in `/var/lib/sops-nix/key.txt`, so that a rollback to an earlier generation still decrypts.
+- **Machine keys:** `sops/machines/<machine>/key.json` holds each machine's public key, for the six NixOS hosts and for stibnite, rosegold and argentum. Each private key is in `sops/secrets/<machine>-age.key/secret`, encrypted to the root keys and the recovery key and, for a machine the fleet deployer deploys (cinnabar, magnetite, pyrite, argentum and rosegold), to the fleet deployer's key. stibnite's machine key has no other reader: no key kept in a file on stibnite reads it, so it is installed with a root key ([Installing a darwin host's machine key](#installing-a-darwin-hosts-machine-key)). The cloud machines that are switched off (electrum, galena, scheelite) have no deployer among their readers: only the root keys and the recovery key read their machine keys and the OpenTofu credentials, so only the person holding one of those can install such a machine (`with-root-key nix run .#terraform`, which runs `clan machines install`). A machine that was running when its key was last replaced holds the earlier identity after the current one, in the stored file and in `/var/lib/sops-nix/key.txt`, so that a rollback to an earlier generation still decrypts.
 - **Generated secrets:** `clan vars generate` writes them under `vars/per-machine/<machine>/` and `vars/shared/`, encrypted to the machine, the root keys and the recovery key.
-- **On the host:** sops-nix reads the machine key from `/var/lib/sops-nix/key.txt`. Only `clan machines update`, `clan machines install` and `clan vars upload <machine>` write that file; a local activation never does. Darwin hosts are activated locally with `just activate`, so each needs `clan vars upload <host>` once, and the activation guard enforces it (see [Installing a darwin host's machine key](#installing-a-darwin-hosts-machine-key)).
+- **On the host:** sops-nix reads the machine key from `/var/lib/sops-nix/key.txt`. Only `clan machines update`, `clan machines install` and `clan vars upload <machine>` write that file; a local activation never does. Darwin hosts are activated locally with `just activate`, so each needs its machine key installed once, and the activation guard enforces it (see [Installing a darwin host's machine key](#installing-a-darwin-hosts-machine-key)).
 
 **The legacy tree** (`.sops.yaml` and `secrets/`) carries the secrets that are not clan vars.
 
@@ -71,14 +70,20 @@ On the host, sops-nix installs them under `/run/secrets/` during activation.
 A darwin host whose machine key exists in the repository (`sops/secrets/<host>-age.key`) needs `/var/lib/sops-nix/key.txt` before its first activation and after any machine-key rotation.
 Without it, sops-nix cannot install the host's secrets and activation fails.
 
-Install it with a key that reads the host's stored machine key. On stibnite that is crs58's home key there, so run it from that account:
+On stibnite, install it with a root key, from the account that holds one, in a checkout of this repository:
 
 ```bash
-clan vars upload <host>
+dir=$(mktemp -d)
+with-root-key clan vars upload stibnite --directory "$dir"
+sudo install -d -m 700 -o root -g wheel /var/lib/sops-nix
+sudo install -m 600 -o root -g wheel "$dir/key.txt" /var/lib/sops-nix/key.txt
+rm -rf "$dir"
 ```
 
+Only the root keys and the recovery key read stibnite's stored machine key, so decrypting it takes a YubiKey and a touch; no key kept in a file on stibnite reads it.
+`clan vars upload stibnite` without `--directory` logs in over SSH to stibnite's mesh address, which stibnite cannot reach from itself, and `with-root-key` refuses that form; it allows `--directory`, which writes only `key.txt` into the private temporary directory that the last line removes.
+
 For argentum and rosegold the fleet deployer's deploy (`clan machines update`) uploads the key before it activates.
-A root key cannot upload: `with-root-key` refuses `clan vars upload`.
 
 `just activate` and `just host darwin <host>` check the key first.
 When the file is missing or holds a different key, they stop before activating and print the expected and found public keys with this command; with `--dry` they print the same message and continue.
@@ -142,7 +147,7 @@ The one tool that writes public halves is `apply-public-halves`, for keys the pe
 Before the result is committed, `compare-reencrypted` opens every file with a reader that stays, given in `REENCRYPTION_RECOVERY_KEY` for that one command, and compares each rotated file with what its version at the parent commit decrypts to; it prints counts and file names only.
 For a re-encryption of every file, `with-operator-key replace-keys-and-reencrypt --expect <commit>` makes the keys the repository stores and runs those three programs in order under one passphrase; it starts only on the commit it is told to expect, asks for the recovery key at the terminal when the comparison starts, resumes after any stop with the same command, and changes nothing outside the machine (`pkgs/by-name/reader-reencryption/README.md`).
 
-**A machine key:** rotate it with clan (`clan vars generate`, `clan vars fix`, `clan secrets key update`), deploy with `clan machines update <machine>` (NixOS) or `clan vars upload <host>` then `just activate` (darwin), and update the machine's `.sops.yaml` anchor if it has one.
+**A machine key:** rotate it with clan (`clan vars generate`, `clan vars fix`, `clan secrets key update`), deploy with `clan machines update <machine>` (NixOS) or install it as [Installing a darwin host's machine key](#installing-a-darwin-hosts-machine-key) says and then `just activate` (darwin), and update the machine's `.sops.yaml` anchor if it has one.
 
 **A recipient of the legacy tree** (adding, replacing or removing a person, machine or host key):
 
@@ -156,7 +161,7 @@ A new NixOS machine that uses the bridge needs its anchor in the `secrets/bridge
 
 ## Troubleshooting
 
-**Activation stops with "Machine key check failed":** run `clan vars upload <host>`, then activate again.
+**Activation stops with "Machine key check failed":** install the key with the command the message names ([Installing a darwin host's machine key](#installing-a-darwin-hosts-machine-key)), then activate again.
 
 **`sops -d` fails with "could not decrypt data key":** your key is not a recipient of that file. Compare `age-keygen -y ~/.config/sops/age/keys.txt` with the anchors in `.sops.yaml` and the file's `sops.age[].recipient` list; if the anchor is right but the file is stale, run `just secrets update-all-keys` with a root key or the recovery key.
 

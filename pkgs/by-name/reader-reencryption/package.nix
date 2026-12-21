@@ -324,8 +324,8 @@ let
             test = "test_a_commit_other_than_the_expected_one_is_refused";
           };
           expected-commit-optional = {
-            from = " or not re.fullmatch(r\"[0-9a-f]{12,40}\", expect):\n";
-            to = ":\n";
+            from = "        or not re.fullmatch(r\"[0-9a-f]{12,40}\", expect)\n";
+            to = "";
             test = "test_a_run_told_no_commit_to_expect_is_a_usage_error";
           };
           private-scratch-ignored = {
@@ -435,6 +435,62 @@ let
             from = "    if failed or wrong:\n";
             to = "    if False:\n";
             test = "test_a_file_that_does_not_hold_what_it_held_stops_at_the_comparison";
+          };
+        };
+    replace-machine-key =
+      lib.mapAttrs
+        (
+          name: m:
+          mutant "replace_keys_and_reencrypt.py" name m.from m.to
+          // {
+            test = "MachineKey.${m.test}";
+          }
+        )
+        {
+          piped-key-unchecked = {
+            from = "    if len(halves) != len(held) or current not in halves:\n";
+            to = "    if False:\n";
+            test = "test_a_piped_key_that_is_not_the_machines_is_refused";
+          };
+          classical-identity-kept = {
+            from = "    run.earlier = held[halves.index(current)] + \"\\n\"\n";
+            to = "    run.earlier = \"\".join(f\"{i}\\n\" for i in held)\n";
+            test = "test_one_run_replaces_the_key_reencrypts_compares_and_installs";
+          };
+          ancestor-unchecked = {
+            from = "    if git(run.root, \"merge-base\", \"--is-ancestor\", commit, head).returncode != 0:\n";
+            to = "    if False:\n";
+            test = "test_a_commit_that_is_not_under_the_working_copy_is_refused";
+          };
+          join-difference-unchecked = {
+            from = "    if git(run.root, \"diff\", \"--quiet\", commit, head, \"--\", *ours).returncode != 0:\n";
+            to = "    if False:\n";
+            test = "test_a_join_that_changes_a_file_this_run_writes_is_refused";
+          };
+          replaced-key-accepted = {
+            from = "    if len(readers) == len(set(readers)) and set(readers) == run.planned(key):\n";
+            to = "    if False:\n";
+            test = "test_a_commit_that_holds_a_replaced_key_is_refused";
+          };
+          caller-identity-reaches-sops = {
+            from = "    reencrypt_all.ENVIRONMENT = isolated(run, run.earlier)\n";
+            to = "    reencrypt_all.ENVIRONMENT = None\n";
+            test = "test_the_sops_processes_hold_the_piped_key_alone";
+          };
+          comparison-skipped = {
+            from = "written_anew=set())";
+            to = "written_anew={row[0] for row in rows})";
+            test = "test_a_file_that_does_not_hold_what_it_held_stops_before_the_installed_key";
+          };
+          stored-key-not-opened-on-resume = {
+            from = "        opened = tool(\"sops\", \"decrypt\", str(run.root / stored))\n";
+            to = "        opened = tool(\"sops\", \"decrypt\", str(run.root / stored), env=isolated(run, run.earlier))\n";
+            test = "test_a_run_stopped_after_the_key_is_stored_resumes_without_making_it_again";
+          };
+          installed-key-not-written = {
+            from = "    if installed() == want:\n";
+            to = "    if True:\n";
+            test = "test_one_run_replaces_the_key_reencrypts_compares_and_installs";
           };
         };
     unset-leaf =
@@ -562,6 +618,7 @@ symlinkJoin {
     reencrypt-all = test "reencrypt-all" "Reencrypt";
     compare-reencrypted = test "compare-reencrypted" "Compare";
     replace-keys-and-reencrypt = test "replace-keys-and-reencrypt" "Replace";
+    replace-machine-key = test "replace-machine-key" "MachineKey";
     unset-leaf = test "unset-leaf" "Unset";
   };
   meta = {

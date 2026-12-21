@@ -122,6 +122,36 @@ Before anything is committed, the tree goes back to the prepared change with `jj
 The public halves of the keys this command made are then removed from `public` with the `rm` the command prints when it cannot go on.
 The keys in `private` are kept and used again.
 
+## Replacing one running machine's key
+
+`--machine-key NAME` replaces the key of one running machine of the plan, decrypting with that machine's own current key, which reads exactly the files to rotate and is the key being retired.
+It is run by a person on that machine, in a terminal, in the repository's working copy, whose parent may join the prepared change with other changes:
+
+```sh
+sudo cat /var/lib/sops-nix/key.txt | replace-keys-and-reencrypt --machine-key NAME --expect <commit of the prepared change> DIR
+```
+
+The command reads the installed key file from standard input before it prints anything, so sudo's password prompt stands alone at the terminal.
+It holds the key in memory and gives it, as `SOPS_AGE_KEY`, only to the sops processes that open a file it rotates or a version at COMMIT, in an environment with no other identity source and an empty `HOME`.
+`DIR` is made beforehand with `--make-directory DIR` and holds only this run's public half and tables.
+
+`--expect` names the prepared change's commit, which must be the commit under the working copy or one of its ancestors; every file the run writes must be the same there as under the working copy, so the change that receives the result holds what the run started from.
+The current key is the one `sops/machines/NAME/key.json` names at that commit, the piped file must hold its identity, and the stored file there must not already have the readers a new key gets.
+
+| step | what it does |
+|---|---|
+| 1 start checks | the checks above, the directory and scratch-file checks of the whole run, and a trial encryption to the planned readers |
+| 2 new key stored ahead of the earlier key | a new identity, then the current one and no other, encrypted to the plan's readers |
+| 3 public halves | `apply-public-halves` for that key alone |
+| 4 re-encryption | `reencrypt-all`, with the current key's identity as the only one in reach |
+| 5 leftover files | as in the whole run |
+| 6 comparison | each rotated file opened with the new identity alone and compared with its version at COMMIT opened with the current key; the stored file's identities checked against the new public half and the current key |
+| 7 installed key | the stored file's contents written through `sudo` to `/var/lib/sops-nix/key.txt` (`--installed` names another file), then its public halves read back |
+
+The new identity is in memory from step 2 to the end of the run.
+A run that finds the key stored by an earlier run cannot open the stored file with the machine's key, so it opens it with the caller's own identity and says to run the same command under `with-root-key`, one touch; it never makes the key again.
+The command writes nothing outside the repository, `DIR` and the installed key file, runs no jj command and commits nothing.
+
 ## Removing a leaf from several files
 
 ```sh

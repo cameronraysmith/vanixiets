@@ -47,6 +47,7 @@
           "compare-reencrypted"
           "reencrypt-all"
           "replace-keys-and-reencrypt"
+          "replace-machine-key"
           "unset-leaf"
         ];
         secret-rotation-report = [ "unit" ];
@@ -143,6 +144,10 @@
               class = "medium";
               measured = false;
             };
+            package-reader-reencryption-test-replace-machine-key = {
+              class = "medium";
+              measured = false;
+            };
             package-reader-reencryption-test-unset-leaf = {
               class = "medium";
               measured = false;
@@ -198,6 +203,10 @@
               measured = false;
             };
             package-reader-reencryption-test-replace-keys-and-reencrypt = {
+              class = "medium";
+              measured = false;
+            };
+            package-reader-reencryption-test-replace-machine-key = {
               class = "medium";
               measured = false;
             };

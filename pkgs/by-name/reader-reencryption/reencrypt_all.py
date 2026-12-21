@@ -132,8 +132,13 @@ def rows(table):
     return out
 
 
+# The environment of each sops process; None is this program's own. A caller
+# that holds the identity itself sets it, so the identity is in no other process.
+ENVIRONMENT = None
+
+
 def sops(*args):
-    return subprocess.run(["sops", *args], capture_output=True)
+    return subprocess.run(["sops", *args], env=ENVIRONMENT, capture_output=True)
 
 
 def said(result):

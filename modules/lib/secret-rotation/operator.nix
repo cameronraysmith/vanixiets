@@ -61,18 +61,12 @@ in
       type = "mlkem768-x25519";
       custody = [ "file" ];
       holder = "crs58";
-      clanUsers = [ "crs58-home-stibnite" ];
-      roles = [
-        "home"
-        "deployer"
-      ];
-      # A deploy of stibnite decrypts only its stored machine key: every
-      # stibnite var is needed for services, so the host decrypts those itself.
-      reads = [
-        "secrets/home-manager/users/crs58/secrets.yaml"
-        "sops/secrets/stibnite-age.key/secret"
-      ];
-      description = "~/.config/sops/age/home.txt of crs58 on stibnite. Its deployer role is for stibnite only, which deploys itself from that account; the clan user crs58-home-stibnite is linked only from stibnite's machine key.";
+      roles = [ "home" ];
+      # stibnite's machine key is installed with a root key
+      # (`with-root-key clan vars upload stibnite --directory`), so no key
+      # kept in a file on stibnite reads it.
+      reads = [ "secrets/home-manager/users/crs58/secrets.yaml" ];
+      description = "~/.config/sops/age/home.txt of crs58 on stibnite. It reads crs58's home secrets and nothing else: stibnite's machine key is installed with a root key, so no key kept in a file on stibnite reads it.";
     };
     crs58-home-nixos = {
       recipient = "age1pq1lyjmw8cnwf5gvtregcatgjuakavemu34yrghyle2hj0qr2uypvze794cnv9h9glc2crfm66f7kvy3eenjumhfxv5szwsu2j6zkrxnap9vdr6fz6z4q5mvwd7w9cfvm8xtjf5qzy67zts29me5vgrt26h94uwga06ayvquw5y8jfe7ntqjkyg253vxwggfgnscmgx9hnnz695xm3kuu9aeamgrza2cff83sq32lcwv5elx324en6zk8v5vluh0y6a7zvwtwtmksg26ykkwrs65yy0h3wt3ay8q56uh9tn5jxtq7u8zqwja45vszevc2xe04j3fp5a5v2rtj6tzqqpunqqzq4gc4d9vgpafq4k3rpz9fk5ktjmxep0g95m29v29qmxg2cu2d4x58v3yyk2ewfwelpsl4trt99t8ptpjd5rtkt8s8srn7j58ft35l99eju5a4plt7jfpdw58l9w8xwrax3qufr7k42ccl8f5efsnr4z6qc5ts2lp2umdjfh5l2vy3e3kkjsrg5gl3msegqss2uervdyvzj927qvv6mx9gdfhaflvc4j7grlqfcegz988qqh0q9gs3ssnf5sp9rjw6aqf6lycssy38a2vgu6nuz4fjpce7t2qhdqk3ltqlpxtecqpavkxu8md869ds4uhg55rsu6qk29gwpgp0u2fru0499d77kfqqfjnt2ygmhtpf922vc4nj3gf5m2dscrkhe5fz0q22zjxzzf88svkyr2wdemt8f2y7hu6znx7lccaqzq20zvq8ywzxx4ysyuayzpks06su0kg666gun25l9639nc95cgqsns2v45wculn8yytfqyv0ekdkgesthedqwsu5fxul5m8s983jtfx4kx3de8gw2e7qzqee7vs8frquq393ql44dj583gmz29f7e4fzgw72hqrz2vg6aq03c4dw93rplyqy3vmkz3ppn95rsjvyrt3prjgzwhdqk9284fj9x35rx3jtfzcqqfeyp2ptd49h3mcm0c2gdsj7qcvfgtcre9yvuzdj2ckuxgxaynnv3m7duz6efyqnjvps72twl8wlq22r5mgwxgt7jmxwhylxhgzvs8ggvsv3m39ac8kywgwa5utz2k4r2zxg0spru3k7tpcv6vt2kqux7pgmw3zmz60dz25e80maxy9hg53z9etzmytgy2yuldaanecv4xjx04gvxyk90hkjac6k28956qfrumelpxch5xxqlcnnqlj8qndsfxgh9yw04n8zzt79z3d62s398yxnscvx35u6q2sdqfemqv08v59uaqvvq7vxlga246c72y57u623674r4nazwe55f6g7pvkwsp8ep4wsexjk0jx3y9r3tcfreg45k2zkntwg2czactg93pds6pwguvkmmxx49eywth7ee3huxxettgvljgvaztfeyq32wtl5r5c7avkc2a334kh9r8h8z28sl53e9p9j4fupqs0z7wj25z8cxg8rtckq7rv3k48zu32p95chcmh5e3f0r3z56rvq5l2wugevd28ltkxp9m5a3qp4ydeqz3n3fhks2xdf4dc9med2k878mcd7cu03pqz57m6gy8nu28e3ymh26u9grt4yzv8j642guwptfv57qyk02gwq3zkjn7n2mzf6n9rltj3wvkgx7zgy5322gf75c5fmw85wcxszndm277gtr0t743sap3rnttyknrxzgvcuztmxshyag3nz0vguq2r9eqn5clukd3fjp6t8g8q36plj0hvf59zdvjw4cxvnygwgvj3ff302yacxmf7zqf9hgh4f6mlqg9nw3p0as5zh6sge8u5xqh4f9rv066arc95ykduzkvyggyx9emkx5kynnusc50uda4vdxu5yx8n5nv9wv7yk40dqj5yllwsu7axxgjjjx09se8yxhlaank0t0h69yy0cmsl4lg";

@@ -82,7 +82,7 @@
       "registry": "modules/lib/secret-rotation/machines.nix",
       "stored": "sops/secrets/stibnite-age.key/secret",
       "keepsEarlier": true,
-      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery", "crs58-home-stibnite"]
+      "storedReaders": ["root-stibnite-32720546", "root-pyrite-32720759", "recovery"]
     },
     {
       "name": "k3d-local",
