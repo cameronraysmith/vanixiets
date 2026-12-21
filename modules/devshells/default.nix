@@ -216,7 +216,7 @@ in
           # Document typesetting
           pkgs.typstWithPackages
           # Fleet topology views (packages/docs/diagrams/topology/*.d2)
-          pkgs.d2
+          self'.packages.d2
           pkgs.svgo
           # Planning diagrams (docs/notes/planning/diagrams); the same command
           # the planning app runs.
