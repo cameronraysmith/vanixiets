@@ -335,6 +335,16 @@ creation_rules:
           - *raquel-home-argentum
 ```
 
+## SSH login keys
+
+sshd on every host accepts a login only with a key the repository declares for the account: a person's `meta.sshKeys`, or a key a module sets in `users.users.<account>.openssh.authorizedKeys`.
+NixOS writes those keys to `/etc/ssh/authorized_keys.d/<account>`, and nix-darwin to `/etc/ssh/nix_authorized_keys.d/<account>`, which sshd reads through `/bin/cat`.
+An account's own `~/.ssh/authorized_keys` is never read, so a key added there by hand logs nobody in; to grant a login, declare the key and deploy.
+The one exception is Gitea's account on magnetite, whose home file Gitea itself writes from the keys its users upload: sshd reads that file, and only that file, for that account.
+
+Each host's machine check enforces the rule: it fails when sshd would read keys from anywhere else, including a stray `AuthorizedKeysFile`, `AuthorizedKeysCommand`, `TrustedUserCAKeys` or `AuthorizedPrincipalsFile` in sshd's configuration, or, on a Mac, when no file under `/etc/ssh/sshd_config.d` turns off macOS's own `AuthorizedKeysFile`.
+The NixOS half is the base part `modules/system/sshd-declared-keys.nix`, the exception is in `modules/nixos/gitea.nix`, and the Macs follow srvos' darwin profile, imported through the `darwin-workstation` aspect.
+
 ## Machine fleet user assignments
 
 | Host | Primary User | Admin User | Platform |

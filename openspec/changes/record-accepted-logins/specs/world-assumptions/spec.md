@@ -59,17 +59,17 @@ A requirement relying on this assumption SHALL name it.
 - **WHEN** a person registers on `git.scientistexperience.net` through GitHub and adds an SSH key
 - **THEN** sshd on magnetite accepts that key for the account `gitea`, under Gitea's forced command, and the login is recorded and exempt from the alert
 
-### Requirement: A735 — sshd on magnetite and pyrite also reads each account's own authorized_keys file
+### Requirement: A735 — sshd accepts a key only from the sources its configuration names
 
-It is true of sshd as magnetite and pyrite run it, independent of what this fleet's declarations list, that it also reads `%h/.ssh/authorized_keys`, a file root or the account can change on the host and which no evaluated configuration lists, while cinnabar reads only `/etc/ssh/authorized_keys.d/%u`.
+It is true of OpenSSH's sshd, independent of what this fleet builds, that it accepts a public key for an account only from the `AuthorizedKeysFile`, `AuthorizedKeysCommand` and `TrustedUserCAKeys` sources its effective configuration names for that account, as `sshd -T -C user=<account>,…` prints them.
 A requirement relying on this assumption SHALL name it.
 
 #### Scenario: Read with sshd -T
 
-- **WHEN** `sshd -T` was read on cinnabar, magnetite and pyrite on 2026-12-21
-- **THEN** magnetite and pyrite listed `%h/.ssh/authorized_keys` among their authorized keys files and cinnabar did not
+- **WHEN** `sshd -T -C user=<account>,…` is read for each account with declared keys on a collecting NixOS host
+- **THEN** it prints `/etc/ssh/authorized_keys.d/%u` as the only authorized keys file, and `%h/.ssh/authorized_keys` alone for `gitea` on magnetite
 
-#### Scenario: Every host reads declared files alone
+#### Scenario: A key only in a home file
 
-- **WHEN** sshd on every collecting NixOS host stops reading `%h/.ssh/authorized_keys`
-- **THEN** this assumption is void, and the requirement `Every key a host's configuration authorizes is declared` is reworded to cover every key a host accepts
+- **WHEN** a login to an account other than Gitea's offers a key present only in that account's `~/.ssh/authorized_keys`
+- **THEN** sshd refuses it, as `vmTests.x86_64-linux.sshd-declared-keys` shows; a release of sshd that read an unnamed file would void this assumption

@@ -13,6 +13,7 @@
 }:
 let
   flakeLib = config.flake.lib;
+  giteaSshdKeys = config.flake.modules.nixos.gitea-sshd-keys;
 in
 {
   flake.modules.nixos.gitea =
@@ -23,6 +24,8 @@ in
       ...
     }:
     {
+      imports = [ giteaSshdKeys ];
+
       # GitHub OAuth credentials (populated manually via clan vars set)
       vanixiets.secrets.gitea-github-oauth = {
         files."client-id" = {
@@ -162,6 +165,23 @@ in
       # postgres recovers; gitea is idempotent on restart.
       systemd.services.gitea.unitConfig.StartLimitIntervalSec = 0;
       systemd.services.gitea.serviceConfig.RestartSec = lib.mkForce "30s";
+    };
+
+  # Gitea runs no SSH server of its own: clients reach it as its account
+  # through the system sshd, with the keys Gitea writes to that account's
+  # ~/.ssh/authorized_keys at each start. That file is the account's only
+  # key source, the one exception to the declared files every other account
+  # is held to (modules/system/sshd-declared-keys.nix). A Match block runs to
+  # the end of sshd_config, so it comes last.
+  flake.modules.nixos.gitea-sshd-keys =
+    { config, lib, ... }:
+    {
+      services.openssh.extraConfig = lib.mkIf config.services.gitea.enable (
+        lib.mkAfter ''
+          Match User ${config.services.gitea.user}
+            AuthorizedKeysFile %h/.ssh/authorized_keys
+        ''
+      );
     };
 
   flake.secretRotation.secrets = {

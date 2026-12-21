@@ -6,9 +6,9 @@ A person SHALL be told by a critical alert naming the host, the account and the 
 
 **Discharged by**: `fleet-alerting-interface` requirement `The undeclared-login rule judges rows by their receive time against the declared set`.
 
-#### Scenario: A key added by hand
+#### Scenario: A key accepted outside the declarations
 
-- **WHEN** a key no declaration names is appended to an account's `~/.ssh/authorized_keys` on pyrite and a login is made with it
+- **WHEN** pyrite's sshd accepts a login with a key no declaration names for that account
 - **THEN** one critical alert names pyrite, the account and the key's fingerprint, and it resolves 12 hours after the store received the last such login
 
 #### Scenario: A backlog older than the window
@@ -55,10 +55,10 @@ The set of declared keys the alert reads SHALL be computed when the evaluator's 
 - **WHEN** a host's collector sends a row naming a fingerprint
 - **THEN** the declared set is unchanged by it, and the row is judged against the set magnetite was built with
 
-### Requirement: Every key a host's configuration authorizes is declared
+### Requirement: Every key a host accepts is declared
 
 Every key a gated host's evaluated configuration authorizes SHALL be in the declared set for that host and account, and a configuration with a key source that cannot be read at evaluation SHALL fail its machine check.
-A key in an account's own `~/.ssh/authorized_keys` is outside this claim and is covered only by the alert on the login it admits, until sshd on every host reads declared files alone.
+sshd on every NixOS host reads only the declared files, so the declared set equals what sshd accepts there; Gitea's account on magnetite, which reads only the file Gitea writes (`A734`), is the one declared exception.
 
 **Discharged by**: `fleet-alerting-interface` requirement `Each machine check binds the declared login keys to its host`, resting on world assumption `A735`.
 
@@ -70,4 +70,9 @@ A key in an account's own `~/.ssh/authorized_keys` is outside this claim and is 
 #### Scenario: A key added by hand to a home file
 
 - **WHEN** a key is appended to an account's `~/.ssh/authorized_keys` on pyrite
-- **THEN** no machine check sees it, and only the alert on a login with it names it
+- **THEN** sshd does not read that file for the account, and a login with the key is refused
+
+#### Scenario: A configuration reads a home file
+
+- **WHEN** a NixOS host's configuration makes sshd read `%h/.ssh/authorized_keys` for an account other than Gitea's on the host that runs Gitea
+- **THEN** that host's machine check fails, naming the host and the source

@@ -37,6 +37,7 @@
     "secrets"
     "base-command-not-found"
     "base-sshd-max-auth-tries"
+    "base-sshd-declared-keys"
     "base-zfs-force-import"
     "base-zfs-hm-ordering"
     "base-zram-swap"

@@ -36,22 +36,261 @@ let
 
   keyMaterial = line: lib.concatStringsSep " " (lib.take 2 (lib.splitString " " line));
 
-  allowedFiles = [
-    "/etc/ssh/authorized_keys.d/%u"
-    "%h/.ssh/authorized_keys"
+  # The file the repository writes for each account; the home file that only
+  # an exempt account reads (Gitea's, modules/nixos/gitea.nix); and the
+  # command through which nix-darwin serves the files it writes.
+  declaredKeysFile = "/etc/ssh/authorized_keys.d/%u";
+  homeKeysFile = "%h/.ssh/authorized_keys";
+  darwinKeysCommand = "/bin/cat /etc/ssh/nix_authorized_keys.d/%u";
+
+  # sshd_config keywords, lower-cased, that name where sshd finds a login's
+  # keys or principals. Include is followed rather than judged.
+  keySourceKeywords = [
+    "authorizedkeysfile"
+    "authorizedkeyscommand"
+    "authorizedprincipalsfile"
+    "authorizedprincipalscommand"
+    "trustedusercakeys"
   ];
 
+  # sshd's limit on nested Include.
+  includeDepth = 16;
+
+  words = text: lib.filter (w: lib.isString w && w != "") (builtins.split "[[:space:]]+" text);
+
+  # The text of a file the configuration writes under /etc, or null. sshd
+  # reads a relative Include path under /etc/ssh; a pattern matches no
+  # written file, so it names host state.
+  renderedEtc =
+    hostConfig: path:
+    let
+      absolute = if lib.hasPrefix "/" path then path else "/etc/ssh/${path}";
+      entries = lib.filter (entry: entry.enable && "/etc/${entry.target}" == absolute) (
+        lib.attrValues (hostConfig.environment.etc or { })
+      );
+    in
+    if entries == [ ] then null else (lib.head entries).text;
+
+  # The key-source directives of sshd_config texts read in order, each
+  # { origin; line; keyword; values; match; repeated; unreadable; ambiguous; }:
+  # `match` is the criteria of the Match block the line falls in, or null
+  # outside one, and is carried into later texts, so a later text cannot end
+  # it; `repeated` marks a keyword already set in the same scope; and
+  # `unreadable` is an Include path `resolve` gives no text for. An Include
+  # that resolves is read in place. sshd ends a Match opened in an included
+  # file with that file, and this model carries it on, so with
+  # `strictIncludes` every directive after an Include whose text opens a Match
+  # is `ambiguous`, naming that Include, and is judged neither way.
+  keySourceDirectives =
+    strictIncludes: resolve: texts:
+    let
+      parseText =
+        depth: state:
+        { origin, text }:
+        lib.foldl' (parseLine depth origin) state (lib.splitString "\n" text);
+      parseLine =
+        depth: origin: s: line:
+        let
+          m = builtins.match "[[:space:]]*([A-Za-z]+)([[:space:]]*=[[:space:]]*|[[:space:]]+)(.*[^[:space:]])[[:space:]]*" line;
+          keyword = lib.toLower (lib.elemAt m 0);
+          values = words (lib.elemAt m 2);
+          directive = {
+            inherit origin keyword values;
+            inherit (s) match ambiguous;
+            line = lib.concatStringsSep " " (words line);
+            repeated = false;
+            unreadable = null;
+          };
+          scoped = "${toString s.match}\n${keyword}";
+          include =
+            s': path:
+            let
+              text = resolve path;
+              read = parseText (depth + 1) s' {
+                origin = "${origin}: Include ${path}";
+                inherit text;
+              };
+            in
+            if text == null || depth >= includeDepth then
+              s' // { found = s'.found ++ [ (directive // { unreadable = path; }) ]; }
+            else if strictIncludes && read.matches != s'.matches then
+              read // { ambiguous = "${origin}: Include ${path}"; }
+            else
+              read;
+        in
+        if m == null then
+          s
+        else if keyword == "match" then
+          s
+          // {
+            match = values;
+            matches = s.matches + 1;
+          }
+        else if keyword == "include" then
+          lib.foldl' include s values
+        else if lib.elem keyword keySourceKeywords then
+          s
+          // {
+            found = s.found ++ [ (directive // { repeated = s.seen ? ${scoped}; }) ];
+            seen = s.seen // {
+              ${scoped} = true;
+            };
+          }
+        else
+          s;
+    in
+    (lib.foldl' (parseText 0) {
+      match = null;
+      matches = 0;
+      ambiguous = null;
+      found = [ ];
+      seen = { };
+    } texts).found;
+
+  # A value sshd resolves against the account's home: a relative path, `~`
+  # or `%h`, or an absolute path under a home directory.
+  homeSource =
+    value:
+    value != "none"
+    && (
+      !lib.hasPrefix "/" value
+      || lib.any (home: lib.hasPrefix home value) [
+        "/home/"
+        "/root/"
+        "/Users/"
+        "/var/root/"
+      ]
+    );
+
+  describeDirective =
+    d:
+    if d.unreadable != null then
+      "${d.origin}: Include ${d.unreadable} names a file the configuration does not write"
+      + lib.optionalString (d.match != null) " (in Match ${toString d.match})"
+    else
+      "${d.origin}: ${d.line}"
+      + lib.optionalString (d.match != null) " (in Match ${toString d.match})"
+      + lib.optionalString d.repeated " (repeated in its scope)"
+      + lib.optionalString (
+        d.ambiguous != null
+      ) " (scope ambiguous: it follows ${d.ambiguous}, whose text opens a Match block)"
+      + lib.optionalString (
+        d.keyword == "authorizedkeysfile" && lib.any homeSource d.values
+      ) " (a home source: ${toString (lib.filter homeSource d.values)})";
+
+  # A directive the rules can judge: read, set once in a known scope.
+  judgeable = d: d.unreadable == null && !d.repeated && d.ambiguous == null;
+
+  # `none` turns a source off, outside any Match block.
+  turnedOff = d: d.match == null && d.values == [ "none" ];
+
+  # NixOS: every account reads the declared file alone, and an account the
+  # host exempts reads its home file alone, inside a Match block of its own.
+  # The exempt account is the one Gitea serves, whose keys Gitea writes.
+  # `settings` render ahead of `extraConfig`, so they are read first.
+  nixosStraySources =
+    strictIncludes: hostConfig:
+    let
+      sshd = hostConfig.services.openssh;
+      gitea = hostConfig.services.gitea or { };
+      exempt = lib.optional (gitea.enable or false) gitea.user;
+      exemptMatch =
+        match:
+        match != null
+        && lib.length match == 2
+        && lib.toLower (lib.head match) == "user"
+        && lib.elem (lib.last match) exempt;
+      settingsText = lib.concatStringsSep "\n" (
+        lib.mapAttrsToList (key: value: "${key} ${toString value}") (
+          lib.filterAttrs (key: value: value != null && lib.elem (lib.toLower key) keySourceKeywords) (
+            sshd.settings or { }
+          )
+        )
+      );
+      declared =
+        d:
+        judgeable d
+        && (
+          turnedOff d
+          ||
+            d.keyword == "authorizedkeysfile"
+            && (
+              d.match == null && d.values == [ declaredKeysFile ]
+              || exemptMatch d.match && d.values == [ homeKeysFile ]
+            )
+        );
+    in
+    lib.optional (
+      sshd.authorizedKeysFiles != [ declaredKeysFile ]
+    ) "services.openssh.authorizedKeysFiles: ${toString sshd.authorizedKeysFiles}"
+    ++ lib.optional (
+      sshd.authorizedKeysCommand != "none"
+    ) "services.openssh.authorizedKeysCommand: ${sshd.authorizedKeysCommand}"
+    ++ map describeDirective (
+      lib.filter (d: !declared d) (
+        keySourceDirectives strictIncludes (renderedEtc hostConfig) [
+          {
+            origin = "services.openssh.settings";
+            text = settingsText;
+          }
+          {
+            origin = "services.openssh.extraConfig";
+            text = sshd.extraConfig or "";
+          }
+        ]
+      )
+    );
+
+  # darwin: macOS's sshd_config includes /etc/ssh/sshd_config.d/* in name
+  # order ahead of its own AuthorizedKeysFile .ssh/authorized_keys, and sshd
+  # keeps the first value it reads. So a drop-in must set AuthorizedKeysFile
+  # none outside any Match block, and the only command is nix-darwin's cat of
+  # the declared files. srvos' darwin profile writes the former today.
+  darwinStraySources =
+    strictIncludes: hostConfig:
+    let
+      dropIns = lib.sort (a: b: a.target < b.target) (
+        lib.filter (entry: entry.enable && lib.hasPrefix "ssh/sshd_config.d/" entry.target) (
+          lib.attrValues hostConfig.environment.etc
+        )
+      );
+      judged = lib.filter (entry: entry.text != null) dropIns;
+      found = keySourceDirectives strictIncludes (renderedEtc hostConfig) (
+        map (entry: {
+          origin = "environment.etc.\"${entry.target}\"";
+          inherit (entry) text;
+        }) judged
+      );
+      globalNone = d: judgeable d && d.keyword == "authorizedkeysfile" && turnedOff d;
+      declared =
+        d:
+        judgeable d
+        && (
+          turnedOff d
+          ||
+            d.keyword == "authorizedkeyscommand"
+            && d.match == null
+            && lib.concatStringsSep " " d.values == darwinKeysCommand
+        );
+    in
+    map (entry: "environment.etc.\"${entry.target}\" has no text to judge") (
+      lib.subtractLists judged dropIns
+    )
+    ++
+      lib.optional (!lib.any globalNone found)
+        "no file under /etc/ssh/sshd_config.d sets AuthorizedKeysFile none, so sshd reads macOS's AuthorizedKeysFile .ssh/authorized_keys"
+    ++ map describeDirective (lib.filter (d: !declared d) found);
+
+  # `strictIncludes` is false only for the fixtures' mutant of that rule.
   loginSources =
-    { isDarwin, hostConfig }:
+    {
+      isDarwin,
+      hostConfig,
+      strictIncludes ? true,
+    }:
     let
       users = hostConfig.users.users;
-      sshd = hostConfig.services.openssh;
       initrd = if isDarwin then { enable = false; } else hostConfig.boot.initrd.network.ssh;
-      directive =
-        line: builtins.match "[[:space:]]*(AuthorizedKeysFile|AuthorizedKeysCommand)[[:space:]]+(.*)" line;
-      directives = lib.filter (d: d != null) (
-        map directive (lib.splitString "\n" (sshd.extraConfig or ""))
-      );
     in
     {
       keys =
@@ -70,6 +309,8 @@ let
             inherit key;
           }) initrd.authorizedKeys
         );
+      # Every key source sshd would read besides the declared ones, so none
+      # of its keys can be judged.
       unjudgeable =
         lib.concatLists (
           lib.mapAttrsToList (
@@ -79,19 +320,21 @@ let
             ) "users.users.${name}.openssh.authorizedKeys.keyFiles"
           ) users
         )
-        ++ lib.optionals (!isDarwin) (
-          lib.optional (initrd.authorizedKeyFiles != [ ]) "boot.initrd.network.ssh.authorizedKeyFiles"
-          ++ lib.optional (sshd.authorizedKeysCommand != "none") "services.openssh.authorizedKeysCommand"
-          ++ lib.optional (lib.any (
-            file: !lib.elem file allowedFiles
-          ) sshd.authorizedKeysFiles) "services.openssh.authorizedKeysFiles"
-        )
-        ++ lib.optional (lib.any (
-          d:
-          lib.elemAt d 0 == "AuthorizedKeysCommand"
-          || lib.any (file: file != "" && !lib.elem file allowedFiles) (lib.splitString " " (lib.elemAt d 1))
-        ) directives) "services.openssh.extraConfig";
+        ++ (
+          if isDarwin then
+            darwinStraySources strictIncludes hostConfig
+          else
+            lib.optional (initrd.authorizedKeyFiles != [ ]) "boot.initrd.network.ssh.authorizedKeyFiles"
+            ++ nixosStraySources strictIncludes hostConfig
+        );
     };
+
+  # The machine check's messages for loginSources' unjudgeable sources.
+  keySourceFailuresWith =
+    strictIncludes: name: isDarwin: hostConfig:
+    map (source: "${name}: sshd reads keys from a source the repository does not declare: ${source}")
+      (loginSources { inherit isDarwin hostConfig strictIncludes; }).unjudgeable;
+  keySourceFailures = keySourceFailuresWith true;
 
   unauthorized =
     {
@@ -276,7 +519,7 @@ let
           }
       );
     in
-    lib.attrNames (lib.filterAttrs (_: met: !met) cases);
+    lib.attrNames (lib.filterAttrs (_: met: !met) cases) ++ keySourceFailures name isDarwin hostConfig;
 in
 {
   flake.lib = {
@@ -290,6 +533,8 @@ in
       inherit
         keyMaterial
         loginSources
+        keySourceFailures
+        keySourceFailuresWith
         unauthorized
         homeSigningBound
         homeUnsigned

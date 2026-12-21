@@ -54,6 +54,9 @@
         vm-test-evaluates-shared-reference-tree-broken-control.class = "small";
         vm-test-evaluates-shared-reference-tree-group-writable.class = "small";
         vm-test-evaluates-shared-reference-tree-migration.class = "small";
+        vm-test-evaluates-sshd-declared-keys.class = "small";
+        vm-test-evaluates-sshd-declared-keys-without-base-part.class = "small";
+        vm-test-evaluates-sshd-declared-keys-without-gitea-block.class = "small";
         vm-test-evaluates-tincr-mesh.class = "small";
         vm-test-evaluates-tincr-mesh-partition.class = "small";
         vm-test-evaluates-tincr-mesh-partition-no-mesh-hosts.class = "small";

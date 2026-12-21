@@ -59,6 +59,10 @@
           initrd ? [ ],
           keyFiles ? [ ],
           command ? "none",
+          files ? [ "/etc/ssh/authorized_keys.d/%u" ],
+          settings ? { },
+          giteaUser ? null,
+          etc ? { },
           extra ? "AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u",
         }:
         {
@@ -79,9 +83,18 @@
           };
           services.openssh = {
             authorizedKeysCommand = command;
-            authorizedKeysFiles = [ "/etc/ssh/authorized_keys.d/%u" ];
+            authorizedKeysFiles = files;
             extraConfig = extra;
+            inherit settings;
           };
+          services.gitea = {
+            enable = giteaUser != null;
+            user = giteaUser;
+          };
+          environment.etc = lib.mapAttrs (target: text: {
+            enable = true;
+            inherit target text;
+          }) etc;
         };
       denies =
         hostConfig:
@@ -90,6 +103,54 @@
           inherit hostConfig;
           signingKeys = [ fixtureKey ];
         };
+
+      # A fixture host is refused for its sshd key sources when the judge
+      # reports some, each naming the host and `item`.
+      declaredLine = "AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u";
+      giteaBlock = ''
+        Match User gitea
+          AuthorizedKeysFile %h/.ssh/authorized_keys
+      '';
+      # An included file opens Gitea's Match block and the parent then sets
+      # the home file: sshd reads that line as global, while a judge carrying
+      # the Match on, as the mutant does, reads it as Gitea's.
+      matchIncludeHost = host {
+        giteaUser = "gitea";
+        etc."ssh/match.conf" = "Match User gitea";
+        extra = "${declaredLine}\nInclude match.conf\nAuthorizedKeysFile %h/.ssh/authorized_keys";
+      };
+      refused =
+        item: hostConfig:
+        let
+          messages = o.keySourceFailures "alpha" false hostConfig;
+        in
+        messages != [ ] && lib.all (m: lib.hasPrefix "alpha: " m && lib.hasInfix item m) messages;
+
+      # A Mac's drop-ins: nix-darwin's command and srvos' darwin profile text,
+      # read from the locked srvos.
+      srvosDropIn = "ssh/sshd_config.d/102-srvos.conf";
+      macDropIns = {
+        "ssh/sshd_config.d/101-authorized-keys.conf" = ''
+          AuthorizedKeysCommand /bin/cat /etc/ssh/nix_authorized_keys.d/%u
+          AuthorizedKeysCommandUser _sshd
+        '';
+        ${srvosDropIn} =
+          (import "${inputs.srvos}/darwin/common/openssh.nix" { inherit lib; })
+          .environment.etc.${srvosDropIn}.text;
+      };
+      mac = dropIns: {
+        users.users = { };
+        environment.etc = lib.mapAttrs (target: text: {
+          enable = true;
+          inherit target text;
+        }) dropIns;
+      };
+      macRefused =
+        item: hostConfig:
+        let
+          messages = o.keySourceFailures "dvt" true hostConfig;
+        in
+        lib.all (lib.hasPrefix "dvt: ") messages && lib.any (lib.hasInfix item) messages;
 
       goodGenerator = {
         share = true;
@@ -216,6 +277,148 @@
         extraFilePresent = denies (host {
           extra = "AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u /etc/extra";
         });
+
+        sourcesControl = o.keySourceFailures "alpha" false (host { }) == [ ];
+        homeFileRead = refused "%h/.ssh/authorized_keys" (host {
+          files = [
+            "%h/.ssh/authorized_keys"
+            "/etc/ssh/authorized_keys.d/%u"
+          ];
+          extra = "AuthorizedKeysFile %h/.ssh/authorized_keys /etc/ssh/authorized_keys.d/%u";
+        });
+        homeFileReadWritten = refused "authorizedkeysfile=.ssh/authorized_keys" (host {
+          extra = "${declaredLine}\nauthorizedkeysfile=.ssh/authorized_keys";
+        });
+        strayCommand = refused "AuthorizedKeysCommand /bin/true" (host {
+          extra = "${declaredLine}\nAuthorizedKeysCommand /bin/true";
+        });
+        trustedCa = refused "TrustedUserCAKeys /etc/ssh/ca.pub" (host {
+          extra = "${declaredLine}\nTrustedUserCAKeys /etc/ssh/ca.pub";
+        });
+        principalsFile = refused "AuthorizedPrincipalsFile" (host {
+          settings.AuthorizedPrincipalsFile = "/etc/ssh/principals/%u";
+        });
+        principalsFileNone =
+          o.keySourceFailures "alpha" false (host {
+            settings.AuthorizedPrincipalsFile = "none";
+            extra = "${declaredLine}\nTrustedUserCAKeys none";
+          }) == [ ];
+        includeFile = refused "Include /etc/ssh/more.conf" (host {
+          extra = "${declaredLine}\nInclude /etc/ssh/more.conf";
+        });
+        giteaBlockAccepted =
+          o.keySourceFailures "alpha" false (host {
+            giteaUser = "gitea";
+            extra = "${declaredLine}\n${giteaBlock}";
+          }) == [ ];
+        giteaBlockNotExempt = refused "(in Match User gitea)" (host {
+          extra = "${declaredLine}\n${giteaBlock}";
+        });
+        matchOtherAccount = refused "(in Match User person)" (host {
+          giteaUser = "gitea";
+          extra = "${declaredLine}\nMatch User person\n  AuthorizedKeysFile %h/.ssh/authorized_keys";
+        });
+        giteaSecondSource = refused "(in Match User gitea)" (host {
+          giteaUser = "gitea";
+          extra = "${declaredLine}\nMatch User gitea\n  AuthorizedKeysFile %h/.ssh/authorized_keys /etc/ssh/authorized_keys.d/%u";
+        });
+        relativeHome =
+          refused "AuthorizedKeysFile .ssh/authorized_keys (a home source: .ssh/authorized_keys)"
+            (host {
+              extra = "AuthorizedKeysFile .ssh/authorized_keys";
+            });
+        tildeHome =
+          refused "AuthorizedKeysFile ~/.ssh/authorized_keys (a home source: ~/.ssh/authorized_keys)"
+            (host {
+              extra = "AuthorizedKeysFile ~/.ssh/authorized_keys";
+            });
+        relativePerAccount = refused "AuthorizedKeysFile keys/%u (a home source: keys/%u)" (host {
+          extra = "AuthorizedKeysFile keys/%u";
+        });
+        includeHostState =
+          refused "Include /etc/ssh/local.d/*.conf names a file the configuration does not write"
+            (host {
+              extra = "${declaredLine}\nInclude /etc/ssh/local.d/*.conf";
+            });
+        includeRenderedRead =
+          refused "services.openssh.extraConfig: Include extra.conf: TrustedUserCAKeys /etc/ssh/ca.pub"
+            (host {
+              etc."ssh/extra.conf" = "TrustedUserCAKeys /etc/ssh/ca.pub";
+              extra = "${declaredLine}\nInclude extra.conf";
+            });
+        includeRenderedClean =
+          o.keySourceFailures "alpha" false (host {
+            etc."ssh/extra.conf" = "X11Forwarding no";
+            extra = "${declaredLine}\nInclude /etc/ssh/extra.conf";
+          }) == [ ];
+        commandOption = refused "/bin/true" (host {
+          command = "/bin/true";
+          extra = "${declaredLine}\nAuthorizedKeysCommand /bin/true\nAuthorizedKeysCommandUser nobody";
+        });
+        includeOpensMatch = refused "(scope ambiguous: it follows services.openssh.extraConfig: Include match.conf, whose text opens a Match block)" matchIncludeHost;
+        includeOpensMatchMutant = o.keySourceFailuresWith false "alpha" false matchIncludeHost == [ ];
+        includeWithoutMatchPasses =
+          o.keySourceFailures "alpha" false (host {
+            etc."ssh/plain.conf" = "X11Forwarding no";
+            extra = "Include plain.conf\n${declaredLine}";
+          }) == [ ];
+        includeWithoutMatchJudged =
+          let
+            messages = o.keySourceFailures "alpha" false (host {
+              etc."ssh/plain.conf" = "X11Forwarding no";
+              extra = "Include plain.conf\nAuthorizedKeysFile .ssh/authorized_keys";
+            });
+          in
+          messages == [
+            "alpha: sshd reads keys from a source the repository does not declare: services.openssh.extraConfig: AuthorizedKeysFile .ssh/authorized_keys (a home source: .ssh/authorized_keys)"
+          ];
+        keysFileTwice = refused "(repeated in its scope)" (host {
+          extra = "${declaredLine}\n${declaredLine}";
+        });
+        matchAll = refused "AuthorizedKeysFile none (in Match all)" (host {
+          extra = "${declaredLine}\nMatch all\n  AuthorizedKeysFile none";
+        });
+
+        macControl = o.keySourceFailures "dvt" true (mac macDropIns) == [ ];
+        macWithoutSrvos = macRefused "AuthorizedKeysFile none" (
+          mac (removeAttrs macDropIns [ srvosDropIn ])
+        );
+        macHomeFileFirst =
+          macRefused
+            ''environment.etc."ssh/sshd_config.d/050-home.conf": AuthorizedKeysFile .ssh/authorized_keys''
+            (
+              mac (
+                macDropIns // { "ssh/sshd_config.d/050-home.conf" = "AuthorizedKeysFile .ssh/authorized_keys"; }
+              )
+            );
+        macStrayCommand = macRefused "AuthorizedKeysCommand /usr/local/bin/keys %u" (
+          mac (
+            macDropIns
+            // {
+              "ssh/sshd_config.d/050-keys.conf" = "AuthorizedKeysCommand /usr/local/bin/keys %u";
+            }
+          )
+        );
+        macMatchBeforeNone = macRefused "(in Match User person)" (
+          mac (
+            macDropIns // { "ssh/sshd_config.d/050-match.conf" = "Match User person\n  X11Forwarding no"; }
+          )
+        );
+        macNoText = macRefused ''environment.etc."ssh/sshd_config.d/050-file.conf" has no text'' (
+          lib.recursiveUpdate (mac macDropIns) {
+            environment.etc."ssh/sshd_config.d/050-file.conf" = {
+              enable = true;
+              target = "ssh/sshd_config.d/050-file.conf";
+              text = null;
+            };
+          }
+        );
+        macNoneTwice = macRefused "(repeated in its scope)" (
+          mac (macDropIns // { "ssh/sshd_config.d/103-again.conf" = "AuthorizedKeysFile none"; })
+        );
+        macIncludeHostState = macRefused "Include /etc/ssh/local.d/*.conf names a file" (
+          mac (macDropIns // { "ssh/sshd_config.d/050-local.conf" = "Include /etc/ssh/local.d/*.conf"; })
+        );
 
         generatorControl = o.personGenerator {
           generator = goodGenerator;

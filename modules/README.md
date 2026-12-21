@@ -468,6 +468,7 @@ Each of these judges also runs over fixtures and its mutants in its own check on
 - `flake.lib.cacheNixosOrgObligations` (`lib/cache-nixos-org.nix`; check `checks.x86_64-linux.cache-nixos-org-obligations`): every NixOS and darwin machine's `nix.settings` lists `https://cache.nixos.org` and `lib/caches.nix`'s `cache.nixos.org-1` key, so the host keeps that cache whether or not nixpkgs or nix-darwin also appends it.
 - `flake.lib.omnigraphAccess` (`lib/omnigraph-access.nix`; check `checks.x86_64-linux.omnigraph-access-obligations`): on every NixOS and darwin machine declaring an `omnigraph-access` person's token, an attachment of the person owns it and that home reads it as its server target's `file` source; on the instance's server, the person's `extraBearerTokenFiles` entry is that same file.
 - `flake.lib.loginEnvelope` (`lib/login-envelope.nix`; check `checks.x86_64-linux.login-envelope`): on every NixOS machine, each account's `users.users.<account>.openssh.authorizedKeys.keys` equal, as a set, the lines the registries declare for it (the people's login keys on crs58 and on each attached account whose clan user service sets them, root as the union of the wheel accounts' lines plus the fleet deployer's target lines, and the requesters' lines on cinnabar's `fleet-deployer`), and no key source the judge cannot read at evaluation (`authorizedKeys.keyFiles`, an `AuthorizedKeysCommand`, an unlisted `AuthorizedKeysFile`) is configured. Initrd SSH keys are outside it. A key change edits the registry, never this judge. Its fingerprints, built with magnetite's system, are the set `SshLoginWithUndeclaredKey` reads.
+  sshd on every host reads only the authorized-keys files the repository writes, never an account's `~/.ssh/authorized_keys` (`system/sshd-declared-keys.nix` on NixOS, srvos' darwin profile on the Macs); Gitea's account on magnetite reads only the file Gitea writes (`nixos/gitea.nix`), and `loginSources` (`lib/commit-signing.nix`), through `commitSigningObligations`, fails a host's machine check on any other key source, so the envelope equals what sshd accepts on every NixOS host but Gitea's account.
 
 ### Fleet deployer
 
@@ -523,6 +524,7 @@ nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.perses-greptimedb            # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh-partition         # Pyrite, kvm
@@ -623,6 +625,11 @@ What each establishes: the header of its module.
 `postgresql-backup-restore`, a small test on Pyrite or Magnetite (`uid-range`), backs up and restores PostgreSQL through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container (21.57 s of script on Pyrite on 2026-12-03).
 `postgresql-backup-restore-prepare-starts-no-dumps` runs the same script on the job with no prepare step and passes only when "sentinel missing" is the first failure, in the subtest "the restored data equals the recorded data" (20.71 s on Pyrite on 2026-12-03).
 What it establishes: the header of `modules/vm-tests/postgresql-backup-restore.nix`.
+
+### `sshd-declared-keys`
+
+`sshd-declared-keys` (small) runs sshd under `base-sshd-declared-keys` and Gitea's exception `gitea-sshd-keys` in one systemd-nspawn container (`uid-range`), checking `sshd -T` and real logins over loopback (4.26 s of script on Pyrite on 2026-12-21); `sshd-declared-keys-without-base-part` and `sshd-declared-keys-without-gitea-block` each leave one part out.
+What it establishes: the header of `modules/vm-tests/sshd-declared-keys.nix`.
 
 ### `omnigent-worker-isolation`
 
