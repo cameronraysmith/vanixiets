@@ -12,7 +12,12 @@
 { self, lib, ... }:
 {
   perSystem =
-    { pkgs, system, ... }:
+    {
+      pkgs,
+      self',
+      system,
+      ...
+    }:
     let
       inherit (self.lib.fleetTopology) files;
       dir = ../../packages/docs/diagrams/topology;
@@ -35,7 +40,7 @@
         fleet-topology-fresh =
           pkgs.runCommand "fleet-topology-fresh"
             {
-              nativeBuildInputs = [ pkgs.d2 ];
+              nativeBuildInputs = [ self'.packages.d2 ];
               names = lib.attrNames files;
             }
             ''

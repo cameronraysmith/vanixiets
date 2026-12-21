@@ -1,0 +1,31 @@
+{
+  "name": "d2",
+  "version": "0.12.0",
+  "realizedVersion": "0.12.0",
+  "source": {
+    "githubRelease": {
+      "owner": "d2lang",
+      "repo": "d2",
+      "tagTemplate": "v{version}"
+    }
+  },
+  "artifacts": {
+    "src": {
+      "sourceBuild": {
+        "fetcher": {
+          "fetchFromGitHub": {
+            "owner": "d2lang",
+            "repo": "d2"
+          }
+        },
+        "hash": "sha256-Ct+8Qnwj9jgkpDDGYW+h/6G12vCaZdHWBfyCcSLebIo=",
+        "depsHash": {
+          "go": {
+            "hash": "sha256-H+VQhlGwjC/ZhL/dHxsegGTs1XEamLozEyO05ingmvg="
+          }
+        }
+      }
+    }
+  },
+  "companions": []
+}
