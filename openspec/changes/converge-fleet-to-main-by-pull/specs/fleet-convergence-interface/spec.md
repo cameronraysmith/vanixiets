@@ -2,16 +2,16 @@
 
 ### Requirement: This capability states its own trust boundary
 
-The properties in this capability SHALL be read as guarantees only about what the repository declares, what evaluation of the flake and the checks named in its scenarios accept, what the effects `advance-deploy` and `advance-waves` do when nixbot runs them on magnetite, and what `fleet-converge-gate` and `fleet-converge-health` do on a converging host. None of these properties is an end-to-end guarantee.
+The properties in this capability SHALL be read as guarantees only about what the repository declares, what evaluation of the flake and the checks named in its scenarios accept, what the effects `advance-deploy` and `advance-waves` do when nixbot runs them on magnetite, what the release command does at the operator's workstation, and what `fleet-converge-gate` and `fleet-converge-health` do on a converging host. None of these properties is an end-to-end guarantee.
 
 #### Scenario: a harmful commit is merged
-- **WHEN** a commit that breaks a service lands on `main` through the merge queue and is vetted
+- **WHEN** a commit that breaks a service lands on `main` through the merge queue and is released
 - **THEN** this capability is not violated, because the merge gate is outside its boundary; the first host to converge fails its health check, rolls back, and halts later waves
 
 ### Requirement: What lies outside the trust boundary is named
 
 This capability SHALL claim nothing about:
-- root on magnetite, which can read `DEPLOY_SIGNING_KEY` and the App key;
+- root on magnetite, which holds the App key but no key comin accepts;
 - a collaborator or merge gate admitting a harmful commit;
 - GitHub enforcing its ruleset;
 - comin's fetch, commit selection, signature verification, evaluation and activation beyond the settings and hooks declared here;
@@ -19,44 +19,96 @@ This capability SHALL claim nothing about:
 - a host's behaviour after activation beyond what the health check reads.
 
 #### Scenario: the ruleset is removed on GitHub
-- **WHEN** someone with admin rights on the repository removes the ruleset and pushes a signed-looking head to `deploy`
-- **THEN** this capability is not violated; comin still refuses any head not signed by the deploy signing key
+- **WHEN** someone with admin rights on the repository removes the ruleset and pushes a head of their own making to `deploy`
+- **THEN** this capability is not violated; comin still refuses any head not signed by a steering key of the operator
 
-### Requirement: Only advance-deploy holds the deploy signing key
+### Requirement: No effect holds a signing key
 
-`flake.herculesCI` SHALL declare `advance-deploy` as an onPush effect for `main` only, with lock `advance-deploy` and the secrets `DEPLOY_SIGNING_KEY`, `FLAKE_UPDATER_APP_ID` and `FLAKE_UPDATER_PRIVATE_KEY`. No other effect SHALL declare `DEPLOY_SIGNING_KEY`.
+`flake.herculesCI` SHALL declare `advance-deploy` under lock `advance-deploy`, as an onPush effect for `main` and as a scheduled effect, with the secrets `FLAKE_UPDATER_APP_ID` and `FLAKE_UPDATER_PRIVATE_KEY` and no other. No effect SHALL declare a secret named `DEPLOY_SIGNING_KEY`, and neither `advance-deploy` nor `advance-waves` SHALL sign a commit.
 
-#### Scenario: a second effect names the signing key
-- **WHEN** an effect other than `advance-deploy` lists `DEPLOY_SIGNING_KEY`
+**Reason**: a key that an effect holds signs without a person, so a merge would become a deploy, which the behavioral requirement `A merge alone changes no host` forbids. The secret `DEPLOY_SIGNING_KEY` was planned and never created.
+
+#### Scenario: an effect names a signing key
+- **WHEN** any effect, `advance-deploy` included, lists `DEPLOY_SIGNING_KEY` among its secrets
 - **THEN** evaluation of `flake.herculesCI` fails naming that effect
+
+#### Scenario: the effects run with no private key
+- **WHEN** `checks.advance-deploy-rehearsal` and `checks.advance-waves-rehearsal` run their programs with no private key in the environment or on disk
+- **THEN** every case passes, and no commit either program creates carries a signature
+
+### Requirement: advance-deploy proposes each built main commit, unsigned
+
+Run by its onPush trigger for a pushed commit *C*, `advance-deploy` SHALL push to `deploy-proposed`, unsigned and without force, a commit with *C*'s tree, the current `deploy-proposed` head as first parent, *C* as second parent and the trailer `Main: <C>` alone. It SHALL push nothing unless *C* descends from the `Main:` commit of that head; when *C* is that commit or an ancestor of it, it SHALL exit 0, and otherwise non-zero. It SHALL NOT move `deploy`.
+
+**Reason**: `deploy-proposed` records, where only the effect's App writes, which `main` commits the build service built for every host (A399). No host follows it, and comin would refuse its head, which is unsigned.
+
+#### Scenario: a restarted old build
+- **WHEN** `checks.advance-deploy-rehearsal` runs the onPush program for an ancestor of the current `Main:` commit of `deploy-proposed`
+- **THEN** it exits 0, says it is superseded by that commit, and `deploy-proposed` is unchanged
+
+#### Scenario: a commit beside the proposed head's main commit
+- **WHEN** `checks.advance-deploy-rehearsal` runs the onPush program for a commit on `main` that neither descends from nor precedes the current `Main:` commit of `deploy-proposed`
+- **THEN** it exits non-zero and `deploy-proposed` is unchanged
+
+#### Scenario: a proposal does not move deploy
+- **WHEN** `checks.advance-deploy-rehearsal` runs the onPush program for a descendant of the current `Main:` commit of `deploy-proposed`
+- **THEN** `deploy-proposed` advances by one unsigned commit with that tree, those parents and that trailer alone, and `deploy` is where it was
 
 ### Requirement: Only the advance effect moves the deploy branch, and only forward
 
-Run for a pushed commit *C*, `advance-deploy` SHALL push nothing unless *C* descends from the commit named by the `Main:` trailer of the current `deploy` head. When *C* is that commit or an ancestor of it, it SHALL exit 0 and say that `deploy` already names *C* or is superseded by that commit; otherwise it SHALL exit non-zero. It SHALL push without force.
+Run by its schedule, `advance-deploy` SHALL fast-forward `deploy`, without force, to the head *S* of `deploy-signed` only when *S* verifies against `flake.lib.fleetConvergence.signers`, has the shape of a release commit, names as `Main:` a commit that `deploy-proposed` proposed, and has the current `deploy` head as its first parent. Otherwise it SHALL move nothing and say which rule refused. The rulesets on `deploy` SHALL admit pushes from the effect's App alone.
 
-#### Scenario: a restarted old build
-- **WHEN** `checks.advance-deploy-rehearsal` runs the program for an ancestor of the current `Main:` commit
-- **THEN** it exits 0, says it is superseded by deploy's main commit, and `deploy` is unchanged
+**Reason**: the effect holds no key, so it cannot make a release; it only carries one the operator signed. Its checks keep a signature, however it was obtained, from releasing anything but a `main` commit the build service built.
 
-#### Scenario: a commit beside the deploy head's main commit
-- **WHEN** `checks.advance-deploy-rehearsal` runs the program for a commit on `main` that neither descends from nor precedes the current `Main:` commit
-- **THEN** it exits non-zero and `deploy` is unchanged
+#### Scenario: a release is handed in
+- **WHEN** `checks.advance-deploy-rehearsal` runs the scheduled program with, on `deploy-signed`, a release commit for a proposed commit, signed by a stand-in key that the allowed-signers file lists
+- **THEN** `deploy` advances to that commit, and a second run moves nothing
 
-### Requirement: The first run creates the deploy branch
+#### Scenario: a hand-in that is not a release
+- **WHEN** the head of `deploy-signed` is unsigned, is signed by a key the file does not list, carries a tree other than its `Main:` commit's, names a `Main:` commit that was not proposed, or does not have the current `deploy` head as its first parent
+- **THEN** each leaves `deploy` where it was, and the run says which rule refused
 
-When no `deploy` branch exists, `advance-deploy` run for a pushed commit *C* SHALL push, without force, a new branch `deploy` whose only commit has *C*'s tree, *C* as its only parent, the trailer `Main: <C>` and the deploy signing key's signature.
+#### Scenario: the operator's own push to deploy
+- **WHEN** a signed release commit is pushed to `deploy` or to `deploy-wave-2` with the operator's forge credentials
+- **THEN** the forge refuses the push
 
-#### Scenario: the first run
-- **WHEN** `checks.advance-deploy-rehearsal` runs the program against a bare repository with no `deploy` branch
-- **THEN** `deploy` exists with one signed commit of *C*'s tree, parent *C* and trailer `Main: <C>`, and a second run for a descendant of *C* moves it forward by the two-parent rule
+### Requirement: The first proposal and the first release create their branches
+
+When no `deploy-proposed` branch exists, `advance-deploy` run for a pushed commit *C* SHALL push it as a new branch whose only commit has *C*'s tree, *C* as its only parent and the trailer `Main: <C>`. When no `deploy` branch exists, its scheduled run SHALL push `deploy` as a new branch at a release commit whose only parent is its `Main:` commit, under the same checks as any other release.
+
+#### Scenario: the first runs
+- **WHEN** `checks.advance-deploy-rehearsal` runs the onPush program against a bare repository with neither branch, and then the scheduled program with a signed release of that commit on `deploy-signed`
+- **THEN** `deploy-proposed` exists with one unsigned commit of *C*'s tree, parent *C* and trailer `Main: <C>`, and `deploy` exists at the signed release commit, whose only parent is *C*
 
 ### Requirement: Each deploy commit carries main's tree and names its main commit
 
-Each commit `advance-deploy` pushes for *C* SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`, which SHALL be its only trailer.
+A release commit for *C*, the only kind of commit `deploy` holds, SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`, which SHALL be its only trailer. The release command SHALL create no other shape, and `advance-deploy` SHALL move `deploy` to no other.
 
-#### Scenario: a forward push
-- **WHEN** `checks.advance-deploy-rehearsal` runs the program for a descendant of the current `Main:` commit
+#### Scenario: a forward release
+- **WHEN** `checks.release-rehearsal` runs the release command for a proposed descendant of the current `Main:` commit, and `checks.advance-deploy-rehearsal` runs the scheduled program on the result
 - **THEN** `deploy` advances to a commit with that tree, those parents and that trailer alone
+
+### Requirement: A release is one steering-key signature on one deploy commit
+
+The release command SHALL be started by a person at a workstation. It SHALL create a release commit only for a commit that `deploy-proposed` proposed and that descends from the `Main:` commit of the current `deploy` head, sign that one commit with a steering key as an SSH signature in namespace `git`, verify it against `flake.lib.fleetConvergence.signers`, and push it to `deploy-signed`. It SHALL print the commit and the merges it adds before it signs.
+
+**Reason**: one signature releases its `Main:` commit and every merge before it, to every host: not one per merge, and not one per host, since each wave's ref is moved to the same signed commit.
+
+#### Scenario: one touch releases several merges
+- **WHEN** three merges were proposed since the current release, and the operator runs the release command once and gives the PIN and one touch
+- **THEN** one release commit exists, for the newest of the three, and its history contains all of them
+
+#### Scenario: the command refuses what it may not release
+- **WHEN** `checks.release-rehearsal` runs the command with a stand-in key for a `main` commit that was not proposed, for a proposed commit that does not descend from the current release, and with a key that is not among the signers
+- **THEN** each is refused, and nothing is pushed
+
+#### Scenario: a later wave takes the same commit
+- **WHEN** `advance-waves` moves `deploy-wave-2` after the first wave's soak
+- **THEN** the ref points at the release commit the first wave took, and no signature was made for it
+
+#### Scenario: the touch is withheld
+- **WHEN** the operator starts the release command and does not touch the security key, or gives a wrong PIN
+- **THEN** no signature is made and nothing is pushed
 
 ### Requirement: No converging host declares a secret that only an upload delivers
 
@@ -72,13 +124,23 @@ For each host in `flake.lib.fleetConvergence.hosts`, the `fleetConvergence` obli
 - **WHEN** a commit gives one generator of a deploy target a secret file whose `neededFor` is `activation`, and changes nothing else
 - **THEN** that host's machine check fails at that commit with a `fleetConvergence` message naming the host and the file
 
-### Requirement: The deploy head is signed by the deploy signing key and nothing else is accepted
+### Requirement: comin accepts only heads signed by the operator's steering keys
 
-`advance-deploy` SHALL sign each commit it pushes with `DEPLOY_SIGNING_KEY` as an SSH signature in namespace `git`. `flake.lib.fleetConvergence.signer` SHALL hold that key's public half. On every converging host, `services.comin.sshAllowedSignersPath` SHALL name a file whose only line is `deploy@vanixiets namespaces="git" <signer>`, and `services.comin.gpgPublicKeyPaths` SHALL be empty.
+`flake.lib.fleetConvergence.signers` SHALL be the operator's `flake.users.<account>.meta.steeringKeys`. On every converging host, `services.comin.sshAllowedSignersPath` SHALL name a file with exactly one line per signer, `release@vanixiets namespaces="git" <key>`, and `services.comin.gpgPublicKeyPaths` SHALL be empty. The `fleetConvergence` obligation SHALL fail an enrolled host whose file holds no line, or a key that is not `sk-ssh-ed25519@openssh.com`.
+
+**Reason**: a key of that type is held in a hardware security key, so no machine and no session holds one (A731). The steering keys are declared once, for the fleet deployer's hold-release command; this capability reads that declaration and keeps no second list.
 
 #### Scenario: a second signer is admitted
-- **WHEN** a converging host's allowed-signers file carries any line besides the deploy signer's
+- **WHEN** a converging host's allowed-signers file carries a line that is not one of the operator's steering keys
 - **THEN** that host's machine check fails with a `fleetConvergence` message naming the host
+
+#### Scenario: a key no security key holds is listed
+- **WHEN** the obligations check judges a fixture host whose signers include an `ssh-ed25519` key, and one whose signers are empty
+- **THEN** each yields exactly one problem naming the host
+
+#### Scenario: the signers are the declaration
+- **WHEN** `nix eval .#lib.fleetConvergence.signers` is compared with the operator's `steeringKeys`, and the obligations check judges a mutant that lists a signer apart from that declaration
+- **THEN** the two are equal, and the mutant fails
 
 ### Requirement: Each converging host runs comin on the deploy branch and builds nothing
 
@@ -576,11 +638,39 @@ The fleet-alert rule `ConvergenceBehind` SHALL be SQL over `devloop.deploy_recor
 
 ### Requirement: ConvergenceBehind's target follows the host's wave
 
-A host's target in `ConvergenceBehind` SHALL be the newest `main` build older than its holding time: 2 h times its wave number for a host not tagged `laptop`, and 24 h of reporting for a laptop, rendered into the rule from `flake.lib.fleetConvergence.waves`.
+A host's target in `ConvergenceBehind` SHALL be the `Main:` commit of the newest release older than its holding time: 2 h times its wave number for a host not tagged `laptop`, and 24 h of reporting for a laptop, rendered into the rule from `flake.lib.fleetConvergence.waves`. The rule SHALL read releases from `devloop.release`, and a `main` build that no release contains SHALL be no host's target.
 
 #### Scenario: the holding times are rendered
 - **WHEN** the `convergenceRenderClause` of `checks.x86_64-linux.fleet-alert` renders the rule for the waves of `flake.lib.fleetConvergence.waves`
 - **THEN** the rule's holding times are 4 h for cinnabar (wave 2) and 8 h for magnetite (wave 4), and 24 h of reporting for pyrite, argentum and rosegold, which are tagged `laptop`
+
+#### Scenario: built merges await a release
+- **WHEN** the `convergenceRule` case of `vmTests.x86_64-linux.devloop-ingest` runs the rule over fixture rows in which every host runs the newest release and two later `main` builds are 30 h old and in no release
+- **THEN** the rule returns no row
+
+### Requirement: The telemetry store records each release
+
+The dev-loop collection on magnetite SHALL copy into `devloop.release` one row per commit on the first-parent history of `deploy` that verifies against `flake.lib.fleetConvergence.signers`, holding the release commit, its `Main:` commit and its commit time. It SHALL write no row for a commit that does not verify.
+
+**Reason**: until the decision of 2026-12-17 a host's target was a `main` build, which the store already held. A release is made outside the build service, so the store needs its own record of it. Decided at the review of this revision on 2026-12-21.
+
+#### Scenario: releases and an unsigned head
+- **WHEN** `vmTests.x86_64-linux.devloop-ingest` runs the collection against a fixture repository whose `deploy` holds two release commits and, above them, an unsigned head
+- **THEN** `devloop.release` holds two rows, each with its release commit, `Main:` commit and time, and none for the head
+
+### Requirement: A head on deploy that is no release raises a warning
+
+The dev-loop collection on magnetite SHALL record the head of `deploy` in `devloop.deploy_head` at each run. The fleet-alert rule `DeployHeadUnverified`, at warning, SHALL answer a row naming that head while the newest recorded head has no row in `devloop.release`.
+
+**Reason**: `advance-deploy` verifies a hand-in before it moves `deploy`, so a head that is no release means that the effect, the App's key or the forge misbehaved. comin refuses such a head at fetch and no gate runs, so no host reports it. Decided at the review of this revision on 2026-12-21; it restores what the operator's approval of 2026-12-04 rested on, that an unsigned head on `deploy` is surfaced.
+
+#### Scenario: an unsigned head above two releases
+- **WHEN** `vmTests.x86_64-linux.devloop-ingest` runs the collection and then the rule against a fixture repository whose `deploy` holds two release commits and, above them, an unsigned head
+- **THEN** the rule returns one row naming that head
+
+#### Scenario: the head is a release
+- **WHEN** the same test runs them against a fixture repository whose `deploy` head is the newer of two release commits
+- **THEN** the rule returns no row
 
 ### Requirement: The fleet collector scrapes comin on loopback
 

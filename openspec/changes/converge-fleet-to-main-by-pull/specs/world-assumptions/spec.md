@@ -11,11 +11,13 @@ The corpus SHALL provide one designation record for each term the `fleet-converg
 
 | Term | Sense | Phenomenon it denotes | Status |
 |---|---|---|---|
-| vetted commit | — | a merged commit at which the build service built every host's configuration under the required checks and the binary cache holds the result, vouched for by the fleet's deploy signing key | shared |
+| vetted commit | — | a merged commit at which the build service built every host's configuration under the required checks and the binary cache holds the result, and which the operator has released | shared |
 | convergence | — | a host coming, by its own action, to run the configuration of the newest vetted commit it may take | shared |
 | development hold | — | a person's mark on one host, set by a deploy through the deployer, asking that convergence leave the host alone until released or expired | shared |
 | wave | — | one of the ordered groups of hosts that take a vetted commit only after the group before it took it and stayed healthy | shared |
-| deploy signing key | — | the key that alone vouches that a commit is a vetted commit, held only where the build service runs effects | shared |
+| release | of a commit | the operator's act of admitting a merged commit that the build service built to the fleet: one signature, made with a steering key, on the commit that carries that commit's tree to the hosts | shared |
+| release | of a hold | a requester's or the person steering's act of ending a development hold before it expires | shared |
+| steering key | — | a key of a person's that a hardware security key holds and uses only after its PIN was entered and it was touched, so that no session of any account can use it | shared |
 | observing host | — | a converging host whose host agent fetches, verifies and evaluates each vetted commit but takes none, because convergence is not yet enabled on it | shared |
 
 #### Scenario: A term resolves to two phenomena
@@ -38,7 +40,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: An effect runs for a failed or partial build
 
 - **WHEN** an onPush effect runs for a push one of whose builds failed or had not finished
-- **THEN** this assumption is void; `deploy` may name a commit whose configuration was not built, and the `fleet-convergence` requirement `Only vetted commits are converged to` loses its discharge until the effect's ordering is re-established
+- **THEN** this assumption is void; `deploy-proposed` may name a commit whose configuration was not built, which the operator could then release, and the `fleet-convergence` requirement `Only vetted commits are converged to` loses its discharge until the effect's ordering is re-established
 
 ### Requirement: A400 — The binary cache holds every output of a build before that build's effects start
 
@@ -47,7 +49,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 #### Scenario: Observed on the first advance-deploy runs
 
-- **WHEN** `advance-deploy` first creates and twice moves `deploy`
+- **WHEN** `advance-deploy` first creates and twice moves `deploy-proposed`
 - **THEN** every machine check's output of each of those builds is in `https://cache.scientistexperience.net` (`nix path-info --store`)
 
 #### Scenario: A host finds a built path missing
@@ -60,12 +62,17 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true of comin at the locked revision, independent of what this fleet builds, that it verifies the SSH or GPG signature of the commit it selects and of no other commit, and that it refuses a followed branch that moved to a commit not descending from the last commit it deployed.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Evidence**: nlewo/comin `21ad96a`, `docs/design.md` and `internal/repository/repository.go:220-232`, read 2026-11-28.
+**Evidence**: nlewo/comin `21ad96a`, `docs/design.md` and `internal/repository/repository.go:220-232`, read 2026-11-28; `internal/repository/repository.go:51-66` (the file is read when the repository is opened) and `internal/repository/git.go:286-333` (`commitSignedBySSH` tries every listed key whose namespaces allow `git`), read 2026-12-21. comin's own code reads no flag of a security-key signature. It verifies with golang.org/x/crypto v0.39.0, in which the handling of an `sk-ssh-ed25519@openssh.com` key and of its signature's flags was not read; v0.54.0 parses such a key and refuses its signature when the user-presence flag is unset (`ssh/keys.go`), and reads no user-verification flag.
+
+#### Scenario: A security-key signature is verified
+
+- **WHEN** the first release, signed with a steering key, becomes the head a converging or observing host follows
+- **THEN** comin on that host selects it and logs it as signed by `release@vanixiets`
 
 #### Scenario: Read at the source
 
 - **WHEN** comin's design notes and repository code are read at `21ad96a`
-- **THEN** signature verification runs on the selected commit only, and a non-descending branch head is refused
+- **THEN** signature verification runs on the selected commit only, a non-descending branch head is refused, and an SSH signature in namespace `git` is accepted from any key in the allowed-signers file, which comin reads once, when it starts
 
 #### Scenario: A comin update changes either rule
 
@@ -240,3 +247,20 @@ A requirement relying on this assumption SHALL name it.
 
 - **WHEN** sops-nix on a converging host takes its identities from somewhere other than the key file the gate reads, or uses only the first identity that file holds
 - **THEN** this assumption is void; a host passes the gate's comparison on an identity sops-nix does not decrypt with, and that requirement loses its discharge until the comparison is re-read against sops-nix
+
+### Requirement: A731 — A steering key signs only with its security key's PIN and a touch
+
+It is true of the operator's security keys, independent of what this fleet builds, that a steering key signs only after its security key's PIN was entered and the key was touched, and that its private half cannot be read out of the security key.
+Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
+
+**Evidence**: the option `flake.users.<account>.meta.steeringKeys` (`modules/home/users/lib.nix`) gives the command the keys are made with, resident on a security key with user verification required. Neither property shows in a public half, so nothing in the repository can check it. When a steering key releases a hold, the fleet deployer's sshd checks user verification on every use (`verify-required` on the key's line, `modules/lib/fleet-deployer.nix`). When it signs a release, nothing on the verifying side is known to check it (A401), so the security key alone enforces the PIN. Read 2026-12-21.
+
+#### Scenario: Observed at the first release
+
+- **WHEN** the operator starts the release command and withholds the touch, and starts it again and gives a wrong PIN
+- **THEN** neither run produces a signature
+
+#### Scenario: A signature without the person
+
+- **WHEN** a release signature is found that was made without the PIN or without a touch, or a steering key's private half is found outside its security key
+- **THEN** this assumption is void; the `fleet-convergence` requirement `A merge alone changes no host` loses its discharge until that key is removed from the signers and replaced

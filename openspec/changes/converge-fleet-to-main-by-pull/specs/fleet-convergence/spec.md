@@ -2,23 +2,39 @@
 
 ### Requirement: A converging host comes to run the newest vetted commit by itself
 
-After a merged commit becomes a vetted commit, every converging host that is reachable, not under a development hold, not waiting for a push deploy and holding the machine key that commit names for it SHALL come to run that commit's configuration by convergence, without the operator or any requester deploying it, once its wave is open. Today the converging hosts are cinnabar, pyrite, rosegold, argentum and magnetite.
+After the operator releases a merged commit, which makes it a vetted commit, every converging host that is reachable, not under a development hold, not waiting for a push deploy and holding the machine key that commit names for it SHALL come to run that commit's configuration by convergence, without the operator or any requester deploying it to that host, once its wave is open. Today the converging hosts are cinnabar, pyrite, rosegold, argentum and magnetite.
 
 **Discharged by**: `fleet-convergence-interface` requirements `Only the advance effect moves the deploy branch, and only forward`, `Each converging host runs comin on the deploy branch and builds nothing` and `The gate accepts a generation only when every rule holds`.
 
-#### Scenario: a merge reaches pyrite without a deploy
-- **WHEN** a pull request merges, the build service builds every host's configuration at the merged commit, and pyrite is awake and unheld in an open wave
+#### Scenario: a release reaches pyrite without a deploy
+- **WHEN** a pull request merges, the build service builds every host's configuration at the merged commit, the operator releases that commit, and pyrite is awake and unheld in an open wave
 - **THEN** pyrite runs that commit's configuration within one poll interval plus its evaluation and settle period, and its deploy record attributes the commit to convergence
+
+### Requirement: A merge alone changes no host
+
+A merge to `main` SHALL NOT by itself run as root on any host: a host SHALL take a merged commit by convergence only after a release, an act of the operator that a session of a workstation account cannot perform. No host SHALL converge from `main` unattended, and this requirement names no host as an exception.
+
+**Reason**: the operator decided this on 2026-12-17 as a ceiling, a rule with no stated exception. A test host could later be named as one; naming it is a change to this requirement.
+
+**Discharged by**: `fleet-convergence-interface` requirements `comin accepts only heads signed by the operator's steering keys`, `No effect holds a signing key`, `A release is one steering-key signature on one deploy commit` and `Only the advance effect moves the deploy branch, and only forward`, resting on the world assumption that a steering key signs only with its security key's PIN and a touch (A731).
+
+#### Scenario: merges that nobody releases
+- **WHEN** three pull requests merge and the build service builds every host's configuration at each, and the operator releases none of them
+- **THEN** no converging host changes configuration by convergence, however long it waits, and no host is reported as left behind
+
+#### Scenario: a session pushes a commit of its own
+- **WHEN** a session of a workstation account, holding that account's files and forge credentials, pushes a commit that no steering key signed to a branch hosts follow or to the branch releases are handed in on
+- **THEN** no converging host takes its configuration
 
 ### Requirement: Only vetted commits are converged to
 
-A converging host SHALL take a configuration by convergence only from a vetted commit, and SHALL refuse a commit that the deploy signing key did not vouch for, or whose configuration for that host the build service did not build under the required checks.
+A converging host SHALL take a configuration by convergence only from a vetted commit, and SHALL refuse a commit that no steering key of the operator signed, or whose configuration for that host the build service did not build under the required checks.
 
-**Discharged by**: `fleet-convergence-interface` requirements `Only the advance effect moves the deploy branch, and only forward` and `The deploy head is signed by the deploy signing key and nothing else is accepted`.
+**Discharged by**: `fleet-convergence-interface` requirements `Only the advance effect moves the deploy branch, and only forward`, `advance-deploy proposes each built main commit, unsigned`, `comin accepts only heads signed by the operator's steering keys` and `A head on deploy that is no release raises a warning`.
 
 #### Scenario: an unsigned commit appears where hosts look
-- **WHEN** a commit not vouched for by the deploy signing key becomes the newest commit hosts follow
-- **THEN** no converging host takes its configuration, and once its holding time has passed each converging host left on its configuration raises the alert for a host left behind
+- **WHEN** a commit that no steering key of the operator signed becomes the newest commit hosts follow
+- **THEN** no converging host takes its configuration, each keeps the configuration it runs, and a warning names that commit
 
 #### Scenario: a merge whose build failed
 - **WHEN** a merged commit's build fails for any host
@@ -197,6 +213,10 @@ A converging host that reports to the telemetry store, is neither held nor waiti
 #### Scenario: cinnabar is stuck
 - **WHEN** cinnabar, in the second wave, reports to the telemetry store, is unheld, and has not converged to a vetted commit made 5 hours earlier
 - **THEN** an alert names cinnabar and the vetted commit it lacks
+
+#### Scenario: built merges await a release
+- **WHEN** every converging host runs the configuration of the newest vetted commit, and two later merges were built 30 hours ago and not released
+- **THEN** no alert names a host
 
 ### Requirement: Convergence and a push deploy of the same host never overlap
 
