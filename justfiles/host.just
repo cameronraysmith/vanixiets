@@ -7,17 +7,17 @@ import 'common.just'
 list:
     @just --list host
 
-[doc('Activate darwin configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
+[doc('Activate darwin configuration; --main activates a clean clone of origin/main instead of the working copy, and --rev REV a clean clone of the branch, tag, pr/N or commit id REV fetched from origin, refusing a commit not on main unless --unmerged is given and one from before the post-quantum re-encryption of the secrets; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
 [positional-arguments]
 darwin hostname *FLAGS:
     {{ nix_cmd }} run .#vanixiets-activate -- darwin "$@"
 
-[doc('Activate NixOS configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
+[doc('Activate NixOS configuration; --main activates a clean clone of origin/main instead of the working copy, and --rev REV a clean clone of the branch, tag, pr/N or commit id REV fetched from origin, refusing a commit not on main unless --unmerged is given and one from before the post-quantum re-encryption of the secrets; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
 [positional-arguments]
 os hostname *FLAGS:
     {{ nix_cmd }} run .#vanixiets-activate -- os "$@"
 
-[doc('Activate home-manager configuration; --main activates a clean clone of origin/main instead of the working copy; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
+[doc('Activate home-manager configuration; --main activates a clean clone of origin/main instead of the working copy, and --rev REV a clean clone of the branch, tag, pr/N or commit id REV fetched from origin, refusing a commit not on main unless --unmerged is given and one from before the post-quantum re-encryption of the secrets; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
 [positional-arguments]
 home username *FLAGS:
     {{ nix_cmd }} run .#vanixiets-activate -- home "$@"

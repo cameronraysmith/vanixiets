@@ -103,6 +103,12 @@ review the contents of the `justfile` to confirm you understand precisely what t
 just activate --ask
 ```
 
+This activates the working copy, uncommitted edits included.
+To activate exactly one commit instead, from a clean temporary clone, add `--main` for `origin/main`, or `--rev` with a branch, tag, `pr/<n>` or commit id, which is fetched from `origin` first: `just activate --rev main --ask`, `just host darwin stibnite --rev pr/1234 --unmerged --ask`.
+The program prints the commit it resolved and whether it is on `main`, and refuses a commit that is not on `main` unless `--unmerged` is given.
+It also refuses a commit from before the re-encryption of every secret to post-quantum readers, whose secrets the hosts' present keys cannot decrypt; the floor is recorded in `modules/lib/secret-rotation/_activation-floor.nix`.
+`nix run .#vanixiets-activate -- --help` lists the resolution rules.
+
 It would be best to first understand the more verbose ways of accomplishing similar tasks described below and then revert to using various relevant variations of the above command as the output is much more informative and easier to understand thanks to use of nix flake apps that call relevant subcommands of the [nh cli](https://github.com/nix-community/nh) and thus utilize the [nix-output-monitor](https://github.com/maralorn/nix-output-monitor) and [dix diff](https://github.com/faukah/dix).
 
 **For NixOS hosts** (local access):

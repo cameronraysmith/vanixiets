@@ -63,7 +63,7 @@ help:
 # Unified activation commands using nh via flake apps; pkgs/by-name/vanixiets-activate holds the program
 # All recipes accept nh flags: --dry (preview), --ask (confirm), --verbose
 
-[doc('Auto-detect platform and activate current machine; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
+[doc('Auto-detect platform and activate current machine; --main activates a clean clone of origin/main instead of the working copy, and --rev REV a clean clone of the branch, tag, pr/N or commit id REV fetched from origin, refusing a commit not on main unless --unmerged is given and one from before the post-quantum re-encryption of the secrets; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through')]
 [group('activation')]
 [positional-arguments]
 activate *FLAGS:
