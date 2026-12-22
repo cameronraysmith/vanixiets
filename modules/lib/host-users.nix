@@ -247,6 +247,7 @@ in
       extraImports = [
         homeModules.bitwarden-key-pins
         homeModules.live-voice
+        homeModules.transcribe-audio
       ];
       overrides =
         { pkgs, lib, ... }:
