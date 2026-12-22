@@ -1,7 +1,7 @@
 {
   "name": "pi-agent-extensions",
-  "version": "798cf2859c3848bfa175652e00e2784fd98246b2",
-  "realizedVersion": "798cf2859c3848bfa175652e00e2784fd98246b2",
+  "version": "86a272f3652211ab8bd31f447b5614849223386c",
+  "realizedVersion": "86a272f3652211ab8bd31f447b5614849223386c",
   "source": {
     "gitCommit": {
       "owner": "rytswd",
@@ -18,7 +18,7 @@
             "repo": "pi-agent-extensions"
           }
         },
-        "hash": "sha256-qmAihSg/IMvd6b98lKfclY/a2sZe6jEHIInvBB4nBMQ=",
+        "hash": "sha256-kshnUaZR9SJZCDlkzsVuIVmHGpOAXD463+wPwOsRR+Q=",
         "depsHash": {
           "none": {}
         }
