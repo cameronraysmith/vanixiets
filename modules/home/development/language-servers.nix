@@ -1,20 +1,25 @@
-# The language servers agents (omp's lsp tool) and editors find on PATH, one
-# per language this repository holds, the JSON server omp's registry names,
+# The language servers agents (omp's lsp tool) and editors find on PATH for
+# the languages this repository holds, the JSON server omp's registry names,
 # and deno, whose `deno fmt` formats Markdown. Every home importing
 # engineering-tools takes them, and the development shell
-# (modules/devshells/default.nix) takes the same list. Markdown is
-# markdown-oxide: marksman needs dotnet and Swift, which Hydra does not cache
-# for aarch64-darwin.
+# (modules/devshells/default.nix) takes the same list. A server that must match
+# a compiler (Rust, OCaml, Go, Lean) is beside that compiler in
+# modules/home/languages/ instead. modules/home/ai/omp/language-servers.nix
+# declares the servers omp's registry lacks.
 { config, ... }:
 let
   modules = config.flake.modules;
   packages = config.flake.lib.languageServerPackages;
 in
 {
-  # denoFmt is pkgs/by-name/deno-fmt, which the devshell's perSystem pkgs
-  # does not carry; a home's pkgs has it through the overlay.
+  # denoFmt and likec4 are pkgs/by-name packages, which the devshell's perSystem
+  # pkgs does not carry; a home's pkgs has them through the overlay.
   flake.lib.languageServerPackages =
-    { pkgs, denoFmt }:
+    {
+      pkgs,
+      denoFmt,
+      likec4,
+    }:
     [
       pkgs.nixd
       pkgs.bash-language-server
@@ -27,6 +32,11 @@ in
       pkgs.basedpyright
       pkgs.typescript
       pkgs.vscode-langservers-extracted
+      likec4
+      pkgs.just-lsp
+      pkgs.lua-language-server
+      pkgs.texlab
+      pkgs.tinymist
     ];
 
   flake.modules.homeManager = {
@@ -36,6 +46,7 @@ in
         key = "vanixiets/language-servers-home-module";
         home.packages = packages {
           inherit pkgs;
+          inherit (pkgs) likec4;
           denoFmt = pkgs.deno-fmt;
         };
       };
