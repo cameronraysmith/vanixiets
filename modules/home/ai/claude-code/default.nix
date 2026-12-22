@@ -40,16 +40,16 @@ in
 
               # Opus 5.6 is the session and subagent default (`opus` resolves
               # through ANTHROPIC_DEFAULT_OPUS_MODEL); Fable is opt-in via
-              # `ccfable`. Per-model modelSettings outrank effortLevel, so both
-              # run at medium and effortLevel is the floor for every other model.
+              # `ccfable`. Per-model modelSettings outrank effortLevel, which
+              # is the level of every other model.
               # ultracode must stay off: it pins the session to xhigh, which
-              # would make the medium levels unreachable.
+              # would make the per-model levels unreachable.
               model = "opus";
               effortLevel = "high";
               ultracode = false;
               modelSettings = {
                 "claude-fable-5-2".effortLevel = "medium";
-                "claude-opus-5-6".effortLevel = "medium";
+                "claude-opus-5-6".effortLevel = "low";
               };
               fallbackModel = [ "claude-sonnet-5-6" ];
               forceLoginMethod = "claudeai";

@@ -319,26 +319,27 @@ let
             # Opus 5.6 runs the session, planning and delegated work, and
             # Fable 5.2 reviews and advises. Every chat role names its model
             # and a fallback list of its own, so none inherits `default`'s.
-            # The Anthropic roles run at medium for the same reason they do
-            # in atomic and claude-code.
+            # Opus runs at low where it works directly and Sonnet at high where
+            # it edits code; the other Anthropic roles run at medium, and
+            # Fable's review roles at high.
             modelRoles = {
               # The session model.
-              default = lib.mkDefault "anthropic/claude-opus-5-6:medium";
+              default = lib.mkDefault "anthropic/claude-opus-5-6:low";
               # Plan mode (src/modes/interactive-mode.ts resolveRoleModelWithThinking),
               # on Fable with slow and advisor: low-volume roles, since Fable
               # has a small weekly cap of its own.
               plan = lib.mkDefault "anthropic/claude-fable-5-2:medium";
               # The bundled `task` subagent carries model "@task"
               # (src/task/agents.ts), so this is the delegated-worker model.
-              task = lib.mkDefault "anthropic/claude-opus-5-6:medium";
+              task = lib.mkDefault "anthropic/claude-opus-5-6:low";
               # The `reviewer` agent carries model "@slow"
               # (src/prompts/agents/reviewer.md), and advisor reuses the slow
               # chain without inheriting the primary.
               slow = lib.mkDefault "anthropic/claude-fable-5-2:high";
               advisor = lib.mkDefault "anthropic/claude-fable-5-2:high";
               # smol drives `sonic`; `scout` has a role of its own below.
-              smol = lib.mkDefault "anthropic/claude-sonnet-5-6:medium";
-              vision = lib.mkDefault "anthropic/claude-opus-5-6:medium";
+              smol = lib.mkDefault "anthropic/claude-sonnet-5-6:high";
+              vision = lib.mkDefault "anthropic/claude-opus-5-6:low";
               commit = lib.mkDefault "anthropic/claude-sonnet-5-6:medium";
               # Titles and the unexpected-stop classifier.
               tiny = lib.mkDefault "anthropic/claude-haiku-5-5:medium";
@@ -348,7 +349,7 @@ let
               widget = lib.mkDefault "anthropic/claude-sonnet-5-6:medium";
               # A custom role, so scout's fallback list is its own and never
               # default's.
-              scout = lib.mkDefault "anthropic/claude-opus-5-6:medium";
+              scout = lib.mkDefault "anthropic/claude-opus-5-6:low";
               # find, auto-graph and eval judge() only, on the zero-retention
               # endpoint that models.yml below pins; the empty list keeps
               # omp's catalog judge list, which names providers outside the
@@ -363,6 +364,10 @@ let
             task.agentModelOverrides = {
               scout = lib.mkDefault "@scout";
             };
+            # omp's default holds a subagent to its parent's level, so under a
+            # session at low `sonic` and the Fable reviewer would run at low
+            # whatever their roles say.
+            task.capEffortAtParent = lib.mkDefault false;
             # Each chat role has its own list. Neon through google-ai-ultra,
             # a training provider the terms table (modules/lib/provider-terms.nix)
             # accepts only as the last entry of the lists named there, is the
