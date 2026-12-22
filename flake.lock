@@ -1085,11 +1085,11 @@
         "uv2nix": "uv2nix"
       },
       "locked": {
-        "lastModified": 1797566158,
-        "narHash": "sha256-N8SMHuTOCpDHodGRXcO1ZpDyaoW2sbw0yxfq/356zrg=",
+        "lastModified": 1797825386,
+        "narHash": "sha256-bTYztwoE/+w+YC798C1ypT+gW6MTKqIQWX0gp+v6Xq4=",
         "owner": "farcaller",
         "repo": "nixhelm",
-        "rev": "822d2097a27a96cda3b072b96627ebafcd1e884c",
+        "rev": "8d4ec43f12e4c165e27562e680b1fd44007c661d",
         "type": "github"
       },
       "original": {
