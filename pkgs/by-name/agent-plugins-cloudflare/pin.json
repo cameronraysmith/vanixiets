@@ -1,7 +1,7 @@
 {
   "name": "agent-plugins-cloudflare",
-  "version": "26a7b484ceb2a820a38febe110d190e8cefc7913",
-  "realizedVersion": "26a7b484ceb2a820a38febe110d190e8cefc7913",
+  "version": "632f781b4a1f889050af7dbf70e83375135ba1ad",
+  "realizedVersion": "632f781b4a1f889050af7dbf70e83375135ba1ad",
   "source": {
     "gitCommit": {
       "owner": "cloudflare",
@@ -18,7 +18,7 @@
             "repo": "skills"
           }
         },
-        "hash": "sha256-7hOxfUlp2uf3xeo0JUlyCYYxGLoI835DjmOKVaHPQAM=",
+        "hash": "sha256-++FkCxzb9u3upAcR3PGt2Ial12xvjAn5JQ7yDwUA7ho=",
         "depsHash": {
           "none": {}
         }
