@@ -16,5 +16,5 @@ dependencies:
     # realize-pin keeps this ref and the pin's rev in step through the pin's
     # apmRef companion.
     - git: polylint/uncomment
-      ref: ec906fabac0d8c9c7536c29718ced19c369f4f24
+      ref: 19d3fa26e883ecfea70c6cdd9786bd762878d92d
       skills: [uncomment]

@@ -1,7 +1,7 @@
 {
   "name": "uncomment-bin",
-  "version": "3.12.1",
-  "realizedVersion": "3.12.1",
+  "version": "3.12.3",
+  "realizedVersion": "3.12.3",
   "source": {
     "githubRelease": {
       "owner": "polylint",
@@ -28,15 +28,15 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-Z+ifzX3TEnPYkQlEoFMuu4sqqhPPcWmEmjnbhiaX6Lk=",
-          "aarch64-linux": "sha256-y7WzLU8PXsOlpQ/9/HNQAwIxMr4Z9RY8J+rWeawI988=",
-          "x86_64-darwin": "sha256-mGb0VwG70Z4Jg/xVOO8W/JEV2ARMQCJYYZhS+Mlfc+A=",
-          "aarch64-darwin": "sha256-Vo0UinC5zjAzNDX/wGpkv3nnxSn5E/AMtq+2D3stWWE="
+          "x86_64-linux": "sha256-A2LWDA2bqju2hUe+r6ksQ11q/uN+bYpXP/xXgk5ORAc=",
+          "aarch64-linux": "sha256-usbKkukS81JvYiqvEJRySWgU9TZYOHCyTJuzrRVkqIY=",
+          "x86_64-darwin": "sha256-lyFtFekXUVFxcjCtg/hMjWUHgDpa7yQzAUDpD6DA+0I=",
+          "aarch64-darwin": "sha256-0JiBPi1zY50Ui8G/r08Z+vlGLSNEICJQw3ctFEClREY="
         }
       }
     }
   },
-  "rev": "ec906fabac0d8c9c7536c29718ced19c369f4f24",
+  "rev": "19d3fa26e883ecfea70c6cdd9786bd762878d92d",
   "companions": [
     {
       "path": "modules/home/ai/plugins/preferences-code-and-collaboration-conventions/apm.yml",
