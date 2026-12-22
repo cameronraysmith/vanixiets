@@ -589,46 +589,6 @@ let
                 data_collection = "deny";
                 zdr = true;
               };
-
-          # omp through 19.8.6 knows the 5.6 ids only from Anthropic's
-          # /v1/models, which states no modalities, limits or prices, so it
-          # lists them text-only, without a context window and at zero cost.
-          # Delete this block, and the warning below that asks for it, once
-          # `omp models ls anthropic --json` shows the same values without
-          # it. A model override outranks omp's catalog, so one kept past
-          # that point hides upstream's later corrections. `thinking` stays
-          # unset because an override replaces the catalog's thinking
-          # settings whole.
-          models.providers.anthropic.modelOverrides = {
-            "claude-opus-5-6" = {
-              input = [
-                "text"
-                "image"
-              ];
-              contextWindow = 1000000;
-              maxTokens = 128000;
-              cost = {
-                input = 4;
-                output = 20;
-                cacheRead = 0.2;
-                cacheWrite = 5;
-              };
-            };
-            "claude-sonnet-5-6" = {
-              input = [
-                "text"
-                "image"
-              ];
-              contextWindow = 1000000;
-              maxTokens = 128000;
-              cost = {
-                input = 2;
-                output = 10;
-                cacheRead = 0.1;
-                cacheWrite = 2.5;
-              };
-            };
-          };
         };
 
         assertions = [
@@ -642,14 +602,6 @@ let
               "programs.omp model routing (flake.lib.ompModelRouting):\n" + lib.concatLines routingProblems;
           }
         ];
-
-        warnings = lib.optional (cfg.enable && lib.versionOlder "19.8.6" cfg.package.version) ''
-          programs.omp: omp ${cfg.package.version} is newer than 19.8.6, the last release without
-          claude-opus-5-6 and claude-sonnet-5-6 in its bundled catalog. If `omp models ls
-          anthropic --json` shows a context window for both without
-          models.providers.anthropic.modelOverrides, delete those two overrides and this
-          warning from modules/home/ai/omp/default.nix.
-        '';
 
         home.packages = lib.mkIf cfg.enable [ cfg.package ];
 
