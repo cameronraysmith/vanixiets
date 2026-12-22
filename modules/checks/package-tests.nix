@@ -52,6 +52,7 @@
         ];
         secret-rotation-report = [ "unit" ];
         stack-land = [ "integration" ];
+        transcribe-audio = [ "unit" ];
         vanixiets-docs = [
           "e2e"
           "e2e-action-negative-control"
@@ -155,6 +156,10 @@
             package-renovate-test-version.class = "small";
             package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "small";
+            package-transcribe-audio-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-vanixiets-docs-test-e2e.class = "small";
             package-vanixiets-docs-test-e2e-action-negative-control.class = "small";
             package-vanixiets-docs-test-e2e-negative-control.class = "small";
@@ -217,6 +222,10 @@
             package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "medium";
             package-tart-guest-agent-test-closure.class = "small";
+            package-transcribe-audio-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-vanixiets-docs-test-e2e.class = "small";
             package-vanixiets-docs-test-e2e-action-negative-control.class = "medium";
             package-vanixiets-docs-test-e2e-negative-control.class = "medium";

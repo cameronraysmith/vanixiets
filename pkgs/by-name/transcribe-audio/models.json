@@ -1,0 +1,41 @@
+{
+  "note": "GGUF files only: no pickle or other format that can carry code. A revision bump is reviewed like a lock bump; see README.md.",
+  "models": {
+    "qwen": {
+      "repository": "ggml-org/Qwen3-ASR-1.7B-GGUF",
+      "revision": "3b2c29585c2180452ccb14d3b6b58127f352400d",
+      "files": [
+        {
+          "role": "model",
+          "name": "Qwen3-ASR-1.7B-BF16.gguf",
+          "size": 4069675232,
+          "sha256": "c6036bc325eb012b59695500cbd439f0128b6f8cc2b845bb23a4f02f836b0196"
+        },
+        {
+          "role": "projector",
+          "name": "mmproj-Qwen3-ASR-1.7B-BF16.gguf",
+          "size": 641774016,
+          "sha256": "bcce9cc8214aa8b853e379df109f9c809d65857e2f20e26603d600a89f0e0ec2"
+        }
+      ]
+    },
+    "cohere": {
+      "repository": "ggml-org/cohere-transcribe-2.0-GGUF",
+      "revision": "b26fe47af11efd31155c56ae45299a56840fcfb8",
+      "files": [
+        {
+          "role": "model",
+          "name": "cohere-transcribe-2.0-BF16.gguf",
+          "size": 302485856,
+          "sha256": "6a4e2ec4e9833bdd5e6923421e7c19089d9963d6a9a843e6c32b3491a63a60ac"
+        },
+        {
+          "role": "projector",
+          "name": "mmproj-cohere-transcribe-2.0-BF16.gguf",
+          "size": 3954474240,
+          "sha256": "212e7653fc63af592a0e6cb71ee1027c30f9bd13299bb567d6c71931885c0342"
+        }
+      ]
+    }
+  }
+}
