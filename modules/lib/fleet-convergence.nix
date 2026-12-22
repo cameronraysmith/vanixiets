@@ -59,7 +59,8 @@ let
     group = "";
   };
   # The profile comin sets for each switch, on NixOS and darwin alike (comin
-  # internal/profile/profile.go), not the system profile.
+  # internal/profile/profile.go). On darwin comin also sets the system
+  # profile, which macOS starts from; on NixOS it leaves that profile alone.
   cominProfile = "/nix/var/nix/profiles/system-profiles/comin";
   gateConfigEtc = "fleet-converge/gate.json";
   healthConfigEtc = "fleet-converge/health.json";
@@ -371,7 +372,10 @@ let
           {
             remotes = map (r: {
               inherit (r) url;
-              credential = (r.auth.access_token_path or "") != "" || (r.auth.ssh_deploy_key_path or "") != "";
+              credential =
+                (r.auth.access_token_path or "") != ""
+                || (r.auth.ssh_deploy_key_path or "") != ""
+                || (r.auth.ssh_agent_sock_path or null) != null;
               branch = r.branches.main.name;
               testing = r.branches.testing.name;
             }) cfg.remotes;

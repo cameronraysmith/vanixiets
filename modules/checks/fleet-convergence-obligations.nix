@@ -27,36 +27,56 @@ let
   # Minimal converging hosts built from flake.modules.<class>.fleet-convergence,
   # enrolled with the fixture signer; their facts are read as the machine
   # checks read a host's.
-  built = {
+  builtConfigs = {
     pyrite =
-      builtFacts "pyrite"
-        (inputs.nixpkgs.lib.nixosSystem {
-          modules = [
-            self.modules.nixos.fleet-convergence
-            self.modules.nixos.nix-eval-lock
-            enrolledFixture
-            {
-              nixpkgs.pkgs = withSystem "x86_64-linux" ({ fleetPkgs, ... }: fleetPkgs);
-              boot.isContainer = true;
-              system.stateVersion = "25.11";
-              networking.hostName = "pyrite";
-            }
-          ];
-        }).config;
+      (inputs.nixpkgs.lib.nixosSystem {
+        modules = [
+          self.modules.nixos.fleet-convergence
+          self.modules.nixos.nix-eval-lock
+          enrolledFixture
+          {
+            nixpkgs.pkgs = withSystem "x86_64-linux" ({ fleetPkgs, ... }: fleetPkgs);
+            boot.isContainer = true;
+            system.stateVersion = "25.11";
+            networking.hostName = "pyrite";
+          }
+        ];
+      }).config;
     argentum =
-      builtFacts "argentum"
-        (inputs.nix-darwin.lib.darwinSystem {
-          modules = [
-            self.modules.darwin.fleet-convergence
-            enrolledFixture
-            {
-              nixpkgs.pkgs = withSystem "aarch64-darwin" ({ fleetPkgs, ... }: fleetPkgs);
-              system.stateVersion = 6;
-              networking.hostName = "argentum";
-            }
-          ];
-        }).config;
+      (inputs.nix-darwin.lib.darwinSystem {
+        modules = [
+          self.modules.darwin.fleet-convergence
+          enrolledFixture
+          {
+            nixpkgs.pkgs = withSystem "aarch64-darwin" ({ fleetPkgs, ... }: fleetPkgs);
+            system.stateVersion = 6;
+            networking.hostName = "argentum";
+          }
+        ];
+      }).config;
   };
+  built = lib.mapAttrs builtFacts builtConfigs;
+  # The built pyrite with its remote's agent socket set over the evaluated
+  # value, which costs no second system. mapAttrs sets only an option comin
+  # declares, so the case fails if comin renames it.
+  agentSocketFacts =
+    let
+      config = builtConfigs.pyrite;
+      inherit (config) services;
+      withSocket = lib.mapAttrs (
+        option: value: if option == "ssh_agent_sock_path" then "/run/fixture-agent.sock" else value
+      );
+    in
+    builtFacts "pyrite" (
+      config
+      // {
+        services = services // {
+          comin = services.comin // {
+            remotes = map (r: r // { auth = withSocket r.auth; }) services.comin.remotes;
+          };
+        };
+      }
+    );
 in
 {
   perSystem =
@@ -441,31 +461,34 @@ in
           machine = "pyrite";
         }) "activation";
 
-        built-pyrite = builtCase "pyrite";
-        built-argentum = builtCase "argentum";
+        built-pyrite = builtCase "pyrite" built.pyrite [ ];
+        built-argentum = builtCase "argentum" built.argentum [ ];
+        built-remote-agent-socket = builtCase "pyrite" agentSocketFacts [
+          "pyrite's comin remote carries a credential"
+        ];
       };
       # A built host judged as the machine checks judge an enrolled host,
       # with the fixture signer in place of flake.lib.fleetConvergence.signer.
       builtCase =
-        name:
+        name: facts: expected:
         let
           packages = withSystem self.lib.machineSystems.${name} ({ config, ... }: config.packages);
         in
         {
           names = null;
-          problems = 0;
+          problems = lib.length expected;
           judge =
             _:
             d.hostProblems {
               inherit name;
               signer = key;
-              facts = built.${name};
+              inherit facts;
               isEnrolled = true;
               wave = d.waveOf d.waves name;
               gate = lib.getExe packages.fleet-converge-gate;
               health = lib.getExe packages.fleet-converge-health;
             };
-          expected = [ ];
+          inherit expected;
         };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
