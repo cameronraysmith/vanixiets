@@ -104,6 +104,9 @@ in
       ];
       rootMarkers = [ ".moxide.toml" ];
     };
+    # It publishes nothing for a file without problems, which omp waits out and
+    # reports as a timeout; nixd answers for every Nix file.
+    nil.disabled = true;
     nushell = {
       command = "nu";
       args = [ "--lsp" ];

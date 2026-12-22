@@ -71,7 +71,8 @@ in
         else
           registry.${name}
             or (throw "checks.language-servers: ompLanguageServers.${name} has no command and is not in `registry`");
-      servers = registry // lib.mapAttrs argv flakeLib.ompLanguageServers;
+      enabled = lib.filterAttrs (_: server: !(server.disabled or false)) flakeLib.ompLanguageServers;
+      servers = registry // lib.mapAttrs argv enabled;
       toJSONFile = name: value: pkgs.writeText name (builtins.toJSON value);
     in
     {
