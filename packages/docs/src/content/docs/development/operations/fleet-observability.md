@@ -1004,6 +1004,13 @@ For PromQL, send `--data-urlencode 'query@-'` to `http://127.0.0.1:4000/v1/prome
 
 The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` prints them.
 
+Do not combine `GROUP BY` or `DISTINCT` with an `ORDER BY` on a table's leading key columns, such as `host` in `login_event`: GreptimeDB 1.2.1 can then return one group as several rows, each with part of its count, and `HAVING` and `LIMIT` judge the parts.
+Leave the `ORDER BY` out and sort the answer afterwards, or group by a cast of the key columns, which returns whole groups in order:
+
+```sh
+just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS "logins" FROM "login_event" GROUP BY "h" ORDER BY "h"'
+```
+
 ### The nine tables
 
 `flake.lib.otelCollectorSchema.devloop.tables` in `modules/clan/services/otel-collector/schema.nix` is the one list of tables and columns, and the store keeps nothing outside it.

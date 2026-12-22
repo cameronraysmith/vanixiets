@@ -72,6 +72,11 @@
 # vmTests.x86_64-linux.devloop-ingest's burnRule, ietsHealthRule,
 # runtimeRules and convergenceRule cases and
 # vmTests.x86_64-linux.alert-rule-sql run them on GreptimeDB 1.2.1.
+# That version returns a group in several rows, each holding part of it, when
+# a query with GROUP BY or DISTINCT also has an ORDER BY on the leading
+# primary-key columns of its table and reads no key column it does not group
+# by, so a rule leaves that ORDER BY out or groups by
+# CAST(<column> AS STRING); alert-rule-sql fails a rule whose plan can do it.
 # A rule with a `topic` posts there instead of the evaluator's topic. A rule
 # with `storedEvents` true is not frozen while its host reports no host
 # memory; a rule without it, or with it false, is.

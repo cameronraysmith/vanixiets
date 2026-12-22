@@ -27,6 +27,14 @@
 # returns exactly the collecting NixOS hosts with host memory and no login
 # row in 24 h. Each mutant changes the answer by exactly what its
 # condition decides.
+#
+# Every SQL rule of the table, over the fixtures' names and thresholds: the
+# store's plan for it reads no table in PerSeries partitions, which this
+# store version takes for whole groups where they are parts. A control query
+# must come back split and show that marker, one grouped by a cast must do
+# neither, and SshLoginRecordSilent with an uncast, ordered key must be
+# refused. A new SQL rule is included without an edit here; a plan that does
+# not show each table it reads fails too, and needs rows for its joins.
 { self, lib, ... }:
 let
   inherit (self.lib) devloopCollection otelCollectorSchema;
@@ -107,11 +115,12 @@ let
           # three runs of 3,700 s
           "checks.x86_64-linux.fx-both" = "medium";
         };
+  checkSizesOf = lib.mapAttrs (_: e: { measured = true; } // e);
   rulesOver =
     checks:
     (self.lib.fleetAlertRules {
       inherit lib;
-      checkSizes = lib.mapAttrs (_: e: { measured = true; } // e) checks;
+      checkSizes = checkSizesOf checks;
     }).rules;
   ruleIn =
     alert: rules: lib.findFirst (r: r.alert == alert) (throw "alert-rule-sql: no ${alert} rule") rules;
@@ -175,26 +184,41 @@ let
       "SHA256:fx-declared-b"
     ]
   ];
+  loginArgs = {
+    declaredLogins = lib.concatMapStringsSep ",\n" (
+      row: "(${lib.concatMapStringsSep ", " (v: "'${v}'") row}, false, false)"
+    ) declaredLoginRows;
+    giteaLogin = {
+      host = "magnetite";
+      account = "gitea";
+    };
+  };
   loginRuleOver =
     args:
     ruleIn "SshLoginWithUndeclaredKey"
-      (self.lib.fleetAlertRules (
-        {
-          inherit lib;
-          declaredLogins = lib.concatMapStringsSep ",\n" (
-            row: "(${lib.concatMapStringsSep ", " (v: "'${v}'") row}, false, false)"
-          ) declaredLoginRows;
-          giteaLogin = {
-            host = "magnetite";
-            account = "gitea";
-          };
-        }
-        // args
-      )).rules;
+      (self.lib.fleetAlertRules ({ inherit lib; } // loginArgs // args)).rules;
   judgedStart = "2000-01-01T00:00:00Z";
   loginRule = loginRuleOver { };
   judgedRule = loginRuleOver { loginJudgedFrom = judgedStart; };
   silentRule = ruleIn "SshLoginRecordSilent" (self.lib.fleetAlertRules { inherit lib; }).rules;
+  sqlRules = map (r: { inherit (r) alert database expr; }) (
+    lib.filter (r: (r.language or "") == "sql")
+      (self.lib.fleetAlertRules (
+        {
+          inherit lib;
+          checkSizes = checkSizesOf sizeChecks;
+          convergence = fixture // {
+            laptops = [ "fx-old-wait" ];
+          };
+          machineSystems = lib.genAttrs (lib.concatLists waves) (_: "x86_64-linux");
+          loginJudgedFrom = judgedStart;
+        }
+        // loginArgs
+      )).rules
+  );
+  # The partitions the store scans and aggregates in, which it otherwise takes
+  # from the CPU count; with one, no query can split a group.
+  queryParallelism = 4;
 in
 {
   perSystem =
@@ -227,7 +251,8 @@ in
               environment.systemPackages = [ pkgs.curl ];
               services.greptimedb = {
                 databases = { inherit (otelCollectorSchema.databases) devloop fleet; };
-                tables.devloop = [ devloopCollection.ddl.deploy_record ];
+                tables.devloop = lib.attrValues devloopCollection.ddl;
+                settings.query.parallelism = queryParallelism;
               };
               environment.etc = {
                 "alert-rule-sql/users".text = ''
@@ -244,7 +269,9 @@ in
           testScript = ''
             import datetime
             import json
+            import re
             import shlex
+            from collections import Counter
 
             DEPLOYED = json.loads(${builtins.toJSON (builtins.toJSON deployed.expr)})
             DAILY = json.loads(${builtins.toJSON (builtins.toJSON (dailyListOf fixture).expr)})
@@ -266,10 +293,10 @@ in
             assert ${builtins.toJSON deployed.database} == "devloop", "ConvergenceHeldOrWaiting is not on devloop"
 
 
-            def sql(user, query):
+            def sql(user, query, db="devloop"):
                 cmd = [
                     "curl", "-sS", "-o", "/tmp/answer", "-w", "%{http_code}", "-u", f"{user}:{PASSWORDS[user]}",
-                    "--data-urlencode", f"sql={query}", "http://127.0.0.1:4000/v1/sql?db=devloop",
+                    "--data-urlencode", f"sql={query}", f"http://127.0.0.1:4000/v1/sql?db={db}",
                 ]
                 status = store.succeed(shlex.join(cmd)).strip()
                 answer = store.succeed("cat /tmp/answer")
@@ -277,8 +304,8 @@ in
                 return json.loads(answer)["output"][0]
 
 
-            def rows(query):
-                return sql("regulator", query)["records"]["rows"]
+            def rows(query, db="devloop"):
+                return sql("regulator", query, db)["records"]["rows"]
 
 
             store.wait_for_unit("greptimedb-schema.service", timeout=120)
@@ -292,7 +319,6 @@ in
 
             SIZE = json.loads(${builtins.toJSON (builtins.toJSON sizeRule.expr)})
             assert ${builtins.toJSON sizeRule.database} == "devloop", "CheckOutgrewItsClass is not on devloop"
-            sql("admin", json.loads(${builtins.toJSON (builtins.toJSON devloopCollection.ddl.ci_attribute)}))
             SIZE_ROWS = []
 
 
@@ -691,7 +717,6 @@ in
             DECLARED = json.loads(${builtins.toJSON (builtins.toJSON declaredLoginRows)})
             assert ${builtins.toJSON loginRule.database} == "devloop", "SshLoginWithUndeclaredKey is not on devloop"
             assert ${builtins.toJSON silentRule.database} == "devloop", "SshLoginRecordSilent is not on devloop"
-            sql("admin", json.loads(${builtins.toJSON (builtins.toJSON devloopCollection.ddl.login_event)}))
             LOGIN_ROWS = []
 
 
@@ -839,6 +864,129 @@ in
                     got = silent(SILENT.replace(old, new))
                     assert got == expected, f"mutant {name} read {got}"
                     print(f"mutant {name} rejected: it returns {got}", flush=True)
+
+            SQL_RULES = json.loads(${builtins.toJSON (builtins.toJSON sqlRules)})
+            PER_SERIES = '"distribution":"PerSeries"'
+
+
+            def plan_of(query, db="devloop"):
+                """The store's plan as run, with a section for each table read; EXPLAIN alone omits those."""
+                return "\n".join(row[-1] for row in rows("EXPLAIN ANALYZE " + query, db))
+
+
+            def scans_of(plan):
+                return [line.strip().split(" metrics=", 1)[0] for line in plan.splitlines() if re.search(r"Scan: region=\d+\(", line)]
+
+
+            def refuse_split_groups(alert, db, query):
+                plan = plan_of(query, db)
+                scans = scans_of(plan)
+                read = Counter(r for peers in re.findall(r"peers=\[([^\]]*)\]", plan) for r in re.findall(r"(\d+)\(", peers))
+                shown = Counter(r for scan in scans for r in re.findall(r"region=(\d+)\(", scan))
+                assert read and not read - shown, (
+                    f"{alert}: the plan does not show every table the rule reads (regions read {dict(read)}, shown {dict(shown)}), "
+                    f"so its scans cannot be judged; give the tables fixture rows that reach each of its joins:\n{plan}"
+                )
+                split = [scan for scan in scans if PER_SERIES in scan]
+                assert not split, (
+                    f"{alert}: this store version can return a group of this rule in several rows, each with part of its count, because "
+                    "a query in it sorts by its table's leading primary-key columns, which is unsafe with GROUP BY or DISTINCT. Remove that "
+                    "ORDER BY (the evaluator ignores row order), or group by CAST(<column> AS STRING) AS <alias> and order by the "
+                    "alias; see 'Reaching the SQL API' under 'Querying devloop' in "
+                    "packages/docs/src/content/docs/development/operations/fleet-observability.md. "
+                    f"The scans the store reads in PerSeries partitions: {split}"
+                )
+                return scans
+
+
+            # Several of the store's 1,024-row read batches: it deals batches,
+            # not rows, to the partitions.
+            CONTROL_LOGINS = 4000
+            for start in range(0, CONTROL_LOGINS, 1000):
+                sql(
+                    "admin",
+                    'INSERT INTO "login_event" ("host", "pid", "received_at", "ts") VALUES '
+                    + ", ".join(f"('control', {pid}, '{at(3 * DAY)}', '{at(3 * DAY)}')" for pid in range(start, start + 1000)),
+                )
+
+            with subtest("the store splits the groups of a query ordered by a leading key column, and its plan says so"):
+                control = "SELECT host, count(*) FROM login_event GROUP BY host ORDER BY host"
+                whole = "SELECT CAST(host AS STRING) AS h, count(*) FROM login_event GROUP BY h ORDER BY h"
+                PARTITIONS = ${toString queryParallelism}
+                whole_plan = plan_of(whole)
+                assert re.search(rf"partitioning=Hash\(.*\], {PARTITIONS}\)", whole_plan), (
+                    f"the store does not run a query in the {PARTITIONS} partitions this test sets with query.parallelism, so the control "
+                    "query may have nothing to split over, and neither its answer nor this failure says anything about how the store "
+                    "plans it. Keep the guard, and find the setting's name in this store version's configuration reference; without it "
+                    f"the store uses one partition per CPU:\n{whole_plan}"
+                )
+                right = rows(whole)
+                got = rows(control)
+                plan = plan_of(control)
+                print(f"control: {len(got)} rows for {len(right)} hosts: {got}\n{plan}", flush=True)
+                counts = dict(right)
+                assert len(counts) == len(right) and counts["control"] == CONTROL_LOGINS, right
+                assert len(got) > len(right), (
+                    "the store returned whole groups for the control query, so this guard no longer shows anything. If the store was "
+                    "upgraded to a version that answers this query rightly (GreptimeDB 1.3.0 carries the upstream fix), remove the guard, "
+                    "its control and its mutant, and the ORDER BY constraint in modules/nixos/fleet-alert/rules.nix's header, in "
+                    "modules/README.md's section on this test and in fleet-observability.md; otherwise re-derive the guard: find a "
+                    "query this version splits and what its plan shows. "
+                    f"Answer: {got}"
+                )
+                parts: Counter[str] = Counter()
+                for host, count in got:
+                    parts[host] += count
+                assert parts == counts, (got, right)
+                assert any(PER_SERIES in scan for scan in scans_of(plan)), (
+                    f"the store split the control query's groups, but its plan does not show {PER_SERIES}, so the guard cannot see the "
+                    f"shape; re-derive the marker from this plan:\n{plan}"
+                )
+                refuse_split_groups("the query grouped by a cast", "devloop", whole)
+
+            # Rows that reach every join of the rules no case above runs.
+            sql(
+                "admin",
+                'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "outputs_out", "started_at", "finished_at", "commit_sha", '
+                '"branch", "project") VALUES '
+                + ", ".join(
+                    f"(5000, 'checks.x86_64-linux.nixos-{host}', 'succeeded', '/nix/store/new-{host}', '{at(100 * HOUR + 60)}', "
+                    f"'{at(100 * HOUR)}', '{COMMIT['a']}', 'main', 'cameronraysmith/vanixiets')"
+                    for host in HOSTS
+                ),
+            )
+            sql(
+                "admin",
+                'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "pr_number") VALUES '
+                f"(1, '{at(2 * HOUR)}', '{at(2 * HOUR)}', '{at(HOUR)}', 'failed', 1)",
+            )
+            sql(
+                "admin",
+                'INSERT INTO "eval_run" ("build_id", "evaluator", "exit_status", "ts") VALUES '
+                f"(1, 'iets', 1, '{at(2 * HOUR)}')",
+            )
+            sql(
+                "admin",
+                'INSERT INTO "runtime_test_result" ("host", "test", "class", "limit_s", "outcome", "script_ms", "finished_at") VALUES '
+                f"('pyrite', 'fx-test', 'small', 60, 'passed', 1000, '{at(HOUR)}')",
+            )
+
+            with subtest("no SQL rule's plan reads a table in partitions that split its groups"):
+                for rule in SQL_RULES:
+                    scans = refuse_split_groups(rule["alert"], rule["database"], rule["expr"])
+                    print(f"{rule['alert']}: {len(scans)} scans, none PerSeries: {scans}", flush=True)
+
+            with subtest("a rule whose plan can split its groups is refused"):
+                old = "SELECT DISTINCT CAST(host AS STRING) AS host FROM login_event WHERE received_at >= now() - INTERVAL '24 hours'"
+                assert old in SILENT, "mutant orderedKey found nothing to replace"
+                mutated = SILENT.replace(old, old.replace("CAST(host AS STRING) AS host", "host") + " ORDER BY host LIMIT 1000")
+                refusal = ""
+                try:
+                    refuse_split_groups("SshLoginRecordSilent", "devloop", mutated)
+                except AssertionError as e:
+                    refusal = str(e)
+                assert "group of this rule in several rows" in refusal, f"mutant orderedKey was not refused for its split groups: {refusal!r}"
+                print(f"mutant orderedKey rejected: {refusal}", flush=True)
           '';
         };
       };
