@@ -396,7 +396,7 @@ update_near_misses=(
 # the rule and ran nothing; otherwise prints why.
 refused_as() {
   [[ $status == 77 ]] || { echo "$1 $2: exit $status, not 77: $err"; return 1; }
-  grep -q 'deploys and uploads run only from a deployer' <<<"$err" || { echo "$1 $2: no rule in: $err"; return 1; }
+  grep -q 'this command deploys or uploads, and that does not run with a root or operator key in reach' <<<"$err" || { echo "$1 $2: no rule in: $err"; return 1; }
   [[ ! -e "$work/ran" ]] || { echo "$1 $2: the deploy ran: $(cat "$work/ran")"; return 1; }
 }
 

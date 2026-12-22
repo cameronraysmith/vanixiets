@@ -27,8 +27,8 @@ Before it activates, a deploy appends a hold line to the host's deploy record, 2
 While the hold is active, comin's gate converges nothing on the host, so the session can keep working on what it deployed.
 A hold ends only when it expires or is released; a merge to `main` does not end it.
 `release <host>` ends the newest active hold on the host. It is allowed to the session that set that hold (the same requester and the same `--session`) and to the person steering through their steering key, which releases holds and deploys nothing. While a deploy of the host holds its lock, a release ends busy.
-A deploy that ends without activating (busy, or failed before or in `clan machines update` while the host is read running another system) releases its own hold, and says so; one whose host runs the new system, or cannot be read, after a failed `clan machines update` keeps it.
-A person's own `just host update-ask <host>` holds the host the same way, for 24 h, with the session `hand`, before it activates; only a person with a steering key can set that hold, and only an account holding a root key can run the update, because only the root keys, the recovery key and the fleet deployer read the host's machine key. It runs `with-root-key --alone clan machines update <host>` from a clean clone of `origin/main`, for cinnabar, magnetite, pyrite, argentum and rosegold, and asks for the key's PIN and one touch; it stops before building anything where no root identity is available, as in an agent's session elsewhere, and refuses to update when the clone is no longer `origin/main` unchanged. A failed update releases that hold unless the host runs the new system anyway or cannot be read.
+A deploy that ends without activating (busy, or failed before or during the activation while the host is read running another system) releases its own hold, and says so; one whose host runs the new system, or cannot be read, after a failed activation keeps it.
+A person's own `just host update-ask <host>` holds the host the same way, for 24 h, with the session `hand`, before it activates; only a person with a steering key can set that hold, and only an account holding a root key can run the update, because it uploads the host's stored machine key, which only the root keys and the recovery key open; the fleet deployer opens no machine key and uploads nothing. It runs `with-root-key --alone clan machines update <host>` from a clean clone of `origin/main`, for cinnabar, magnetite, pyrite, argentum and rosegold, and asks for the key's PIN and one touch; it stops before building anything where no root identity is available, as in an agent's session elsewhere, and refuses to update when the clone is no longer `origin/main` unchanged. A failed update releases that hold unless the host runs the new system anyway or cannot be read.
 A Mac whose configuration has a `launchd.user.agents` entry activates only while its primary user is logged in at its desktop, because nix-darwin loads those agents in that user's desktop session and otherwise aborts the activation partway; `update-ask` refuses such a Mac before building or holding it, and nix-darwin PR [#1759](https://github.com/nix-darwin/nix-darwin/pull/1759) would remove the condition.
 A Mac's activation restarts its tincr daemon whenever its mesh host files change, and clan runs that activation in the foreground of the ssh session, so a remote deploy of a Mac whose change touches its mesh host files goes over a path outside the mesh, the Mac's LAN address set as its `HostName` in `~/.ssh/custom_config`, with ssh keep-alives (`ServerAliveInterval`).
 `hand` is a reserved session name that no request may use. While a hand hold is active, `fleet-deploy` refuses to deploy the host, and of the requests only the person's steering key releases it; otherwise it expires.
@@ -40,7 +40,7 @@ A Mac's activation restarts its tincr daemon whenever its mesh host files change
 | 3 | refused | malformed request, host outside the requester's reach, commit not on `main`, NixOS closure not built by CI, a failed `clan vars check`, a hold over 72 h, the reserved session `hand`, a deploy while a hand hold is active, or a release of a hold that is not active or was set by another session; nothing was contacted for a deploy |
 | 4 | busy | another deploy of the host held its lock for 10 minutes, or comin on the host stayed busy for an hour (the deploy's hold is released); for a release, a deploy of the host holds its lock |
 | 5 | unreachable | the host did not answer within 10 s (asleep or away); nothing was queued |
-| 6 | failed | `clan machines update` failed and the host's watcher was stopped; the deploy's hold is released only when the host was read running another system, and stays when it runs the new one or could not be read |
+| 6 | failed | the activation failed and the host's watcher was stopped; the deploy's hold is released only when the host was read running another system, and stays when it runs the new one or could not be read |
 | 7 | unhealthy | deployed and answering, but a unit or job failed, or the newest deploy record line with a closure names another closure; the host keeps the configuration |
 | 8 | rolled back | the host stopped answering after activation, so it returns to its previous system within 5 minutes by itself |
 
@@ -72,7 +72,7 @@ The machine checks fail when a disabled or excluded machine would be in reach, o
 
 - **A requester:** remove their worker owner entry from `flake.fleet.workers` (which also removes their workers) and deploy cinnabar. Their key no longer opens the account.
 - **A target's trust:** a machine that stops being a target loses the deployer's key at its next deploy. To withdraw all trust at once, set `flake.lib.fleetDeployer.keys = null` and deploy the targets from stibnite.
-- **Read access:** remove the target from the targets, then run `clan secrets groups remove-secret fleet-deployers <host>-age.key` and delete the `groups/fleet-deployers` links of its activation vars, followed by `clan vars fix <host>`, on stibnite.
+- **Read access:** there is none to withdraw. A deploy uploads nothing, so no secret is encrypted to the deployer's age key, and `sops-correspondence` fails on one that names its user, its group or its key. The key still opens earlier revisions of the targets' stored machine keys, which have been replaced since (`modules/lib/secret-rotation/machines.nix`).
 
 ## Moving the deployer
 
@@ -81,10 +81,10 @@ To move it, for example to cinnabar's successor:
 
 1. Import `flake.modules.nixos.fleet-deployer` on the new host, set `deployerHost` in `modules/lib/fleet-deployer.nix`, and deploy the new host from stibnite.
 2. Read the new public halves there, as `fleet-deployer`: the age one from `/var/lib/fleet-deployer/keys/age-pq.pub`, the SSH one with `ssh-keygen -y`. Commit them to `flake.lib.fleetDeployer.keys` and `sops/users/fleet-deployer/key.json`.
-3. Replace `sops/users/fleet-deployer/key.json` with the new age key (`clan secrets users add -f`), which re-encrypts every file the `fleet-deployers` group reads. Then deploy each target from stibnite so it trusts the new address and key.
+3. Replace `sops/users/fleet-deployer/key.json` with the new age key (`clan secrets users add -f`); no secret is encrypted to it, so none is re-encrypted. Then deploy each target from stibnite so it trusts the new address and key.
 
 The move rotates both keys.
 
-The group reads exactly what `clan machines update` decrypts on the deployer: each target's machine key and its activation-phase vars.
-When a target gains an activation-phase var, its machine check fails until the var has a `groups/fleet-deployers` link and `clan vars fix <host>` has re-encrypted it.
+The sops group `fleet-deployers` holds the deployer's user alone and reads no secret.
+An activation-phase var reaches a host only at install or by an upload under a root key (`just host update-ask <host>`, `clan vars upload`), never through the deployer.
 `fleet-deployer-keycheck` fails daily, and at start, while the keys' modes, owner or public halves differ from the flake.

@@ -1,5 +1,5 @@
 ---
-description: Force-load the style-and-conventions skill, change existing files only where they change, and route skill discovery through each harness's own catalog rather than a hand-written list.
+description: Force-load the style-and-conventions skill, change existing files only where they change, route skill discovery through each harness's own catalog rather than a hand-written list, and never run openspec init or update where apm manages .agents/.
 ---
 
 ## Development guidelines
@@ -12,3 +12,6 @@ A targeted edit costs output in proportion to the lines that change rather than 
 
 Every other skill in this corpus is discoverable through each harness's own name-and-description catalog; do not maintain or consult a hand-written list here.
 For the topical clustering across apm packages that no catalog reveals, a human maintainer can read `modules/home/ai/plugins/README.md` in this repository under "Corpus orientation".
+
+Never run `openspec init` or `openspec update` in a repository with an `apm.yml` at its root, even when a skill offers it: they overwrite the OpenSpec skills in `.agents/skills/`, which apm generates, and sessions then load those copies.
+Decline and say so.

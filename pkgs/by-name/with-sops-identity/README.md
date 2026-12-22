@@ -45,7 +45,9 @@ The temporary directory, with the guards and the converted key, is removed when 
 
 ## Refused forms
 
-Deploys and uploads run only from a deployer's key file that holds no root stub, so both commands refuse, on their own command line and inside the command:
+Deploys and uploads do not run with a root or operator key in reach.
+The exceptions are the three forms in the next section, which decrypt a machine key only the root keys and the recovery key open.
+Both commands refuse, on their own command line and inside the command:
 
 - `clan machines update`, `clan machines install` and `clan vars upload`, with their short forms `m`, `u` and `va`, except under `with-root-key` the install and upload forms and under `with-root-key --alone` the update form below;
 - `nh os`, `nh darwin` and `nh home` with `switch`, `boot`, `test` or `rollback`;
@@ -70,7 +72,7 @@ stibnite's machine key is open only to the root keys and the recovery key, and s
 
 The third, under `with-root-key --alone` only, is `clan machines update <machine> --flake <dir> --target-host <target>`, optionally followed by `--build-host localhost`: the form `clan-update-ask` runs, with nothing else.
 `<machine>` is one of the hosts `package.nix` lists in `updateHosts` (cinnabar, magnetite, pyrite, argentum and rosegold), and `<dir>` an existing directory.
-Since the re-encryption of every file, only the root keys, the recovery key and the fleet deployer read those hosts' machine keys, which `clan machines update` decrypts to upload, so a person's hand deploy needs a root key.
+Only the root keys and the recovery key open those hosts' stored machine keys, which `clan machines update` decrypts to upload, so a person's hand deploy needs a root key; the fleet deployer opens none of them and uploads nothing.
 It needs `--alone` so that sops sees the root identity and nothing else: not the account's key file under `~/.config/sops/age`, `~/.ssh/id_ed25519` or a `SOPS_AGE_*` variable.
 ssh still works there, because it finds its configuration, keys and known hosts through the account's entry in the password database, not through `HOME`.
 Reading clan's source at the locked revision, an update decrypts with the root key once, the machine key at upload, since main has no missing var for clan to generate; so it asks for one touch, which the first real deploy confirms.

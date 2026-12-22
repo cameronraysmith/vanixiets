@@ -168,7 +168,7 @@ The [Secrets Management Guide](/guides/secrets-management) gives the procedures;
 - **Generated** by clan vars generators (`clan vars generate <machine>`)
 - **Examples**: SSH host keys, zerotier identities, service credentials, certificates
 - **Storage**: `vars/per-machine/<machine>/` and `vars/shared/`, encrypted to each machine's age key, the root keys and the recovery key
-- **Machine keys**: public in `sops/machines/<machine>/key.json`; private in `sops/secrets/<machine>-age.key/secret`, encrypted to the root keys, the recovery key and the key that deploys the machine
+- **Machine keys**: public in `sops/machines/<machine>/key.json`; private in `sops/secrets/<machine>-age.key/secret`, encrypted to the root keys and the recovery key alone
 - **On the host**: sops-nix reads the machine key from `/var/lib/sops-nix/key.txt`, which only `clan machines update`, `clan machines install` and `clan vars upload <machine>` write
 
 ```
@@ -226,7 +226,7 @@ Machine keys (sops/machines)         NixOS bridge keys (secrets/bridge)
 Both systems use sops-nix on the host.
 On NixOS, `clan machines update` installs the machine key and activates.
 Darwin hosts are activated locally with `just activate`, which never installs the machine key, so each darwin host with a machine key needs it installed once; `just activate` stops, naming the command for that host, when the key is missing or differs.
-On stibnite that is `with-root-key clan vars upload stibnite --directory <dir>` followed by `sudo install` of `<dir>/key.txt` into `/var/lib/sops-nix/key.txt`, because only the root keys and the recovery key read its machine key and the SSH form of `clan vars upload` cannot reach stibnite from itself ([Installing a darwin host's machine key](/guides/secrets-management#installing-a-darwin-hosts-machine-key)); for argentum and rosegold the fleet deployer's deploy uploads it.
+On stibnite that is `with-root-key clan vars upload stibnite --directory <dir>` followed by `sudo install` of `<dir>/key.txt` into `/var/lib/sops-nix/key.txt`, because only the root keys and the recovery key read its machine key and the SSH form of `clan vars upload` cannot reach stibnite from itself ([Installing a darwin host's machine key](/guides/secrets-management#installing-a-darwin-hosts-machine-key)); for argentum and rosegold the hand deploy `just host update-ask <host>`, which needs a root key too, uploads it.
 
 ## Machine fleet
 

@@ -83,7 +83,7 @@ rm -rf "$dir"
 Only the root keys and the recovery key read stibnite's stored machine key, so decrypting it takes a YubiKey and a touch; no key kept in a file on stibnite reads it.
 `clan vars upload stibnite` without `--directory` logs in over SSH to stibnite's mesh address, which stibnite cannot reach from itself, and `with-root-key` refuses that form; it allows `--directory`, which writes only `key.txt` into the private temporary directory that the last line removes.
 
-For argentum and rosegold the fleet deployer's deploy (`clan machines update`) uploads the key before it activates.
+For argentum and rosegold, the hand deploy `just host update-ask <host>` uploads the key before it activates; it needs a root key too, and the fleet deployer uploads no key.
 
 `just activate` and `just host darwin <host>` check the key first.
 When the file is missing or holds a different key, they stop before activating and print the expected and found public keys with this command; with `--dry` they print the same message and continue.
