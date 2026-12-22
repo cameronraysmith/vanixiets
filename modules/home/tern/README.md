@@ -6,27 +6,21 @@ created: 2026-12-13
 ## Tern viewer settings
 
 `default.nix` is the viewer aspect for [Tern](https://docs.stencil.so/tern/): on each host `flake.lib.tern.hosts` marks as a viewer, it merges the declared keys of Tern's `settings.json` through `managedConfigs` and exposes Tern's configuration, state, cache and Carly directories as read-only `vanixiets.tern.*` options.
-It installs no Tern package.
-On the Macs Tern is `/Applications/Tern.app`, which updates itself; on a Linux viewer it is the `/nix/var/nix/profiles/tern` profile that `just host tern-install` sets, launched by the desktop entry and PATH entry declared here.
+On a Linux viewer the aspect installs the `stencil-tern` package and its desktop entry, so a new Tern arrives with the host's deploy.
+On the Macs Tern is `/Applications/Tern.app`, which updates itself and which this aspect does not install.
 
 ## Hazards
 
-### After a Tern update on a Mac, restart Tern's sessions
+### A Tern update on a Mac restarts every pane
 
-Doing this ends every background service a session started, such as a file monitor or a local web server, and each must be restarted by whoever owns it.
+Tern.app installs a downloaded update when it quits, or at Restart to Update.
+Tern 1.0 then restarts its session daemon under the new version by itself: every pane comes back, but the program in it is started again.
+An omp session resumes with its own id, because Tern runs `omp --restore <session>` in its pane (`tern docs concepts/lifecycle`, "Daemon restart and upgrade").
+A background service a session started, such as a file monitor or a local web server, ends and must be restarted by whoever owns it.
 
-After Tern.app updates itself, programs that the previous Tern started keep running under the previous Tern's session daemon.
-macOS then refuses them access it grants to Tern: reading folders it protects, such as `~/Downloads`, fails with "Operation not permitted", and the microphone delivers silence.
-Programs started after the update are not affected.
+If a program in a pane is refused access macOS grants to Tern after an update (reading `~/Downloads` fails with "Operation not permitted", or the microphone delivers silence), it still runs under the previous version's daemon, as happened after updates before 1.0.
+Stop Sessions in Tern's menu-bar menu, then reopening Tern, fixes that; Restart session daemon and `tern restart` do not, because they leave the programs under the old daemon.
 
-Restart session daemon in Tern's menu and `tern restart` do not fix this.
-Both hand the panes to the new daemon, but the programs in them stay children of the old one.
+### A deploy does not restart a running Tern on Linux
 
-What fixes it is Stop Sessions in Tern's menu-bar menu, then reopening Tern.
-Every pane comes back under the new daemon, and Tern runs `omp --restore <session>` in each pane that held an omp session, so those sessions resume with their own ids (`tern docs concepts/lifecycle`, "Daemon restart and upgrade").
-
-The likely cause, inferred and not confirmed, is that Tern on these Macs cannot register its launch agent `so.stencil.tern.daemon`: `~/Library/Logs/Tern/tern-daemon.log` records the registration failing with "Invalid argument".
-Without that agent, an update starts the new daemon as a child of the old one, which stays behind.
-No setting here fixes it, and it recurs at each Tern update.
-
-On a Linux viewer macOS's protections do not apply, but a running Tern keeps its old version until its session daemon restarts after `just host tern-install`, as the recipe's last line says.
+A running Tern keeps its old version until its session daemon restarts, from Tern's tray menu or by quitting and reopening Tern.

@@ -48,6 +48,12 @@
       "description": "impressive's vendorText source: the url of pkgs/by-name/impressive/pin.json, SourceForge's RSS listing of /Impressive, one <link> per line; the pin's regex is applied as extractVersion by the jsonata manager.",
       "defaultRegistryUrlTemplate": "https://sourceforge.net/projects/impressive/rss?path=/Impressive",
       "format": "plain"
+    },
+    "stencil-tern": {
+      "description": "stencil-tern's vendorJson source: the url of pkgs/by-name/stencil-tern/pin.json, Stencil's record of Tern's newest Linux build, whose pointer /build/version is the bare version the pin holds.",
+      "defaultRegistryUrlTemplate": "https://build.stencil.so/api/products/tern/latest/linux-x86_64",
+      "format": "json",
+      "transformTemplates": ["{\"releases\": [{\"version\": build.version}]}"]
     }
   },
   "packageRules": [

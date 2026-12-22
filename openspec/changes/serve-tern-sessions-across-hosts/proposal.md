@@ -17,47 +17,66 @@ attempt_log:
 ## Why
 
 The person's Tern sessions live and die with one laptop: closing stibnite's lid or carrying pyrite away ends the work running in them.
-Tern can keep sessions on one host and show them in a window on another, so sessions kept on pyrite and magnetite outlive any one laptop.
-Tern is a closed-beta binary and the fleet's binary cache is public, so the binary must never enter a closure CI builds, and every new way into a host must be scoped, stated and owned before it is enabled.
+Tern can keep sessions on one host and show them on another, so the person can keep long-running work on a host that stays up and reach any host's sessions from any other screen, the phone included.
+Every new way into a host must be scoped, stated and owned before it is enabled.
+
+When this change was first written Tern was a closed-beta binary that the fleet's public binary cache must not serve, and much of the plan existed only to keep it out.
+Tern is now MIT-licensed and its builds download without an account (A701), so that part of the plan is removed; the rules about who can reach a session host stand for their own reasons.
 
 ## What Changes
 
-Part 1, implementable now, creates no credential and starts no service:
+Three hosts each run a Tern session service, reached only over the fleet's private tincr mesh on UDP 8376 with Stencil's relay off:
 
-- A pinned Tern package for Linux, `stencil-tern` (version 0.9.44 and the hash of its Linux archive, never a build id or download address; named so because nixpkgs has an unrelated `tern`), taken from an archive added by hand and excluded from the per-package CI checks. It has no macOS derivation, since nothing here installs Tern on a Mac; the macOS archive's hash is kept as data.
-- An install recipe that realises the pinned package on one NixOS host, as root, with no remote builder, and points a root-owned profile link, `/nix/var/nix/profiles/tern`, at it; that link is how every Tern program on the host is run and what keeps it from garbage collection. It refuses a Mac, so nothing installs on a Mac in this change and the Macs keep the person's own Tern.app.
-- One record per host saying whether it is a Tern viewer, a session host, or both: pyrite viewer and session host, stibnite viewer. Magnetite gets its record with part 3. A record can name a machine with no NixOS configuration here, reached over an SSH forward.
-- A fleet obligation, judged in every host's machine check, that no host's declared package list holds the Tern package, and a check `tern` holding its mutants and the viewer aspect's rules.
-- A viewer home aspect holding Tern's settings as a file Tern may rewrite, not a store link: theme, tabs, prompt, git view, Carly model and the agent-turn notice declared for every viewer; font size declared with a per-host override; `shell` set to fish on session hosts only; the two pane widths left to Tern; nothing else. Any key Tern adds is dropped and named at the next activation, and a setting changed only in Tern's window reverts then unless declared or left to Tern.
+| Host | Serves sessions | Has Tern's window | Enabled |
+|---|---|---|---|
+| stibnite (macOS laptop) | yes, already, from a hand-made launch agent that listens on every interface with the relay up | yes | in this change, by moving that agent to a declared one |
+| pyrite (NixOS laptop) | yes | yes | in this change |
+| magnetite (headless NixOS server) | yes | no | last, in a separate change |
 
-Part 2, held, in this change: first, observe on pyrite where a Tern session's shell runs and what it can do, and that a key not in the authorized-keys file is refused between two hosts; then write the session-host NixOS module and its check from that observation, enable it on pyrite, and create the Tern host key and the Tern-only attach key, each registered for rotation in the commit that creates it.
-The module runs a system unit with `User=` set to the person's account (`tern remote serve --user`, no lingering), listening on pyrite's address on the tincr interface `tinc-vanixiets` on port 8376 with Stencil's relay off; it runs Tern from the profile link, takes nothing from the Tern package but its version string, and refuses to start, loudly, when the installed version differs from the package's or is absent.
+The person's Android phone is a viewer of all three.
+Magnetite holds no attach key, so nothing on it attaches to the other two.
 
-Part 3, a separate later change, enables magnetite after pyrite has served sessions for 14 days without a failed unit or a missed attach, recorded in this change's verify step, under seven stated conditions; its session account is proposed to be a separate account outside wheel, not a Nix trusted user and reading no secret, and becomes the admin account only in the person's words.
+Landed, and kept: one record per host of its Tern roles, and a home aspect holding Tern's settings as a file Tern may rewrite, with Tern's paths as read-only options.
 
-What a session host gives an attached viewer: a shell, and any program that shell runs, as the account the session host serves as (on pyrite the person's own account); whether that shell can run sudo and write the account's home, and whether the unit's memory limit binds it, depends on where Tern places a session's shell, which part 2 observes before the unit is written, so this change promises neither sudo nor a sandbox until then.
-Attaching needs the Tern-only attach key held by the person.
-Transport limit: stibnite-to-pyrite traffic is classical QUIC inside a classical tincr exchange until stibnite's mesh link is post-quantum, weaker than OpenSSH's post-quantum key exchange against traffic recorded now and decrypted later.
-A session host's fingerprint is trusted on first use unless read from its console or a trusted SSH session; it is never taken from a first Tern connection.
-No Tern binary enters any closure CI builds, because the binary cache is public and the product is closed beta; the build service holds no archive, so a closure that took the package would fail to build there, and on the Macs that holds throughout this change.
+Part 1, the package, creates no credential and starts no service:
+
+- On Linux, Tern is an ordinary package, `stencil-tern` (so named because nixpkgs has an unrelated `tern`): Stencil's prebuilt 1.0.1 archive fetched from its public address, built by CI, served by the fleet's public cache, and arriving with each host's deploy. The version, build id and sha256 are pinned in the repository and Renovate proposes each new release.
+- A Linux viewer's home installs that package, and its desktop entry runs it.
+- What only kept the closed-beta binary out is removed: the hand-added archive, the `tern-install` package, app and recipe, the profile link `/nix/var/nix/profiles/tern`, the exclusion from the per-package checks, and the fleet obligation `ternInNoPackageList`.
+- On the Macs, Tern.app comes from Homebrew's cask `stencil-tern`, and Tern keeps updating itself there. Replacing the app ends the program in every pane, so the person at the Mac chooses when. Handing the existing `/Applications/Tern.app` to Homebrew waits for the person's explicit go and for both to hold the same version.
+
+Part 2, the session services on stibnite and pyrite:
+
+- pyrite: observe where a Tern session's shell runs and what it can do, and that a key not in the authorized-keys file is refused between two hosts; then write the session-host NixOS module and its check from that observation and enable it. The module runs a system unit with `User=` set to the person's account (`tern remote serve --user`, no lingering), from the package, listening on pyrite's mesh address only; restarting the unit leaves its sessions running, so a deploy does not end them.
+- stibnite: replace the hand-made launch agent with a declared one that listens on the mesh address with the relay off, keeping its label, file and state directory. This waits until the phone has been seen in the service's log attaching over the mesh, and for the person's explicit go.
+- Each Tern host key and any attach key is registered for rotation in the commit that creates it or first declares it.
+
+Part 3, a separate later change, enables magnetite after pyrite has served sessions for 14 days without a failed unit or a missed attach, recorded in this change's verify step, under the conditions in the design's migration plan.
+
+Not decided: which keys may attach to each host, and which account magnetite's sessions run as. The design's open questions give the proposal for each.
+
+What a session host gives an attached viewer: a shell, and any program that shell runs, as the account the session host serves as (on pyrite and stibnite the person's own account); whether on pyrite that shell can run sudo and write the account's home, and whether the unit's memory limit binds it, depends on where Tern places a session's shell, which part 2 observes before the unit is written, so this change promises neither sudo nor a sandbox there until then.
+Transport limit: Tern's own key exchange is classical (A707). Between stibnite, pyrite and magnetite the mesh link beneath it is post-quantum (A706). The phone's mesh links are classical, because its mesh client has no post-quantum exchange, so the phone's sessions are weaker than an OpenSSH connection against traffic recorded now and decrypted later.
+A session host's fingerprint is trusted on first use unless read from its console or a trusted SSH session; it is never recorded from a first Tern connection.
 Whether each host's Tern state directory, which holds its host key, is backed up is not known and is recorded as open.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `tern-session-hosting` (behavioral): what the person gets: sessions kept on a session host and attached from a viewer, who an attached viewer acts as, reach confined to the fleet's private mesh, a pinned and verifiable session-host identity, no binary published, bounded memory, and settings that stay as declared.
-- `tern-session-hosting-interface` (interface): the pinned package and its exclusion, the profile link and the install recipe, the per-host Tern record, the viewer aspect's settings file and paths, the `ternInNoPackageList` fleet obligation, and the session module's options, unit, version check, firewall and its no-package assertion, each guard with one mutant per guarded property; the `requireFile` source is the end-to-end backstop.
-  Trust boundary: these properties guarantee only what the repository evaluates and builds and what the install recipe does on a host; they do not guarantee what Tern's binary does once run (its self-update, what it accepts before authenticating, what it sends anywhere), that Stencil's builds match the recorded hashes' intent, that the mesh's key exchange resists a future quantum adversary on a classical link, that the binary at the profile link is the one the recipe put there (root and every Nix trusted user can replace it), or that a viewer's host is free of hostile software.
+- `tern-session-hosting` (behavioral): what the person gets: sessions kept on a session host and attached from a viewer, sessions that outlive a restart of the service, who an attached viewer acts as, reach confined to the fleet's private mesh, a verifiable session-host identity, bounded memory, a Mac's Tern replaced only when the person there chooses, and settings that stay as declared.
+- `tern-session-hosting-interface` (interface): the pinned package and its check, the per-host Tern record, the viewer aspect's settings file, paths and package, the Homebrew cask on the Macs, the session module's options, unit, firewall and limits, and stibnite's declared launch agent.
+  Trust boundary: these properties guarantee only what the repository evaluates, builds and declares; they do not guarantee what Tern's binary does once run (what it accepts before authenticating, what it sends anywhere, how it updates itself on a Mac), that Stencil's prebuilt archive corresponds to its published source, that the mesh's key exchange resists a future quantum adversary on a classical link, or that a viewer's host is free of hostile software.
 
 ### Modified Capabilities
 
-- `world-assumptions` (world): adds A701 to A712 about Tern 0.9.44, the mesh's key exchange and the public binary cache, two of them open until observed on pyrite, and the designations the `tern-session-hosting` requirements use.
+- `world-assumptions` (world): adds A701 to A712 and A736 to A739 about Tern, its Homebrew cask, the mesh's key exchange and the public binary cache, with A703 and A711 to be observed on pyrite before the session module is written, and the designations the `tern-session-hosting` requirements use.
 
 ## Impact
 
-Part 1 new: `pkgs/by-name/stencil-tern/`, `pkgs/by-name/tern-install/`, `modules/apps/tern-install.nix`, a `tern-install` recipe in `justfiles/host.just`, `modules/lib/tern.nix`, a Tern home aspect under `modules/home/`, the fleet obligation `ternInNoPackageList` judged in every host's machine check, and the check `tern`; edited: `modules/checks/packages.nix` (exclusion and size entries).
-Part 2 new: `modules/nixos/tern-remote.nix` and its check, pyrite's import of it, the two rotation-registry entries and the recorded fingerprint.
-pyrite and stibnite embed their homes in their system configurations, so the viewer aspect moves both hosts' toplevels and reaches them with their next system deploy, which rewrites Tern's `settings.json` there; on stibnite that writes only inside the account's home, a user-level effect needing no darwin clone test.
-No credential is created in part 1, and no unit starts until part 2.
-Carly's memory link and sync job, owned elsewhere, read this change's paths and land after it; burst compute nodes as session hosts belong to `attach-burst-nodes-over-ssh`.
+Part 1 edits `pkgs/by-name/stencil-tern/`, `modules/home/tern/`, `modules/lib/tern.nix`, `modules/checks/tern.nix`, `modules/checks/packages.nix`, `modules/checks/machines.nix` and the Mac's Homebrew cask list, and deletes `pkgs/by-name/tern-install/`, `modules/apps/tern-install.nix` and the `tern-install` recipe in `justfiles/host.just`.
+Part 2 adds `modules/nixos/tern-remote.nix` and its check, pyrite's import of it, stibnite's launch agent, the rotation-registry entries and the recorded fingerprints.
+pyrite embeds its home in its system configuration, so the package enters pyrite's toplevel and is downloaded by its next deploy; the profile link the removed recipe left on pyrite is deleted by hand after that deploy.
+Recording stibnite as a session host also makes its Tern settings declare `shell = "fish"`, because the aspect declares that on every session host.
+The cask and the launch agent reach beyond the account's own home or end running sessions on a person's Mac, so each waits for the person's explicit go.
+Carly's memory link and sync job, owned elsewhere, read this change's paths; burst compute nodes as session hosts belong to `attach-burst-nodes-over-ssh`.
