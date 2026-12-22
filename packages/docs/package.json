@@ -44,7 +44,7 @@
     "astro": "7.5.3"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@cloudflare/vite-plugin": "2.2.2",
     "@playwright/test": "1.65.1",
     "@semantic-release/changelog": "^8.0.0",
