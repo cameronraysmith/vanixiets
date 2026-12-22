@@ -1,11 +1,8 @@
-# checks.x86_64-linux.tern judges the Tern feature's rules, each with mutants
-# that must be rejected by message: the ternInNoPackageList judge over literal
-# hosts, one per class and package list; the viewer aspect on a standalone
-# home with a stub osConfig (fish only on a session host, the two widths
-# app-owned, the profile's desktop entry and PATH entry on a Linux viewer
-# only, nothing delivered where viewer is false or no record exists);
-# and tern-install's derivation naming no Tern derivation. The comparisons run
-# in the builder.
+# checks.x86_64-linux.tern judges the viewer aspect on a standalone home with
+# a stub osConfig, with mutants that must be rejected by message: fish only on
+# a session host, the two widths app-owned, the package and its desktop entry
+# on a Linux viewer only, nothing delivered where viewer is false or no record
+# exists. The comparisons run in the builder.
 {
   self,
   inputs,
@@ -16,65 +13,10 @@
   perSystem =
     {
       pkgs,
-      self',
       system,
       ...
     }:
     let
-      ternPackage = self'.packages.stencil-tern;
-
-      judge = self.lib.tern.packageListFailures;
-      message =
-        where:
-        "fixture: ${where} holds stencil-tern, a closed-beta build no closure nixbot builds may hold";
-      host = class: lists: {
-        nixpkgs.hostPlatform.system = if class == "darwin" then "aarch64-darwin" else "x86_64-linux";
-        environment.systemPackages = lists.system or [ ];
-        users.users.fixture.packages = lists.user or [ ];
-        home-manager.users.fixture.home.packages = lists.home or [ ];
-      };
-      listWhere = {
-        system = "environment.systemPackages";
-        user = "users.users.fixture.packages";
-        home = "home-manager.users.fixture.home.packages";
-      };
-      packageCases = {
-        clean = {
-          got = judge "fixture" (host "nixos" { });
-          want = [ ];
-        };
-        nixpkgsTern = {
-          got = judge "fixture" (
-            host "nixos" {
-              system = [
-                {
-                  pname = "tern";
-                  version = "2.4.3";
-                }
-              ];
-            }
-          );
-          want = [ ];
-        };
-      }
-      // lib.listToAttrs (
-        lib.concatMap
-          (
-            class:
-            lib.mapAttrsToList (
-              list: where:
-              lib.nameValuePair "${class}-${list}" {
-                got = judge "fixture" (host class { ${list} = [ (ternPackage.overrideAttrs (_: { })) ]; });
-                want = [ (message where) ];
-              }
-            ) listWhere
-          )
-          [
-            "nixos"
-            "darwin"
-          ]
-      );
-
       widths = [
         "file_tree.width"
         "git.inspector_width"
@@ -119,7 +61,7 @@
             own
           ];
         }).config;
-      profileBin = "/nix/var/nix/profiles/tern/bin";
+      isTern = p: (p.pname or null) == "stencil-tern";
       # The aspect's rules for a record, independent of how the module
       # writes them.
       rules =
@@ -130,7 +72,8 @@
           entry = h.managedConfigs.tern or null;
           launch = viewer && !isDarwin;
           desktop = h.xdg.desktopEntries.Tern or null;
-          onPath = lib.elem profileBin h.home.sessionPath;
+          installed = lib.any isTern h.home.packages;
+          exe = lib.getExe (lib.findFirst isTern pkgs.hello h.home.packages);
           where = if isDarwin then "on darwin" else "where viewer is false";
         in
         lib.optional (!viewer && entry != null) "managedConfigs.tern is delivered where viewer is false"
@@ -143,15 +86,12 @@
           ++ lib.optional (entry.appOwned != widths) "appOwned is ${builtins.toJSON entry.appOwned}"
         )
         ++ lib.optional (launch && desktop == null) "a Linux viewer has no Tern desktop entry"
+        ++ lib.optional (launch && !installed) "a Linux viewer lacks the Tern package"
         ++ lib.optional (
-          launch && desktop != null && desktop.exec != "${profileBin}/tern"
-        ) "the Tern desktop entry runs ${builtins.toJSON desktop.exec}"
-        ++ lib.optional (
-          launch && desktop != null && (desktop.settings.TryExec or null) != "${profileBin}/tern"
-        ) "the Tern desktop entry's TryExec is ${builtins.toJSON (desktop.settings.TryExec or null)}"
-        ++ lib.optional (launch && !onPath) "a Linux viewer lacks ${profileBin} on sessionPath"
+          launch && installed && desktop != null && desktop.exec != exe
+        ) "the Tern desktop entry runs another program than the installed package"
         ++ lib.optional (!launch && desktop != null) "a Tern desktop entry is delivered ${where}"
-        ++ lib.optional (!launch && onPath) "${profileBin} is on sessionPath ${where}";
+        ++ lib.optional (!launch && installed) "the Tern package is delivered ${where}";
       homeCase =
         args: want:
         let
@@ -191,36 +131,17 @@
           hostName = "session-only";
           own.xdg.desktopEntries.Tern = {
             name = "Tern";
-            exec = "${profileBin}/tern";
+            exec = "tern";
           };
         } [ "a Tern desktop entry is delivered where viewer is false" ];
-      };
-
-      # The derivations a derivation's attributes name directly: runtimeInputs
-      # reach tern-install's script text, so a Tern among them appears here.
-      ternDrvs = map (d: builtins.unsafeDiscardStringContext d.drvPath) [
-        ternPackage
-        ternPackage.src
-      ];
-      contextOf =
-        v:
-        if builtins.isString v then
-          lib.attrNames (builtins.getContext v)
-        else if builtins.isList v then
-          lib.concatMap contextOf v
-        else
-          [ ];
-      ternInputs =
-        drv: lib.filter (p: lib.elem p ternDrvs) (lib.concatMap contextOf (lib.attrValues drv.drvAttrs));
-      installCases = {
-        tern-install = {
-          got = ternInputs self'.packages.tern-install;
-          want = [ ];
-        };
-        mutant-runtime-input = {
-          got = ternInputs (self'.packages.tern-install.override { openssh = ternPackage; });
-          want = [ (builtins.unsafeDiscardStringContext ternPackage.drvPath) ];
-        };
+        mutant-package-dropped = homeCase {
+          hostName = "session-viewer";
+          own.home.packages = lib.mkForce [ ];
+        } [ "a Linux viewer lacks the Tern package" ];
+        mutant-other-program = homeCase {
+          hostName = "session-viewer";
+          own.xdg.desktopEntries.Tern.exec = lib.mkForce "/bin/false";
+        } [ "the Tern desktop entry runs another program than the installed package" ];
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
@@ -229,15 +150,13 @@
         pkgs.runCommand "tern"
           {
             nativeBuildInputs = [ pkgs.jq ];
-            cases = builtins.toJSON {
-              inherit packageCases homeCases installCases;
-            };
+            cases = builtins.toJSON { inherit homeCases; };
             passAsFile = [ "cases" ];
           }
           ''
             set -euo pipefail
-            jq -e '(.packageCases | length) == 8 and (.homeCases | length) == 9 and (.installCases | length) == 2' "$casesPath" > /dev/null \
-              || { echo "tern: expected 8 package, 9 home and 2 install cases" >&2; exit 1; }
+            jq -e '(.homeCases | length) == 11' "$casesPath" > /dev/null \
+              || { echo "tern: expected 11 home cases" >&2; exit 1; }
             wrong=$(jq -r '
               to_entries[] | .key as $set | .value | to_entries[]
               | select(.value.got != .value.want)

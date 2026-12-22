@@ -70,7 +70,6 @@
         "resolverReloadObligations"
         "secret-rotation-entries"
         "sopsBootInstallObligations"
-        "ternInNoPackageList"
         "testAccounts"
         "zenBrowserObligations"
       ];

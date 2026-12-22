@@ -2,8 +2,8 @@
 # settings.json as a managed file, since Tern saves by rename and would
 # replace a store symlink. Every primary attachment's home imports it; it
 # takes effect where flake.lib.tern.hosts says viewer, adding shell = fish on
-# a session host. It installs no Tern package (Tern.app updates itself); on
-# Linux it launches the profile tern-install fills, by its literal path.
+# a session host. A Linux viewer gets the stencil-tern package; on a Mac the
+# window is Tern.app, which updates itself and is not installed here.
 { config, ... }:
 let
   managedConfigsModule = config.flake.modules.homeManager.managedConfigs;
@@ -113,19 +113,16 @@ in
           lib.nameValuePair "${lib.removePrefix "${home}/" cfg.configDir}/plugins/${name}" { inherit source; }
         ) cfg.plugins;
 
-        # Literal profile paths: the package would put Tern in this closure.
+        home.packages = lib.mkIf (!isDarwin) [ pkgs.stencil-tern ];
         xdg.desktopEntries.Tern = lib.mkIf (!isDarwin) {
           name = "Tern";
-          exec = "/nix/var/nix/profiles/tern/bin/tern";
+          exec = lib.getExe pkgs.stencil-tern;
           terminal = false;
           categories = [
             "System"
             "TerminalEmulator"
           ];
-          # Hidden until tern-install has filled the profile.
-          settings.TryExec = "/nix/var/nix/profiles/tern/bin/tern";
         };
-        home.sessionPath = lib.mkIf (!isDarwin) [ "/nix/var/nix/profiles/tern/bin" ];
       };
     };
 }

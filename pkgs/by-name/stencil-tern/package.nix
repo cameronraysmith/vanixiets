@@ -1,16 +1,13 @@
-# Tern, Stencil's closed-beta terminal, from an archive added to the store by
-# hand: version and hashes only, never a download address or build id. It is
-# excluded from the per-package checks and held out of every package list
-# (lib/tern.nix), because a closure holding it would reach the public cache.
-# Named stencil-tern because nixpkgs' tern is an unrelated tool. Only Linux is
-# built; the Macs run the self-updating Tern.app, and passthru.archives keeps
-# the macOS archive's hash as data. Null on every other system. A Linux copy
-# lives in the read-only store and cannot update itself, so each Stencil
-# release is a version bump here and a tern-install run on each Linux host.
+# Tern, Stencil's terminal multiplexer, from Stencil's own Linux build.
+# Named stencil-tern because nixpkgs' tern is an unrelated tool. The download
+# address names a build id as well as the version, so pin.json holds the id
+# and the archive's sha256 as two values realize-pin reads from Stencil's
+# record of that version. Null on every other system: the Macs run Tern.app,
+# which updates itself. A copy in the read-only store cannot.
 {
   lib,
   stdenv,
-  requireFile,
+  fetchurl,
   makeWrapper,
   patchelf,
   glib,
@@ -32,18 +29,12 @@
   zenity,
 }:
 let
-  version = "0.9.58";
-
-  archives = {
-    x86_64-linux = {
-      name = "Tern-${version}-linux-x86_64.tar.gz";
-      hash = "sha256-r/Qvk9S3+UAptAaJpCd564NULP4JdVgm1J28f13EGTQ=";
-    };
-    aarch64-darwin = {
-      name = "Tern-${version}-macos-arm64.zip";
-      hash = "sha256-EFTUCeRCDR98oZ8p33W31Xxvbj2y3I5g2NA+v1d7UJE=";
-    };
-  };
+  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "stencil-tern"; })
+    pin
+    pinPlan
+    ;
+  inherit (pin) version;
+  build = pin.artifacts.build.fileValue.value;
 
   runtimeLibraryPath = lib.makeLibraryPath [
     stdenv.cc.cc.lib
@@ -76,16 +67,9 @@ else
     pname = "stencil-tern";
     inherit version;
 
-    src = requireFile {
-      inherit (archives.x86_64-linux) name hash;
-      message = ''
-        Tern ${version} is a closed-beta build with no public download.
-        Download ${archives.x86_64-linux.name} into ~/Downloads/installers/tern/
-        while signed in to Stencil, then install it on a host, which adds it to
-        that host's store:
-
-          just host tern-install <host> ~/Downloads/installers/tern/${archives.x86_64-linux.name}
-      '';
+    src = fetchurl {
+      url = "https://build.stencil.so/d/tern/${build}/Tern-${version}-linux-x86_64.tar.gz";
+      sha256 = pin.artifacts.sha256.fileValue.value;
     };
 
     sourceRoot = "tern";
@@ -118,12 +102,12 @@ else
       runHook postInstall
     '';
 
-    passthru = { inherit archives; };
+    passthru = { inherit pin pinPlan; };
 
     meta = {
-      description = "Multiplexing terminal with remote sessions (Stencil closed beta)";
-      homepage = "https://stencil.so/tern";
-      license = lib.licenses.unfree;
+      description = "Multiplexing terminal with remote sessions";
+      homepage = "https://github.com/stencil-hq/tern";
+      license = lib.licenses.mit;
       sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
       platforms = [ "x86_64-linux" ];
       mainProgram = "tern";
