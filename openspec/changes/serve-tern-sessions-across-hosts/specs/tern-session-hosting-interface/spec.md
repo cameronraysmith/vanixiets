@@ -41,12 +41,12 @@ These properties SHALL be read as guaranteeing only what the repository evaluate
 
 ### Requirement: The host records name each host's Tern roles
 
-`flake.lib.tern.hosts` SHALL hold one record per host taking part, `{ viewer : bool; sessionHost : null | { fingerprint : null | string; account : string; reachesRoot : bool }; }`, keyed by name and not requiring a `flake.fleet.hosts` entry: pyrite, a viewer with a `sessionHost`; stibnite, a viewer whose `sessionHost` is null until its declared agent is in the configuration; and none for magnetite until it is enabled, then with `viewer = false`.
+`flake.lib.tern.hosts` SHALL hold one record per host taking part, `{ viewer : bool; sessionHost : null | { fingerprint : null | string; account : string; reachesRoot : bool }; }`, keyed by name and not requiring a `flake.fleet.hosts` entry: pyrite and stibnite, each a viewer with a `sessionHost`; and none for magnetite until it is enabled, then with `viewer = false`.
 
-#### Scenario: The records are read before stibnite's agent is declared
+#### Scenario: The records are read before magnetite is enabled
 
 - **WHEN** `nix eval --json .#lib.tern.hosts` runs
-- **THEN** it prints exactly two records, pyrite's with a `sessionHost` and stibnite's with `sessionHost` null
+- **THEN** it prints exactly two records, pyrite's and stibnite's, each with a `sessionHost`
 - Witness: `nix eval --json .#lib.tern.hosts`
 
 ### Requirement: A session host that reaches root says so
@@ -124,9 +124,9 @@ On a session host whose session account is decided, the declared settings of tha
 - **THEN** they are the viewer keys plus `shell = "fish"`
 - Witness: `nix eval --json` of `managedConfigs.tern.settings` in pyrite's home
 
-#### Scenario: stibnite's settings are rendered before it is recorded as a session host
+#### Scenario: A viewer that is no session host has its settings rendered
 
-- **WHEN** the same is evaluated for stibnite's home while its record's `sessionHost` is null
+- **WHEN** the same is evaluated for the home of a viewer whose record's `sessionHost` is null
 - **THEN** it holds no `shell` key
 
 ### Requirement: The aspect delivers nothing to a home with no viewer record

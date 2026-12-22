@@ -45,7 +45,7 @@ A person attached to a session host SHALL act there only as that host's session 
 
 A session host SHALL accept an attach only over the mesh, and SHALL carry no Tern session through Stencil's relay.
 
-**Discharged by**: `tern-session-hosting-interface` requirements `The session unit serves as the session account on the tincr mesh only`, `The session port opens on the tincr interface only` and `stibnite's declared agent serves on the tincr mesh only`; undischarged for stibnite until its declared agent replaces the hand-made one, which accepts attaches from any network and through the relay.
+**Discharged by**: `tern-session-hosting-interface` requirements `The session unit serves as the session account on the tincr mesh only`, `The session port opens on the tincr interface only` and `stibnite's declared agent serves on the tincr mesh only`.
 **Relies on**: A702.
 
 #### Scenario: An attach arrives from outside the mesh

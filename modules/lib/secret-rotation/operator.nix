@@ -354,6 +354,13 @@ in
         procedure = "unrecorded";
         class = "signing-key";
       };
+      "outside:tern-host-key-stibnite" = {
+        select = "stibnite's Tern host key (host_key_v2 in crs58's Tern state directory), whose fingerprint flake.fleet.tern.hosts records and viewers pin";
+        origin = "generated";
+        place = "host-local";
+        procedure = "unrecorded";
+        class = "host-identity";
+      };
       "outside:tern-host-key-pyrite" = {
         select = "pyrite's Tern host key (host_key_v2 in cameron's Tern state directory), whose fingerprint flake.fleet.tern.hosts records and viewers pin";
         origin = "generated";

@@ -50,9 +50,15 @@ in
         reachesRoot = true;
       };
     };
+    # On a Mac nothing compares reachesRoot with the configuration; here it is
+    # true by the primary user's sudo rule in modules/darwin/base-essentials.nix.
     stibnite = {
       viewer = true;
-      sessionHost = null;
+      sessionHost = {
+        fingerprint = "SHA256:pMBXSG0a2ZXlNfR/uEVsGwsANMJeO530vZ83wsJwrm0";
+        account = "crs58";
+        reachesRoot = true;
+      };
     };
   };
 
