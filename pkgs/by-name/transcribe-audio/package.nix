@@ -84,6 +84,16 @@ let
       to = "pass";
       test = "Fetching.test_a_directory_name_beginning_with_a_dash_is_kept";
     };
+    details-after-audio = {
+      from = "record(directory, info, int(info.get(\"duration\") or 0))";
+      to = "pass";
+      test = "Fetching.test_captions_survive_a_refused_audio_download";
+    };
+    audio-overwritten = {
+      from = "(\"audio.wav\", \"qwen.txt\", \"cohere.txt\") if remote";
+      to = "() if remote";
+      test = "Fetching.test_a_directory_with_audio_is_not_fetched_into";
+    };
     plugins-loaded = {
       from = "\"--no-plugin-dirs\", ";
       to = "";
@@ -93,6 +103,11 @@ let
       from = "raise Refusal(f\"{source} is not on YouTube; download its audio and pass the file\")";
       to = "raise Refusal(\"yt-dlp failed\")";
       test = "Fetching.test_only_youtube_addresses_are_fetched";
+    };
+    details-assumed = {
+      from = "details = read(directory, \"source.json\")\n";
+      to = "details = read(directory, \"source.json\") or \"{}\"\n";
+      test = "Rendering.test_a_directory_without_the_details_is_refused";
     };
     captions-unlabelled = {
       from = "- Transcript: captions only, not checked";

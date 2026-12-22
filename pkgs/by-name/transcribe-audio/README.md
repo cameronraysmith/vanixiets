@@ -16,6 +16,7 @@ Comparing versions finds both, and the program leaves the judgement to its user,
 | `transcribe-audio render <dir> [--corrections <file>] --output <file>` | writes the markdown and deletes `audio.wav`, unless `--keep-audio` is given |
 
 `fetch` accepts links on `youtube.com`, `www.youtube.com`, `m.youtube.com`, `music.youtube.com` and `youtu.be`; for anything else, download the audio and pass the file.
+When YouTube refuses the audio, it exits 1 but keeps the captions, which `render` can write; the same `fetch` can be tried again later, and then writes `captions.txt` again from YouTube.
 It ignores the user's yt-dlp configuration and plugins, which could run commands or change where files go.
 
 `--terms` names a file with one expected name per line; an empty file is allowed.

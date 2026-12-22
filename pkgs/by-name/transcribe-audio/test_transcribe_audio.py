@@ -49,12 +49,18 @@ socketserver.UnixStreamServer(sys.argv[sys.argv.index("--host") + 1], Handler).s
 """
 
 FAKE_YT_DLP = f"""#!{sys.executable}
-import sys
+import os, sys
 
 if "--ignore-config" not in sys.argv:
     sys.exit("the user's configuration is read")
 if "-J" in sys.argv:
-    print('{{"title": "A talk"}}')
+    print('{{"title": "A talk", "channel": "A channel", "duration": 61, "language": "en",'
+          ' "automatic_captions": {{"en-orig": [{{"ext": "json3"}}]}}}}')
+elif "--skip-download" in sys.argv:
+    with open(sys.argv[sys.argv.index("-o") + 1] % {{"ext": "en-orig.json3"}}, "w") as f:
+        f.write('{{"events": [{{"tStartMs": 0, "segs": [{{"utf8": "hello there"}}]}}]}}')
+elif os.path.exists(os.path.join(os.path.dirname(sys.argv[0]), "refused")):
+    sys.exit("HTTP Error 403: Forbidden")
 else:
     open(sys.argv[sys.argv.index("-o") + 1] % {{"ext": "webm", "id": "x"}}, "w").close()
 """
@@ -134,6 +140,21 @@ class Fetching(Directory):
         except (t.Refusal, IndexError):
             return []
         return sorted(os.listdir(os.path.join(self.dir, name)))
+
+    def test_captions_survive_a_refused_audio_download(self):
+        t.write(self.dir, "refused", "")
+        self.assertEqual(self.fetched("v"), [])
+        video = os.path.join(self.dir, "v")
+        self.assertEqual(sorted(os.listdir(video)), ["captions.txt", "source.json", "timing.json"])
+        text = t.render(video, None)
+        for part in ("# A talk\n", "- Channel: A channel\n", "- Duration: 1:01\n", "hello there"):
+            self.assertIn(part, text)
+        os.remove(os.path.join(self.dir, "refused"))
+        self.assertIn("audio.wav", self.fetched("v"))
+
+    def test_a_directory_with_audio_is_not_fetched_into(self):
+        self.assertIn("audio.wav", self.fetched("v"))
+        self.assertEqual(self.fetched("v"), [])
 
     def test_a_directory_name_with_a_percent_sign_is_kept(self):
         self.assertIn("audio.wav", self.fetched("a%(id)s"))
@@ -227,6 +248,7 @@ class Correcting(Directory):
 
     def test_a_longer_word_list_keeps_every_number(self):
         self.fill(
+            source_json="{}",
             qwen_txt="We use cloud jj here. The change edge is stable.",
             cohere_txt="We use cloudjj here. The change ID is stable.",
             captions_txt="we use cloud j here the change ID is stable",
@@ -259,6 +281,15 @@ class Rendering(Directory):
         self.fill(source_json="{}", qwen_txt=QWEN, cohere_txt=COHERE)
         with self.assertRaisesRegex(t.Refusal, "--corrections"):
             t.render(self.dir, None)
+
+    def test_a_directory_without_the_details_is_refused(self):
+        self.fill(captions_txt=CAPTIONS)
+        with self.assertRaisesRegex(t.Refusal, "source.json is missing"):
+            t.render(self.dir, None)
+
+    def test_an_unknown_duration_is_left_out(self):
+        self.fill(source_json=json.dumps({"title": "T", "duration": 0}), captions_txt=CAPTIONS)
+        self.assertNotIn("Duration", t.render(self.dir, None))
 
     def test_times_past_an_hour_show_the_hour(self):
         self.assertEqual([t.clock(59), t.clock(4024)], ["0:59", "1:07:04"])

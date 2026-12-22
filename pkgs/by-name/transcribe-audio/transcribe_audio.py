@@ -410,52 +410,7 @@ def caption_words(data):
     return words
 
 
-def fetch(source, directory, programs):
-    # Absolute, so that ffmpeg does not take a name beginning with "-" as an option.
-    directory = os.path.abspath(directory)
-    remote = re.match(r"https?://", source)
-    if remote and urllib.parse.urlsplit(source).hostname not in YOUTUBE_HOSTS:
-        raise Refusal(f"{source} is not on YouTube; download its audio and pass the file")
-    os.makedirs(directory, exist_ok=True)
-    if read(directory, "source.json") is not None:
-        raise Refusal(f"{directory} already holds a source; name an empty directory")
-    path = lambda name: os.path.join(directory, name)  # noqa: E731
-    template = lambda name: path("").replace("%", "%%") + name  # noqa: E731
-    if remote:
-        write(directory, "info.json", yt_dlp(programs["yt_dlp"], "-J", "--", source).decode())
-        info = json.loads(read(directory, "info.json"))
-        text, timed = caption_tracks(info)
-        for key in dict.fromkeys(k for k in (text, timed) if k):
-            yt_dlp(
-                programs["yt_dlp"], "-q", "--load-info-json", path("info.json"), "--skip-download",
-                "--write-subs", "--write-auto-subs", "--sub-langs", key, "--sub-format", "json3",
-                "-o", template("captions.%(ext)s"), check=False,
-            )  # fmt: skip
-        track = lambda key: caption_words(json.loads(read(directory, f"captions.{key}.json3") or "{}"))  # noqa: E731
-        words = track(text) if text else []
-        write(directory, "captions.txt", " ".join(w[0] for w in words) + "\n")
-        write(directory, "timing.json", json.dumps((track(timed) if timed else []) or words))
-        yt_dlp(
-            programs["yt_dlp"], "-q", "--load-info-json", path("info.json"),
-            "-f", "bestaudio/best", "-o", template("download.%(ext)s"),
-        )  # fmt: skip
-        downloads = glob.glob(glob.escape(directory) + "/download.*")
-        media = downloads[0]
-    else:
-        if not os.path.isfile(source):
-            raise Refusal(f"{source} is neither a URL nor a file")
-        info, media, downloads = {"title": os.path.basename(source)}, source, []
-    done = subprocess.run([
-        programs["ffmpeg"], "-v", "error", "-nostdin", "-y", "-i", os.path.abspath(media),
-        "-ar", str(RATE), "-ac", "1", "-c:a", "pcm_s16le", path("audio.wav"),
-    ])  # fmt: skip
-    if done.returncode:
-        raise Refusal("ffmpeg could not read the audio")
-    for used in (*downloads, path("info.json"), *glob.glob(glob.escape(directory) + "/captions.*.json3")):
-        if os.path.exists(used):
-            os.remove(used)
-    with wave.open(path("audio.wav")) as w:
-        duration = w.getnframes() // RATE
+def record(directory, info, duration):
     write(directory, "source.json", json.dumps({
         "title": info.get("title"),
         "url": info.get("webpage_url"),
@@ -469,6 +424,68 @@ def fetch(source, directory, programs):
         ],
         "description": info.get("description"),
     }, indent=2) + "\n")  # fmt: skip
+
+
+def fetch(source, directory, programs):
+    # Absolute, so that ffmpeg does not take a name beginning with "-" as an option.
+    directory = os.path.abspath(directory)
+    remote = re.match(r"https?://", source)
+    if remote and urllib.parse.urlsplit(source).hostname not in YOUTUBE_HOSTS:
+        raise Refusal(f"{source} is not on YouTube; download its audio and pass the file")
+    if not remote and not os.path.isfile(source):
+        raise Refusal(f"{source} is neither a URL nor a file")
+    os.makedirs(directory, exist_ok=True)
+    path = lambda name: os.path.join(directory, name)  # noqa: E731
+    template = lambda name: path("").replace("%", "%%") + name  # noqa: E731
+    # Captions alone may be fetched again, for the audio.
+    kept = ("audio.wav", "qwen.txt", "cohere.txt") if remote else ("source.json", "audio.wav")
+    if any(os.path.exists(path(name)) for name in kept):
+        raise Refusal(f"{directory} already holds a source; name an empty directory")
+    info, media = {"title": os.path.basename(source)}, source
+    try:
+        if remote:
+            write(directory, "info.json", yt_dlp(programs["yt_dlp"], "-J", "--", source).decode())
+            info = json.loads(read(directory, "info.json"))
+            text, timed = caption_tracks(info)
+            for key in dict.fromkeys(k for k in (text, timed) if k):
+                yt_dlp(
+                    programs["yt_dlp"], "-q", "--load-info-json", path("info.json"), "--skip-download",
+                    "--write-subs", "--write-auto-subs", "--sub-langs", key, "--sub-format", "json3",
+                    "-o", template("captions.%(ext)s"), check=False,
+                )  # fmt: skip
+            track = lambda key: caption_words(json.loads(read(directory, f"captions.{key}.json3") or "{}"))  # noqa: E731
+            words = track(text) if text else []
+            if os.path.exists(path("captions.txt")):
+                say(f"{path('captions.txt')} is written again from YouTube; changes made to it are lost")
+            write(directory, "captions.txt", " ".join(w[0] for w in words) + "\n")
+            write(directory, "timing.json", json.dumps((track(timed) if timed else []) or words))
+            record(directory, info, int(info.get("duration") or 0))
+            try:
+                yt_dlp(
+                    programs["yt_dlp"], "-q", "--load-info-json", path("info.json"),
+                    "-f", "bestaudio/best", "-o", template("download.%(ext)s"),
+                )  # fmt: skip
+            except Refusal:
+                rest = (
+                    f"its captions are in {directory}, and `transcribe-audio render` can write them"
+                    if words
+                    else "it has no captions either"
+                )
+                raise Refusal(f"the audio could not be downloaded; {rest}") from None
+            media = glob.glob(glob.escape(directory) + "/download.*")[0]
+        done = subprocess.run([
+            programs["ffmpeg"], "-v", "error", "-nostdin", "-y", "-i", os.path.abspath(media),
+            "-ar", str(RATE), "-ac", "1", "-c:a", "pcm_s16le", path("audio.wav"),
+        ])  # fmt: skip
+        if done.returncode:
+            raise Refusal("ffmpeg could not read the audio")
+    finally:
+        for pattern in ("download.*", "info.json", "captions.*.json3"):
+            for used in glob.glob(f"{glob.escape(directory)}/{pattern}"):
+                os.remove(used)
+    with wave.open(path("audio.wav")) as w:
+        duration = w.getnframes() // RATE
+    record(directory, info, duration)
     say(f"{duration // 60} min {duration % 60} s of audio in {directory}")
 
 
@@ -704,7 +721,10 @@ def layout(text, timing, chapters, url):
 
 
 def render(directory, corrections):
-    source = json.loads(read(directory, "source.json") or "{}")
+    details = read(directory, "source.json")
+    if details is None:
+        raise Refusal(f"{directory}/source.json is missing; run transcribe-audio fetch again, into an empty directory")
+    source = json.loads(details)
     ready = sources(directory)
     if ready:
         if corrections is None:
@@ -729,7 +749,8 @@ def render(directory, corrections):
     header += [f"- Source: {source['url']}"] if source.get("url") else []
     header += [f"- Channel: {source['channel']}"] if source.get("channel") else []
     header += [f"- Uploaded: {day[:4]}-{day[4:6]}-{day[6:]}"] if day else []
-    header += [f"- Duration: {clock(source.get('duration', 0))}", *method]
+    header += [f"- Duration: {clock(source['duration'])}"] if source.get("duration") else []
+    header += method
     timing = json.loads(read(directory, "timing.json") or "[]")
     body = layout(text, timing, source.get("chapters", []), source.get("url"))
     return "\n".join(header) + "\n\n" + body + "\n"
