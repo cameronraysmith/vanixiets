@@ -24,10 +24,11 @@
 # deploy-record activation snippet. testScript is helpers.py followed by
 # the test's case list, in order.
 #
-# What it establishes: each devloop exporter's first send succeeds when the
-# store, its schema job and the collector start together, and fails when the
-# schema job has not created its table (auto_create_table=false); each stored
-# table equals the allow-list; overlap re-reads leave one row per key; lines
+# What it establishes: the first send of each devloop exporter this container
+# feeds (every table but `unfedTables`) succeeds when the store, its schema
+# job and the collector start together, and fails when the schema job has not
+# created its table (auto_create_table=false); each stored table equals the
+# allow-list; overlap re-reads leave one row per key; lines
 # outside the five batch messages are not stored; nixbot's evaluation
 # records reach eval_run field for field and its other lines do not; one
 # activation appends one deploy record naming both closures and reaches the
@@ -275,10 +276,33 @@
             };
           };
 
+          # The devloop tables no source in this container feeds, so
+          # firstStart checks their columns and awaits no row. Each names the
+          # test case that proves its rows instead.
+          unfedTables = {
+            login_event = {
+              reason = "its rows are logins a host's own sshd accepts, and this container runs none";
+              provenBy = "case loginRecord of vmTests.x86_64-linux.fleet-ingress";
+            };
+          };
+          fedTables = tables: lib.attrNames (removeAttrs tables (lib.attrNames unfedTables));
+          # The tables whose place contradicts the collector's configuration:
+          # awaited without a receiver, or listed as unfed with one. The
+          # `-out` pipelines, which every table has, are the ingress's.
+          misplacedTables =
+            tables: pipelines:
+            let
+              received = table: (pipelines."logs/devloop-${table}".receivers or [ ]) != [ ];
+            in
+            lib.filter (table: !received table) (fedTables tables)
+            ++ lib.filter (table: !(tables ? ${table}) || received table) (lib.attrNames unfedTables);
+
           firstStart = ''
             start_all()
             store.wait_for_unit("multi-user.target")
-            for table in config()["tables"]:
+            for table, proof in config()["unfedTables"].items():
+                print(f"firstStart: no row awaited in {table}: {proof['reason']}; proven by {proof['provenBy']}")
+            for table in config()["fedTables"]:
                 retry(
                     lambda _last, t=table: _count(t) > 0 and _sent(t) > 0,
                     timeout=dt.timedelta(minutes=5),
@@ -1001,7 +1025,9 @@
                 # which exceeds the leg's duration.
                 DAY, NEXT_DAY = one_day(420)
                 # The stub's day holds the golden queue records; the
-                # transition file a fired and a resolved line of the day.
+                # transition file a fired and a resolved line of the day,
+                # and the same of an alert without labels, whose instance is
+                # empty and which has no host.
                 fresh_leg()
                 start_sources()
                 now = int(store.succeed("date -u +%s").strip())
@@ -1010,10 +1036,15 @@
 
                 fired = {"rule": "HostMemoryPressure", "instance": "host_name=store", "host": "store", "severity": "warning", "state": "fired", "ts": stamp(now - 60)}
                 resolved = dict(fired, state="resolved", fired_at=stamp(now - 60), ts=stamp(now - 30))
-                store.succeed(f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n{json.dumps(fired)}\n{json.dumps(resolved)}\nEOF")
+                unlabelled = [
+                    {k: v for k, v in dict(t, rule="WeeklyPipelineTest", instance="", severity="info").items() if k != "host"}
+                    for t in (fired, resolved)
+                ]
+                lines = "\n".join(map(json.dumps, [fired, resolved, *unlabelled]))
+                store.succeed(f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n{lines}\nEOF")
                 settle()
                 assert queue_lines(f"cat {FIXTURE_LINES}") > 0
-                passes("the queue records and two alert transitions", *reconcile(DAY))
+                passes("the queue records and four alert transitions, two of an alert without labels", *reconcile(DAY))
 
                 # C9: a dequeue's reason rewritten in the store, then the row deleted.
                 dequeued = "\"pr\" = 4712 AND \"msg\" = 'pr dequeued'"
@@ -2087,6 +2118,8 @@
                     hostName = config.networking.hostName;
                     currentSystem = currentSystemLink;
                   };
+                  misplaced =
+                    tables: misplacedTables tables config.services.opentelemetry-collector.settings.service.pipelines;
                   # C7's mutant: the same snippet's line with closure and
                   # previous_closure swapped, appended to the real file.
                   mutantLine = self.lib.deployRecordScript {
@@ -2146,6 +2179,14 @@
                         && receivers."journald/gitea-mq".operators == journaldOperators
                         && receivers."journald/nixbot-eval".operators == nixbotEvalOperators;
                       message = "devloop-ingest: queryElement, journaldOperators or nixbotEvalOperators no longer rebuilds the collector's receiver lists, so a Task 4 mutant would change more than its clause";
+                    }
+                    {
+                      assertion = misplaced schema.devloop.tables == [ ];
+                      message = "devloop-ingest: ${builtins.toJSON (misplaced schema.devloop.tables)} must each either have a receiver in this container or be listed in unfedTables with the test that proves its rows, and not both";
+                    }
+                    {
+                      assertion = lib.elem "mutant_event" (misplaced (schema.devloop.tables // { mutant_event = { }; }));
+                      message = "devloop-ingest: mutant tableWithoutReceiver, a table added to the schema alone, was accepted";
                     }
                   ];
 
@@ -2367,6 +2408,8 @@
                       inherit vars;
                       psql = "${config.services.postgresql.package}/bin/psql";
                       inherit (schema.devloop) tables;
+                      inherit unfedTables;
+                      fedTables = fedTables schema.devloop.tables;
                       inherit (devloop) questions;
                     };
                     "devloop-ingest/deploy-record".source = deployRecord;
