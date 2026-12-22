@@ -13,6 +13,7 @@
       home.packages = with pkgs; [
         ocaml
         dune_3
+        ocamlPackages.ocaml-lsp
       ];
     };
 }

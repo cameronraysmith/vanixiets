@@ -120,6 +120,7 @@
             package-justfile-reference.class = "small";
             package-k3d-cluster-config.class = "small";
             package-langfuse-cli.class = "small";
+            package-lean-language-server.class = "small";
             package-likec4.class = "medium";
             package-linear-cli.class = "small";
             package-live-voice-bridge.class = "small";
@@ -272,6 +273,7 @@
             package-justfile-reference.class = "small";
             package-k3d-cluster-config.class = "small";
             package-langfuse-cli.class = "small";
+            package-lean-language-server.class = "small";
             package-likec4.class = "medium";
             package-linear-cli.class = "small";
             package-live-voice-bridge.class = "small";

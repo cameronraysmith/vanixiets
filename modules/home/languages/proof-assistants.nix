@@ -7,6 +7,7 @@
         elan
         idris2
         idris2Packages.idris2Lsp
+        lean-language-server
         rocq-core
       ];
     };

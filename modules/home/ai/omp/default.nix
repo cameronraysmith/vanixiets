@@ -32,16 +32,10 @@
 # consults ~/.pi/agent/lsp.* (src/lsp/config.ts), so
 # aiAgentSettings.piOnlyExtensions has no bearing on it.
 #
-# Of the LSP servers only TOML's and Markdown's are declared, in lsp.yml,
-# which omp only reads: its registry (src/lsp/defaults.json) has no TOML
-# server, and its Markdown one, marksman, has no aarch64-darwin build in the
-# cache. The rest it detects by root marker and PATH
-# (modules/home/development/language-servers.nix). loadConfig
-# (src/lsp/config.ts) warms up every server whose marker is in the session
-# directory. tombi starts at our repository roots (`.git`, `.jj` for a
-# secondary jj workspace) and Rust, Python and Nix project files;
-# markdown-oxide only where a .moxide.toml asks for it, since indexing this
-# repository's Markdown took 5.6 s and 751 MiB.
+# lsp.yml, which omp only reads, declares the language servers omp's registry
+# lacks or starts too narrowly (language-servers.nix beside this file). The
+# rest it detects by root marker and PATH
+# (modules/home/development/language-servers.nix, modules/home/languages/).
 #
 # Outside the configuration directory, programs.omp.browserRelay.extension
 # copies omp's browser relay Chrome extension to a fixed real directory for
@@ -53,7 +47,7 @@
 let
   managedConfigsModule = config.flake.modules.homeManager.managedConfigs;
   routing = config.flake.lib.ompModelRouting;
-  inherit (config.flake.lib) providerTerms;
+  inherit (config.flake.lib) ompLanguageServers providerTerms;
   content =
     {
       pkgs,
@@ -651,31 +645,7 @@ let
             };
             omp-lsp = {
               target = "${cfg.configDir}/lsp.yml";
-              source = yamlFormat.generate "omp-lsp.yml" {
-                servers = {
-                  tombi = {
-                    command = "tombi";
-                    args = [ "lsp" ];
-                    fileTypes = [ ".toml" ];
-                    rootMarkers = [
-                      ".git"
-                      ".jj"
-                      "tombi.toml"
-                      "Cargo.toml"
-                      "pyproject.toml"
-                      "flake.nix"
-                    ];
-                  };
-                  markdown-oxide = {
-                    command = "markdown-oxide";
-                    fileTypes = [
-                      ".md"
-                      ".markdown"
-                    ];
-                    rootMarkers = [ ".moxide.toml" ];
-                  };
-                };
-              };
+              source = yamlFormat.generate "omp-lsp.yml" { servers = ompLanguageServers; };
             };
           })
         ];
