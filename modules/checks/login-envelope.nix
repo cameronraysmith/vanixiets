@@ -6,7 +6,9 @@
 # the SHA-256 of the key's decoded body, computed outside ssh-keygen.
 # The real rows, the set SshLoginWithUndeclaredKey reads, must hold root's
 # keys on every collecting NixOS host and none for Gitea's account on
-# magnetite. Real hosts are judged in modules/checks/machines.nix.
+# magnetite. The judge of the loginKeyFloor obligation
+# (modules/lib/login-key-floor.nix) runs over its own fixture hosts here too.
+# Real hosts are judged in modules/checks/machines.nix.
 { self, lib, ... }:
 let
   ed25519 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIORwfxUbPBzKZ9XwngxfA1Ne6xQhCziGjadDFUYMOgO+ fixture-ed25519";
@@ -190,6 +192,141 @@ in
         message = "${case}: expected [ ${message} ], the judge gave ${builtins.toJSON (messagesOf case)}";
       };
 
+      floor = self.lib.loginKeyFloor.problems;
+      ownerForced = ''restrict,command="/bin/true" ${ed25519}'';
+      deployerLine = self.lib.fleetDeployer.targetKeyLine false rsa;
+      floorLoginKeys = {
+        current = ed25519;
+        previous = securityKey;
+        phones = [ rsa ];
+      };
+      nixosFloor =
+        {
+          root ? [
+            ed25519
+            deployerLine
+          ],
+          sshd ? true,
+          permitRootLogin ? "prohibit-password",
+          loginKeys ? floorLoginKeys,
+        }:
+        {
+          name = "alpha";
+          isDarwin = false;
+          inherit loginKeys;
+          hostConfig = {
+            users.users = {
+              root.openssh.authorizedKeys.keys = root;
+              cameron = {
+                extraGroups = [ "wheel" ];
+                openssh.authorizedKeys.keys = [ ed25519 ];
+              };
+            };
+            services.openssh = {
+              enable = sshd;
+              settings.PermitRootLogin = permitRootLogin;
+            };
+          };
+        };
+      darwinFloor =
+        {
+          primary ? [ ed25519 ],
+          other ? [ ],
+          sudoRules ? "cameron ALL=(ALL) NOPASSWD: ALL\n",
+        }:
+        {
+          name = "beta";
+          isDarwin = true;
+          loginKeys = floorLoginKeys;
+          hostConfig = {
+            system.primaryUser = "cameron";
+            security.sudo.extraConfig = sudoRules;
+            users.users = {
+              cameron.openssh.authorizedKeys.keys = primary;
+              raquel.openssh.authorizedKeys.keys = other;
+            };
+          };
+        };
+      noCurrentKeyOn =
+        host: account:
+        "${host}: ${account} does not accept crs58's current login key without options, so a deploy would lock him out";
+      floorCases = {
+        floorCurrentKey = {
+          args = nixosFloor { };
+          messages = [ ];
+        };
+        floorRemovedFromRoot = {
+          args = nixosFloor { root = [ ]; };
+          messages = [ (noCurrentKeyOn "alpha" "root") ];
+        };
+        floorPhoneKeyOnly = {
+          args = nixosFloor { root = floorLoginKeys.phones; };
+          messages = [ (noCurrentKeyOn "alpha" "root") ];
+        };
+        floorPreviousKeyOnly = {
+          args = nixosFloor { root = [ floorLoginKeys.previous ]; };
+          messages = [ (noCurrentKeyOn "alpha" "root") ];
+        };
+        floorDeployerLineOnly = {
+          args = nixosFloor { root = [ deployerLine ]; };
+          messages = [ (noCurrentKeyOn "alpha" "root") ];
+        };
+        floorForcedCommandOnly = {
+          args = nixosFloor { root = [ ownerForced ]; };
+          messages = [ (noCurrentKeyOn "alpha" "root") ];
+        };
+        floorCurrentNull = {
+          args = nixosFloor {
+            loginKeys = floorLoginKeys // {
+              current = null;
+            };
+          };
+          messages = [
+            "alpha: crs58 declares no current login key (loginKeys.current is null), so a deploy would lock him out; to withdraw a compromised key, name another key he holds as current in the same change"
+          ];
+        };
+        floorSshdDisabled = {
+          args = nixosFloor { sshd = false; };
+          messages = [
+            "alpha: sshd is off (services.openssh.enable is false), so crs58's current login key reaches nothing"
+          ];
+        };
+        floorRootLoginRefused = {
+          args = nixosFloor { permitRootLogin = "no"; };
+          messages = [
+            "alpha: sshd refuses root's key logins (PermitRootLogin), so crs58's current login key does not reach root"
+          ];
+        };
+        floorMac = {
+          args = darwinFloor { };
+          messages = [ ];
+        };
+        floorMacOtherAccountOnly = {
+          args = darwinFloor {
+            primary = [ deployerLine ];
+            other = [ ed25519 ];
+          };
+          messages = [ (noCurrentKeyOn "beta" "cameron") ];
+        };
+        floorMacWithoutSudo = {
+          args = darwinFloor { sudoRules = ""; };
+          messages = [
+            "beta: the primary user has no passwordless sudo rule, so crs58's current login key does not reach root"
+          ];
+        };
+      };
+      # The mutant that reads the declared key in place of the host's lines.
+      floorDeclaredOnly =
+        args:
+        floor (
+          args
+          // {
+            hostConfig = lib.recursiveUpdate args.hostConfig {
+              users.users.root.openssh.authorizedKeys.keys = [ args.loginKeys.current ];
+            };
+          }
+        );
+
       expected = pkgs.writeText "login-envelope-expected" ''
         ('alpha', 'deploy', 'ED25519', 'SHA256:ynPXnDv2di4GfjSF5cTJPdNmN0u7liADqdCahaA86YM', true, true),
         ('alpha', 'root', 'ED25519', 'SHA256:tQhtF7TThji8YeZzEM6XEX6lEQtwmvyDW9XQhkurcII', false, false),
@@ -248,7 +385,15 @@ in
                 assertion = withoutUnknownSources cases.unknownSource == [ ];
                 message = "unknownSource: the judge without unknownSources still finds a problem, so the case does not tell the two apart: ${builtins.toJSON (withoutUnknownSources cases.unknownSource)}";
               }
-            ];
+              {
+                assertion = floorDeclaredOnly floorCases.floorRemovedFromRoot.args == [ ];
+                message = "floorRemovedFromRoot: the judge of the declared side alone still finds a problem, so the case does not tell the two apart";
+              }
+            ]
+            ++ lib.mapAttrsToList (name: case: {
+              assertion = floor case.args == case.messages;
+              message = "${name}: expected ${builtins.toJSON case.messages}, the judge gave ${builtins.toJSON (floor case.args)}";
+            }) floorCases;
           }
           (
             pkgs.runCommand "login-envelope" { } ''

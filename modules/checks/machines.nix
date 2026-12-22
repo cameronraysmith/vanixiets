@@ -58,6 +58,7 @@
         "harmoniaGcObligations"
         "hetznerBootLoader"
         "loginEnvelope"
+        "loginKeyFloor"
         "meshHostFilesObligations"
         "meshHostsObligations"
         "networkTargetObligations"
