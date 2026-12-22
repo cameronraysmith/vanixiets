@@ -177,6 +177,10 @@
             package-tincapp-network-pixel11.class = "small";
             package-tincapp-network-pixel7.class = "small";
             package-tmux-command-palette.class = "small";
+            package-transcribe-audio = {
+              class = "medium";
+              measured = false;
+            };
             package-uncomment-bin.class = "small";
             package-unclean-boot-guard = {
               class = "medium";
@@ -323,6 +327,10 @@
             package-tincapp-network-pixel11.class = "small";
             package-tincapp-network-pixel7.class = "small";
             package-tmux-command-palette.class = "medium";
+            package-transcribe-audio = {
+              class = "medium";
+              measured = false;
+            };
             package-uncomment-bin.class = "small";
             package-update-package.class = "small";
             package-vanixiets-activate.class = "small";
