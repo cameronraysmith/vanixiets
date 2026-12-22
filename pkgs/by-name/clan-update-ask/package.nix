@@ -9,6 +9,7 @@
   openssh,
   comin-idle-wait,
   clan-cli,
+  activationFloor ? (import ../../../modules/lib/secret-rotation/_activation-floor.nix).commit,
 }:
 writeShellApplication {
   name = "clan-update-ask";
@@ -22,9 +23,10 @@ writeShellApplication {
     openssh
     comin-idle-wait
   ];
+  runtimeEnv.CLAN_UPDATE_ASK_FLOOR = activationFloor;
   text = builtins.readFile ./clan-update-ask.sh;
   meta = {
-    description = "Build a clan machine from origin/main, show its closure diff and, only after a yes, hold it for 24 h, wait for its comin to be idle and update it";
+    description = "Build a clan machine from origin's main, fetched first, show its closure diff and, only after a yes, hold it for 24 h, wait for its comin to be idle and update it";
     license = lib.licenses.mit;
     mainProgram = "clan-update-ask";
   };
