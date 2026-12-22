@@ -75,6 +75,14 @@
           installed = lib.any isTern h.home.packages;
           exe = lib.getExe (lib.findFirst isTern pkgs.hello h.home.packages);
           where = if isDarwin then "on darwin" else "where viewer is false";
+          agent = h.vanixiets.tern.sessionAgent;
+          serves = viewer && session && isDarwin;
+          words = agent.ProgramArguments;
+          after =
+            flag:
+            lib.elemAt (words ++ [ null ]) (
+              1 + lib.lists.findFirstIndex (w: w == flag) (lib.length words - 1) words
+            );
         in
         lib.optional (!viewer && entry != null) "managedConfigs.tern is delivered where viewer is false"
         ++ lib.optional (viewer && entry == null) "a viewer has no managedConfigs.tern"
@@ -91,7 +99,32 @@
           launch && installed && desktop != null && desktop.exec != exe
         ) "the Tern desktop entry runs another program than the installed package"
         ++ lib.optional (!launch && desktop != null) "a Tern desktop entry is delivered ${where}"
-        ++ lib.optional (!launch && installed) "the Tern package is delivered ${where}";
+        ++ lib.optional (!launch && installed) "the Tern package is delivered ${where}"
+        ++
+          lib.optional (serves != (agent != null))
+            "the session agent is ${if agent == null then "missing" else "delivered"}"
+        ++ lib.optionals (serves && agent != null) (
+          lib.optional (
+            agent.Label != "so.stencil.tern.remote"
+            ||
+              lib.take 4 words != [
+                "/Applications/Tern.app/Contents/MacOS/tern"
+                "remote"
+                "serve"
+                "--user"
+              ]
+          ) "Tern does not find its service in the agent"
+          ++ lib.optional (
+            after "--listen" != "[${self.lib.mesh.addressOf self.lib.mesh.instance "session-viewer"}]:8376"
+          ) "the agent does not listen on the mesh address alone"
+          ++ lib.optional (after "--relay" != "none") "the agent uses a relay"
+          ++ lib.optional (
+            !lib.hasPrefix builtins.storeDir (toString (after "--authorized-keys"))
+          ) "the agent's keys file is not in the store"
+          ++ lib.optional (
+            after "--state-dir" != h.vanixiets.tern.stateDir
+          ) "the agent has another state directory"
+        );
       homeCase =
         args: want:
         let
@@ -107,6 +140,31 @@
           hostName = "viewer";
           isDarwin = true;
         } [ ];
+        session-darwin = homeCase {
+          hostName = "session-viewer";
+          isDarwin = true;
+        } [ ];
+        mutant-agent-relayed =
+          homeCase
+            {
+              hostName = "session-viewer";
+              isDarwin = true;
+              own.vanixiets.tern.sessionAgent = lib.mkForce {
+                Label = "so.stencil.tern.remote";
+                ProgramArguments = [
+                  "/bin/sh"
+                  "-c"
+                  "exec tern remote serve --user"
+                ];
+              };
+            }
+            [
+              "Tern does not find its service in the agent"
+              "the agent does not listen on the mesh address alone"
+              "the agent uses a relay"
+              "the agent's keys file is not in the store"
+              "the agent has another state directory"
+            ];
         session-only = homeCase { hostName = "session-only"; } [ ];
         no-record = homeCase { hostName = "elsewhere"; } [ ];
         no-osConfig = homeCase { hostName = null; } [ ];
@@ -145,7 +203,91 @@
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      testSizes.checks.tern.class = "small";
+      testSizes.checks = {
+        tern.class = "small";
+        tern-load-agent = {
+          class = "medium";
+          measured = false;
+        };
+      };
+      # The activation step that loads a Mac's agent, run against a launchctl
+      # that keeps its loaded job in a file, in every way it can go wrong.
+      checks.tern-load-agent =
+        let
+          words = [
+            "/bin/tern"
+            "--keys"
+            "/new key file"
+          ];
+          launchctl = pkgs.writeShellScript "launchctl" ''
+            case "$1 $MODE" in
+              print*)
+                [ -e "$HOME/job" ] || exit 113
+                printf 'job = {\n\targuments = {\n'
+                sed 's/^/\t\t/' "$HOME/job"
+                printf '\t}\n\n\tpid = 1\n}\n'
+                ;;
+              "bootout stuck") exit 0 ;;
+              "bootout noisy") rm "$HOME/job"; exit 36 ;;
+              bootout*) echo bootout >> "$HOME/calls"; rm "$HOME/job" ;;
+              "bootstrap refused") exit 5 ;;
+              "bootstrap stale") echo /bin/tern > "$HOME/job" ;;
+              bootstrap*) echo "bootstrap $2" >> "$HOME/calls"; printf '%s\n' ${lib.escapeShellArgs words} > "$HOME/job" ;;
+            esac
+          '';
+          source = pkgs.writeText "agent.plist" "new";
+          step = pkgs.writeShellScript "step" (
+            "set -eu -o pipefail\n"
+            + self.lib.ternLoadAgent {
+              label = "fixture";
+              inherit source words launchctl;
+            }
+          );
+        in
+        pkgs.runCommand "tern-load-agent" { } ''
+          fail() { echo "tern-load-agent: $1" >&2; exit 1; }
+          # start MODE JOB FILE: a home whose launchd runs JOB and whose agent file holds FILE.
+          start() {
+            export MODE="$1" HOME="$PWD/$RANDOM$RANDOM"
+            mkdir -p "$HOME/Library/LaunchAgents"
+            [ -z "$2" ] || printf '%s\n' "$2" > "$HOME/job"
+            [ -z "$3" ] || printf %s "$3" > "$HOME/Library/LaunchAgents/fixture.plist"
+          }
+          file() { cat "$HOME/Library/LaunchAgents/fixture.plist"; }
+          current=$(printf '%s\n' ${lib.escapeShellArgs words})
+
+          start plain /old old
+          ${step} || fail "a replacement fails"
+          [ "$(cat "$HOME/job")" = "$current" ] && [ "$(file)" = new ] || fail "a replacement leaves the old job or file"
+          grep -qx "bootstrap user/$(id -u)" "$HOME/calls" || fail "the job is not loaded in the background domain"
+          ${step} && [ "$(wc -l < "$HOME/calls")" = 2 ] || fail "a current job is replaced again"
+
+          start plain "" ""
+          ${step} && [ "$(cat "$HOME/job")" = "$current" ] || fail "a first load fails"
+
+          start plain /old new
+          ${step} && [ "$(cat "$HOME/job")" = "$current" ] || fail "an old job beside a current file is left running"
+
+          start noisy /old old
+          ${step} && [ "$(cat "$HOME/job")" = "$current" ] || fail "a bootout that ends the job and exits 36 stops the step"
+
+          sed 's/sleep 0.5/:/' ${step} > quick; chmod +x quick
+          start stuck /old old
+          if ./quick 2> err; then fail "a job that does not go is reported as replaced"; fi
+          [ "$(file)" = old ] && grep -q "fixture still runs with its old arguments" err || fail "a stuck job: $(cat err)"
+
+          start refused /old old
+          if ${step} 2> err; then fail "a refused load is reported as done"; fi
+          grep -q "no service runs" err && grep -q "launchctl bootstrap user/" err || fail "a refused load: $(cat err)"
+
+          start stale /old old
+          if ${step} 2> err; then fail "a job loaded with other arguments is reported as done"; fi
+          grep -q "other arguments" err || fail "a stale load: $(cat err)"
+
+          start plain /old old
+          DRY_RUN=1 ${step} > out && [ "$(cat "$HOME/job")" = /old ] || fail "a dry run changes the job"
+          touch "$out"
+        '';
       checks.tern =
         pkgs.runCommand "tern"
           {
@@ -155,8 +297,8 @@
           }
           ''
             set -euo pipefail
-            jq -e '(.homeCases | length) == 11' "$casesPath" > /dev/null \
-              || { echo "tern: expected 11 home cases" >&2; exit 1; }
+            jq -e '(.homeCases | length) == 13' "$casesPath" > /dev/null \
+              || { echo "tern: expected 13 home cases" >&2; exit 1; }
             wrong=$(jq -r '
               to_entries[] | .key as $set | .value | to_entries[]
               | select(.value.got != .value.want)
