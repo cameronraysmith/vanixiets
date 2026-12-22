@@ -3,9 +3,10 @@
 #
 # Public data only: .sops.yaml, sops/users/*/key.json, sops/machines/*/key.json,
 # the sops headers of every encrypted file under secrets/, sops/secrets/ and
-# vars/, and flake.secretRotation.readerKeys. No host configuration is
-# evaluated and nothing is decrypted, so the key set is static (one name, one
-# system).
+# vars/, the reader links beside those under vars/, the members of
+# sops/groups/, flake.secretRotation.readerKeys and the names in
+# flake.lib.fleetDeployer.targets. No host configuration is evaluated and
+# nothing is decrypted, so the key set is static (one name, one system).
 #
 # A .sops.yaml anchor is named after the readerKeys entry it is the recipient
 # of, so registering a key and anchoring it needs no change here. Recipients
@@ -23,6 +24,17 @@
 # - a machine anchor differs from sops/machines/<m>/key.json;
 # - a file under secrets/ carries recipients other than the anchors of the
 #   first .sops.yaml rule whose path_regex matches it, or matches no rule;
+# - a secret file under vars/ that a machine reads, through a machines/<m>
+#   link beside it or a groups/<g> link whose group holds the machine, names
+#   none of the keys in sops/machines/<m>/key.json (any listed key counts);
+# - a machines/<m> or groups/<g> link under vars/ has no secret file beside it;
+# - the key.json of a deploy target, or of a machine that reads a file under
+#   vars/, is missing or lists no key;
+# - some file under vars/ names a machine's key, but none is linked to that
+#   machine; or no file under vars/ is linked to any deploy target;
+#   Some files under vars/per-machine/<host>/ are deliberately linked to no
+#   machine because no host is given them (emergency-access, for example), so
+#   a file with no link is not judged;
 # - an entry that declares `reads` is a recipient of a file outside that list,
 #   or a listed file does not name it;
 # - the fleet deployer reads a secret: before its keys are committed,
@@ -92,6 +104,7 @@ in
             readsKeys = tsv (lib.mapAttrs (_: k: k.recipient) restricted);
             readsPaths = pairs (n: k: map (p: "${n}\t${p}") (if k.reads == null then [ ] else k.reads));
             machineAnchors = lines machineAnchors;
+            deployTargets = lines fleetDeployer.targets;
             inherit deployerAge;
             passAsFile = [
               "readerKeys"
@@ -100,6 +113,7 @@ in
               "readsKeys"
               "readsPaths"
               "machineAnchors"
+              "deployTargets"
             ];
             tree = lib.fileset.toSource {
               root = ../..;
@@ -120,14 +134,14 @@ in
 
             # The registry data, copied so that a mutant can change it.
             mkdir data
-            for f in readerKeys anchoredKeys clanUserKeys readsKeys readsPaths machineAnchors; do
+            for f in readerKeys anchoredKeys clanUserKeys readsKeys readsPaths machineAnchors deployTargets; do
               p=''${f}Path
               cp "''${!p}" "data/$f"
             done
 
             # verify_tree <tree> <data>: prints one line per failure; returns non-zero on any.
             verify_tree() {
-              local d=$1 k=$2 fails=0 n_anchors n_rules n_files=0 n_judged=0 a r u dir want have rule rel name p m g
+              local d=$1 k=$2 fails=0 n_anchors n_rules n_files=0 n_judged=0 n_vars=0 a r u dir want have rule rel name p m g
               fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
               yq '.keys[] | anchor + " " + .' "$d/.sops.yaml" > anchors
               n_anchors=$(wc -l < anchors)
@@ -184,6 +198,49 @@ in
                   || fail "machine anchor '$m' differs from sops/machines/$m/key.json"
               done < "$k/machineAnchors"
 
+              # Every secret file under vars/ that a machine reads names one of the
+              # machine's keys. The two lists hold "path<TAB>machine" lines:
+              # vars_reads by the links, vars_encrypted by the recipients.
+              : > machine_keys
+              for dir in "$d"/sops/machines/*/; do
+                m=$(basename "$dir")
+                jq -r --arg m "$m" '.[].publickey // empty | select(. != "") | $m + "\t" + .' "$dir/key.json" 2>/dev/null >> machine_keys
+              done
+              find "$d/sops/groups" -path '*/machines/*' 2>/dev/null \
+                | sed -nE "s,^.*/groups/([^/]+)/machines/([^/]+)\$,\1\t\2,p" > group_machines
+              find "$d/vars" -type l \( -path '*/machines/*' -o -path '*/groups/*' \) 2>/dev/null \
+                | sed -nE "s,^$d/(.*)/(machines|groups)/([^/]+)\$,\1/secret\t\2\t\3,p" | sort > links
+              awk -F '\t' -v OFS='\t' '
+                FILENAME == ARGV[1] { file[$1]; next }
+                FILENAME == ARGV[2] { members[$1] = members[$1] $2 "\t"; next }
+                !($1 in file) { next }
+                $2 == "machines" { print $1, $3 }
+                $2 == "groups" { n = split(members[$3], h, "\t"); for (i = 1; i < n; i++) print $1, h[i] }
+              ' scanned group_machines links | sort -u > vars_reads
+              awk -F '\t' -v OFS='\t' '
+                FILENAME == ARGV[1] { machines[$2] = machines[$2] $1 "\t"; next }
+                $1 ~ /^vars\// && $2 in machines { n = split(machines[$2], h, "\t"); for (i = 1; i < n; i++) print $1, h[i] }
+              ' machine_keys headers | sort -u > vars_encrypted
+              cut -f2 vars_reads | sort -u > vars_readers
+              while IFS=$'\t' read -r p name m; do
+                fail "''${p%/secret} holds the reader link $name/$m but no secret file"
+              done < <(awk -F '\t' 'FILENAME == ARGV[1] { file[$1]; next } !($1 in file)' scanned links)
+              while read -r m; do
+                fail "deploy target '$m' has no key in sops/machines/$m/key.json"
+              done < <(comm -23 <(sort -u "$k/deployTargets") <(cut -f1 machine_keys | sort -u))
+              while read -r m; do
+                fail "machine '$m' reads files under vars/ but has no key in sops/machines/$m/key.json"
+              done < <(comm -23 vars_readers <(cut -f1 machine_keys | sort -u))
+              while IFS=$'\t' read -r p m; do
+                fail "$p is read by machine '$m' but names no key of sops/machines/$m/key.json"
+              done < <(comm -23 vars_reads vars_encrypted)
+              while read -r m; do
+                fail "files under vars/ name the key of machine '$m', but none is linked to it, so none was judged"
+              done < <(comm -13 vars_readers <(cut -f2 vars_encrypted | sort -u))
+              n_vars=$(cut -f1 vars_reads | uniq | wc -l)
+              n_targets=$(comm -12 vars_readers <(sort -u "$k/deployTargets") | wc -l)
+              [ "$n_targets" -gt 0 ] || fail "no file under vars/ is linked to any deploy target"
+
               yq -o=json '[.creation_rules[].path_regex]' "$d/.sops.yaml" > regexes.json
               grep '^secrets/' scanned > files
               n_files=$(wc -l < files)
@@ -234,12 +291,15 @@ in
               [ "$n_rules" -gt 0 ] || fail "no creation rules in .sops.yaml"
               [ "$n_files" -gt 0 ] || fail "no secret files under secrets/"
               echo "read the sops headers of $(wc -l < scanned) files (secrets/ $n_files, sops/secrets/ $(grep -c '^sops/secrets/' scanned), vars/ $(grep -c '^vars/' scanned)), $(wc -l < headers) recipients;" \
-                "compared $n_anchors anchors and $n_rules rules, and the $n_files secrets/ files with their rules: $fails failures"
+                "compared $n_anchors anchors and $n_rules rules, the $n_files secrets/ files with their rules," \
+                "and $n_vars vars/ files with the keys of the $(wc -l < vars_readers) machines that read them ($n_targets of them deploy targets): $fails failures"
               [ "$fails" -eq 0 ]
             }
 
             verify_tree "$tree" data || { echo "sops correspondence failed"; exit 1; }
             cp headers tree-headers
+            cp vars_reads tree-vars-reads
+            cp vars_encrypted tree-vars-encrypted
 
             # Mutants: each plants one defect and must fail; `control` cases
             # change the data without a defect and must pass.
@@ -317,6 +377,69 @@ in
             grep -qF "FAIL: reader key '$rk' reads $third, which its reads do not list" mutant.log \
               || { echo "mutant 'reads-exceeded' failed without naming $rk and $third"; cat mutant.log; exit 1; }
             mutant reads-unread unread_reads
+
+            # Fails unless the last mutant's log holds the given failure.
+            names() {
+              grep -qF "FAIL: $1" mutant.log \
+                || { echo "the last mutant failed without the message: $1"; cat mutant.log; exit 1; }
+            }
+            # A file under vars/ with a machine that reads it, one that machine does
+            # not read, and a file with a reader that is no deploy target.
+            IFS=$'\t' read -r vf vm < tree-vars-reads
+            unread=$(awk -F '\t' -v m="$vm" '
+              FILENAME == ARGV[1] { if ($2 == m) reads[$1]; next }
+              $1 ~ /^vars\// && !($1 in reads) { print $1; exit }
+            ' tree-vars-encrypted tree-headers)
+            [ -n "$unread" ] || { echo "$vm reads every file under vars/; the group case is vacuous"; exit 1; }
+            IFS=$'\t' read -r of om < <(awk -F '\t' 'FILENAME == ARGV[1] { target[$1]; next } !($2 in target)' data/deployTargets tree-vars-reads)
+            [ -n "$om" ] || { echo "every machine that reads vars/ is a deploy target; the other-machine cases are vacuous"; exit 1; }
+            # A target with no .sops.yaml anchor, so that no other rule judges its key.json.
+            unanchored=$(comm -13 <(sort data/machineAnchors) \
+              <(comm -12 <(sort data/deployTargets) <(cut -f2 tree-vars-reads | sort -u)) | head -n 1)
+            [ -n "$unanchored" ] || { echo "every deploy target has an anchor; the key.json cases are vacuous"; exit 1; }
+            # drop_key <file> <machine>
+            drop_key() {
+              jq --slurpfile k "m/sops/machines/$2/key.json" \
+                'del(.sops.age[] | select(.recipient as $r | any($k[0][]; .publickey == $r)))' "m/$1" > s.json && mv s.json "m/$1"
+            }
+            group_reader() {
+              mkdir -p m/sops/groups/readers/machines "m/$(dirname "$unread")/groups"
+              ln -s "../../../machines/$vm" "m/sops/groups/readers/machines/$vm"
+              ln -s readers "m/$(dirname "$unread")/groups/readers"
+            }
+            unlink_targets() {
+              local t
+              while read -r t; do find m/vars -type l -path "*/machines/$t" -delete; done < data/deployTargets
+            }
+            # Unlinks the target too, so that only the rule on targets sees the lost key.
+            target_without_key() {
+              find m/vars -type l -path "*/machines/$unanchored" -delete
+              rm "m/sops/machines/$unanchored/key.json"
+            }
+            # Lists another key first, so that the files name only the second.
+            second_key() {
+              jq --arg r "$other" '[{publickey: $r, type: "age"}] + .' "m/sops/machines/$unanchored/key.json" > k.json \
+                && mv k.json "m/sops/machines/$unanchored/key.json"
+            }
+            mutant machine-key-dropped drop_key "$vf" "$vm"
+            names "$vf is read by machine '$vm' but names no key of sops/machines/$vm/key.json"
+            mutant non-target-key-dropped drop_key "$of" "$om"
+            names "$of is read by machine '$om' but names no key of sops/machines/$om/key.json"
+            mutant group-reader group_reader
+            names "$unread is read by machine '$vm' but names no key of sops/machines/$vm/key.json"
+            mutant link-without-secret rm "m/$vf"
+            names "$(dirname "$vf") holds the reader link machines/$vm but no secret file"
+            mutant machine-links-dropped find m/vars -type l -path "*/machines/$om" -delete
+            names "files under vars/ name the key of machine '$om', but none is linked to it"
+            mutant target-links-emptied unlink_targets
+            names "no file under vars/ is linked to any deploy target"
+            mutant target-key-missing target_without_key
+            names "deploy target '$unanchored' has no key in sops/machines/$unanchored/key.json"
+            mutant linked-key-empty sh -c "echo '[]' > m/sops/machines/$om/key.json"
+            names "machine '$om' reads files under vars/ but has no key in sops/machines/$om/key.json"
+            mutant linked-machine-unknown ln -s ghost "m/$(dirname "$vf")/machines/ghost"
+            names "machine 'ghost' reads files under vars/ but has no key in sops/machines/ghost/key.json"
+            control second-key second_key
 
             mutant deployer-reaches-stibnite sh -c 'mkdir -p m/sops/secrets/stibnite-age.key/groups && ln -s ../../../groups/fleet-deployers m/sops/secrets/stibnite-age.key/groups/fleet-deployers'
             mutant deployer-reads-shared sh -c 'mkdir -p m/vars/shared/ntfy-alerter/token/users && ln -s ../../../../../sops/users/fleet-deployer m/vars/shared/ntfy-alerter/token/users/fleet-deployer'
