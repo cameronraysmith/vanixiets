@@ -4,7 +4,9 @@
 # forge from this flake's source, offline, and may only substitute from the
 # deployer's signed cache; the deployer's requests hold and release it,
 # logging in with the RSA key fleet-deployer-keys generates while the target
-# authorizes the Ed25519 key beside it.
+# authorizes the Ed25519 key beside it. The target also restarts, into the
+# system GRUB would start by default, and starts comin anew between heads
+# signed by keys its allowed-signers file gains and loses.
 # Only the remote, poller period, signer, windows, settle, probes and the
 # recording ntfy-send are the test's; the gate's timer is off, so every
 # judgement comes from comin's post-build command or a case starting it.
@@ -151,12 +153,12 @@
       );
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # Large: nine in-guest flake evaluations of a NixOS system, which is
+      # Large: fifteen in-guest flake evaluations of a NixOS system, which is
       # what comin does on a host; split in two, each half would sit at
       # medium's limit and repeat the boot and the first evaluation.
       testSizes.vmTests.fleet-convergence = {
         class = "large";
-        reason = "nine in-guest flake evaluations of a NixOS system, as comin evaluates on a host";
+        reason = "fifteen in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and two restarts";
       };
       vmTests.fleet-convergence = pkgs.testers.runNixOSTest (
         { nodes, ... }:
@@ -174,6 +176,7 @@
             v3 = "next";
             broken = "broken";
             restart = "cominChanged";
+            lockedOut = "lockedOut";
           };
           variants = lib.mapAttrs (mark: base: variant base mark) marks;
           # What the test script names; the outputs without their context,
@@ -191,6 +194,8 @@
           cacheUrl = "http://deployer:5000";
           probe = "${cacheUrl}/nix-cache-info";
           signer = keys.snakeOilEd25519PublicKey;
+          addedSigner = keys.snakeOilPublicKey;
+          signersFile = lib.concatMapStrings (key: fleetConvergence.allowedSignersLine key + "\n");
           # No route out: qemu's user-mode NIC (eth0) would get a default
           # route by DHCP and router advertisements.
           offline = {
@@ -244,7 +249,9 @@
                 rollbackGrace = 60;
                 cominWait = 120;
                 # The deployer's stand-ins for clan read the closure a test
-                # commit names; the switch runs in its own unit, waited for.
+                # commit names; the deploy sets the system profile, as the
+                # deployer's own does, and the switch runs in its own unit,
+                # waited for.
                 resolveCommand = stub "resolve" ''
                   ${worktreeOf}
                   jq -n --arg c "$(cat "$tree/closure")" '{closure: $c, targetHost: "root@target"}'
@@ -252,6 +259,7 @@
                 varsCheckCommand = stub "vars-check" "true";
                 cacheCheckCommand = stub "cache-check" ''test -e "/var/lib/test-cache/$(basename "$1")"'';
                 deployCommand = stub "deploy" ''
+                  ssh "$3" nix-env -p /nix/var/nix/profiles/system --set "$4"
                   ssh "$3" systemd-run --wait --collect "$4/bin/switch-to-configuration" switch
                 '';
               };
@@ -365,8 +373,16 @@
                   "flakes"
                 ];
               };
+              # QEMU's disk has no room for GRUB itself, and only a switch to
+              # the base system, not to a specialisation, would install it;
+              # `nodev` leaves GRUB's menu, which every switch writes.
+              boot.loader.grub.device = lib.mkOverride 5 "nodev";
               virtualisation = {
                 memorySize = 4096;
+                # The systems comin substituted outlive a restart, as on a
+                # host, instead of going with a tmpfs.
+                writableStoreUseTmpfs = false;
+                diskSize = 4096;
                 # The running system's closure, which the variants reference,
                 # and every locked input's source, which the target's
                 # evaluation reads; no build closure, so a missing output
@@ -382,11 +398,20 @@
                   script = "exit 1";
                 };
                 cominChanged.configuration.systemd.services.comin.environment.FLEET_CONVERGENCE_TEST = "changed";
+                # One system for two cases, since each costs an evaluation:
+                # it refuses every login and accepts a second signer.
+                lockedOut.configuration = {
+                  services.openssh.settings.DenyUsers = [ "*" ];
+                  environment.etc.${fleetConvergence.allowedSignersEtc}.text = lib.mkForce (signersFile [
+                    signer
+                    addedSigner
+                  ]);
+                };
               };
             };
 
           testScript = ''
-            import json, shlex
+            import json, os, re, shlex
 
             systems = json.loads(r"""${builtins.toJSON systems}""")
             HELD = "${spec "held"}"
@@ -414,6 +439,10 @@
                 target.succeed(f"echo {shlex.quote('restrict ' + pub)} >> /root/.ssh/authorized_keys")
             deployer.succeed("install -m 600 ${keys.snakeOilPrivateKey} /root/requester")
             deployer.succeed("install -m 600 ${keys.snakeOilEd25519PrivateKey} /root/deploy-key")
+            deployer.succeed("install -m 600 ${keys.snakeOilPrivateKey} /root/added-key")
+            # A PEM private key does not carry its public half in clear, which
+            # `ssh-keygen -Y sign` looks for beside it.
+            deployer.succeed("echo '${addedSigner}' > /root/added-key.pub")
             deployer.succeed(f"mkdir -p /var/lib/test-cache && touch /var/lib/test-cache/$(basename {HELD})")
             deployer.succeed(
                 "git init -q --bare -b main /srv/forge.git"
@@ -422,6 +451,9 @@
                 " && cp ${fixtureFlake} flake.nix && cp ${fixtureLock} flake.lock && chmod u+w flake.nix flake.lock"
                 " && mkdir -p modules/lib && echo '{}' > modules/lib/fleet-convergence-push-paths.json"
             )
+            # The first system in the profile, as an installer leaves it.
+            INSTALLED = target.succeed("readlink -f /run/current-system").strip()
+            target.succeed(f"nix-env -p /nix/var/nix/profiles/system --set {INSTALLED}")
 
             def main_commit(name, system, push=False):
                 """A commit of main naming `system`: system.json for the
@@ -439,14 +471,14 @@
 
             deploy_head = None
 
-            def advance(main, trailers=""):
-                """A signed deploy commit with main's tree, after the current head."""
+            def advance(main, trailers="", key="/root/deploy-key"):
+                """A deploy commit signed by `key` with main's tree, after the current head."""
                 global deploy_head
                 message = f"deploy: main {main}\n\nMain: {main}\n{trailers}"
                 parents = (f"-p {deploy_head} " if deploy_head else "") + f"-p {main}"
                 deploy_head = deployer.succeed(
                     f"cd /srv/work && printf %s {shlex.quote(message)} > /tmp/message"
-                    f" && git -c gpg.format=ssh -c user.signingkey=/root/deploy-key commit-tree -S {main}^{{tree}} {parents} -F /tmp/message"
+                    f" && git -c gpg.format=ssh -c user.signingkey={key} commit-tree -S {main}^{{tree}} {parents} -F /tmp/message"
                 ).strip()
                 deployer.succeed(f"git -C /srv/work push -q origin {deploy_head}:refs/heads/deploy")
                 return deploy_head
@@ -501,6 +533,44 @@
             def step_clocks(seconds):
                 for machine in (deployer, target):
                     machine.succeed(f"date -s @$(( $(date +%s) + {seconds} ))")
+
+            # The journal of comin's running process alone.
+            COMIN_LOG = "journalctl --no-pager _SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID comin.service)"
+
+            def comin_logged(text):
+                return int(target.succeed(f"{COMIN_LOG} | grep -cF {shlex.quote(text)} || true").strip())
+
+            def await_comin_logged(text, timeout=120):
+                target.wait_until_succeeds(f"{COMIN_LOG} | grep -F {shlex.quote(text)}", timeout=timeout)
+
+            def stop_target():
+                """Shut the target down; the system GRUB starts by default."""
+                menu = target.succeed("cat /boot/grub/grub.cfg")
+                first = re.search(r"^menuentry .*?\binit=(\S+)/init\b", menu, re.DOTALL | re.MULTILINE)
+                assert first and re.search(r"^\s*set default=0$", menu, re.MULTILINE), menu
+                target.shutdown()
+                return first.group(1)
+
+            def start_target(system):
+                """Start the target into `system`: QEMU loads the kernel itself,
+                without GRUB, and the initrd follows the last init= it is given."""
+                os.environ["QEMU_KERNEL_PARAMS"] = f"init={system}/init"
+                target.start()
+                target.wait_for_unit("multi-user.target")
+                target.wait_for_unit("comin.service")
+                # The virtual machine's clock starts from the real time, behind
+                # the time the hold case stepped to.
+                now = deployer.succeed("date +%s").strip()
+                target.succeed(f"date -s @{now}")
+
+            def login():
+                """ssh's exit status and output for a login as the deployer makes it."""
+                return deployer.execute(
+                    "ssh -i /var/lib/fleet-deployer/keys/id_rsa -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 root@target true 2>&1"
+                )
+
+            def accepted_logins():
+                return target.succeed("journalctl -u sshd --no-pager | grep -F ': Accepted ' || true").splitlines()
 
             # Enrolment: a push deploy attributes a commit to the target, as
             # on a host, since the gate keeps a host with none waiting.
@@ -698,6 +768,83 @@
                 ).split()
                 print(f"root logins by key: {logins}; offered {offered}")
                 assert logins and set(logins) == {offered}, (logins, offered)
+
+            with subtest("a restarted machine runs the released system and comin deploys nothing again"):
+                skipped = f"out path {restart['out']} with operation switch has already been deployed"
+                await_comin_logged(skipped)
+                converged = kind("converged")
+                boot = target.succeed("cat /proc/sys/kernel/random/boot_id")
+                default = stop_target()
+                assert default == restart["out"], (default, restart["out"])
+                start_target(default)
+                assert target.succeed("cat /proc/sys/kernel/random/boot_id") != boot
+                assert target.succeed("readlink -f /run/booted-system").strip() == restart["out"]
+                assert current() == restart["out"]
+                await_comin_logged(skipped)
+                assert comin_logged("deployer: deploying generation") == 0
+                assert kind("converged") == converged, kind("converged")
+                assert current() == restart["out"]
+
+            with subtest("a rollback of the system profile goes to the system before the last push"):
+                # What `nixos-rebuild switch --rollback` runs; comin's own
+                # profile holds the release, the system profile the last push.
+                profile = "/nix/var/nix/profiles/system"
+                generations = target.succeed(f"nix-env -p {profile} --list-generations")
+                pushed = target.succeed(f"readlink -f {profile}").strip()
+                assert pushed == HELD, (pushed, generations)
+                target.succeed(f"nix-env -p {profile} --rollback && {profile}/bin/switch-to-configuration switch")
+                landed = current()
+                print(f"system profile before the rollback:\n{generations}released {restart['out']}, last push {pushed}, rolled back to {landed}")
+                assert landed == INSTALLED, landed
+
+            with subtest("a release that locks every SSH login out still takes the next one, which restores them"):
+                assert login()[0] == 0
+                locked = systems["lockedOut"]
+                ml = main_commit("locked-out", locked)
+                advance(ml)
+                await_converged(ml)
+                assert current() == locked["out"]
+                accepted = accepted_logins()
+                assert accepted
+                status, said = login()
+                print(f"login to the locked target: {status}: {said}")
+                assert status == 255 and "Permission denied" in said, (status, said)
+                restored = systems["v1"]
+                mo = main_commit("restored", restored)
+                advance(mo)
+                await_converged(mo)
+                assert current() == restored["out"]
+                assert accepted_logins() == accepted, accepted_logins()
+                assert login()[0] == 0
+
+            with subtest("a host down across two releases takes the next one signed by a key comin started with"):
+                default = stop_target()
+                assert default == restored["out"], (default, restored["out"])
+                adds_signer = systems["lockedOut"]
+                advance(main_commit("adds-signer-while-down", adds_signer))
+                by_added = advance(main_commit("signed-by-added-while-down", restored), key="/root/added-key")
+                start_target(default)
+                # comin has judged the head it came back to, whichever way.
+                await_comin_logged(f"commit {by_added}")
+                ms = main_commit("adds-signer", adds_signer)
+                advance(ms)
+                await_converged(ms)
+                assert current() == adds_signer["out"]
+
+            with subtest("a signer a release added counts once comin has restarted"):
+                assert target.succeed("cat /etc/${fleetConvergence.allowedSignersEtc}") == """${
+                  signersFile [
+                    signer
+                    addedSigner
+                  ]
+                }"""
+                target.wait_until_succeeds("comin status --json | jq -e '.deployer.is_deploying == false'", timeout=60)
+                target.succeed("systemctl stop comin.service")
+                ma = main_commit("signed-by-added", restored)
+                advance(ma, key="/root/added-key")
+                target.succeed("systemctl start comin.service")
+                await_converged(ma)
+                assert current() == restored["out"]
           '';
         }
       );

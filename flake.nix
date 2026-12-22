@@ -98,7 +98,7 @@
     # package is built with our nixpkgs (pkgs/by-name/comin), so its own
     # nixpkgs stays unredirected and unused; the inputs nothing here uses
     # follow ours or are dropped.
-    comin.url = "github:nlewo/comin/21ad96ad6a4d699a7f86c3d556aa25491194b33e";
+    comin.url = "github:nlewo/comin/fdc631cb98a9416440f9571205e1a3ce70178c4b";
     comin.inputs.treefmt-nix.follows = "treefmt-nix";
     comin.inputs.flake-compat.follows = "";
 
