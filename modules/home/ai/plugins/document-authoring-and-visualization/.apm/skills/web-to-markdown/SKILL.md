@@ -1,6 +1,6 @@
 ---
 name: web-to-markdown
-description: Convert a URL to clean markdown by downloading the rendered HTML and extracting main content. Use when the user provides a URL and wants it saved as markdown, or asks to download/capture/convert a webpage.
+description: Use when the user provides a URL and wants its content as markdown, asks to download, capture or convert a webpage or a claude.ai share, or wants a transcript of a YouTube video.
 argument-hint: <url> [output-path]
 disable-model-invocation: true
 ---
@@ -12,11 +12,12 @@ Convert a URL to clean, readable markdown using globally installed CLI tools.
 ## Decision tree
 
 Determine the page type and follow the appropriate path.
-Check this one first, because the generic branches below would otherwise send such a URL to trafilatura.
+Check these two first, because the generic branches below would otherwise send such a URL to trafilatura.
 
 | URL | Read before doing anything else |
 |---|---|
 | `https://claude.ai/share/<uuid>` | [references/claude-share.md](references/claude-share.md) |
+| a YouTube video (`youtube.com`, `youtu.be`) | [references/youtube.md](references/youtube.md) |
 
 ### Static or server-rendered pages
 
@@ -54,7 +55,7 @@ If the title is still the challenge, ask the user for a saved copy as for login-
 
 ## Output path conventions
 
-These apply to every branch, the one in `references/` included.
+These apply to every branch, the two in `references/` included.
 If the user provides `$ARGUMENTS[1]`, use it as the output path.
 Otherwise, derive a kebab-case filename from the page title or URL slug and write to the current working directory.
 
