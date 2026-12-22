@@ -2,65 +2,65 @@
 
 ### Requirement: Trust boundary of the Tern session-hosting interface
 
-These properties SHALL be read as guaranteeing only what the repository evaluates and builds and what the install recipe does on a host.
+These properties SHALL be read as guaranteeing only what the repository evaluates, builds and declares.
 
-**Trust boundary**: they do not guarantee what Tern's binary does once run, including its self-update, what it contacts with the relay off, and what it accepts before authenticating (A702); that an archive matching the recorded hash is what Stencil meant to ship (A701); that the binary at the profile link is the one the install recipe put there, since root and every Nix trusted user can replace it; that a classical mesh link resists record-now-decrypt-later (A706, A707); or that a viewer's host is free of hostile software.
+**Trust boundary**: they do not guarantee what Tern's binary does once run, including what it contacts with the relay off and what it accepts before authenticating (A702), and how it updates itself on a Mac (A736); that Stencil's prebuilt archive corresponds to its published source (A701); that the phone's classical mesh link resists record-now-decrypt-later (A706, A707); or that a viewer's host is free of hostile software.
 
 #### Scenario: A guarantee is claimed end to end
 
 - **WHEN** a document or report states that Tern sessions are confidential from Stencil or from a future quantum adversary on every path
 - **THEN** it contradicts this boundary and is corrected
 
-### Requirement: The Tern package is pinned and supplied by hand
+### Requirement: The Tern package is Stencil's published Linux build, pinned
 
-`packages.x86_64-linux.stencil-tern` SHALL be a `requireFile` with `pname` `stencil-tern`, version 0.9.44 and main program `tern`, holding the archive and hash the scenario below names; the package SHALL be null on every other system, `aarch64-darwin` included, and SHALL keep the macOS archive's hash as data only.
+`packages.x86_64-linux.stencil-tern` SHALL be built from Stencil's archive `Tern-<version>-linux-x86_64.tar.gz`, fetched by `fetchurl` from its public address, with `pname` `stencil-tern`, main program `tern` and the MIT licence; its version, build id and sha256 SHALL come from `pkgs/by-name/stencil-tern/pin.json`, and the package SHALL be null on every other system.
+
+**Relies on**: A701.
 
 #### Scenario: The Linux pin is evaluated
 
 - **WHEN** `packages.x86_64-linux.stencil-tern` is evaluated
-- **THEN** its `pname` is `stencil-tern`, its version `0.9.44`, and its source `Tern-0.9.44-linux-x86_64.tar.gz` with hash `sha256-4cxeL33med8l0cQVXZxkFBKBw6egJwjQ+5zBh8noKEc=`
-- Witness: `nix eval` of `.pname`, `.version` and the source's `outputHash`
+- **THEN** its `pname` is `stencil-tern`, its `version` is the pin's `version`, its source address holds the pin's `build` value and its source hash is the pin's `sha256` value
+- Witness: `nix eval` of `.pname`, `.version`, `.src.url` and `.src.outputHash`
 
 #### Scenario: No darwin derivation exists
 
 - **WHEN** `packages.aarch64-darwin` is evaluated
-- **THEN** it holds no `stencil-tern` derivation, and the macOS archive `Tern-0.9.44-macos-arm64.zip` with sha256 `40b1f19bcc99c85bcf8cdc8508529ce6e2e1742a10c71405af6dda5944e005b9` is recorded as data in the Linux package's `passthru`
+- **THEN** it holds no `stencil-tern` derivation
 - Witness: `nix eval .#packages.aarch64-darwin --apply 'p: p ? stencil-tern'` giving `false`
 
-### Requirement: No Tern download address is committed
+### Requirement: Tern has an ordinary per-package check
 
-No file of the repository SHALL hold a Tern build id or a Tern download address; the package's `requireFile` message SHALL name the archive and `nix-store --add-fixed sha256` only.
+`checks.x86_64-linux.package-stencil-tern` SHALL build the Tern package, which SHALL not be on the exclusion list of `modules/checks/packages.nix`.
 
-#### Scenario: A download address is committed
+#### Scenario: A pinned archive no longer unpacks as the package expects
 
-- **WHEN** a file of the repository holds a Tern build id or a download address that names one
-- **THEN** the change is rejected before publishing
-- Witness: `rg 'stencil\.so/(builds/tern|d/tern)/[A-Za-z0-9]'` over the tree printing nothing
-
-### Requirement: Tern has no per-package check
-
-`stencil-tern` SHALL be on the exclusion list of `modules/checks/packages.nix` with the reason that it is a closed-beta binary from a hand-added archive, so no `package-stencil-tern` check exists on any system.
-
-#### Scenario: The checks are listed
-
-- **WHEN** the check names of `x86_64-linux` and `aarch64-darwin` are evaluated
-- **THEN** neither holds `package-stencil-tern`
-- Witness: `nix eval .#checks.<system> --apply 'c: c ? package-stencil-tern'` giving `false` on both systems
+- **WHEN** a pin update names an archive whose layout the package does not handle, or a hash the archive does not have
+- **THEN** the check fails
+- Witness: `checks.x86_64-linux.package-stencil-tern`
 
 ### Requirement: The host records name each host's Tern roles
 
-`flake.lib.tern.hosts` SHALL hold one record per host taking part, `{ viewer : bool; sessionHost : null | { fingerprint : null | string }; }`, keyed by name and not requiring a `flake.fleet.hosts` entry: pyrite `{ viewer = true; sessionHost.fingerprint = null; }` and stibnite `{ viewer = true; sessionHost = null; }`, and no record for magnetite until magnetite is enabled.
-A fingerprint SHALL be recorded only from the host's console or a pinned SSH session.
+`flake.lib.tern.hosts` SHALL hold one record per host taking part, `{ viewer : bool; sessionHost : null | { fingerprint : null | string }; }`, keyed by name and not requiring a `flake.fleet.hosts` entry: pyrite, a viewer with a `sessionHost`; stibnite, a viewer whose `sessionHost` is null until its declared agent is in the configuration; and none for magnetite until it is enabled, then with `viewer = false`.
 
-#### Scenario: The records are read
+#### Scenario: The records are read before stibnite's agent is declared
 
 - **WHEN** `nix eval --json .#lib.tern.hosts` runs
-- **THEN** it prints exactly these two records
+- **THEN** it prints exactly two records, pyrite's with a `sessionHost` and stibnite's with `sessionHost` null
 - Witness: `nix eval --json .#lib.tern.hosts`
+
+### Requirement: A Tern fingerprint is recorded only when read out of band
+
+A `fingerprint` in `flake.lib.tern.hosts` SHALL be recorded only from the host's console or a pinned SSH session, and SHALL be null until then.
+
+#### Scenario: A fingerprint is known only from a first Tern connection
+
+- **WHEN** a session host's fingerprint has been seen only in a viewer's first connection to it
+- **THEN** its record's `fingerprint` stays null
 
 ### Requirement: The viewer aspect publishes Tern's paths read-only
 
-The Tern home aspect SHALL expose read-only `vanixiets.tern.configDir`, `stateDir`, `cacheDir` and `carlyDir`: on darwin `~/Library/Application Support/Tern` for configuration, state and Carly (`carly/`) and `~/Library/Caches/Tern` for the cache; on Linux `$XDG_CONFIG_HOME/tern` and `$XDG_STATE_HOME/tern`, with `cacheDir` and `carlyDir` null until observed.
+The Tern home aspect SHALL expose read-only `vanixiets.tern.configDir`, `stateDir`, `cacheDir` and `carlyDir`: on darwin `~/Library/Application Support/Tern` for configuration, state and Carly (`carly/`) and `~/Library/Caches/Tern` for the cache; on Linux `$XDG_CONFIG_HOME/tern`, `$XDG_STATE_HOME/tern`, `$XDG_CACHE_HOME/tern` and, for Carly, `$XDG_CACHE_HOME/tern/carly`.
 These names SHALL not change without notice to the work that reads them.
 
 **Relies on**: A709.
@@ -84,12 +84,12 @@ The aspect SHALL declare `managedConfigs.tern` with `format = "json"` and `targe
 
 ### Requirement: A viewer's declared Tern settings are exactly the chosen keys
 
-On a viewer, the declared settings of `managedConfigs.tern` SHALL be exactly the key paths and values the scenario below lists, `font_size` defaulting to 15 and overridable per host through `vanixiets.tern.fontSize`, and SHALL declare neither `notifications` nor `notification_filters`.
+On a viewer, the declared settings of `managedConfigs.tern` SHALL be exactly the key paths and values the scenario below lists, with `shell` added on a session host, `font_size` defaulting to 15 and overridable per host through `vanixiets.tern.fontSize`, and SHALL declare neither `notifications` nor `notification_filters`.
 
 #### Scenario: The declared viewer settings are rendered
 
 - **WHEN** the declared settings of `managedConfigs.tern` are evaluated for stibnite's home
-- **THEN** they are exactly `theme = "System"`, `tabs = "Vertical"`, `prompt_style = "starship"`, `prompt_parts.palette = "catppuccin"`, `prompt_parts.layout.left = ["dir", "vcs", "go_version", "node_version", "virtualenv", "rust_version", "command_execution_time", "background_jobs", "direnv", "vi_mode", "context", "kubecontext"]`, `prompt_parts.layout.right = []`, `git.diff_wrap = true`, `git.path_tree = true`, `carly.model = "@default"`, `agents.notify_turn_finished = true` and `font_size = 15`
+- **THEN** apart from `shell` they are exactly `theme = "System"`, `tabs = "Vertical"`, `prompt_style = "starship"`, `prompt_parts.palette = "catppuccin"`, `prompt_parts.layout.left = ["dir", "vcs", "go_version", "node_version", "virtualenv", "rust_version", "command_execution_time", "background_jobs", "direnv", "vi_mode", "context", "kubecontext"]`, `prompt_parts.layout.right = []`, `git.diff_wrap = true`, `git.path_tree = true`, `carly.model = "@default"`, `agents.notify_turn_finished = true` and `font_size = 15`
 - Witness: `nix eval --json` of `managedConfigs.tern.settings` in stibnite's home compared with this literal
 
 ### Requirement: Two pane widths are left to Tern
@@ -104,7 +104,9 @@ The `appOwned` paths of `managedConfigs.tern` SHALL be exactly `file_tree.width`
 
 ### Requirement: A decided session account declares fish as Tern's shell
 
-On a session host whose session account is decided, which in this change is pyrite alone, the declared settings of that account's `managedConfigs.tern` SHALL hold `shell = "fish"`, alongside the viewer keys where that host is also a viewer and alone where it is not; no viewer that is not a session host SHALL declare `shell`, and the account's login shell is left unchanged.
+On a session host whose session account is decided, the declared settings of that account's `managedConfigs.tern` SHALL hold `shell = "fish"`, alongside the viewer keys where that host is also a viewer and alone where it is not; no viewer that is not recorded as a session host SHALL declare `shell`, and the account's login shell is left unchanged.
+
+**Scope**: in this change pyrite, and stibnite from the commit that records it as a session host.
 
 #### Scenario: pyrite's settings are rendered
 
@@ -112,14 +114,14 @@ On a session host whose session account is decided, which in this change is pyri
 - **THEN** they are the viewer keys plus `shell = "fish"`
 - Witness: `nix eval --json` of `managedConfigs.tern.settings` in pyrite's home
 
-#### Scenario: stibnite's settings are rendered
+#### Scenario: stibnite's settings are rendered before it is recorded as a session host
 
-- **WHEN** the same is evaluated for stibnite's home
+- **WHEN** the same is evaluated for stibnite's home while its record's `sessionHost` is null
 - **THEN** it holds no `shell` key
 
 ### Requirement: The aspect delivers nothing to a home with no viewer record
 
-The Tern home aspect SHALL take `osConfig ? null`, and SHALL deliver no Tern settings and no plugin links to a home whose host has no record in `flake.lib.tern.hosts`, whose record has `viewer = false`, or whose `osConfig` is null, as in a standalone home; it SHALL declare `shell` only where the record has a `sessionHost`.
+The Tern home aspect SHALL take `osConfig ? null`, and SHALL deliver no Tern settings, no plugin links, no package and no desktop entry to a home whose host has no record in `flake.lib.tern.hosts`, whose record has `viewer = false`, or whose `osConfig` is null, as in a standalone home; it SHALL declare `shell` only where the record has a `sessionHost`.
 
 #### Scenario: The aspect is evaluated with stub host records
 
@@ -127,63 +129,40 @@ The Tern home aspect SHALL take `osConfig ? null`, and SHALL deliver no Tern set
 - **THEN** the first gets the viewer keys plus `shell = "fish"`, the second the viewer keys alone, and the other three no `managedConfigs.tern` entry, and the two widths are `appOwned` wherever the entry exists
 - Witness: `checks.x86_64-linux.tern`
 
-### Requirement: No host's package list holds Tern
+### Requirement: A Linux viewer runs the Tern package from its home
 
-A fleet obligation `ternInNoPackageList`, judged in every NixOS and darwin host's machine check, SHALL fail with its own message naming the host and the list when that host's declared `environment.systemPackages`, any `users.users.<name>.packages` or an integrated home's `home.packages` holds a package whose `pname` is `stencil-tern`; it judges those lists only, not closures, and SHALL force no derivation a machine check does not already force.
+On a Linux viewer the aspect SHALL install `stencil-tern` through `home.packages`, and its desktop entry SHALL run that package; on darwin the aspect SHALL install no Tern package and deliver no desktop entry.
 
-**Reason**: judging by `pname` recognises an overridden or wrapped copy too.
+#### Scenario: A Linux viewer and a darwin viewer are evaluated
 
-#### Scenario: Each guarded list is mutated
-
-- **WHEN** the judge is fed literal host data, one mutant per list for a NixOS and for a darwin host, each with a `stencil-tern` package in `environment.systemPackages`, in `users.users.<name>.packages`, or in an integrated home's `home.packages`
-- **THEN** each mutant is caught: the judge's output for it carries that obligation's message for that host and list, and the check fails if any mutant is not caught or the unmutated data raises a message
+- **WHEN** the home module is evaluated for a Linux viewer and for a darwin viewer
+- **THEN** the first holds the package and a desktop entry whose command is that package's `tern`, and the second holds neither
 - Witness: `checks.x86_64-linux.tern`
 
-#### Scenario: The obligation's evaluation cost is compared
+### Requirement: A darwin viewer takes Tern from Homebrew's cask
 
-- **WHEN** the machine checks' evaluation is compared before and after the obligation alone is added, with a baseline taken once the viewer aspect is in place
-- **THEN** no derivation is forced after that was not forced before
+Each nix-darwin host whose record has `viewer = true` SHALL list the Homebrew cask `stencil-tern`, SHALL take no Tern app from `environment.casks`, and SHALL activate with Homebrew's `upgrade` off, so that an activation neither replaces an installed Tern nor uninstalls it as undeclared.
 
-### Requirement: The install recipe carries no Tern input
+**Reason**: the cask's uninstall step quits Tern and ends its sessions, and `environment.casks` deletes an app before it copies the new one.
+**Relies on**: A736, A739.
 
-The `tern-install` package SHALL name Tern only by attribute, evaluated when it runs, so that its derivation has no input derived from the Tern package or its source.
+#### Scenario: stibnite's configuration is evaluated
 
-#### Scenario: The package is put in the recipe's runtime inputs
-
-- **WHEN** a mutant of `tern-install` carries the Tern package in its runtime inputs
-- **THEN** the mutant is caught: the judge's output for it carries that guard's message, and the check fails otherwise
-- Witness: `checks.x86_64-linux.tern`
-
-### Requirement: The install recipe realises Tern on one host alone behind a profile link
-
-`just host tern-install <host> <archive>` SHALL refuse a darwin host, local or remote; for a NixOS host it SHALL check the archive's hash before contacting the host, and as root on that host add the archive with `nix-store --add-fixed sha256`, realise the pinned `stencil-tern` with `--builders ''`, and point the root-owned profile `/nix/var/nix/profiles/tern` at it; it SHALL push nothing to any binary cache and copy the archive to no other host.
-
-#### Scenario: A darwin host is named
-
-- **WHEN** the recipe runs for stibnite or any other darwin host
-- **THEN** it exits non-zero saying it installs on NixOS hosts only, having changed nothing
-
-#### Scenario: The archive does not match
-
-- **WHEN** the archive's hash differs from the pinned one
-- **THEN** the recipe exits non-zero naming both hashes and contacts no host
-
-#### Scenario: Tern is installed on pyrite
-
-- **WHEN** the recipe runs for pyrite with the matching archive
-- **THEN** `/nix/var/nix/profiles/tern` on pyrite points at the pinned path, which no other host's store holds
+- **WHEN** stibnite's Homebrew configuration is evaluated
+- **THEN** its casks hold `stencil-tern`, `onActivation.upgrade` is `false`, and `environment.casks` holds no Tern package
+- Witness: `nix eval` of `homebrew.casks`, `homebrew.onActivation.upgrade` and `environment.casks` in `darwinConfigurations.stibnite`
 
 ### Requirement: The session unit serves as the session account on the tincr mesh only
 
-When `vanixiets.ternRemote.enable` is set, `flake.modules.nixos.tern-remote` SHALL define a system unit with `User=` the account `user`, needing no lingering, running `/nix/var/nix/profiles/tern/bin/tern remote serve --user --listen <listenAddress>:<port> --relay none --authorized-keys <authorizedKeysFile>` with one `--allow` per entry of the list `allow`; `relay` SHALL accept only `"none"`.
+When `vanixiets.ternRemote.enable` is set, `flake.modules.nixos.tern-remote` SHALL define a system unit with `User=` the account `user`, needing no lingering, whose `ExecStart` runs the Tern package of the same configuration as `tern remote serve --user --listen <listenAddress>:<port> --relay none --authorized-keys <authorizedKeysFile>`; `relay` SHALL accept only `"none"`.
 
 **Relies on**: A702, A703.
 
 #### Scenario: The enabled module is evaluated
 
 - **WHEN** a minimal NixOS configuration imports the module with it enabled and defaults taken
-- **THEN** the unit is a system unit with `User` the configured account, its `ExecStart` carries `--relay none`, `--user` and `--listen <address on tinc-vanixiets>:8376`, and `allow` is a list
-- Witness: `checks.x86_64-linux.tern-remote-closure`
+- **THEN** the unit is a system unit with `User` the configured account, and its `ExecStart` runs `pkgs.stencil-tern` and carries `--relay none`, `--user` and `--listen <address on tinc-vanixiets>:8376`
+- Witness: `checks.x86_64-linux.tern-remote`
 
 #### Scenario: A relay is configured
 
@@ -194,39 +173,35 @@ When `vanixiets.ternRemote.enable` is set, `flake.modules.nixos.tern-remote` SHA
 
 The module SHALL open `port`, default 8376, only through `networking.firewall.interfaces.tinc-vanixiets` (`flake.lib.mesh.interface.nixos`), on no other interface (ZeroTier's included) and in no global list, and `listenAddress` SHALL default to the host's address on that interface, the one behind `<host>.vanixiets.internal`.
 
-**Evidence**: the port is the one stencil-tern-sdk's issue #70 reports Tern's serve answering on ("no answer within 10 s over UDP to <host>:8376", https://github.com/stencil-hq/tern-sdk/issues/70), and Tern's CLI guide says the per-user and system services listen on the same port.
+**Evidence**: 8376 is `DEFAULT_PORT` in Tern's `app/tern/src/daemon/remote/spec.rs` at commit fd4e077.
 
 #### Scenario: The firewall is evaluated
 
 - **WHEN** the enabled module's firewall is evaluated
 - **THEN** the port appears under `tinc-vanixiets` only, not under ZeroTier's interface and not in `networking.firewall.allowedUDPPorts` or `allowedTCPPorts`
-- Witness: `checks.x86_64-linux.tern-remote-closure`
+- Witness: `checks.x86_64-linux.tern-remote`
 
-### Requirement: The session unit refuses a missing or mismatched Tern loudly
+### Requirement: Restarting the session unit leaves its sessions running
 
-Before serving, the unit SHALL compare the output of `/nix/var/nix/profiles/tern/bin/tern --version` with the declared `version`, which defaults to the `version` string of `pkgs.stencil-tern`, and SHALL fail, printing both, when the link is absent or the versions differ; it SHALL carry no `ConditionPathExists` that would skip it silently.
+The session unit SHALL set `KillMode=process`, so that stopping or restarting it signals only the serving process and not the session daemon or the shells it started.
 
-**Relies on**: A712.
+**Relies on**: A737.
 
-#### Scenario: The profile link is absent
+#### Scenario: The unit's kill mode is dropped
 
-- **WHEN** the unit starts on a host with no `/nix/var/nix/profiles/tern`
-- **THEN** the unit fails, and its log names the declared version and the absent link
+- **WHEN** a mutant module leaves `KillMode` at systemd's default
+- **THEN** the check reports it by that rule's message
+- Witness: `checks.x86_64-linux.tern-remote`
 
-#### Scenario: The installed version differs
+### Requirement: The session unit waits out a late mesh
 
-- **WHEN** the declared version is moved and the installed one is not
-- **THEN** the unit fails, and its log names both versions
+The session unit SHALL set `Restart=always` with a delay and `StartLimitIntervalSec=0`, so that a boot on which the mesh address appears late ends with the unit serving.
 
-### Requirement: The session module names no Tern package
+#### Scenario: The start limit is left at its default
 
-The module SHALL take nothing from the Tern package but its context-free `version` string, and an assertion SHALL fail evaluation when the unit's `ExecStart` or `ExecStartPre` carries string context of a derivation whose `pname` is `stencil-tern`; context of any other derivation is allowed.
-
-#### Scenario: The package is interpolated into the unit
-
-- **WHEN** a mutant module's `ExecStart` interpolates `pkgs.stencil-tern`
-- **THEN** the mutant is caught: the judge's output for it carries the assertion's message, and the check fails otherwise
-- Witness: `checks.x86_64-linux.tern-remote-closure`
+- **WHEN** a mutant module leaves systemd's default start limit
+- **THEN** the check reports it by that rule's message
+- Witness: `checks.x86_64-linux.tern-remote`
 
 ### Requirement: The session memory limit sits where sessions run
 
@@ -238,7 +213,7 @@ The module SHALL place `MemoryHigh` and a hard `MemoryMax` on the slice in which
 
 - **WHEN** the enabled module is evaluated
 - **THEN** the slice the observation names carries both limits, and the unit carries the sandbox settings only in the case the requirement allows
-- Witness: `checks.x86_64-linux.tern-remote-closure`
+- Witness: `checks.x86_64-linux.tern-remote`
 
 ### Requirement: Only pyrite imports the session module
 
@@ -249,8 +224,38 @@ No host configuration but pyrite's SHALL import `tern-remote`, and pyrite's only
 - **WHEN** `just nix composition magnetite` runs
 - **THEN** it does not list `tern-remote`
 
-#### Scenario: A host closure is queried
+### Requirement: stibnite's declared agent serves on the tincr mesh only
 
-- **WHEN** pyrite's toplevel closure is listed after it imports the module
-- **THEN** it holds no path whose name contains `tern-0.9.44`, in any case, so neither the package nor its archive
-- Witness: `nix path-info -r` of pyrite's toplevel piped to `rg -i 'tern-0\.9\.44'`
+Once stibnite's record has a `sessionHost`, stibnite's configuration SHALL declare a launch agent that runs `/Applications/Tern.app/Contents/MacOS/tern remote serve --user` with `--listen` on stibnite's tincr address and port 8376, `--relay none`, and `--state-dir` the aspect's `stateDir`.
+
+**Relies on**: A702, A703.
+
+#### Scenario: The agent's arguments are read
+
+- **WHEN** stibnite's configuration with the agent is built
+- **THEN** the property list's arguments hold those options and no other listen address
+- Witness: the built property list, read with `plutil -p`
+
+### Requirement: stibnite's declared agent keeps what Tern and the phone rely on
+
+The declared agent SHALL have the label `so.stencil.tern.remote` and the file `~/Library/LaunchAgents/so.stencil.tern.remote.plist`, SHALL give its command as separate words beginning with Tern's executable, `remote` and `serve`, and SHALL keep the state directory the hand-made agent used.
+
+**Reason**: Tern restarts its service after an update by that file, and the state directory holds the host key the phone has pinned.
+**Relies on**: A705, A738.
+
+#### Scenario: The agent is built
+
+- **WHEN** stibnite's configuration with the agent is built
+- **THEN** the property list holds that label and starts Tern with no shell or launcher before it
+- Witness: the built property list, read with `plutil -p`
+
+### Requirement: stibnite's declared agent waits for the phone and the person
+
+The declared agent SHALL not be activated on stibnite before the service's log shows the phone attaching from its mesh address and the person has given an explicit go for that step.
+
+**Reason**: afterwards a phone that cannot attach over the mesh cannot attach at all.
+
+#### Scenario: The phone has not attached over the mesh
+
+- **WHEN** the service's log shows no attach from the phone's mesh address
+- **THEN** the agent is not activated and the hand-made one stays
