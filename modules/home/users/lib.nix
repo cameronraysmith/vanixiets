@@ -252,6 +252,25 @@ in
                   '';
                 };
               };
+              attachKeys = {
+                app = lib.mkOption {
+                  type = lib.types.nullOr loginKeyLine;
+                  default = null;
+                  description = ''
+                    The key the person's Tern windows attach to session hosts
+                    with. Never a login key: those are authorized for ssh and
+                    for root.
+                  '';
+                };
+                phones = lib.mkOption {
+                  type = lib.types.listOf loginKeyLine;
+                  default = [ ];
+                  description = ''
+                    The keys the Tern app on the person's phones attaches
+                    with, each naming its phone in its comment.
+                  '';
+                };
+              };
               sshKeys = lib.mkOption {
                 type = lib.types.listOf loginKeyLine;
                 readOnly = true;

@@ -41,13 +41,23 @@ These properties SHALL be read as guaranteeing only what the repository evaluate
 
 ### Requirement: The host records name each host's Tern roles
 
-`flake.lib.tern.hosts` SHALL hold one record per host taking part, `{ viewer : bool; sessionHost : null | { fingerprint : null | string }; }`, keyed by name and not requiring a `flake.fleet.hosts` entry: pyrite, a viewer with a `sessionHost`; stibnite, a viewer whose `sessionHost` is null until its declared agent is in the configuration; and none for magnetite until it is enabled, then with `viewer = false`.
+`flake.lib.tern.hosts` SHALL hold one record per host taking part, `{ viewer : bool; sessionHost : null | { fingerprint : null | string; account : string; reachesRoot : bool }; }`, keyed by name and not requiring a `flake.fleet.hosts` entry: pyrite, a viewer with a `sessionHost`; stibnite, a viewer whose `sessionHost` is null until its declared agent is in the configuration; and none for magnetite until it is enabled, then with `viewer = false`.
 
 #### Scenario: The records are read before stibnite's agent is declared
 
 - **WHEN** `nix eval --json .#lib.tern.hosts` runs
 - **THEN** it prints exactly two records, pyrite's with a `sessionHost` and stibnite's with `sessionHost` null
 - Witness: `nix eval --json .#lib.tern.hosts`
+
+### Requirement: A session host that reaches root says so
+
+A Linux session host whose record says `reachesRoot = false` SHALL fail evaluation while its account is in wheel or the docker group, is named by a sudo rule, itself or by a group, or is a trusted user of the Nix daemon.
+
+#### Scenario: A record understates what a session reaches
+
+- **WHEN** an enabled host's record says `reachesRoot = false` and its account has one of these routes to root
+- **THEN** the host's evaluation fails naming the route
+- Witness: `checks.x86_64-linux.tern-remote`
 
 ### Requirement: A Tern fingerprint is recorded only when read out of band
 
@@ -230,7 +240,7 @@ The unit SHALL set no sandbox option such as `NoNewPrivileges`, `ProtectSystem`,
 
 ### Requirement: Only pyrite imports the session module
 
-No host configuration but pyrite's SHALL import `tern-remote`, and pyrite's only after A703 has been observed between two hosts and A711 has been settled.
+No host configuration but pyrite's SHALL import `tern-remote`, until pyrite's service has been observed on the host; then magnetite's may.
 
 #### Scenario: The composition is read
 

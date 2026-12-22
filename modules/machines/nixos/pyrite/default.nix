@@ -6,7 +6,7 @@
 let
   # Capture outer config for use in imports
   flakeModules = config.flake.modules.nixos;
-  inherit (config.flake.lib) workerAccountsOn;
+  inherit (config.flake.lib) tern workerAccountsOn;
 in
 {
   # Export host module to flake namespace
@@ -80,6 +80,7 @@ in
         shared-reference-tree
         ssh-known-hosts
         workstation-ca-trust
+        tern-remote
         zt-dns
       ]);
 
@@ -162,6 +163,13 @@ in
       # fleet that can accelerate a QEMU guest, which is what makes the vmTests
       # lane runnable here.
       declaredKvm.present = true;
+
+      vanixiets.ternRemote = {
+        enable = true;
+        uid = 1000;
+        authorizedKeysFile = tern.attachKeysFile pkgs;
+        memoryMax = "8G";
+      };
 
       # systemd-nspawn-flavor NixOS tests require uid-range, auto-allocate-uids, and cgroups.
       # See nixos/doc/manual/development/running-nixos-tests.section.md in nixpkgs.

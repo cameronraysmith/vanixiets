@@ -7,7 +7,7 @@
 # checks.x86_64-linux.tern-remote runs it over mutants.
 { config, lib, ... }:
 let
-  inherit (config.flake.lib) mesh;
+  inherit (config.flake.lib) mesh tern;
   meshInterface = mesh.interface.nixos;
 
   # Tern moves a daemon its window starts into the scope
@@ -15,6 +15,36 @@ let
   # unit; systemd applies a drop-in for the dash-terminated prefix to it.
   daemonScopeDropIn = "lib/systemd/user/app-so.stencil.tern.daemon-.scope.d/memory.conf";
   dropInName = "tern-daemon-memory";
+
+  # What on a host gives an account root: a sudo rule, wheel's included, the
+  # Nix daemon's trust, or the Docker socket's group.
+  rootRoutesOf =
+    hostConfig: user:
+    let
+      account = hostConfig.users.users.${user};
+      groups = lib.unique (
+        [ account.group ]
+        ++ account.extraGroups
+        ++ lib.attrNames (lib.filterAttrs (_: g: lib.elem user g.members) hostConfig.users.groups)
+      );
+      sudoNames = rule: map toString (rule.users ++ rule.groups);
+      sudoRules = lib.filter (
+        rule:
+        lib.elem user (map toString rule.users)
+        || lib.intersectLists groups (map toString rule.groups) != [ ]
+      ) hostConfig.security.sudo.extraRules;
+      trusted = lib.intersectLists (
+        [
+          user
+          "*"
+        ]
+        ++ map (g: "@${g}") groups
+      ) (hostConfig.nix.settings.trusted-users or [ ]);
+    in
+    lib.optional (lib.elem "wheel" groups) "wheel"
+    ++ map (rule: "a sudo rule for ${lib.concatStringsSep " " (sudoNames rule)}") sudoRules
+    ++ map (name: "the Nix daemon's trusted user ${name}") trusted
+    ++ lib.optional (lib.elem "docker" groups) "the docker group";
 
   factsOf =
     hostConfig:
@@ -25,7 +55,13 @@ let
       dropIn = lib.findFirst (p: (p.name or null) == dropInName) null hostConfig.systemd.packages;
     in
     {
-      inherit (cfg) port user uid;
+      inherit (cfg)
+        port
+        user
+        uid
+        reachesRoot
+        ;
+      rootRoutes = rootRoutesOf hostConfig cfg.user;
       authorizedKeysFile = builtins.unsafeDiscardStringContext (toString cfg.authorizedKeysFile);
       meshAddress = mesh.addressOf mesh.instance hostConfig.networking.hostName;
       program = builtins.unsafeDiscardStringContext (lib.getExe cfg.package);
@@ -109,12 +145,22 @@ let
     ++ lib.optional (
       sandboxed != [ ]
     ) "the unit sets ${lib.concatStringsSep ", " sandboxed}, which would confine every session"
+    ++
+      lib.optional (!facts.reachesRoot && facts.rootRoutes != [ ])
+        "reachesRoot is false, but ${facts.user} reaches root through ${lib.concatStringsSep ", " facts.rootRoutes}"
     ++ lib.optional (
       openOn != [ meshInterface ] || lib.elem facts.port facts.globalPorts
     ) "the port is not open on ${meshInterface} alone";
 in
 {
-  flake.lib.ternRemote = { inherit factsOf problems meshInterface; };
+  flake.lib.ternRemote = {
+    inherit
+      factsOf
+      problems
+      meshInterface
+      rootRoutesOf
+      ;
+  };
 
   flake.modules.nixos.tern-remote =
     {
@@ -126,6 +172,7 @@ in
     }:
     let
       cfg = config.vanixiets.ternRemote;
+      record = tern.hosts.${config.networking.hostName}.sessionHost;
       memory = {
         MemoryMax = cfg.memoryMax;
         # Without it a program past MemoryMax grows on into swap, which is
@@ -140,7 +187,15 @@ in
         package = lib.mkPackageOption pkgs "stencil-tern" { };
         user = lib.mkOption {
           type = lib.types.str;
+          default = record.account;
+          defaultText = lib.literalMD "the account of the host's record in `flake.fleet.tern.hosts`";
           description = "The account the sessions run as; whoever holds a listed key acts as it.";
+        };
+        reachesRoot = lib.mkOption {
+          type = lib.types.bool;
+          default = record.reachesRoot;
+          defaultText = lib.literalMD "as the host's record in `flake.fleet.tern.hosts` says";
+          description = "Whether a session reaches root here, stated so that whoever lists a key reads it.";
         };
         uid = lib.mkOption {
           type = lib.types.ints.positive;

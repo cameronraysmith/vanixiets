@@ -168,10 +168,18 @@ The declared authorized-keys file decides who may attach on a Linux session host
 What would close the gap is Tern's own log, which names the key's fingerprint, the source address and the account of every login, shipped as rows like sshd's and judged against the declared attach keys by the same kind of rule.
 Until then the gap is accepted on pyrite and stibnite, whose attach log stays on the host, and it is a condition for magnetite (condition 8).
 
+### D13: The keys that may attach, and how one is withdrawn
+
+- **Choice**: two keys used for Tern alone. The windows on stibnite and pyrite use an RSA 4096 key made outside Bitwarden and imported into it, since Bitwarden makes only Ed25519 keys. The phone uses the Ed25519 key its Tern app made. Their public lines are `attachKeys` in the person's `meta`, beside `loginKeys` and never inside it, because everything there is authorized for ssh and for root; the check `tern-remote` fails on a key in both. Every session host's keys file is built from that field, in the store, so nothing running as the account can add a key and Tern's pairing cannot either.
+- **What a key reaches**: a session host's record names its account and whether a session reaches root (`reachesRoot`), and the module's assertion refuses `reachesRoot = false` for an account in wheel or the docker group, named by a sudo rule, or trusted by the Nix daemon. Each key has a rotation entry that says so.
+- **The phone's key is an exception**: Ed25519 is below the strength the person's login keys were moved to, and Tern's Android app keeps the key unencrypted in its own storage (`app/tern/src/device.rs`, `lib/secrets`, `lib/platform/src/android/secrets.rs` at commit fd4e077), which Android's backup includes unless an app opts out, and its manifest does not.
+- **Withdrawing a key**: Tern reads the keys file at every new sign-in and does not end a connection that is already open. So: remove the line, deploy each session host, end the sessions there (`systemctl kill tern-remote`, and Stop Sessions for a daemon the window started), and read back a refused attach. That ends every session on the host. A lost phone means withdrawing its Tern key and its ssh key together.
+- **New versions**: an agent reads each `stencil-tern` bump, the release's notes and the session daemon's changed files, before the first deploy that carries it.
+
 ## Risks / Trade-offs
 
 - [Risk] Stencil withdraws a build or its version record changes shape → Mitigation: the fleet's cache keeps what it built, and the updater's pattern fails its pull request instead of writing a wrong value.
-- [Risk] A restart of the session unit ends sessions → Mitigation: `KillMode=process`, judged by a mutant, and observed on pyrite before the 14 days start.
+- [Risk] A restart of the session unit ends sessions → Mitigation: `KillMode=process`, judged by a mutant, and observed on pyrite before magnetite is enabled.
 - [Risk] A sandbox added to the unit later breaks sudo and home writes in every session, or a session runs outside the unit and its memory limit → Mitigation: the check `tern-remote` reports a sandbox option on the unit and a window-started daemon's scope without the unit's limits.
 - [Risk] On pyrite, a session daemon that Tern's window started is outside the session unit, so one host can show both placements → Mitigation: task 8.1 observes each case.
 - [Risk] The mesh address does not exist yet when a service starts → Mitigation: on Linux the unit retries without a start limit (D7), judged by a mutant; on stibnite launchd's `KeepAlive` starts it again.
@@ -201,28 +209,28 @@ Part 2, on pyrite; the observations need only a test key, and enabling waits unt
 5. Import and enable `tern-remote` on pyrite; first start makes the host key; read its fingerprint on pyrite's console, record it in `modules/lib/tern.nix`, and add the host key's `flake.secretRotation` entry (class `host-identity`, store outside, procedure `unrecorded` until run once, `tern` added to the class description in `modules/lib/secret-rotation/classes.nix`) in the same commit; each entry is brought to the person with what it reaches.
 6. Deploy pyrite and read every alert posted since.
 7. Attach from stibnite and from the phone, and restart the unit under a running session.
-8. Record in the verify step each day of the 14 that follow, with any failed unit or missed attach.
+8. Record in the verify step what steps 6 and 7 showed, a stop at the memory limit, and one revocation.
 
-Part 2, on stibnite, independent of pyrite: the phone attaches over the mesh to the service as it runs today; then, on the person's go, the declared agent replaces the hand-made one (D9).
+Part 2, on stibnite, independent of pyrite: on the person's go, the declared agent, with a declared read-only keys file, replaces the hand-made one (D9), and the phone attaches over the mesh at that step. Until then the service reads `~/.ssh/authorized_keys`, to which anything running as the person can add a key that attaches through the relay.
 
-Part 3, a separate change after pyrite's 14 days pass with no failed unit and no missed attach, enables magnetite.
+Part 3 enables magnetite after pyrite's steps 6 to 8 have been observed.
 The numbers are those of the first version of this plan, kept so that reviews can refer to them.
 Its conditions 1 and 3 kept a closed-beta binary out of the public cache and out of magnetite's closure; the licence and D2 ended that reason, and they are removed.
 What stands in their place is a fact, not a condition: magnetite will run the vendor's binary, and nothing shows that it corresponds to the published source (D1).
 
 - Condition 2: what the daemon calls out to with `--relay none`, and what it accepts before authenticating, are established. Its self-update no longer needs establishing: a Tern in the Nix store takes no update (A736).
 - Condition 4: a hard `MemoryMax` on the slice where sessions run, killed on exceeding it; evaluations in sessions only through the lock-wrapped `nix-eval-jobs`, builds through `nix-build-locked`.
-- Condition 5: the session account is decided and recorded. If it is the separate account proposed below, that it is not in wheel, is not in the daemon's trusted users and reads no sops secret is asserted, with a mutant.
+- Condition 5: the session account is decided and recorded. If it is the separate account proposed below, what each service listening locally on magnetite lets it do is listed first, and that it is not in wheel, is not in the daemon's trusted users and reads no sops secret is asserted, with a mutant.
 - Condition 6: the unit binds the tincr interface only and the firewall opens the port on no other interface, asserted, and checked once from outside the mesh.
 - Condition 7: deployed by hand with the previous generation kept; removable by a direct deploy from a workstation without a working Tern session or queue.
-- Condition 8: every attach magnetite accepts is recorded off the host and judged against the declared attach keys, as sshd's logins are (D12).
+- Condition 8, before enabling if magnetite's sessions run as an account that reaches root, and as its own later step if they do not, since such an account cannot alter the host's own journal: every attach magnetite accepts is recorded off the host and judged against the declared attach keys, as sshd's logins are (D12).
 
 Part 3 also adds magnetite's record to `flake.lib.tern.hosts` with `viewer = false`, delivers its session account its `shell` key, places no attach key on magnetite, and shows an attach from the phone.
 
 ## Open Questions
 
-- Which keys may attach. Proposed: one SSH key used for Tern alone, held in Bitwarden and approved per signature, for the two hosts with a window, and the phone's own key; both listed on all three session hosts. Enabling pyrite's service waits on it. Two facts bear on it: Tern's pairing makes the phone's key an Ed25519 key and appends it to the authorized-keys file, which a declared read-only file would refuse, so there the phone's public key is added to the declaration instead; and Bitwarden generates only Ed25519 keys, while Tern also accepts ECDSA, RSA and security-key ones (`lib/sshkey/src/lib.rs`).
+- Whether Tern's window can use the vault key as the vault stands. Tern offers at most 16 keys (`MAX_KEYS`, `lib/net/src/proof/join.rs`), in the order the agent lists them, and does not choose among agent keys by `IdentityFile`; the person's vault offers 26. Items archived in Bitwarden are not offered.
 - Which account magnetite's sessions run as, and whether it lingers, which decides whether its runtime directory is certain to outlive its last login (D6). Proposed: a separate account, not in wheel, not a Nix trusted user and reading no sops secret. Enabling magnetite waits on it.
-- Whether a `stencil-tern` bump is read before the first deploy that carries it, or merges and deploys like any other green bump. Proposed: read, limited to the release's notes and the session daemon's changed files in the public source, because it is a vendor's prebuilt binary that accepts connections as the person's account.
+- Whether magnetite's Tern settings and state need a home there, which depends on the account.
 - Whether each host's Tern state directory (`stateDir`, holding the host key) is backed up.
 - What the daemon contacts with the relay off, and what it accepts before authenticating.

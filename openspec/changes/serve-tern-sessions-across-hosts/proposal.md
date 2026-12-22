@@ -1,17 +1,18 @@
 ---
 linear_story_id: CAM-159
 linear_story_identifier: CAM-159
-linear_story_title: "Serve Tern sessions across hosts without publishing the binary"
-linear_story_url: https://linear.app/cameronraysmith/issue/CAM-159/serve-tern-sessions-across-hosts-without-publishing-the-binary
-linear_story_state: Todo
+linear_story_title: "Serve Tern sessions across hosts over the private mesh"
+linear_story_url: https://linear.app/cameronraysmith/issue/CAM-159/serve-tern-sessions-across-hosts-over-the-private-mesh
+linear_story_state: In Progress
 linear_team: CAM
 linear_project: workstation-parity
-last_synced_state: Todo
-last_synced_at: "2026-12-10T19:49:50Z"
+last_synced_state: In Progress
+last_synced_at: "2026-12-22T08:08:49Z"
 review_round: 0
 max_review_rounds: 3
 attempt_log:
   - { at: "2026-12-10T19:49:50Z", transition: "Backlog->Todo", outcome: "posted", note: "Created CAM-159 in Todo (team CAM, project workstation-parity as decided for this change); no existing issue mentioned Tern; no labels and no assignee, none having been chosen; description seeded from proposal.md; state and project confirmed by read-only view" }
+  - { at: "2026-12-22T08:08:49Z", transition: "Todo->In Progress", outcome: "posted", note: "Fired late: the first tasks were ticked by the package commit earlier the same day. Title and description rewritten to the current proposal; one comment" }
 ---
 
 ## Why
@@ -31,7 +32,7 @@ Three hosts each run a Tern session service, reached only over the fleet's priva
 |---|---|---|---|
 | stibnite (macOS laptop) | yes, already, from a hand-made launch agent that listens on every interface with the relay up | yes | in this change, by moving that agent to a declared one |
 | pyrite (NixOS laptop) | yes | yes | in this change |
-| magnetite (headless NixOS server) | yes | no | last, in a separate change |
+| magnetite (headless NixOS server) | yes | no | after pyrite's service has been observed, in this change |
 
 The person's Android phone is a viewer of all three.
 Magnetite holds no attach key, so nothing on it attaches to the other two.
@@ -48,12 +49,13 @@ Part 1, the package, creates no credential and starts no service:
 Part 2, the session services on stibnite and pyrite:
 
 - pyrite: observe where a Tern session's shell runs and what it can do, and that a key not in the authorized-keys file is refused between two hosts; then write the session-host NixOS module and its check from that observation and enable it. The module runs a system unit with `User=` set to the person's account (`tern remote serve --user`, no lingering), from the package, listening on pyrite's mesh address only; restarting the unit leaves its sessions running, so a deploy does not end them.
-- stibnite: replace the hand-made launch agent with a declared one that listens on the mesh address with the relay off, keeping its label, file and state directory. This waits until the phone has been seen in the service's log attaching over the mesh, and for the person's explicit go.
+- stibnite: replace the hand-made launch agent with a declared one that listens on the mesh address with the relay off, keeping its label, file and state directory. This waits for the person's explicit go; the phone's first attach over the mesh is checked at that step, with the hand-made agent kept as the way back.
 - Each Tern host key and any attach key is registered for rotation in the commit that creates it or first declares it.
 
-Part 3, a separate later change, enables magnetite after pyrite has served sessions for 14 days without a failed unit or a missed attach, recorded in this change's verify step, under the conditions in the design's migration plan.
+Part 3 enables magnetite once pyrite's service has been observed on the host: an attach by a listed key, a refusal of an unlisted one, a restart under a running session, a stop at the memory limit and one revocation. No trial period lies between them. The conditions are in the design's migration plan.
 
-Not decided: which keys may attach to each host, and which account magnetite's sessions run as. The design's open questions give the proposal for each.
+Two keys used for Tern alone may attach, listed on all three hosts: one in the person's Bitwarden vault for the windows on stibnite and pyrite, and the key the phone's Tern app made.
+Not decided: whether magnetite's sessions run as `cameron` or as an account without administrator rights. The design's open questions give what each means.
 
 What a session host gives an attached viewer: a shell, and any program that shell runs, as the account the session host serves as (on pyrite and stibnite the person's own account); on pyrite that shell can write the account's home and run `sudo` without a password, so whoever holds a listed key is root there, and until attaches are recorded off the host (design D12) such an attach leaves a record only on pyrite itself, where root can change it. A session is not sandboxed. All Tern sessions on a Linux session host share one memory limit, and reaching it ends every one of them, not only the program that grew.
 Transport limit: Tern's own key exchange is classical (A707). Between stibnite, pyrite and magnetite the mesh link beneath it is post-quantum (A706). The phone's mesh links are classical, because its mesh client has no post-quantum exchange, so the phone's sessions are weaker than an OpenSSH connection against traffic recorded now and decrypted later.

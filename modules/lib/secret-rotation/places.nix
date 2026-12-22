@@ -102,6 +102,9 @@
     hindsight = {
       description = "Hindsight server: API token";
     };
+    tern-app = {
+      description = "The Tern app on a phone, which makes its own key: pair it again, then attachKeys.phones and a deploy of every session host, then end the running sessions there";
+    };
     moshi = {
       description = "Moshi app: pairing";
     };

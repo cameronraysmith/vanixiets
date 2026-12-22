@@ -347,6 +347,20 @@ in
         procedure = "unrecorded";
         class = "signing-key";
       };
+      "outside:tern-attach-key-pixel11" = {
+        select = "The key of the Tern app on crs58's Pixel 11 (attachKeys.phones), which may open Tern sessions on every session host of flake.fleet.tern.hosts and so reaches root where the host's record says reachesRoot. The app keeps it unencrypted in its own storage, which Android's backup includes by default. A lost phone withdraws this key and the phone's ssh key in loginKeys.phones together";
+        origin = "generated";
+        place = "tern-app";
+        procedure = "unrecorded";
+        class = "signing-key";
+      };
+      "outside:tern-host-key-pyrite" = {
+        select = "pyrite's Tern host key (host_key_v2 in cameron's Tern state directory), whose fingerprint flake.fleet.tern.hosts records and viewers pin";
+        origin = "generated";
+        place = "host-local";
+        procedure = "unrecorded";
+        class = "host-identity";
+      };
       "outside:zerotier-metrics-token" = {
         select = "ZeroTier's metricstoken.secret, generated on each host that runs ZeroTier";
         origin = "generated";

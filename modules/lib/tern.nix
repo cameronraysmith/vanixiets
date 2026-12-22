@@ -17,9 +17,19 @@ in
           sessionHost = lib.mkOption {
             type = types.nullOr (
               types.submodule {
-                options.fingerprint = lib.mkOption {
-                  type = types.nullOr (types.strMatching "SHA256:[A-Za-z0-9+/]{43}");
-                  description = "The host's Tern host-key fingerprint, or null until read out of band.";
+                options = {
+                  fingerprint = lib.mkOption {
+                    type = types.nullOr (types.strMatching "SHA256:[A-Za-z0-9+/]{43}");
+                    description = "The host's Tern host-key fingerprint, or null until read out of band.";
+                  };
+                  account = lib.mkOption {
+                    type = types.str;
+                    description = "The account the host's sessions run as.";
+                  };
+                  reachesRoot = lib.mkOption {
+                    type = types.bool;
+                    description = "Whether a session, and so every key that may attach, reaches root on the host.";
+                  };
                 };
               }
             );
@@ -34,7 +44,11 @@ in
   config.flake.fleet.tern.hosts = {
     pyrite = {
       viewer = true;
-      sessionHost.fingerprint = null;
+      sessionHost = {
+        fingerprint = "SHA256:S2R7SRZc0c7+cJZIWOjl/Yc1gb6xRszd/2qkEfxq80U";
+        account = "cameron";
+        reachesRoot = true;
+      };
     };
     stibnite = {
       viewer = true;
@@ -44,5 +58,31 @@ in
 
   config.flake.lib.tern = {
     inherit (config.flake.fleet.tern) hosts;
+
+    # The keys file of every session host: the person's attach keys.
+    attachKeysFile =
+      pkgs:
+      let
+        inherit (config.flake.users.crs58.meta) attachKeys;
+      in
+      pkgs.writeText "tern-attach-keys" (
+        lib.concatMapStrings (line: "${line}\n") (
+          lib.optional (attachKeys.app != null) attachKeys.app ++ attachKeys.phones
+        )
+      );
+
+    # The bodies of the keys a person's meta holds both to attach and to log
+    # in with. sshd's record and alert see only logins, so a shared key would
+    # hide which door it was used at.
+    sharedAttachKeys =
+      meta:
+      let
+        # The option type of both fields (loginKeyLine, modules/home/users/lib.nix)
+        # starts at the key type and refuses a line with options.
+        body = line: lib.elemAt (lib.splitString " " line) 1;
+      in
+      lib.intersectLists (map body meta.sshKeys) (
+        map body (lib.optional (meta.attachKeys.app != null) meta.attachKeys.app ++ meta.attachKeys.phones)
+      );
   };
 }
