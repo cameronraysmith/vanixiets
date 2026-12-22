@@ -4,7 +4,9 @@
 # building charon/aeneas from source. The per-platform `aeneas-*.tar.gz` release asset
 # is a self-contained bundle carrying `aeneas`, `charon`, `charon-driver`,
 # `backends/{coq,fstar,hol4,lean}`, a `rust-toolchain` marker, and (on macOS) `libs/`.
-# The Lean backend is intentionally NOT wired here; elan/lake own it on stibnite.
+# The Lean backend is not installed here: the generated Lean needs the version in
+# the bundle's `backends/lean/lean-toolchain`, which a consuming project pins in its
+# own `lean-toolchain`.
 #
 # Version bump procedure (all four values live where noted):
 #   1. `tag` below            — the release tag (github:AeneasVerif/aeneas releases).
@@ -24,14 +26,11 @@
 #     (rustc + cargo + miri) are on PATH; the wrapper supplies both. CHARON_MIRI_SYSROOTS=""
 #     makes charon-driver do a runtime `cargo miri setup` (driver.rs treats empty as
 #     "no baked sysroot") rather than expecting a baked one.
-#   - `charon-driver` references @rpath/librustc_driver-<hash>.dylib; the bundle bakes an
-#     LC_RPATH to the build machine's rustc store path (absent on target). On darwin we
-#     add an rpath to our slim toolchain's lib and re-sign (install_name_tool invalidates
-#     the adhoc signature); on linux autoPatchelfHook resolves it from the toolchain.
-#   - The bundle's charon/charon-driver bake two build-machine nix-store paths for
-#     libiconv/libz; on darwin we re-point them into this derivation's own closure via
-#     install_name_tool -change (discovered from otool output so a version bump needs no
-#     path edits here) + re-sign; linux autoPatchelf handles it.
+#   - On darwin the bundle's `charon-driver` names librustc_driver-<hash>.dylib and
+#     libLLVM.dylib by bare leaf name with no LC_RPATH, so dyld cannot find them; they
+#     are re-pointed at the slim toolchain's lib/ by absolute path. install_name_tool
+#     voids the ad-hoc signature, which arm64 dyld enforces, hence the re-sign. On linux
+#     autoPatchelfHook resolves them from the toolchain.
 #
 # The slim toolchain is host-only: charon-driver only links the host librustc_driver and
 # the runtime `cargo miri setup` only needs the host target, so a host-only nightly is
@@ -47,19 +46,19 @@
       let
         lib = prev.lib;
 
-        tag = "nightly-2026.07.31-3a8586f";
+        tag = "nightly-2026.12.22-6aaefc2";
         assets = {
           aarch64-darwin = {
             name = "aeneas-macos-aarch64.tar.gz";
-            hash = "7b4b85bec0f8e841a1b1e97065078af8cb7b1b8c4546cd65b9869c5825c0b7db";
+            hash = "51798f32c5e2db773696590a8d83199102883920b433c994b3c961bde4a36acb";
           };
           x86_64-linux = {
             name = "aeneas-linux-x86_64.tar.gz";
-            hash = "2526822d14c845b6df9e9ab6da4ed0bc909cd20e9f148c66aa5950dcc363c756";
+            hash = "58f3b7b8790c33d6bfdf85d30c553b1d1bb53d727aa136b5205d3222369526ba";
           };
           aarch64-linux = {
             name = "aeneas-linux-aarch64.tar.gz";
-            hash = "f2b01829c3eaa20cf9c786551f7c6635886fad198abeb6d61375ad06fd1e7dc2";
+            hash = "8323b69c2352847f87c0b786fae2550bbb225e95a1ce6299cf451f09f4d08fdd";
           };
         };
 
@@ -143,22 +142,25 @@
               chmod u+w $out/bin/charon $out/bin/charon-driver
             ''
             + lib.optionalString isDarwin ''
-              # Re-point the bundle's baked build-machine libiconv/libz into this closure,
-              # then re-add the toolchain rpath for charon-driver and re-sign (each
-              # install_name_tool edit invalidates the adhoc signature).
               for bin in charon charon-driver; do
-                otool -L "$out/bin/$bin" | awk 'NR>1{print $1}' | while read -r dep; do
+                for dep in $(otool -L "$out/bin/$bin" | awk 'NR>1{print $1}'); do
                   case "$dep" in
-                    /nix/store/*-libiconv-*/lib/libiconv*.dylib)
-                      install_name_tool -change "$dep" "${prev.libiconv}/lib/libiconv.2.dylib" "$out/bin/$bin" ;;
-                    /nix/store/*-zlib-*/lib/libz*.dylib)
-                      install_name_tool -change "$dep" "${prev.zlib}/lib/libz.dylib" "$out/bin/$bin" ;;
+                    /usr/lib/* | /System/*) ;;
+                    */*)
+                      echo "charon: unexpected library reference $dep in $bin" >&2
+                      exit 1
+                      ;;
+                    *)
+                      if [ ! -e "${slimRustToolchain}/lib/$dep" ]; then
+                        echo "charon: $bin needs $dep, absent from ${slimRustToolchain}/lib" >&2
+                        exit 1
+                      fi
+                      install_name_tool -change "$dep" "${slimRustToolchain}/lib/$dep" "$out/bin/$bin"
+                      ;;
                   esac
                 done
+                codesign -f -s - "$out/bin/$bin"
               done
-              install_name_tool -add_rpath "${slimRustToolchain}/lib" "$out/bin/charon-driver"
-              codesign -f -s - "$out/bin/charon"
-              codesign -f -s - "$out/bin/charon-driver"
             ''
             + ''
               wrapProgram $out/bin/charon \
