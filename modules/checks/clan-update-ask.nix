@@ -7,11 +7,13 @@
 # personOf and the deployer's requesters do: crs58 and cameron are cameron,
 # who has a steering key; runner has none; stranger is no flake user.
 # origin is a bare repository beside the checkout, whose origin/main is stale
-# in every case.
+# in every case. The recipe `just host update-ask` runs too, with the nix
+# stand-in running the script in place of the program it is given.
 # Mutants that skip the hold, the release, the comin wait, the desktop session
 # read or the floor, deploy the local origin/main at once or when the fetch
 # fails, fetch into the checkout, or update from the checkout rather than the
-# recorded revision, must fail.
+# recorded revision, and a recipe that runs the local origin/main's program,
+# must fail.
 { lib, ... }:
 {
   perSystem =
@@ -30,6 +32,19 @@
         paths = [
           (pkgs.writeShellScriptBin "nix" ''
             case "$*" in
+              # The recipe's run, from the commit it names, and the program's
+              # own, from the clone.
+              "--accept-flake-config run git+file://"*"#clan-update-ask -- "*)
+                ref=''${3#*rev=}
+                echo "recipe ''${ref%%#*}" >>"$FIXTURE/log"
+                shift 4
+                exec bash -o errexit -o nounset -o pipefail "$PROGRAM" "$@"
+                ;;
+              "--accept-flake-config run /"*"#clan-update-ask -- "*)
+                echo "program $(git -C "''${3%%#*}" rev-parse HEAD) $5" >>"$FIXTURE/log"
+                shift 4
+                exec bash -o errexit -o nounset -o pipefail "$source" "$@"
+                ;;
               "eval --json "*"#lib.hosts.beta "*) echo '{"deployUser":"op","fqdn":"beta.fixture","class":"darwin"}' ;;
               "eval --json "*"#lib.hosts.alpha "*) echo '{"deployUser":"root","fqdn":"alpha.fixture","class":"nixos"}' ;;
               "eval --raw "*"#lib.personOf --apply f: f \"crs58\"" | "eval --raw "*"#lib.personOf --apply f: f \"cameron\"") echo cameron ;;
@@ -169,7 +184,15 @@
               self'.packages.comin-idle-wait
               pkgs.git
               pkgs.jq
+              pkgs.just
             ];
+            justfiles = lib.fileset.toSource {
+              root = ../../justfiles;
+              fileset = lib.fileset.unions [
+                ../../justfiles/common.just
+                ../../justfiles/host.just
+              ];
+            };
             source = ../../pkgs/by-name/clan-update-ask/clan-update-ask.sh;
           }
           ''
@@ -206,6 +229,7 @@
             commit "$repo" ahead >/dev/null
             echo stale >"$repo/vars/stale"
             export CLAN_UPDATE_ASK_FLOOR=$floor
+            cp -r --no-preserve=mode "$justfiles" "$repo/justfiles"
             # What jj and git read from the checkout's repository.
             refs() {
               git -C "$repo" for-each-ref
@@ -219,7 +243,9 @@
             # run <case> <host> <answer> [<script>]: one run against a fresh
             # target running ${previous} without comin, with the helper
             # installed, this host named node and the account crs58; $t is
-            # the target, $status the program's exit status.
+            # the target, $status the program's exit status. A case named
+            # recipe-* goes through `just host update-ask`, which runs
+            # <script> as the program it selects.
             run() {
               t=$TMPDIR/$1
               mkdir -p "$t"
@@ -230,8 +256,8 @@
               export FIXTURE=$t
               git -C "$repo" remote set-url origin "$TMPDIR/origin.git"
               case $1 in
-                fetch-fails | mutant-fallback) git -C "$repo" remote set-url origin "$TMPDIR/absent.git" ;;
-                below-floor | mutant-floor) git -C "$repo" remote set-url origin "$TMPDIR/old.git" ;;
+                fetch-fails | mutant-fallback | recipe-fetch-fails | recipe-mutant-fallback) git -C "$repo" remote set-url origin "$TMPDIR/absent.git" ;;
+                below-floor | mutant-floor | recipe-below-floor) git -C "$repo" remote set-url origin "$TMPDIR/old.git" ;;
                 local)
                   echo alpha >"$t/node"
                   echo cameron >"$t/account"
@@ -240,7 +266,7 @@
                 no-helper) rm "$t/helper" ;;
                 append-fails | unreachable | fails-before | fails-after) touch "$t/$1" ;;
                 unreadable) touch "$t/fails-before" "$t/unreadable" ;;
-                mutant-release) touch "$t/fails-before" ;;
+                mutant-release | recipe-fails) touch "$t/fails-before" ;;
                 comin-idle) echo 0 >"$t/comin" ;;
                 comin-busy-idle) echo 1 >"$t/comin" ;;
                 comin-busy | mutant-wait) echo 1000 >"$t/comin" ;;
@@ -251,7 +277,10 @@
               esac
               args=("$2")
               [ "$1" != extra-flag ] || args+=(--no-check)
-              if (cd "$TMPDIR/repo" && echo "$3" | bash -o errexit -o nounset -o pipefail "''${4:-$source}" "''${args[@]}") >"$t/out" 2>&1; then
+              cmd=(bash -o errexit -o nounset -o pipefail "''${4:-$source}")
+              export PROGRAM=''${4:-$source}
+              [[ $1 != recipe-* ]] || cmd=(just --justfile "$repo/justfiles/host.just" update-ask)
+              if (cd "$repo" && echo "$3" | "''${cmd[@]}" "''${args[@]}") >"$t/out" 2>&1; then
                 status=0
               else
                 status=$?
@@ -310,6 +339,32 @@
             refused fetch-fails "could not fetch main from origin, and the local origin/main may be older than it, so it is not deployed instead"
             run below-floor beta y
             refused below-floor "origin's main is $below, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for beta may be one that was replaced since"
+
+            # The recipe starts the stale origin/main's program, which runs
+            # the fetched commit's; that one deploys the fetched commit.
+            started() { [ "$(grep -E '^(recipe|program) ' "$t/log")" = "$1" ]; }
+            run recipe-stale-ref beta y
+            [ "$status" = 0 ] || fail recipe-stale-ref "exit $status: $(cat "$t/out")"
+            started "recipe $floor
+            program $rev beta" || fail recipe-stale-ref "the fetched commit's program did not run: $(cat "$t/log")"
+            grep -qx "tree $rev 0 recorded clean" "$t/log" \
+              || fail recipe-stale-ref "clan did not update from the fetched commit: $(cat "$t/log")"
+            grep -qxF "clan-update-ask: running clan-update-ask of ''${rev:0:12}, origin's main as just fetched" "$t/out" \
+              || fail recipe-stale-ref "no line naming the program's commit: $(cat "$t/out")"
+            [ "$(refs)" = "$refs_before" ] || fail recipe-stale-ref "the checkout's refs changed: $(refs)"
+            starting="update-ask: starting the program of this checkout's origin/main $floor, which fetches main. If it refuses with 'takes the host alone', that origin/main is older than --from-main: fetch and run again"
+            [ "$(head -n 1 "$t/out")" = "$starting" ] || fail recipe-stale-ref "the recipe did not first name the program it starts: $(cat "$t/out")"
+            run recipe-fails beta y
+            [ "$status" = 3 ] || fail recipe-fails "exit $status, not clan's 3: $(cat "$t/out")"
+            for c in fetch-fails below-floor; do
+              run "$c" beta y
+              message=$(grep '^clan-update-ask: ' "$t/out")
+              run "recipe-$c" beta y
+              [ "$status" = 1 ] || fail "recipe-$c" "exit $status, not 1: $(cat "$t/out")"
+              [ "$(cat "$t/log")" = "recipe $floor" ] || fail "recipe-$c" "the recipe went on: $(cat "$t/log")"
+              [ ! -e "$t/record" ] || fail "recipe-$c" "the record changed: $(cat "$t/record")"
+              grep -qxF "$message" "$t/out" || fail "recipe-$c" "not the program's message: $(cat "$t/out")"
+            done
 
             # A Mac whose primary user has no desktop session is refused
             # before anything is built, held or activated; one without user
@@ -452,6 +507,31 @@
             if mutant mutant-floor 's/^if ! git -C "\$clone" merge-base --is-ancestor .*; then$/if false; then/' beta; then
               grep -qx "tree $below 0 below clean" "$t/log" || fail mutant-floor "a program without the floor did not deploy the commit below it: $(cat "$t/out")"
             fi
+            # A recipe that runs the local origin/main's program, because the
+            # program it starts takes that commit, falls back to it, or is
+            # not asked for the fetched one.
+            if mutant recipe-mutant-local-ref 's/^rev=\$(git -C "\$clone" rev-parse FETCH_HEAD)$/rev=$(git -C "$repo" rev-parse origin\/main)/' beta; then
+              started "recipe $floor
+            program $floor beta" || fail recipe-mutant-local-ref "the stale commit's program did not run: $(cat "$t/out")"
+            fi
+            if mutant recipe-mutant-fallback 's/ fetch -q --no-tags "\$url" refs\/heads\/main; then$/ fetch -q --no-tags "$url" refs\/heads\/main \&\& ! git -C "$clone" fetch -q "$repo" refs\/remotes\/origin\/main; then/' beta; then
+              started "recipe $floor
+            program $floor beta" || fail recipe-mutant-fallback "the stale commit's program did not run when the fetch failed: $(cat "$t/out")"
+            fi
+            # A program from before --from-main refuses the recipe's call, below
+            # the line that says what to do about it.
+            if mutant recipe-old-program 's/^if \[\[ \''${1-} == --from-main \]\]; then$/if false; then/' beta; then
+              [ "$status" = 2 ] || fail recipe-old-program "exit $status, not 2: $(cat "$t/out")"
+              started "recipe $floor" || fail recipe-old-program "the old program went on: $(cat "$t/log")"
+              [ "$(head -n 1 "$t/out")" = "$starting" ] && grep -q "^clan-update-ask: takes the host alone" "$t/out" \
+                || fail recipe-old-program "the refusal and its explanation were not both printed: $(cat "$t/out")"
+            fi
+            sed -i 's/ -- --from-main "\$@"$/ -- "$@"/' "$repo/justfiles/host.just"
+            ! cmp -s "$justfiles/host.just" "$repo/justfiles/host.just" || fail recipe-mutant-no-option "the mutant is the recipe itself"
+            run recipe-mutant-no-option beta y
+            started "recipe $floor" || fail recipe-mutant-no-option "a recipe without --from-main ran the fetched commit's program: $(cat "$t/log")"
+            cp --no-preserve=mode "$justfiles/host.just" "$repo/justfiles/host.just"
+
             # Last, since it moves the checkout's origin/main.
             [ "$(refs)" = "$refs_before" ] || fail refs "a run changed the checkout's refs: $(refs)"
             if mutant mutant-shared-fetch 's/^if ! url=/git -C "$repo" fetch -q origin main\n&/' beta; then

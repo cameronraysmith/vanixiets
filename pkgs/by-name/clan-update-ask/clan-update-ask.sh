@@ -1,4 +1,13 @@
-usage="usage: clan-update-ask <host>"
+# --from-main fetches origin's main and runs that commit's clan-update-ask, so
+# `just host update-ask`, which can only start the program of the local
+# origin/main, deploys with the current one. A program from before the option
+# refuses it.
+usage="usage: clan-update-ask [--from-main] <host>"
+from_main=
+if [[ ${1-} == --from-main ]]; then
+  from_main=1
+  shift
+fi
 host=${1:?$usage}
 shift
 if (($# != 0)); then
@@ -38,6 +47,11 @@ if ! git -C "$clone" merge-base --is-ancestor "$floor" "$rev"; then
   exit 1
 fi
 git -C "$clone" checkout -q --detach "$rev"
+if [[ -n $from_main ]]; then
+  echo "clan-update-ask: running clan-update-ask of ${rev:0:12}, origin's main as just fetched"
+  nix --accept-flake-config run "$clone#clan-update-ask" -- "$host"
+  exit
+fi
 export CLAN_NO_COMMIT=1
 
 deploy=$(nix eval --json "$clone#lib.hosts.$host" --apply 'h: { inherit (h) deployUser fqdn class; }')
