@@ -163,7 +163,7 @@ rm -rf "$dir"
 ```
 
 `clan vars upload stibnite` without `--directory` logs in over SSH to stibnite's mesh address, which stibnite cannot reach from itself, and `with-root-key` refuses it.
-For argentum and rosegold the fleet deployer's deploy (`clan machines update`) uploads the key before it activates.
+For argentum and rosegold, the hand deploy `just host update-ask <host>` uploads the key before it activates; it needs a root key too, and the fleet deployer uploads no key.
 
 Either way `/var/lib/sops-nix/key.txt` is written, which sops-nix needs to install the host's clan vars.
 A local activation never writes it, and `just activate` refuses to run while it is missing or differs from `sops/machines/<hostname>/key.json`, printing the command for that host.

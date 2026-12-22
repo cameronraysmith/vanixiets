@@ -39,7 +39,7 @@ die() {
 }
 
 refuse() {
-  die 77 "refused ($*): deploys and uploads run only from a deployer's key file that holds no root stub, never with the root or the operator key in reach."
+  die 77 "refused ($*): this command deploys or uploads, and that does not run with a root or operator key in reach. To activate this machine, run the command again without with-root-key or with-operator-key. To deploy another host, run 'just host update-ask <host>', also without them: it takes the root key itself. To install a machine or its key, use a form with-root-key allows, listed in pkgs/by-name/with-sops-identity/README.md."
 }
 
 # resolve NAME: the path NAME runs as from caller_path, skipping every guard,

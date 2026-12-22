@@ -483,7 +483,7 @@ The fleet deployer's evaluation-time regulators are in the PR lane:
 - `checks.x86_64-linux.fleet-deploy-watch` runs the rollback watcher against a fixture root, as on NixOS and as the darwin job.
   A confirmed deploy of the running closure ends it promptly, without a rollback or waiting out the activation wait, as does a confirmed change.
   An unconfirmed change rolls back; an unchanged, unconfirmed system ends after the activation wait;
-- `checks.x86_64-linux.sops-correspondence` bounds the deployer's sops reach to its targets.
+- `checks.x86_64-linux.sops-correspondence` fails on any secret that names the deployer's user, its sops group or its age key: a deploy uploads nothing, so the deployer reads no secret.
 
 ## On-demand VM tests
 
