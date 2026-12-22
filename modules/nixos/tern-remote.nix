@@ -72,6 +72,7 @@ let
       execStartPre = builtins.unsafeDiscardStringContext (toString unit.serviceConfig.ExecStartPre or "");
       execStart = builtins.unsafeDiscardStringContext unit.serviceConfig.ExecStart;
       runtimeDir = unit.environment.XDG_RUNTIME_DIR or null;
+      lang = unit.environment.LANG or null;
       inherit (unit) startLimitIntervalSec stopIfChanged;
       globalPorts = firewall.allowedUDPPorts ++ firewall.allowedTCPPorts;
       interfacePorts = lib.mapAttrs (_: i: i.allowedUDPPorts ++ i.allowedTCPPorts) firewall.interfaces;
@@ -128,6 +129,9 @@ let
     ++ lib.optional (
       (s.KillMode or null) != "process"
     ) "KillMode is not process, so a restart ends every session"
+    ++ lib.optional (
+      facts.lang != "en_US.UTF-8"
+    ) "LANG is not en_US.UTF-8, so the attach record may not read Tern's log"
     ++ lib.optional facts.stopIfChanged "a deploy stops the unit before it starts it again"
     ++ lib.optional (
       (s.Restart or null) != "always" || facts.startLimitIntervalSec != 0
@@ -243,7 +247,12 @@ in
           # account that is not logged in.
           wants = [ "user-runtime-dir@${toString cfg.uid}.service" ];
           after = [ "user-runtime-dir@${toString cfg.uid}.service" ];
-          environment.XDG_RUNTIME_DIR = "/run/user/${toString cfg.uid}";
+          environment = {
+            XDG_RUNTIME_DIR = "/run/user/${toString cfg.uid}";
+            # Tern translates its log, and flake.lib.ternAttachRecord reads
+            # the English one.
+            LANG = "en_US.UTF-8";
+          };
           path = [
             "/run/wrappers"
             "/etc/profiles/per-user/${cfg.user}"

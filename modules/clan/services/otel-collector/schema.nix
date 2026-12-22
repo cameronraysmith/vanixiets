@@ -595,6 +595,8 @@
         # primary key, so a write of another login at the same time adds a
         # row and never replaces a stored login's account or fingerprint.
         # method is "unparsed" for a line the parser could not take apart.
+        # Tern's attaches on a session host are rows here too, by
+        # journald/tern-attach, with method "tern" or "tern-unparsed".
         # received_at is the store's clock when it wrote the row, whatever
         # the record carries.
         login_event = {

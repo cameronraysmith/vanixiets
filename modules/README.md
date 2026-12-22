@@ -409,6 +409,7 @@ No panel query reads `ci_attribute` except `failing-checks`, within the panel's 
 ### Login record
 
 `checks.x86_64-linux.login-record-parser` runs `flake.lib.sshLoginRecord`'s operators, the ones `journald/sshd-login` runs on every collecting NixOS host, in a sandboxed collector over recorded journal entries of sshd's `Accepted ` lines: RSA, Ed25519, an Ed25519 security key, an IPv6 source, a certificate, a password login and a garbled line.
+It runs `flake.lib.ternAttachRecord`'s operators over Tern's login lines the same way.
 It requires the records to equal a literal, the garbled line among them as `method = "unparsed"`, and rejects the mutant `fingerprintUncaptured`, whose records must equal the literal without the fingerprint.
 A real sshd's lines, the store's `received_at` and the route through both collectors are verified by `fleet-ingress`'s `loginRecord` case, not by this check.
 

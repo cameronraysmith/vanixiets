@@ -167,7 +167,7 @@ A Tern attach gives a shell as the session account without passing sshd.
 The fleet records every login sshd accepts off the host and alerts on one whose key is not declared (`SshLoginWithUndeclaredKey`); neither sees a Tern attach, on any of the three hosts.
 The declared authorized-keys file decides who may attach on a Linux session host, but nothing there reports who did.
 What would close the gap is Tern's own log, which names the key's fingerprint, the source address and the account of every login, shipped as rows like sshd's and judged against the declared attach keys by the same kind of rule.
-Until then the gap is accepted on pyrite and stibnite, whose attach log stays on the host, and it is a condition for magnetite (condition 8).
+On the NixOS session hosts `journald/tern-attach` now ships each such line into `devloop.login_event` with method `tern`, and `TernAttachWithUndeclaredKey` judges it against `flake.lib.tern.attachEnvelope`. That is a condition for magnetite (condition 8). On stibnite the attach log stays on the host, and that gap is accepted.
 
 ### D13: The keys that may attach, and how one is withdrawn
 

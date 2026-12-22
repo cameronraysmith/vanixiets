@@ -41,7 +41,8 @@
 #   - the failure notifier over all four units, posting through an ntfy-send
 #     that records `<topic>|<title>` in /run/ntfy-posts;
 #   - sshd.service and the account loginprobe, which loginRecord logs in to,
-#     so both collectors' journald/sshd-login read real accepted-login lines.
+#     so both collectors' journald/sshd-login read real accepted-login lines;
+#     electrum's also reads one Tern attach, written by a unit of Tern's name.
 # The container's loopback stands in for magnetite's ZeroTier address; the
 # real address and refusal are observed at acceptance. It lives in the
 # non-gating vmTests lane: on-demand evidence, not pull-request coverage.
@@ -103,6 +104,9 @@
           # on a host whose `collect` is true, pointed at this container.
           # Its own telemetry moves to 8889, so its otelcol scrape follows.
           electrum = self.nixosConfigurations.electrum.config.services.opentelemetry-collector.settings;
+          # electrum serves no Tern sessions, so its collector here also gets
+          # pyrite's receiver for them, in the pipeline pyrite gives it.
+          pyriteCollector = pyriteConfig.services.opentelemetry-collector.settings;
           agentSettings =
             let
               exporter =
@@ -137,6 +141,7 @@
               };
               receivers = builtins.removeAttrs electrum.receivers [ "prometheus/zerotier" ] // {
                 prometheus.config.scrape_configs = scrapeConfigs;
+                inherit (pyriteCollector.receivers) "journald/tern-attach";
                 "file_log/deploy-record" = electrum.receivers."file_log/deploy-record" // {
                   include = [ agentDeployRecord ];
                 };
@@ -153,6 +158,9 @@
                 pipelines = electrum.service.pipelines // {
                   "metrics/host" = electrum.service.pipelines."metrics/host" // {
                     receivers = lib.remove "prometheus/zerotier" electrum.service.pipelines."metrics/host".receivers;
+                  };
+                  "logs/devloop-login_event" = electrum.service.pipelines."logs/devloop-login_event" // {
+                    inherit (pyriteCollector.service.pipelines."logs/devloop-login_event") receivers;
                   };
                 };
               };
@@ -566,6 +574,27 @@
             print("  mutant ecdsaDeclared rejected: no instance", flush=True)
             login_got = login_undeclared(("k2",))
             assert login_got == login_instances(("k1", "k3")), f"mutant ed25519Undeclared returned {login_got}"
+            # A Tern attach, the line in Tern's own wording written by a unit of
+            # its name, reaches the table once and changes no sshd row; the
+            # same line from another unit is not read.
+            tern_fingerprint = login_keys["k1"][1]
+            tern_line = f"tern remote serve: [2001:db8::7]:34154: {tern_fingerprint} a phone via ssh key from 2001:db8::7 as loginprobe@store logged in"
+            store.succeed(
+                f"systemd-run --wait --unit=not-tern /run/current-system/sw/bin/echo {shlex.quote(tern_line)}",
+                f"systemd-run --wait --unit=tern-remote /run/current-system/sw/bin/echo {shlex.quote(tern_line)}",
+            )
+            tern_query = "SELECT host, account, method, key_type, fingerprint, source_address, source_port, detail FROM login_event WHERE method LIKE 'tern%'"
+            wait_for(lambda: len(gsql(tern_query, "devloop")) >= 1, "the Tern attach's row", 120)
+            tern_stored = gsql(tern_query, "devloop")
+            assert tern_stored == [
+                ["electrum", "loginprobe", "tern", None, tern_fingerprint, "2001:db8::7", 34154, "a phone"]
+            ], f"login_event rows of the Tern attach: {tern_stored}"
+            for login_host in ("store", "electrum"):
+                login_stored = [row for row in login_rows(login_host) if row[1] != "tern"]
+                assert [row[:7] for row in login_stored] == login_expected, f"the Tern attach changed sshd's rows of {login_host}: {login_stored}"
+            login_got = login_undeclared(("k1", "k2", "k3"))
+            assert login_got == [], f"SshLoginWithUndeclaredKey judged the Tern attach: {login_got}"
+            print("  one Tern attach, one row, and sshd's rows unchanged", flush=True)
             print("  mutant ed25519Undeclared rejected: the Ed25519 login on each host too", flush=True)
             print("ok: loginRecord: three logins, one row each per collector, received_at not before ts; SshLoginWithUndeclaredKey returns the ECDSA login on each host", flush=True)
           '';

@@ -18,6 +18,7 @@ S1's store and collector, S2's dev-loop collection and S3's alert evaluator run 
 - `opentelemetry-collector.service` on magnetite collects magnetite's host, unit, process-memory, ZFS, filesystem, OOM-kill and service metrics, receives the other agents' exports on its tincr address, and writes both to the store; it also copies nixbot's builds and attributes, gitea-mq's batch transitions and queue entries, fleet-alert's alert transitions and every collecting host's deploy records into `devloop`.
 - `opentelemetry-collector.service` on every other collecting host collects that host's own metrics and deploy records and exports them over mutual TLS to magnetite (see "Agent hosts and their certificates").
 - On every collecting NixOS host that runs sshd, magnetite included, the collector's `journald/sshd-login` receiver reads each line of `sshd.service`'s journal that begins `Accepted `, takes it apart on the host and sends one row per accepted login to `devloop.login_event`, without the line itself (see "Accepted SSH logins").
+- On a collecting NixOS host that serves Tern sessions, `journald/tern-attach` does the same for each viewer Tern lets in, from the lines of `tern-remote.service` that end `logged in`, into the same table (see "Tern attaches").
 - `otel-envelope.timer` runs `otel-envelope.service` every 5 min on every collecting host to check that host's collector, and on magnetite also the store's series and row budget once an hour (see "Responding to an otel-envelope failure").
 - `devloop-pg-grants.service` grants the collector's and the reconcile's PostgreSQL roles their columns of nixbot's database once per boot, and at an activation only when the unit changes, after waiting up to 300 s for the columns to exist.
 - `devloop-reconcile.timer` runs `devloop-reconcile.service` at 02:15 UTC to compare the previous UTC day of `devloop` with its sources.
@@ -372,6 +373,7 @@ A `critical` alert that stays firing is posted again once every 24 hours; a `war
 | `OmnigraphNotServing` | warning | for 5 min, `omnigraph-probe` found `omnigraph-server` not ready (`vanixiets_omnigraph_ready` 0, whether `/readyz` answered not ready or nothing answered) or serving a blocked graph (`vanixiets_omnigraph_graphs{state="blocked"}` above 0); a start that serves within 5 min is not reported, and a start of magnetite's server over its R2 root takes about 4 min 50 s, so a slow one can fire it | on the host `systemctl status omnigraph-server` and `sudo journalctl -u omnigraph-server -n 100 --no-pager`, then "Answering OmnigraphNotServing" in [the OmniGraph runbook](/development/operations/omnigraph/) |
 | `OmnigraphBackupStale` | warning | for 10 min, the last successful nightly backup of a local omnigraph root (`vanixiets_omnigraph_backup_last_success_timestamp_seconds`, stamped by `restic-backups-omnigraph` and republished every minute by `omnigraph-backup-metric`) was more than 36 h old, so one missed night fires it about 12 h later; a host that never completed a backup ages from the publisher's first run; only hosts whose row notifies `restic-backups-omnigraph`, which `vanixiets.omnigraphBackup.enable` requires, are expected to report the stamp, and no host has the backup on yet | on the host `systemctl status restic-backups-omnigraph.timer restic-backups-omnigraph.service` and `sudo journalctl -u restic-backups-omnigraph -n 100 --no-pager`, then "Answering OmnigraphBackupStale" in [the OmniGraph runbook](/development/operations/omnigraph/) |
 | `SshLoginWithUndeclaredKey` | critical | a collecting NixOS host's sshd accepted a login, received by the store in the last 12 h, by a method other than a public key or with a key the declared set does not hold for that host and account; one instance per host, account, key type, fingerprint and method, posted at its first evaluation (`for` 0s), whose labels name them and whose value gives the number of logins, the first and last time and the source addresses; a row whose account or key is null, as an `unparsed` row's are, fires with `null` labels; Gitea's account on magnetite is not judged by a public key; it resolves 12 h after the last such row arrived; it judges rows already stored (`storedEvents`), so unlike other host alerts it is not frozen while the host reports no host memory | see "When SshLoginWithUndeclaredKey fires" under "Accepted SSH logins" |
+| `TernAttachWithUndeclaredKey` | critical | Tern on a collecting NixOS session host opened a session, received by the store in the last 12 h, for a key `flake.lib.tern.attachEnvelope` does not hold for that host and account, or wrote a login line the collector could not take apart; one instance per host, account, fingerprint and method, posted at its first evaluation |
 | `SshLoginRecordSilent` | warning | for 1 h, a collecting NixOS host sent host memory in the last 24 h and the store received no `login_event` row from it in that time, so its logins are not being judged: the receiver stopped, its unit was renamed, or sshd no longer begins the line with `Accepted `; a host that is switched off sends no memory and does not fire. Read the post as: no login was seen from that host in 24 hours, or none was recorded; it does not say an intrusion happened, and in a week when nobody logs in it posts once for each quiet server | on the host `journalctl -u sshd.service -g '^Accepted ' --since -1d \| wc -l`; if it counts none, nobody logged in and nothing needs doing; if it counts logins, read `sudo journalctl -u opentelemetry-collector --since -1d \| grep sshd-login` and compare sshd's line with `flake.lib.sshLoginRecord`'s expression |
 
 The file-system rules and the pool rules measure different things.
@@ -1113,6 +1115,24 @@ jq -r '.rules[] | select(.alert == "SshLoginWithUndeclaredKey") | .expr' "$confi
     -H 'x-greptime-db-name: devloop' --data-urlencode 'sql@-' http://127.0.0.1:4000/v1/sql | jq .
 ```
 
+#### Tern attaches
+
+A Tern session starts without sshd, so `login_event` also holds one row per viewer that Tern let in on a NixOS host whose `vanixiets.ternRemote` is enabled.
+Its `method` is `tern`, `key_type` is null because Tern's line has none, `detail` is the comment the viewer sent with its key, and `pid` is the serving process.
+A line that ends `logged in` and that `flake.lib.ternAttachRecord` cannot take apart is stored with method `tern-unparsed`.
+`TernAttachWithUndeclaredKey` judges these rows against `flake.lib.tern.attachEnvelope`, the attach keys declared for each session host, which magnetite's build writes into the rule; so a key change deploys magnetite first, as for sshd.
+The two sets are separate: a login key does not make an attach declared, nor an attach key a login.
+`SshLoginWithUndeclaredKey` and `SshLoginRecordSilent` leave these rows out, and judge a row with no method as sshd's.
+
+When it fires and no attach key changed today, end the sessions on that host with `sudo systemctl stop tern-remote` and `sudo systemctl kill tern-remote`, then compare the unit's `--authorized-keys` file with the declared keys.
+With every attach key withdrawn, the rule reports every attach.
+
+What this record does not cover:
+
+- A session's shell runs in Tern's unit and can write lines the receiver reads, so a row after the first of an attach may be false; the row of the attach itself is written before its shell starts.
+- No alert says that a session host sent no attach, since a day without one is ordinary; a Tern version that words the line without `logged in` at its end stops the record silently, so `checks.x86_64-linux.tern-attach-line` lets a client attach to the packaged Tern and fails when the expression no longer takes its line apart.
+- The Macs' attaches stay in `~/Library/Logs/tern-remote.log` on the Mac.
+
 What the record and its alerts do not protect against:
 
 - Root on a host can stop its collector or this receiver, or write forged lines from then on; rows the collector already exported are out of its reach.
@@ -1275,6 +1295,7 @@ Each receiver keeps its position in the collector's storage directory, `/var/lib
 | `file_log/deploy-record` | `receiver_filelog_deploy-record` | `deploy_record` | the whole of `/var/log/deploy-record.jsonl` |
 | `file_log/alert-transition` | `receiver_filelog_alert-transition` | `alert_event` | the whole of `/var/log/fleet-alert/transitions.jsonl` |
 | `journald/sshd-login` | `receiver_journald_sshd-login` | `login_event` | the whole retained journal of `sshd.service`, across every boot, on every collecting NixOS host |
+| `journald/tern-attach` | `receiver_journald_tern-attach` | `login_event` | the whole retained journal of `tern-remote.service`, across every boot, on every collecting NixOS host that serves Tern sessions |
 
 The `exporter_otlp_http_*` files in the same directory hold rows not yet written to the store; never remove one.
 To replay a gap that a reconcile clause names, remove that receiver's position file while the collector is stopped:

@@ -2309,6 +2309,28 @@
               exit 1
             }
             echo "ok: magnetite's configuration holds the real set and Gitea's exemption"
+            jq -e --arg p ${
+              lib.escapeShellArg (self.lib.fleetAlertRules { inherit lib; }).declaredAttachesPlaceholder
+            } '
+              [.rules[] | select(.alert == "TernAttachWithUndeclaredKey") | .expr] as $e
+              | ($e | length) == 1 and ([.rules[].expr // ""] | all(contains($p) | not))
+                and ($e[0] | contains("(\u0027pyrite\u0027, \u0027cameron\u0027, \u0027ED25519\u0027, \u0027SHA256:"))
+            ' ${magnetiteAlertConfig} > /dev/null || {
+              echo "FAIL: magnetite's evaluator configuration lacks pyrite's declared attach keys, or keeps their placeholder" >&2
+              exit 1
+            }
+            echo "ok: magnetite's configuration holds the declared attach keys"
+            jq -e '[.rules[] | select(.alert == "TernAttachWithUndeclaredKey") | .expr | contains("(VALUES (")] == [true]' ${
+              self.lib.fleetAlertDeclaredLogins pkgs {
+                config = loginTemplate evaluatorRules;
+                rows = self.lib.ternAttachRows pkgs [ ];
+                placeholder = (self.lib.fleetAlertRules { inherit lib; }).declaredAttachesPlaceholder;
+              }
+            } > /dev/null || {
+              echo "FAIL: with no declared attach key the rule holds no row to join" >&2
+              exit 1
+            }
+            echo "ok: with no declared attach key the configuration still builds"
             touch "$out"
           '';
 
@@ -3728,6 +3750,31 @@
         ];
       };
 
+      # TernAttachWithUndeclaredKey's row for one attach on pyrite while pyrite
+      # reports no host memory: it posts once, at once, at priority high.
+      attachUndeclaredLeg = {
+        name = "TernAttachWithUndeclaredKey answered one attach on pyrite posts once at high priority with its labels and nothing on the next run";
+        steps = map (n: {
+          at = minute n;
+          series.TernAttachWithUndeclaredKey = [
+            {
+              host_name = "pyrite";
+              account = "cameron";
+              fingerprint = "SHA256:fx-undeclared-attach";
+              method = "tern";
+              value = "1 attach, first 2026-12-22 10:00:00, last 2026-12-22 10:00:00, from 10.0.0.1";
+            }
+          ];
+        }) (lib.range 0 1);
+        expect = [ "0 [FIRING] TernAttachWithUndeclaredKey pyrite high" ];
+        transitions = [ "0 fired TernAttachWithUndeclaredKey pyrite" ];
+        messages = [
+          "account=cameron"
+          "fingerprint=SHA256:fx-undeclared-attach"
+          "method=tern"
+        ];
+      };
+
       # SshLoginRecordSilent's row for pyrite, answered at minutes 0, 59, 60
       # and 61 while pyrite reports: pending until its `for` of 1 h, one
       # FIRING at priority default at minute 60 (run 2), and nothing at 61.
@@ -4347,6 +4394,7 @@
           retryLeg
           burnRuleLeg
           loginUndeclaredLeg
+          attachUndeclaredLeg
           loginSilentLeg
           loginSilentHostLeg
           devloopFailureLeg
@@ -5107,7 +5155,7 @@
       # rule's first post and the run after it, is worth its runs, so runs
       # are added for them rather than freed elsewhere.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1038;
+      fixtureRunBudget = 1040;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;

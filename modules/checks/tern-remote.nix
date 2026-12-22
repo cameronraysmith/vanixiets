@@ -129,6 +129,7 @@
           asRoot = service { User = "root"; };
           otherRuntimeDir = mutant { runtimeDir = null; };
           noOwnerTest = mutant { execStartPre = ""; };
+          otherLanguage = mutant { lang = "de_DE.UTF-8"; };
           defaultKillMode = service { KillMode = "control-group"; };
           stopFirst = mutant { stopIfChanged = true; };
           defaultStartLimit = mutant { startLimitIntervalSec = 10; };

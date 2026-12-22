@@ -82,9 +82,12 @@ let
   # must refuse.
   fleetAlertDeclaredLogins =
     pkgs:
-    { config, rows }:
+    {
+      config,
+      rows,
+      placeholder ? (flakeLib.fleetAlertRules { inherit lib; }).declaredLoginsPlaceholder,
+    }:
     let
-      placeholder = (flakeLib.fleetAlertRules { inherit lib; }).declaredLoginsPlaceholder;
       program = pkgs.writeText "fleet-alert-declared-logins.jq" ''
         ($rows | sub("\\s+$"; "")) as $set
         | if ($set | test("^\\(")) then . else error("the declared login set holds no VALUES row") end
@@ -102,6 +105,16 @@ let
       ''
         jq -c --arg p ${lib.escapeShellArg placeholder} --rawfile rows ${rows} -f ${program} ${config} > $out
       '';
+
+  # The rows of the declared attach keys. With none, as after the last one is
+  # withdrawn, a row that equals no attach keeps the rule valid, so it reports
+  # every attach and magnetite still builds.
+  ternAttachRows =
+    pkgs: envelope:
+    if envelope == [ ] then
+      pkgs.writeText "tern-attach-rows" "('', '', '', '', false, false)\n"
+    else
+      pkgs.login-envelope-fingerprints.rowsOf envelope;
 
   fleetAlertEvaluator =
     pkgs:
@@ -649,6 +662,7 @@ in
     inherit
       fleetAlertEvaluator
       fleetAlertDeclaredLogins
+      ternAttachRows
       fleetAlertDeadman
       fleetAlertDeadmanConfig
       fleetDeadmanPing
@@ -738,6 +752,11 @@ in
         lib.max (deadlines.queryDeadlineSec + postTimeoutSec) deadlines.postDeadlineSec
         + 2 * postTimeoutSec;
       evaluatorConfig = fleetAlertDeclaredLogins pkgs {
+        config = withDeclaredLogins;
+        rows = ternAttachRows pkgs flakeLib.tern.attachEnvelope;
+        placeholder = (flakeLib.fleetAlertRules { inherit lib; }).declaredAttachesPlaceholder;
+      };
+      withDeclaredLogins = fleetAlertDeclaredLogins pkgs {
         config = pkgs.writeText "fleet-alert-config-template.json" (
           builtins.toJSON (
             deadlines

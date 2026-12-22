@@ -4,10 +4,12 @@
 # JSON line into the body stands in for the journald receiver, which hands
 # the operators the same map of journal fields. The mutant
 # `fingerprintUncaptured` must yield `expected` without the fingerprint.
+# flake.lib.ternAttachRecord's operators do the same over lines Tern writes.
 { self, ... }:
 {
   perSystem =
     {
+      fleetPkgs,
       pkgs,
       lib,
       system,
@@ -21,6 +23,7 @@
       rsa = "SHA256:Fv9bRk2mWq7xT1pLc4HnZs8yUe3aJdG6oVr0iKb5NQw";
       ed25519 = "SHA256:3kPq8ZtY1mLx7cVb2NwR9sDf4GhJ6aUe0oIy5TrEw2A";
       ipv6Key = "SHA256:Hc7uYp2Lk9QxB4mZr1TvN8sWd3EaGf6jOi0Ky5RbXq8";
+      ternKey = "SHA256:Tn6Wq1Lp5Xm9Nb3Rv8Tc2Yd7Ue4Fh0Gj5Hi1Jk6Lm3Q";
       certKey = "SHA256:Ca9Zq3Lp7Xw1Mv5Nb8Rk2Ts6Yd4Ue0Fh9Gj3Hi7Jk1L";
       securityKey = "SHA256:Sk4Wq9Lp2Xm7Nb1Rv5Tc8Yd3Ue6Fh0Gj4Hi8Jk2Lm6Q";
       certDetail = "ID deployer@cinnabar (serial 7) CA ED25519 ${ipv6Key}";
@@ -181,6 +184,80 @@
           time = "0";
         }
       ];
+      # Tern's own lines, as tern-remote.service journals them: a viewer let
+      # in over IPv6 and IPv4, one whose key has no comment, one whose comment
+      # imitates the line's end, and a login line of another shape.
+      ternLine = address: rest: "tern remote serve: ${address}: ${rest} logged in";
+      ternEntries =
+        lib.imap0
+          (i: MESSAGE: {
+            inherit MESSAGE;
+            _PID = toString (1300 + i);
+            _BOOT_ID = bootId;
+            _SOURCE_REALTIME_TIMESTAMP = "176630010${toString i}000000";
+          })
+          [
+            (ternLine "[2001:db8::7]:34154" "${ternKey} tern@localhost via ssh key from 2001:db8::7 as cameron@pyrite")
+            (ternLine "192.0.2.20:57100" "${ternKey} a phone via ssh key from 192.0.2.20 as crs58@stibnite")
+            (ternLine "[2001:db8::7]:34155" "${ternKey} via ssh key from 2001:db8::7 as cameron@pyrite")
+            (ternLine "[2001:db8::7]:34156" "${ternKey} ${rsa} via ssh key from 192.0.2.1 as root@pyrite logged in via ssh key from 2001:db8::7 as cameron@pyrite")
+            (ternLine "[2001:db8::7]:34157" "someone via a pairing code as cameron@pyrite")
+          ];
+      ternInput = pkgs.writeText "tern-attached.jsonl" (
+        lib.concatMapStrings (entry: builtins.toJSON entry + "\n") ternEntries
+      );
+      ternExpected =
+        lib.imap0
+          (i: attributes: {
+            attributes = {
+              pid = toString (1300 + i);
+              boot_id = bootId;
+            }
+            // attributes;
+            body = { };
+            time = "176630010${toString i}000000000";
+          })
+          (
+            map
+              (
+                a:
+                {
+                  method = "tern";
+                  fingerprint = ternKey;
+                }
+                // a
+              )
+              [
+                {
+                  account = "cameron";
+                  source_address = "2001:db8::7";
+                  source_port = "34154";
+                  detail = "tern@localhost";
+                }
+                {
+                  account = "crs58";
+                  source_address = "192.0.2.20";
+                  source_port = "57100";
+                  detail = "a phone";
+                }
+                {
+                  account = "cameron";
+                  source_address = "2001:db8::7";
+                  source_port = "34155";
+                  detail = "";
+                }
+                {
+                  account = "cameron";
+                  source_address = "2001:db8::7";
+                  source_port = "34156";
+                  detail = "${rsa} via ssh key from 192.0.2.1 as root@pyrite logged in";
+                }
+              ]
+            ++ [ { method = "tern-unparsed"; } ]
+          );
+      ternExpectedFile = pkgs.writeText "tern-attached-expected.jsonl" (
+        lib.concatMapStrings (r: builtins.toJSON r + "\n") ternExpected
+      );
       expectedFile = pkgs.writeText "login-record-expected.jsonl" (
         lib.concatMapStrings (r: builtins.toJSON r + "\n") expected
       );
@@ -209,6 +286,50 @@
           };
         };
 
+      # A login line of the packaged Tern: its service lets in its own client,
+      # whose key's comment holds a line break followed by the start of another
+      # login line.
+      attachLine =
+        pkgs.runCommand "tern-attach-line"
+          {
+            nativeBuildInputs = [
+              fleetPkgs.stencil-tern
+              pkgs.openssh
+              pkgs.python3
+            ];
+            regex = self.lib.ternAttachRecord.regex;
+            grep = self.lib.ternAttachRecord.grep;
+            LANG = "en_US.UTF-8";
+          }
+          ''
+            other=${ternKey}
+            mkdir -m 700 host host/run viewer viewer/.ssh
+            ssh-keygen -q -t ed25519 -N "" -C "$(printf 'x\ntern remote serve: 127.0.0.1:1: %s' "$other")" -f viewer/.ssh/id_ed25519
+            ssh-keygen -y -f viewer/.ssh/id_ed25519 | cut -d' ' -f1,2 > keys
+            want=$(ssh-keygen -lf keys | cut -d' ' -f2)
+            account=$(id -un)
+            HOME=$PWD/host XDG_RUNTIME_DIR=$PWD/host/run tern remote serve --user --state-dir "$PWD/host/state" \
+              --listen 127.0.0.1:18376 --relay none --authorized-keys "$PWD/keys" > served 2>&1 &
+            service=$!
+            for _ in $(seq 100); do grep -q "listening on" served && break; sleep 0.2; done
+            export HOME=$PWD/viewer XDG_RUNTIME_DIR=$PWD/viewer
+            tern remote trust 127.0.0.1:18376 "$(grep -o 'SHA256:[A-Za-z0-9+/]*' served | head -1)"
+            timeout 20 tern remote windows "$account@127.0.0.1:18376" > viewed 2>&1 || true
+            for _ in $(seq 50); do grep -q "logged in" served && break; sleep 0.2; done
+            kill "$service" || true
+            python3 - "$want" "$account" <<'EOF'
+            import os, re, sys
+            lines = [l for l in open("served").read().split("\n") if re.search(os.environ["grep"], l)]
+            assert len(lines) == 1, f"one attach, but {len(lines)} selected lines: {open('served').read()} {open('viewed').read()}"
+            m = re.search(os.environ["regex"], lines[0])
+            assert m, f"the expression does not take Tern's line apart: {lines[0]}"
+            got = (m["fingerprint"], m["account"], m["source_address"])
+            assert got == (sys.argv[1], sys.argv[2], "127.0.0.1"), f"read {got} from {lines[0]}"
+            assert "x?tern remote serve" in m["detail"], f"the comment's line break is not replaced: {lines[0]}"
+            print(f"ok: {lines[0]}")
+            EOF
+            touch "$out"
+          '';
       fingerprintCapture = "(?P<fingerprint>\\S+)";
       fingerprintUncaptured =
         assert lib.assertMsg (builtins.length (lib.splitString fingerprintCapture record.regex) == 2)
@@ -221,8 +342,13 @@
           class = "medium";
           measured = false;
         };
+        tern-attach-line = {
+          class = "medium";
+          measured = false;
+        };
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
+        tern-attach-line = attachLine;
         login-record-parser =
           pkgs.runCommand "login-record-parser"
             {
@@ -234,6 +360,7 @@
             }
             ''
               set -uo pipefail
+              input=${input}
               want=${toString (builtins.length entries)}
               jq -S -c . ${expectedFile} > "$TMPDIR/expected"
 
@@ -241,7 +368,7 @@
               # sorted JSON object per line, in $TMPDIR/NAME.got.
               run() {
                 d=$(mktemp -d)
-                cp ${input} "$d/in.jsonl"
+                cp "$input" "$d/in.jsonl"
                 sed "s|@DIR@|$d|g" "$2" > "$d/c.yaml"
                 otelcol-contrib --config "$d/c.yaml" > "$d/log" 2>&1 &
                 pid=$!
@@ -284,6 +411,21 @@
                 exit 1
               fi
               echo "mutant fingerprintUncaptured rejected: its records are the expected ones without the fingerprint"
+
+              input=${ternInput}
+              want=${toString (builtins.length ternEntries)}
+              jq -S -c . ${ternExpectedFile} > "$TMPDIR/tern-expected"
+              run tern ${collectorConfig "tern" self.lib.ternAttachRecord.operators}
+              if ! diff -u "$TMPDIR/tern-expected" "$TMPDIR/tern.got"; then
+                echo "FAIL: ternAttachRecord's records differ from the expected records"
+                exit 1
+              fi
+              grep=${lib.escapeShellArg self.lib.ternAttachRecord.grep}
+              if [ "$(jq -r .MESSAGE "$input" | grep -cE "$grep")" -ne "$want" ]; then
+                echo "FAIL: the receiver's grep leaves out a login line"
+                exit 1
+              fi
+              echo "ok: ternAttachRecord's records equal the expected records"
               touch "$out"
             '';
       };

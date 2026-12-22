@@ -65,8 +65,8 @@
 # selector `reporting` comes from. PullRequestQueueWaitBurn (design D1),
 # IetsEvaluationUnhealthy, CheckOutgrewItsClass, ChecksReadyToClassify,
 # RuntimeTestCostDrift, EnormousTestStale, ConvergenceBehind,
-# ConvergenceHeldOrWaiting, SshLoginWithUndeclaredKey and
-# SshLoginRecordSilent read
+# ConvergenceHeldOrWaiting, SshLoginWithUndeclaredKey,
+# TernAttachWithUndeclaredKey and SshLoginRecordSilent read
 # devloop's ci_build, eval_run, ci_attribute, runtime_test_result,
 # deploy_record and login_event in SQL, which promtool cannot parse;
 # vmTests.x86_64-linux.devloop-ingest's burnRule, ietsHealthRule,
@@ -89,6 +89,12 @@ let
   # flake.lib.fleetAlertDeclaredLogins replaces it in the evaluator's
   # configuration at build time.
   declaredLoginsPlaceholder = "@declaredLogins@";
+  # The same for TernAttachWithUndeclaredKey and flake.lib.tern.attachEnvelope.
+  declaredAttachesPlaceholder = "@declaredAttaches@";
+  # login_event's methods for Tern's attaches (flake.lib.ternAttachRecord),
+  # which TernAttachWithUndeclaredKey judges and the sshd rules leave out. A
+  # row with no method stays with the sshd rules.
+  ternMethods = "('tern', 'tern-unparsed')";
 in
 {
   flake.lib.fleetAlertRules =
@@ -129,6 +135,8 @@ in
       # account, key type, fingerprint, forced command and source
       # restriction; a test passes rows of its own.
       declaredLogins ? declaredLoginsPlaceholder,
+      # TernAttachWithUndeclaredKey's, in the same columns.
+      declaredAttaches ? declaredAttachesPlaceholder,
       # The one account SshLoginWithUndeclaredKey does not judge, as
       # { host; account; }: Gitea's, whose keys Gitea writes from its own
       # database, not the repository. modules/nixos/fleet-alert.nix passes
@@ -1089,12 +1097,35 @@ in
               "FROM (SELECT CAST(host AS STRING) AS host, CAST(account AS STRING) AS account, CAST(method AS STRING) AS method, CAST(key_type AS STRING) AS key_type, CAST(fingerprint AS STRING) AS fingerprint, CAST(source_address AS STRING) AS source_address, ts FROM login_event WHERE received_at >= now() - INTERVAL '12 hours'${judgedFrom}) AS l"
               "LEFT JOIN (VALUES ${declaredLogins}) AS d (host, account, key_type, fingerprint, forced_command, source_restricted)"
               "ON d.host = l.host AND d.account = l.account AND d.key_type = l.key_type AND d.fingerprint = l.fingerprint"
-              "WHERE (coalesce(l.method, '') <> 'publickey' OR d.host IS NULL)${exempt}"
+              "WHERE (coalesce(l.method, '') <> 'publickey' OR d.host IS NULL)${exempt} AND coalesce(l.method, '') NOT IN ${ternMethods}"
               "GROUP BY l.host, l.account, l.key_type, l.fingerprint, l.method"
             ];
           for = "0s";
           severity = "critical";
           annotations.summary = "sshd on this host accepted a login with a key the repository does not declare for this account here, or by a method other than a public key; the labels name the account, key type, fingerprint and method, and the value the logins, the first and last time and the source addresses. If login keys changed today, deploy magnetite and then this host; it resolves 12 h after the last such login arrived. Otherwise treat the host as entered: on it run ssh-keygen -lf over /etc/ssh/authorized_keys.d/<account> and ~<account>/.ssh/authorized_keys to find the line and remove a hand-added one, list every login by this fingerprint with just obs sql devloop, and replace what the account could read";
+        }
+        # A viewer Tern let in on a collecting NixOS session host with a key
+        # flake.lib.tern.attachEnvelope does not hold for that host and
+        # account, or a login line the parser could not take apart. Tern's
+        # line has no key type; the fingerprint is over the whole key, type
+        # included. Window, instance and `for` as for the sshd rule.
+        {
+          alert = "TernAttachWithUndeclaredKey";
+          database = "devloop";
+          language = "sql";
+          storedEvents = true;
+          expr = lib.concatStringsSep " " [
+            "SELECT l.host AS host_name, l.account, l.fingerprint, l.method,"
+            "concat(CAST(count(*) AS STRING), CASE WHEN count(*) = 1 THEN ' attach' ELSE ' attaches' END, ', first ', CAST(min(l.ts) AS STRING), ', last ', CAST(max(l.ts) AS STRING), ', from ', coalesce(string_agg(DISTINCT l.source_address, ' '), 'no address')) AS value"
+            "FROM (SELECT CAST(host AS STRING) AS host, CAST(account AS STRING) AS account, CAST(method AS STRING) AS method, CAST(fingerprint AS STRING) AS fingerprint, CAST(source_address AS STRING) AS source_address, ts FROM login_event WHERE received_at >= now() - INTERVAL '12 hours') AS l"
+            "LEFT JOIN (VALUES ${declaredAttaches}) AS d (host, account, key_type, fingerprint, forced_command, source_restricted)"
+            "ON d.host = l.host AND d.account = l.account AND d.fingerprint = l.fingerprint"
+            "WHERE l.method IN ${ternMethods} AND (l.method <> 'tern' OR d.host IS NULL)"
+            "GROUP BY l.host, l.account, l.fingerprint, l.method"
+          ];
+          for = "0s";
+          severity = "critical";
+          annotations.summary = "Tern on this host opened a session for a key the repository does not declare to attach there, or wrote a login line the collector could not take apart; the labels name the account, fingerprint and method, and the value the attaches, the first and last time and the source addresses. If attach keys changed today, deploy magnetite and then this host; if Tern was updated, compare its line (journalctl -u tern-remote -g 'logged in$') with flake.lib.ternAttachRecord's expression; it resolves 12 h after the last such attach arrived. Otherwise treat the host as entered: systemctl stop tern-remote, systemctl kill tern-remote, and find how the key came to be accepted in the unit's --authorized-keys file";
         }
         # A collecting NixOS host that sent host memory in the last 24 h and
         # no login_event row the store received in that time: its sshd-login
@@ -1119,7 +1150,7 @@ in
               "FROM (SELECT host, max(greptime_timestamp) AS last_seen FROM (SELECT CAST(host_name AS STRING) AS host, greptime_timestamp FROM fleet.system_memory_usage_bytes WHERE host_name IN (${
                 lib.concatMapStringsSep ", " (n: "'${n}'") nixosHosts
               }) AND greptime_timestamp >= now() - INTERVAL '24 hours') AS s GROUP BY host) AS m"
-              "LEFT JOIN (SELECT DISTINCT CAST(host AS STRING) AS host FROM login_event WHERE received_at >= now() - INTERVAL '24 hours') AS r ON r.host = m.host"
+              "LEFT JOIN (SELECT DISTINCT CAST(host AS STRING) AS host FROM login_event WHERE received_at >= now() - INTERVAL '24 hours' AND coalesce(CAST(method AS STRING), '') NOT IN ${ternMethods}) AS r ON r.host = m.host"
               "WHERE r.host IS NULL"
             ];
           for = "1h";
@@ -1173,7 +1204,7 @@ in
         builtins.filter (r: !builtins.elem r.alert withdrawn) rules;
     in
     {
-      inherit rules declaredLoginsPlaceholder;
+      inherit rules declaredLoginsPlaceholder declaredAttachesPlaceholder;
       json = builtins.toJSON (map (r: r // { for = seconds r.for; }) deployed);
       yaml = builtins.toJSON {
         groups = [

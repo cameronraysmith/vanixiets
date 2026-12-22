@@ -4,6 +4,11 @@
 { config, lib, ... }:
 let
   inherit (lib) types;
+  attachLines =
+    let
+      inherit (config.flake.users.crs58.meta) attachKeys;
+    in
+    lib.optional (attachKeys.app != null) attachKeys.app ++ attachKeys.phones;
 in
 {
   options.flake.fleet.tern.hosts = lib.mkOption {
@@ -67,15 +72,27 @@ in
 
     # The keys file of every session host: the person's attach keys.
     attachKeysFile =
-      pkgs:
-      let
-        inherit (config.flake.users.crs58.meta) attachKeys;
-      in
-      pkgs.writeText "tern-attach-keys" (
-        lib.concatMapStrings (line: "${line}\n") (
-          lib.optional (attachKeys.app != null) attachKeys.app ++ attachKeys.phones
-        )
-      );
+      pkgs: pkgs.writeText "tern-attach-keys" (lib.concatMapStrings (line: "${line}\n") attachLines);
+
+    # { host; account; line; } for each key declared to attach to a collecting
+    # NixOS session host, the set TernAttachWithUndeclaredKey reads. A Mac's
+    # attaches are not collected.
+    attachEnvelope = lib.concatLists (
+      lib.mapAttrsToList (
+        host: record:
+        lib.optionals
+          (
+            record.sessionHost != null
+            && lib.elem host config.flake.lib.loginEnvelopeObligations.collectingHosts
+          )
+          (
+            map (line: {
+              inherit host line;
+              inherit (record.sessionHost) account;
+            }) attachLines
+          )
+      ) config.flake.fleet.tern.hosts
+    );
 
     # The bodies of the keys a person's meta holds both to attach and to log
     # in with. sshd's record and alert see only logins, so a shared key would

@@ -11,7 +11,7 @@
 # validation; the prometheus receiver does stat its credentials_file, so the
 # one validateConfigOverrides entry replaces the zerotierone job with itself
 # minus `authorization`, for validation only.
-{ config, ... }:
+{ config, lib, ... }:
 let
   inherit (import ./_shared.nix { inherit config; })
     nixosModules
@@ -31,7 +31,33 @@ let
   # these operators, and checks.x86_64-linux.login-record-parser runs them
   # over recorded lines. Selecting by unit uses a field journald sets
   # itself, so no unprivileged process can add a line that matches.
-  sshLoginRecord =
+  #
+  # ternAttachRecord does the same for the lines tern-remote.service writes
+  # when a viewer logs in. A shell of a Tern session runs in that unit too, so
+  # it can add lines the receiver reads; the line of its own login precedes it.
+  # A viewer chooses its key's comment, so only the first word after the
+  # address is taken as the fingerprint. Tern prints a control character as
+  # `?`, so no comment can break a line in two and have the rest of it read as
+  # another attach. checks.x86_64-linux.tern-attach-line holds the expression
+  # and that rule to the packaged Tern's own output.
+  ternAttachRecord = {
+    unit = "tern-remote.service";
+    grep = " logged in$";
+    regex = ''^tern remote serve: \[?(?P<source_address>[0-9a-fA-F:.]+?)\]?:(?P<source_port>[0-9]+): (?P<fingerprint>SHA256:[A-Za-z0-9+/]{43})(?: (?P<detail>.*))? via ssh key from \S+ as (?P<account>[^@\s]+)@\S+ logged in$'';
+    operators = loginOperators {
+      method = "tern";
+      unparsed = "tern-unparsed";
+      expression = ternAttachRecord.regex;
+    };
+  };
+  loginOperators =
+    {
+      expression,
+      # The method of every line the expression takes apart, or null where the
+      # expression captures it.
+      method ? null,
+      unparsed ? "unparsed",
+    }:
     let
       inherit (flakeLib.devloopCollection) keepAttributes dropBody;
       keys = [
@@ -45,65 +71,71 @@ let
         "detail"
         "boot_id"
       ];
-      regex = ''^Accepted (?P<method>\S+) for (?P<account>\S+) from (?P<source_address>\S+) port (?P<source_port>[0-9]+) ssh2(?:: (?P<key_type>\S+) (?P<fingerprint>\S+)(?: (?P<detail>.+))?)?$'';
-      # Over a given expression, so a check can run the list with a
-      # mutated one.
-      operatorsFor = expression: [
-        # A line the expression does not take apart is still sent, its
-        # method "unparsed", so a changed wording reaches the alert
-        # instead of being dropped.
-        {
-          type = "regex_parser";
-          id = "parse-message";
-          parse_from = "body.MESSAGE";
-          regex = expression;
-          on_error = "send_quiet";
-        }
-        {
-          type = "add";
-          id = "mark-unparsed";
-          "if" = "attributes.method == nil";
-          field = "attributes.method";
-          value = "unparsed";
-        }
-        {
-          type = "move";
-          id = "move-pid";
-          "if" = "body._PID != nil";
-          from = "body._PID";
-          to = "attributes.pid";
-        }
-        {
-          type = "move";
-          id = "move-boot-id";
-          "if" = "body._BOOT_ID != nil";
-          from = "body._BOOT_ID";
-          to = "attributes.boot_id";
-        }
-        # The time sshd-session sent the line; without it the record keeps
-        # the receiver's __REALTIME_TIMESTAMP.
-        {
-          type = "time_parser";
-          id = "source-time";
-          "if" = "body._SOURCE_REALTIME_TIMESTAMP != nil";
-          parse_from = "body._SOURCE_REALTIME_TIMESTAMP";
-          layout_type = "epoch";
-          layout = "us";
-          on_error = "send_quiet";
-        }
-        (keepAttributes keys)
-        dropBody
-      ];
     in
-    {
-      inherit keys regex operatorsFor;
-      unit = "sshd.service";
-      grep = "^Accepted ";
-      operators = operatorsFor regex;
-    };
+    lib.flatten [
+      # A line the expression does not take apart is still sent, its
+      # method "unparsed", so a changed wording reaches the alert
+      # instead of being dropped.
+      {
+        type = "regex_parser";
+        id = "parse-message";
+        parse_from = "body.MESSAGE";
+        regex = expression;
+        on_error = "send_quiet";
+      }
+      (lib.optional (method != null) {
+        type = "add";
+        id = "mark-method";
+        "if" = "attributes.fingerprint != nil";
+        field = "attributes.method";
+        value = method;
+      })
+      {
+        type = "add";
+        id = "mark-unparsed";
+        "if" = "attributes.method == nil";
+        field = "attributes.method";
+        value = unparsed;
+      }
+      {
+        type = "move";
+        id = "move-pid";
+        "if" = "body._PID != nil";
+        from = "body._PID";
+        to = "attributes.pid";
+      }
+      {
+        type = "move";
+        id = "move-boot-id";
+        "if" = "body._BOOT_ID != nil";
+        from = "body._BOOT_ID";
+        to = "attributes.boot_id";
+      }
+      # The time sshd-session sent the line; without it the record keeps
+      # the receiver's __REALTIME_TIMESTAMP.
+      {
+        type = "time_parser";
+        id = "source-time";
+        "if" = "body._SOURCE_REALTIME_TIMESTAMP != nil";
+        parse_from = "body._SOURCE_REALTIME_TIMESTAMP";
+        layout_type = "epoch";
+        layout = "us";
+        on_error = "send_quiet";
+      }
+      (keepAttributes keys)
+      dropBody
+    ];
+  sshLoginRecord = rec {
+    regex = ''^Accepted (?P<method>\S+) for (?P<account>\S+) from (?P<source_address>\S+) port (?P<source_port>[0-9]+) ssh2(?:: (?P<key_type>\S+) (?P<fingerprint>\S+)(?: (?P<detail>.+))?)?$'';
+    # Over a given expression, so a check can run the list with a mutated one.
+    operatorsFor = expression: loginOperators { inherit expression; };
+    unit = "sshd.service";
+    grep = "^Accepted ";
+    operators = operatorsFor regex;
+  };
 in
 {
-  flake.lib.sshLoginRecord = sshLoginRecord;
+  flake.lib = { inherit sshLoginRecord ternAttachRecord; };
 
   flake.modules.nixos.otel-collector-agent =
     {
@@ -611,6 +643,12 @@ in
           )
           (
             let
+              loginRecords = {
+                "journald/sshd-login" = sshLoginRecord;
+              }
+              // lib.optionalAttrs (config.vanixiets.ternRemote.enable or false) {
+                "journald/tern-attach" = ternAttachRecord;
+              };
               collectorGroups = lib.toList (
                 config.systemd.services.opentelemetry-collector.serviceConfig.SupplementaryGroups or [ ]
               );
@@ -627,17 +665,17 @@ in
                 }
               ];
               services.opentelemetry-collector.settings = {
-                receivers."journald/sshd-login" = {
+                receivers = lib.mapAttrs (_: record: {
                   journalctl_path = "${config.vanixiets.otelCollector.journalctlAllBoots}";
-                  units = [ sshLoginRecord.unit ];
-                  inherit (sshLoginRecord) grep operators;
+                  units = [ record.unit ];
+                  inherit (record) grep operators;
                   start_at = "beginning";
                   storage = "file_storage";
                   retry_on_failure = {
                     enabled = true;
                     max_elapsed_time = "0s";
                   };
-                };
+                }) loginRecords;
                 processors."resource/devloop-login_event".attributes = [
                   {
                     key = "vanixiets.database";
@@ -656,7 +694,7 @@ in
                   }
                 ];
                 service.pipelines."logs/devloop-login_event" = {
-                  receivers = [ "journald/sshd-login" ];
+                  receivers = lib.attrNames loginRecords;
                   processors = [
                     "memory_limiter"
                     "resource/devloop-login_event"

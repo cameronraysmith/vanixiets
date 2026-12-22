@@ -25,8 +25,10 @@
 # whatever their `ts`; not a declared login, Gitea's public-key login or an
 # older row, nor with a start time a login before it. SshLoginRecordSilent
 # returns exactly the collecting NixOS hosts with host memory and no login
-# row in 24 h. Each mutant changes the answer by exactly what its
-# condition decides.
+# row in 24 h. TernAttachWithUndeclaredKey returns exactly the attaches
+# whose key its own set does not hold for that host and account, and the
+# sshd rules none of them. Each mutant changes the answer by exactly what
+# its condition decides.
 #
 # Every SQL rule of the table, over the fixtures' names and thresholds: the
 # store's plan for it reads no table in PerSeries partitions, which this
@@ -188,6 +190,8 @@ let
     declaredLogins = lib.concatMapStringsSep ",\n" (
       row: "(${lib.concatMapStringsSep ", " (v: "'${v}'") row}, false, false)"
     ) declaredLoginRows;
+    # fx-attach may attach on alpha; fx-both may there attach and log in.
+    declaredAttaches = "('alpha', 'cameron', 'ED25519', 'SHA256:fx-attach', false, false), ('alpha', 'cameron', 'ED25519', 'SHA256:fx-declared-a', false, false)";
     giteaLogin = {
       host = "magnetite";
       account = "gitea";
@@ -201,6 +205,9 @@ let
   loginRule = loginRuleOver { };
   judgedRule = loginRuleOver { loginJudgedFrom = judgedStart; };
   silentRule = ruleIn "SshLoginRecordSilent" (self.lib.fleetAlertRules { inherit lib; }).rules;
+  attachRule =
+    ruleIn "TernAttachWithUndeclaredKey"
+      (self.lib.fleetAlertRules ({ inherit lib; } // loginArgs)).rules;
   sqlRules = map (r: { inherit (r) alert database expr; }) (
     lib.filter (r: (r.language or "") == "sql")
       (self.lib.fleetAlertRules (
@@ -751,6 +758,18 @@ in
             login("delta", "cameron", "publickey", "ED25519", "SHA256:fx-before-start", ago=7 * HOUR)
             login("delta", "cameron", "publickey", "ED25519", "SHA256:fx-after-start", ago=5 * HOUR)
             login("pyrite", "cameron", "publickey", "RSA", "SHA256:fx-pyrite", ago=26 * HOUR, received_ago=25 * HOUR)
+            # Tern's attaches: they never reach the sshd rules, so cinnabar and
+            # pyrite, with no sshd login in 24 h, stay silent beside them.
+            login("alpha", "cameron", "tern", None, "SHA256:fx-attach")
+            login("alpha", "cameron", "tern", None, "SHA256:fx-declared-a")
+            login("alpha", "cameron", "tern", None, "SHA256:fx-undeclared")
+            login("alpha", "root", "tern", None, "SHA256:fx-attach")
+            login("cinnabar", "cameron", "tern", None, "SHA256:fx-attach")
+            login("pyrite", "cameron", "tern", None, "SHA256:fx-declared-b", ago=3 * DAY, received_ago=60)
+            login("alpha", "cameron", "tern", None, "SHA256:fx-attach-aged", ago=14 * HOUR, received_ago=13 * HOUR)
+            login("alpha", None, "tern-unparsed", None, None, address=None, port=False)
+            # A key declared to attach only is not one to log in to sshd with.
+            login("alpha", "cameron", "publickey", "ED25519", "SHA256:fx-attach")
             sql(
                 "admin",
                 'INSERT INTO "login_event" ("host", "account", "method", "key_type", "fingerprint", "source_address", '
@@ -759,6 +778,7 @@ in
             assert rows('SELECT count(*) FROM "login_event"') == [[len(LOGIN_ROWS)]]
             UNDECLARED = ["alpha", "cameron", "ED25519", "SHA256:fx-undeclared", "publickey"]
             NULL_FINGERPRINT = ["alpha", "cameron", "ED25519", None, "publickey"]
+            ATTACH_KEY_LOGIN = ["alpha", "cameron", "ED25519", "SHA256:fx-attach", "publickey"]
             BACKLOG = ["alpha", "root", "ED25519", "SHA256:fx-backlog", "publickey"]
             BEFORE_START = ["delta", "cameron", "ED25519", "SHA256:fx-before-start", "publickey"]
             UNDECLARED_LOGINS = [
@@ -775,6 +795,7 @@ in
                 BACKLOG,
                 BEFORE_START,
                 ["delta", "cameron", "ED25519", "SHA256:fx-after-start", "publickey"],
+                ATTACH_KEY_LOGIN,
             ]
 
 
@@ -826,7 +847,7 @@ in
                     ("keyTypeUnmatched", " AND d.key_type = l.key_type", "", [["alpha", "cameron", "RSA", "SHA256:fx-declared-a", "publickey"]], []),
                     ("accountUnmatched", " AND d.account = l.account", "", [["alpha", "crs58", "ED25519", "SHA256:fx-declared-a", "publickey"]], []),
                     ("hostUnmatched", "ON d.host = l.host AND ", "ON ", [["gamma", "cameron", "ED25519", "SHA256:fx-declared-a", "publickey"]], []),
-                    ("fingerprintUnmatched", " AND d.fingerprint = l.fingerprint", "", [UNDECLARED, NULL_FINGERPRINT], []),
+                    ("fingerprintUnmatched", " AND d.fingerprint = l.fingerprint", "", [UNDECLARED, NULL_FINGERPRINT, ATTACH_KEY_LOGIN], []),
                     ("methodUnjudged", "(coalesce(l.method, ''') <> 'publickey' OR d.host IS NULL)", "(d.host IS NULL)",
                      [["alpha", "cameron", "ED25519", "SHA256:fx-declared-a", "hostbased"]], []),
                 ]:
@@ -835,6 +856,54 @@ in
                     assert got != changed(UNDECLARED_LOGINS), f"mutant {name} left the answer {got}"
                     assert got == changed(UNDECLARED_LOGINS, removed, added), f"mutant {name} changed other rows: {got}"
                     print(f"mutant {name} rejected: removed {removed}, added {added}", flush=True)
+
+            ATTACH = json.loads(${builtins.toJSON (builtins.toJSON attachRule.expr)})
+            assert ${builtins.toJSON attachRule.database} == "devloop", "TernAttachWithUndeclaredKey is not on devloop"
+            ATTACH_KEY = ["alpha", "cameron", "SHA256:fx-undeclared", "tern"]
+            ATTACH_ROOT = ["alpha", "root", "SHA256:fx-attach", "tern"]
+            ATTACH_HOST = ["cinnabar", "cameron", "SHA256:fx-attach", "tern"]
+            ATTACH_BACKLOG = ["pyrite", "cameron", "SHA256:fx-declared-b", "tern"]
+            ATTACH_UNPARSED = ["alpha", None, None, "tern-unparsed"]
+            UNDECLARED_ATTACHES = [ATTACH_KEY, ATTACH_ROOT, ATTACH_HOST, ATTACH_BACKLOG, ATTACH_UNPARSED]
+
+
+            def attaches(query):
+                return sorted((row[:4] for row in rows(query)), key=by_text)
+
+
+            with subtest("TernAttachWithUndeclaredKey returns exactly the attaches the declared set does not allow"):
+                answer = rows(ATTACH)
+                print(f"TernAttachWithUndeclaredKey: {answer}", flush=True)
+                assert attaches(ATTACH) == changed(UNDECLARED_ATTACHES), answer
+                assert all(row[4].startswith("1 attach, first ") for row in answer), answer
+
+            with subtest("TernAttachWithUndeclaredKey with no declared key returns every attach"):
+                declared = ${builtins.toJSON loginArgs.declaredAttaches}
+                assert ATTACH.count(declared) == 1, "the declared attaches are not where the case expects them"
+                got = attaches(ATTACH.replace(declared, "(''', ''', ''', ''', false, false)"))
+                every = [["alpha", "cameron", "SHA256:fx-attach", "tern"], ["alpha", "cameron", "SHA256:fx-declared-a", "tern"]]
+                assert got == changed(UNDECLARED_ATTACHES, added=every), got
+
+            with subtest("each TernAttachWithUndeclaredKey mutant changes the answer by the rows its condition decides"):
+                for name, old, new, removed, added in [
+                    ("attachWindowOnTs", "WHERE received_at >= now()", "WHERE ts >= now()", [ATTACH_BACKLOG], []),
+                    ("attachNoWindow", " WHERE received_at >= now() - INTERVAL '12 hours'", "", [], [["alpha", "cameron", "SHA256:fx-attach-aged", "tern"]]),
+                    ("attachHostUnmatched", "ON d.host = l.host AND ", "ON ", [ATTACH_HOST], []),
+                    ("attachAccountUnmatched", " AND d.account = l.account", "", [ATTACH_ROOT], []),
+                    ("attachFingerprintUnmatched", " AND d.fingerprint = l.fingerprint", "", [ATTACH_KEY], []),
+                    ("attachUnparsedUnjudged", "(l.method <> 'tern' OR d.host IS NULL)", "(l.method = 'tern' AND d.host IS NULL)", [ATTACH_UNPARSED], []),
+                ]:
+                    assert old in ATTACH, f"mutant {name} found nothing to replace"
+                    got = attaches(ATTACH.replace(old, new))
+                    assert got == changed(UNDECLARED_ATTACHES, removed, added), f"mutant {name} read {got}"
+                    print(f"mutant {name} rejected: removed {removed}, added {added}", flush=True)
+
+            with subtest("the sshd rules without their method filter judge Tern's attaches"):
+                old = " AND coalesce(l.method, ''') NOT IN ('tern', 'tern-unparsed')"
+                assert LOGIN.count(old) == 1, "mutant loginTernJudged found nothing to replace"
+                got = instances(LOGIN.replace(old, ""))
+                assert ["alpha", "cameron", None, "SHA256:fx-attach", "tern"] in got, f"mutant loginTernJudged read {got}"
+                print("mutant loginTernJudged rejected: it returns Tern's attaches", flush=True)
 
             fleet_sql(
                 'INSERT INTO "system_memory_usage_bytes" ("host_name", "state", "greptime_value", "greptime_timestamp") VALUES '
@@ -855,7 +924,8 @@ in
 
             with subtest("each SshLoginRecordSilent mutant changes the answer by the host its condition decides"):
                 for name, old, new, expected in [
-                    ("loginWindowDropped", " WHERE received_at >= now() - INTERVAL '24 hours'", "", [["cinnabar"]]),
+                    ("loginWindowDropped", " WHERE received_at >= now() - INTERVAL '24 hours' AND ", " WHERE ", [["cinnabar"]]),
+                    ("attachesCounted", " AND coalesce(CAST(method AS STRING), ''') NOT IN ('tern', 'tern-unparsed')", "", []),
                     ("memoryWindowDropped", " AND greptime_timestamp >= now() - INTERVAL '24 hours'", "", [["cinnabar"], ["galena"], ["pyrite"]]),
                     ("darwinHostsListed", "WHERE host_name IN (", "WHERE host_name IN ('argentum', 'rosegold', ", [["argentum"], ["cinnabar"], ["pyrite"]]),
                     ("loginsIgnored", "WHERE r.host IS NULL", "WHERE true", [["cinnabar"], ["magnetite"], ["pyrite"]]),
@@ -977,7 +1047,7 @@ in
                     print(f"{rule['alert']}: {len(scans)} scans, none PerSeries: {scans}", flush=True)
 
             with subtest("a rule whose plan can split its groups is refused"):
-                old = "SELECT DISTINCT CAST(host AS STRING) AS host FROM login_event WHERE received_at >= now() - INTERVAL '24 hours'"
+                old = "SELECT DISTINCT CAST(host AS STRING) AS host FROM login_event WHERE received_at >= now() - INTERVAL '24 hours' AND coalesce(CAST(method AS STRING), ''') NOT IN ('tern', 'tern-unparsed')"
                 assert old in SILENT, "mutant orderedKey found nothing to replace"
                 mutated = SILENT.replace(old, old.replace("CAST(host AS STRING) AS host", "host") + " ORDER BY host LIMIT 1000")
                 refusal = ""
