@@ -596,24 +596,21 @@ def sources(directory):
     return draft_text(qwen, cohere), {**others, "cohere": cohere}, terms
 
 
-def places(draft, others, terms):
-    """The numbered places, and how many differ only in the captions."""
-    found = differences(draft, others, terms)
-    shown = [d for d in found if d["differing"] != ["captions"] or d["flags"]]
-    return shown, len(found) - len(shown)
-
-
 def compare(directory):
     ready = sources(directory)
     if ready is None:
         raise Refusal(f"{directory} has no model output; run: transcribe-audio run {directory}")
     write(directory, "draft.txt", ready[0] + "\n")
-    shown, left_out = places(*ready)
+    found = differences(*ready)
+    # Numbered before any is left out: the word list decides which are, and a
+    # number already in a corrections file must keep its meaning when it grows.
+    shown = [(n, d) for n, d in enumerate(found, 1) if d["differing"] != ["captions"] or d["flags"]]
     lines = [
-        f"{len(shown)} places to settle; {left_out} more differ only in the captions and are left out.",
+        f"{len(shown)} places to settle; {len(found) - len(shown)} more differ only in the captions"
+        " and are left out, so numbers skip.",
         "Each shows the draft in [brackets], then the versions that read it differently.",
     ]
-    for number, d in enumerate(shown, 1):
+    for number, d in shown:
         flags = f"  <{', '.join(d['flags'])}>" if d["flags"] else ""
         lines.append(f"\n{number}. …{d['before']} [{d['draft']}] {d['after']}…{flags}")
         lines += [f"   {name}: {d['others'][name] or '(nothing)'}" for name in d["differing"]]
@@ -625,16 +622,16 @@ def correct(draft, corrections, others, terms):
     evidence = [*others.values(), *terms]
     allowed = {normal(w) for text in evidence for w in re.split(r"[\s.]+", text)}
     allowed |= {normal(w) for text in evidence for w in text.split()} | {"unclear", ""}
-    shown, _ = places(draft, others, terms)
+    found = differences(draft, others, terms)
     offsets = [m.start() for m in re.finditer(r"\S+", draft)] + [len(draft)]
     edits, problems = [], []
     for c in corrections:
         if "place" in c:
             label = f"place {c['place']}"
-            if not 1 <= c["place"] <= len(shown):
-                problems.append(f"{label} does not exist; there are {len(shown)}")
+            if not 1 <= c["place"] <= len(found):
+                problems.append(f"{label} does not exist; the last is {len(found)}")
                 continue
-            place = shown[c["place"] - 1]
+            place = found[c["place"] - 1]
             if "use" in c and c["use"] not in others:
                 problems.append(f"{label}: there is no version {c['use']!r}")
                 continue

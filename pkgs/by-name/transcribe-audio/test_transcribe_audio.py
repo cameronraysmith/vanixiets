@@ -1,6 +1,7 @@
 import array
 import json
 import os
+import re
 import signal
 import stat
 import subprocess
@@ -200,7 +201,7 @@ class Comparing(unittest.TestCase):
         self.assertEqual(t.draft_text(" ".join(words), other).count("."), 12)
 
 
-class Correcting(unittest.TestCase):
+class Correcting(Directory):
     def test_a_correction_that_matches_nothing_is_refused(self):
         with self.assertRaisesRegex(t.Refusal, "0 times"):
             t.correct(QWEN, [{"find": "change age", "replace": "change ID"}], OTHERS, [])
@@ -220,10 +221,24 @@ class Correcting(unittest.TestCase):
         self.assertIn("runs on tngl.sh today.", text)
 
     def test_a_numbered_place_takes_the_named_version(self):
-        shown, _ = t.places(QWEN, OTHERS, [])
-        number = 1 + [p["draft"] for p in shown].index("edge")
+        number = 1 + [p["draft"] for p in t.differences(QWEN, OTHERS)].index("edge")
         text = t.correct(QWEN, [{"place": number, "use": "cohere"}], OTHERS, [])
         self.assertEqual(text, QWEN.replace("edge", "ID"))
+
+    def test_a_longer_word_list_keeps_every_number(self):
+        self.fill(
+            qwen_txt="We use cloud jj here. The change edge is stable.",
+            cohere_txt="We use cloudjj here. The change ID is stable.",
+            captions_txt="we use cloud j here the change ID is stable",
+        )
+        number = lambda: re.search(r"(\d+)\. .*\[edge\]", t.compare(self.dir))[1]  # noqa: E731
+        before = number()
+        self.assertNotIn("[jj]", t.compare(self.dir))
+        t.write(self.dir, "terms.txt", "Cloud JJ\n")
+        self.assertIn("<word list>", t.compare(self.dir))
+        self.assertEqual(number(), before)
+        text = t.render(self.dir, [{"place": int(before), "use": "cohere"}])
+        self.assertIn("The change ID is stable.", text)
 
     def test_a_missing_word_is_put_in_its_place(self):
         others = {"cohere": "It is all still open."}

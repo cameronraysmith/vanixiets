@@ -49,9 +49,14 @@ let
       to = "        if False:\n";
       test = "Correcting.test_wording_found_in_no_version_is_refused";
     };
+    numbers-follow-word-list = {
+      from = "for n, d in enumerate(found, 1) if d[\"differing\"] != [\"captions\"] or d[\"flags\"]]";
+      to = "for n, d in enumerate([d for d in found if d[\"differing\"] != [\"captions\"] or d[\"flags\"]], 1)]";
+      test = "Correcting.test_a_longer_word_list_keeps_every_number";
+    };
     neighbouring-place = {
-      from = "place = shown[c[\"place\"] - 1]";
-      to = "place = shown[c[\"place\"] - 2]";
+      from = "place = found[c[\"place\"] - 1]";
+      to = "place = found[c[\"place\"] - 2]";
       test = "Correcting.test_a_numbered_place_takes_the_named_version";
     };
     signals-ignored = {

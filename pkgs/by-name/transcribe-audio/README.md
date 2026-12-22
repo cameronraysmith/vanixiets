@@ -31,7 +31,7 @@ Only Qwen3-ASR takes the names. It can also write a listed name that nobody said
 ]
 ```
 
-`place` is a number `compare` printed, and `use` names the version to take there.
+`place` is a number `compare` printed, which stays the same when the word list changes, and `use` names the version to take there.
 `find` is text of `draft.txt`, for an error no version shows.
 `render` applies all corrections or none. It refuses a `find` that does not occur exactly once, or exactly `times` times when that is given, and new wording that is in no version, not on the word list and not `[unclear]`.
 A directory with captions and no model output renders without corrections, and its header says "captions only, not checked".
