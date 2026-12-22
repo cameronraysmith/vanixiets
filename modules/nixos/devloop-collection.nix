@@ -458,6 +458,23 @@ let
       ];
     };
 
+  # The transition file's lines whose ts lies in [$from, $to) microseconds,
+  # one line each in alert_event's column order, times as microseconds. NULL
+  # stands for an absent field and for an empty one, which alert_event's
+  # pipeline also stores as null (modules/lib/greptimedb-log-table.nix): an
+  # alert without labels, a fleet-wide one, has the empty instance.
+  alertTransitionLines = ''
+    def us: capture("^(?<s>[^.Z]+)(\\.(?<f>[0-9]+))?Z$") as $c
+      | (($c.s + "Z") | fromdateiso8601) * 1000000 + ((($c.f // "") + "000000")[0:6] | tonumber);
+    fromjson?
+    | select(type == "object")
+    | (.ts | us) as $t
+    | select($t >= $from and $t < $to)
+    | [.rule, .instance, .host, .severity, .state, (.fired_at | if . == null then null else us end), $t]
+    | map(if . == null or . == "" then "NULL" else tostring end)
+    | join("\t")
+  '';
+
   # flake.lib.devloopReconcile (design D11): devloop-reconcile.service's
   # ExecStart. Over one UTC day, [DEVLOOP_RECONCILE_DAY 00:00, +1 day)
   # (default yesterday), it compares each table of DEVLOOP_RECONCILE_DATABASE
@@ -493,7 +510,7 @@ let
   #     column compared, as multisets;
   #   C10 alert-transitions: the transition file's lines whose ts lies in
   #     the window against alert_event's rows, every column compared, as
-  #     multisets.
+  #     multisets, an empty field as the null the store holds for it.
   # nixbot is read by peer as devloop-reconcile through
   # devloopCollection.reconcileQueries; the store as `regulator` through
   # greptimedbSql (modules/lib/greptimedb-envelope.nix), which reads
@@ -513,6 +530,7 @@ let
       deployRecord ? "/var/log/deploy-record.jsonl",
       alertTransitions ? alertTransitionFile,
       currentSystem ? "/run/current-system",
+      alertLines ? alertTransitionLines,
     }:
     let
       queries = reconcileQueries;
@@ -591,20 +609,7 @@ let
         | [kv($m; "pr"), $msg, ($t | tostring), kv($m; "position"), kv($m; "head"), kv($m; "batch"), kv($m; "reason")]
         | join("\t")
       '';
-      # The transition file's lines whose ts lies in [$from, $to)
-      # microseconds, one line each in alert_event's column order, NULL for
-      # an absent field and times as microseconds.
-      alertLinesJq = pkgs.writeText "devloop-reconcile-alert-lines.jq" ''
-        def us: capture("^(?<s>[^.Z]+)(\\.(?<f>[0-9]+))?Z$") as $c
-          | (($c.s + "Z") | fromdateiso8601) * 1000000 + ((($c.f // "") + "000000")[0:6] | tonumber);
-        fromjson?
-        | select(type == "object")
-        | (.ts | us) as $t
-        | select($t >= $from and $t < $to)
-        | [.rule, .instance, .host, .severity, .state, (.fired_at | if . == null then null else us end), $t]
-        | map(if . == null then "NULL" else tostring end)
-        | join("\t")
-      '';
+      alertLinesJq = pkgs.writeText "devloop-reconcile-alert-lines.jq" alertLines;
     in
     pkgs.writeShellApplication {
       name = "devloop-reconcile";
@@ -911,6 +916,7 @@ in
       mqEventKeys
       mqEventGrep
       alertTransitionFile
+      alertTransitionLines
       evalRunKeys
       reconcileQueries
       keepAttributes

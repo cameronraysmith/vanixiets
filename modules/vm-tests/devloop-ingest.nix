@@ -1025,7 +1025,9 @@
                 # which exceeds the leg's duration.
                 DAY, NEXT_DAY = one_day(420)
                 # The stub's day holds the golden queue records; the
-                # transition file a fired and a resolved line of the day.
+                # transition file a fired and a resolved line of the day,
+                # and the same of an alert without labels, whose instance is
+                # empty and which has no host.
                 fresh_leg()
                 start_sources()
                 now = int(store.succeed("date -u +%s").strip())
@@ -1034,10 +1036,15 @@
 
                 fired = {"rule": "HostMemoryPressure", "instance": "host_name=store", "host": "store", "severity": "warning", "state": "fired", "ts": stamp(now - 60)}
                 resolved = dict(fired, state="resolved", fired_at=stamp(now - 60), ts=stamp(now - 30))
-                store.succeed(f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n{json.dumps(fired)}\n{json.dumps(resolved)}\nEOF")
+                unlabelled = [
+                    {k: v for k, v in dict(t, rule="WeeklyPipelineTest", instance="", severity="info").items() if k != "host"}
+                    for t in (fired, resolved)
+                ]
+                lines = "\n".join(map(json.dumps, [fired, resolved, *unlabelled]))
+                store.succeed(f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n{lines}\nEOF")
                 settle()
                 assert queue_lines(f"cat {FIXTURE_LINES}") > 0
-                passes("the queue records and two alert transitions", *reconcile(DAY))
+                passes("the queue records and four alert transitions, two of an alert without labels", *reconcile(DAY))
 
                 # C9: a dequeue's reason rewritten in the store, then the row deleted.
                 dequeued = "\"pr\" = 4712 AND \"msg\" = 'pr dequeued'"

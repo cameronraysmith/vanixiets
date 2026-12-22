@@ -396,6 +396,9 @@ It requires:
 - the five-minute overlap and tied rows to be read.
 
 It rejects the mutants `renameCached`, `selectError`, `grantWithoutError`, `errorUnderAlias`, `reconcileGrantWithoutFinishedAt` and `currentFinishIgnoresDuplicates`.
+`checks.x86_64-linux.devloop-reconcile` runs `flake.lib.devloopReconcile`'s own script over one fixed day against stubs of psql, journalctl and the store, and judges its exit status and its C10 line, alert transitions with and without labels.
+It requires the day to pass with every transition stored and to fail with one unlabelled transition missing from the store, and it rejects the mutant `emptyInstanceKept`.
+After a change to the reconcile job, run it first: it takes seconds, while `devloop-ingest` and `devloop-ingest-reconcile` (§On-demand VM tests) take minutes.
 `checks.x86_64-linux.fleet-alert` also replays `PullRequestQueueWaitBurn` against `devloop` through the fixture server's `/v1/sql` and requires each rule's query to reach its own database.
 The receivers, the store's pipelines and `devloop-reconcile` against the real store are verified by `devloop-ingest` and at deployment, not by these checks.
 
@@ -681,7 +684,7 @@ A container shares the build host's kernel, so they establish nothing about memo
 
 Run `devloop-ingest` before merging any change to the dev-loop receivers, pipelines, allow-list or reconcile, to the GreptimeDB package or its version, or to the SQL of these rules in `modules/nixos/fleet-alert/rules.nix`: `PullRequestQueueWaitBurn`, `IetsEvaluationUnhealthy`, `RuntimeTestCostDrift`, `EnormousTestStale`, `ConvergenceBehind`.
 Only its `burnRule`, `ietsHealthRule`, `runtimeRules` and `convergenceRule` cases run that SQL on a real store.
-After a run notice, run `devloop-ingest-reconcile` before merging any change to the receivers, pipelines or reconcile.
+After a run notice, run `devloop-ingest-reconcile` before merging any change to the receivers, pipelines or reconcile; for the reconcile, build `checks.x86_64-linux.devloop-reconcile` before either test.
 Name each log in the pull request.
 
 ### `fleet-ingress`
