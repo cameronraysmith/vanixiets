@@ -1,6 +1,7 @@
-# The oldest commit `vanixiets-activate --rev` activates (pkgs/by-name/vanixiets-activate
-# reads it): the post-quantum-readers batch's re-encryption of every secret file,
-# before which a commit's secrets do not decrypt with the hosts' present keys.
+# The oldest commit `vanixiets-activate --rev` activates and `clan-update-ask`
+# deploys (both packages under pkgs/by-name read it): the post-quantum-readers
+# batch's re-encryption of every secret file, before which a commit's secrets
+# do not decrypt with the hosts' present keys.
 # A later key replacement that drops an earlier identity from the hosts raises
 # it to that replacement's commit on main.
 # The leading underscore keeps import-tree from loading this data as a module.

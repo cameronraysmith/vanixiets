@@ -15,13 +15,28 @@ if ! command -v with-root-key >/dev/null || ! with-root-key --alone true; then
 fi
 
 repo=$(git rev-parse --show-toplevel)
-rev=$(git -C "$repo" rev-parse origin/main)
-# Everything runs from a clean clone of origin/main's revision, the commit the
-# hold records: clan takes vars/ and sops/ from the flake it is given, so the
-# secrets it uploads are that revision's, never the checkout's.
+# Everything runs from a clean clone at $rev, the commit the hold records:
+# clan takes vars/ and sops/ from the flake it is given, so the secrets it
+# uploads are that commit's, never the checkout's.
 clone=$(mktemp -d)
 trap 'rm -rf "$clone"' EXIT
 git clone -q --shared --no-checkout "$repo" "$clone"
+# $rev is main as origin has it now. The repository's own origin/main can be
+# days old, and its commit would upload an earlier machine key over the
+# installed one. The fetch runs in the clone, so it writes no ref, FETCH_HEAD
+# or object into a repository that jj sessions share.
+if ! url=$(git -C "$repo" remote get-url origin) || ! git -C "$clone" fetch -q --no-tags "$url" refs/heads/main; then
+  echo "clan-update-ask: could not fetch main from origin, and the local origin/main may be older than it, so it is not deployed instead; $host not activated" >&2
+  exit 1
+fi
+rev=$(git -C "$clone" rev-parse FETCH_HEAD)
+# The package sets the floor `vanixiets-activate --rev` has; it is never read
+# from the clone, so an old commit cannot bring an older floor.
+floor=$CLAN_UPDATE_ASK_FLOOR
+if ! git -C "$clone" merge-base --is-ancestor "$floor" "$rev"; then
+  echo "clan-update-ask: origin's main is $rev, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for $host may be one that was replaced since; $host not activated" >&2
+  exit 1
+fi
 git -C "$clone" checkout -q --detach "$rev"
 export CLAN_NO_COMMIT=1
 
@@ -32,7 +47,7 @@ class=$(jq -r .class <<<"$deploy")
 # The deployer's bounds on reading a target and on waiting for its comin.
 bounds=$(nix eval --json "$clone#lib.fleetDeployer.requestConfig" --apply 'c: { inherit (c) cominWait probeTimeout; }')
 probe=$(jq -r .probeTimeout <<<"$bounds")
-echo "clan-update-ask: $host from origin/main ${rev:0:12}"
+echo "clan-update-ask: $host from ${rev:0:12}, origin's main as just fetched"
 
 # The hold names the person, as the registry's personOf maps this account
 # (crs58 -> cameron). Only a person with a steering key, the one way a hand
@@ -49,7 +64,7 @@ if [[ -z $person ]]; then
 fi
 
 if ! clan vars check "$host" --flake "$clone"; then
-  echo "clan-update-ask: $host's vars are incomplete at origin/main ${rev:0:12}; generate and publish them first" >&2
+  echo "clan-update-ask: $host's vars are incomplete at ${rev:0:12}, origin's main as fetched; generate and publish them first" >&2
   exit 1
 fi
 
@@ -174,10 +189,10 @@ if ((status != 0)); then
   echo "clan-update-ask: $host not activated" >&2
   exit "$status"
 fi
-# A touch deploys only origin/main's revision: the clone is still at it, with
+# A touch deploys only the fetched commit: the clone is still at it, with
 # nothing changed or added.
 if [[ $(git -C "$clone" rev-parse HEAD) != "$rev" || -n $(git -C "$clone" status --porcelain --untracked-files=all) ]]; then
-  why="the clone is no longer origin/main ${rev:0:12} unchanged"
+  why="the clone is no longer the fetched ${rev:0:12} unchanged"
   if [[ -n $hold ]]; then
     release "$why"
   else
@@ -187,9 +202,9 @@ if [[ $(git -C "$clone" rev-parse HEAD) != "$rev" || -n $(git -C "$clone" status
   exit 1
 fi
 cmd=(with-root-key --alone clan machines update "$host" --flake "$clone" "${update[@]}")
-echo "clan-update-ask: updating $host to origin/main $rev with the root key: ${cmd[*]}"
+echo "clan-update-ask: updating $host to $rev, origin's main as fetched, with the root key: ${cmd[*]}"
 echo "clan-update-ask: expect one PIN prompt and one touch, to open $host's stored machine key for the upload, since only the two YubiKey root keys and the recovery key open it; a second request is a reason to stop with Ctrl-C, not to touch"
-echo "clan-update-ask: this installs the machine key origin/main stores for $host over the one $host holds; do not run it for a host whose replaced key is not on main yet"
+echo "clan-update-ask: this installs the machine key ${rev:0:12} stores for $host over the one $host holds; do not run it for a host whose replaced key is not on main yet"
 "${cmd[@]}" || status=$?
 # A failed update releases its hold unless the host runs the held closure
 # anyway, since clan can fail after activating, as fleet-deploy-request does.
@@ -206,6 +221,6 @@ if ((status != 0)); then
   exit "$status"
 fi
 if [[ -n $(git -C "$clone" status --porcelain) ]]; then
-  echo "clan-update-ask: warning: the update changed the clone at origin/main:" >&2
+  echo "clan-update-ask: warning: the update changed the clone of ${rev:0:12}:" >&2
   git -C "$clone" status --porcelain >&2
 fi

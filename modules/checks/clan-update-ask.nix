@@ -1,13 +1,17 @@
-# checks.x86_64-linux.clan-update-ask: the hand deploy's hold, comin wait and
-# refusal of a Mac whose primary user has no desktop session.
+# checks.x86_64-linux.clan-update-ask: the hand deploy's fetch of main and its
+# floor, its hold, comin wait and refusal of a Mac whose primary user has no
+# desktop session.
 # The script runs against stand-ins for nix, clan, ssh, dix, uname and id;
 # ssh plays the target, whose record the real deploy-record-append writes and
 # whose comin the real comin-idle-wait reads. The nix stand-in answers as
 # personOf and the deployer's requesters do: crs58 and cameron are cameron,
 # who has a steering key; runner has none; stranger is no flake user.
-# Mutants that skip the hold, the release, the comin wait or the desktop
-# session read, or update from the checkout rather than the recorded
-# revision, must fail.
+# origin is a bare repository beside the checkout, whose origin/main is stale
+# in every case.
+# Mutants that skip the hold, the release, the comin wait, the desktop session
+# read or the floor, deploy the local origin/main at once or when the fetch
+# fails, fetch into the checkout, or update from the checkout rather than the
+# recorded revision, must fail.
 { lib, ... }:
 {
   perSystem =
@@ -173,18 +177,44 @@
             failed=0
             fail() { echo "clan-update-ask: $1: $2"; failed=1; }
 
-            # origin/main's revision records vars/recorded; the checkout is a
-            # commit ahead of it and has an untracked file under vars/.
-            git init -q "$TMPDIR/repo"
-            mkdir "$TMPDIR/repo/vars"
-            echo recorded >"$TMPDIR/repo/vars/recorded"
-            git -C "$TMPDIR/repo" add vars
-            git -C "$TMPDIR/repo" -c user.name=fixture -c user.email=fixture@example.org commit -q -m fixture
-            git -C "$TMPDIR/repo" update-ref refs/remotes/origin/main HEAD
-            rev=$(git -C "$TMPDIR/repo" rev-parse HEAD)
-            echo ahead >"$TMPDIR/repo/vars/recorded"
-            git -C "$TMPDIR/repo" -c user.name=fixture -c user.email=fixture@example.org commit -q -am ahead
-            echo stale >"$TMPDIR/repo/vars/stale"
+            export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.org
+            export GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.org
+            # commit <repo> <content>: commit vars/recorded holding <content>.
+            commit() {
+              mkdir -p "$1/vars"
+              echo "$2" >"$1/vars/recorded"
+              git -C "$1" add vars/recorded
+              git -C "$1" commit -q -m "$2"
+              git -C "$1" rev-parse HEAD
+            }
+            # The checkout's origin/main is the floor. origin's main is a
+            # commit later, $rev, which the checkout lacks; old.git's is the
+            # floor's parent. The checkout is a commit ahead of its
+            # origin/main and has an untracked file under vars/.
+            repo=$TMPDIR/repo
+            git init -q --bare -b main "$TMPDIR/origin.git"
+            git init -q --bare -b main "$TMPDIR/old.git"
+            git init -q -b main "$repo"
+            git -C "$repo" remote add origin "$TMPDIR/origin.git"
+            below=$(commit "$repo" below)
+            git -C "$repo" push -q "$TMPDIR/old.git" main
+            floor=$(commit "$repo" floor)
+            git -C "$repo" push -q origin main
+            git clone -q "$TMPDIR/origin.git" "$TMPDIR/other"
+            rev=$(commit "$TMPDIR/other" recorded)
+            git -C "$TMPDIR/other" push -q origin main
+            commit "$repo" ahead >/dev/null
+            echo stale >"$repo/vars/stale"
+            export CLAN_UPDATE_ASK_FLOOR=$floor
+            # What jj and git read from the checkout's repository.
+            refs() {
+              git -C "$repo" for-each-ref
+              git -C "$repo" rev-parse HEAD
+              cat "$repo/.git/FETCH_HEAD" 2>/dev/null || echo "no FETCH_HEAD"
+            }
+            refs_before=$(refs)
+            [ "$(git -C "$repo" rev-parse origin/main)" = "$floor" ] || fail fixture "the checkout's origin/main is not stale"
+            ! git -C "$repo" cat-file -e "$rev" 2>/dev/null || fail fixture "the checkout has origin's main already"
 
             # run <case> <host> <answer> [<script>]: one run against a fresh
             # target running ${previous} without comin, with the helper
@@ -198,7 +228,10 @@
               echo crs58 >"$t/account"
               echo ${previous} >"$t/current"
               export FIXTURE=$t
+              git -C "$repo" remote set-url origin "$TMPDIR/origin.git"
               case $1 in
+                fetch-fails | mutant-fallback) git -C "$repo" remote set-url origin "$TMPDIR/absent.git" ;;
+                below-floor | mutant-floor) git -C "$repo" remote set-url origin "$TMPDIR/old.git" ;;
                 local)
                   echo alpha >"$t/node"
                   echo cameron >"$t/account"
@@ -253,6 +286,30 @@
               || fail remote "clan did not update from a clean tree at the recorded revision: $(cat "$t/log")"
             grep -qxF 'ssh op@beta.fixture sudo launchctl asuser "$(id -u -- ada)" sudo --user=ada -- launchctl managername' "$t/log" \
               || fail remote "the primary user's session was not read through asuser as ada with sudo: $(cat "$t/log")"
+
+            # The local origin/main is stale: the fetched commit is deployed,
+            # held and named, and the checkout's refs are as they were.
+            run stale-ref beta y
+            [ "$status" = 0 ] || fail stale-ref "exit $status: $(cat "$t/out")"
+            grep -qx "tree $rev 0 recorded clean" "$t/log" \
+              || fail stale-ref "clan did not update from the fetched commit: $(cat "$t/log")"
+            record beta "$held" || fail stale-ref "the hold does not name the fetched commit: $(cat "$t/record" 2>/dev/null)"
+            grep -qxF "clan-update-ask: beta from ''${rev:0:12}, origin's main as just fetched" "$t/out" \
+              || fail stale-ref "no line naming the fetched commit: $(cat "$t/out")"
+            [ "$(refs)" = "$refs_before" ] || fail stale-ref "the checkout's refs changed: $(refs)"
+
+            # refused <case> <message>: nothing was read on the target, held
+            # or updated, and the message was printed.
+            refused() {
+              [ "$status" = 1 ] || fail "$1" "exit $status, not 1: $(cat "$t/out")"
+              [ ! -s "$t/log" ] || fail "$1" "the program went on: $(cat "$t/log")"
+              [ ! -e "$t/record" ] || fail "$1" "the record changed: $(cat "$t/record")"
+              grep -qxF "clan-update-ask: $2; beta not activated" "$t/out" || fail "$1" "no plain message: $(cat "$t/out")"
+            }
+            run fetch-fails beta y
+            refused fetch-fails "could not fetch main from origin, and the local origin/main may be older than it, so it is not deployed instead"
+            run below-floor beta y
+            refused below-floor "origin's main is $below, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for beta may be one that was replaced since"
 
             # A Mac whose primary user has no desktop session is refused
             # before anything is built, held or activated; one without user
@@ -337,7 +394,7 @@
             run root-key beta y
             grep -q "^with-root-key --alone clan machines update beta --flake " "$t/log" \
               || fail root-key "the update did not run under with-root-key --alone: $(cat "$t/log")"
-            grep -qF "clan-update-ask: updating beta to origin/main $rev with the root key: with-root-key --alone clan machines update beta --flake " "$t/out" \
+            grep -qF "clan-update-ask: updating beta to $rev, origin's main as fetched, with the root key: with-root-key --alone clan machines update beta --flake " "$t/out" \
               || fail root-key "no line naming the host, the commit and the command: $(cat "$t/out")"
 
             # No root identity: refused before anything is built or held.
@@ -351,7 +408,7 @@
             [ "$status" = 2 ] || fail extra-flag "exit $status, not 2: $(cat "$t/out")"
             [ ! -s "$t/log" ] || fail extra-flag "the program went on: $(cat "$t/log")"
 
-            # A clone that no longer is origin/main unchanged is not deployed.
+            # A clone that no longer is the fetched commit unchanged is not deployed.
             run dirty-clone beta y
             [ "$status" = 1 ] || fail dirty-clone "exit $status, not 1: $(cat "$t/out")"
             ! updated || fail dirty-clone "the host was updated"
@@ -384,6 +441,21 @@
             fi
             if mutant mutant-head 's/^if \[\[ \$(git -C "\$clone" rev-parse HEAD) != .*; then$/if false; then/' beta; then
               ! { [ "$status" = 1 ] && ! updated; } || fail mutant-head "a program that skips the clone check passes the changed clone"
+            fi
+            # These three update the host to the commit their rule keeps out.
+            if mutant mutant-local-ref 's/^rev=\$(git -C "\$clone" rev-parse FETCH_HEAD)$/rev=$(git -C "$repo" rev-parse origin\/main)/' beta; then
+              grep -qx "tree $floor 0 floor clean" "$t/log" || fail mutant-local-ref "a program that deploys the local origin/main did not deploy the stale commit: $(cat "$t/out")"
+            fi
+            if mutant mutant-fallback 's/ fetch -q --no-tags "\$url" refs\/heads\/main; then$/ fetch -q --no-tags "$url" refs\/heads\/main \&\& ! git -C "$clone" fetch -q "$repo" refs\/remotes\/origin\/main; then/' beta; then
+              grep -qx "tree $floor 0 floor clean" "$t/log" || fail mutant-fallback "a program that falls back to the local origin/main did not deploy it when the fetch failed: $(cat "$t/out")"
+            fi
+            if mutant mutant-floor 's/^if ! git -C "\$clone" merge-base --is-ancestor .*; then$/if false; then/' beta; then
+              grep -qx "tree $below 0 below clean" "$t/log" || fail mutant-floor "a program without the floor did not deploy the commit below it: $(cat "$t/out")"
+            fi
+            # Last, since it moves the checkout's origin/main.
+            [ "$(refs)" = "$refs_before" ] || fail refs "a run changed the checkout's refs: $(refs)"
+            if mutant mutant-shared-fetch 's/^if ! url=/git -C "$repo" fetch -q origin main\n&/' beta; then
+              [ "$(refs)" != "$refs_before" ] || fail mutant-shared-fetch "a program that fetches into the checkout leaves its refs unchanged"
             fi
 
             [ "$failed" = 0 ]
