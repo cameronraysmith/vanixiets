@@ -197,6 +197,33 @@ in
             };
         };
       setComin = attrs: c: c // attrs;
+      # Pyrite with its machine key alone listed, and as declared what the
+      # push-only derivation reads from one generator whose secret file is
+      # needed for `phase`.
+      phaseCase =
+        names: phase:
+        hostCase "pyrite" names {
+          edit =
+            f:
+            f
+            // {
+              pushOnly = {
+                listed = [
+                  "sops/machines/pyrite"
+                  "sops/secrets/pyrite-age.key"
+                ];
+                declared = d.pushOnlyPathsFrom "pyrite" {
+                  disk = {
+                    share = false;
+                    files.passphrase = {
+                      secret = true;
+                      neededFor = phase;
+                    };
+                  };
+                };
+              };
+            };
+        };
 
       cases = {
         plan-accepted = planCase null { };
@@ -404,6 +431,15 @@ in
               };
             };
         };
+
+        push-partitioning-file-accepted = phaseCase null "partitioning";
+        # The same file counted, as a derivation that counted
+        # partitioning-phase files would count the one above.
+        push-activation-file-counted = phaseCase (self.lib.vars.relPath {
+          generator = "disk";
+          file = "passphrase";
+          machine = "pyrite";
+        }) "activation";
 
         built-pyrite = builtCase "pyrite";
         built-argentum = builtCase "argentum";

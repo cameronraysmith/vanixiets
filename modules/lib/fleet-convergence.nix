@@ -282,7 +282,7 @@ let
           "${name}'s push-only path list lacks ${lib.concatStringsSep ", " missing}, which its generators upload only by push"
         ++
           lib.optional (extra != [ ])
-            "${name}'s push-only path list names ${lib.concatStringsSep ", " extra}, which no activation-phase or partitioning-phase generator declares"
+            "${name}'s push-only path list names ${lib.concatStringsSep ", " extra}, which no activation-phase generator declares"
       );
     in
     pushProblems
@@ -293,14 +293,14 @@ let
         lib.optional (c != null) "${name} enables comin but is not enrolled"
     );
 
-  # The paths only a push deploy uploads for a host: its machine
-  # key and the secret files of its activation-phase and partitioning-phase
-  # generators (clan-core d718bcf clan_lib/vars/upload.py).
+  # The paths only a push deploy uploads for a host: its machine key and the
+  # secret files of its activation-phase generators. A partitioning-phase file
+  # is not among them: it is used once, at install, and clan refuses to upload
+  # it in an update (clan-core clan_lib/vars/secret_modules/sops.py).
   pushOnlyPathsOf =
-    name: hostConfig:
-    let
-      generators = config.flake.lib.secretsBackend.generatorsOf hostConfig;
-    in
+    name: hostConfig: pushOnlyPathsFrom name (config.flake.lib.secretsBackend.generatorsOf hostConfig);
+  pushOnlyPathsFrom =
+    name: generators:
     lib.sort lib.lessThan (
       [
         "sops/machines/${name}"
@@ -318,16 +318,7 @@ let
               }
             )
             (
-              lib.attrNames (
-                lib.filterAttrs (
-                  _: file:
-                  file.secret
-                  && lib.elem file.neededFor [
-                    "activation"
-                    "partitioning"
-                  ]
-                ) spec.files
-              )
+              lib.attrNames (lib.filterAttrs (_: file: file.secret && file.neededFor == "activation") spec.files)
             )
         ) generators
       )
@@ -521,6 +512,7 @@ in
       parseNixConfig
       hostProblems
       pushOnlyPathsOf
+      pushOnlyPathsFrom
       factsOf
       failures
       gateConfigOf

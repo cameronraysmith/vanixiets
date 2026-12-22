@@ -13,8 +13,7 @@
   ],
   "pyrite": [
     "sops/machines/pyrite",
-    "sops/secrets/pyrite-age.key",
-    "vars/per-machine/pyrite/zfs/key"
+    "sops/secrets/pyrite-age.key"
   ],
   "rosegold": [
     "sops/machines/rosegold",
