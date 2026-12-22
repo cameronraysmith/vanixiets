@@ -34,8 +34,10 @@ transcribe-audio fetch "<url>" <dir>
 For captions only, `transcribe-audio render <dir> --output "<output>.md"` finishes here; it writes the header and chapters and deletes the audio.
 Go on to "Reporting".
 
-If `fetch` fails to download the audio, use `<dir>/captions.txt` if it has text.
-Otherwise, or without the command, use the harness's page reader if it returns the captions for a YouTube link (omp's `read` does, without `:raw`), otherwise:
+If YouTube refuses the audio, `fetch` says so and keeps the captions: `render` them as above.
+Tell the user why there is no checked transcript, and that the same `fetch` can be tried again later or that they can give you the audio file, which `transcribe-audio fetch <file> <new dir>` takes.
+
+Without the command, use the harness's page reader if it returns the captions for a YouTube link (omp's `read` does, without `:raw`), otherwise:
 
 ```bash
 env -u NODE_OPTIONS -u BUN_OPTIONS yt-dlp --ignore-config --no-plugin-dirs --no-playlist --print "%(title)s" --print "%(channel)s" "<url>"
@@ -48,6 +50,7 @@ jq -r '[.events[]?.segs[]?.utf8] | join("") | gsub("\\s+"; " ")' <dir>/captions.
 `<track>` is one track in the video's own language: a manual one if the list has it, otherwise the automatic one named `<language>-orig`, such as `en-orig`; a dubbed video lists an `-orig` track for every language.
 Asking for several at once can get the later ones refused with HTTP 429.
 Get the text into the file with a script or a shell redirect, never by retyping it.
+`transcribe-audio render` is not used here, because it needs the video details only `fetch` saves.
 Add paragraph breaks and leave the wording as it is, visible errors included; write it under this header:
 
 ```markdown
@@ -100,7 +103,7 @@ Tell the user:
 - which kind of transcript it is, repeating the header's `Transcript:` line; no person has checked it against the audio, so claim no accuracy figure;
 - the passages left `[unclear]` and the corrections you were least sure of, or for captions only, the errors you can see;
 - if the video has several speakers, that the text does not say who is speaking; do not guess;
-- if they mean to quote it, to listen to each passage first; for captions only, say that it is not fit for quoting.
+- if they mean to quote it, to listen to each passage first, with a link to its second (`&t=<seconds>`; `<dir>/timing.json` lists each caption word with the second it starts); for captions only, say that it is not fit for quoting.
 
 ## Another transcriber
 
