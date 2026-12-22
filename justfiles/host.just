@@ -31,10 +31,13 @@ upgrade-cask cask:
 # Usage: just host update-ask magnetite
 # A Mac with a launchd.user.agents entry activates only while its primary user
 # is logged in at its desktop, so update-ask refuses one whose user is not.
-[doc('Build a clan machine from origin/main, diff its closure against the running system, and update it only after a yes, since clan has no confirmation step before activation, unlike nh --ask')]
+# origin/main here selects only the program that fetches main; --from-main runs
+# the fetched commit's program, and refuses when the fetch fails.
+[doc('Build a clan machine from the main of origin as fetched when the command runs, with the program of that commit, diff its closure against the running system, and update it only after a yes, since clan has no confirmation step before activation, unlike nh --ask')]
 [positional-arguments]
 update-ask host:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#clan-update-ask" -- "$@"
+    @echo "update-ask: starting the program of this checkout's origin/main $(git rev-parse origin/main), which fetches main. If it refuses with 'takes the host alone', that origin/main is older than --from-main: fetch and run again"
+    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#clan-update-ask" -- --from-main "$@"
 
 # pkgs/by-name/test-account-shell holds the program; run it as the test account.
 [doc('Start a shell for a test account without the host shell contributions; --report prints what the host still gives it, -c runs one command')]
