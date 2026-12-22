@@ -55,7 +55,7 @@ Part 3, a separate later change, enables magnetite after pyrite has served sessi
 
 Not decided: which keys may attach to each host, and which account magnetite's sessions run as. The design's open questions give the proposal for each.
 
-What a session host gives an attached viewer: a shell, and any program that shell runs, as the account the session host serves as (on pyrite and stibnite the person's own account); whether on pyrite that shell can run sudo and write the account's home, and whether the unit's memory limit binds it, depends on where Tern places a session's shell, which part 2 observes before the unit is written, so this change promises neither sudo nor a sandbox there until then.
+What a session host gives an attached viewer: a shell, and any program that shell runs, as the account the session host serves as (on pyrite and stibnite the person's own account); on pyrite that shell can write the account's home and run `sudo` without a password, so whoever holds a listed key is root there, and until attaches are recorded off the host (design D12) such an attach leaves a record only on pyrite itself, where root can change it. A session is not sandboxed. All Tern sessions on a Linux session host share one memory limit, and reaching it ends every one of them, not only the program that grew.
 Transport limit: Tern's own key exchange is classical (A707). Between stibnite, pyrite and magnetite the mesh link beneath it is post-quantum (A706). The phone's mesh links are classical, because its mesh client has no post-quantum exchange, so the phone's sessions are weaker than an OpenSSH connection against traffic recorded now and decrypted later.
 A session host's fingerprint is trusted on first use unless read from its console or a trusted SSH session; it is never recorded from a first Tern connection.
 Whether each host's Tern state directory, which holds its host key, is backed up is not known and is recorded as open.
@@ -70,7 +70,7 @@ Whether each host's Tern state directory, which holds its host key, is backed up
 
 ### Modified Capabilities
 
-- `world-assumptions` (world): adds A701 to A712 and A736 to A739 about Tern, its Homebrew cask, the mesh's key exchange and the public binary cache, with A703 and A711 to be observed on pyrite before the session module is written, and the designations the `tern-session-hosting` requirements use.
+- `world-assumptions` (world): adds A701 to A712 and A736 to A739 about Tern, its Homebrew cask, the mesh's key exchange and the public binary cache, with A703, A711 and A737 observed on pyrite, and the designations the `tern-session-hosting` requirements use.
 
 ## Impact
 

@@ -154,7 +154,7 @@ Each nix-darwin host whose record has `viewer = true` SHALL list the Homebrew ca
 
 ### Requirement: The session unit serves as the session account on the tincr mesh only
 
-When `vanixiets.ternRemote.enable` is set, `flake.modules.nixos.tern-remote` SHALL define a system unit with `User=` the account `user`, needing no lingering, whose `ExecStart` runs the Tern package of the same configuration as `tern remote serve --user --listen <listenAddress>:<port> --relay none --authorized-keys <authorizedKeysFile>`; `relay` SHALL accept only `"none"`.
+When `vanixiets.ternRemote.enable` is set, `flake.modules.nixos.tern-remote` SHALL define a system unit with `User=` the account `user`, needing no lingering, whose `ExecStart` runs the Tern package of the same configuration as `tern remote serve --user --listen <listenAddress>:<port> --relay none --authorized-keys <authorizedKeysFile>`; `relay` SHALL accept only `"none"`, and `authorizedKeysFile` SHALL be in the Nix store or under `/etc`.
 
 **Relies on**: A702, A703.
 
@@ -168,6 +168,18 @@ When `vanixiets.ternRemote.enable` is set, `flake.modules.nixos.tern-remote` SHA
 
 - **WHEN** `relay` is set to anything but `"none"`
 - **THEN** evaluation fails naming the option
+
+### Requirement: The session unit serves the daemon Tern's window started
+
+The session unit SHALL set `XDG_RUNTIME_DIR` to `/run/user/<uid>` of the session account and want the unit that creates that directory, so that it serves a session daemon Tern's window started where one runs, and SHALL not start unless the account owns that directory.
+
+**Relies on**: A711.
+
+#### Scenario: The runtime directory is dropped
+
+- **WHEN** a mutant module leaves `XDG_RUNTIME_DIR` unset, or drops the ownership test
+- **THEN** the check reports it by that rule's message
+- Witness: `checks.x86_64-linux.tern-remote`
 
 ### Requirement: The session port opens on the tincr interface only
 
@@ -183,7 +195,7 @@ The module SHALL open `port`, default 8376, only through `networking.firewall.in
 
 ### Requirement: Restarting the session unit leaves its sessions running
 
-The session unit SHALL set `KillMode=process`, so that stopping or restarting it signals only the serving process and not the session daemon or the shells it started.
+The session unit SHALL set `KillMode=process`, so that stopping or restarting it signals only the serving process and not the session daemon or the shells it started, and SHALL be restarted by a deploy rather than stopped and started.
 
 **Relies on**: A737.
 
@@ -205,14 +217,15 @@ The session unit SHALL set `Restart=always` with a delay and `StartLimitInterval
 
 ### Requirement: The session memory limit sits where sessions run
 
-The module SHALL place `MemoryHigh` and a hard `MemoryMax` on the slice in which a session's shell runs, as A711's observation on pyrite shows it, and SHALL set `NoNewPrivileges`, `ProtectSystem=strict` and an empty capability set on the unit only if sessions run outside the unit's process tree.
+The module SHALL place `MemoryMax`, `MemorySwapMax=0` and `OOMPolicy=kill` on the session unit, in whose control group the sessions of a daemon it started run, and the same three on the scope `app-so.stencil.tern.daemon-<pid>.scope` of a daemon Tern's window started; reaching the limit SHALL end every session in that group.
+The unit SHALL set no sandbox option such as `NoNewPrivileges`, `ProtectSystem`, `ProtectHome` or a capability bound, because it would confine every session.
 
 **Relies on**: A711.
 
 #### Scenario: The limits are evaluated
 
 - **WHEN** the enabled module is evaluated
-- **THEN** the slice the observation names carries both limits, and the unit carries the sandbox settings only in the case the requirement allows
+- **THEN** the unit and the scope's drop-in carry the same limits, the unit carries no sandbox option, and a mutant that drops any of these is reported
 - Witness: `checks.x86_64-linux.tern-remote`
 
 ### Requirement: Only pyrite imports the session module

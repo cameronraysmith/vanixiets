@@ -35,7 +35,7 @@ A requirement relying on this assumption SHALL name it.
 It is true of Tern 1.0.1, independent of what this fleet builds, that `tern remote serve --user` serves only the account it runs under, checks an attaching viewer's SSH key itself against the file `--authorized-keys` names (by default `~/.ssh/authorized_keys`), opens no PAM session, and gives the viewer sessions running as that account, which outlast its detaching.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: Tern's source at commit fd4e077: `app/tern/src/daemon/remote/serve/auth.rs` (a key must be let in by the policy and listed in the account's authorized keys), `serve/tests.rs` (refusals) and `pam.rs` (only the root system service opens PAM sessions). Observed on stibnite in `~/Library/Logs/tern-remote.log`: the phone's key logged in as the serving account. The refusal of an unlisted key is unobserved between two hosts; a part 2 task records that observation, its commands and their output, in a log before the session module is written.
+**Evidence**: Tern's source at commit fd4e077: `app/tern/src/daemon/remote/serve/auth.rs` (a key must be let in by the policy and listed in the account's authorized keys), `serve/tests.rs` (refusals) and `pam.rs` (only the root system service opens PAM sessions). Observed on stibnite in `~/Library/Logs/tern-remote.log`: the phone's key logged in as the serving account. Observed from stibnite to pyrite with 1.0.1 (`logs/serve-tern-sessions-across-hosts/pyrite-a703-keys-20261222-021226.log`): a key the file does not list was refused and the listed one opened a shell as the serving account; pyrite's journal names each key's fingerprint, the source address and the account.
 
 #### Scenario: Key checking moves to sshd or PAM
 
@@ -108,7 +108,7 @@ A requirement relying on this assumption SHALL name it.
 It is true of Tern, independent of what this fleet builds, that on macOS it keeps configuration and state, host key and Carly's data included, in `~/Library/Application Support/Tern/` and its cache in `~/Library/Caches/Tern/`, and on Linux configuration under `$XDG_CONFIG_HOME/tern`, state under `$XDG_STATE_HOME/tern`, its cache under `$XDG_CACHE_HOME/tern` and Carly's data in that cache's `carly/`.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: macOS, on 0.9.44: `logs/tern-w424-design-20261210.md`, "Facts established": the directories and their contents (`settings.json`, `plugins/`, `host_key`, `host_cert.der`, `carly/`; Carly's transcripts under the cache's `carly/main/sessions/`). Linux, on pyrite: `logs/tern-pyrite-probe-20261211-015656.log` with 0.9.51 for the configuration, state and cache directories, and `logs/tern-pyrite-cache-marker-20261211-105531.log` with 0.9.52 for `carly/`. Where a Linux session host keeps its host key is unobserved.
+**Evidence**: macOS, on 0.9.44: `logs/tern-w424-design-20261210.md`, "Facts established": the directories and their contents (`settings.json`, `plugins/`, `host_key`, `host_cert.der`, `carly/`; Carly's transcripts under the cache's `carly/main/sessions/`). Linux, on pyrite: `logs/tern-pyrite-probe-20261211-015656.log` with 0.9.51 for the configuration, state and cache directories, and `logs/tern-pyrite-cache-marker-20261211-105531.log` with 0.9.52 for `carly/`. A Linux session host keeps its host key in the state directory as `host_key_v2`, observed on pyrite with 1.0.1.
 
 #### Scenario: A path moves
 
@@ -129,20 +129,25 @@ A requirement relying on this assumption SHALL name it.
 
 ### Requirement: A711 — A Tern session's shell runs in the control group of whatever started the session daemon
 
-It is assumed of Tern 1.0.1 on Linux, independent of what this fleet builds, that with `tern remote serve --user` a session's shell descends from the account's session daemon, which the serving process starts only if none runs; and that a daemon started by a system unit's process stays in that unit's control group, while one Tern's window started is in the account's user slice.
+It is true of Tern 1.0.1 on Linux, independent of what this fleet builds, that with `tern remote serve --user` a session's shell descends from the account's session daemon, which the serving process starts only if none runs; and that a daemon started by a system unit's process stays in that unit's control group, while one Tern's window started is in a scope of its own, `app-so.stencil.tern.daemon-<pid>.scope`, in the account's user slice.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: read from Tern's source at commit fd4e077 and unobserved: `app/tern/src/daemon/remote/serve/attach.rs` (find or start the daemon), `app/tern/src/daemon/scope.rs` (a daemon started by a desktop launcher moves to a scope of its own, any other stays where it is) and `pam.rs` (no PAM session with `--user`). The observation records a session shell's control group (`/proc/self/cgroup`), whether it can write the serving account's home, and whether it can run `sudo`, in both cases.
+**Evidence**: Tern's source at commit fd4e077: `app/tern/src/daemon/remote/serve/attach.rs` (find or start the daemon), `app/tern/src/daemon/scope.rs` (a daemon started by a desktop launcher moves to a scope of its own, any other stays where it is), `app/tern/src/daemon/mod.rs` (the socket's path) and `pam.rs` (no PAM session with `--user`). Observed on pyrite with 1.0.1: with no daemon running, the session's shell was in `/system.slice/tern-probe.service`, the serving unit's group, wrote into the account's home and ran `sudo` (`logs/serve-tern-sessions-across-hosts/pyrite-a711-a737-unit-20261222-021305.log`); a daemon started the way Tern's window starts one was in its own scope under the user slice and survived the unit's processes being killed (`logs/serve-tern-sessions-across-hosts/pyrite-a711-outside-20261222-021324.log`).
 
 #### Scenario: Sessions are found to run inside the serving unit
 
 - **WHEN** the observation shows a session's shell in the serving unit's control group
-- **THEN** a sandbox on the unit also confines every session, so the `tern-session-hosting` requirement `An attached viewer acts only as the session account` holds only if the unit carries no sandbox, and the requirement `A session host's sessions are held within a memory limit` is discharged by the unit's own limits for those sessions
+- **THEN** a sandbox on the unit also confines every session, so the `tern-session-hosting` requirement `An attached viewer acts only as the session account` holds only if the unit carries no sandbox, and the requirement `A session host's sessions are held within a memory limit` is discharged by the unit's own limits for those sessions; this is what was observed for a daemon the unit starts
 
 #### Scenario: Sessions are found to run outside the serving unit
 
 - **WHEN** the observation shows a session's shell under the serving account's user slice
-- **THEN** the unit's own memory limits do not bind that session, and the requirement `A session host's sessions are held within a memory limit` is discharged for it only by limits on that user slice
+- **THEN** the unit's own memory limits do not bind that session, and the requirement `A session host's sessions are held within a memory limit` is discharged for it only by limits on the scope that daemon runs in; this is what was observed for a daemon Tern's window starts
+
+#### Scenario: The serving process has no runtime directory in its environment
+
+- **WHEN** `tern remote serve --user` runs without `XDG_RUNTIME_DIR` while a daemon Tern's window started is running
+- **THEN** it looks for the daemon's socket in the configuration directory instead of `$XDG_RUNTIME_DIR/tern`, starts a second daemon, and a viewer elsewhere does not see the window's sessions
 
 ### Requirement: A712 — Tern reports its own version
 
@@ -174,7 +179,7 @@ A requirement relying on this assumption SHALL name it.
 It is true of Tern 1.0.1, independent of what this fleet builds, that `tern remote serve` runs apart from the session daemon that keeps the sessions, so that a stop which signals only the serving process leaves every session running, and that a service manager which stops every process of the service's group ends the sessions of a daemon the service started.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: `app/tern/dist/tern-remote-user.service` in Tern's source at commit fd4e077, which sets `KillMode=process` and says why; unobserved on pyrite, where a part 2 task restarts the service under a running session before the module is written.
+**Evidence**: `app/tern/dist/tern-remote-user.service` in Tern's source at commit fd4e077, which sets `KillMode=process` and says why. Observed on pyrite with 1.0.1: with `KillMode=process` a session's shell kept its pid across a restart of the unit (`logs/serve-tern-sessions-across-hosts/pyrite-a711-a737-unit-20261222-021305.log`), and `systemctl kill`, which signals the whole group, ended the session (`logs/serve-tern-sessions-across-hosts/pyrite-a711-outside-20261222-021324.log`).
 
 #### Scenario: A restart ends a session
 

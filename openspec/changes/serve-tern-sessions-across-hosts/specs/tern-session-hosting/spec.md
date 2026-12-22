@@ -28,7 +28,7 @@ A deploy of a Linux session host that leaves the host running SHALL leave the Te
 
 A person attached to a session host SHALL act there only as that host's session account, with exactly that account's rights and the secrets it can read, and only after presenting an attach key that host lists; the person SHALL be told, before a host is made a session host, which account that is and what it can reach.
 
-**Discharged by**: `tern-session-hosting-interface` requirements `The session unit serves as the session account on the tincr mesh only` and `stibnite's declared agent serves on the tincr mesh only` for acting as the session account; the statement to the person is discharged by no machine property and is made in writing before each host is enabled, for pyrite (the person's own account, with what a session can do there stated once A711 is settled), and is undischarged for magnetite, whose session account is not yet chosen.
+**Discharged by**: `tern-session-hosting-interface` requirements `The session unit serves as the session account on the tincr mesh only` and `stibnite's declared agent serves on the tincr mesh only` for acting as the session account; the statement to the person is discharged by no machine property and is made in writing before each host is enabled, for pyrite (the person's own account, where a session can also run `sudo` without a password), and is undischarged for magnetite, whose session account is not yet chosen.
 **Relies on**: A703, A711.
 
 #### Scenario: A viewer without a listed key tries to attach
@@ -95,7 +95,7 @@ A viewer SHALL attach to a session host whose fingerprint is recorded only when 
 The Tern sessions of a Linux session host SHALL together be held under a memory limit, and SHALL be stopped on exceeding it, before they exhaust the memory the host's other services draw on.
 
 **Scope**: stibnite is outside this requirement, because macOS offers no such limit on a group of programs.
-**Discharged by**: `tern-session-hosting-interface` requirement `The session memory limit sits where sessions run`; undischarged until A711 is settled and pyrite is enabled.
+**Discharged by**: `tern-session-hosting-interface` requirement `The session memory limit sits where sessions run`; undischarged until pyrite is enabled.
 **Relies on**: A711.
 
 #### Scenario: A session runs away with memory
