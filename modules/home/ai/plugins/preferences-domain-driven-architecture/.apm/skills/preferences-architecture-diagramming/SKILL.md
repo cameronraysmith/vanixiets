@@ -3,9 +3,10 @@ name: preferences-architecture-diagramming
 description: >
   Architecture diagramming framework based on C4 zoom hierarchy with
   Richards/Ford visual conventions, Wlaschin bounded context mapping,
-  and Dilger event modeling patterns. Covers format selection (D2, TikZ,
-  Mermaid, PlantUML), diagram compendium specification, and integration
-  with text-to-visual-iteration and scientific-visualization skills.
+  and Dilger event modeling patterns. Covers format selection (a model-based
+  tool such as LikeC4 for architecture, D2, Mermaid, TikZ, PlantUML), diagram
+  compendium specification, and integration with text-to-visual-iteration and
+  scientific-visualization skills.
   Load when creating architecture diagrams, selecting diagramming tools,
   applying C4 levels to system documentation, or deciding which diagrams
   a project needs.
@@ -21,7 +22,7 @@ It defers to the mechanical layer for how to compile and refine the output artif
 
 This skill occupies the middle of a three-layer visualization stack.
 
-The bottom layer is `text-to-visual-iteration`, which provides the compile-inspect-refine loop, artifact conventions (SVG/PNG/PDF triple output), the post-processing pipeline (svgo, resvg, rsvg-convert), and the toolchain dispatch table.
+The bottom layer is `text-to-visual-iteration`, which provides the compile-inspect-refine loop, artifact conventions (SVG/PNG/PDF triple output, or one raster image per view from a model-based tool), the post-processing pipeline (svgo, resvg, rsvg-convert), and the toolchain dispatch table.
 When a chapter specifies a diagram to produce, conclude with "compile and refine per the text-to-visual-iteration workflow" rather than re-specifying mechanical steps.
 The format selection decision tree in this skill determines which toolchain row in the bottom layer's dispatch table applies.
 
@@ -35,7 +36,7 @@ When a diagram contains quantitative data overlays (latency heatmaps, throughput
 |------|----------|
 | [01-c4-zoom-hierarchy.md](01-c4-zoom-hierarchy.md) | Four-level zoom hierarchy, bounded context placement, representational consistency, C4 level-4 "module" naming |
 | [02-visual-conventions.md](02-visual-conventions.md) | Line, color, label, key conventions from Richards/Ford; shapes vocabulary; semantic layers; stencil libraries |
-| [03-format-selection.md](03-format-selection.md) | Format selection decision tree, D2 as primary tool, TikZ/Mermaid/PlantUML/Graphviz selection criteria, escalation paths |
+| [03-format-selection.md](03-format-selection.md) | Format selection decision tree: one typed model with many views for architecture, D2 for other one-off diagrams, Mermaid for small inline flows, TikZ/PlantUML/Graphviz selection criteria, escalation paths |
 | [04-diagram-compendium.md](04-diagram-compendium.md) | Normative-but-flexible compendium of diagram categories anchored on C4 levels, project context guidance |
 | [05-bounded-context-diagrams.md](05-bounded-context-diagrams.md) | Trust boundaries, context maps, workflow pipes, event-based decoupling, DTO boundaries, onion architecture |
 | [06-infrastructure-adaptations.md](06-infrastructure-adaptations.md) | IaC adaptations of C4, event modeling for infrastructure processes, automation/translation boundary, ADR scope thresholds |
@@ -49,7 +50,7 @@ Representational consistency requires always showing the containing context befo
 Never present a subsystem in isolation without indicating where it lives within the broader architecture.
 
 Semantic layers over decorative grouping means using layers to encode meaning (topology, implementation, cross-cutting concerns) rather than merely organizing visual elements.
-Adding a new perspective means adding a layer, not redrawing the diagram.
+Adding a new perspective means adding a layer, or a view of the same model, not redrawing the diagram.
 
 Low fidelity first guards against irrational artifact attachment.
 Produce text-based or minimal diagram-as-code artifacts as the starting point.
@@ -59,6 +60,7 @@ Label everything, title everything, include keys.
 Every element in a diagram must have a title.
 Every item should be labeled.
 If any shapes are not self-evident, include a key.
+Never let color alone carry a meaning: a status color needs a second cue (text, shape, border or icon) even when the diagram has a legend.
 
 C4 as shared vocabulary means using the four zoom levels (context, container, component, module) as the standard hierarchy for both visual diagrams and code organization.
 
@@ -67,7 +69,7 @@ Everything inside is trusted and valid; everything outside is untrusted and pote
 Diagrams must show explicit input and output gates at the boundary.
 
 Format selection follows purpose, not preference.
-The decision tree in chapter 03 determines the appropriate format based on the diagram's purpose, audience, and available toolchain.
+Architecture diagrams are views of one typed model by default; the decision tree in chapter 03 determines the format for everything else based on the diagram's purpose, audience, and available toolchain.
 
 ## See also
 

@@ -6,6 +6,8 @@ It is flexible in that it explicitly accounts for project context and leaves roo
 The compendium is not a checklist to be completed for every project.
 It is a menu from which architects select based on what the project actually needs.
 
+Where a category below calls for a view, it means a view of the project's one architecture model (chapter 03), not a separate drawing.
+
 ## System context diagram
 
 Operates at C4 level 1.
@@ -15,8 +17,8 @@ This diagram adds value at project inception, during stakeholder alignment, and 
 It establishes the system boundary and makes explicit which actors and external systems interact with the system under consideration.
 Skip when the system boundary is obvious and stable.
 
-Prefer D2 with a single composition.
-The system context diagram is typically simple enough that semantic layers are unnecessary.
+Draw it as the top-level view of the architecture model.
+It is typically simple enough that separate views per semantic layer are unnecessary.
 
 ## Container diagram
 
@@ -27,8 +29,8 @@ This diagram adds value when deployment topology affects architectural decisions
 It is the meeting point between architecture and operations: the container diagram answers both "what are the major pieces?" and "where do they run?"
 Skip for single-container applications where the deployment topology is trivial.
 
-Prefer D2 with semantic layers: a base topology composition showing containers and their communication patterns, plus an implementation details composition showing specific technologies.
-Trust boundaries can be added as a contextual layer when relevant.
+Draw it as views of the architecture model, one per semantic layer: a base topology view showing containers and their communication patterns, plus an implementation view showing specific technologies.
+Trust boundaries can be added as a further view when relevant.
 
 ## Component diagram
 
@@ -38,7 +40,7 @@ Shows major structural building blocks within a container.
 This diagram adds value when internal structure is complex enough that developers need a map, when module boundaries correspond to bounded context perimeters, or when documenting a large Nix module tree.
 Skip for containers with straightforward internal structure that is navigable from the codebase alone.
 
-Prefer D2.
+Draw it as a view of the architecture model scoped to one container.
 Use shapes consistently: rectangles for structural components, cylinders for local storage, distinct shapes for external interfaces.
 
 ## Module diagram
@@ -49,7 +51,7 @@ Shows type definitions, function signatures, Nix module option interfaces, or fi
 This diagram adds value when documenting complex type hierarchies, module option dependencies (including `mkIf` condition chains in Nix), or algebraic data type relationships.
 Skip for modules with self-documenting interfaces where the code itself serves as adequate documentation.
 
-Prefer D2 for structural views showing module relationships and dependencies.
+Use a view of the architecture model where the modules are already elements in it; otherwise prefer D2 for structural views showing module relationships and dependencies.
 Prefer TikZ when mathematical type-theory notation is needed to express type-level relationships precisely.
 
 ## Deployment topology diagram
@@ -61,10 +63,10 @@ This diagram adds value for any system with non-trivial deployment topology, for
 It is the meeting point between architecture and operations at the infrastructure level.
 Skip only for the simplest deployments (single machine, single container).
 
-Prefer D2 with semantic layers.
-The base layer shows machines and network topology.
-A contextual layer shows trust boundaries (e.g., which machines are within a zerotier VPN vs. public-facing).
-An implementation layer adds specific technologies and configurations.
+Draw it as deployment views of the architecture model, one per semantic layer.
+The base view shows machines and network topology.
+A contextual view shows trust boundaries (e.g., which machines are within a zerotier VPN vs. public-facing).
+An implementation view adds specific technologies and configurations.
 
 ## Bounded context map
 
@@ -75,7 +77,7 @@ This diagram adds value when the system has multiple bounded contexts with inter
 The relationship types (shared kernel, customer/supplier, conformist, anti-corruption layer) are organizational as much as technical, reflecting team collaboration patterns.
 Skip for single-context systems.
 
-Prefer D2.
+Draw it as a view of the architecture model, with the relationship type as the label of each relationship.
 See chapter 05 for the detailed bounded context diagramming patterns.
 
 ## Workflow pipe diagram
@@ -87,7 +89,7 @@ This diagram adds value when documenting domain workflows, when validating data 
 The trust boundary gates (input validation/ACL, output information filtering) make explicit what enters and leaves the bounded context.
 Skip when workflows are simple enough to describe in prose.
 
-Prefer D2, coordinating with event modeling conventions from `preferences-event-modeling` for the internal flow patterns.
+Use a view of the architecture model where the workflow and its gates are elements in it; otherwise prefer D2, coordinating with event modeling conventions from `preferences-event-modeling` for the internal flow patterns.
 See chapter 05 for the relationship between workflow pipes and bounded context boundaries.
 
 ## Event model diagram
@@ -105,10 +107,10 @@ Operates at C4 levels 2-3.
 Shows temporal ordering of messages between components or containers.
 
 This diagram adds value when documenting complex multi-step protocols, API call sequences, or distributed system choreography where the order of operations matters.
-Skip when the interaction is simple enough to describe with a single D2 edge label or a brief prose description.
+Skip when the interaction is simple enough to describe with a single edge label or a brief prose description.
 
-Prefer PlantUML for complex sequence semantics where its extensive message type vocabulary (synchronous, asynchronous, return, create, destroy) provides precision.
-Prefer D2 for simpler interactions where full sequence diagram notation would be excessive.
+Draw an interaction between elements of the architecture model as a dynamic view of it.
+Prefer PlantUML instead for complex sequence semantics where its extensive message type vocabulary (synchronous, asynchronous, return, create, destroy) provides precision, and D2 for a simple sequence outside the model.
 
 ## Data flow diagram
 
@@ -118,7 +120,7 @@ Shows how data moves through the system, including transformation points and sto
 This diagram adds value when documenting ETL pipelines, secrets propagation (e.g., sops-nix key distribution across a machine fleet), or configuration data flow through Nix module evaluation.
 Skip when data flow follows obvious structural paths that the container or component diagram already makes clear.
 
-Prefer D2.
+Draw it as a view of the architecture model where data moves between modeled elements; otherwise prefer D2.
 Data flow diagrams benefit from directional arrows showing the flow direction and labels on each edge describing the data being transferred and any transformation applied.
 
 ## Project context guidance
@@ -131,7 +133,7 @@ Add component diagrams and bounded context maps as the domain model develops.
 Event model diagrams are valuable when the system is event-driven.
 
 For brownfield or migration projects, start with the container diagram of the existing system.
-Add a second container diagram showing the target state.
+Add a second container view showing the target state, drawn from the same model.
 Use deployment topology diagrams when the migration involves infrastructure changes.
 ADRs (per `preferences-documentation/references/adr-conventions.md`, when available) document each migration decision.
 

@@ -3,6 +3,7 @@
 A perceptually and cognitively grounded review checklist for scientific figures, tables, diagrams, and other visual displays of data.
 
 Synthesized from Ware (2020), *Information Visualization: Perception for Design* (4th ed.), and Schloss (2025), "Perceptual and Cognitive Foundations of Information Visualization," *Annual Review of Vision Science*, 11, 303-330.
+The data-ink and small-multiples defaults (items 7.7 and 11.1) follow Tufte (2001), *The Visual Display of Quantitative Information* (2nd ed.).
 
 ## 1 Purpose and data-task alignment
 
@@ -50,7 +51,7 @@ Synthesized from Ware (2020), *Information Visualization: Perception for Design*
 
 ## 6 Accessibility and color vision deficiency
 
-- [ ] **6.1** All categorical distinctions that rely on color also include a secondary cue (shape, pattern, label, line style) for ~10% of male and ~1% of female readers with color vision deficiency. *(Ware Ch. 4)*
+- [ ] **6.1** All categorical distinctions that rely on color also include a secondary cue (shape, pattern, label, line style) for readers with color vision deficiency; the red-green form affects about 8% of men and 0.4% of women of European descent. *(Ware Ch. 4; prevalence: Birch 2012)*
 - [ ] **6.2** Sequential and diverging colormaps remain discriminable under protanopia/deuteranopia; variation in the yellow-blue direction and/or luminance is ensured. *(Ware G4.17)*
 - [ ] **6.3** The visualization has been checked with a CVD simulator (e.g., Coblis, Sim Daltonism, or the Viridis-family palettes which are CVD-safe by construction).
 
@@ -62,6 +63,7 @@ Synthesized from Ware (2020), *Information Visualization: Perception for Design*
 - [ ] **7.4** Relationships between entities are shown with connecting lines or ribbons where appropriate. *(Ware G6.3)*
 - [ ] **7.5** Regions are defined by closed contours, color fills, or texture fills as appropriate to shape complexity. *(Ware G6.5)*
 - [ ] **7.6** Data entities are perceived as figure, not ground; closure, common region, and layout all support figure-ground segregation. *(Ware G6.7)*
+- [ ] **7.7** Comparisons across conditions, groups, or time points use small multiples by default: the same small chart repeated on shared scales. A departure, such as overlaying a few series for a precise pairwise comparison, has a stated reason. *(Tufte 2001)*
 
 ## 8 Legends, labels, and the encoded mapping
 
@@ -87,8 +89,8 @@ Synthesized from Ware (2020), *Information Visualization: Perception for Design*
 
 ## 11 Chart clutter, embellishment, and annotation
 
-- [ ] **11.1** Non-data elements (gridlines, tick marks, borders, background fills) are minimized to those that serve a perceptual purpose (aiding position reading, grouping, or separation).
-- [ ] **11.2** Graphical embellishments, if present, are *semantically rich* — they convey meaning about the data, aid memorability, or highlight the intended message. Purely decorative elements that add clutter without semantic value are removed. *(Schloss "Graphical Embellishment"; Ajani et al. 2022; Rensink 2011)*
+- [ ] **11.1** Data-ink is the default: non-data elements (gridlines, tick marks, borders, background fills) are minimized to those that serve a perceptual purpose (aiding position reading, grouping, or separation). *(Tufte 2001)*
+- [ ] **11.2** Graphical embellishments depart from that default only where the evidence for them applies: they are *semantically rich* — they convey meaning about the data, aid memorability, or highlight the intended message — and the figure's purpose calls for that effect. Purely decorative elements that add clutter without semantic value are removed. *(Schloss "Graphical Embellishment"; Ajani et al. 2022; Rensink 2011)*
 - [ ] **11.3** The figure balances the "decluttered + focused" design philosophy: remove extraneous elements AND add selective emphasis (color, annotation, arrows) to highlight the key message. *(Ajani et al. 2022)*
 - [ ] **11.4** Textual annotations, when used, are placed near the graphical elements they describe (proximity-based grouping). *(Schloss; Stokes et al. 2023b)*
 - [ ] **11.5** Extraneous 3-D effects (gratuitous perspective on bar charts, drop shadows with no informational role) are avoided; they introduce perceptual bias without adding information. *(Zacks et al. 1998; Ware G5.16)*
@@ -138,3 +140,5 @@ Synthesized from Ware (2020), *Information Visualization: Perception for Design*
 
 - Ware, C. (2020). *Information Visualization: Perception for Design* (4th ed.). Morgan Kaufmann.
 - Schloss, K. B. (2025). Perceptual and cognitive foundations of information visualization. *Annual Review of Vision Science*, 11, 303-330.
+- Tufte, E. R. (2001). *The Visual Display of Quantitative Information* (2nd ed.). Graphics Press.
+- Birch, J. (2012). Worldwide prevalence of red-green color deficiency. *Journal of the Optical Society of America A*, 29(3), 313-320.

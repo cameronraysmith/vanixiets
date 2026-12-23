@@ -86,7 +86,6 @@ Data flow diagrams at this level can document how configuration values propagate
 ## See also
 
 - `preferences-nix-development` for Nix-specific development patterns and module system conventions
-- Kubernetes architecture documentation in `docs/notes/development/kubernetes/` for the four-phase architecture (terranix, clan, easykubenix/kluctl, nixidy/ArgoCD)
 - `preferences-documentation/references/adr-conventions.md` for ADR authoring conventions (when available)
 - Chapter 01 for C4 level definitions
 - Chapter 04 for the deployment topology and data flow diagram categories

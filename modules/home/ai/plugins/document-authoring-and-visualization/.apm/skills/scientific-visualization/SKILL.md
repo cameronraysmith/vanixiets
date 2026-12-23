@@ -27,13 +27,13 @@ Determine the mode from context:
 Given a dataset description, analytic task, and intended audience or medium, walk through these steps:
 
 1. Clarify the communicative purpose (exploratory, confirmatory, narrative) and identify the primary analytic task (compare, correlate, cluster, rank, distribute, show trend, part-to-whole).
-2. Select visualization type using the applicability map below.
+2. Select visualization type using the applicability map below. To compare conditions or groups, default to small multiples on shared scales (checklist item 7.7).
 3. Choose encoding channels by the precision hierarchy: position on common scale > length/height > angle/slope > area > color value > color hue. Use the highest-ranked channel for the most important comparison.
 4. Select color strategy based on data type:
    - Nominal categories: <=10 nameable hues, maximize semantic discriminability, leverage meaningful associations. See checklist sections 4 and 6.
    - Ordered/continuous: monotonic-luminance sequential colormap (never rainbow/jet). Respect dark-is-more bias. See checklist sections 5 and 6.
    - Diverging: neutral midpoint (white/gray/black), symmetric luminance ramps. See checklist section 5.
-5. Apply layout and grouping: place elements so that the comparisons you want readers to make occur *within* perceptual groups, not between them. Proximity < 5 degrees visual angle for related elements.
+5. Apply layout and grouping: place elements so that the comparisons you want readers to make occur *within* perceptual groups, not between them. Proximity < 5 degrees visual angle for related elements. Default to a high data-ink ratio, and add embellishment only where it carries meaning (checklist section 11).
 6. Verify against applicable checklist sections (load [checklist.md](checklist.md)) for the chosen visualization type.
 7. Check final-review items: legibility at render size, grayscale survival, alt-text, and the 10-second squint test.
 
