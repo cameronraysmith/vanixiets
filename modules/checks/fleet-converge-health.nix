@@ -2,10 +2,13 @@
 # beside the real rollback watcher armed as fleet-converge-gate arms it, with
 # stand-ins for comin, systemctl and launchctl and file: URLs for the probes.
 # A pass confirms the watcher and appends one convergence line; a wrong
-# closure, a record naming another, a unit failed since the arm, an
-# org.nixos.* job stopped with another status than at the arm, a probe silent
-# through the settle, the collector down or a comin status that never answers
-# make the watcher return the host with one rejected line naming the cause.
+# closure, a deployment comin does not record as done, a record naming
+# another, a unit failed since the arm, an org.nixos.* job stopped with
+# another status than at the arm, a probe silent through the settle, the
+# collector down or a comin status that never answers make the watcher return
+# the host with one rejected line naming the cause.
+# It also builds ./_fleet-converge-signers.nix, the restart of comin for a
+# changed allowed-signers list.
 { config, lib, ... }:
 {
   perSystem =
@@ -28,7 +31,10 @@
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        fleet-converge-health.class = "small";
+        fleet-converge-health = {
+          class = "medium";
+          measured = false;
+        };
       };
       checks.fleet-converge-health =
         pkgs.runCommand "fleet-converge-health"
@@ -39,6 +45,10 @@
               self'.packages.deploy-record-append
               pkgs.jq
             ];
+            signersRestart = import ./_fleet-converge-signers.nix {
+              inherit pkgs lib;
+              inherit (self'.packages.fleet-converge-health) signers;
+            };
           }
           ''
             failed=0
@@ -101,7 +111,7 @@
                 collector: (if $class == "nixos" then "opentelemetry-collector" else "org.nixos.otelcol" end)
               }' >"$r/health.json"
               export FLEET_CONVERGE_HEALTH_CONFIG=$r/health.json
-              late=
+              late= comin_status=done comin_error=
             }
 
             # judge: arm the watcher, switch, run the health check, timed in
@@ -119,9 +129,11 @@
               sleep 6
               if [ -n "$late" ]; then (sleep 1 && touch "$late") & fi
               start=$SECONDS
+              [ -z "$comin_status" ] || export COMIN_STATUS=$comin_status COMIN_ERROR_MSG=$comin_error
               COMIN_GENERATION=${uuid} COMIN_GIT_SHA=dddd COMIN_GIT_MSG="$(printf 'deploy: main mmmm\n\nMain: mmmm')" \
                 fleet-converge-health >"$r/health.log" 2>&1 && status=0 || status=$?
               took=$((SECONDS - start))
+              unset COMIN_STATUS COMIN_ERROR_MSG
               for _ in $(seq 7); do
                 kill -0 "$pid" 2>/dev/null || break
                 sleep 1
@@ -171,6 +183,30 @@
             printf 'broken.service loaded failed failed Broken\n' >"$r/failed"
             judge
             fails "failed unit broken.service"
+
+            # An activation script that fails, as a secrets install does,
+            # leaves the new system running and no unit failed.
+            setup "comin records the deployment as failed" nixos
+            comin_status=failed comin_error="command $r/sys/new/bin/switch-to-configuration switch fails with exit status 2"
+            judge
+            fails "comin records the deployment as failed: command $r/sys/new/bin/switch-to-configuration switch fails with exit status 2"
+
+            setup "darwin, comin records the deployment as failed" darwin
+            comin_status=failed comin_error="system activation command $r/sys/new/activate fails with exit status 1"
+            judge
+            fails "comin records the deployment as failed: system activation command"
+
+            # Without a verdict from comin, or with another than done, the
+            # deployment is not known to have succeeded.
+            setup "comin gives no status" nixos
+            comin_status=
+            judge
+            fails "comin gave no status for the deployment"
+
+            setup "comin gives another status" nixos
+            comin_status=running
+            judge
+            fails "comin gives the deployment the status running, not done"
 
             setup "wrong closure" nixos
             echo "$r/sys/other" >"$r/out-path"

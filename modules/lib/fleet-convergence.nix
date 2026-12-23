@@ -38,17 +38,22 @@ let
   ];
   enrolled = [ ];
   observeOnly = hosts;
-  # The public half of DEPLOY_SIGNING_KEY; null until the key exists.
-  signer = null;
+  # The account whose steering keys, each held by a security key, sign a
+  # release.
+  operator = "crs58";
+  inherit (config.flake.users.${operator}.meta) steeringKeys;
+  signers = steeringKeys;
   pushOnlyPaths = lib.importJSON ./fleet-convergence-push-paths.json;
 
   laptops = lib.filter (name: lib.elem "laptop" config.flake.lib.hosts.${name}.tags) hosts;
   lastHost = "magnetite";
 
   remote = "https://github.com/cameronraysmith/vanixiets.git";
-  principal = "deploy@vanixiets";
+  principal = "release@vanixiets";
   allowedSignersEtc = "comin/allowed-signers";
   allowedSignersLine = key: ''${principal} namespaces="git" ${key}'';
+  # The whole allowed-signers file comin and the effects verify against.
+  allowedSignersText = lib.concatMapStrings (key: allowedSignersLine key + "\n");
   exporter = {
     address = "127.0.0.1";
     port = 4243;
@@ -104,7 +109,8 @@ let
   # - `enrolled`, `observeOnly` and the push-only list's hosts within `hosts`;
   # - the first wave with a converging host (enrolled, not observe-only) is
   #   the first wave, since a wave with none passes deploy's head to the next
-  #   at once and that wave would converge without any soak.
+  #   at once and that wave would converge without any soak;
+  # - `signers` exactly `steeringKeys`, so a signer is declared nowhere else.
   planProblems =
     {
       hosts,
@@ -114,6 +120,8 @@ let
       enrolled,
       observeOnly,
       pushOnlyHosts,
+      signers,
+      steeringKeys,
     }:
     let
       counts = name: lib.length (lib.filter (lib.elem name) waves);
@@ -165,7 +173,10 @@ let
     ++ outside "enrolled" enrolled
     ++ outside "observe-only" observeOnly
     ++ outside "listed in the push-only paths" pushOnlyHosts
-    ++ map (name: "${name} has no push-only path list") (lib.subtractLists pushOnlyHosts hosts);
+    ++ map (name: "${name} has no push-only path list") (lib.subtractLists pushOnlyHosts hosts)
+    ++
+      lib.optional (signers != steeringKeys)
+        "flake.lib.fleetConvergence.signers is not ${operator}'s meta.steeringKeys, the one place a release signer is declared";
 
   # `key = value` lines of a NIX_CONFIG, as an attribute set of strings.
   parseNixConfig =
@@ -192,7 +203,9 @@ let
   #     grpcSocket          { mode; group; } of comin's gRPC socket
   #     gpgKeys             gpgPublicKeyPaths
   #     allowedSignersPath  sshAllowedSignersPath
-  #     allowedSigners      the lines of the file under /etc/${allowedSignersEtc}, or null
+  #     allowedSignersFile  the store path of the file under /etc/${allowedSignersEtc}, or null
+  #     allowedSigners      that file's lines, or null
+  #     signersRestart      the command line of the unit or job that restarts comin for a changed list, as a list, or null
   #     postBuild           postBuildCommand, as a string, or null
   #     postDeployment      postDeploymentCommand, as a string, or null
   #     nixConfig           NIX_CONFIG of comin's process, parsed
@@ -207,13 +220,21 @@ let
       facts,
       isEnrolled,
       wave,
-      signer,
+      signers,
       gate,
       health,
+      signersRestart,
     }:
     let
       c = facts.comin;
       nixos = facts.class == "nixos";
+      # comin reads the file once, when it starts. On NixOS its unit names
+      # the file by store path, so a changed list changes the unit and comin
+      # restarts itself after the deployment. On darwin a changed launchd job
+      # is unloaded during the activation, which comin runs as its child, so
+      # the job names the fixed path.
+      signersPath = if nixos then c.allowedSignersFile else "/etc/${allowedSignersEtc}";
+      software = lib.filter (key: !lib.hasPrefix "sk-ssh-ed25519@openssh.com " key) signers;
       cominProblems =
         lib.optional (
           facts.configurationRevision != null
@@ -245,15 +266,30 @@ let
           lib.optional (c.grpcSocket != grpcSocket)
             "${name}'s comin gRPC socket has mode ${c.grpcSocket.mode} and group \"${c.grpcSocket.group}\", not mode ${grpcSocket.mode} and group \"${grpcSocket.group}\""
         ++ (
-          if signer == null then
-            [ "${name} is enrolled but flake.lib.fleetConvergence.signer is null" ]
+          if signers == [ ] then
+            [ "${name} is enrolled but flake.lib.fleetConvergence.signers is empty" ]
           else
-            lib.optional
-              (
-                c.allowedSignersPath != "/etc/${allowedSignersEtc}"
-                || c.allowedSigners != [ (allowedSignersLine signer) ]
-              )
-              "${name}'s comin allowed signers are not exactly ${allowedSignersLine signer} in /etc/${allowedSignersEtc}"
+            lib.optional (
+              c.allowedSigners != map allowedSignersLine signers
+            ) "${name}'s comin allowed signers are not exactly flake.lib.fleetConvergence.signers"
+            ++ lib.optional (
+              software != [ ]
+            ) "${name}'s comin accepts keys no security key holds: ${lib.concatStringsSep ", " software}"
+            ++ lib.optional (c.allowedSignersPath != signersPath) (
+              if nixos then
+                "${name}'s comin does not name its allowed-signers file by store path, so a changed list would not change its unit"
+              else
+                "${name}'s comin does not read its allowed signers from /etc/${allowedSignersEtc}, so a changed list would unload its job during a deployment"
+            )
+            ++
+              lib.optional
+                (
+                  c.signersRestart != [
+                    signersRestart
+                    c.allowedSignersFile
+                  ]
+                )
+                "${name} does not run fleet-converge-signers on its allowed-signers file, so comin would keep a list that a push deploy or a rollback replaced"
         )
         ++ lib.optional (
           c.postBuild != gate
@@ -390,11 +426,21 @@ let
             };
             gpgKeys = cfg.gpgPublicKeyPaths;
             allowedSignersPath = cfg.sshAllowedSignersPath;
+            allowedSignersFile = if etc == null then null else "${etc.source}";
             allowedSigners =
               if etc == null || etc.text or null == null then
                 null
               else
                 lib.filter (l: l != "") (lib.splitString "\n" etc.text);
+            signersRestart =
+              if nixos then
+                lib.mapNullable (unit: lib.splitString " " unit.serviceConfig.ExecStart) (
+                  hostConfig.systemd.services.fleet-converge-signers or null
+                )
+              else
+                lib.mapNullable (job: job.serviceConfig.ProgramArguments) (
+                  hostConfig.launchd.daemons.fleet-converge-signers or null
+                );
             postBuild = pathString cfg.postBuildCommand;
             postDeployment = pathString cfg.postDeploymentCommand;
             nixConfig = parseNixConfig (environment.NIX_CONFIG or "");
@@ -423,12 +469,13 @@ let
       packages = packagesOf name;
     in
     hostProblems {
-      inherit name signer;
+      inherit name signers;
       facts = factsOf name hostConfig;
       isEnrolled = lib.elem name enrolled;
       wave = waveOf waves name;
       gate = lib.getExe packages.fleet-converge-gate;
       health = lib.getExe packages.fleet-converge-health;
+      signersRestart = lib.getExe packages.fleet-converge-health.signers;
     };
 
   # What had failed when the gate armed the watcher, the NixOS units or the
@@ -494,7 +541,8 @@ in
       waves
       enrolled
       observeOnly
-      signer
+      operator
+      signers
       pushOnlyPaths
       laptops
       lastHost
@@ -502,6 +550,7 @@ in
       principal
       allowedSignersEtc
       allowedSignersLine
+      allowedSignersText
       exporter
       grpcSocket
       cominProfile
@@ -530,7 +579,9 @@ in
         lastHost
         enrolled
         observeOnly
+        steeringKeys
         ;
+      inherit (config.flake.lib.fleetConvergence) signers;
       pushOnlyHosts = lib.attrNames pushOnlyPaths;
     };
   };

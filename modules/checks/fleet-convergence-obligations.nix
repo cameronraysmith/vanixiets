@@ -13,11 +13,15 @@
   ...
 }:
 let
-  key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureDeploySignerFixtureDeploySignerFi";
+  steeringKey = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tFixtureSteering fixture steering";
+  signers = [
+    steeringKey
+    "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tFixtureSecond fixture steering second"
+  ];
   enrolledFixture = {
     vanixiets.fleetConvergence = {
       enrolled = true;
-      signer = key;
+      inherit signers;
     };
   };
   # The pushOnly facts need the host's clan vars, which the minimal
@@ -25,7 +29,7 @@ let
   builtFacts =
     name: hostConfig: self.lib.fleetConvergence.factsOf name hostConfig // { pushOnly = null; };
   # Minimal converging hosts built from flake.modules.<class>.fleet-convergence,
-  # enrolled with the fixture signer; their facts are read as the machine
+  # enrolled with the fixture signers; their facts are read as the machine
   # checks read a host's.
   builtConfigs = {
     pyrite =
@@ -83,7 +87,10 @@ in
     { pkgs, system, ... }:
     let
       d = self.lib.fleetConvergence;
-      other = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherOtherOtherOtherOtherOtherOtherOthe";
+      other = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tFixtureOther other steering";
+      software = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureSoftwareKeyFixtureSoftwareKeyF software";
+      signersRestart = "/nix/store/33333333333333333333333333333333-fleet-converge-signers/bin/fleet-converge-signers";
+      signersFile = "/nix/store/44444444444444444444444444444444-etc-comin-allowed-signers";
       gate = "/nix/store/00000000000000000000000000000000-fleet-converge-gate/bin/fleet-converge-gate";
       health = "/nix/store/11111111111111111111111111111111-fleet-converge-health/bin/fleet-converge-health";
 
@@ -101,6 +108,8 @@ in
         enrolled = [ ];
         observeOnly = hosts;
         pushOnlyHosts = hosts;
+        inherit signers;
+        steeringKeys = signers;
       };
       planCase = names: overrides: {
         inherit names;
@@ -122,8 +131,13 @@ in
           confirmer = "manual";
           inherit (d) exporter grpcSocket;
           gpgKeys = [ ];
-          allowedSignersPath = "/etc/${d.allowedSignersEtc}";
-          allowedSigners = [ (d.allowedSignersLine key) ];
+          allowedSignersPath = if class == "nixos" then signersFile else "/etc/${d.allowedSignersEtc}";
+          allowedSignersFile = signersFile;
+          allowedSigners = map d.allowedSignersLine signers;
+          signersRestart = [
+            signersRestart
+            signersFile
+          ];
           postBuild = gate;
           postDeployment = health;
           gateScheduled = true;
@@ -186,12 +200,21 @@ in
         comin = cominOf hostsFacts.${name}.class hostsFacts.${name}.wave;
         pushOnly = pushOnly name;
       };
+      hostSigners = signers;
+      # A pyrite whose declared signers and allowed-signers file are both
+      # `list`.
+      signedBy =
+        list:
+        hostCase "pyrite" "pyrite" {
+          signers = list;
+          comin = setComin { allowedSigners = map d.allowedSignersLine list; };
+        };
       # A host case: `edit` maps the accepted facts to the mutant's.
       hostCase =
         name: names:
         {
           isEnrolled ? true,
-          signer ? key,
+          signers ? hostSigners,
           edit ? facts: facts,
           comin ? null,
         }:
@@ -204,9 +227,10 @@ in
               inherit
                 name
                 isEnrolled
-                signer
+                signers
                 gate
                 health
+                signersRestart
                 ;
               inherit (hostsFacts.${name}) wave;
               facts =
@@ -318,6 +342,12 @@ in
           ];
         };
         plan-enrolled-not-converging = planCase "stibnite" { enrolled = [ "stibnite" ]; };
+        plan-signer-apart-from-steering-keys = planCase "meta.steeringKeys" {
+          signers = signers ++ [ other ];
+        };
+        plan-steering-key-left-out = planCase "meta.steeringKeys" {
+          signers = [ steeringKey ];
+        };
         plan-converging-after-empty-wave = planCase "cinnabar" {
           enrolled = [
             "argentum"
@@ -395,6 +425,40 @@ in
         second-allowed-signer = hostCase "pyrite" "pyrite" {
           comin = c: c // { allowedSigners = c.allowedSigners ++ [ (d.allowedSignersLine other) ]; };
         };
+        missing-allowed-signer = hostCase "rosegold" "rosegold" {
+          comin = c: c // { allowedSigners = [ (lib.head c.allowedSigners) ]; };
+        };
+        empty-allowed-signers = hostCase "pyrite" "pyrite" {
+          comin = setComin { allowedSigners = [ ]; };
+        };
+        other-principal = hostCase "pyrite" "pyrite" {
+          comin =
+            c:
+            c
+            // {
+              allowedSigners = map (lib.replaceStrings [ "release@" ] [ "deploy@" ]) c.allowedSigners;
+            };
+        };
+        software-signer = signedBy (signers ++ [ software ]);
+        # A list whose change would leave comin's NixOS unit as it was, and
+        # one whose change would unload comin's launchd job.
+        signers-fixed-path-nixos = hostCase "pyrite" "pyrite" {
+          comin = setComin { allowedSignersPath = "/etc/${d.allowedSignersEtc}"; };
+        };
+        signers-store-path-darwin = hostCase "rosegold" "rosegold" {
+          comin = setComin { allowedSignersPath = signersFile; };
+        };
+        signers-restart-missing = hostCase "pyrite" "pyrite" {
+          comin = setComin { signersRestart = null; };
+        };
+        signers-restart-other-file = hostCase "rosegold" "rosegold" {
+          comin = setComin {
+            signersRestart = [
+              signersRestart
+              gate
+            ];
+          };
+        };
         gpg-key = hostCase "rosegold" "rosegold" {
           comin = setComin { gpgKeys = [ "/etc/comin/deploy.asc" ]; };
         };
@@ -428,7 +492,7 @@ in
         gate-not-scheduled = hostCase "rosegold" "rosegold" {
           comin = setComin { gateScheduled = false; };
         };
-        no-signer = hostCase "pyrite" "pyrite" { signer = null; };
+        no-signer = signedBy [ ];
         push-path-missing = hostCase "pyrite" "pyrite" {
           edit =
             f:
@@ -461,6 +525,14 @@ in
           machine = "pyrite";
         }) "activation";
 
+        # What the fleet itself declares.
+        declared-signers = {
+          names = null;
+          problems = 0;
+          judge = _: d.problems;
+          expected = [ ];
+        };
+
         built-pyrite = builtCase "pyrite" built.pyrite [ ];
         built-argentum = builtCase "argentum" built.argentum [ ];
         built-remote-agent-socket = builtCase "pyrite" agentSocketFacts [
@@ -468,7 +540,7 @@ in
         ];
       };
       # A built host judged as the machine checks judge an enrolled host,
-      # with the fixture signer in place of flake.lib.fleetConvergence.signer.
+      # with the fixture signers in place of flake.lib.fleetConvergence.signers.
       builtCase =
         name: facts: expected:
         let
@@ -481,12 +553,12 @@ in
             _:
             d.hostProblems {
               inherit name;
-              signer = key;
-              inherit facts;
+              inherit facts signers;
               isEnrolled = true;
               wave = d.waveOf d.waves name;
               gate = lib.getExe packages.fleet-converge-gate;
               health = lib.getExe packages.fleet-converge-health;
+              signersRestart = lib.getExe packages.fleet-converge-health.signers;
             };
           inherit expected;
         };

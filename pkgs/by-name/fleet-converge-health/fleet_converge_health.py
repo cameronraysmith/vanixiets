@@ -1,8 +1,8 @@
 """fleet-converge-health: comin's post-deployment command.
 
-Reads COMIN_GENERATION, COMIN_GIT_SHA and COMIN_GIT_MSG, and its
-configuration from FLEET_CONVERGE_HEALTH_CONFIG (default
-/etc/fleet-converge/health.json). After the settle period, a healthy host
+Reads COMIN_GENERATION, COMIN_GIT_SHA, COMIN_GIT_MSG, COMIN_STATUS and
+COMIN_ERROR_MSG, and its configuration from FLEET_CONVERGE_HEALTH_CONFIG
+(default /etc/fleet-converge/health.json). After the settle period, a healthy host
 gets `fleet-deploy-watch --confirm <id>` and a convergence line, exit 0; an
 unhealthy one gets `fleet-deploy-watch --reject <id> <reasons>`, exit 1.
 """
@@ -122,6 +122,20 @@ def failed_at_arm(config, watch_id):
     return snapshot if isinstance(snapshot, dict) and snapshot.get("id") == watch_id else {}
 
 
+def deployment_problem(status, error):
+    """Why comin's own verdict on the deployment rejects it, or None for
+    `done`, the one status of a deployment whose every step succeeded. An
+    activation script can fail, as a secrets install does, with the new
+    system running and no unit failed; only comin's verdict shows it."""
+    if status == "done":
+        return None
+    if status == "failed":
+        return f"comin records the deployment as failed: {error or 'no reason given'} (comin's log names the step)"
+    if not status:
+        return "comin gave no status for the deployment"
+    return f"comin gives the deployment the status {status}, not done"
+
+
 def problems(config, closure, silent, before, unanswered=None):
     found = []
     # The running system first: an activation can write its deploy record and
@@ -180,7 +194,9 @@ def main():
         closure, unanswered = deployed_closure(config, uuid), None
     except Unanswered as e:
         closure, unanswered = None, str(e)
-    found = problems(config, closure, silent, failed_at_arm(config, watch_id), unanswered)
+    refused = deployment_problem(os.environ.get("COMIN_STATUS"), os.environ.get("COMIN_ERROR_MSG"))
+    found = [refused] if refused else []
+    found += problems(config, closure, silent, failed_at_arm(config, watch_id), unanswered)
     if found:
         reason = "; ".join(found)
         print(f"fleet-converge-health: {host}: generation {uuid} fails: {reason}")

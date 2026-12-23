@@ -1,14 +1,14 @@
 # advance-deploy-effect: the advance-deploy effect's program, an App token
 # narrowed to contents write and then pkgs/by-name/advance-deploy.
 # No effect in ./effects.nix runs it yet. Declaring it needs, in one change,
-# flake.lib.fleetConvergence.signer set and the DEPLOY_SIGNING_KEY entry in
+# flake.lib.fleetConvergence.signers set and the DEPLOY_SIGNING_KEY entry in
 # ./secrets.nix (checks.nixbot-wiring fails a declared secret no effect
 # uses), with the rulesets on deploy and deploy-wave-* already in place.
-# While the signer is null every run refuses.
+# With no signers every run refuses.
 { config, lib, ... }:
 let
   identity = config.flake.lib.flakeUpdaterIdentity;
-  inherit (config.flake.lib.fleetConvergence) signer allowedSignersLine;
+  inherit (config.flake.lib.fleetConvergence) signers allowedSignersText;
 in
 {
   perSystem =
@@ -19,9 +19,7 @@ in
       ...
     }:
     let
-      allowedSigners = pkgs.writeText "deploy-allowed-signers" (
-        lib.optionalString (signer != null) (allowedSignersLine signer + "\n")
-      );
+      allowedSigners = pkgs.writeText "deploy-allowed-signers" (allowedSignersText signers);
     in
     {
       apps = lib.optionalAttrs (system == "x86_64-linux") {

@@ -32,12 +32,12 @@ let
           internal = true;
           description = "Whether the machine converges by pulling the deploy branch with comin.";
         };
-        signer = lib.mkOption {
-          type = lib.types.nullOr lib.types.str;
-          default = fleetConvergence.signer;
-          defaultText = lib.literalExpression "flake.lib.fleetConvergence.signer";
+        signers = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = fleetConvergence.signers;
+          defaultText = lib.literalExpression "flake.lib.fleetConvergence.signers";
           internal = true;
-          description = "The deploy signing key's public half, the only key comin accepts a head signed by; null leaves comin without an allowed-signers file.";
+          description = "The public key lines comin accepts a head signed by, and no other; an empty list leaves comin without an allowed-signers file.";
         };
         health = lib.mkOption {
           type = lib.types.nullOr lib.types.package;
@@ -86,7 +86,18 @@ let
               };
             }
           ];
-          sshAllowedSignersPath = lib.mkIf (cfg.signer != null) "/etc/${fleetConvergence.allowedSignersEtc}";
+          # comin reads the file once, when it starts. Named by store path, a
+          # changed list changes comin's unit, which the switch leaves
+          # running; comin compares its unit before and after a switch and
+          # exits for its restart once the post-deployment command has ended.
+          # nix-darwin instead unloads a changed job during the activation,
+          # which comin runs as its child, so there the path is fixed.
+          sshAllowedSignersPath = lib.mkIf (cfg.signers != [ ]) (
+            if pkgs.stdenv.hostPlatform.isDarwin then
+              "/etc/${fleetConvergence.allowedSignersEtc}"
+            else
+              "${config.environment.etc.${fleetConvergence.allowedSignersEtc}.source}"
+          );
           deployConfirmer.mode = "manual";
           postBuildCommand = gate;
           postDeploymentCommand = lib.mkIf (cfg.health != null) (lib.getExe cfg.health);
@@ -110,8 +121,8 @@ let
               if pkgs.stdenv.hostPlatform.isDarwin then "darwin" else "nixos"
             )
           );
-          ${fleetConvergence.allowedSignersEtc} = lib.mkIf (cfg.signer != null) {
-            text = fleetConvergence.allowedSignersLine cfg.signer + "\n";
+          ${fleetConvergence.allowedSignersEtc} = lib.mkIf (cfg.signers != [ ]) {
+            text = fleetConvergence.allowedSignersText cfg.signers;
           };
           # Where the rollback watcher and the gate post a convergence
           # outcome.
@@ -172,6 +183,23 @@ let
           serviceConfig.MemoryMax = cfg.memoryMax;
         };
 
+        # A push deploy or a rollback replaces the list and leaves comin
+        # running with the one it read. Every switch starts this unit, or
+        # restarts it when the list changed; Type=exec keeps the switch from
+        # waiting for it, since it may wait for the switch.
+        systemd.services.fleet-converge-signers = lib.mkIf (cfg.signers != [ ]) {
+          description = "Restart comin when its allowed-signers list changed";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "comin.service" ];
+          path = [ config.services.comin.package ];
+          serviceConfig = {
+            Type = "exec";
+            ExecStart = "${lib.getExe pkgs.fleet-converge-health.signers} ${
+              config.environment.etc.${fleetConvergence.allowedSignersEtc}.source
+            }";
+          };
+        };
+
         systemd.services.fleet-converge-gate = {
           description = "Judge comin's pending generation";
           path = gateTools;
@@ -218,6 +246,21 @@ let
         launchd.daemons.comin.serviceConfig.EnvironmentVariables = {
           PATH = lib.mkForce path;
           NIX_CONFIG = noBuilds;
+        };
+
+        # A changed list changes this job alone, so nix-darwin reloads it and
+        # leaves comin, which it restarts, to finish the activation.
+        launchd.daemons.fleet-converge-signers = lib.mkIf (cfg.signers != [ ]) {
+          serviceConfig = {
+            ProgramArguments = [
+              (lib.getExe pkgs.fleet-converge-health.signers)
+              "${config.environment.etc.${fleetConvergence.allowedSignersEtc}.source}"
+            ];
+            RunAtLoad = true;
+            EnvironmentVariables.PATH = path;
+            StandardOutPath = "/var/log/fleet-converge-signers.log";
+            StandardErrorPath = "/var/log/fleet-converge-signers.log";
+          };
         };
 
         launchd.daemons.fleet-converge-gate.serviceConfig = {

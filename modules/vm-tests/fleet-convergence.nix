@@ -5,8 +5,10 @@
 # deployer's signed cache; the deployer's requests hold and release it,
 # logging in with the RSA key fleet-deployer-keys generates while the target
 # authorizes the Ed25519 key beside it. The target also restarts, into the
-# system GRUB would start by default, and starts comin anew between heads
-# signed by keys its allowed-signers file gains and loses.
+# system GRUB would start by default, and takes and refuses heads signed by a
+# key that releases, a rollback and a push deploy add to and remove from its
+# allowed-signers file, with nothing in the script restarting comin. One
+# release carries a secret the target cannot decrypt.
 # Only the remote, poller period, signer, windows, settle, probes and the
 # recording ntfy-send are the test's; the gate's timer is off, so every
 # judgement comes from comin's post-build command or a case starting it.
@@ -151,14 +153,31 @@
             }) (lib.attrValues (e.i.inputs or { }));
         }
       );
+      # Two throwaway age keys and a secret encrypted to the first alone.
+      machineKeys =
+        pkgs.runCommand "fleet-convergence-test-machine-keys"
+          {
+            nativeBuildInputs = [
+              nodePkgs.age
+              nodePkgs.sops
+            ];
+          }
+          ''
+            export HOME=$TMPDIR
+            mkdir $out
+            age-keygen -o $out/key.txt 2>/dev/null
+            age-keygen -o $out/other.txt 2>/dev/null
+            printf 'fixture: secret-value\n' >plain.yaml
+            sops --config /dev/null encrypt --age "$(age-keygen -y $out/key.txt)" plain.yaml >$out/secret.yaml
+          '';
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # Large: fifteen in-guest flake evaluations of a NixOS system, which is
+      # Large: eighteen in-guest flake evaluations of a NixOS system, which is
       # what comin does on a host; split in two, each half would sit at
       # medium's limit and repeat the boot and the first evaluation.
       testSizes.vmTests.fleet-convergence = {
         class = "large";
-        reason = "fifteen in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and two restarts";
+        reason = "eighteen in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and two restarts";
       };
       vmTests.fleet-convergence = pkgs.testers.runNixOSTest (
         { nodes, ... }:
@@ -175,7 +194,7 @@
             v2 = "next";
             v3 = "next";
             broken = "broken";
-            restart = "cominChanged";
+            restart = "addsSigner";
             lockedOut = "lockedOut";
           };
           variants = lib.mapAttrs (mark: base: variant base mark) marks;
@@ -195,7 +214,7 @@
           probe = "${cacheUrl}/nix-cache-info";
           signer = keys.snakeOilEd25519PublicKey;
           addedSigner = keys.snakeOilPublicKey;
-          signersFile = lib.concatMapStrings (key: fleetConvergence.allowedSignersLine key + "\n");
+          signersFile = fleetConvergence.allowedSignersText;
           # No route out: qemu's user-mode NIC (eth0) would get a default
           # route by DHCP and router advertisements.
           offline = {
@@ -302,7 +321,7 @@
               ];
               vanixiets.fleetConvergence = {
                 enrolled = true;
-                inherit signer;
+                signers = [ signer ];
                 ntfySend = targetNtfySend;
                 notifyTokenFile = "/run/fleet-converge-test-token";
               };
@@ -397,15 +416,25 @@
                   serviceConfig.Type = "oneshot";
                   script = "exit 1";
                 };
-                cominChanged.configuration.systemd.services.comin.environment.FLEET_CONVERGENCE_TEST = "changed";
+                lockedOut.configuration.services.openssh.settings.DenyUsers = [ "*" ];
                 # One system for two cases, since each costs an evaluation:
-                # it refuses every login and accepts a second signer.
-                lockedOut.configuration = {
-                  services.openssh.settings.DenyUsers = [ "*" ];
+                # it accepts a second signer, which changes comin's own unit,
+                # and installs a secret, which fails with the other key.
+                addsSigner.configuration = {
+                  imports = [ self.inputs.sops-nix.nixosModules.sops ];
                   environment.etc.${fleetConvergence.allowedSignersEtc}.text = lib.mkForce (signersFile [
                     signer
                     addedSigner
                   ]);
+                  sops = {
+                    age.keyFile = "/var/lib/sops-nix/key.txt";
+                    age.sshKeyPaths = [ ];
+                    gnupg.sshKeyPaths = [ ];
+                    # The secret file is a build output; validating it would
+                    # read it during evaluation.
+                    validateSopsFiles = false;
+                    secrets.fixture.sopsFile = "${machineKeys}/secret.yaml";
+                  };
                 };
               };
             };
@@ -451,6 +480,7 @@
                 " && cp ${fixtureFlake} flake.nix && cp ${fixtureLock} flake.lock && chmod u+w flake.nix flake.lock"
                 " && mkdir -p modules/lib && echo '{}' > modules/lib/fleet-convergence-push-paths.json"
             )
+            target.succeed("install -d -m 700 /var/lib/sops-nix && install -m 600 ${machineKeys}/key.txt /var/lib/sops-nix/key.txt")
             # The first system in the profile, as an installer leaves it.
             INSTALLED = target.succeed("readlink -f /run/current-system").strip()
             target.succeed(f"nix-env -p /nix/var/nix/profiles/system --set {INSTALLED}")
@@ -542,6 +572,21 @@
 
             def await_comin_logged(text, timeout=120):
                 target.wait_until_succeeds(f"{COMIN_LOG} | grep -F {shlex.quote(text)}", timeout=timeout)
+
+            def await_unsigned(head):
+                await_comin_logged(f"the commit {head} is not evaluated because it is not signed")
+
+            def await_signers_read():
+                """Until the running comin was started with the running system's list."""
+                target.wait_until_succeeds(
+                    "config=$(tr '\\0' '\\n' < /proc/$(systemctl show -P MainPID comin.service)/cmdline | grep -A1 -x -e --config | tail -n 1)"
+                    " && grep -qF $(readlink -f /etc/${fleetConvergence.allowedSignersEtc}) $config"
+                    " && comin status --json >/dev/null",
+                    timeout=60,
+                )
+
+            def await_watcher_end():
+                target.wait_until_succeeds("! systemctl list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep -q .", timeout=60)
 
             def stop_target():
                 """Shut the target down; the system GRUB starts by default."""
@@ -742,7 +787,8 @@
                 target.wait_until_succeeds(f"test \"$(systemctl show -p MainPID --value comin.service)\" != {pid}", timeout=60)
                 target.wait_until_succeeds("systemctl is-active comin.service")
                 assert current() == restart["out"]
-                target.succeed("systemctl show -p Environment comin.service | grep -q FLEET_CONVERGENCE_TEST=changed")
+                await_signers_read()
+                assert target.succeed("cat /run/secrets/fixture") == "secret-value"
                 # When comin exited for its restart, against the post-deployment
                 # command's convergence line.
                 exited = target.succeed(
@@ -754,7 +800,7 @@
                 assert exited and int(exited) > converged_us, (exited, converged_us)
                 print("comin's restart comes after its post-deployment command")
                 # The watcher's window ended on the health check's confirmation.
-                target.wait_until_succeeds("! systemctl list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep -q .", timeout=60)
+                await_watcher_end()
                 target.succeed("journalctl --no-pager -t fleet-deploy-watch | tail -n 5 | grep -q ': confirmed$'")
                 assert not any(l["commit"] == mr for l in kind("rejected"))
                 assert current() == restart["out"]
@@ -817,34 +863,73 @@
                 assert accepted_logins() == accepted, accepted_logins()
                 assert login()[0] == 0
 
-            with subtest("a host down across two releases takes the next one signed by a key comin started with"):
+            with subtest("a host down across two releases takes the next one signed by a key it already accepts"):
                 default = stop_target()
                 assert default == restored["out"], (default, restored["out"])
-                adds_signer = systems["lockedOut"]
+                adds_signer = systems["restart"]
                 advance(main_commit("adds-signer-while-down", adds_signer))
                 by_added = advance(main_commit("signed-by-added-while-down", restored), key="/root/added-key")
                 start_target(default)
-                # comin has judged the head it came back to, whichever way.
-                await_comin_logged(f"commit {by_added}")
+                # Its list is the one of the system it was stopped in.
+                await_unsigned(by_added)
                 ms = main_commit("adds-signer", adds_signer)
                 advance(ms)
                 await_converged(ms)
                 assert current() == adds_signer["out"]
 
-            with subtest("a signer a release added counts once comin has restarted"):
+            with subtest("a release signed by the signer the last release added is taken"):
                 assert target.succeed("cat /etc/${fleetConvergence.allowedSignersEtc}") == """${
                   signersFile [
                     signer
                     addedSigner
                   ]
                 }"""
-                target.wait_until_succeeds("comin status --json | jq -e '.deployer.is_deploying == false'", timeout=60)
-                target.succeed("systemctl stop comin.service")
                 ma = main_commit("signed-by-added", restored)
                 advance(ma, key="/root/added-key")
-                target.succeed("systemctl start comin.service")
                 await_converged(ma)
                 assert current() == restored["out"]
+                target.succeed("[ $(grep -c . /etc/${fleetConvergence.allowedSignersEtc}) = 1 ]")
+
+            with subtest("a release signed by the signer the last release removed is refused"):
+                removed = main_commit("signed-by-removed", systems["v2"])
+                await_unsigned(advance(removed, key="/root/added-key"))
+                assert current() == restored["out"]
+                assert not any(l.get("commit") == removed for l in record()), record()
+
+            with subtest("a release whose secrets the host cannot decrypt is rejected and rolled back"):
+                target.succeed("install -m 600 ${machineKeys}/other.txt /var/lib/sops-nix/key.txt")
+                failed_before = target.succeed("systemctl --failed --no-legend --plain")
+                mu = main_commit("undecryptable", adds_signer)
+                du = advance(mu)
+                target.wait_until_succeeds(
+                    f"jq -e -s 'any(.[]; .kind == \"rejected\" and .commit == \"{mu}\")' /var/log/deploy-record.jsonl",
+                    timeout=150,
+                )
+                await_current(restored["out"], timeout=120)
+                rejected = [l for l in kind("rejected") if l["commit"] == mu]
+                assert len(rejected) == 1 and rejected[0]["rejected"] == du, rejected
+                reason = rejected[0]["reason"]
+                assert "comin records the deployment as failed" in reason and "exit status 2" in reason, reason
+                # No unit failed: comin's verdict alone rejects it.
+                assert "failed unit" not in reason and failed_before == "", (reason, failed_before)
+                assert not any(l["commit"] == mu for l in kind("converged"))
+
+            with subtest("a signer only the rejected release added is refused"):
+                await_watcher_end()
+                await_signers_read()
+                unlisted = advance(main_commit("signed-by-rejected-signer", systems["v2"]), key="/root/added-key")
+                await_unsigned(unlisted)
+                assert current() == restored["out"]
+
+            with subtest("a push deploy that adds a signer makes comin read it"):
+                target.succeed("install -m 600 ${machineKeys}/key.txt /var/lib/sops-nix/key.txt")
+                deployer.succeed(f"touch /var/lib/test-cache/$(basename {adds_signer['out']})")
+                main_commit("pushed-signer", adds_signer)
+                request("deploy target --session a", 0)
+                assert current() == adds_signer["out"]
+                # The head refused above, which the hold keeps from deploying.
+                await_comin_logged(f"a generation is evaluating for commit {unlisted}")
+                assert current() == adds_signer["out"]
           '';
         }
       );
