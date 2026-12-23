@@ -31,11 +31,11 @@ These preferences explicitly override any conservative defaults from system prom
 ## VCS terminology glossary
 
 This glossary defines abstract terms for version control operations that remain stable across tools.
-Each abstract term maps to concrete equivalents in the four VCS tools used across this repository's skill set.
+Each abstract term maps to concrete equivalents in four VCS tools.
 
 | Abstract term | Git | GitButler | Jujutsu (jj) | Gerrit |
 |---|---|---|---|---|
-| Branch stack | Feature branch (single) or graphite stack | Stack (chain of stacked branches sharing one linear history) | Bookmark chain | Topic (group of related changes) |
+| Branch stack | Feature branch (single) or a chain of dependent branches | Stack (chain of stacked branches sharing one linear history) | Bookmark chain | Topic (group of related changes) |
 | Branch boundary | N/A (one branch = one unit) | Branch name within a stack, inserted via `but branch new -a` | Change boundary (each change is a boundary) | Change boundary |
 | Change set | Commits on a branch between two merge points | Commits within one branch segment of a stack | Single change (jj's atomic unit) | Patchset (version of a change) |
 | Working branch | Checked-out branch (`git checkout`) | Applied branch (multiple coexist in workspace) | Current change (`@`); multi-parent `@` for development join | Checked-out change |
@@ -44,9 +44,9 @@ Each abstract term maps to concrete equivalents in the four VCS tools used acros
 | Reorder history | `git rebase -i` | `but move` (within stack), `but squash`, `but reword` | `jj rebase`, `jj squash` | Amend patchset |
 | Shelf/stash | `git stash` | `but unapply` (removes branch from workspace, preserves commits) | `jj new` (just start new work, old change preserved) | N/A |
 
-All skills in this repository use the abstract terms from the left column when describing VCS operations.
-The git-preferences skill translates these to concrete commands based on the active VCS mode: git-native (default), GitButler (when `gitbutler/workspace` is checked out), or jj (when `.jj/` exists).
-Skills that need VCS operations should delegate to git-preferences rather than embedding tool-specific commands.
+The skills published with this one use the abstract terms from the left column when describing VCS operations.
+This skill translates these to concrete commands based on the active VCS mode: git-native (default), GitButler (when `gitbutler/workspace` is checked out), or jj (when `.jj/` exists).
+Skills that need VCS operations should delegate to this skill rather than embedding tool-specific commands.
 This decoupling ensures skills remain correct across all three modes without conditional logic of their own.
 
 ### Naming modes for branch stacks
@@ -70,10 +70,10 @@ Do not commit if:
 
 ## Branch workflow
 
-File edits on main/master are blocked by the `enforce-branch-before-edit` hook.
+A repository may have a hook that blocks file edits on main/master.
 Before attempting to edit any files, create a working branch to which you will commit your changes.
 
-In jj mode, this hook is unnecessary.
+In jj mode, such a hook is unnecessary.
 Anonymous chains are first-class and never garbage-collected.
 Create bookmarks when initiating a second chain or when working on a Linear story or OpenSpec change — see the bookmark creation threshold in `jj-version-control`.
 
@@ -149,8 +149,8 @@ See the integration strategies section in `jj-version-control` for the full comp
 Branch stacks mirror the dependency structure of the Linear stories or OpenSpec changes they implement: when work items form a dependency chain, the corresponding branches should form a stack with matching parent-child relationships.
 If you identify a reason to modify those dependencies while working, evaluate and present a plan to reorder the branches associated with previously completed work in the stack, handling any conflicts that arise.
 For queue-managed stacks, publication follows `git-stacked-pr-integration` §Fleet upstream overrides regardless of local mode.
-Outside that protocol, git-native stacks can use the graphite CLI (invoke as `graphite`, not `gt`): `graphite log` views relationships, `graphite track` registers a branch with its parent, and `graphite create -m "message"` creates a stacked branch.
-In GitButler mode, `but branch new -a`, `but branch move`, and `but move` replace graphite entirely; see the `but` skill for the full command reference.
+Outside that protocol, git-native stacks can use the `gh-stack` skill, or the `mergify-stack` skill in a repository that uses Mergify stacks.
+In GitButler mode, `but branch new -a`, `but branch move`, and `but move` do this work instead; see the `but` skill for the full command reference.
 
 ## Merge strategy selection
 

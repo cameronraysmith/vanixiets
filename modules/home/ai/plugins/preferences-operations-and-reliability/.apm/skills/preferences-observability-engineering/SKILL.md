@@ -118,7 +118,6 @@ Full observability in the formal sense means bisimilarity implies state equality
 When two states are observationally equivalent (they produce the same outputs for all inputs), they are behaviorally interchangeable, and the system has no hidden modes that telemetry cannot reach.
 This is the coinductive counterpart to the severity criterion from `preferences-validation-assurance`: severity asks whether a test would distinguish correct from incorrect implementations, while observational completeness asks whether telemetry would distinguish any two distinct internal states.
 
-The theoretical treatment of this duality, including the categorical foundations and the relationship between initial algebras and final coalgebras, is developed in `docs/notes/research/continuous-validation-observability-engineering-guide.md`.
 The testing side of the duality is covered in `preferences-validation-assurance`, which establishes the severity criterion and confidence promotion chain for the catamorphic regime.
 
 ## The core analysis loop

@@ -21,7 +21,7 @@ No bookmark beyond the trunk one is created.
 When the chain is ready for external publication, return its verified ref or name a task bookmark for publication under the policy owner.
 
 Trigger to be in this tier: default state.
-Routine repo maintenance, small fixes, atomic commits each individually safe to land on the trunk, work where local `just check-fast` provides adequate verification severity.
+Routine repo maintenance, small fixes, atomic commits each individually safe to land on the trunk, work where running the checks locally provides adequate verification severity.
 
 Cost: zero ceremony.
 Local work needs no task bookmark until publication requires one.
@@ -36,7 +36,7 @@ What it is: one bookmark created at a specific change on an existing anonymous c
 The task ref supports PR publication and CI feedback through `nix-flake-pr-cycle`.
 CI feedback extends local validation to the configured CI system set; the owner governs external authorization.
 
-Trigger to enter: the work's verification severity needs exceed what local `just check-fast` provides.
+Trigger to enter: the work's verification severity needs exceed what running the checks locally provides.
 Concretely, this fires when the change touches multi-platform artifacts, when the change is large enough that human review would benefit from a unified PR view, or when the change must clear the fleet-wide check matrix before reaching the trunk.
 The bookmark supplies a stable ref for publication or handoff.
 
@@ -57,7 +57,7 @@ After remote completion is observed, propose bookmark cleanup under `SKILL.md` �
 ## Tier 3: diamond workflow with development join
 
 What it is: two or more bookmarks active simultaneously, with a multi-parent `[merge]` commit merging all active chain tips and a `[wip]` commit on top where `@` resides — the canonical two-commit development join.
-Per Krycho's canonical model, `[wip]` sits on top of `[merge]` so that `[merge]` stays frozen and `[wip]` serves as scratch space; see `docs/notes/development/version-control/references/krycho-jujutsu-megamerges-and-jj-absorb.md` for the canonical structure and routing recipe.
+Per Krycho's canonical model, `[wip]` sits on top of `[merge]` so that `[merge]` stays frozen and `[wip]` serves as scratch space; see the Krycho (2024) entry under "References" in the sibling `diamond-workflow.md` for the canonical structure and routing recipe.
 `@` must remain this empty `[wip]`; see the `@`-stays-`[wip]` routing guard below.
 Edits in `@` (which is `[wip]`) route to the correct chain via the canonical two-recipe pattern documented in `SKILL.md` §"Routing to a chain: append vs amend": the append-route (`jj squash --from @ --insert-after <chain-tip> -m "msg" --keep-emptied` followed by a bookmark-move to the new commit-id surfaced in the `Created new commit <id>` output) is the default for landing new atomic commits on a chain, and the amend-route (`jj squash --from @ --into <chain-tip> --keep-emptied`, with `-m` omitted) is reserved for fixups against the existing chain-tip commit.
 `jj absorb` is an alternative that auto-routes by blame and preserves `[wip]` automatically; see `SKILL.md` for the conflict-and-absorb interaction.

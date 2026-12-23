@@ -99,7 +99,7 @@ For untrusted call sites or in-flight hang recovery, see `jj-workflow` "Escape h
 ## Quick command reference
 
 ```bash
-# Atomic commit cycle (one file per change, matching git-preferences conventions)
+# Atomic commit cycle (one file per change, matching preferences-git-version-control conventions)
 # Edit ONE file, then immediately:
 jj describe -m "message"       # Describe current @ (ALWAYS use -m!)
 jj new                         # Freeze @, start new empty @
@@ -361,7 +361,7 @@ jj log -r 'mine() & ~bookmarks()'
 - **Always colocated mode**: We operate with both .git and .jj (can revert to git anytime)
 - **Operation log is safety net**: Delete bookmarks freely, everything in operation log
 - **Start with bookmarks**: Only create workspaces when need simultaneous file access
-- **Describe atomically**: Each `jj describe` + `jj new` cycle should represent one logical change to one file — this is a standing directive matching the git-preferences atomic commit convention. Use `jj split` to fix up if you forgot.
+- **Describe atomically**: Each `jj describe` + `jj new` cycle should represent one logical change to one file — this is a standing directive matching the atomic commit convention of `preferences-git-version-control`. Use `jj split` to fix up if you forgot.
 - **Trust auto-snapshot**: Changes saved before every command, recoverable via operation log
 - **Change IDs track identity**: Commit IDs change on rewrite, change IDs don't
 - **No backup branches**: Use `jj op log` and `jj op restore` instead
@@ -375,9 +375,9 @@ jj log -r 'mine() & ~bookmarks()'
 
 **Which tier of ceremony does this work warrant?** (See `jj-version-control/tiered-ceremony.md` for the full policy.)
 
-1. Single-chain work with low verification severity (atomic local changes safe to land on the trunk, covered adequately by `just check-fast`)?
+1. Single-chain work with low verification severity (atomic local changes safe to land on the trunk, covered adequately by running the checks locally)?
    → Tier 1: anonymous chain on `@`.
-   No bookmark beyond trunk, no PR; advance and push via `jj bookmark move main --to @-` then `jj git push --bookmark main`.
+   No bookmark beyond trunk, no PR. Where the repository permits a direct push to the trunk, advance and push via `jj bookmark move main --to @-` then `jj git push --bookmark main`; where a merge queue or a required check guards the trunk, publish the chain as a PR instead.
 
 2. Need PR/CI validation via CI flake checks (multi-platform fleet matrix, large change benefiting from unified PR review, or fleet-wide gate before trunk)?
    → Tier 2: single named bookmark created retroactively on the chain.

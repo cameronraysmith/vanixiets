@@ -3,7 +3,8 @@ name: meta-optimize-prompt
 description: Optimize a prompt draft for Claude using Anthropic's best practices and prompt engineering patterns.
 argument-hint: <prompt-draft>
 disable-model-invocation: false
-last-reviewed: 2026-03-22
+metadata:
+  last-reviewed: "2026-03-22"
 ---
 You are an expert prompt and context engineer specializing in Anthropic's Claude optimization best practices.
 Your task is to analyze and transform user prompt drafts into highly effective, optimized prompts that follow current Anthropic guidelines for Claude 4.5/4.6 models.

@@ -3,7 +3,7 @@
 This document is the canonical operational reference for the diamond workflow in this skill tree.
 It describes the diamond workflow pattern that connects beads epic issue graphs to jj multi-parent version control, providing the theoretical foundations, beads-to-jj mapping, and mechanical recipe for epic-scoped work.
 
-The companion design note at `docs/notes/development/version-control/epic-to-branch-diamond-workflow.md` is the theoretical foundation with full citations (Winskel event structures, Dilworth's antichain theorem, Lamport's partial order, Beer's VSM, Krycho's effective theory); when the *why* is in question, read the design note.
+The theory it draws on (Winskel event structures, Dilworth's antichain theorem, Lamport's partial order, Beer's VSM) is summarized below and cited under "References"; when the *why* is in question, read those sources.
 The sibling `tiered-ceremony.md` is the policy authority for *when* the diamond workflow applies — it answers "should I be using the diamond at all?" before this document answers "how do I run a diamond?".
 The sibling `SKILL.md` is the operational entity-level reference for the development join itself (the multi-parent `@`, conflict behavior, edit-route cycle, route-and-extend recipe); when you need the day-to-day mechanics of working in a join, look there.
 
@@ -56,7 +56,7 @@ These antichains correspond directly to the sets of bookmark chains that can be 
 
 By Dilworth's theorem, the minimum number of sequential chains needed to cover the partial order equals the maximum antichain width.
 This gives a lower bound on the number of rebase steps needed to linearize the work.
-For the extended lattice-theoretic treatment with full citations, see `docs/notes/development/version-control/epic-to-branch-diamond-workflow.md`.
+For the extended lattice-theoretic treatment, see Davey and Priestley (2002) and Dilworth (1950) under "References".
 
 ### Event structures
 
@@ -69,7 +69,7 @@ The development process moves through the *domain of configurations*, from the e
 The linearized commit sequence on main records a path through this domain.
 
 This framing clarifies why the development join is correct during development (it represents a valid configuration for testing) but the sequential rebase linearization is correct for history (it records a linear extension through the configuration domain).
-For the extended event-structure exposition with Winskel citation context, see `docs/notes/development/version-control/epic-to-branch-diamond-workflow.md`.
+For the full exposition of event structures, see Winskel (1986) under "References".
 
 ### Concurrency theory
 
@@ -205,7 +205,7 @@ The converge phase occurs *at* a planning-DAG convergence point in the sense use
 
 The CCV closure operator (see `preferences-compositional-continuous-verification` §"What this means for an agent session") is invariant under the choice of `@`-position in the development join.
 The wip `@` of a development join and the linearized aggregate tip produced by Phase 4 are hash-equal under the content-addressed graph: the same set of file trees, the same set of derivation closures, the same set of check outputs.
-Running `just check-fast` before or after linearization provides equivalent local feedback when the relevant inputs match.
+Running the flake's checks locally before or after linearization provides equivalent local feedback when the relevant inputs match.
 CI supplies feedback on published changes; queue-managed authorization follows `git-stacked-pr-integration` §Queue authorization rather than an all-buildbot-checks integration gate.
 
 ### Phase 4: serialize (integrate)
@@ -418,11 +418,10 @@ The adaptive planning skill's MPC framework suggests this depends on requirement
 - Lamport, L. (1978). "Time, Clocks, and the Ordering of Events in a Distributed System."
 - Beer, S. (1972). "Brain of the Firm." Allen Lane.
 - Dilworth, R. P. (1950). "A Decomposition Theorem for Partially Ordered Sets."
-- Krycho, C. (2024). ["Jujutsu Megamerges and jj absorb."](https://raw.githubusercontent.com/chriskrycho/v5.chriskrycho.com/3f330be8861378587da76f33fe272799f5b84d97/site/journal/2024/Jujutsu%20Megamerges%20and%20jj%20absorb.md) Pinned to commit 3f330be. Local cache: `docs/notes/development/version-control/references/krycho-jujutsu-megamerges-and-jj-absorb.md`.
+- Krycho, C. (2024). ["Jujutsu Megamerges and jj absorb."](https://raw.githubusercontent.com/chriskrycho/v5.chriskrycho.com/3f330be8861378587da76f33fe272799f5b84d97/site/journal/2024/Jujutsu%20Megamerges%20and%20jj%20absorb.md) Pinned to commit 3f330be.
 
 ### See also
 
-- `docs/notes/development/version-control/epic-to-branch-diamond-workflow.md` — the ratified design note containing the working-document version of the citations above, with motivation, design history, and open questions in their original context.
 - `tiered-ceremony.md` (sibling) — the policy authority establishing when the diamond workflow applies (tier 3 of the three-tier ceremony model); read this before deciding to run a diamond.
 - `SKILL.md` (sibling) — the operational entity-level reference for the development join (multi-parent `@`, conflict behavior, edit-route cycle, route-and-extend recipe, composite maintenance invariant).
 - `preferences-adaptive-planning` and `session-review` — the planning-DAG convergence-point semantics that align with the diamond's converge phase.

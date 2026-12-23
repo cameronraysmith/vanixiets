@@ -104,7 +104,7 @@ The measured sizing of stock nix-eval-jobs for one CI host with 16 vCPU and 30.6
 More parallelism won there because most attributes are small, so a worker evaluates many of them between restarts and the extra workers convert directly into throughput.
 Pushing to 8 workers shrank each share to 2048 MiB, which nearly doubled the restarts and lost more to repeated fixed work than the extra workers gained.
 A different host, a different attribute scope, or a flake with a heavier per-worker fixed cost would put the optimum elsewhere, which is why the table is evidence for a method rather than a constant to copy.
-On a 15.5 GiB laptop, 2 x 2048 MiB fits for the same reason (see `nix-flake-pr-cycle`).
+On a 15.5 GiB laptop, 2 x 2048 MiB fits for the same reason.
 
 The method is to measure on the actual host rather than adopt a default: run the real attribute scope under a few candidate `workers x max-memory-size` products, record wall time, peak memory, and restart count, and choose the fastest configuration whose peak leaves headroom for concurrent builds.
 Any evaluation run on a production host must also keep a hard memory bound, both through the nix-eval-jobs budget and through the service's cgroup limits.

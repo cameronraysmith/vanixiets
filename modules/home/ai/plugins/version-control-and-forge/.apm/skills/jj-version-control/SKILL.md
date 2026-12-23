@@ -366,7 +366,7 @@ parents...  →  [merge] (FROZEN, multi-parent, "join N=<cardinality>: ..." desc
 ```
 
 Per Krycho's canonical model, `[wip]` sits on top of `[merge]` precisely so that `[merge]` is never edited after creation and `[wip]` serves as scratch space whose description need not be maintained.
-Reference: Chris Krycho, ["Jujutsu Megamerges and jj absorb"](https://raw.githubusercontent.com/chriskrycho/v5.chriskrycho.com/3f330be8861378587da76f33fe272799f5b84d97/site/journal/2024/Jujutsu%20Megamerges%20and%20jj%20absorb.md) (2024-12-24); local cache: `docs/notes/development/version-control/references/krycho-jujutsu-megamerges-and-jj-absorb.md`.
+Reference: Chris Krycho, ["Jujutsu Megamerges and jj absorb"](https://raw.githubusercontent.com/chriskrycho/v5.chriskrycho.com/3f330be8861378587da76f33fe272799f5b84d97/site/journal/2024/Jujutsu%20Megamerges%20and%20jj%20absorb.md) (2024-12-24).
 
 The `[merge]` commit is created by `jj new <bookmark-a> <bookmark-b> [...]` and described once at creation following the state-based convention `join N=<cardinality>: <alphabetical, comma-separated parent chain bookmarks>` (for unbookmarked parents, use the short change_id wrapped in backticks).
 The description thereby self-declares the current join state from its own text, so the reader knows the full parent set without inspecting the graph:
@@ -1319,7 +1319,7 @@ The skill uses terminology from three traditions, sometimes naming the same conc
 | Splice operation below chain roots | splice-below-join (by-construction / by-relocation) | (unnamed) | `jj rebase --revisions <X> --insert-before <revset>` / `jj new --insert-before <revset>` | antichain target; operational route below the diamond interior |
 
 `[merge]` / `[wip]` bracket notation is Krycho-canonical (from *Jujutsu Megamerges and `jj absorb`*) and used in this skill for visual concreteness when describing the structural pair.
-The full theoretical treatment of the lattice / partial-order foundation — Dilworth's antichain theorem, Lamport's partial order, Winskel event structures — is in `docs/notes/development/version-control/epic-to-branch-diamond-workflow.md`.
+The theory of the lattice / partial-order foundation — Dilworth's antichain theorem, Lamport's partial order, Winskel event structures — is summarized in `diamond-workflow.md`, with its sources under "References" there.
 
 ## `jj revert` usage
 
