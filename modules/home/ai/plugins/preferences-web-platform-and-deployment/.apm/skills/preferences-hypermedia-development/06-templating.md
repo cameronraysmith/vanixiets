@@ -321,7 +321,7 @@ See `01-architecture.md` for domain/application layer separation and where templ
 
 See `02-sse-patterns.md` for PatchElements event construction and SSE transport integration.
 
-See `03-morphing.md` for idiomorph configuration and how stable IDs enable efficient DOM updates.
+See `03-datastar.md` (section "Morph control") for excluding elements from morphing, and "ID strategy for morphing" above for how stable IDs enable efficient DOM updates.
 
 See `04-css-architecture.md` for composition primitives (Stack, Cluster, Sidebar, etc.) that provide semantic layout classes for use in templates:
 
@@ -338,6 +338,6 @@ See `04-css-architecture.md` for composition primitives (Stack, Cluster, Sidebar
 </div>
 ```
 
-See `04-progressive-enhancement.md` for data attributes and event handling without hydration.
+See `03-datastar.md` (section "Data attributes reference") for data attributes and event handling without hydration, and `01-architecture.md` (section "Progressive enhancement and accessibility") for the layers that work without JavaScript.
 
-See `05-state-management.md` for session state and how it flows into template rendering.
+See `02-sse-patterns.md` (section "Authentication and authorization") for session handling on long-lived connections, and `03-datastar.md` (section "ReadSignals pattern") for how client state reaches the handler that renders the template.

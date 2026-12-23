@@ -225,9 +225,10 @@ The ericmjl html-presentations pattern uses approximately 200 lines for this lay
 
 Properties preserved: all 15 (JS failure degrades to CSS-only navigation).
 
-## Layer 6: Lit web components
+## Layer 6: web components
 
 For content that exceeds the DOM's declarative model.
+Start with plain custom elements; the `preferences-hypermedia-development` skill's `05-web-components.md` gives the test for adding a library such as Lit.
 
 Data-driven DOM covers content rendered from data that updates:
 
@@ -244,7 +245,7 @@ Imperative contexts cover APIs that require JS:
 
 Key practices for web components in documents:
 
-- Use Light DOM so CSS cascade layers and Open Props tokens flow through (see `01-design-system.md`)
+- Use Light DOM so the document's cascade layers and classes apply inside the component (see `01-design-system.md`)
 - Communicate via attributes (in) and CustomEvents (out) following "props down, events up"
 - Mark components with `data-ignore-morph` if used alongside Datastar to prevent morphing interference
 - Clean up resources in `disconnectedCallback` (WebGL contexts, animation frames, event listeners)
@@ -263,7 +264,7 @@ Datastar (~15KB) adds:
 - `data-*` attributes for declarative reactivity (`data-signals`, `data-bind`, `data-show`, `data-on`)
 - Backend actions (`@get`, `@post`) for client-to-server communication
 
-Activating this layer means a backend is required (Ironstar/Rust, Stario/Python, Go, or any language with a Datastar SDK).
+Activating this layer means a backend is required (Rust, Python, Go, or any language with a Datastar SDK).
 The preceding layers 0-6 remain in effect.
 Datastar enhances the document; it does not replace its foundation.
 

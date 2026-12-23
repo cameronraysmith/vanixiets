@@ -2,7 +2,7 @@
 
 Datastar is a hypermedia framework providing reactive signals, SSE-driven DOM updates, and backend-controlled frontend state management.
 This document covers Datastar-specific patterns for building hypermedia applications.
-See `02-sse-patterns.md` for underlying SSE mechanics and `01-hypermedia-architecture.md` for general hypermedia principles.
+See `02-sse-patterns.md` for underlying SSE mechanics and `01-architecture.md` for general hypermedia principles.
 
 ## The Tao of Datastar
 

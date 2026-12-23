@@ -143,12 +143,13 @@ Browser compatibility:
 
 For wider browser support, use PostCSS with `postcss-preset-env` to transpile OKLch to fallback color spaces.
 
-## Open Props UI component ownership model
+## Component ownership model
 
-Open Props UI provides copy-paste components where you own the CSS after copying, not an npm dependency with locked implementation.
+Some component libraries are copied into the project instead of installed: you own the CSS after copying, rather than depending on an npm package with a locked implementation.
+[Open Props UI](https://open-props-ui.netlify.app), which builds on Open Props tokens, is one example; a project may equally choose another library or write its own components on the same tokens.
 
 Component workflow:
-1. Browse components at [open-props.style](https://open-props.style)
+1. Browse the library's components
 2. Copy component CSS into your project
 3. Customize freely without version lock-in
 4. No build-time dependency or class name conflicts
@@ -823,10 +824,12 @@ Transpiles to standard media queries for browser compatibility.
 
 ## Light DOM requirement for web components
 
-Shadow DOM encapsulation blocks CSS custom property inheritance from document scope.
-Web components using Open Props tokens must render in Light DOM to inherit `--size-*`, `--color-*`, etc.
+Selectors match within a single tree, so the document's class rules (`.card`, `.stack`, utilities) do not reach elements inside a shadow root.
+Web components styled by the document's CUBE classes and cascade layers must therefore render in Light DOM.
+Design tokens are not the reason: custom properties inherit into a shadow tree through its host, so `var(--size-4)` resolves there too.
 
-For Lit components, override `createRenderRoot()`:
+Plain custom elements render in Light DOM unless they call `attachShadow()`.
+A library may default to Shadow DOM; in Lit, for example, override `createRenderRoot()`:
 
 ```ts
 import { LitElement, html } from 'lit';
@@ -839,21 +842,22 @@ class MyCard extends LitElement {
   render() {
     return html`
       <div class="card" style="padding: var(--size-4)">
-        <slot></slot>
+        <p>Card content</p>
       </div>
     `;
   }
 }
 ```
 
-Without `createRenderRoot()` override, Lit creates Shadow DOM and `var(--size-4)` fails to resolve.
+Without the `createRenderRoot()` override, Lit creates Shadow DOM: `var(--size-4)` still resolves, but the document's `.card` rule no longer applies.
 
 Light DOM trade-offs:
-- Enables token inheritance
+- Document classes, compositions and cascade layers apply inside the component
 - Loses style encapsulation
 - Requires unique class names or scoping strategy
+- `<slot>` does not project content, because slots work only in a shadow tree
 
-See `05-web-components.md` for Lit Light DOM patterns and scoping strategies.
+See `05-web-components.md` for Light DOM patterns and scoping strategies.
 
 ## File organization
 
