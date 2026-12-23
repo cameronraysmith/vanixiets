@@ -14,7 +14,6 @@ description: >
 
 ## Thesis
 
-<!-- Provenance: close paraphrase from CCV doc §1.3 (lines 41–45); merges the three blockquote paragraphs into one prose paragraph and adds the parenthetical "(construction, integration, and runtime)" enumeration of the artifact lifecycle. -->
 > A system is considered approximately correct to the extent that for every artifact it produces, an explicit operating envelope is declared as a first-class artifact, and an automated regulator — itself a first-class artifact — demonstrates by sampling that the produced artifact stays within its declared envelope across the artifact's full lifecycle (construction, integration, and runtime).
 > The regulator must contain a model of the artifact it regulates (per Conant–Ashby), must itself be regulated against vacuity (integrity), and must be jointly sufficient with its peers to span every artifact in the system (traceability) and every declared bin within each envelope (adequacy).
 > This commitment is operationalized via hermetic, content-addressed, graph-structured regulators that compose into a single closure operator over the system's full build and runtime graph, so that "is the system approximately correct?" reduces to a single command that succeeds or fails deterministically against pinned inputs.
@@ -32,7 +31,6 @@ The operational headline below restates the same commitment in five clauses suit
 
 ## Operational headline
 
-<!-- Provenance: operating-envelope/Conant–Ashby framing per the user's working synthesis, derived from CCV doc §1.3 with the closure-operator clause from §5.3 fused in as the final clause; not present verbatim in the doc. -->
 > Approximate correctness of a system means: every artifact has a declared operating envelope and an automated regulator that demonstrates the artifact stays inside it; the regulators jointly span the system (traceability) and each envelope (adequacy) and are themselves regulated against vacuity (integrity); and the entire apparatus is hermetic, content-addressed, and graph-composed into a single closure operator whose execution is a single command.
 
 Downstream skills may quote this headline by reference rather than re-stating the full thesis.
@@ -60,8 +58,6 @@ The mutation-kill rate per regulator is a measurable property of the suite rathe
 
 > integrity is meaningless without adequacy; adequacy is meaningless without traceability; traceability is meaningless without existence
 
-<!-- Provenance: verbatim from CCV doc §3.3 (line 156). -->
-
 The reverse direction of that chain is the order in which a discipline must achieve the four properties: first ensure regulators exist, then ensure they cover all artifacts, then ensure they cover each artifact's declared envelope, then ensure they actually fail on regression.
 
 Alongside the four properties sits an exemption audit as a fifth wheel preventing silent erosion.
@@ -79,8 +75,6 @@ The meta-regulators for traceability, adequacy, integrity, and the exemption aud
 Pinning matters because the closure operator's determinism depends on every input — source revision, dependency lock, system identifier — being content-addressed; "the checks passed" against a floating input is a claim about an unrepeatable evaluation, while "the checks passed against flake.lock at revision X for system Y" is a claim that any other party with the same inputs can reproduce bit-identically.
 
 > `nix flake check` succeeds against a pinned flake input ⟹ every artifact has at least one regulator (traceability), every regulator's declared coverage bins are saturated (adequacy), every regulator actually fails on a mutant (integrity), every exemption is current and owned (exemption audit), and every regulator individually passed (per-check correctness).
-
-<!-- Provenance: verbatim from CCV doc §5.3 (line 294). -->
 
 ## Verification is not validation
 
@@ -101,9 +95,9 @@ Whether the specification matches the need is exactly the satisfaction argument 
 CCV is the structural commitment behind the agent's local-validation-then-PR workflow.
 Running `nix flake check` locally before opening a pull request is not a courtesy to CI; it is the agent exercising the closure operator on the same content-addressed graph that buildbot-nix will exercise downstream, with hash equality guaranteeing that a local pass is a CI pass against the same inputs.
 The discipline collapses the build-time/CI-time distinction that ad-hoc pipelines maintain: there is one closure operator, evaluated locally during development and remotely during gating, with no separate CI configuration that could drift from the regulators it nominally runs.
-The companion skill `nix-flake-pr-cycle` documents the operational workflow once it lands in a sibling commit.
+The companion skill `nix-flake-pr-cycle` documents the operational workflow.
 
-The `jj-version-control/diamond-workflow.md` Phase 3 (converge/validate) section is the canonical operational example of `@`-position invariance: running `just check-fast` on the wip-`@` of a development join produces the same closure outcome as running it on the post-linearization aggregate tip, because both queries hit identical content-addressed graphs under the same pinned inputs.
+The `jj-version-control/diamond-workflow.md` Phase 3 (converge/validate) section is the canonical operational example of `@`-position invariance: running the flake's checks on the wip-`@` of a development join produces the same closure outcome as running them on the post-linearization aggregate tip, because both queries hit identical content-addressed graphs under the same pinned inputs.
 
 The traceability audit habit is the agent-side instantiation of the breadth property, and this skill is the canonical source for the enumeration commands.
 
@@ -121,27 +115,25 @@ When an artifact's behavior changes in a commit, the regulator either already co
 
 > for every artifact, the regulator is part of the same commit; for every incident, the coverage-model update is part of the same resolution; for every check, the demonstration that it can fail is part of its construction.
 
-<!-- Provenance: verbatim from CCV doc §7.7 (line 462). -->
-
 This is the no-leak principle in its sharpest form, and it is the structural source from which the enumerate-and-audit habit derives.
 The meta-checks, mutation testing, SLO declarations, and deliverable taxonomy are scaffolding that makes the principle mechanically enforceable; the principle itself is what an agent enacts every time it touches an artifact.
 
 ## What this skill does not cover
 
 The meta-check derivations — traceability, adequacy, integrity, and exemption-audit — live flake-side as Nix expressions and are out of scope for agent-skill codification.
-Their design, the structured manifest declaring per-package deliverables and required check kinds, the coverage-model schema, and the mutation-testing sampling strategy are all flake-level engineering documented in the CCV reference proper.
+Their design, the structured manifest declaring per-package deliverables and required check kinds, the coverage-model schema, and the mutation-testing sampling strategy are all flake-level engineering.
 This skill provides the theoretical anchor and the agent-side habit; the flake-side machinery is a separate concern that `preferences-nix-checks-architecture` covers from the construction side.
 
-Per-package manifests, per-artifact coverage profiles, and the incident-to-check feedback loop are documented in the CCV doc proper in the private `sciexp/planning` tree at `docs/notes/development/continuous-verification/compositional-continuous-verification.md`; their adoption into the vanixiets flake is a deferred epic to be tracked separately when the prerequisites land.
+Per-package manifests, per-artifact coverage profiles, and the incident-to-check feedback loop are likewise out of scope here; a repository that adopts them designs them together with its own checks.
 
 ## Forward hooks
 
-Two design threads remain open.
+One design thread remains open, and a second is settled in a sibling skill.
 
-Planning-unit decomposition under CCV obligates regulator-aware planning: the planning unit is the artifact-plus-regulator pair (per §7.7's no-leak principle), not the artifact alone, which means that issue decomposition and task estimation should account for the regulator wiring as part of the unit of work rather than as a follow-up.
-Integration of CCV's no-leak principle into `preferences-adaptive-planning` is a deferred design question for a future session.
+Planning-unit decomposition under CCV obligates regulator-aware planning: the planning unit is the artifact-plus-regulator pair (per the no-leak principle above), not the artifact alone, which means that issue decomposition and task estimation should account for the regulator wiring as part of the unit of work rather than as a follow-up.
+How `preferences-adaptive-planning` should take up the no-leak principle is still an open design question.
 
-Observability checks as first-class CCV regulators is the second open thread; the build-time observability-contract regulator pattern (bring up a local OTel collector and trace store under process-compose, drive synthetic traffic through the application, assert the expected spans appear in the backend's query API) is documented in the CCV reference and will be integrated into `preferences-observability-engineering` after its sibling-commit pass lands.
+Observability checks as first-class CCV regulators is the settled one: `preferences-observability-engineering` §"Observability checks as first-class CCV regulators" owns the build-time observability-contract regulator pattern (bring up a local OTel collector and trace store under process-compose, drive synthetic traffic through the application, assert the expected spans appear in the backend's query API).
 The "process-compose (or analog)" phrasing in that pattern intentionally generalizes across peer regulator kinds: process-compose realizes application-composition envelopes, nspawn-based clan tests realize service-on-NixOS envelopes where the deployed system is itself NixOS, and full NixOS VM tests realize NixOS-module-plus-kernel envelopes.
 The choice among these three is an envelope choice — the same observability contract (or any other integration-level assertion) can be discharged by any of the three regulator kinds depending on what the artifact's deployment target actually is.
 See `preferences-nix-checks-architecture` §"Choosing among integration regulators" for the escalation rules.
@@ -156,4 +148,4 @@ See `preferences-nix-checks-architecture` §"Choosing among integration regulato
 - `preferences-observability-engineering` — observability checks as first-class CCV regulators
 - `preferences-production-readiness` — narrow Continuous Validation (Rosenthal–Jones) under CCV's broader discipline
 - `preferences-scientific-inquiry-methodology` — Peircean pragmatism grounding for the four-property hierarchy
-- `nix-flake-pr-cycle` — operational workflow exercising the closure operator (sibling commit)
+- `nix-flake-pr-cycle` — operational workflow exercising the closure operator

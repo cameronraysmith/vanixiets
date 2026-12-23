@@ -1,7 +1,7 @@
 # Cross-language verification matrix
 
 This matrix places the three modalities this skill owns — property-based testing, design-by-contract or refinement, and SMT/concolic checking — across five languages.
-Cells grounded in a local clone cite its source path.
+Cells grounded in a project's published source cite the path within that project.
 Cells resting on model knowledge are marked *(model knowledge)* explicitly, and the one deliberate exclusion (Aeneas is not in the SMT column) is stated where it would otherwise be miscategorized.
 
 ## The matrix
@@ -24,7 +24,7 @@ Haskell's LiquidHaskell and Lean's dependent/refinement types are discharged sta
 PBT is Hypothesis, and the single-contract thesis' strategy-inference bridge (icontract-hypothesis) is detailed in `single-contract-hub.md`.
 DbC is icontract (the runtime `require`/`ensure`/`invariant` bearer), with deal as the documented peer dialect CrossHair also parses.
 SMT/concolic is CrossHair, driving a Z3-backed symbolic execution per example.
-All three are the safeadt worked example's Python pillars.
+All three are the Python pillars of the SKILL body's worked example.
 
 ## Rust
 
@@ -38,7 +38,7 @@ Kani is a bit-precise bounded model checker on CBMC (SAT/SMT); its `#[kani::proo
 Creusot is a deductive verifier translating Rust to Coma to Why3, which dispatches verification conditions to SMT solvers (Z3, CVC4/5, Alt-Ergo); its spec macros encode Pearlite terms only under `cargo creusot` (`creusot/creusot-std-proc/src/lib.rs:42-87`, `.../creusot/specs.rs:23-100`, `creusot/README.md:27`).
 Prusti builds on the Viper infrastructure (Silicon/Carbon → Z3), separation-logic-based (`prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:1-46`, `prusti-dev/README.md:9`).
 
-The Aeneas exclusion: Aeneas is a verification toolchain that *translates* Rust's MIR to a pure lambda calculus for a proof assistant (Lean, Coq, HOL4, F\*) via the Charon frontend (`functional-programming-workspace/aeneas/README.md`), with no SMT solver in its core translation loop.
+The Aeneas exclusion: Aeneas is a verification toolchain that *translates* Rust's MIR to a pure lambda calculus for a proof assistant (Lean, Coq, HOL4, F\*) via the Charon frontend ([Aeneas](https://github.com/AeneasVerif/aeneas), README), with no SMT solver in its core translation loop.
 Kani, Creusot, and Prusti are solver-backed and belong in the SMT/concolic column; Aeneas is a functional-translation-and-proof path owned by `refinement-driven-development` and is deliberately not in this column.
 The distinction is the discharge mechanism, not the attribute syntax (which looks similar across `contracts`, Creusot, Kani, and Prusti): runtime `assert!` for `contracts`/nutype versus compile-time solver proof for Creusot/Kani/Prusti versus functional translation for Aeneas.
 
@@ -51,23 +51,23 @@ Hedgehog's generator runs to a shrink tree (`GenT m a` → `TreeT (MaybeT m) a`)
 DbC/refinement: LiquidHaskell attaches refinement types via `{-@ ... @-}` annotations; for a function the refinements "become pre and post conditions" (`liquidhaskell/docs/mkDocs/docs/specifications.md:44-48`).
 Obligations discharge to an SMT solver with Z3 first in the auto-detect order `[Z3, Cvc5, Cvc4, Mathsat]` (`liquidhaskell/liquidhaskell-boot/src/Language/Haskell/Liquid/UX/CmdLine.hs:509-524`).
 LiquidHaskell straddles the refinement and SMT columns — it is a refinement-type system whose checking is SMT-discharged; placed under DbC/refinement here because its *authoring surface* is refinement types, with the solver as the discharge mechanism.
-(Its actual Z3 process invocation lives in the separate liquid-fixpoint dependency, not grounded in this clone; only solver *selection* is grounded here.)
+(LiquidHaskell's own source covers only solver *selection*; the Z3 process invocation lives in its separate dependency [liquid-fixpoint](https://github.com/ucsd-progsys/liquid-fixpoint).)
 
 SMT: SBV ("SMT Based Verification") — symbolic values `SBV a`/`SVal` compiled to an SMT-LIB2 script and dispatched by `prove :: ... -> IO ThmResult` / `sat :: ... -> IO SatResult`, with a `Solver` enum including Z3 and CVC5 and `defaultSMTCfg = z3` (`sbv/Data/SBV/Core/Data.hs:113`, `.../Client/BaseIO.hs:49-79`, `.../Core/Symbolic.hs:2303-2313`).
 
 ## Lean 4
 
-PBT: Plausible is the Lean 4 property-testing framework, integrated into the tactic framework as `plausible`; a user type needs `Repr`, `Plausible.Shrinkable`, and `Plausible.SampleableExt` (or `Arbitrary`) instances, with `Testable` as the checkable-proposition class (`functional-programming-workspace/plausible/Plausible/{Shrinkable,Sampleable,Testable}.lean`; README).
+PBT: Plausible is the Lean 4 property-testing framework, integrated into the tactic framework as `plausible`; a user type needs `Repr`, `Plausible.Shrinkable`, and `Plausible.SampleableExt` (or `Arbitrary`) instances, with `Testable` as the checkable-proposition class ([Plausible](https://github.com/leanprover-community/plausible), `Plausible/{Shrinkable,Sampleable,Testable}.lean` and README).
 
 DbC/refinement: refinement is native to the dependent type theory itself — a subtype `{x : α // p x}` carries its predicate in the type, so the "contract" is a type rather than a runtime assertion.
 This is qualitatively different from the runtime-assert DbC of the other rows and is the value-level-shadow relationship the SKILL body's theory-mapping section names in reverse: Python's icontract predicate is the shadow of what Lean carries in the type.
 
-SMT/concolic: Lean has SMT tactic frontends (e.g. `lean-smt`, and `omega` for linear integer/nat arithmetic) *(model knowledge — no local lean-smt clone was read)*.
+SMT/concolic: Lean has SMT tactic frontends (e.g. `lean-smt`, and `omega` for linear integer/nat arithmetic) *(model knowledge)*.
 The Charon/Aeneas path is *not* this cell: it is a functional translation of Rust into Lean for translation validation, owned by `refinement-driven-development`, and naming it under Lean's SMT column would be the same miscategorization the Rust row's Aeneas exclusion guards against.
 
 ## TypeScript
 
-This entire row is *model knowledge* — no TypeScript verification clones were read for this matrix, and fast-check is known here only secondhand as the vehicle `preferences-algebraic-laws` names.
+This entire row is *model knowledge*, not read from the projects' sources; `preferences-algebraic-laws` names fast-check as its vehicle.
 PBT: fast-check (arbitraries, integrated shrinking) *(model knowledge)*.
 DbC/refinement: TypeScript has no widely-adopted native design-by-contract; the practical stand-in is runtime validators used as smart constructors (zod, io-ts) that make an invalid value uninstantiable at a boundary *(model knowledge)*.
 SMT/concolic: an explicit research gap — symbolic execution for JavaScript exists in research tools (ExpoSE, SymJS) but there is no mainstream, maintained SMT/concolic checker for TypeScript comparable to CrossHair or Kani *(model knowledge)*.

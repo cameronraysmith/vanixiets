@@ -57,10 +57,10 @@ The vericoding benchmark found that, conditioned on successful synthesis, roughl
 The paper establishes only that specification defects survive the program-satisfies-specification gate; that the requirements-to-specification bridge is therefore the binding constraint is our inference, not the paper's claim, since it declines to study that direction at all.
 The check this consideration flags — specification-versus-intent by blind informalization — is owned by `satisfaction-argument-audit`; this gate names that the consideration exists and defers the procedure there.
 
-The `safeadt` behavioral-acceptance specification is the canonical exemplar of this boundary drawn cleanly.
-Its behavioral-surface-boundary requirement scopes into BDD only the ledger Decider lifecycle and invariant rejections, the service and projection observable behavior, the observable effect and coeffect grading of a concrete operation, the geometry runtime behavior, and the shim-import acceptance criterion, and it scopes out static exhaustiveness, the Lean proofs, CrossHair symbolic checking, and the pure algebraic monoid, semiring, and homomorphism laws — each left on its existing gate of basedpyright strict, `lake build`, the CrossHair backend, or a Hypothesis property test respectively (behavioral-acceptance `spec.md`, the "Behavioral surface boundary" requirement and its "stay on their existing gates" scenario).
-The spec also records the witnessing spectrum a scenario sits in: a Lean proof witnesses more than a Hypothesis property, which witnesses more than a Gherkin scenario, so a scenario is a high-legibility, low-rigor example certificate that complements but never substitutes for a property or proof.
-The full boundary table with these citations is `references/is-bdd-the-right-tool.md`, the canonical home for the routing boundary.
+A small event-sourced `ledger` package shows this boundary drawn cleanly.
+Into BDD go only the decider lifecycle and invariant rejections, the service and projection observable behavior, the observable effect and coeffect of a concrete operation, and the runtime behavior of its geometry module; static exhaustiveness, the Lean proofs, CrossHair symbolic checking, and the pure algebraic monoid, semiring, and homomorphism laws stay out, each left on its existing gate of basedpyright strict, `lake build`, the CrossHair backend, or a Hypothesis property test respectively.
+A scenario also has a place on a witnessing spectrum: a Lean proof witnesses more than a Hypothesis property, which witnesses more than a Gherkin scenario, so a scenario is a high-legibility, low-rigor example certificate that complements but never substitutes for a property or proof.
+The full boundary table with this example worked through is `references/is-bdd-the-right-tool.md`, the canonical home for the routing boundary.
 
 ## The outer loop — eight gated phases
 
@@ -105,7 +105,7 @@ A scenario's `Then` must assert an outcome, not the mechanism that produced it.
 The gate is two lines.
 First, would the wording of the `Then` change if the implementation changed but the observable behavior did not — if yes, the step is coupled to structure, not to outcome.
 Second, assert the outcome against an independent literal oracle, never against a value recomputed by the same production path that produced it, since a `Then` that recomputes its own expectation is a tautology that passes vacuously.
-The full corpus lives at its single canonical home and is not restated here: the positive and negative `safeadt` exemplars, the independent-literal-oracle rule, and the extension of that rule to Scenario Outline `Examples` columns (an expected column computed by the production path is the tautology trap at scale) are in `bdd-gherkin-formulation` at `references/observable-outcome-discipline.md`.
+The full corpus lives at its single canonical home and is not restated here: the positive and negative ledger exemplars, the independent-literal-oracle rule, and the extension of that rule to Scenario Outline `Examples` columns (an expected column computed by the production path is the tautology trap at scale) are in `bdd-gherkin-formulation` at `references/observable-outcome-discipline.md`.
 
 ## Handoff-as-gate and verification independence
 

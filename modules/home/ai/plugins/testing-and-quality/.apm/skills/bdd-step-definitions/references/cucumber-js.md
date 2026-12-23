@@ -1,7 +1,7 @@
 # cucumber-js
 
 cucumber-js (`@cucumber/cucumber`, 13.x) binds features to support code discovered by glob, and a scenario's state is the `this` of each step — a fresh World instance per scenario.
-The example below re-anchors the safeadt ledger narrative in TypeScript; the domain surface is illustrative rather than safeadt's own Python code.
+The example below re-anchors the ledger narrative of `pytest-bdd.md` in TypeScript; the domain surface is illustrative.
 
 ## Minimal feature
 

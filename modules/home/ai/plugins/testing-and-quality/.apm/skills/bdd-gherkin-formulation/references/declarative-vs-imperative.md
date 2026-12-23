@@ -67,4 +67,4 @@ In the ledger example, a step phrased as "an open account with balance 100" is a
 
 The `Then` step is where behavior-versus-implementation matters most, because a `Then` that reaches into the implementation is both brittle and undocumentary.
 An outcome should be observable — something that comes out of the system, such as a returned decision, a reconstructed balance, or a balance read through the store — and not a value buried inside the system, such as a record indexed out of a store's private dictionary.
-The full discipline for what a `Then` may assert and against what oracle, with the worked safeadt corpus, is in [`observable-outcome-discipline.md`](observable-outcome-discipline.md).
+The full discipline for what a `Then` may assert and against what oracle, with the worked ledger corpus, is in [`observable-outcome-discipline.md`](observable-outcome-discipline.md).

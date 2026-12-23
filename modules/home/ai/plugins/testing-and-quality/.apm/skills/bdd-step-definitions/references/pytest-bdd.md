@@ -1,7 +1,8 @@
 # pytest-bdd
 
 pytest-bdd is a pytest plugin rather than a standalone runner, so step definitions are ordinary pytest test modules and everything composes with the rest of the suite.
-This reference is grounded in the safeadt behavioral-acceptance layer (`src/safeadt/tests/`), the positive model for the group; the snippets are trimmed from that suite, not invented.
+The example is a small `ledger` package that ships its tests under `ledger/tests/`, and it is the positive model for the group.
+Its `decide(command, state)` returns a `Result` from the `expression` library: `Ok` with the emitted events, or `Error` with a domain reason.
 
 ## Minimal feature
 
@@ -36,10 +37,10 @@ from importlib.resources import files
 from expression import Error, Ok, Result
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from safeadt.ledger.decider import LedgerError, Overdraft, decide
-from safeadt.ledger.model import Active, Deposit, Deposited, Event, State, Withdraw
+from ledger.decider import LedgerError, Overdraft, decide
+from ledger.model import Active, Deposit, Deposited, Event, State, Withdraw
 
-scenarios(str(files("safeadt.tests.features") / "ledger" / "decider.feature"))
+scenarios(str(files("ledger.tests.features") / "decider.feature"))
 
 
 @given(parsers.parse("an open account with balance {balance:d}"), target_fixture="account_state")
@@ -72,27 +73,29 @@ def no_events_emitted(decision: Result[list[Event], LedgerError]) -> None:
     assert decision.is_error()
 ```
 
+An `Error` carries no events, so `is_error()` is all the last step needs, but it does not say which rule fired; the step before it carries the reason, by comparing with `Error(Overdraft())`.
+
 ## Run
 
 pytest-bdd needs no separate runner; collect the module like any other test.
 
 ```bash
-pytest src/safeadt/tests/test_ledger_decider_steps.py
+pytest src/ledger/tests/test_decider_steps.py
 ```
 
 ## Runner-unique idioms
 
 There is no World object; state flows through pytest fixtures, and `target_fixture="decision"` publishes a step's return under the `decision` fixture so the Then can request it by name, one fresh function-scoped graph per scenario.
 
-`scenarios(...)` binds a feature file to the module's steps; resolve the path through `importlib.resources.files("safeadt.tests.features")` so it works identically from an editable checkout and from an installed wheel, and so a co-located traceability guard resolves the same files the steps do.
+`scenarios(...)` binds a feature file to the module's steps; resolve the path through `importlib.resources.files("ledger.tests.features")` so it works identically from an editable checkout and from an installed wheel, and so a co-located traceability guard resolves the same files the steps do.
 
 `parsers.parse("{amount:d}")` gives typed capture, where `:d` yields an `int` argument; `parsers.re(...)` and `parsers.cfparse(...)` are the escape hatches, and a bare string such as `"no events are emitted"` is an exact match.
 
-Gherkin tags become pytest marks, so register them or a strict warning filter fails the run: safeadt registers each tag in the packaged `conftest.py` via `pytest_configure` calling `config.addinivalue_line("markers", ...)`, which keeps `filterwarnings = ["error"]` from turning an unregistered mark into a `PytestUnknownMarkWarning` failure, and lets `pytest -m req-decide-invariants` select by requirement.
+Gherkin tags become pytest marks, so register them or a strict warning filter fails the run: one place is the packaged `conftest.py`, where `pytest_configure` calls `config.addinivalue_line("markers", ...)` for each tag, which keeps `filterwarnings = ["error"]` from turning an unregistered mark into a `PytestUnknownMarkWarning` failure, and lets `pytest -m req-decide-invariants` select by requirement.
 
 `pytest --generate-missing <feature>` scaffolds step stubs for any unbound step — the unbound-step half of the traceability guard — while the coverage half is a plain test module (`test_traceability.py`) that resolves the shipped features through `importlib.resources` and asserts every scenario carries one `@<spec>` tag plus a known `@req-<slug>` tag and every in-scope requirement is witnessed.
 
 ## Observable outcome here
 
-Each Then binds the returned `Result` — the public decider surface — and asserts it against a hand-written literal (`Ok([Deposited(50)])`, `Error(Overdraft())`), an independent oracle that never recomputes `decide(...)`.
+Each Then binds the returned `Result` — the public decider surface — and the two that name an outcome assert it against a hand-written literal (`Ok([Deposited(50)])`, `Error(Overdraft())`), an independent oracle that never recomputes `decide(...)`.
 The full corpus of positive oracles and the labeled anti-patterns (the grade tautology, the clock private-state pierce, the shim smoke test, the weak `is_error()` that hides the domain reason) lives canonically in `bdd-gherkin-formulation/references/observable-outcome-discipline.md`.

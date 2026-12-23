@@ -84,17 +84,17 @@ The equation `map(f).filter(p) == filter(p ∘ f).map(f)` is a *free theorem* de
 ## Samplers and solvers are complementary
 
 The samplers-vs-solvers lesson is that the solver is *not strictly stronger* than the sampler: each finds bugs the other misses, so a mature setup runs both.
-The concrete evidence is from safeadt.
-When the width lower bound on `scaled_rectangle_area` is loosened from `1e-3 <= width` to `0 < width`, icontract-hypothesis finds a real counterexample in well under a second — tiny inputs underflow the product to `0.0`, violating the `result > 0.0` postcondition.
-CrossHair's SMT engine did *not* flag the same underflow, because its float reasoning does not model IEEE-754 subnormals here.
-The sampler caught a float bug the solver missed.
+The `scaled_rectangle_area` contract in the worked example below shows it.
+When the width lower bound is loosened from `1e-3 <= width` to `0 < width`, a tiny width underflows the product to `0.0` and violates the `result > 0.0` postcondition, and icontract-hypothesis finds that counterexample because it runs the real floating-point code.
+`crosshair check` 0.0.107, given 8 seconds per condition, does *not* flag the same underflow, because its float reasoning does not model IEEE-754 subnormals here.
+The sampler catches a float bug the solver misses.
 The lesson generalizes: solvers reason about an idealized model (here, floats without subnormals) and miss where the runtime diverges from that model, while samplers hit the runtime directly but only at the inputs they happen to draw.
 Neither dominates; run both, and read a green from one as coverage of its own ground, not the other's.
 
-## Worked example: safeadt (Python + Lean 4)
+## Worked example: one geometry contract (Python, with a Lean 4 spec beside it)
 
-`safeadt` is the canonical Python worked example of the single-contract hub (its clone is Python and Lean 4 only — it has *no* Rust component, so it demonstrates the Python pillars and the Lean spec beside them, never the Rust pillars).
-Its geometry layer declares one contract and consumes it three ways:
+A small geometry function shows the single-contract hub; it demonstrates the Python pillars and a Lean spec beside them, not the Rust pillars.
+It declares one contract and consumes it three ways:
 
 ```python
 @icontract.require(lambda width: 1e-3 <= width <= 1e6)
@@ -103,7 +103,7 @@ Its geometry layer declares one contract and consumes it three ways:
 @icontract.ensure(lambda result: result > 0.0)
 @beartype
 def scaled_rectangle_area(width: float, length: float, factor: float) -> float:
-    ...
+    return (width * factor) * (length * factor)
 ```
 
 icontract enforces the four predicates on every concrete call.
@@ -111,10 +111,10 @@ icontract-hypothesis reads the three `@require` bounds and infers a Hypothesis s
 CrossHair checks the same lambdas symbolically, reached either through `@settings(backend="crosshair")` on a Hypothesis test or the `crosshair check ... --analysis_kind=icontract` CLI.
 beartype answers "is it the right shape?" and icontract answers "does it satisfy φ(x)?" — types cannot express the predicate, so the two are complementary rather than redundant.
 
-The suite reports 83 tests as of its current README (61 deep-verification, 19 acceptance scenarios, 3 trace guards); cite that headline figure rather than the archived 61-test count from an older revision.
-The Lean 4 spec beside the Python proves the load-bearing laws — the projection homomorphism and the degree-2 area homogeneity — and each carries a `#print axioms` gate reported to show only `propext` with no `sorryAx`.
-That Lean-green claim is asserted from the safeadt README and its `docs/correspondence.md`, not independently rebuilt in this authoring, and the correspondence between the Lean laws and the Python tests is evidenced prose-and-test, not mechanically verified — there is no Charon or Aeneas round trip in safeadt.
-The tool-integration friction this example surfaced — the beartype claw hook crashing CrossHair's native importer, the `_hypothesis_compat` shim, and the two basedpyright strict relaxations — is documented in `references/tool-integration-sharp-edges.md`.
+A Lean 4 spec beside the Python can prove the load-bearing laws: here the degree-2 area homogeneity, and for an event-sourced module the projection homomorphism.
+One workable gate for each proved law is `#print axioms`, passing when it shows only standard axioms such as `propext` and no `sorryAx`.
+Such a proof is about the Lean model, not about the Python: the correspondence between the two rests on prose and on property tests that mirror each law, so it is checked, not mechanically verified, because no Charon or Aeneas round trip covers Python.
+The friction between these tools — the beartype claw hook crashing CrossHair's native importer, the Hypothesis compatibility shim, and the two basedpyright strict relaxations — is documented in `references/tool-integration-sharp-edges.md`.
 
 ## Theory mapping (stated as routing)
 

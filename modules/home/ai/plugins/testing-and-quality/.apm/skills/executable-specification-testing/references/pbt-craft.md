@@ -63,7 +63,7 @@ The design task in both is choosing the reference model at the right abstraction
 
 A metamorphic relation is the tool for a function whose single output has no independent oracle — you cannot say what `f(x)` should be, but you know a relationship between `f(x)` and `f(t(x))` for some transformation `t`.
 The property asserts that relation rather than an exact value.
-Canonical relations: an idempotent operation, `f(f(x)) == f(x)`; a permutation-invariant one, `f(shuffle(xs)) == f(xs)`; a scale relation, `f(k·x) == g(k)·f(x)` (the safeadt geometry `area(scale(k, s)) == k*k * area(s)` degree-2 homogeneity is exactly this shape, and it is proved in the Lean spec as `area_scale_homogeneous`); an additive one for a homomorphism, `f(xs ++ ys) == f(xs) <> f(ys)`; or a round-trip, `decode(encode(x)) == x`.
+Canonical relations: an idempotent operation, `f(f(x)) == f(x)`; a permutation-invariant one, `f(shuffle(xs)) == f(xs)`; a scale relation, `f(k·x) == g(k)·f(x)` (the degree-2 homogeneity of area, `area(scale(k, s)) == k*k * area(s)`, is exactly this shape, and a Lean spec can prove it for every shape); an additive one for a homomorphism, `f(xs ++ ys) == f(xs) <> f(ys)`; or a round-trip, `decode(encode(x)) == x`.
 
 The relation is *chosen and domain-specific*, which is what separates it from a free theorem.
 A free theorem such as the map/filter commutation is entailed by a polymorphic type and holds for every well-typed inhabitant; a metamorphic relation is a fact about *this* function's semantics that the type does not force, so it earns a test.

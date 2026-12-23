@@ -97,7 +97,7 @@ It fails when the assertion reaches behind a protocol into private state — ind
 It passes when the outcome is read through the public surface the feature is documenting, such as the balance obtained through the store's read-through rather than the store's internal dictionary.
 
 Together the two tests give the observable-outcome rule in one breath: assert an observable outcome against an independent literal oracle, and never re-derive it through the production path or fish it out of private state.
-The nine-scenario safeadt corpus that teaches this rule case by case — the positive exemplars, the labeled anti-patterns, the file-and-line citations, and the Scenario Outline caveat — lives in [`references/observable-outcome-discipline.md`](references/observable-outcome-discipline.md).
+The ledger corpus that teaches this rule case by case — the positive exemplars, the labeled anti-patterns, and the Scenario Outline caveat — lives in [`references/observable-outcome-discipline.md`](references/observable-outcome-discipline.md).
 Consult it whenever you are unsure whether a Then is a genuine check or a tautology in Gherkin clothing.
 
 ## Is BDD the right tool?
@@ -128,12 +128,12 @@ If the answer is unclear, reformulate the scenario or take it back to discovery.
 
 ## Common mistakes
 
-The recurring formulation faults each have a fix, and the safeadt corpus supplies a labeled anti-pattern for the sharp ones.
+The recurring formulation faults each have a fix, and the ledger corpus supplies a labeled anti-pattern for the sharp ones.
 A Rule that describes a mechanism is fixed by stating the business rule; test-label data ("thing-a") is fixed by a vivid consistent narrative; an Example name that restates its Rule is fixed by naming the specific instance; several rules crammed under one `Rule:` are fixed by splitting.
 
 The dangerous mistakes are the ones that produce a green scenario proving nothing.
 A grade assertion compared against the identical constructor the production code stored is a tautology and routes to a property or law test; a Then that indexes a store's private streams reaches behind the protocol and should assert through the public surface; a Then whose When swallowed the exception under test over a vacuous Given is an import smoke test in Gherkin clothing and belongs in a regression test; a weak `is_error()` that hides which domain reason fired should name the instance and assert the domain reason.
-Each of these is documented with its exact assertion and file-and-line citation in [`references/observable-outcome-discipline.md`](references/observable-outcome-discipline.md); the table in [`references/brief-checklist.md`](references/brief-checklist.md) collects the craft-level faults.
+Each of these is documented with its exact assertion in [`references/observable-outcome-discipline.md`](references/observable-outcome-discipline.md); the table in [`references/brief-checklist.md`](references/brief-checklist.md) collects the craft-level faults.
 
 ## Cross-references
 
@@ -151,4 +151,3 @@ Each of these is documented with its exact assertion and file-and-line citation 
 
 The BRIEF framework, the Rules-versus-Examples grouping, the formulation checklist, and the review process are adapted from yaks by Matt Wynne, released under the MIT licence, de-branded and re-anchored on the ledger narrative; yaks itself credits the underlying work of Seb Rose ("Keep Your Scenarios BRIEF") and Liz Keogh ("Acceptance Criteria vs. Scenarios").
 The declarative-over-imperative treatment, the implementation-change litmus, the conjunction-step and feature-coupled anti-patterns, the one-thing-per-Given rule, and the Gherkin constructs are cited and paraphrased from the cucumber documentation (bdd/better-gherkin, guides/anti-patterns, bdd/who-does-what, gherkin/reference).
-The observable-outcome corpus embeds exemplars from the user's own safeadt project, cited to its source test tree.

@@ -12,7 +12,7 @@ These four attributes are exactly what both the strategy-inference bridge and th
 
 - `icontract/icontract/_checkers.py:45-52` — `find_checker` probes `__preconditions__`/`__postconditions__`.
 - `icontract/icontract/_checkers.py:869-871` — the `setattr` of the three lists; `1219-1228` — `cls.__invariants__`.
-- `icontract/icontract/__init__.py:27-52` — `require`, `snapshot`, `ensure`, `invariant` re-exported from `icontract._decorators`; `Contract`/`Snapshot` from `icontract._types` (line numbers read from an unnumbered `cat`, so treat file+symbol as authoritative and the exact lines as approximate).
+- `icontract/icontract/__init__.py` — `require`, `snapshot`, `ensure`, `invariant` re-exported from `icontract._decorators`; `Contract`/`Snapshot` from `icontract._types`.
 
 ## Engine 1: runtime enforcement
 
@@ -30,7 +30,7 @@ Postconditions, snapshots, and class invariants do not shape the inferred strate
 - Bounds-to-strategy bridge: `_infer_min_max_from_preconditions` folds each precondition's `ast.Compare` into tightest inclusive/exclusive min/max; `_make_strategy_with_min_max_for_type` maps `int` to `integers(min,max)` (adjusting for exclusive bounds since `integers()` is inclusive) and `float` to `floats(..., exclude_min/exclude_max)`, keeping `Fraction`/`Decimal` bounds as runtime filters. `icontract-hypothesis/icontract_hypothesis/__init__.py:361-437` and `440-480+`.
 - Uninterpretable clauses: `_rewrite_condition_as_filter_on_kwargs` recompiles a non-comparison precondition into a Hypothesis `.filter(...)` over the generated kwargs, raising `NotImplementedError` for the `_ARGS` special argument. This is the "bound could not be inferred, so it became a filter" sharp edge that can slow generation or trip a `FailedHealthCheck`. `icontract-hypothesis/icontract_hypothesis/__init__.py:809-878` (`_ARGS` guard 817-822).
 
-In safeadt this bridge is exercised by `icontract_hypothesis.test_with_inferred_strategy(scaled_rectangle_area)` at `src/safeadt/tests/test_geometry.py:47`.
+For the `scaled_rectangle_area` function of the SKILL body's worked example, the whole property test is the one call `icontract_hypothesis.test_with_inferred_strategy(scaled_rectangle_area)`.
 
 ## Engine 3: symbolic/concolic checking (CrossHair)
 
@@ -53,7 +53,7 @@ CrossHair's `IcontractParser` is the symmetric introspector to icontract-hypothe
 - `CrossHair/crosshair/condition_parser.py:732-881` — `IcontractParser` (`find_checker` 748, unwrap loop 750-755, `__preconditions__` DNF 770-811, snapshots to `Old` 813-822, postconditions 835-846, `__invariants__` 864).
 - `CrossHair/crosshair/condition_parser.py:1208-1232` — `_PARSER_MAP` and the `condition_parser(analysis_kinds)` factory that builds a `CompositeConditionParser`; `558-590` — the first-parser-wins loop. `crosshair/options.py:223-226` — the default `analysis_kind` is `(PEP316, icontract, deal)`.
 
-safeadt reaches CrossHair both ways: `@settings(backend="crosshair", deadline=None, max_examples=20)` at `src/safeadt/tests/test_geometry.py:24`, and the `crosshair check src/safeadt/geometry.py --analysis_kind=icontract` recipe in its `justfile`.
+One module can use both surfaces: `@settings(backend="crosshair", deadline=None, max_examples=20)` on a `@given` test of the function, and `crosshair check geometry.py --analysis_kind=icontract` on the module that defines it.
 
 ## deal as a peer contract dialect
 
@@ -64,4 +64,4 @@ deal is a second Python design-by-contract dialect that CrossHair supports throu
 - `deal/deal/__init__.py:18-20` and `deal/introspection/__init__.py:25-27` — the decorator and introspection surfaces.
 
 Two deal sharp edges worth knowing before choosing it over icontract for a CrossHair run: `DealParser.get_class_invariants` returns `[]` unconditionally, so `@deal.inv(...)` is silently dropped under CrossHair symbolic analysis even though icontract's `@invariant` is honored (`condition_parser.py:1002-1003` vs `863-881`); and a deal `Has` side-effect marker in `{"write","network","stdin","syscall"}` aborts analysis of that function (`condition_parser.py:884-893` and `964-970`).
-safeadt deliberately keeps icontract as the source of truth and treats deal as the documented peer rather than the primary.
+For these two reasons a project that wants all three engines can keep icontract as its source of truth and treat deal as the documented peer.

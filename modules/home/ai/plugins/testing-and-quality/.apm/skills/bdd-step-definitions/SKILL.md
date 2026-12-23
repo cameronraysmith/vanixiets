@@ -44,7 +44,7 @@ Across all three, the typed capture (`:d`, `{int}`, a `FromStr` target) is what 
 ## Organize by domain concept, not by feature file
 
 Bind steps by the domain concept they exercise, not one step-definition module per feature file.
-The safeadt suite is split by capability — decider steps, service steps, grade steps — so each module is reusable across whatever features touch that concept, mirroring the ubiquitous language (see `preferences-domain-modeling`).
+A ledger suite, for example, can be split by capability — decider steps, service steps, grade steps — so each module is reusable across whatever features touch that concept, mirroring the ubiquitous language (see `preferences-domain-modeling`).
 One step-definition file per feature file is the documented feature-coupled-step-definitions anti-pattern: it duplicates glue and couples reuse to file layout.
 Its line-level cousin is the conjunction step, a single step that folds two facts into one line and forces its body to do two things; that smell is owned upstream by `bdd-gherkin-formulation`, but it surfaces here as a step body that cannot stay single-purpose.
 
@@ -54,7 +54,7 @@ Every Then binding reduces to a two-line rule.
 First, bind the observed value from the public surface a real caller would use — the returned `Result`, the reconstructed state, `balance_of(store, _STREAM)` — never a private field.
 Second, assert that value against an independent oracle, a literal you wrote by hand such as `== Active(60)` or `== Error(Overdraft())`, not a value the production path recomputes for you.
 
-The one-line negative to recognize: the safeadt clock scenario reaches `store.streams[_STREAM]` behind the `EventStore` protocol (`test_ledger_service_steps.py:88-89`), a private-state-piercing Then that stays green even if the public read-through breaks; assert through the public surface instead.
+The one-line negative to recognize: a clock scenario that reaches `store.streams[_STREAM]` behind the `EventStore` protocol is a private-state-piercing Then that stays green even if the public read-through breaks; assert through the public surface instead.
 This is the same trap that a Scenario Outline hits at scale when an Examples column holds a value the production path computes rather than an independent literal.
 The full corpus — the decider's independent literal oracles, the grade tautology, the shim smoke test dressed as a scenario, the weak `is_error()` that hides the domain reason, and the Scenario-Outline extension of the independent-oracle rule — lives canonically in `bdd-gherkin-formulation/references/observable-outcome-discipline.md`.
 Do not duplicate that corpus here; cite the litmus and point.
@@ -69,21 +69,21 @@ The three reference files each carry a minimal `.feature`, a step-definition fil
 | cucumber-rs | `World::run("tests/features/...")` in a `harness = false` `[[test]]` | `cargo test --test <name>` | [`references/cucumber-rs.md`](references/cucumber-rs.md) |
 | cucumber-js | `paths` + `import` globs in the config | `npx cucumber-js` | [`references/cucumber-js.md`](references/cucumber-js.md) |
 
-The pytest-bdd reference is grounded near-verbatim in the safeadt suite and serves as the positive model; the other two re-anchor the same ledger narrative in their language's idiom.
+The pytest-bdd reference is the fullest and serves as the positive model; the other two re-anchor the same ledger narrative in their language's idiom.
 
 ## Traceability and CI wiring
 
 Tag every scenario with one `@<spec>` capability tag and at least one `@req-<slug>` requirement tag, and let the runner surface them.
-pytest-bdd applies each Gherkin tag as a pytest mark, so register the tags where the runner expects them — safeadt does this in the packaged `conftest.py` via `pytest_configure` calling `config.addinivalue_line("markers", ...)` so that `filterwarnings = ["error"]` does not turn an unregistered mark into a failure — and select with `pytest -m <tag>`.
+pytest-bdd applies each Gherkin tag as a pytest mark, so register the tags where the runner expects them — for example in the packaged `conftest.py`, via `pytest_configure` calling `config.addinivalue_line("markers", ...)`, so that `filterwarnings = ["error"]` does not turn an unregistered mark into a failure — and select with `pytest -m <tag>`.
 cucumber-rs and cucumber-js expose the same tags as run-time filters (`--tags`).
-A guard test then resolves the shipped `.feature` files and asserts the trace is intact — every scenario carries its tags and every in-scope requirement is witnessed by at least one scenario — exactly as safeadt's `test_traceability.py` does through `importlib.resources`.
+A guard test then resolves the shipped `.feature` files (in Python, for example, through `importlib.resources`) and asserts the trace is intact — every scenario carries its tags and every in-scope requirement is witnessed by at least one scenario.
 The unbound-step half of that guard is the runner's own scaffolding path (`pytest --generate-missing` for pytest-bdd) or its strict undefined-step exit code.
 
 ## Cross-references
 
 These pointers all run upward, out of the runner layer.
 
-- `bdd-gherkin-formulation` authors the `.feature` files this skill binds and is the canonical home of the observable-outcome discipline and its safeadt corpus.
+- `bdd-gherkin-formulation` authors the `.feature` files this skill binds and is the canonical home of the observable-outcome discipline and its ledger corpus.
 - `atdd-outer-loop` owns the when-BDD gate (Gate 1) and the ATDD orchestration this runner sits inside.
 - `test-driven-development` and `subagent-driven-development` are the inner red-green-refactor loop each step body drives and the fresh-agent dispatch that runs it.
 - `preferences-validation-assurance` calibrates severity and test adequacy — whether a scenario's oracle is severe enough to fail under a plausible wrong implementation.

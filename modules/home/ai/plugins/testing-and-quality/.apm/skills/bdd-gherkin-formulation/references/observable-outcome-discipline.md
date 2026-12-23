@@ -1,8 +1,13 @@
 # The observable-outcome discipline
 
-This is the canonical statement of the discipline for the whole two-layer BDD group, and the canonical home of the safeadt teaching corpus.
+This is the canonical statement of the discipline for the whole two-layer BDD group, and the canonical home of its teaching corpus.
 Other skills state the one-line litmus and point here; only this file carries the full corpus.
-The exemplars are drawn from the user's own safeadt project and cited to its source test tree at `src/safeadt/tests/` (not the `.venv` mirror).
+
+The exemplars are `Then` assertions from the pytest-bdd steps of one small Python package, `ledger`.
+Its decider, `decide(command, state)`, returns `Ok` with the list of emitted events or `Error` with a domain reason, and a state such as `Active(100)` is reconstructed by folding the event history.
+Its service, `handle`, runs a command against an `EventStore` protocol and a clock, and `balance_of(store, stream)` is the public projection that reads a balance back.
+`_STREAM` and `_INSTANT` are constants of the step module: the account's stream name and the instant the test clock is fixed at.
+Two examples come from beside the ledger: a geometry module with an `area` function, and a compatibility shim that must run before a dependency can be imported.
 
 ## The two rules
 
@@ -28,7 +33,7 @@ If it reaches behind a protocol into private state, it couples the living docume
 The decider asserts an emission against an independent literal.
 
 ```python
-assert decision == Ok([Deposited(amount)])   # test_ledger_decider_steps.py:84
+assert decision == Ok([Deposited(amount)])
 ```
 
 The scenario deposits 50 into an open account with balance 100, and the `Then` compares the decision against the literal `Ok([Deposited(50)])`.
@@ -37,8 +42,8 @@ The expected event list is written by the author, not recomputed by calling `dec
 The decider asserts a rejection against an independent domain-reason literal.
 
 ```python
-assert decision == Error(Overdraft())          # test_ledger_decider_steps.py:99
-assert decision == Error(NonPositiveAmount())   # test_ledger_decider_steps.py:103
+assert decision == Error(Overdraft())
+assert decision == Error(NonPositiveAmount())
 ```
 
 The expected error is a specific domain reason, so the assertion fails if the decider rejects for the wrong invariant or accepts; it names which invariant fired rather than merely that something failed.
@@ -46,7 +51,7 @@ The expected error is a specific domain reason, so the assertion fails if the de
 The reconstruction asserts a balance against an independent literal.
 
 ```python
-assert reconstructed == Active(balance)   # test_ledger_decider_steps.py:136-137
+assert reconstructed == Active(balance)
 ```
 
 Given an event history of an opening, a deposit of 100, and a withdrawal of 40, the `Then` asserts the reconstructed state equals the literal `Active(60)`.
@@ -55,7 +60,7 @@ The author computed 60 by hand from the narrative; the fold is not re-run to pro
 The service asserts a balance read through the public surface.
 
 ```python
-assert balance_of(store, _STREAM) == 60   # test_ledger_service_steps.py:73
+assert balance_of(store, _STREAM) == 60
 ```
 
 The balance is obtained through the public projection `balance_of` over the store — the same read-through surface the feature documents — and compared against the literal `60`, satisfying both rules at once: an independent oracle and the public surface.
@@ -63,7 +68,7 @@ The balance is obtained through the public projection `balance_of` over the stor
 Geometry is a positive exemplar with a caveat.
 
 ```python
-assert math.isclose(area_value, math.pi * radius**2)   # test_geometry_steps.py:64
+assert math.isclose(area_value, math.pi * radius**2)
 ```
 
 The oracle recomputes the same closed form, pi times the radius squared, that the production `area` path uses, so the two agree by construction on the formula; this is only weakly independent.
@@ -78,17 +83,18 @@ The tautological grade oracle asserts a value against the constructor that produ
 
 ```python
 # effect = grade_of(handle).effect
-assert effect == EffectGrade.of(EffectAtom.Read, EffectAtom.Append)   # test_grades_steps.py:39-40
+assert effect == EffectGrade.of(EffectAtom.Read, EffectAtom.Append)
 ```
 
-`EffectGrade.of(Read, Append)` is the identical constructor the `@graded` decorator stored on `handle`, so the `Then` compares the value against the very thing that was put there; on an unenforced grade this is `x == x`.
+Here `@graded` is a decorator that records on `handle` which effects it performs, and nothing checks that record at runtime.
+`EffectGrade.of(Read, Append)` is the identical constructor the decorator stored, so the `Then` compares the value against the very thing that was put there; on an unenforced grade this is `x == x`.
 Route: this is a claim about an algebra, not an observable behavior — move it to a property or law test (preferences-algebraic-laws), or make the grade enforced so that violating it becomes observable.
 
 The private-state inspection reaches behind the `EventStore` protocol.
 
 ```python
-envelopes = store.streams[_STREAM]                                    # test_ledger_service_steps.py:88
-assert [envelope.occurred_at for envelope in envelopes] == [_INSTANT]  # test_ledger_service_steps.py:89
+envelopes = store.streams[_STREAM]
+assert [envelope.occurred_at for envelope in envelopes] == [_INSTANT]
 ```
 
 It indexes the store's private `streams` dictionary and reads each envelope's `occurred_at` field, coupling the scenario to an implementation detail a domain expert never sees.
@@ -98,8 +104,8 @@ The import smoke test wears Gherkin clothing.
 
 ```python
 try:
-    import icontract_hypothesis   # test_shim_steps.py:24
-except AttributeError:            # test_shim_steps.py:25
+    import icontract_hypothesis
+except AttributeError:
     return None
 ```
 
@@ -109,11 +115,11 @@ Route: keep the import check as a plain regression or smoke test; it is a real c
 The reason-hiding weak assertion confirms only that something failed.
 
 ```python
-assert decision.is_error()   # test_ledger_decider_steps.py:119
-assert result.is_error()     # test_ledger_service_steps.py:78
+assert decision.is_error()  # in a decider step
+assert result.is_error()    # in a service step
 ```
 
-`is_error()` does not say which domain reason fired, so a decider that rejected for the wrong invariant would still pass; and the overdraft rule is never exercised end to end at the service surface — only the decider sees it.
+`is_error()` does not say which domain reason fired, so a decider that rejected for the wrong invariant would still pass; and when the service step asserts only this, the overdraft rule is never exercised end to end at the service surface — only the decider sees it.
 Route: name the instance and assert the domain reason, and add a scenario that drives an overdrawing withdrawal through the service so the rejection is observed at the public surface.
 
 ## The Scenario Outline trap at scale

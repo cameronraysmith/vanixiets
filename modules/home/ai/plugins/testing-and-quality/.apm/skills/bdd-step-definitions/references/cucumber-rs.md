@@ -1,7 +1,7 @@
 # cucumber-rs
 
 cucumber-rs (crate `cucumber`, 0.23.x, Rust 1.88+) is a fully native runner with no external test process: a scenario's state is a `#[derive(cucumber::World)]` struct, steps are attribute-tagged functions, and the runner is your own async binary.
-The example below re-anchors the safeadt ledger narrative in Rust; the domain surface is illustrative rather than safeadt's own Python code.
+The example below re-anchors the ledger narrative of `pytest-bdd.md` in Rust; the domain surface is illustrative.
 
 ## Minimal feature
 
