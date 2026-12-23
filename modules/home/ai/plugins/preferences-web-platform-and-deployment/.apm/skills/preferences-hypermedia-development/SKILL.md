@@ -35,7 +35,7 @@ The Decider pattern (fmodel-rust) enforces this structurally: `decide` and `evol
 | [05-web-components.md](05-web-components.md) | Thin wrapper pattern for third-party libraries (charts, editors, maps), vanilla vs Lit, morph exclusion, event design, memory cleanup |
 | [06-templating.md](06-templating.md) | Type-safe server-side templating, lazy vs eager evaluation, ID strategy for morphing, security (escaping, sanitization), testing patterns |
 | [07-event-architecture.md](07-event-architecture.md) | Event sourcing with SSE, CQRS pattern for hypermedia, event log as authority, real-time projections |
-| [08-analytics-data-serving.md](08-analytics-data-serving.md) | DuckDB analytics via async-duckdb in axum handlers, query result serialization for SSE, predicate pushdown from UI interactions, httpfs remote data access, cache strategy |
+| [08-analytics-data-serving.md](08-analytics-data-serving.md) | Analytics in axum handlers with DataFusion over Lance, or DuckDB via async-duckdb; query result serialization for SSE, predicate pushdown from UI interactions, remote data access, cache strategy |
 
 ## When to use hypermedia architecture
 
@@ -87,6 +87,6 @@ It demonstrates the Go-style handler pattern `(Context, Writer) -> None`, declar
 - `preferences-domain-modeling` - functional domain modeling, smart constructors
 - `preferences-railway-oriented-programming` - Result-based error handling
 - `preferences-distributed-systems` - event log authority, CQRS, idempotency patterns
-- `preferences-data-modeling` - materialized views, DuckDB/DuckLake patterns
+- `preferences-data-modeling` - materialized views, table formats and query engines
 - `preferences-rust-development` - Rust-specific patterns (integrates with Datastar-Rust/hypertext)
 - `preferences-typescript-nodejs-development` - TypeScript patterns for Node.js backends

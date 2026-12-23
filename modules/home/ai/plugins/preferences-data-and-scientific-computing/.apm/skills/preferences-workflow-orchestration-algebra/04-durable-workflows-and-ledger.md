@@ -1,0 +1,67 @@
+# Durable workflows with a ledger of built tables
+
+Read this when a data pipeline is to run inside a Rust service instead of a separate orchestrator, or when someone proposes durable workflows as a replacement for one.
+
+Nothing on this page has been run as a whole.
+It is the algebra of this skill applied to other parts, and the first project that builds it should correct it.
+
+## What an orchestrator does, in parts
+
+An asset orchestrator such as Dagster does four things, and only the last is about running code:
+
+| Part | In Build Systems à la Carte | In Dagster | In a Rust service |
+|---|---|---|---|
+| Which tables exist and what each is built from | the `Tasks` term | asset graph | a graph declared as data in the code |
+| What was built, from which inputs | the trace store | materializations and data versions | a ledger table |
+| Which tables are out of date | the rebuilder | staleness rules | a query over the graph and the ledger |
+| Running the steps, with retries, across crashes | the scheduler's execution | executor | a durable workflow library |
+
+A durable workflow library gives the fourth part.
+It remembers how far a run has come, so a crash resumes rather than restarts.
+It does not know what a table is, that one is built from another, or that an input has changed since.
+Without the ledger, the only safe answer to "what must be rebuilt?" is "everything".
+
+## The ledger
+
+Write one row for every table version a step has built:
+
+- the table and its partition, if it has one;
+- the version of the table that was written, for Lance its dataset version, and a hash of its content;
+- the version of the step that wrote it, declared by hand or hashed from the step's own definition;
+- every input, with the version that was read and the content hash of that version;
+- the workflow run, and when it finished.
+
+A table is out of date when it has no row, when the step's version has changed since, or when the content hash of an input's latest row differs from the one it read.
+Take the hash over the rows, independent of their order, when the table is written; a hash of the data files or the manifest changes with compaction and brings back the first problem below.
+
+Three choices in that rule matter:
+
+- **Compare with the ledger, not with the dataset.** A Lance dataset gains a version from compaction, from building an index and from any other commit, with the same rows in it. A rule that asks for the newest dataset version makes everything below it out of date after routine maintenance.
+- **Use the step's version, not the service's.** With the service's version, every release rebuilds every table.
+- **Decide in order, while running.** Take the tables in topological order and decide each one only after its inputs have been brought up to date. A table below a stale one looks current until then. If the rebuilt input has the same content as before, the tables below it stay as they are; this is early cutoff. A list made before running can only say what might be rebuilt: every stale table and everything below it.
+
+Source tables have no step that builds them.
+Give each a ledger row when it is taken in, with its content hash, so that the same rule applies to them.
+
+Read each input at the version the ledger row will name, not at "latest", or the row states something that did not happen.
+That version must still exist: cleaning up old versions deletes it unless something holds it, so tag the versions that current ledger rows and unfinished runs name, or set the clean-up to keep them.
+
+## Rules for the steps
+
+- **The graph is a value.** Declare tables and their inputs as data, so it can be listed, drawn and checked for cycles without running anything. Dependencies found only while running are the harder, dynamic case; keep them inside one step where possible.
+- **Workflow code decides, activities act.** A durable workflow is replayed from its history, so its own code must be deterministic: no clock, randomness, or input and output. Those belong in activities.
+- **An activity may run twice.** Give each step a key made of the table, the partition and the run, and let it recognize a version it has already written. Lance can carry such a key in the properties of the transaction.
+- **The table first, then the ledger.** They are two writes, and no transaction covers both. If the process stops between them, the retry finds the version by its key and writes the missing row. The other order would record a version that does not exist.
+- **Loading what was stored returns it.** The law `load ∘ store = id` from [03-fp-discipline-and-enforcement.md](03-fp-discipline-and-enforcement.md) holds here too. Test it on generated record batches, including empty ones, nulls and nested columns.
+
+## Choosing
+
+Prefer this arrangement when the service is written in Rust, the pipeline is part of it, and the graph is small enough to read.
+
+Prefer an asset orchestrator when the project already uses one, when the steps are mostly Python, or when people need what it brings ready-made: a web interface over the graph, backfills over many partitions, schedules and sensors.
+
+A step in Python or on a rented machine fits either arrangement.
+It is an activity that reads its inputs at given versions, writes one table version and returns that version.
+
+`preferences-rust-development` lists library candidates with their maturity, in its application stack page.
+`preferences-distributed-systems` covers idempotence and retries in general.

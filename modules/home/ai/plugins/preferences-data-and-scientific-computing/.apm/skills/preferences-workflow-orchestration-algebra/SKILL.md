@@ -2,17 +2,24 @@
 name: preferences-workflow-orchestration-algebra
 description: >
   Algebraic and categorical reading of data/pipeline workflow orchestrators (Dagster, Flyte)
-  through the Build Systems à la Carte lens, plus the functional-programming and CCV discipline
-  for the gaps the orchestrator does not enforce itself. Scoped to data-pipeline orchestration,
-  not agent/subagent workflow DAGs. Load when mapping a Dagster asset graph to a free-term /
-  store-interpreter structure, choosing between asset-based and task-based orchestrators,
-  writing a lawful IO manager, reasoning about static-vs-dynamic dependencies in a pipeline,
-  or enforcing type-safe FP discipline on Dagster or Flyte pipelines in Python.
+  through the Build Systems à la Carte lens, the same structure built from durable workflows in
+  Rust plus a ledger of built tables, and the functional-programming and CCV discipline for the
+  gaps an orchestrator does not enforce itself. Scoped to data-pipeline orchestration, not
+  agent/subagent workflow DAGs. Load when running a data pipeline inside a Rust service, deciding
+  what must be rebuilt, mapping a Dagster asset graph to a free-term / store-interpreter
+  structure, choosing between orchestrators, writing a lawful IO manager, reasoning about
+  static-vs-dynamic dependencies, or enforcing type-safe FP discipline on Dagster or Flyte pipelines.
 ---
 
 # Workflow orchestration algebra
 
 The Dagster asset layer is a thin coat of branding over a free-construction-plus-interpreter pattern, and reading it through Build Systems à la Carte is unusually clean precisely because of that.
+
+## Where to start
+
+For new work whose service is written in Rust, read [04-durable-workflows-and-ledger.md](04-durable-workflows-and-ledger.md): it runs the pipeline inside the service, and says when an orchestrator is the better choice.
+For a project on Dagster or Flyte, the rest of this skill applies directly.
+Dagster is the worked example throughout because its parts match the algebra most closely, not because it is the default.
 
 ## Thesis
 
@@ -111,6 +118,7 @@ When this skill needs an operational API it defers to `dagster-expert` by refere
 | [01-dagster-categorical-mapping.md](01-dagster-categorical-mapping.md) | you need the per-primitive rationale, exact API symbols, and the derivation behind each row of the mapping table |
 | [02-asset-vs-task-spectrum.md](02-asset-vs-task-spectrum.md) | choosing between asset-based and task-based orchestrators, or placing Airflow / Flyte v2 / Dagster on the constraint axis |
 | [03-fp-discipline-and-enforcement.md](03-fp-discipline-and-enforcement.md) | enforcing FP-law discipline on a pipeline, writing a lawful IO manager, or wiring CCV regulators onto Dagster definitions |
+| [04-durable-workflows-and-ledger.md](04-durable-workflows-and-ledger.md) | running a pipeline inside a Rust service, or judging whether durable workflows can replace an orchestrator |
 
 ## Cross-references
 

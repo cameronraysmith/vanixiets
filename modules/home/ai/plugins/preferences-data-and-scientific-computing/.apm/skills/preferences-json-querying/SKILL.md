@@ -25,6 +25,9 @@ Choose the right tool based on your task's characteristics.
 Use DuckDB when you think in SQL (SELECT, GROUP BY, JOIN).
 Use jaq when you think in transformations (map, filter, reshape).
 
+Both are tools for a person or an agent at a shell.
+Using DuckDB here says nothing about which engine an application should embed; for that see `preferences-data-modeling`.
+
 ## DuckDB JSON patterns
 
 ### Basic querying
@@ -317,10 +320,7 @@ duckdb -c "SELECT * FROM 'large.parquet' WHERE condition"
 
 ## Tool availability
 
-Both tools are available in the nix configuration:
-- `duckdb` via `database/tools.nix`
-- `jaq` via `development/tools.nix`
-- `jq` via `programs.jq.enable` (jaq is drop-in compatible)
+`duckdb` and `jaq` are both packaged in nixpkgs, so `nix shell nixpkgs#duckdb nixpkgs#jaq` provides them where they are not installed.
 
 jaq uses identical syntax to jq but runs 5-10x faster.
 Existing jq scripts work with jaq without modification.

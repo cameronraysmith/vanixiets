@@ -7,7 +7,11 @@ description: Data modeling conventions including Arrow-based columnar interchang
 
 ## Scope and purpose
 
-This document covers data modeling for data pipelines and analytics using Apache Arrow as the in-memory interchange format, DuckDB as the query engine, DuckLake for lakehouse catalog management, and SQLMesh for data transformation and build orchestration.
+This document covers data modeling for data pipelines and analytics, with Apache Arrow as the in-memory interchange format and as the contract for every table.
+
+**Default for new work:** declare each table's schema once, in Arrow, and check every row type against it; store the table in Lance; query it with DataFusion inside the Rust service that owns it.
+The sections on DuckDB, DuckLake and SQLMesh are for projects that use them, and DuckDB stays a good tool for exploring files at a shell.
+An existing project's stack wins.
 
 What this document covers:
 - Arrow columnar format as the interoperability substrate across language runtimes
@@ -109,12 +113,13 @@ Key principles from ADT design:
 
 Within a sufficiently expressive specification language (Lean 4 or Idris 2, the QMADTT-expressive tier, whose type-theoretic grounding is owned by preferences-theoretical-foundations and whose tier placement is set by preferences-computational-system-taxonomy) types split by how they lower to each target, a split worth naming the lowering-path bifurcation.
 Domain-direct types are the sum-rich domain and implementation algebra that the transforms pattern-match on; they lower directly to each target language (Rust enums, Python Expression tagged unions) with no intermediate schema language, and are owned by preferences-domain-modeling, whose verified Lean-to-Rust leg is refinement-driven-development.
-Schema-factored types are the product-oriented columnar, table, and record data-schema types (data we ingest or derive through transformation), and these factor through a schema-first multi-target binding generator, LinkML, where one YAML schema mechanically emits pydantic, SQL DDL, JSON Schema, protobuf, and TypeScript bindings on demand, plus an ontology overlay (SHACL, OWL, and RDF emission, with ontology binding via class_uri, slot_uri, and CURIE-bound enums).
+Schema-factored types are the product-oriented columnar, table, and record data-schema types (data we ingest or derive through transformation), and each of these has one schema authority from which every binding is generated or against which it is checked.
+That authority can be an Arrow schema written in Rust, one generated from the specification, or a schema-first multi-target generator such as LinkML, where one YAML schema mechanically emits pydantic, SQL DDL, JSON Schema, protobuf, and TypeScript bindings on demand, plus an ontology overlay (SHACL, OWL, and RDF emission, with ontology binding via class_uri, slot_uri, and CURIE-bound enums).
 LinkML belongs to the same codegen-from-one-schema family as sqlc; see preferences-schema-versioning for that toolchain.
-The two arms exist because of a sum-versus-product expressiveness gap: frame-based and relational schemas cannot faithfully carry exhaustiveness-checked discriminated sums (A + B + C), so sums stay domain-direct and only product-oriented schemas factor through LinkML.
+The two arms exist because of a sum-versus-product expressiveness gap: frame-based and relational schemas cannot faithfully carry exhaustiveness-checked discriminated sums (A + B + C), so sums stay domain-direct and only product-oriented schemas go through a schema language.
 The legs are also epistemically asymmetric, in that a schema-to-bindings lowering is mechanical and drift-checkable, whereas an upstream-spec-to-schema projection (when one exists) is not necessarily a witnessed functor.
 That asymmetry yields the projection caveat: when an upstream structural source of truth exists, a data or table schema is a projection of it, not the root.
-The spec-anchored instance of this bifurcation, with Lean as the structural source of truth projecting to a LinkML skeleton and on to a single Arrow oracle, is the Nucleus pattern; see nucleus-platform for that instance rather than restating its mechanism here.
+The spec-anchored instance of this bifurcation, with Lean as the structural source of truth and one Arrow schema authority for each table, is the Nucleus pattern; see nucleus-platform for that instance rather than restating its mechanism here.
 
 ## Incremental processing patterns
 
@@ -170,28 +175,28 @@ Build complex metrics from simpler, reusable components.
 
 ## Arrow as interoperability substrate
 
-Apache Arrow is the in-memory columnar format that makes DuckDB zero-copy across language runtimes.
-This is the foundational architectural choice connecting the query engine (DuckDB), on-disk storage (Parquet and its successors), and computational consumers across Python, Julia, and Rust.
+Apache Arrow is the in-memory columnar format that query engines, table formats and languages share.
+It connects the engine (DataFusion, DuckDB or Polars), on-disk storage (Lance or Parquet), and computational consumers across Python, Julia, and Rust.
 
 Arrow record batches serve as the universal in-memory interchange format.
-DuckDB query results are natively Arrow-backed through the C Data Interface, which means results cross language boundaries without serialization or copying.
+Within a process, results cross language boundaries through Arrow's C Data Interface without serialization or copying, where both libraries implement it.
+DataFusion, DuckDB, Polars, pyarrow and arrow-rs do; Arrow.jl did not in December 2026, so a hand-over to or from Julia needs its own route (`preferences-python-development` has one).
 Parquet files memory-map to Arrow with predicate pushdown, so the transition from storage to compute avoids unnecessary materialization.
 Arrow IPC enables efficient cross-process and cross-language data transfer, and GPU streaming via Arrow IPC or GDS/KvikIO saturates GPU compute without CPU-side bottlenecks.
 
-The practical consequence is that any consumer that speaks Arrow — whether a Python dataframe library, a Julia differential equations solver, or a Rust web server — can receive query results from DuckDB with zero intermediate representation.
-This makes Arrow the lingua franca of the analytics stack rather than a format choice for any single language ecosystem.
+The practical consequence is that a consumer that speaks Arrow, such as a Python dataframe library or a Rust web server, receives query results with no intermediate representation.
+Reading from or writing to a file format still decodes or encodes.
 
 ### Cross-language DuckDB bindings
 
-DuckDB provides first-class bindings that all produce Arrow record batches through the same C Data Interface.
-The bindings vary in maturity and ecosystem integration but share the same zero-copy Arrow output path.
+DuckDB has bindings in all three languages, which vary in maturity and in how directly they yield Arrow data.
 
 - Python: `duckdb` package, the most mature binding with tight pandas and polars integration
-- Julia: `DuckDB.jl` (`duckdb/DuckDB.jl`), enabling Julia's SciML ecosystem (DiffEq.jl, Lux.jl, KernelAbstractions.jl) to consume lakehouse data directly as Arrow record batches
+- Julia: `DuckDB.jl` (`duckdb/DuckDB.jl`), which lets Julia's scientific libraries read lakehouse data
 - Rust: `duckdb-rs` (`duckdb/duckdb-rs`) for embedded analytics, and `async-duckdb` (`jessekrubin/async-duckdb`) for async web application serving via axum
 
-All three language ecosystems benefit equally from the DuckDB-to-Arrow pipeline.
-A single DuckLake catalog can serve Python notebooks running probabilistic inference, Julia processes solving differential equations, and Rust services delivering query results over HTTP — all consuming the same Arrow record batches without format translation.
+A single DuckLake catalog can serve Python notebooks, Julia processes and Rust services.
+Measure whether a given binding copies before relying on it for large results.
 
 ## DuckDB and DuckLake patterns
 
@@ -299,16 +304,16 @@ Build data quality checks into model definitions.
 
 ## Scientific data contract patterns
 
-Data artifacts from scientific and computational workflows benefit from columnar storage and DuckDB queryability when they follow consistent structural conventions.
+Data artifacts from scientific and computational workflows benefit from columnar storage that a query engine can read directly, when they follow consistent structural conventions.
 
 Simulation ensembles produce millions of (parameter, observation) pairs where observations may be variable-length time series.
-Arrow list and struct columns naturally represent these variable-length trajectories without flattening to a fixed grid, and DuckDB's nested type support means the data is directly queryable without denormalization.
+Arrow list and struct columns naturally represent these variable-length trajectories without flattening to a fixed grid, and engines with nested types query them without denormalization.
 
 Diagnostic tables — SBC ranks, z-scores, contractions, calibration metrics — are inherently tabular with one row per (dataset_id, parameter).
-These are the simplest case: flat columnar tables that DuckDB processes efficiently and that translate directly to diagnostic visualizations.
+These are the simplest case: flat columnar tables that translate directly to diagnostic visualizations.
 
 Posterior samples are tabular with (sample_id, parameter columns), directly queryable for summary statistics, quantiles, and convergence diagnostics.
-Storing these as Parquet partitioned by model version enables time-travel queries across model iterations.
+Storing these in a versioned table format, or as Parquet partitioned by model version, enables queries across model iterations.
 
 Model provenance registries track which artifacts belong to which model version: (model_version, ensemble_path, approximator_path, timestamp, invalidated_by).
 This is the metadata layer that connects simulation outputs, trained approximators, and diagnostic results into a queryable lineage graph.
@@ -317,13 +322,12 @@ Experimental design sweep results follow the pattern (design_config, parameter, 
 
 See `preferences-scalable-probabilistic-modeling-workflow` section 06 for diagnostic threshold definitions and paradigm-specific applicability.
 
-## Current data hosting stack
+## A serverless lakehouse with DuckDB
 
-The concrete operational stack consists of three components: SQLMesh for data build and transformation, DuckDB with DuckLake for catalog management and query, and HuggingFace Hub with git-xet/git-lfs for data hosting and distribution.
-This combination provides a serverless lakehouse where the catalog is a DuckDB file, data lives in Parquet on HuggingFace, and SQLMesh manages the transformation DAG.
+A project that needs shared, downloadable datasets and no service of its own can combine three components: SQLMesh for data build and transformation, DuckDB with DuckLake for catalog management and query, and HuggingFace Hub with git-xet/git-lfs for data hosting and distribution.
+The catalog is then a DuckDB file, data lives in Parquet on HuggingFace, and SQLMesh manages the transformation DAG.
 
-Data ingestion (dlt) and workflow orchestration (Dagster) are plausible future additions that could become relevant under certain operational contexts.
-Neither is part of the current operational stack, and their adoption would depend on whether ingestion complexity or scheduling requirements exceed what SQLMesh provides natively.
+Add an ingestion tool or an orchestrator only when ingestion or scheduling outgrows what SQLMesh provides.
 
 ## Composability and modularity
 
