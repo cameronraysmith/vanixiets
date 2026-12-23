@@ -3,6 +3,7 @@
 The first leg of the pipeline writes the specification in Lean 4, before any Rust exists.
 This reference covers how to model a domain in Lean 4 so that illegal states cannot be constructed, so that the spec stays *runnable*, and so that it can be differentially tested against the lifted model later in the check leg.
 The throughline is a single discipline: keep the spec inside the executable, decidable, computable fragment of Lean, because a spec you cannot `#eval` is a spec you cannot differentially test against the Aeneas-produced model.
+Set `autoImplicit` to `false` for the whole specification: by default Lean takes an unknown or misspelled type name in a signature for a new variable, and the file still type-checks.
 
 ## Contents
 

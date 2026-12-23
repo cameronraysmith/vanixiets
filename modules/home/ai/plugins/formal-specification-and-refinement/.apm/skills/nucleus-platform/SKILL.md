@@ -17,6 +17,11 @@ description: >-
 Nucleus is a pattern for a repository that keeps one specification and several realizations of it in step.
 A Lean 4 specification holds the structure, the realizations are written or generated from it, and checks read the structure back out of the realizations and compare.
 
+The specification comes before the code and is worth keeping by itself.
+It is a type-checked map of how the parts of the codebase should fit together: people and agents work on it first, settle a change to the architecture there, and then write the code that realizes it.
+It need not prove anything; proofs are optional and are added where a promise earns one.
+`preferences-theoretical-foundations` has the rule for keeping such a map and what keeps it true (Rule 7 in `references/practitioner-rules.md`).
+
 This skill holds the pattern and nothing else.
 A project that uses it documents its own stack, directory tree and exclusions in its own repository, where they can be checked against the code.
 For default technology choices see `preferences-rust-development`, its application stack page.
@@ -75,7 +80,7 @@ A test can check the form of the overlay; whether a term is the right one is for
 
 Down L, in build order:
 
-1. Write the specification: the domain types, the abstract signature of the effects such as read, scan and commit, and the pipeline steps as typed functions.
+1. Write the specification: the domain types, the abstract signature of the effects such as read, scan and commit, and the pipeline steps as typed functions. Type-check it on every change from the first day.
 2. Settle the authority for table schemas and derive the row types from it.
 3. Write the realizations: compute, storage and serving. Effects get their handlers here, never in the specification.
 
@@ -105,7 +110,7 @@ A design of this kind describes more than exists, so each component carries a ta
 
 ## Invariants
 
-- Lean is the structural source of truth; no schema language is described as one.
+- Lean is the structural source of truth, written before the code and type-checked throughout, with or without proofs; no schema language is described as one.
 - Each table has one Arrow schema authority, named by the project; checks compare it with the specification above and the row types below.
 - Domain types come directly from Lean; every table row type is generated from the table's authority or checked against its Arrow schema.
 - The round trip is structural; meaning in outside vocabularies is outside it and needs a curator.

@@ -23,8 +23,9 @@ Critically, the ideal is *not* an indexed monad transformer stack.
 A transformer stack is merely one leaky interpreter of a capability interface, never the interface itself and never the theoretical ideal.
 The primary framing throughout this skill is a *capability interface discharged by handlers*; the stack appears only as one non-canonical interpreter among others (a handler-record carrier, an algebraic-effect runner), and its well-known defects are engineering experience about that one carrier family, not a theorem (see effects-handlers.md).
 
-We approach the ideal asymptotically and partially realize it today, even when the runtime is untyped, by keeping a type-checkable Lean specification beside the implementation.
-The Lean file is where illegal states are made unrepresentable, where the projection homomorphism is proved rather than merely tested, and where resource grades are pinned or shown existential; the implementation is then a mirror of that spec, and verification closes the gap between them.
+We approach the ideal asymptotically and partially realize it today, even when the runtime is untyped, by keeping, wherever feasible, a type-checked Lean specification for every codebase.
+It is the map of the codebase's types and architecture, people and agents iterate on it by itself, and it need not prove anything.
+The Lean file is where illegal states are made unrepresentable, where the projection homomorphism can be proved rather than merely tested, and where resource grades are pinned or shown existential; the implementation is then a mirror of that spec, and tests or proofs close the gap between them.
 
 That mirroring claim is a logic-independence claim, and institutions (Goguen and Burstall) are where it is stated precisely: a specification is a theory over a signature in some institution, satisfaction `M ⊨_Σ φ` is invariant under signature morphisms, and refinement between specifications is theory interpretation rather than a bespoke per-tool notion.
 Rule 7's "regardless of runtime language" is institutions stated without the name — Lean's dependent types, Dafny's Hoare logic, Verus's linear ghost state, and a row-typed language's record calculus are each a different institution, so an obligation stated at the institution level is parameterized over which one discharges it rather than tied to any single tool (see institution-theory.md).
@@ -58,7 +59,7 @@ Rule 5 — track two distinct grades and never call them adjoint: an ordered-mon
 
 Rule 6 — grade in the type when control flow is statically bounded; hand back an existential grade, deliberately, when it is not, because static pinning under unbounded data-dependent recursion is a conjectural synthesis, not a theorem (internal-language.md).
 
-Rule 7 — keep a type-checkable Lean architecture spec the implementation mirrors, regardless of runtime language; this is how the typed ideal is partially realized today (practitioner-rules.md; institution-theory.md formalizes the logic-independence this rule assumes; defer the Rust round trip to refinement-driven-development and the check-tier calibration for non-Rust implementations to preferences-validation-assurance).
+Rule 7 — keep, wherever feasible, one type-checked Lean specification of every codebase's types and architecture, which the implementation mirrors, regardless of runtime language; it need not prove anything, and this is how the typed ideal is partially realized today (practitioner-rules.md; institution-theory.md formalizes the logic-independence this rule assumes; defer the Rust round trip to refinement-driven-development and the check-tier calibration for non-Rust implementations to preferences-validation-assurance).
 
 ## References
 

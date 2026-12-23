@@ -10,6 +10,10 @@ Refinement-driven development is a methodology for building a domain implementat
 The portmanteau TD³ — type-driven development plus domain-driven design — is a convenient recall aid for the stance, and the name itself is anchored in the refinement calculus of Back and von Wright and of Morgan, where an implementation refines a specification under the ⊑ order.
 In one breath: specify in Lean, refine and lower to Rust, lift the Rust back through Charon and Aeneas, then check the lifted model against the original spec, and iterate.
 
+The first step stands on its own.
+Every codebase keeps a type-checked Lean specification of its types and architecture wherever feasible, whether or not anything is ever lifted or proved; `preferences-theoretical-foundations` has that rule, Rule 7 in `references/practitioner-rules.md`.
+What is chosen case by case is how far the later steps go.
+
 ## The loop
 
 The pipeline is a function composition whose intermediate objects are real artifacts that compile and run in production, not transient scaffolding:
@@ -43,7 +47,7 @@ Reach for it when refining and lowering such a spec to a Rust implementation whi
 Reach for it when lifting a Rust implementation back to Lean to check spec-to-implementation correspondence, whether mechanically when a proof is tractable, via differential testing when it is not, or via LLM comparison as the loosest tier.
 Reach for it, too, when you want to generate and diff type-system diagrams of the model and the implementation to track how they drift apart and back together over the loop's iterations.
 
-Do not reach for it when the domain need not be lifted or verified at all, where the ceremony of the round trip buys nothing.
+Do not lift or prove where that buys nothing; the specification is still kept and type-checked, and the code is tested against it.
 Do not reach for it when the goal is simply to transpile Rust to C: that is Eurydice's job, not this skill's, and the lift-and-check round trip would be wasted effort.
 Do not reach for it for the schema-factored subset of a Lean spec, the product-oriented columnar, table, and record data-schema types that lower through LinkML multi-target codegen rather than the Charon/Aeneas round trip.
 This is the lowering-path bifurcation defined in full by preferences-data-modeling: this skill owns only the domain-direct algebra round trip, while the schema-factored leg belongs to that hub, with the spec-anchored Lean → LinkML → bindings instance being nucleus-platform.
