@@ -13,12 +13,14 @@
 # `fleet-deploy-watch --arm`, never a launchctl command built here.
 # Each deploy must append one hold line with its closure, 24 h or as long as
 # `--hold` asks, through the real deploy-record-append before it reads
-# comin's status, and activate only once comin reports nothing in progress;
-# comin absent or not running is idle, and busy, unreadable or unanswered
-# throughout ends busy (4), an unanswered read within the wait plus the
-# probe timeout. A deploy that does not activate releases its own hold; one
-# whose deploy command fails after activating, or on a target whose running
-# system then cannot be read, keeps it. Releases
+# comin's status, and activate only once one read finds no rollback watcher
+# running and then comin with nothing in progress; comin absent or not running
+# is idle, and busy, unreadable or unanswered throughout ends busy (4), an
+# unanswered read within the wait plus the probe timeout. While a watcher
+# runs, one returning the host included, comin reads idle and the deploy
+# neither activates nor stops it. A deploy that does not activate releases its
+# own hold; one whose deploy command fails after activating, or on a target
+# whose running system then cannot be read, keeps it. Releases
 # against seeded holds append a release line only for the holding session or
 # the steering key, and only while no deploy holds the host's lock; a hand
 # hold (session `hand`, which no request may name) only for the steering key.
@@ -146,35 +148,8 @@
       previousClosure = "/nix/store/11111111111111111111111111111111-previous";
       deployedClosure = "/nix/store/22222222222222222222222222222222-deployed";
       append = lib.getExe self'.packages.deploy-record-append;
-      # comin's `status --json` (nlewo/comin 21ad96a, protojson with proto
-      # names): busy in one or more phases, and with nothing in progress.
-      cominState =
-        {
-          evaluating ? false,
-          building ? false,
-          deploying ? false,
-          status ? "done",
-          pending ? false,
-        }:
-        builtins.toJSON {
-          builder = {
-            is_evaluating = evaluating;
-            is_building = building;
-          };
-          deployer = {
-            is_deploying = deploying;
-            deployment.status = status;
-            generation_to_deploy = if pending then { uuid = "g-1"; } else null;
-          };
-        };
-      cominBusy = cominState {
-        building = true;
-        deploying = true;
-        status = "running";
-      };
-      cominIdle = cominState { };
-      # $t/comin is `absent`, `not-running`, `unreadable`, or the number of
-      # reads that find comin as $t/busy says before it is idle.
+      deployingHost = import ./_deploying-host.nix { inherit pkgs lib; };
+      inherit (deployingHost) cominState cominBusy;
       targetStub = pkgs.writeShellScript "fixture-target" ''
         t=$HOME/target
         printf '%s\n' "$2" >>"$t/commands"
@@ -184,7 +159,7 @@
             [ ! -e "$t/unreadable" ] || exit 255
             cat "$t/current"
             ;;
-          *"touch /var/run/fleet-deploy/"*".confirmed")
+          *"touch "*"/run/fleet-deploy/"*".confirmed")
             case $(cat "$t/scenario") in
               confirmed) exit 0 ;;
               rolls-back)
@@ -198,19 +173,13 @@
             eval "set -- ''${2#sudo /run/current-system/sw/bin/deploy-record-append }"
             exec ${append} --file "$t/record" "$@"
             ;;
-          "sudo sh -c "*"comin status --json"*)
-            busy=$(cat "$t/comin")
-            case $busy in
-              absent | not-running) echo "$busy" ;;
-              unreadable) echo "rpc error: code = Unavailable" ;;
-              hangs) exec sleep 60 ;;
-              0) echo ${lib.escapeShellArg cominIdle} ;;
-              *)
-                echo $((busy - 1)) >"$t/comin"
-                cat "$t/busy"
-                ;;
-            esac
+          "sudo sh -c "*"comin status --json"*) exec ${deployingHost.status} "$t" "$t/commands" "$2" ;;
+          # Arming stops every watcher unit on NixOS, and fails on darwin
+          # while the job is loaded.
+          "systemctl stop 'fleet-deploy-watch-*' ; systemd-run "*)
+            [ ! -e "$t/watcher" ] || echo "WATCHER STOPPED" >>"$t/commands"
             ;;
+          "sudo /run/current-system/sw/bin/fleet-deploy-watch --arm "*) [ ! -e "$t/watcher" ] ;;
           "grep -E '\"kind\":\"(hold|release)\"' /var/log/deploy-record.jsonl") grep -E '"kind":"(hold|release)"' "$t/record" ;;
           "grep '\"closure\"' /var/log/deploy-record.jsonl | tail -n 1") grep '"closure"' "$t/record" | tail -n 1 ;;
           "sudo launchctl list") echo "PID Status Label" ;;
@@ -254,6 +223,7 @@
           resolveCommand = pkgs.writeShellScript "resolve" ''
             echo '{"closure": "${deployedClosure}", "targetHost": "op@beta"}'
           '';
+          cacheCheckCommand = pkgs.writeShellScript "cache-check" "exit 0";
           varsCheckCommand = pkgs.writeShellScript "vars-check" "exit 0";
           deployCommand = pkgs.writeShellScript "deploy" ''
             echo DEPLOY >>"$HOME/target/commands"
@@ -343,8 +313,9 @@
           outcome = ''.outcome == "deployed" and .hours == 72 and .session == "s-72"'';
         }
         {
-          description = "a host whose comin does not run is idle";
+          description = "a host whose comin does not run and without the watcher installed is idle";
           comin = "not-running";
+          watchInstalled = false;
           outcome = ''.outcome == "deployed"'';
         }
         {
@@ -429,6 +400,80 @@
           outcome = ''.outcome == "busy" and (.reason | contains("a pending deployment in progress"))'';
         }
         {
+          # comin reads idle before it marks an accepted release's deployment
+          # started, and the watcher runs from before the acceptance.
+          description = "a rollback watcher is waited for though comin reads idle throughout";
+          comin = "0";
+          watcher = "2";
+          reads = 3;
+          outcome = ''.outcome == "deployed"'';
+        }
+        {
+          description = "on NixOS a watcher returning the host is waited for, not stopped";
+          class = "nixos";
+          comin = "0";
+          watcher = "1";
+          rollingBack = true;
+          reads = 2;
+          outcome = ''.outcome == "deployed" and .previous == "${previousClosure}"'';
+        }
+        {
+          # cominWait 0: one read decides.
+          description = "a watcher past the wait ends busy, naming it and the command that ends it, on darwin";
+          watcher = "1000";
+          cominWait = 0;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.id as $id | .reason == "the rollback watcher fixture.fleet-deploy-watch ran on beta for 0 s; to end the watcher on purpose, run as root on beta: launchctl bootout system/fixture.fleet-deploy-watch; after that nothing returns beta to its previous system, and a return already under way may stop partway; hold \($id) is released")'';
+        }
+        {
+          description = "a watcher past the wait ends busy, naming it and the command that ends it, on NixOS";
+          class = "nixos";
+          watcher = "1000";
+          cominWait = 0;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.id as $id | .reason == "the rollback watcher fleet-deploy-watch-0123456789ab ran on beta for 0 s; to end the watcher on purpose, run as root on beta: systemctl stop fleet-deploy-watch-0123456789ab; after that nothing returns beta to its previous system, and a return already under way may stop partway; hold \($id) is released")'';
+        }
+        {
+          description = "an unreadable watcher is busy, on darwin";
+          comin = "0";
+          watcher = "unreadable";
+          cominWait = 0;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.id as $id | .reason == "the state of the rollback watcher on beta could not be read for 0 s; hold \($id) is released")'';
+        }
+        {
+          description = "an unreadable watcher is busy, on NixOS";
+          class = "nixos";
+          comin = "0";
+          watcher = "unreadable";
+          cominWait = 0;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.id as $id | .reason == "the state of the rollback watcher on beta could not be read for 0 s; hold \($id) is released")'';
+        }
+      ]
+      ++
+        map
+          (state: {
+            description = "a watcher unit that is ${state} runs";
+            class = "nixos";
+            comin = "0";
+            watcher = "1000";
+            watcherState = state;
+            cominWait = 0;
+            status = 4;
+            activates = false;
+            outcome = ''.outcome == "busy" and (.reason | startswith("the rollback watcher fleet-deploy-watch-0123456789ab ran on beta"))'';
+          })
+          [
+            "activating"
+            "deactivating"
+          ]
+      ++ [
+        {
           description = "a hand hold that expired does not stop a deploy";
           seed = [ (holdLine "h-1" "cameron" "hand" "2020-01-01T00:00:00.000Z") ];
           outcome = ''.outcome == "deployed"'';
@@ -442,7 +487,10 @@
           outcome = ''.outcome == "deployed"'';
         }
       ];
+      # Each case has a state and run directory of its own and runs beside the
+      # others, since most of them wait for comin or a watcher.
       deployRun =
+        index:
         {
           description,
           outcome,
@@ -460,10 +508,18 @@
           released ? !activates,
           seed ? [ ],
           within ? null,
+          class ? "darwin",
+          cominWait ? 12,
+          watcher ? null,
+          watcherState ? "active",
+          watchInstalled ? true,
+          rollingBack ? false,
         }:
         ''
-          t=$TMPDIR/deploy-state/target
-          rm -rf "$t"
+          (
+          failed=0
+          c=$TMPDIR/deploys/${toString index}
+          t=$c/state/target
           mkdir -p "$t"
           echo ${previousClosure} >"$t/previous"
           cp "$t/previous" "$t/current"
@@ -476,13 +532,28 @@
           echo ${comin} >"$t/comin"
           printf '%s' ${lib.escapeShellArg busy} >"$t/busy"
           echo ${lib.escapeShellArg fail} >"$t/fail"
+          echo ${if class == "nixos" then "Linux" else "Darwin"} >"$t/os"
+          ${lib.optionalString (class == "darwin" && watchInstalled) ''
+            ln -s ${deployingHost.watchEtc} "$t/etc"
+          ''}
+          ${lib.optionalString (watcher != null) ''
+            echo ${watcher} >"$t/watcher"
+            echo ${watcherState} >"$t/watcher-state"
+          ''}
+          ${lib.optionalString rollingBack ''
+            touch "$t/rolling-back"
+            echo /nix/store/33333333333333333333333333333333-rejected >"$t/current"
+          ''}
+          jq --arg c "$c" '.stateDir = $c + "/state" | .runDir = $c + "/run" | .targets.beta.class = "${class}" | .cominWait = ${toString cominWait}' \
+            "$TMPDIR/deploy-config.json" >"$c/config.json"
           : >"$t/commands"
           set +e
           start=$SECONDS
-          SSH_ORIGINAL_COMMAND=${lib.escapeShellArg command} fleet-deploy-request op >/dev/null
+          FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND=${lib.escapeShellArg command} \
+            fleet-deploy-request op >/dev/null
           status=$?
           took=$((SECONDS - start))
-          line=$(tail -n 1 "$TMPDIR/deploy-state/requests.jsonl")
+          line=$(tail -n 1 "$c/state/requests.jsonl")
           jq -e ${lib.escapeShellArg outcome} <<<"$line" >/dev/null
           holds=$?
           id=$(jq -r .id <<<"$line")
@@ -492,18 +563,27 @@
           # A request that did not activate releases its own hold, once.
           releases=$(jq -c --arg id "$id" 'select(.kind == "release" and .release == $id)' "$t/record" | wc -l)
           # The hold is appended before comin is read, and the activation
-          # follows comin's last read.
-          awk -v activates=${if activates then "1" else "0"} '
+          # follows comin's last read, which follows the watcher's own end.
+          awk -v activates=${if activates then "1" else "0"} -v watched=${
+            if watcher != null then "1" else "0"
+          } '
             /deploy-record-append/ && !h { h = NR }
             /comin status --json/ { c = NR }
+            /^WATCHER ENDED$/ { w = NR }
+            /^WATCHER STOPPED$/ { stopped = 1 }
             /^DEPLOY$/ { d = NR }
-            END { exit !(h && c && h < c && (activates ? c < d : !d)) }
+            END { exit !(h && c && h < c && !stopped && (activates ? c < d && (!watched || w && w < c) : !d)) }
           ' "$t/commands"
           ordered=$?
           reads=$(grep -c 'comin status --json' "$t/commands")
           armed=0
           ${lib.optionalString activates ''
-            grep -qx 'sudo /run/current-system/sw/bin/fleet-deploy-watch --arm [0-9a-f]\{12\} 60 0' "$t/commands"
+            grep -qx ${
+              if class == "nixos" then
+                ''"systemctl stop 'fleet-deploy-watch-\*' ; systemd-run --quiet --collect --unit fleet-deploy-watch-$id /run/current-system/sw/bin/fleet-deploy-watch $id 60 0"''
+              else
+                ''"sudo /run/current-system/sw/bin/fleet-deploy-watch --arm $id 60 0"''
+            } "$t/commands"
             armed=$?
           ''}
           set -e
@@ -514,6 +594,9 @@
             echo "deploy "${lib.escapeShellArg description}": status $status in $took s, record $line, comin reads $reads, hold $held, order $ordered, deploy record: $(tr '\n' ';' <"$t/record"), target commands: $(tr '\n' ';' <"$t/commands")"
             failed=1
           fi
+          exit "$failed"
+          ) >"$TMPDIR/deploys/${toString index}.log" 2>&1 &
+          deploys+=($!)
         '';
       # Releases of beta against seeded lines: description, key, command,
       # the seeded lines, expected status, and the hold a release line must
@@ -963,7 +1046,13 @@
               '.stateDir = $tmp + "/deploy-state" | .runDir = $tmp + "/deploy-run" | .forge = $tmp + "/forge"' \
               ${deployConfig} >"$TMPDIR/deploy-config.json"
             export FLEET_DEPLOY_CONFIG=$TMPDIR/deploy-config.json
-            ${lib.concatMapStrings deployRun deploys}
+            mkdir "$TMPDIR/deploys"
+            deploys=()
+            ${lib.concatStrings (lib.imap0 deployRun deploys)}
+            for i in "''${!deploys[@]}"; do
+              wait "''${deploys[$i]}" || failed=1
+              cat "$TMPDIR/deploys/$i.log"
+            done
 
             # A deploy while a hand hold is the newest active one is refused
             # before it appends anything or runs anything on the target but

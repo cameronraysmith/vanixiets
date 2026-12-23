@@ -23,7 +23,7 @@ ssh fleet-deployer release <host> --session <id>   # end this session's hold on 
 `fleet-deploy` is `ssh fleet-deployer deploy …`. The SSH alias names `cinnabar.vanixiets.internal`, the account `fleet-deployer` and the worker's request key, with no agent.
 Nothing else can be run through it: any other command is refused.
 
-Before it activates, a deploy appends a hold line to the host's deploy record, 24 h long unless `--hold <hours>` asks for 1 to 72, and then waits until comin on the host has no evaluation, build or deployment in progress (a host without comin is idle).
+Before it activates, a deploy appends a hold line to the host's deploy record, 24 h long unless `--hold <hours>` asks for 1 to 72, and then waits until no rollback watcher of an earlier deploy or convergence runs on the host and comin there has no evaluation, build or deployment in progress (a host without comin counts as idle).
 While the hold is active, comin's gate converges nothing on the host, so the session can keep working on what it deployed.
 A hold ends only when it expires or is released; a merge to `main` does not end it.
 `release <host>` ends the newest active hold on the host. It is allowed to the session that set that hold (the same requester and the same `--session`) and to the person steering through their steering key, which releases holds and deploys nothing. While a deploy of the host holds its lock, a release ends busy.
@@ -38,7 +38,7 @@ A Mac's activation restarts its tincr daemon whenever its mesh host files change
 | 0 | deployed | the host runs the commit's configuration, answers, and reports no failed unit or job |
 | 0 | released | the hold is released |
 | 3 | refused | malformed request, host outside the requester's reach, commit not on `main`, NixOS closure not built by CI, a failed `clan vars check`, a hold over 72 h, the reserved session `hand`, a deploy while a hand hold is active, or a release of a hold that is not active or was set by another session; nothing was contacted for a deploy |
-| 4 | busy | another deploy of the host held its lock for 10 minutes, or comin on the host stayed busy for an hour (the deploy's hold is released); for a release, a deploy of the host holds its lock |
+| 4 | busy | another deploy of the host held its lock for 10 minutes, or a rollback watcher or comin on the host kept it busy for an hour (the deploy's hold is released; for a watcher the reason names the command that ends it); for a release, a deploy of the host holds its lock |
 | 5 | unreachable | the host did not answer within 10 s (asleep or away); nothing was queued |
 | 6 | failed | the activation failed and the host's watcher was stopped; the deploy's hold is released only when the host was read running another system, and stays when it runs the new one or could not be read |
 | 7 | unhealthy | deployed and answering, but a unit or job failed, or the newest deploy record line with a closure names another closure; the host keeps the configuration |

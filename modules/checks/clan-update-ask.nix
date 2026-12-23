@@ -3,7 +3,7 @@
 # desktop session.
 # The script runs against stand-ins for nix, clan, ssh, dix, uname and id;
 # ssh plays the target, whose record the real deploy-record-append writes and
-# whose comin the real comin-idle-wait reads. The nix stand-in answers as
+# whose rollback watcher and comin the real comin-idle-wait reads. The nix stand-in answers as
 # personOf and the deployer's requesters do: crs58 and cameron are cameron,
 # who has a steering key; runner has none; stranger is no flake user.
 # origin is a bare repository beside the checkout, whose origin/main is stale
@@ -53,7 +53,7 @@
                 echo "error: flake.lib.personOf: user is neither a flake.users key nor a flake.userAliases key" >&2
                 exit 1
                 ;;
-              "eval --json "*"#lib.fleetDeployer.requestConfig "*) echo '{"cominWait":6,"probeTimeout":1}' ;;
+              "eval --json "*"#lib.fleetDeployer.requestConfig "*) echo "{\"cominWait\":$(cat "$FIXTURE/comin-wait" 2>/dev/null || echo 6),\"probeTimeout\":1}" ;;
               "eval "*"#lib.fleetDeployer.requesters --apply "*'r ? "cameron"'*) echo true ;;
               "eval "*"#lib.fleetDeployer.requesters --apply "*) echo false ;;
               # beta's primary user is ada; $FIXTURE/no-agents gives it no
@@ -119,19 +119,7 @@
               *"launchctl managername")
                 if [ -e "$FIXTURE/logged-out" ]; then echo Background; else echo Aqua; fi
                 ;;
-              # $FIXTURE/comin is absent or the reads that find comin busy
-              # before it is idle.
-              *"comin status --json"*)
-                busy=$(cat "$FIXTURE/comin" 2>/dev/null || echo absent)
-                case $busy in
-                  absent) echo absent ;;
-                  0) echo ${lib.escapeShellArg cominIdle} ;;
-                  *)
-                    echo $((busy - 1)) >"$FIXTURE/comin"
-                    echo ${lib.escapeShellArg cominBusy}
-                    ;;
-                esac
-                ;;
+              *"comin status --json"*) exec ${deployingHost.status} "$FIXTURE" "$FIXTURE/log" "$cmd" ;;
               *) exit 1 ;;
             esac
           '')
@@ -155,22 +143,7 @@
           and .commit == $rev and .closure == "${deployed}" and (.hold | test("^[0-9a-f]{12}$"))
           and ((.until | t) - (.ts | t) - 86400 | if . < 0 then -. else . end) <= 5
       '';
-      # comin's `status --json`, building and deploying, and idle.
-      cominState =
-        busy:
-        builtins.toJSON {
-          builder = {
-            is_evaluating = false;
-            is_building = busy;
-          };
-          deployer = {
-            is_deploying = busy;
-            deployment.status = if busy then "running" else "done";
-            generation_to_deploy = null;
-          };
-        };
-      cominBusy = cominState true;
-      cominIdle = cominState false;
+      deployingHost = import ./_deploying-host.nix { inherit pkgs lib; };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
@@ -252,7 +225,10 @@
               touch "$t/helper" "$t/log"
               echo node >"$t/node"
               echo crs58 >"$t/account"
-              echo ${previous} >"$t/current"
+              echo ${previous} >"$t/previous"
+              cp "$t/previous" "$t/current"
+              printf '%s' ${lib.escapeShellArg deployingHost.cominBusy} >"$t/busy"
+              ln -sfn ${deployingHost.watchEtc} "$t/etc"
               export FIXTURE=$t
               git -C "$repo" remote set-url origin "$TMPDIR/origin.git"
               case $1 in
@@ -270,6 +246,29 @@
                 comin-idle) echo 0 >"$t/comin" ;;
                 comin-busy-idle) echo 1 >"$t/comin" ;;
                 comin-busy | mutant-wait) echo 1000 >"$t/comin" ;;
+                watcher)
+                  echo 0 >"$t/comin"
+                  echo 1 >"$t/watcher"
+                  ;;
+                watcher-returning)
+                  echo alpha >"$t/node"
+                  echo Linux >"$t/os"
+                  echo 0 >"$t/comin"
+                  echo 1 >"$t/watcher"
+                  touch "$t/rolling-back"
+                  echo /nix/store/55555555555555555555555555555555-rejected >"$t/current"
+                  ;;
+                watcher-stays)
+                  echo 0 >"$t/comin"
+                  echo 1000 >"$t/watcher"
+                  ;;
+                watcher-stays-nixos)
+                  echo alpha >"$t/node"
+                  echo Linux >"$t/os"
+                  echo 1000 >"$t/watcher"
+                  # One read decides.
+                  echo 0 >"$t/comin-wait"
+                  ;;
                 logged-out | mutant-session) touch "$t/logged-out" ;;
                 no-root-key | dirty-clone) touch "$t/$1" ;;
                 mutant-head) touch "$t/dirty-clone" ;;
@@ -443,6 +442,35 @@
               || fail comin-busy "no message naming comin's work, the wait and the release: $(cat "$t/out")"
             grep -qxF "clan-update-ask: comin on beta has a build and a deployment in progress; waiting" "$t/out" \
               || fail comin-busy "no prefixed progress line: $(cat "$t/out")"
+
+            # comin reads idle throughout while a rollback watcher runs: the
+            # update comes only after a read that follows the watcher's own
+            # end, on darwin and, with the watcher returning the host, on
+            # NixOS. Nothing but the status read touches the watcher.
+            ended() {
+              awk '/^WATCHER ENDED$/ { w = NR } /comin status --json/ { c = NR } /^update / { u = NR }
+                END { exit !(w && w < c && c < u) }' "$t/log"
+            }
+            for c in "watcher beta" "watcher-returning alpha"; do
+              read -r name on <<<"$c"
+              run "$name" "$on" y
+              [ "$status" = 0 ] || fail "$name" "exit $status: $(cat "$t/out")"
+              record "$on" "$held" || fail "$name" "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+              ended || fail "$name" "the update did not wait for the watcher's end: $(cat "$t/log")"
+              [ "$(reads)" = 2 ] || fail "$name" "the host was read $(reads) times, not 2"
+              ! grep 'fleet-deploy-watch' "$t/log" | grep -qv 'comin status --json' || fail "$name" "the watcher was touched: $(cat "$t/log")"
+            done
+            run watcher-stays beta y
+            [ "$status" = 4 ] || fail watcher-stays "exit $status, not 4: $(cat "$t/out")"
+            record beta "$released" || fail watcher-stays "the record is not the hold then its release: $(cat "$t/record" 2>/dev/null)"
+            ! updated || fail watcher-stays "the host was updated"
+            grep -qxF "clan-update-ask: the rollback watcher fixture.fleet-deploy-watch ran on beta for 6 s; to end the watcher on purpose, run as root on beta: launchctl bootout system/fixture.fleet-deploy-watch; after that nothing returns beta to its previous system, and a return already under way may stop partway; hold $(jq -rs '.[0].hold' "$t/record") is released" "$t/out" \
+              || fail watcher-stays "no message naming the watcher, the wait, the command that ends it and the release: $(cat "$t/out")"
+            run watcher-stays-nixos alpha y
+            [ "$status" = 4 ] || fail watcher-stays-nixos "exit $status, not 4: $(cat "$t/out")"
+            ! updated || fail watcher-stays-nixos "the host was updated"
+            grep -qxF "clan-update-ask: the rollback watcher fleet-deploy-watch-0123456789ab ran on alpha for 0 s; to end the watcher on purpose, run as root on alpha: systemctl stop fleet-deploy-watch-0123456789ab; after that nothing returns alpha to its previous system, and a return already under way may stop partway; hold $(jq -rs '.[0].hold' "$t/record") is released" "$t/out" \
+              || fail watcher-stays-nixos "no message naming the watcher, the wait, the command that ends it and the release: $(cat "$t/out")"
 
             # The update runs under with-root-key --alone, after a line that
             # names the host, the commit and the command.
