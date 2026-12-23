@@ -18,7 +18,7 @@ ActiveState=inactive
 MemoryCurrent=[not set]
 MemoryPeak=[not set]
 
-Id=gitea-runner-nix1.service
+Id=postgresqlBackup-gitea.service
 ActiveState=deactivating
 MemoryCurrent=10960896
 MemoryPeak=13934592

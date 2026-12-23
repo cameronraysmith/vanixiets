@@ -1,6 +1,6 @@
-# Docker runtime for magnetite, additive to the existing podman stack used by
-# gitea-actions-runner. Required by the test-cluster effect, which drives k3d
-# via ctlptl invoking the `docker` binary directly (no podman support).
+# Docker runtime for magnetite, beside the podman of podman.nix. Required by
+# the test-cluster effect, which drives k3d via ctlptl invoking the `docker`
+# binary directly (no podman support).
 #
 # Storage: docker's native ZFS storage driver (overlay2 does not layer cleanly
 # on ZFS); requires /var/lib/docker to be its own ZFS dataset, declared as

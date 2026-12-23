@@ -50,7 +50,7 @@ in
         gitea
         sso-gateway
         perses
-        gitea-actions-runner
+        podman
         docker
         kanidm
         matrix

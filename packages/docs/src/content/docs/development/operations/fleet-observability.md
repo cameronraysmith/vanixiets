@@ -1141,7 +1141,7 @@ What the record and its alerts do not protect against:
 - `admin` on the store, root on magnetite, whoever holds the R2 bucket's credentials or the Cloudflare account, and the 365-day retention can delete rows; root on magnetite can also change the rule, its declared set or the evaluator.
 - Logins to the initrd's SSH server, which unlocks disks at boot, and any login while a host's journal is not persisted, are not recorded.
 - The Macs are not covered: their sshd writes no accepted-login line that the unified log keeps, and reading that log needs root or the `admin` group.
-- Gitea's registration on magnetite is open to anyone with a GitHub account: `DISABLE_REGISTRATION = false` with `ALLOW_ONLY_EXTERNAL_REGISTRATION = true` and GitHub OAuth's `ENABLE_AUTO_REGISTRATION = true` (`modules/nixos/gitea.nix`) let such a person register on `git.scientistexperience.net`, add an SSH key, and log in over SSH to magnetite's `gitea` account under Gitea's forced command; each such login is recorded with account `gitea`, and Gitea, not the repository, decides those keys, so `SshLoginWithUndeclaredKey` does not judge that account's public-key logins.
+- Gitea, not the repository, decides the SSH keys of its `gitea` account on magnetite, so `SshLoginWithUndeclaredKey` does not judge that account's public-key logins: the forge's administrator creates its accounts (`DISABLE_REGISTRATION = true` and `ENABLE_AUTO_REGISTRATION = false` in `modules/nixos/gitea.nix`), their holders add SSH keys on `git.scientistexperience.net`, and each login with such a key, under Gitea's forced command, is recorded with account `gitea`.
 
 ### The three questions
 

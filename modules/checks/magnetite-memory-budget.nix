@@ -1,8 +1,8 @@
 # Behavioural check of magnetite's memory-budget probe (CAM-111 design D11):
 # given systemctl show output recorded on magnetite on 2026-11-18, with two
-# blocks edited (gitea-mq.service's MemoryCurrent as [not set], and a
-# gitea-runner-nix1.service block marked deactivating while systemd still
-# reports its memory), zram0's mm_stat, and user.slice's memory.events
+# blocks edited (gitea-mq.service's MemoryCurrent as [not set], and one block
+# named postgresqlBackup-gitea.service and marked deactivating while systemd
+# still reports its memory), zram0's mm_stat, and user.slice's memory.events
 # recorded on 2026-11-19 with its `high` count edited from 0 to 1273, the
 # probe writes exactly ./magnetite-memory-budget/expected.prom: both values
 # of each active unit that has them, the owner's unit under its alias,

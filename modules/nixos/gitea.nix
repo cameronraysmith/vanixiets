@@ -72,23 +72,21 @@ in
             LANDING_PAGE = "explore";
           };
 
-          # Actions CI enabled for Gitea Actions runner
-          actions.ENABLED = true;
+          # On by default in Gitea; CI runs through nixbot.
+          actions.ENABLED = false;
 
           # Minimal logging
           log.LEVEL = "Error";
 
-          # Registration policy: GitHub OAuth only, no form-based registration
-          service = {
-            DISABLE_REGISTRATION = false;
-            ALLOW_ONLY_EXTERNAL_REGISTRATION = true;
-          };
+          # The administrator creates the forge's accounts; GitHub signs in to
+          # those linked to it. Gitea's automatic registration does not read
+          # DISABLE_REGISTRATION, so both are set.
+          service.DISABLE_REGISTRATION = true;
 
           # OAuth2 client settings (Gitea as OAuth2 consumer via GitHub)
           oauth2_client = {
-            ENABLE_AUTO_REGISTRATION = true;
+            ENABLE_AUTO_REGISTRATION = false;
             USERNAME = "nickname";
-            ACCOUNT_LINKING = "auto";
           };
 
           # Disable OpenID (not needed with GitHub OAuth)

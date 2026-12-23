@@ -154,7 +154,6 @@
       "postgresql.service"
       "gitea.service"
       "gitea-mq.service"
-      "gitea-runner-*.service"
       "niks3*.service"
       "nginx.service"
       "matrix-synapse.service"
