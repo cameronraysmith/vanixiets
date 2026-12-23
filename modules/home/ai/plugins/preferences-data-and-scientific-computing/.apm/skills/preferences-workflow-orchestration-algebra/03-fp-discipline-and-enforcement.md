@@ -105,6 +105,7 @@ class LanceIOManager(dg.IOManager):
 - `overwrite` replaces the content of one key and partition.
   Lance keeps the earlier version until a clean-up removes it, so tag a version that must survive.
   In a store without versions, write to a new place and switch over only when the write is complete.
+- How much memory a write takes depends on how the result is handed over: `preferences-data-modeling`, `references/datafusion-polars-lance.md`, "Writing results into Lance".
 
 ### Testing the laws
 

@@ -19,6 +19,8 @@ Check again on your versions: a test that compares two addresses takes a few lin
   `collect()`, `read_all()`, `to_table()` and `pa.table(df)` hold the whole result in memory even where no buffer is copied.
   Pass batches on with `execute_stream()` in DataFusion and `to_batches()` in Lance.
   For large DataFusion results prefer `execute_stream()` to `pa.RecordBatchReader.from_stream(df)`, which drains the partitions one after another while the rest wait in memory.
+  One measured exception is Polars into Lance's `merge_insert`: collect first when the table fits in memory.
+  For slow or failing queries over Lance, see `preferences-data-modeling`, `references/datafusion-polars-lance.md`.
 - **Fix one string type in the table's schema.**
   Arrow has strings with 32-bit offsets, with 64-bit offsets, as views and dictionary-encoded, and changing between them builds new buffers.
   Ask the producer for the type through `requested_schema`, which it may ignore, so check the schema that arrives.
