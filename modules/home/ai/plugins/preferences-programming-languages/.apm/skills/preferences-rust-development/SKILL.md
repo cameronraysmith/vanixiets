@@ -49,6 +49,8 @@ This guide is organized into focused topic files for easy navigation and AI agen
 | [13-type-level-programming.md](13-type-level-programming.md) | Strategic library extensions: typenum, frunk, nutype for type-level programming; compile-time assertions; anti-patterns to avoid |
 | [14-application-stack.md](14-application-stack.md) | What belongs in Rust and what in other languages, one binary, one catalogue of operations behind every interface, library choices with their maturity, cargo and Nix in the working loop |
 
+For Python extension modules, read `preferences-python-development`, `02-interface-to-rust-and-julia.md` for the binding crate and `03-arrow-zero-copy-boundary.md` for its data: take and return Arrow streams, detach from the interpreter while working on a batch, and never build Python objects for rows.
+
 ## References
 
 ### Primary sources

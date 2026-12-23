@@ -18,6 +18,11 @@ Minimize dependencies and audit them regularly with `cargo audit`.
 
 Prefer well-maintained crates with strong type safety.
 
+Prefer a crate written in Rust over a binding to a C or C++ library wherever a mature one exists.
+Review the `-sys` crates in `cargo tree`: by [Cargo's convention](https://doc.rust-lang.org/cargo/reference/build-scripts.html#-sys-packages) that suffix marks a crate that links a native library.
+Record each C or C++ library linked into the binary as a decision, with the reason that no Rust crate served.
+This is a preference and not a ban.
+
 Use `cargo tree` to understand dependency graphs.
 
 Pin versions appropriately in Cargo.toml.
