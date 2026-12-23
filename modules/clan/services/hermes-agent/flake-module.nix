@@ -22,6 +22,33 @@ in
           { lib, ... }:
           {
             options = {
+              enable = lib.mkOption {
+                type = lib.types.bool;
+                default = true;
+                description = ''
+                  Whether the service runs. `false` parks it: the gateway and
+                  dashboard units, the module's activation steps, the `hermes`
+                  sites and mesh names (`flake.lib.publishedServices`) and the
+                  `hermes` command on the machine's PATH go away together, and
+                  come back together with `true`.
+
+                  Parking leaves alone the state directory and its data, the
+                  secrets, which stay declared and deployed, and the `hermes`
+                  account on the Matrix server. `hermes-backup` and
+                  `hermes-restore` stay installed, but `hermes-backup` and
+                  `hermes-restore --import` run the `hermes` command, so they
+                  need the service switched on.
+
+                  While parked, the service account's home directory returns to
+                  mode 700; switching the service on sets it to 2770 again,
+                  through upstream's module.
+
+                  The committed fleet map lists the published services, so a
+                  change of this setting also runs
+                  `just docs topology-generate`.
+                '';
+              };
+
               serviceUser = lib.mkOption {
                 type = lib.types.str;
                 default = "cameron";
@@ -197,7 +224,7 @@ in
                 #   - matrix wiring & deep settings merge (nix-gyy.7)
 
                 services.hermes-agent = {
-                  enable = true;
+                  enable = settings.enable;
                   # Add the hermes binary to environment.systemPackages and
                   # export HERMES_HOME via environment.variables (upstream
                   # nixosModules.nix:548-556). Guarantees interactive shell
@@ -460,7 +487,7 @@ in
                       os.replace(tmp, path)
                     '';
                   in
-                  {
+                  lib.mkIf settings.enable {
                     hermes-config-quarantine = lib.stringAfter [ "users" ] ''
                       ${guard} quarantine ${hermesConfig}
                     '';
@@ -536,32 +563,34 @@ in
                 #
                 # PrivateDevices intentionally NOT set — Claude CLI may use /dev/null
                 # and /dev/urandom for entropy/IO.
-                systemd.services.hermes-agent.serviceConfig = {
-                  # v0.16.0 gateway drains up to restart_drain_timeout (180s) on stop/restart;
-                  # systemd's default TimeoutStopSec=90s would SIGKILL it mid-drain. The gateway
-                  # startup self-check expects TimeoutStopSec >= drain + 30s.
-                  TimeoutStopSec = 210;
+                systemd.services.hermes-agent = lib.mkIf settings.enable {
+                  serviceConfig = {
+                    # v0.16.0 gateway drains up to restart_drain_timeout (180s) on stop/restart;
+                    # systemd's default TimeoutStopSec=90s would SIGKILL it mid-drain. The gateway
+                    # startup self-check expects TimeoutStopSec >= drain + 30s.
+                    TimeoutStopSec = 210;
 
-                  # Defensive kernel hardening (rationale per directive):
-                  ProtectKernelTunables = true; # block /proc/sys, /sys writes (hermes doesn't tune kernel)
-                  ProtectKernelModules = true; # block module load/unload (hermes is not a kernel modprobe consumer)
-                  ProtectKernelLogs = true; # block dmesg/kmsg access (hermes doesn't read kernel ring buffer)
-                  ProtectControlGroups = true; # cgroupfs read-only (hermes doesn't reconfigure cgroups)
-                  RestrictSUIDSGID = true; # block setuid/setgid file creation (hermes only writes regular files)
-                  RestrictRealtime = true; # block SCHED_FIFO/RR (hermes is not RT-scheduled)
-                  SystemCallArchitectures = "native"; # block non-native syscall ABIs (defensive sandbox)
+                    # Defensive kernel hardening (rationale per directive):
+                    ProtectKernelTunables = true; # block /proc/sys, /sys writes (hermes doesn't tune kernel)
+                    ProtectKernelModules = true; # block module load/unload (hermes is not a kernel modprobe consumer)
+                    ProtectKernelLogs = true; # block dmesg/kmsg access (hermes doesn't read kernel ring buffer)
+                    ProtectControlGroups = true; # cgroupfs read-only (hermes doesn't reconfigure cgroups)
+                    RestrictSUIDSGID = true; # block setuid/setgid file creation (hermes only writes regular files)
+                    RestrictRealtime = true; # block SCHED_FIFO/RR (hermes is not RT-scheduled)
+                    SystemCallArchitectures = "native"; # block non-native syscall ABIs (defensive sandbox)
+                  };
+
+                  # Voice extra (faster-whisper STT + sounddevice) native runtime
+                  # deps, scoped to the service (NOT a home-manager aggregate): this is
+                  # a SYSTEM unit and does not inherit the user's home-manager
+                  # profile. ffmpeg-headless backs faster-whisper's audio-decode
+                  # subprocess (headless = same codecs, no X11/SDL). portaudio is a
+                  # shared lib that sounddevice dlopens at import, so it needs
+                  # LD_LIBRARY_PATH (path/systemPackages cannot expose a lib to the
+                  # python loader).
+                  path = [ pkgs.ffmpeg-headless ];
+                  environment.LD_LIBRARY_PATH = lib.makeLibraryPath [ pkgs.portaudio ];
                 };
-
-                # Voice extra (faster-whisper STT + sounddevice) native runtime
-                # deps, scoped to the service (NOT a home-manager aggregate): this is
-                # a SYSTEM unit and does not inherit the user's home-manager
-                # profile. ffmpeg-headless backs faster-whisper's audio-decode
-                # subprocess (headless = same codecs, no X11/SDL). portaudio is a
-                # shared lib that sounddevice dlopens at import, so it needs
-                # LD_LIBRARY_PATH (path/systemPackages cannot expose a lib to the
-                # python loader).
-                systemd.services.hermes-agent.path = [ pkgs.ffmpeg-headless ];
-                systemd.services.hermes-agent.environment.LD_LIBRARY_PATH = lib.makeLibraryPath [ pkgs.portaudio ];
 
                 # ─── Sibling hermes-agent-dashboard systemd unit (nix-gyy.6) ───
                 # Upstream nixosModule does NOT expose the dashboard (confirmed by
@@ -572,7 +601,7 @@ in
                 #
                 # Binds 127.0.0.1 (NOT [::1]); caddy on cinnabar reverse-proxies
                 # the hermes site to this loopback address.
-                systemd.services.hermes-agent-dashboard = {
+                systemd.services.hermes-agent-dashboard = lib.mkIf settings.enable {
                   description = "Hermes Agent web dashboard";
                   wantedBy = [ "multi-user.target" ];
                   wants = [ "network-online.target" ];

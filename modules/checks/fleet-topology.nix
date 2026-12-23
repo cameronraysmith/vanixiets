@@ -2,7 +2,9 @@
 # fleet map (openspec change diagram-fleet-topology, D6). It diffs each file
 # committed under packages/docs/diagrams/topology/ against the string
 # flake.lib.fleetTopology.files produces now, printing the stale file and the
-# command that fixes it, then runs `d2 validate` on both committed views.
+# command that fixes it, then runs `d2 validate` on both committed views. It
+# also fails evaluation when a service declared on cinnabar is not in
+# flake.lib.publishedServices, so its site and names would be missing.
 #
 # The attribute name is a literal, so listing checks forces nothing; the
 # value evaluates only the declared clan inventory, flake.lib.hosts and
@@ -31,6 +33,9 @@
           path = pkgs.writeText name text;
         }) files
       );
+      unpublished = lib.subtractLists self.lib.publishedServices.cinnabar (
+        map (s: s.name) self.lib.topologyFacts.cinnabar.services
+      );
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -38,6 +43,8 @@
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         fleet-topology-fresh =
+          assert lib.assertMsg (unpublished == [ ])
+            "fleet-topology: flake.lib.topologyFacts declares ${toString unpublished} on cinnabar, which flake.lib.publishedServices does not publish there";
           pkgs.runCommand "fleet-topology-fresh"
             {
               nativeBuildInputs = [ self'.packages.d2 ];

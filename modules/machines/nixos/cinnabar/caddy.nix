@@ -1,6 +1,11 @@
 { config, ... }:
 let
-  inherit (config.flake.lib) fleet hosts meshInterfaces;
+  inherit (config.flake.lib)
+    fleet
+    hosts
+    meshInterfaces
+    publishedServices
+    ;
   inherit (hosts) cinnabar magnetite;
 in
 {
@@ -81,8 +86,8 @@ in
         '';
       };
 
-      # One site per service label the registry places on cinnabar, under
-      # the given domain and listening on that transport's addresses.
+      # One site per service label cinnabar publishes, under the given
+      # domain and listening on that transport's addresses.
       sitesUnder =
         {
           domain,
@@ -99,7 +104,7 @@ in
               inherit listenAddresses;
               extraConfig = sites.${label} { inherit name magnetiteAddress; };
             }
-          ) cinnabar.services
+          ) publishedServices.cinnabar
         );
     in
     {

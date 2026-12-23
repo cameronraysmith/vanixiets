@@ -7,6 +7,9 @@ This wrapper imports `inputs.hermes-agent.nixosModules.default` and adapts
 clan-vars secrets to the upstream `services.hermes-agent.environmentFiles`
 option.
 
+The service is parked on cinnabar because it is not in use.
+Setting `enable = true` for cinnabar in `modules/clan/inventory/services/hermes-agent.nix` and running `just docs topology-generate` switches it back on (`checks.x86_64-linux.fleet-topology-fresh` fails until the recipe has run); the option's description says what parking removes and what it leaves alone.
+
 ## Scope and roadmap
 
 This module landed via beads epic `nix-gyy` (Hermes Agent on cinnabar).
@@ -23,6 +26,7 @@ The full wrapper body is filled in by subsequent issues:
 
 | Option | Default | Purpose |
 |---|---|---|
+| `enable` | `true` | Whether the service runs; `false` parks it |
 | `serviceUser` | `cameron` | Unix user (createUser=false; user is provisioned by the machine config) |
 | `stateDir` | `/home/cameron/.hermes` | HERMES_HOME |
 | `openrouterApiKeyGenerator` | `hermes-openrouter-api-key` | Name of clan-vars generator for the LLM API key |

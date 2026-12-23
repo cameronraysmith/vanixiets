@@ -14,7 +14,12 @@
 # ZeroTier's retirement.
 { config, lib, ... }:
 let
-  inherit (config.flake.lib) hosts meshInterfaces ztRecords;
+  inherit (config.flake.lib)
+    hosts
+    meshInterfaces
+    publishedServices
+    ztRecords
+    ;
 
   # cinnabar's ZeroTier listen list: its ZeroTier IPv6 and the IPv4 that
   # pin-controller-ipv4 below pins it to.
@@ -31,7 +36,7 @@ in
     lib.concatMap (label: [
       (record "${label}.zt" ztAddress)
       (record "${label}.zt" ztIpv4)
-    ]) hosts.cinnabar.services
+    ]) publishedServices.cinnabar
     ++ [
       (record "cinnabar.zt" ztAddress)
       (record "cinnabar.zt" ztIpv4)

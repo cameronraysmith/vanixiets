@@ -103,7 +103,7 @@ let
         };
         services = lib.mkOption {
           type = types.listOf types.str;
-          description = "Service labels published under the fleet domain at the host's address.";
+          description = "Service labels the host has, published under the fleet domain at its address unless parked; readers take them from `flake.lib.publishedServices`.";
         };
         tags = lib.mkOption {
           type = types.nullOr (types.listOf types.str);
@@ -589,9 +589,39 @@ in
     lib.filterAttrs (_: h: h.system != null) config.flake.fleet.hosts
   );
 
+  # The service labels each host has parked: those whose clan service's
+  # `default` role sets `enable` to false for the host. This is the one place
+  # that decision is made.
+  config.flake.lib.parkedServices =
+    let
+      # Label -> the clan service instance whose `enable` parks it.
+      parkable = {
+        hermes = "hermes-agent";
+      };
+      parked =
+        name: label:
+        parkable ? ${label}
+        && (
+          let
+            role = config.flake.clan.inventory.instances.${parkable.${label}}.roles.default;
+            values = config.flake.lib.inventorySettingValues "enable";
+          in
+          !lib.last (
+            [ true ] ++ values (role.settings or { }) ++ values (role.machines.${name}.settings or { })
+          )
+        );
+    in
+    lib.mapAttrs (name: host: lib.filter (parked name) host.services) config.flake.fleet.hosts;
+
+  # The service labels each host publishes: its `services` without the parked
+  # ones. Sites and names read it instead of `services`.
+  config.flake.lib.publishedServices = lib.mapAttrs (
+    name: host: lib.subtractLists config.flake.lib.parkedServices.${name} host.services
+  ) config.flake.fleet.hosts;
+
   config.flake.lib.meshRecords = lib.concatLists (
     lib.mapAttrsToList (
-      _: host:
+      hostName: host:
       [
         {
           name = host.fqdn;
@@ -601,7 +631,7 @@ in
       ++ map (label: {
         name = "${label}.${fleet.domain}";
         inherit (host) address;
-      }) host.services
+      }) config.flake.lib.publishedServices.${hostName}
     ) config.flake.fleet.hosts
   );
 }

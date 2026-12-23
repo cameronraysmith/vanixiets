@@ -5,7 +5,8 @@
 # it. Keys are flake.lib.hosts members; a member's class, public endpoints and
 # overlay addresses are read from that registry and are not restated here.
 # Mesh-only services carry no hostnames; their mesh names come from the
-# registry's `services` labels.
+# registry's `services` labels, and a label parked on its host
+# (flake.lib.parkedServices) is left out here too.
 #
 # Checked against the hosts on 2026-11-18 (`ss -ltn`/`ss -lun`, the active
 # units, magnetite's nginx virtual hosts and cinnabar's Caddyfile, and an
@@ -17,7 +18,7 @@
 # Editing this file changes packages/docs/diagrams/topology/; run
 # `just docs topology-generate` (checks.x86_64-linux.fleet-topology-fresh fails
 # otherwise).
-{ config, ... }:
+{ config, lib, ... }:
 {
   flake.lib.topologyFacts =
     let
@@ -79,12 +80,15 @@
 
       # The mesh sites cinnabar's caddy serves for services that run on
       # cinnabar (modules/lib/hosts.nix labels; omnigraph's backend is
-      # magnetite's).
-      cinnabar.services = map meshOnly [
-        "hermes"
-        "matrix"
-        "ntfy"
-        "radicle"
-      ];
+      # magnetite's). fleet-topology-fresh fails when one that is not parked
+      # is not in flake.lib.publishedServices.
+      cinnabar.services = map meshOnly (
+        lib.subtractLists config.flake.lib.parkedServices.cinnabar [
+          "hermes"
+          "matrix"
+          "ntfy"
+          "radicle"
+        ]
+      );
     };
 }

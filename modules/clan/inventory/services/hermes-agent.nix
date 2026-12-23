@@ -1,8 +1,110 @@
-{ config, ... }:
+# cinnabar's hermes-agent instance, and flake.lib.hermesAgentObligations, the
+# judge that everything of the service on its host follows the role's `enable`.
+# With the `hermes` label published (flake.lib.publishedServices, computed
+# from `enable`) the units, activation steps, caddy sites and mesh names all
+# exist; with it parked none does. The generators are declared either way.
+# checks.x86_64-linux.hermes-agent-obligations runs the judge over fixtures.
+{ config, lib, ... }:
 let
-  inherit (config.flake.lib) matrixServerName;
+  inherit (config.flake.lib)
+    fleet
+    inventoryMembers
+    matrixServerName
+    publishedServices
+    ;
+
+  wanted = {
+    units = [
+      "hermes-agent"
+      "hermes-agent-dashboard"
+    ];
+    activationSteps = [
+      "hermes-agent-setup"
+      "hermes-config-normalize"
+      "hermes-config-quarantine"
+    ];
+    sites = [
+      "hermes.${fleet.domain}"
+      "hermes.zt"
+    ];
+    names = [
+      "hermes.${fleet.domain}"
+      "hermes.zt"
+    ];
+  };
+  generators = [
+    "hermes-openrouter-api-key"
+    "matrix-password-hermes"
+  ];
+
+  # One message per kind that does not follow `published`, and one for
+  # missing generators.
+  problems =
+    { published, facts }:
+    lib.concatMap (
+      kind:
+      let
+        missing = lib.subtractLists facts.${kind} wanted.${kind};
+      in
+      if published then
+        lib.optional (missing != [ ]) "running, but lacks the ${kind} ${toString missing}"
+      else
+        lib.optional (facts.${kind} != [ ]) "parked, but has the ${kind} ${toString facts.${kind}}"
+    ) (lib.attrNames wanted)
+    ++ (
+      let
+        missing = lib.subtractLists facts.generators generators;
+      in
+      lib.optional (missing != [ ]) "does not declare the generators ${toString missing}"
+    );
+
+  factsOf =
+    hostConfig:
+    let
+      hermesIn = lib.filter (lib.hasPrefix "hermes");
+      siteIn = lib.filter (lib.hasPrefix "hermes.");
+    in
+    {
+      units = lib.unique (
+        lib.concatMap (kind: hermesIn (lib.attrNames hostConfig.systemd.${kind})) [
+          "services"
+          "timers"
+          "paths"
+          "sockets"
+        ]
+      );
+      activationSteps = hermesIn (lib.attrNames hostConfig.system.activationScripts);
+      sites = siteIn (lib.attrNames hostConfig.services.caddy.virtualHosts);
+      # /etc/hosts, and dnsmasq's `/<name>/<address>` records.
+      names = lib.unique (
+        siteIn (
+          lib.concatLists (lib.attrValues hostConfig.networking.hosts)
+          ++ map (
+            record: lib.elemAt (lib.splitString "/" record) 1
+          ) hostConfig.services.dnsmasq.settings.address
+        )
+      );
+      generators = lib.attrNames hostConfig.vanixiets.secrets;
+    };
 in
 {
+  flake.lib.hermesAgentObligations = {
+    inherit problems;
+    failures =
+      name: hostConfig:
+      lib.optionals
+        (lib.elem name (inventoryMembers config.flake.clan.inventory.instances.hermes-agent "default"))
+        (problems {
+          published = lib.elem "hermes" publishedServices.${name};
+          facts = factsOf hostConfig;
+        });
+  };
+
+  fleetObligations.hermesAgentObligations = {
+    classes = [ "nixos" ];
+    inherit (config.flake.lib.hermesAgentObligations) failures;
+  };
+
   flake.clan.inventory.instances.hermes-agent = {
     module = {
       name = "hermes-agent";
@@ -10,6 +112,8 @@ in
     };
     roles.default.machines."cinnabar" = {
       settings = {
+        # Parked: the service is not in use. `true` switches it back on.
+        enable = false;
         serviceUser = "cameron";
         openrouterApiKeyGenerator = "hermes-openrouter-api-key";
         matrixBotPasswordGenerator = "matrix-password-hermes";

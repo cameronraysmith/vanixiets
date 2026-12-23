@@ -56,6 +56,7 @@
         "fleetConvergence"
         "fleetDeployer"
         "harmoniaGcObligations"
+        "hermesAgentObligations"
         "hetznerBootLoader"
         "loginEnvelope"
         "loginKeyFloor"
