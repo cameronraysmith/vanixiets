@@ -84,6 +84,7 @@ The packages are in `config.crate2nix.cargoNixResult.workspaceMembers.<member>.b
 - **An edit** rebuilds the member and the members above it.
   Every file in a member's directory counts, its README included; `localCratesFileset` narrows that.
 
+`preferences-nix-development`, `references/crate2nix-workspaces.md`, has what the built-in checks do not notice and how to make them fast; read it when setting up a workspace too.
 
 ## Python (uv2nix)
 
