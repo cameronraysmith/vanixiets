@@ -49,12 +49,26 @@ Before relying on it:
 - **Arrow.jl cannot hand over its arrays this way.** When this was checked it had no export through Arrow's C Data Interface; pull requests that add it were open (apache/arrow-julia #603 to #607), so look whether one has landed. Until then, have Julia fill flat buffers, as above, or send Arrow IPC bytes, which copies.
 - **Nested arrays do not view.** A vector of vectors arrives as Python objects. Have Julia return one flat vector of values and one of offsets, and build a list array from the two.
 - **Matrices are column-major.** `numpy.asarray` of a Julia matrix is Fortran-ordered; making it row-major copies.
-- **The view keeps Julia's memory alive.** Python holds the buffer until the last array or table over it is gone, so drop references between batches and watch memory over a long run.
+- **The view keeps Julia's memory alive.** Python holds the buffer until the last array or table over it is gone, so drop references between batches and watch memory over a long run. Julia frees the memory only when it collects; see the costs below.
 - **Threads.** Set `PYTHON_JULIACALL_THREADS` before the import. Combining Julia threads with Python threads is experimental in juliacall.
 - **Start-up.** The first call pays for starting Julia and compiling, so keep one process alive for many batches.
 
 Writing the result to a Lance table still encodes and copies it.
 Sharing memory ends at the file; what it saves is the copies before that.
+
+### Julia in the Python process or in its own
+
+One compute-heavy Julia function was run on 4 CPU cores through three routes: Julia in its own process writing Arrow IPC to a pipe, Julia in the Python process handing over Arrow IPC bytes, and Julia in the Python process with views as above.
+The runs used Julia 1.13.3, juliacall 0.9.37, Arrow.jl 2.8.1 and pyarrow 26.0.1, with batches of 4,000 rows.
+Each configuration ran once, up to a million rows, so read these as sizes and not as precise figures.
+
+- **Time per row was mostly the function's own computation.** With the cheaper of two workloads the three routes were within a few percent of each other; with the dearer one the separate process was up to a sixth slower per row than views.
+- **Start-up and compilation cost tens of seconds** in these runs, which only many batches repay.
+- **With views, memory grows during a run unless Julia collects after each batch.** Over a million rows without a collection, median memory rose from 2.05 GB in the first quarter of the run to 2.47 GB in the last, because Julia still held buffers that Python had finished with. Calling `jl.GC.gc(False)`, which collects only young objects, after each batch, for about 17 ms per batch, kept it between 2.01 and 2.03 GB. Peak memory still rises with the number of rows: in later runs with the collection, 20 of each size, its median was 1.45 GB for 4,000 rows and 2.08 GB for a million.
+
+So choose views for the simplicity of one process and one schema, and do not expect a large gain in time when the function's own computation dominates, as it did in this one test.
+Use a separate process when a crash must not take Python down, or when versions conflict; in these runs it cost at most a sixth more time per row.
+Those two reasons are judgement, not measurements.
 
 ### Building Julia packages with Nix
 
