@@ -61,6 +61,13 @@ in
   # build for the default branch and runs nothing. cache-completeness.service
   # (modules/nixos/cache-completeness.nix) watches for misses at run time.
   #
+  # A push that shares another branch's build would otherwise be delivered to
+  # onEvent under that branch, so a hand-in on deploy-signed, whose tree main
+  # already built, would match no `when.branches`: the pushed-branch patch
+  # delivers the branch that was pushed. For every onEvent effect, a merge
+  # that lands with a batch, whose build it shares, now finishes as `main`
+  # rather than under the batch branch's name.
+  #
   # Not patched: _dispatch_build (orchestrator.py) checks ancestry, awaits,
   # then registers, so gitea-mq's back-to-back pushes of one batch ref can
   # cancel the newest build as "superseded"; gitea-mq then bisects and the
@@ -71,6 +78,7 @@ in
     ./nixbot-failing-effects-defined.patch
     ./nixbot-evaluation-record.patch
     ./nixbot-upload-local-outputs.patch
+    ./nixbot-pushed-branch.patch
   ];
 
   # The patches nixbot's niks3 uploader is built with. Shared with

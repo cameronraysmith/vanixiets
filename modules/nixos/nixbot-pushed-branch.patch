@@ -1,0 +1,143 @@
+diff --git a/nixbot/deliver.py b/nixbot/deliver.py
+index cb37bd1..248f9ab 100644
+--- a/nixbot/deliver.py
++++ b/nixbot/deliver.py
+@@ -72,6 +72,9 @@ class Delivery:
+     # pushed commit.
+     tag: str | None = None
+     rev: str | None = None
++    # Branch pushes: the pushed branch, which a build shared with another
++    # branch does not record.
++    branch: str | None = None
+     # A build settling for a head, as opposed to something happening on
+     # the forge. The orchestrator may report the same one again, e.g. for
+     # a head that reused the build and so has no build record to find.
+@@ -253,7 +256,7 @@ async def _deliver_scoped(  # noqa: PLR0913
+         kind=d.kind,
+         build_id=build.id_,
+         pr_number=d.pr_number,
+-        branch=build.branch,
++        branch=d.branch or build.branch,
+         command=d.command,
+     )
+     await _match_and_enqueue(s, d, info, build, listing, payload, code_rev)
+@@ -525,6 +528,8 @@ async def _payload(
+     payload: dict[str, Any] = {"build": build_payload(s.config.url, info, build)}
+     if d.rev is not None:
+         payload["build"]["rev"] = d.rev
++    if d.branch is not None:
++        payload["build"]["branch"] = d.branch
+     if d.previous_status is not None:
+         payload["build"]["previousStatus"] = d.previous_status
+     if d.failed_attrs is not None:
+diff --git a/nixbot/orchestrator.py b/nixbot/orchestrator.py
+index d772ffb..99b138e 100644
+--- a/nixbot/orchestrator.py
++++ b/nixbot/orchestrator.py
+@@ -464,13 +464,14 @@ class Orchestrator:
+         subject = (
+             f"pr-{event.pr_number}"
+             if event.pr_number is not None
+-            else f"branch-{build.branch}"
++            else f"branch-{event.branch}"
+         )
+         key = f"deliver-{build.project_id}-{subject}"
+         base = {
+             "build_id": build.id_,
+             "actor": event.actor,
+             "pr_number": event.pr_number,
++            "branch": event.branch if event.pr_number is None else None,
+             "once": True,
+         }
+         if event.pr_number is not None and build.status == BuildStatus.SUCCEEDED:
+diff --git a/nixbot/tests/test_deliver.py b/nixbot/tests/test_deliver.py
+index 9707005..b7d4db9 100644
+--- a/nixbot/tests/test_deliver.py
++++ b/nixbot/tests/test_deliver.py
+@@ -420,7 +420,9 @@ async def test_close_after_merge_push_reused_build(env: dict[str, Any]) -> None:
+     assert (await _rows(svc, build_id))["teardown"]["status"] == "succeeded"
+ 
+ 
+-async def _finish(svc: CIService, env: dict[str, Any], build_id: int) -> None:
++async def _finish(
++    svc: CIService, env: dict[str, Any], build_id: int, branch: str | None = None
++) -> None:
+     pool = svc.pool
+     build = await builds_q.get_build(pool, id_=build_id)
+     project = await svc.repo_store.by_id(env["project_id"])
+@@ -428,7 +430,7 @@ async def _finish(svc: CIService, env: dict[str, Any], build_id: int) -> None:
+     assert project is not None
+     event = ChangeEvent(
+         repo=repo_info(project),
+-        branch=build.branch,
++        branch=branch or build.branch,
+         commit_sha=env["sha"],
+         pr_number=build.pr_number,
+         actor="github:alice",
+@@ -515,6 +517,27 @@ async def test_build_finished_names_the_pushed_commit(env: dict[str, Any]) -> No
+     assert "pullRequest" not in env["ran"][-1][2]
+ 
+ 
++async def test_build_finished_names_the_pushed_branch(env: dict[str, Any]) -> None:
++    """A push sharing another branch's build is matched and delivered as
++    the branch it pushed."""
++    svc, pool = env["service"], env["service"].pool
++    env["listings"]["build_finished"] = {
++        "release": EventEffectMeta(when={"branches": ["release"]}),
++        "main": EventEffectMeta(when={"branches": ["main"]}),
++    }
++    built_by_main = await insert_build(
++        pool,
++        env["project_id"],
++        number=21,
++        commit_sha="main-head",
++        tree_hash="r2",
++        status="succeeded",
++    )
++    await _finish(svc, env, built_by_main, branch="release")
++    ran = [(n, p["build"]["branch"]) for _k, n, p, _ in env["ran"]]
++    assert ran == [("release", "release")]
++
++
+ async def test_command_while_running_gets_notice(env: dict[str, Any]) -> None:
+     svc, build_id, pool = env["service"], env["build_id"], env["service"].pool
+     forge_repo_id = await pool.fetchval(
+@@ -596,6 +619,38 @@ async def test_other_command_does_not_supersede(env: dict[str, Any]) -> None:
+     assert (await _rows(svc, newer))["apply"]["status"] == "pending"
+ 
+ 
++async def test_pushed_branch_supersedes_only_its_own(env: dict[str, Any]) -> None:
++    """A release push sharing a newer main build must not cancel main's
++    effect still queued on an older build; a main push must."""
++    svc, pool, project_id = env["service"], env["service"].pool, env["project_id"]
++    await pool.execute(
++        "INSERT INTO work_queue (kind, dedup_key, payload, status, claimed_at)"
++        " VALUES ('effect', $1, '{}'::jsonb, 'running', now())",
++        f"effect-lock-{project_id}-deploy",
++    )
++    env["listings"]["build_finished"] = {
++        "deploy": EventEffectMeta(when={"branches": ["main"]}, lock="deploy"),
++    }
++    older, newer = [
++        await insert_build(
++            pool,
++            project_id,
++            number=number,
++            commit_sha=f"main-{number}",
++            tree_hash=f"s{number}",
++            status="succeeded",
++        )
++        for number in (22, 23)
++    ]
++    await _finish(svc, env, older)
++    assert (await _rows(svc, older))["deploy"]["status"] == "pending"
++    await _finish(svc, env, newer, branch="release")
++    assert (await _rows(svc, older))["deploy"]["status"] == "pending"
++    await _finish(svc, env, newer)
++    assert (await _rows(svc, older))["deploy"]["status"] == "cancelled"
++    assert (await _rows(svc, newer))["deploy"]["status"] == "pending"
++
++
+ async def test_label_change_redelivers_pull_request(env: dict[str, Any]) -> None:
+     svc, build_id, pool = env["service"], env["build_id"], env["service"].pool
+     forge_repo_id = await pool.fetchval(

@@ -19,11 +19,11 @@
 #
 # build_finished covers any finished build, not just successful main builds.
 # Its effect code comes from the default branch; event data and build artifacts
-# remain untrusted. `when.branches` matches the branch nixbot recorded for the
-# build: a push of a tree another branch already built shares that build and
-# is delivered under that branch, with only `rev` its own
-# (nixbot/nixbot/deliver.py build_payload). At nixbot 2626aa2, `when` is scheduler delivery metadata,
-# not a shell guard. Branch/status filters select builds, not authorized actors.
+# remain untrusted. `when.branches` matches the pushed branch, also when the
+# push shares a build another branch's push made; upstream nixbot matches that
+# build's branch instead (modules/nixos/nixbot-pushed-branch.patch). At nixbot
+# 2626aa2, `when` is scheduler delivery metadata, not a shell guard.
+# Branch/status filters select builds, not authorized actors.
 # Who may build at all is nixbot's CI approval (modules/nixos/nixbot.nix
 # prApproval), which holds an outside pull request until approved; a
 # credentialed trigger relies on that, since `when.permission` is satisfied
