@@ -43,6 +43,9 @@ The file has these sections, in this order, and keeps every heading even when a 
 
 Every item carries the date it entered the list (`Since MM-DD`) and its owner (a session or agent name, or "you").
 Once a PR exists, its number goes into the item text (`#1234`), and the item keeps it when it moves to Done.
+Before a decision enters the list, search the past sessions for what the human has already said or been advised on it (`meta-search-sessions`), and say the result in one line of the item, or of its page: what was said, where and on which date, and whether the recommendation agrees with it, or why it differs now.
+A search that found nothing is said as well.
+What the human has already decided is not asked again; it is raised only when a fact the decision rested on has changed, and the item names that fact.
 
 ## Codes
 
@@ -287,7 +290,7 @@ Generated 2026-12-01 14:05 EST from every queue under `logs/todo/`; read-only.
 Reply by code in any session, or mark the item in its own queue (`logs/todo/<session>.md`), save, and say "marked".
 
 ## NORTH: Decisions for you
-- [?] D12 Parser library for the import change: X or Y. Recommended: X. Since 12-01, owner BuildB
+- [?] D12 Parser library for the import change: X or Y. Recommended: X. On 11-20 you were advised Y in session north, for its smaller size; X now, because the files have outgrown memory. Since 12-01, owner BuildB
   - NORTH: X streams the input; Y loads it whole.
   - Does X build on darwin?
 
@@ -319,10 +322,10 @@ If your editor shows a conflict after you mark, your mark is not saved: reload a
 
 # Decisions for you (ordered by cost of delay)
 
-- [?] D12 Parser library for the import change: X or Y. Recommended: X. Since 12-01, owner BuildB
+- [?] D12 Parser library for the import change: X or Y. Recommended: X. On 11-20 you were advised Y in session north, for its smaller size; X now, because the files have outgrown memory. Since 12-01, owner BuildB
   - NORTH: X streams the input; Y loads it whole.
   - Does X build on darwin?
-- [ ] D9 Old browser profiles: archive (2 GB), then delete the 40 GB originals irreversibly. Recommended: yes. Since 11-30, owner north
+- [ ] D9 Old browser profiles: archive (2 GB), then delete the 40 GB originals irreversibly. Recommended: yes. Searched past sessions: nothing earlier. Since 11-30, owner north
 
 # Actions for you
 
