@@ -1,5 +1,7 @@
 ---
 description: The three working-copy hazard headlines and a pointer to the full hazard catalog in jj-version-control's hazards.md.
+ompSubagentRules:
+  - "Three headlines:"
 ---
 
 ## Working-copy hazards

@@ -11,6 +11,10 @@ Two boundaries here account for most wrong edits in this subtree, and neither is
 
 **Generated outputs versus their generators.** `../tools/agents-md.nix` is the single source for every user-level agent context file — `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, and the rest, plus pi's `context` option, which is also what serves atomic through its legacy scan. Those destination files are nix-managed outputs. Edit the generator, never the generated file.
 
+omp gives its subagents no `AGENTS.md`, only `~/.omp/agent/RULES.md` and a project's `CLAUDE.md`.
+The same generator writes that `RULES.md` from the fragment lines whose beginnings a fragment's frontmatter lists under `ompSubagentRules`; mark a rule there when a subagent breaking it would harm work others share, destroy something or reach outside the machine.
+The `omp-subagent-rules` check bounds the file's size and fails when a marked rule is missing or the file would also reach top-level sessions, which hold the text already.
+
 **Source versus delivered.** Skills are authored under `plugins/<group>/.apm/skills/<skill>/`.
 Claude Code, OpenCode, Droid, and Hermes receive read-only nix-store symlinks.
 Codex and Pi consume writable real-file copies under `~/.agents/skills`, which are materialized because Codex v0.135.0 skips symlinked skill-file leaves.

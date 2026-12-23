@@ -27,7 +27,8 @@
 # (src/capability/index.ts isUserSourceEnabled); only ~/.omp/agent and
 # ~/.agents load by default. Skills
 # therefore reach omp through ~/.agents/skills, and its user-level context file
-# is ~/.omp/agent/AGENTS.md, written by programs.agents-md. It does not inherit
+# is ~/.omp/agent/AGENTS.md, written by programs.agents-md together with
+# ~/.omp/agent/RULES.md, which omp gives to subagents. It does not inherit
 # ~/.pi/agent as a configuration root the way atomic does; only the LSP loader
 # consults ~/.pi/agent/lsp.* (src/lsp/config.ts), so
 # aiAgentSettings.piOnlyExtensions has no bearing on it.

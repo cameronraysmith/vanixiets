@@ -1,5 +1,10 @@
 ---
 description: Task-dispatch isolation defaults to the diamond join; worktree creation is ask-gated with exclusive branch ownership and return-by-ref, and jj-state-protecting prohibitions on force-checkout, branch deletion, prune, and stash.
+ompSubagentRules:
+  - "Worktree creation is ask-gated"
+  - "Create the jj workspace with"
+  - "The discipline is exclusive branch ownership"
+  - "The primary's HEAD stays detached throughout"
 ---
 
 ## Worktree interop and external frameworks

@@ -1,5 +1,7 @@
 ---
 description: Stacked delivery roles, the one-commit-one-pull-request unit, and the division of labour between a worker returning a verified ref and the orchestrator publishing and authorizing the stack for asynchronous queue landing.
+ompSubagentRules:
+  - "A worker prepares and verifies one step"
 ---
 
 ## Stacked landing protocol

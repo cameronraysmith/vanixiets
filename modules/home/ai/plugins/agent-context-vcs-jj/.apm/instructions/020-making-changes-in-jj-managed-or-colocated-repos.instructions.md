@@ -1,5 +1,21 @@
 ---
 description: The @ working-copy pointer never moves; create with jj new --no-edit and land with jj squash --into, using -u and -k, or splice with jj new -B.
+ompSubagentRules:
+  - "The working copy pointer `@` never moves."
+  - "Relocating `@` onto a single chain"
+  - "Create a change with `jj new --no-edit`"
+  - "Both squash flags"
+  - "Path-scoped squash is not exempt"
+  - "Other top-level sessions may share this working copy"
+  - "Change the join's parents only"
+  - "Add a new chain to the join immediately"
+  - "A message from another session"
+  - "When more than one agent or session works"
+  - "jj does not serialize operations itself"
+  - "The first session to dispatch concurrent agents"
+  - "Every subagent brief carries that path"
+  - "Read-only inspection takes"
+  - "Recovery for the destructive class"
 ---
 
 ## Making changes in jj-managed or colocated repos
