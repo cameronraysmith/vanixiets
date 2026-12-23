@@ -758,7 +758,7 @@ The Decider structure instantiates Debasish Ghosh's three-layer pattern from "Fu
 
 - **Signature**: The type-level specification `Decider<C, S, E>` defines the shape of decision-making (commands, state, events) without implementation.
 - **Algebra**: The concrete Decider instance (like `order_decider()`) implements the signature's operations (`decide`, `evolve`, `initial_state`).
-- **Interpreter**: `EventSourcedAggregate` (from the application layer) executes the Decider by fetching events, reconstructing state via fold, applying commands, and persisting new events.
+- **Interpreter**: `EventSourcedAggregate` (from the application layer) executes the Decider by fetching events with their version, reconstructing state via fold, applying commands, and persisting new events only if that version is still the latest.
 
 This separation enables testing Deciders in isolation (pure functions), swapping different interpreters (in-memory vs PostgreSQL), and composing Deciders without coupling to persistence.
 See Pattern 6 (Repositories) and the Module Algebra section for how interpreters inject dependencies.

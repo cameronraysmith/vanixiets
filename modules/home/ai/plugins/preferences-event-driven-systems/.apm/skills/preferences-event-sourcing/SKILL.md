@@ -219,6 +219,7 @@ The pure approach enables:
 
 The fmodel-rust library (https://github.com/fraktalio/fmodel-rust) provides the canonical Rust implementation of the Decider pattern.
 It is preferred over libraries like cqrs-es or esrs because it enforces pure `evolve` rather than mutable `apply`.
+Its handler for event-sourced aggregates, `EventSourcedAggregate::handle`, does not pass the version it read to the save, so on its own it lets two overlapping commands both succeed; `preferences-rust-development`, its distributed systems page, has a handler that checks (see also "Optimistic concurrency" below).
 
 Key fmodel-rust idioms:
 
@@ -1148,8 +1149,9 @@ Event stores use version numbers for optimistic concurrency control:
 appendEvents :: StreamId -> ExpectedVersion -> [Event] -> IO (Either ConcurrencyError ActualVersion)
 ```
 
-If the expected version doesn't match the actual version, the append fails.
-The command handler must reload events and retry.
+The expected version is the one the decision was made on, read together with the events, not one looked up while saving.
+If it doesn't match the actual version, the append fails.
+The command handler must reload events and decide again.
 
 ### Snapshotting
 

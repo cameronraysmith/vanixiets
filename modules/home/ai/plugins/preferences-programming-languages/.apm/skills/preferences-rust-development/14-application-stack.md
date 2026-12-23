@@ -51,7 +51,7 @@ Check the state of a candidate again before depending on it.
 | Columnar data in memory | arrow-rs | Established | |
 | Versioned tables | Lance | Established, frequent breaking releases | Parquet files |
 | Queries over tables | DataFusion | Established; its version must match the one Lance uses | |
-| Decide and evolve | fmodel-rust | Small and stable; 0.9.1 released in 2025 | The pattern is a few functions; write them (`preferences-event-sourcing`) |
+| Decide and evolve | fmodel-rust | Small and stable; 0.9.1 released in 2025. Its handler for event-sourced aggregates does not check the version it read when it saves, so add that yourself (`12-distributed-systems.md`) | The pattern is a few functions; write them (`preferences-event-sourcing`) |
 | Embedded database | turso | Written in Rust, compatible with SQLite; 0.9 pre-releases | SQLite, which is a C library |
 | Durable workflows | duroxide | Candidate only: 0.2, which its README calls a preview. Storage is a trait, with SQLite as an optional feature and PostgreSQL in its own crate; storage on turso is unproven, and no provider for it was found | An outbox table and a worker (`12-distributed-systems.md`) |
 | Server and command line | axum, clap | Established | |

@@ -168,46 +168,53 @@ The event log is the pivot between them - the system of record that enables dist
 An `EventSourcedAggregate` wraps a `Decider` and connects it to an event repository, handling the async I/O boundary:
 
 ```rust
-pub struct EventSourcedAggregate<C, S, E, Repository, Decider, Version, Error> {
-    repository: Repository,
-    decider: Decider,
-    _phantom: PhantomData<(C, S, E, Version, Error)>,
+pub trait EventRepository<C, E, Version, Error> {
+    async fn fetch_events(&self, command: &C) -> Result<Vec<(E, Version)>, Error>;
+
+    /// Appends only if the stream's last version is still `expected`, `None` for an empty stream.
+    async fn append(
+        &self,
+        command: &C,
+        expected: Option<Version>,
+        events: Vec<E>,
+    ) -> Result<Vec<(E, Version)>, Error>;
 }
 
-impl<C, S, E, Repository, Version, Error> EventSourcedAggregate<C, S, E, Repository, Decider<C, S, E, Error>, Version, Error>
-where
-    Repository: EventRepository<E, Version, Error>,
-    S: Clone,
-{
-    pub fn new(repository: Repository, decider: Decider<C, S, E, Error>) -> Self {
-        Self {
-            repository,
-            decider,
-            _phantom: PhantomData,
-        }
-    }
+pub struct EventSourcedAggregate<C, S, E, Repository, Version, Error> {
+    repository: Repository,
+    decider: Decider<C, S, E, Error>,
+    _phantom: PhantomData<Version>,
+}
 
+impl<C, S, E, Repository, Version, Error> EventSourcedAggregate<C, S, E, Repository, Version, Error>
+where
+    Repository: EventRepository<C, E, Version, Error>,
+{
     pub async fn handle(&self, command: &C) -> Result<Vec<(E, Version)>, Error> {
-        // 1. Fetch events (IO)
-        let events = self.repository.fetch_events().await?;
+        // 1. Fetch events, keeping the version of the last one (IO)
+        let mut expected = None;
+        let mut state = (self.decider.initial_state)();
 
         // 2. Reconstruct state (pure)
-        let state = events
-            .iter()
-            .fold((self.decider.initial_state)(), |s, e| {
-                (self.decider.evolve)(s, e)
-            });
+        for (event, version) in self.repository.fetch_events(command).await? {
+            state = (self.decider.evolve)(state, &event);
+            expected = Some(version);
+        }
 
         // 3. Decide new events (pure)
         let new_events = (self.decider.decide)(command, &state)?;
 
-        // 4. Save events (IO)
-        let versions = self.repository.save(&new_events).await?;
-
-        Ok(new_events.into_iter().zip(versions).collect())
+        // 4. Append only if nothing was added since step 1 (IO)
+        self.repository.append(command, expected, new_events).await
     }
 }
 ```
+
+**Carry the version the decision was made on into the save.**
+Without it, two commands at once can both read the same history, both be allowed, and both be saved, although the first should have made the second impossible.
+A store that looks up the newest event while saving does not prevent this: it finds the other command's event and links to it without a conflict.
+On a conflict, run `handle` again, so the decision is made on the new history.
+Test it with two overlapping commands of which only one may succeed; a test that runs commands one after another, or on a single database connection, cannot show the fault.
 
 This architecture provides:
 - Pure business logic testable without infrastructure
@@ -215,7 +222,12 @@ This architecture provides:
 - Clear separation between domain (decide/evolve) and effects (fetch/save)
 - Composability: deciders can be combined before wrapping in aggregate
 
-For distributed Rust systems using event sourcing, the fmodel-rust library provides this Decider pattern with proper async/effect separation via `EventSourcedAggregate`.
+The fmodel-rust library provides this Decider pattern with async/effect separation.
+Its handler for event-sourced aggregates, `EventSourcedAggregate::handle`, drops the versions it fetched, and the repository's `save` receives only the events (0.9.1, and its main branch in December 2026), so nothing in it makes this check.
+A store built on it can still link each new event to the newest one under a uniqueness rule, which keeps the stream a single line; it does not stop a decision made on old history from being saved.
+The library's `StateStoredAggregate` does pass the version it fetched to its save.
+Use its deciders with a `handle` of your own, as above.
+To keep the library's handler, create a repository value for each command that remembers the last version it fetched and appends against it; never share such a value between commands.
 See `preferences-event-sourcing` for the theoretical foundations of the Decider pattern and its relationship to algebras and coalgebras.
 
 Reference `./01-functional-domain-modeling.md` for aggregate design within a single consistency boundary.
@@ -896,8 +908,9 @@ CREATE TABLE events (
 CREATE INDEX idx_events_stream ON events (stream_id, version);
 ```
 
-The `(stream_id, version)` unique constraint enforces optimistic concurrency.
-Append with `INSERT ... WHERE NOT EXISTS (SELECT 1 FROM events WHERE stream_id = $1 AND version >= $2)`.
+The `(stream_id, version)` unique constraint enforces optimistic concurrency, provided the new version is counted from the one the decision read.
+Append with `INSERT ... WHERE NOT EXISTS (SELECT 1 FROM events WHERE stream_id = $1 AND version >= $2)`, where `$2` is that version plus one.
+A conflict then arrives in two forms, and both mean "decide again": no row is inserted when the other command had already committed, and the unique constraint is violated when the two transactions overlap.
 
 Cross-reference `preferences-event-sourcing` for event schema evolution patterns (upcasting, versioning).
 
