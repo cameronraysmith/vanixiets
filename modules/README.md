@@ -460,6 +460,14 @@ It fails with `Fleet obligations unmet on <host>:` and one `<key>: <message>` li
 Every machine check asserts that the literal `registeredObligations` list equals the registry's keys.
 `flake.lib.mkJudgeCheck` and `flake.lib.judgeCases` (`lib/judge-check.nix`) name each wrong fixture case with its expected and actual count and the judge's messages.
 
+### Opened ports
+
+`topologyPorts` (`lib/topology-ports.nix`; fixtures in `checks.x86_64-linux.topology-ports`) judges each NixOS host that `flake.lib.topologyFacts` declares, and fails a rented server (a host with a cloud record) it does not declare; one that serves nothing has `services = [ ]`.
+It fails when the ports the record gives the host on every interface, from its declared services and from `flake.lib.topologyRolePorts` for the clan service roles it holds, differ from the evaluated `networking.firewall.allInterfaces.default` in either direction, TCP, UDP and ranges alike.
+It also fails when the host enables a unit that `flake.lib.topologyNotStarted` lists for it.
+A port opened on one interface by its name is outside the comparison; today those are mesh and container interfaces only, never an uplink.
+It reads the configuration only: what a deployed host listens on is read on the host.
+
 ### Deploy record
 
 Through `flake.lib.deployRecordObligations`, the six x86_64-linux NixOS machine checks (cinnabar, electrum, galena, magnetite, pyrite, scheelite) and the darwin machine checks require the deploy-record snippet in the activation; scheelite's check evaluates its toplevel without building it.

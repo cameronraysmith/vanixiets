@@ -32,7 +32,10 @@ A solid edge from `internet` is a public hostname and the host that answers it.
 ## Derived and declared
 
 Most of the map is derived: hosts, platforms and service roles come from the clan inventory (`modules/clan/inventory/`), and fleet network membership, devices such as phones, and each host's own public endpoints come from the member registry `flake.lib.hosts` (`modules/lib/hosts.nix`).
-The declared services and their hostnames and ports come from `flake.lib.topologyFacts` (`modules/lib/topology-facts.nix`), which is written by hand: declared facts are true only as the operator last recorded them, and nothing checks them against what a host actually runs.
+The declared services and their hostnames and ports come from `flake.lib.topologyFacts` (`modules/lib/topology-facts.nix`), which is written by hand: declared facts are true only as the operator last recorded them.
+One part of them is checked: for each declared host, which every rented server must be, the last table lists the ports opened on every interface, by its declared services and by the clan service roles it holds (`flake.lib.topologyRolePorts`), and the `topologyPorts` fleet obligation fails that host's machine check when the list and the host's evaluated firewall differ in either direction.
+It also fails when a host starts a unit the record lists as not started (`flake.lib.topologyNotStarted`).
+Nothing checks the rest, hostnames and mesh-only services, against what a host actually runs, and the obligation reads the configuration, not the running host.
 
 ## Updating the map
 

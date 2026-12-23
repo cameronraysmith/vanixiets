@@ -55,12 +55,14 @@ let
 
   settingValues = config.flake.lib.inventorySettingValues;
   list = xs: if xs == [ ] then "—" else concatStringsSep ", " xs;
+  rangeText = r: "${toString r.from}-${toString r.to}";
 
   mkFleetTopology =
     {
       inventory,
       hosts,
       facts,
+      rolePorts ? { },
     }:
     let
       machines = mapAttrs (_: m: {
@@ -169,6 +171,8 @@ let
               inherit (s) name;
               hostnames = s.hostnames or [ ];
               ports = s.ports or [ ];
+              udpPorts = s.udpPorts or [ ];
+              udpPortRanges = s.udpPortRanges or [ ];
             }) (f.services or [ ]);
           }) facts
         else
@@ -198,6 +202,48 @@ let
         ) (attrNames checkedFacts)
       );
 
+      # What each host with declared facts opens on every interface: the
+      # ports of the clan service roles it holds (rolePorts, by module name)
+      # and of its declared services. topologyPorts holds it to the host's
+      # evaluated firewall (modules/lib/topology-ports.nix).
+      openedOf =
+        n:
+        let
+          blank = {
+            tcp = [ ];
+            udp = [ ];
+            udpRanges = [ ];
+            note = null;
+          };
+          fromRoles = concatMap (
+            i:
+            let
+              inherit (instances.${i}) module roles;
+            in
+            lib.optional (rolePorts ? ${module} && lib.any (r: elem n roles.${r}) (attrNames roles)) (
+              blank // rolePorts.${module} // { source = "${module} role"; }
+            )
+          ) (sorted (attrNames instances));
+          fromServices = map (
+            s:
+            blank
+            // {
+              source = s.name;
+              tcp = s.ports;
+              udp = s.udpPorts;
+              udpRanges = s.udpPortRanges;
+            }
+          ) (filter (s: s.ports ++ s.udpPorts ++ s.udpPortRanges != [ ]) checkedFacts.${n}.services);
+          sources = fromRoles ++ fromServices;
+        in
+        {
+          inherit sources;
+          tcp = sorted (unique (concatMap (s: s.tcp) sources));
+          udp = sorted (unique (concatMap (s: s.udp) sources));
+          udpRanges = sort (a: b: a.from < b.from) (unique (concatMap (s: s.udpRanges) sources));
+        };
+      opened = mapAttrs (n: _: openedOf n) checkedFacts;
+
       model = {
         inherit
           machines
@@ -205,6 +251,7 @@ let
           networks
           everyHost
           publicNames
+          opened
           ;
         facts = checkedFacts;
       };
@@ -229,6 +276,9 @@ let
           [ s.name ]
           ++ s.hostnames
           ++ lib.optional (s.ports != [ ]) ("port " + concatStringsSep ", " (map toString s.ports))
+          ++ lib.optional (s.udpPorts ++ s.udpPortRanges != [ ]) (
+            "udp " + concatStringsSep ", " (map toString s.udpPorts ++ map rangeText s.udpPortRanges)
+          )
         );
       networksOf =
         n:
@@ -371,7 +421,18 @@ let
           "| ${p.hostname} | ${p.host} | ${
             if p.service == null then "—" else p.service
           } | ${list (map toString p.ports)} |\n"
-        ) publicNames;
+        ) publicNames
+        + "\n| Host | Opened on every interface by | TCP | UDP | UDP ranges | Note |\n"
+        + "|---|---|---|---|---|---|\n"
+        + concatMapStrings (
+          n:
+          concatMapStrings (
+            s:
+            "| ${n} | ${s.source} | ${list (map toString s.tcp)} | ${list (map toString s.udp)} | ${list (map rangeText s.udpRanges)} | ${
+              if s.note == null then "—" else s.note
+            } |\n"
+          ) opened.${n}.sources
+        ) (sorted (attrNames opened));
     in
     {
       inherit model;
@@ -389,5 +450,6 @@ in
     inherit (config.flake.clan) inventory;
     inherit (config.flake.lib) hosts;
     facts = config.flake.lib.topologyFacts;
+    rolePorts = config.flake.lib.topologyRolePorts;
   };
 }

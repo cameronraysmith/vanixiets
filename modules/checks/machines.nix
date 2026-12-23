@@ -73,6 +73,7 @@
         "secret-rotation-entries"
         "sopsBootInstallObligations"
         "testAccounts"
+        "topologyPorts"
         "zenBrowserObligations"
       ];
       registered = builtins.attrNames config.fleetObligations;

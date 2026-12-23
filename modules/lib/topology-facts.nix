@@ -1,6 +1,7 @@
 # Declared facts for the fleet map (flake.lib.fleetTopology): the services a
-# host runs outside clan service roles, with the public hostnames and ports a
-# person reaches them at. Written by hand and never computed from a host's
+# host runs outside clan service roles, with the public hostnames and the
+# ports opened for them on every interface (`ports` TCP, `udpPorts`,
+# `udpPortRanges`). Written by hand and never computed from a host's
 # configuration, so each entry is true only as of the edit that last touched
 # it. Keys are flake.lib.hosts members; a member's class, public endpoints and
 # overlay addresses are read from that registry and are not restated here.
@@ -8,9 +9,11 @@
 # registry's `services` labels, and a label parked on its host
 # (flake.lib.parkedServices) is left out here too.
 #
-# Checked against the hosts on 2026-11-18 (`ss -ltn`/`ss -lun`, the active
-# units, magnetite's nginx virtual hosts and cinnabar's Caddyfile, and an
-# HTTPS probe of each name). A module that is imported but disabled, such
+# Checked against the running hosts at its last edit (`ss -tulpn`, the firewall's
+# rules, the active units, magnetite's nginx virtual hosts and cinnabar's
+# Caddyfile). The topologyPorts fleet obligation holds the ports here and
+# in topologyRolePorts to each declared host's evaluated firewall, and
+# topologyNotStarted to its units. A module that is imported but disabled, such
 # as the parked sso-gateway on magnetite, is not declared, and a
 # name answered by Cloudflare, such as niks3's cache., is not declared on a
 # host.
@@ -22,9 +25,14 @@
 {
   flake.lib.topologyFacts =
     let
+      # nginx answers 80 for each site too: the redirect and the ACME
+      # challenge.
       https = name: hostnames: {
         inherit name hostnames;
-        ports = [ 443 ];
+        ports = [
+          80
+          443
+        ];
       };
       meshOnly = name: {
         inherit name;
@@ -43,7 +51,9 @@
         # modules/nixos/kanidm.nix
         (https "kanidm" [ "accounts.scientistexperience.net" ])
         # modules/nixos/matrix.nix: the homeserver behind nginx, and its
-        # TURN relay and LiveKit SFU, which listen on the public address.
+        # TURN relay and LiveKit SFU, which are opened by port: the relay's
+        # two ports on TCP and UDP with its UDP relay range, the SFU's
+        # signalling port and UDP media range.
         (https "matrix" [ "matrix.scientistexperience.net" ])
         {
           name = "coturn";
@@ -52,13 +62,26 @@
             3478
             5349
           ];
+          udpPorts = [
+            3478
+            5349
+          ];
+          udpPortRanges = [
+            {
+              from = 49152;
+              to = 49999;
+            }
+          ];
         }
         {
           name = "livekit";
           hostnames = [ ];
-          ports = [
-            7880
-            7881
+          ports = [ 7880 ];
+          udpPortRanges = [
+            {
+              from = 50000;
+              to = 51000;
+            }
           ];
         }
         # modules/nixos/niks3.nix; cache. is served by Cloudflare, not here.
@@ -81,14 +104,44 @@
       # The mesh sites cinnabar's caddy serves for services that run on
       # cinnabar (modules/lib/hosts.nix labels; omnigraph's backend is
       # magnetite's). fleet-topology-fresh fails when one that is not parked
-      # is not in flake.lib.publishedServices.
+      # is not in flake.lib.publishedServices. `radicle` is in
+      # topologyNotStarted below.
       cinnabar.services = map meshOnly (
         lib.subtractLists config.flake.lib.parkedServices.cinnabar [
           "hermes"
           "matrix"
           "ntfy"
-          "radicle"
         ]
       );
+
+      # The other rented servers serve nothing outside clan service roles.
+      electrum.services = [ ];
+      galena.services = [ ];
+      scheelite.services = [ ];
     };
+
+  # What a clan service role opens on every interface of each host holding
+  # it, by the role's module name. `tor` opens nothing: its server role
+  # publishes the host's sshd as an onion service.
+  flake.lib.topologyRolePorts = {
+    sshd.tcp = [ 22 ];
+    tincr = {
+      tcp = [ 655 ];
+      udp = [ 655 ];
+    };
+    zerotier = {
+      tcp = [ 9993 ];
+      udp = [ 9993 ];
+    };
+    tor.note = "sshd as an onion service; no port";
+  };
+
+  # Labels a host publishes whose units it does not start, so they are not
+  # declared above: label -> the systemd services that would run it.
+  # cinnabar's radicle site and name stay while its node and HTTP daemon are
+  # off (modules/machines/nixos/cinnabar/radicle.nix says when they return).
+  flake.lib.topologyNotStarted.cinnabar.radicle = [
+    "radicle-node"
+    "radicle-httpd"
+  ];
 }

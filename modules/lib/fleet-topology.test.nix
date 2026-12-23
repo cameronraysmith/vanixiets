@@ -6,7 +6,7 @@
 # inventory, a tag nobody carries, tincr devices declared inside nested
 # deferred-module imports, ZeroTier external members matched by address, an
 # unmatched address, an unknown facts key, the `on every host` legend, the
-# line-per-entry fleet.json, the public-hostname edges and the table row.
+# line-per-entry fleet.json, the public-hostname edges, the table row and the opened ports.
 { config, ... }:
 {
   perSystem =
@@ -173,7 +173,7 @@
               expr = t.files."fleet.json";
               expected = lib.concatStringsSep "\n" [
                 "{"
-                "  \"facts/d\": {\"services\":[{\"hostnames\":[\"web.example.net\"],\"name\":\"web\",\"ports\":[443]}]},"
+                "  \"facts/d\": {\"services\":[{\"hostnames\":[\"web.example.net\"],\"name\":\"web\",\"ports\":[443],\"udpPortRanges\":[],\"udpPorts\":[]}]},"
                 "  \"instance/everywhere\": {\"module\":\"e\",\"roles\":{\"default\":[\"a\",\"b\",\"c\",\"d\"]}},"
                 "  \"instance/tagged\": {\"module\":\"t\",\"roles\":{\"none\":[],\"peer\":[\"a\",\"b\"]}},"
                 "  \"instance/vanixiets\": {\"module\":\"tincr\",\"roles\":{\"peer\":[\"a\",\"b\",\"c\"]}},"
@@ -201,6 +201,44 @@
             testTableRow = {
               expr = lib.hasInfix "| d | nixos | zerotier/controller | web | zerotier (controller) |" t.files."fleet-table.md";
               expected = true;
+            };
+
+            testOpened = {
+              expr =
+                let
+                  o =
+                    (mkFleetTopology {
+                      inherit inventory hosts;
+                      facts.d.services = [
+                        { name = "quiet"; }
+                        {
+                          name = "relay";
+                          ports = [ 3478 ];
+                          udpPorts = [ 3478 ];
+                          udpPortRanges = [ { from = 50000; to = 51000; } ];
+                        }
+                      ];
+                      rolePorts = {
+                        zerotier = { tcp = [ 9993 ]; udp = [ 9993 ]; };
+                        e.note = "no port";
+                        tincr.tcp = [ 655 ];
+                      };
+                    }).model.opened;
+                in
+                {
+                  hosts = builtins.attrNames o;
+                  inherit (o.d) tcp udp udpRanges;
+                  sources = map (s: s.source) o.d.sources;
+                  note = (builtins.head o.d.sources).note;
+                };
+              expected = {
+                hosts = [ "d" ];
+                tcp = [ 3478 9993 ];
+                udp = [ 3478 9993 ];
+                udpRanges = [ { from = 50000; to = 51000; } ];
+                sources = [ "e role" "zerotier role" "relay" ];
+                note = "no port";
+              };
             };
           }
         '';

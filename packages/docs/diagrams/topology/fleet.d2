@@ -56,9 +56,6 @@ nixos: "NixOS hosts" {
     s_ntfy: "ntfy" {
       style.fill: "#FFF4D6"
     }
-    s_radicle: "radicle" {
-      style.fill: "#FFF4D6"
-    }
   }
   electrum: "electrum" {
     grid-columns: 2
@@ -96,40 +93,40 @@ nixos: "NixOS hosts" {
     r_user_cameron_default: "user-cameron/default"
     r_vanixiets_peer: "vanixiets/peer"
     r_zerotier_peer: "zerotier/peer"
-    s_gitea: "gitea\\ngit.scientistexperience.net\\nport 443" {
+    s_gitea: "gitea\\ngit.scientistexperience.net\\nport 80, 443" {
       style.fill: "#FFF4D6"
     }
-    s_gitea_mq: "gitea-mq\\nmq.scientistexperience.net\\nport 443" {
+    s_gitea_mq: "gitea-mq\\nmq.scientistexperience.net\\nport 80, 443" {
       style.fill: "#FFF4D6"
     }
     s_greptimedb: "greptimedb" {
       style.fill: "#FFF4D6"
     }
-    s_kanidm: "kanidm\\naccounts.scientistexperience.net\\nport 443" {
+    s_kanidm: "kanidm\\naccounts.scientistexperience.net\\nport 80, 443" {
       style.fill: "#FFF4D6"
     }
-    s_matrix: "matrix\\nmatrix.scientistexperience.net\\nport 443" {
+    s_matrix: "matrix\\nmatrix.scientistexperience.net\\nport 80, 443" {
       style.fill: "#FFF4D6"
     }
-    s_coturn: "coturn\\nport 3478, 5349" {
+    s_coturn: "coturn\\nport 3478, 5349\\nudp 3478, 5349, 49152-49999" {
       style.fill: "#FFF4D6"
     }
-    s_livekit: "livekit\\nport 7880, 7881" {
+    s_livekit: "livekit\\nport 7880\\nudp 50000-51000" {
       style.fill: "#FFF4D6"
     }
-    s_niks3: "niks3\\nniks3.scientistexperience.net\\nport 443" {
+    s_niks3: "niks3\\nniks3.scientistexperience.net\\nport 80, 443" {
       style.fill: "#FFF4D6"
     }
-    s_nixbot: "nixbot\\nnixbot.scientistexperience.net\\nport 443" {
+    s_nixbot: "nixbot\\nnixbot.scientistexperience.net\\nport 80, 443" {
       style.fill: "#FFF4D6"
     }
-    s_omnigent: "omnigent\\nomni.scientistexperience.net\\nport 443" {
+    s_omnigent: "omnigent\\nomni.scientistexperience.net\\nport 80, 443" {
       style.fill: "#FFF4D6"
     }
     s_omnigraph: "omnigraph" {
       style.fill: "#FFF4D6"
     }
-    s_perses: "perses\\nobs.scientistexperience.net\\nport 443" {
+    s_perses: "perses\\nobs.scientistexperience.net\\nport 80, 443" {
       style.fill: "#FFF4D6"
     }
     s_renovate: "renovate" {

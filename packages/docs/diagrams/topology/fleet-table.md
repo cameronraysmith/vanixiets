@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | argentum | darwin | nix-builders/builder, omnigraph-access/client, otel-collector/agent, user-cameron/default, vanixiets/peer | — | vanixiets (peer), zerotier (external) |
 | blackphos | darwin | user-crs58/default | — | — |
-| cinnabar | nixos | hermes-agent/default, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/controller | matrix, ntfy, radicle | vanixiets (peer), zerotier (controller) |
+| cinnabar | nixos | hermes-agent/default, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/controller | matrix, ntfy | vanixiets (peer), zerotier (controller) |
 | electrum | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
 | galena | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
 | magnetite | nixos | nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigent/server, omnigraph-access/client, omnigraph-access/server, otel-collector/agent, otel-collector/ingress, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | gitea, gitea-mq, greptimedb, kanidm, matrix, coturn, livekit, niks3, nixbot, omnigent, omnigraph, perses, renovate | vanixiets (peer), zerotier (peer) |
@@ -22,13 +22,46 @@ Service roles held by every host: emergency-access/default.
 
 | Public hostname | Host | Service | Ports |
 |---|---|---|---|
-| accounts.scientistexperience.net | magnetite | kanidm | 443 |
+| accounts.scientistexperience.net | magnetite | kanidm | 80, 443 |
 | cinnabar.scientistexperience.net | cinnabar | — | — |
-| git.scientistexperience.net | magnetite | gitea | 443 |
+| git.scientistexperience.net | magnetite | gitea | 80, 443 |
 | magnetite.scientistexperience.net | magnetite | — | — |
-| matrix.scientistexperience.net | magnetite | matrix | 443 |
-| mq.scientistexperience.net | magnetite | gitea-mq | 443 |
-| niks3.scientistexperience.net | magnetite | niks3 | 443 |
-| nixbot.scientistexperience.net | magnetite | nixbot | 443 |
-| obs.scientistexperience.net | magnetite | perses | 443 |
-| omni.scientistexperience.net | magnetite | omnigent | 443 |
+| matrix.scientistexperience.net | magnetite | matrix | 80, 443 |
+| mq.scientistexperience.net | magnetite | gitea-mq | 80, 443 |
+| niks3.scientistexperience.net | magnetite | niks3 | 80, 443 |
+| nixbot.scientistexperience.net | magnetite | nixbot | 80, 443 |
+| obs.scientistexperience.net | magnetite | perses | 80, 443 |
+| omni.scientistexperience.net | magnetite | omnigent | 80, 443 |
+
+| Host | Opened on every interface by | TCP | UDP | UDP ranges | Note |
+|---|---|---|---|---|---|
+| cinnabar | sshd role | 22 | — | — | — |
+| cinnabar | tor role | — | — | — | sshd as an onion service; no port |
+| cinnabar | tincr role | 655 | 655 | — | — |
+| cinnabar | zerotier role | 9993 | 9993 | — | — |
+| electrum | sshd role | 22 | — | — | — |
+| electrum | tor role | — | — | — | sshd as an onion service; no port |
+| electrum | tincr role | 655 | 655 | — | — |
+| electrum | zerotier role | 9993 | 9993 | — | — |
+| galena | sshd role | 22 | — | — | — |
+| galena | tor role | — | — | — | sshd as an onion service; no port |
+| galena | tincr role | 655 | 655 | — | — |
+| galena | zerotier role | 9993 | 9993 | — | — |
+| magnetite | sshd role | 22 | — | — | — |
+| magnetite | tor role | — | — | — | sshd as an onion service; no port |
+| magnetite | tincr role | 655 | 655 | — | — |
+| magnetite | zerotier role | 9993 | 9993 | — | — |
+| magnetite | gitea | 80, 443 | — | — | — |
+| magnetite | gitea-mq | 80, 443 | — | — | — |
+| magnetite | kanidm | 80, 443 | — | — | — |
+| magnetite | matrix | 80, 443 | — | — | — |
+| magnetite | coturn | 3478, 5349 | 3478, 5349 | 49152-49999 | — |
+| magnetite | livekit | 7880 | — | 50000-51000 | — |
+| magnetite | niks3 | 80, 443 | — | — | — |
+| magnetite | nixbot | 80, 443 | — | — | — |
+| magnetite | omnigent | 80, 443 | — | — | — |
+| magnetite | perses | 80, 443 | — | — | — |
+| scheelite | sshd role | 22 | — | — | — |
+| scheelite | tor role | — | — | — | sshd as an onion service; no port |
+| scheelite | tincr role | 655 | 655 | — | — |
+| scheelite | zerotier role | 9993 | 9993 | — | — |
