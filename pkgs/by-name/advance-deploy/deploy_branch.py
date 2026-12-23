@@ -1,7 +1,8 @@
-"""The git steps advance-deploy and advance-waves share: a partial bare clone
-of main, reading and fetching a branch of the remote, the Main: trailer of a
-deploy commit, the signature check comin makes, and a push without force.
-Each step raises Refusal on failure, and git runs with GIT_DIR set by clone.
+"""The git steps advance-deploy, release-deploy and advance-waves share: a
+partial bare clone of main, reading and fetching a branch of the remote, the
+Main: trailer of a deploy commit, making a deploy commit, what makes a commit
+a release, the signature check comin makes, and a push without force. Each
+step raises Refusal on failure, and git runs with GIT_DIR set by clone.
 """
 
 import os
@@ -10,6 +11,10 @@ import subprocess
 
 SHA = re.compile(r"^[0-9a-f]{40}$")
 TRAILER = re.compile(r"^([A-Za-z-]+):[ \t]*(.*?)[ \t]*$")
+
+DEPLOY = "deploy"
+PROPOSED = "deploy-proposed"
+SIGNED = "deploy-signed"
 
 
 class Refusal(Exception):
@@ -44,10 +49,82 @@ def trailers(message):
     return found
 
 
-def main_of(commit):
-    """The one Main: commit a deploy commit names, or None."""
-    mains = trailers(out("log", "-1", "--format=%B", commit)).get("main", [])
+def named_main(message):
+    """The one Main: commit a deploy commit's message names, or None."""
+    mains = trailers(message).get("main", [])
     return mains[0] if len(mains) == 1 and SHA.match(mains[0]) else None
+
+
+def main_of(commit):
+    return named_main(out("log", "-1", "--format=%B", commit))
+
+
+def message_of(main):
+    return f"deploy: main {main}\n\nMain: {main}"
+
+
+def deploy_commit(main, head):
+    """An unsigned deploy commit of main's tree on head, or the first one
+    when head is None."""
+    args = ["commit-tree", f"{main}^{{tree}}"]
+    for parent in [main] if head is None else [head, main]:
+        args += ["-p", parent]
+    return out(*args, "-m", message_of(main))
+
+
+def proposed_mains(head):
+    """The Main: commits deploy-proposed names, newest first: its first-parent
+    line from head to the first proposal, whose only parent is its Main:."""
+    mains = []
+    for entry in git("log", "--first-parent", "-z", "--format=%P%n%B", head).stdout.split("\0"):
+        parents, _, message = entry.partition("\n")
+        main = named_main(message)
+        if main is None:
+            break
+        mains.append(main)
+        if parents == main:
+            return mains
+    raise Refusal(f"{PROPOSED} {head[:12]} is not a line of proposals down to a first one")
+
+
+def released_main(head):
+    """The Main: commit deploy's head releases, None while there is no head;
+    raises Refusal for a head that names none."""
+    if head is None:
+        return None
+    released = main_of(head)
+    if released is None:
+        raise Refusal(f"the {DEPLOY} head {head[:12]} names no single Main: commit; a person must look at it")
+    return released
+
+
+def require_releasable(main, current, proposed):
+    """Raises Refusal unless main was proposed, is on the cloned main, whatever
+    deploy-proposed says, and descends from current, the released Main:
+    commit, None before the first release."""
+    if main not in proposed:
+        raise Refusal(f"main {main[:12]} was not proposed: {PROPOSED} does not name it")
+    if not is_ancestor(main, "refs/heads/main"):
+        raise Refusal(f"{main[:12]} is not on main, though {PROPOSED} names it")
+    if current is not None and not is_ancestor(current, main):
+        raise Refusal(f"main {main[:12]} does not descend from the released main {current[:12]}; a release moves only forward")
+
+
+def require_release(commit, head, allowed_signers):
+    """The Main: commit of commit, a signed release on deploy's head (None
+    before the first release); raises Refusal naming the rule it breaks."""
+    require_verified(commit, allowed_signers, f"{commit[:12]} does not verify against {allowed_signers}")
+    main = main_of(commit)
+    if main is None or out("log", "-1", "--format=%B", commit) != message_of(main):
+        raise Refusal(f"{commit[:12]} does not carry a release's message, whose only trailer is one Main:")
+    parents = out("log", "-1", "--format=%P", commit).split()
+    if head is not None and parents[:1] != [head]:
+        raise Refusal(f"{commit[:12]} is not on the deploy head {head[:12]}, which must be its first parent")
+    if parents != ([main] if head is None else [head, main]):
+        raise Refusal(f"{commit[:12]} has other parents than {'its Main: commit alone' if head is None else 'the deploy head and its Main: commit'}")
+    if out("rev-parse", f"{commit}^{{tree}}") != out("rev-parse", f"{main}^{{tree}}"):
+        raise Refusal(f"{commit[:12]} carries another tree than its Main: commit {main[:12]}")
+    return main
 
 
 def require_signer(allowed_signers):
@@ -63,9 +140,14 @@ def clone(remote, private):
     os.environ["GIT_DIR"] = repository
 
 
+def remote_head(branch):
+    listed = out("ls-remote", "--heads", "origin", f"refs/heads/{branch}")
+    return listed.split()[0] if listed else None
+
+
 def fetch_branch(branch):
     """The remote branch's head, fetched to the same local name, or None."""
-    if not out("ls-remote", "--heads", "origin", f"refs/heads/{branch}"):
+    if remote_head(branch) is None:
         return None
     git("fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{branch}:refs/heads/{branch}")
     return out("rev-parse", f"refs/heads/{branch}")
@@ -74,7 +156,7 @@ def fetch_branch(branch):
 def require_verified(commit, allowed_signers, refusal):
     """Raises Refusal with the caller's text and git's reason unless commit
     verifies against allowed_signers."""
-    verified = git("-c", f"gpg.ssh.allowedSignersFile={allowed_signers}", "verify-commit", commit, check=False)
+    verified = git("-c", "gpg.ssh.program=ssh-keygen", "-c", f"gpg.ssh.allowedSignersFile={allowed_signers}", "verify-commit", commit, check=False)
     if verified.returncode != 0:
         raise Refusal(f"{refusal}: {verified.stderr.strip()}")
 

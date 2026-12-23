@@ -69,6 +69,14 @@ help:
 activate *FLAGS:
     {{ nix_cmd }} run .#vanixiets-activate -- auto "$@"
 
+# Hands the signed commit in on deploy-signed; the advance-deploy effect moves deploy to it.
+# Usage: just release [<commit>] [--key HANDLE]    (pkgs/by-name/release-deploy/release_deploy.py)
+[doc('Release a built main commit, by default the newest proposed one, to the hosts that follow releases: print what it adds, ask for yes, and sign it with the plugged-in steering key; the app runs as of origin/main')]
+[group('activation')]
+[positional-arguments]
+release *args:
+    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#release-deploy" -- "$@"
+
 ## nix
 
 # Lint nix files

@@ -1,8 +1,9 @@
 # checks.x86_64-linux.advance-waves-rehearsal: pkgs/by-name/advance-waves run
-# as built against a local bare repository whose deploy commits are signed
-# with a throwaway key, over the real wave plan with fixture observations,
-# then each mutant below, built from the program's source with one rule
-# removed, which must fail at least one case. It reaches no forge or store.
+# as built against a local bare repository whose deploy commits were signed
+# with a throwaway key in a derivation of their own, over the real wave plan
+# with fixture observations, then each mutant below, built from the program's
+# source with one rule removed, which must fail at least one case. It reaches
+# no forge or store and holds no private key.
 { config, lib, ... }:
 let
   inherit (config.flake.lib) advanceWavesConfigOf;
@@ -78,7 +79,10 @@ in
     }:
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        advance-waves-rehearsal.class = "small";
+        advance-waves-rehearsal = {
+          class = "medium";
+          measured = false;
+        };
       };
       checks.advance-waves-rehearsal =
         let
@@ -96,6 +100,59 @@ in
               };
             }
           ) mutants;
+          # The signed deploy commits, made with a throwaway key that stays
+          # behind: the rehearsal's own directory holds no private key.
+          deployCommits =
+            pkgs.runCommand "advance-waves-deploy-commits"
+              {
+                nativeBuildInputs = [
+                  pkgs.git
+                  pkgs.openssh
+                ];
+              }
+              ''
+                export HOME=$TMPDIR GIT_CONFIG_NOSYSTEM=1 GIT_PAGER=cat
+                export GIT_AUTHOR_NAME=rehearsal GIT_AUTHOR_EMAIL=rehearsal@example.invalid
+                export GIT_COMMITTER_NAME=rehearsal GIT_COMMITTER_EMAIL=rehearsal@example.invalid
+                git config --global init.defaultBranch main
+                cd "$TMPDIR"
+                ssh-keygen -q -t ed25519 -N "" -C deploy -f deploy-key
+                printf '%s namespaces="git" %s\n' ${principal} "$(cat deploy-key.pub)" >allowed
+
+                git init -q --template= --bare origin.git
+                git -C origin.git config uploadpack.allowFilter true
+                git -C origin.git config uploadpack.allowAnySHA1InWant true
+                remote=file://$TMPDIR/origin.git
+                git init -q work
+                main_commit() {
+                  echo "$1" >work/README
+                  git -C work add -A
+                  git -C work commit -qm "$1"
+                  git -C work push -q "$remote" HEAD:main
+                  git -C work rev-parse HEAD
+                }
+                # deploy_commit MAIN [PARENT] [KEY]: a deploy commit of MAIN's
+                # tree naming it, signed with KEY (default the deploy key; "none"
+                # unsigned).
+                deploy_commit() {
+                  local args=() key=''${3:-deploy-key}
+                  [ "$key" = none ] || args=(-c gpg.format=ssh -c user.signingkey="$TMPDIR/$key" commit-tree -S)
+                  [ "$key" != none ] || args=(commit-tree)
+                  git -C origin.git "''${args[@]}" "$1^{tree}" ''${2:+-p "$2"} -p "$1" \
+                    -m "$(printf 'deploy: main %s\n\nMain: %s\n' "$1" "$1")"
+                }
+                c1=$(main_commit c1); c2=$(main_commit c2); c3=$(main_commit c3); c4=$(main_commit c4)
+                d1=$(deploy_commit "$c1"); d2=$(deploy_commit "$c2" "$d1")
+                d3=$(deploy_commit "$c3" "$d2"); d4=$(deploy_commit "$c4" "$d3")
+                unsigned=$(deploy_commit "$c4" "$d3" none)
+                beside=$(deploy_commit "$c3" "$d1")
+                mkdir $out
+                for id in c1 c2 c3 c4 d1 d2 d3 d4 unsigned beside; do
+                  echo "$id=''${!id}" >>$out/ids
+                  git -C origin.git update-ref "refs/kept/$id" "''${!id}"
+                done
+                cp -r origin.git allowed $out/
+              '';
         in
         assert lib.assertMsg
           (
@@ -132,37 +189,16 @@ in
             cp "$allConvergingPath" all.json
             cp "$argentumObservingPath" observing.json
 
-            ssh-keygen -q -t ed25519 -N "" -C deploy -f deploy-key
-            printf '%s namespaces="git" %s\n' ${principal} "$(cat deploy-key.pub)" >allowed
+            cp ${deployCommits}/allowed allowed
             : >allowed-none
-
-            git init -q --bare origin.git
-            git -C origin.git config uploadpack.allowFilter true
-            git -C origin.git config uploadpack.allowAnySHA1InWant true
+            cp -r ${deployCommits}/origin.git origin.git
+            chmod -R u+w origin.git
             remote=file://$TMPDIR/origin.git
-            git init -q work
-            main_commit() {
-              echo "$1" >work/README
-              git -C work add -A
-              git -C work commit -qm "$1"
-              git -C work push -q "$remote" HEAD:main
-              git -C work rev-parse HEAD
-            }
-            # deploy_commit MAIN [PARENT] [KEY]: a deploy commit of MAIN's
-            # tree naming it, signed with KEY (default the deploy key; "none"
-            # unsigned).
-            deploy_commit() {
-              local args=() key=''${3:-deploy-key}
-              [ "$key" = none ] || args=(-c gpg.format=ssh -c user.signingkey="$TMPDIR/$key" commit-tree -S)
-              [ "$key" != none ] || args=(commit-tree)
-              git -C origin.git "''${args[@]}" "$1^{tree}" ''${2:+-p "$2"} -p "$1" \
-                -m "$(printf 'deploy: main %s\n\nMain: %s\n' "$1" "$1")"
-            }
-            c1=$(main_commit c1); c2=$(main_commit c2); c3=$(main_commit c3); c4=$(main_commit c4)
-            d1=$(deploy_commit "$c1"); d2=$(deploy_commit "$c2" "$d1")
-            d3=$(deploy_commit "$c3" "$d2"); d4=$(deploy_commit "$c4" "$d3")
-            unsigned=$(deploy_commit "$c4" "$d3" none)
-            beside=$(deploy_commit "$c3" "$d1")
+            source ${deployCommits}/ids
+            if grep -rlE 'PRIVATE[ ]KEY' "$TMPDIR"; then
+              echo "a private key is in the rehearsal's directory"
+              exit 1
+            fi
 
             now=2026-12-04T12:00:00Z
             now_s=$(date -u -d "$now" +%s)

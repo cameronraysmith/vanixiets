@@ -613,18 +613,17 @@ in
         }
       '';
 
-      # Who may declare each flake.lib.effectSigningSecrets row's secret,
-      # judged on flake.herculesCI's onPush listing of an isolated registry:
-      # with each holder's main trigger alone naming its secret the listing
-      # evaluates; another entry's main trigger, or the holder's pullRequest
-      # trigger, naming it fails evaluation naming that entry.
+      # Who may declare a signing secret. DEPLOY_SIGNING_KEY, judged on
+      # flake.herculesCI's outputs of an isolated registry: no effect may,
+      # advance-deploy included, whichever trigger names it. A secret with a
+      # holder, judged by the registry's guard over a fixture table: the
+      # holder's own trigger alone may.
       signingKeyTest = pkgs.writeText "effects-registry-signing-key.tests.nix" ''
         let
           lib = import ${pkgs.path}/lib;
-          onPush =
+          registry =
             effects:
-            builtins.attrNames
-              ((lib.evalModules {
+              (lib.evalModules {
                 specialArgs = {
                   inputs = { };
                   withSystem = _: _: throw "withSystem is not reached";
@@ -644,32 +643,54 @@ in
                     config.vanixiets.effects = effects;
                   }
                 ];
-              }).config.herculesCI { config.repo = { tag = null; rev = "r"; }; }).onPush.default.outputs.effects;
-          holder = {
-            advance-deploy.triggers.main = {
-              lock = "advance-deploy";
-              secrets = [ "DEPLOY_SIGNING_KEY" ];
-            };
-            release.triggers.main = {
-              lock = "release";
-              secrets = [ "GITHUB_TOKEN" ];
-            };
+              }).config;
+          outputs = effects: (registry effects).herculesCI { config.repo = { tag = null; rev = "r"; }; };
+          onPush = effects: builtins.attrNames (outputs effects).onPush.default.outputs.effects;
+          trigger = lock: secrets: { inherit lock secrets; };
+          clean = {
+            advance-deploy.triggers.main = trigger "advance-deploy" [ "GITHUB_TOKEN" ];
+            release.triggers.main = trigger "release" [ "GITHUB_TOKEN" ];
           };
+          held = name: triggers:
+            ((registry { }).flake.lib.requireEffectSigningSecretHolders
+              { FIXTURE_SIGNING_KEY = { effect = "holder"; trigger = "main"; }; }
+              name
+              { triggers = { main = null; pullRequest = null; } // triggers; }).triggers;
+          signs = trigger "x" [ "FIXTURE_SIGNING_KEY" ];
         in
         {
-          testHolderMainEvaluates = {
-            expr = onPush holder;
+          testWithoutTheKeyEvaluates = {
+            expr = onPush clean;
             expected = [ "advance-deploy" "release" ];
           };
-          testOtherEntryFailsNamingIt = {
-            expr = onPush (lib.recursiveUpdate holder { release.triggers.main.secrets = [ "GITHUB_TOKEN" "DEPLOY_SIGNING_KEY" ]; });
+          testAnyEntryFailsNamingIt = {
+            expr = onPush (lib.recursiveUpdate clean { release.triggers.main.secrets = [ "GITHUB_TOKEN" "DEPLOY_SIGNING_KEY" ]; });
             expectedError.type = "ThrownError";
-            expectedError.msg = "vanixiets\\.effects\\.release: DEPLOY_SIGNING_KEY is declared by its triggers main, but only advance-deploy's main trigger may hold it";
+            expectedError.msg = "vanixiets\\.effects\\.release: DEPLOY_SIGNING_KEY is declared by its triggers main, but no effect may hold it";
           };
-          testHolderPullRequestFails = {
-            expr = onPush (lib.recursiveUpdate holder { advance-deploy.triggers.pullRequest = { lock = "x"; secrets = [ "DEPLOY_SIGNING_KEY" ]; }; });
+          testAdvanceDeployFails = {
+            expr = onPush (lib.recursiveUpdate clean { advance-deploy.triggers.main.secrets = [ "DEPLOY_SIGNING_KEY" ]; });
             expectedError.type = "ThrownError";
-            expectedError.msg = "vanixiets\\.effects\\.advance-deploy: DEPLOY_SIGNING_KEY is declared by its triggers main, pullRequest, but only advance-deploy's main trigger may hold it";
+            expectedError.msg = "vanixiets\\.effects\\.advance-deploy: DEPLOY_SIGNING_KEY is declared by its triggers main, but no effect may hold it";
+          };
+          testScheduleFails = {
+            expr = builtins.attrNames (outputs (lib.recursiveUpdate clean { advance-deploy.triggers.schedule = trigger "x" [ "DEPLOY_SIGNING_KEY" ]; })).onSchedule;
+            expectedError.type = "ThrownError";
+            expectedError.msg = "vanixiets\\.effects\\.advance-deploy: DEPLOY_SIGNING_KEY is declared by its triggers schedule, but no effect may hold it";
+          };
+          testHolderEvaluates = {
+            expr = held "holder" { main = signs; };
+            expected = { main = signs; pullRequest = null; };
+          };
+          testOtherThanHolderFails = {
+            expr = held "release" { main = signs; };
+            expectedError.type = "ThrownError";
+            expectedError.msg = "vanixiets\\.effects\\.release: FIXTURE_SIGNING_KEY is declared by its triggers main, but only holder's main trigger may hold it";
+          };
+          testHolderOtherTriggerFails = {
+            expr = held "holder" { main = signs; pullRequest = signs; };
+            expectedError.type = "ThrownError";
+            expectedError.msg = "vanixiets\\.effects\\.holder: FIXTURE_SIGNING_KEY is declared by its triggers main, pullRequest, but only holder's main trigger may hold it";
           };
         }
       '';
@@ -713,7 +734,7 @@ in
             HOME="$TMPDIR/nix-unit" nix-unit --eval-store "$TMPDIR/nix-unit" \
               --extra-experimental-features 'nix-command flakes' ${noTriggerTest}
 
-            echo "--- only each signing secret's holder trigger may declare it"
+            echo "--- no effect may declare the deploy signing key, nor any but its holder another signing secret"
             HOME="$TMPDIR/nix-unit" nix-unit --eval-store "$TMPDIR/nix-unit" \
               --extra-experimental-features 'nix-command flakes' ${signingKeyTest}
 

@@ -1,25 +1,146 @@
 # checks.x86_64-linux.advance-deploy-rehearsal: pkgs/by-name/advance-deploy
-# run as built against local bare repositories served over file://, signing
-# with throwaway keys and verifying each head against an allowed-signers file
-# as comin does. It reaches no forge and holds no real key.
+# run as built against local bare repositories, then each mutant below, built
+# with one rule removed, which must fail exactly the cases listed for it. The
+# releases it moves `deploy` to are the ones release-deploy made in
+# release-deploy-rehearsal, whose output also holds the commits that break one
+# rule each. No private key is here, and it reaches no forge: git's signing
+# program is a stand-in that signs whatever git asks it to, so that a program
+# asking for a signature would get one and the cases would show it.
 { config, lib, ... }:
 let
-  inherit (config.flake.lib.fleetConvergence) principal pushOnlyPaths;
-  # Taken from the push-only list, so this file never spells clan's vars layout.
-  pyritePath =
-    let
-      path = lib.last pushOnlyPaths.pyrite;
-      beside = "${path}ring/value";
-    in
-    assert lib.assertMsg
-      (
-        !lib.hasSuffix "/" path
-        && !lib.any (
-          p: lib.hasPrefix (lib.removeSuffix "/" p + "/") beside || p == beside
-        ) pushOnlyPaths.pyrite
-      )
-      "advance-deploy-rehearsal: pyrite's last push-only path must end without a slash, and <path>ring must lie outside every listed path";
-    path;
+  mutate = config.flake.lib.rehearsalMutant;
+  program = builtins.readFile ../../pkgs/by-name/advance-deploy/advance_deploy.py;
+  branch = builtins.readFile ../../pkgs/by-name/advance-deploy/deploy_branch.py;
+  # name -> what the mutant replaces, in the program or in deploy_branch.py,
+  # and the cases that must fail against it.
+  mutants = {
+    signs-proposals = {
+      branch = [
+        ''return out(*args, "-m"''
+        ''return out(*args, "-S", "-m"''
+      ];
+      fails = [
+        "first"
+        "forward"
+        "merge"
+      ];
+    };
+    second-trailer = {
+      branch = [
+        ''"-m", message_of(main))''
+        ''"-m", message_of(main) + "\nNeeds-Push: pyrite")''
+      ];
+      fails = [
+        "first"
+        "forward"
+        "merge"
+      ];
+    };
+    proposes-to-deploy = {
+      program = [
+        "push({PROPOSED: new})"
+        "push({PROPOSED: new, DEPLOY: new})"
+      ];
+      fails = [
+        "first"
+        "forward"
+        "merge"
+      ];
+    };
+    off-main-proposed = {
+      program = [
+        ''or not is_ancestor(commit, "refs/heads/main"):''
+        "or False:"
+      ];
+      fails = [ "other-branch" ];
+    };
+    superseded-proposed = {
+      program = [
+        "if is_ancestor(commit, previous):"
+        "if False:"
+      ];
+      fails = [ "behind" ];
+    };
+    beside-proposed = {
+      program = [
+        "if not is_ancestor(previous, commit):"
+        "if False:"
+      ];
+      fails = [ "beside" ];
+    };
+    signature-unread = {
+      branch = [
+        ''require_verified(commit, allowed_signers, f"{commit[:12]} does not verify against {allowed_signers}")''
+        "pass"
+      ];
+      fails = [
+        "unsigned"
+        "unlisted"
+      ];
+    };
+    message-unread = {
+      branch = [
+        ''if main is None or out("log", "-1", "--format=%B", commit) != message_of(main):''
+        "if main is None:"
+      ];
+      fails = [ "two-trailers" ];
+    };
+    head-unread = {
+      branch = [
+        "if head is not None and parents[:1] != [head]:"
+        "if False:"
+      ];
+      fails = [
+        "off-head"
+        "first-on-deploy"
+      ];
+    };
+    parents-unread = {
+      branch = [
+        "if parents != ([main] if head is None else [head, main]):"
+        "if False:"
+      ];
+      fails = [
+        "without-main"
+        "first-with-more"
+      ];
+    };
+    tree-unread = {
+      branch = [
+        ''if out("rev-parse", f"{commit}^{{tree}}") != out("rev-parse", f"{main}^{{tree}}"):''
+        "if False:"
+      ];
+      fails = [ "other-tree" ];
+    };
+    proposals-unread = {
+      branch = [
+        "if main not in proposed:"
+        "if False:"
+      ];
+      fails = [ "unproposed" ];
+    };
+    off-main-released = {
+      branch = [
+        ''if not is_ancestor(main, "refs/heads/main"):''
+        "if False:"
+      ];
+      fails = [ "off-main-release" ];
+    };
+    nameless-deploy-first = {
+      branch = [
+        "if released is None:"
+        "if False:"
+      ];
+      fails = [ "nameless-deploy" ];
+    };
+    backwards-moved = {
+      branch = [
+        "if current is not None and not is_ancestor(current, main):"
+        "if False:"
+      ];
+      fails = [ "backwards" ];
+    };
+  };
 in
 {
   perSystem =
@@ -34,155 +155,201 @@ in
         advance-deploy-rehearsal.class = "small";
       };
       checks.advance-deploy-rehearsal =
+        let
+          releases = self'.checks.release-deploy-rehearsal;
+          advanceDeploy =
+            name: change:
+            self'.packages.advance-deploy.override {
+              programText = mutate name program (change.program or null);
+              branchText = mutate name branch (change.branch or null);
+            };
+          # What git runs as `ssh-keygen -Y sign … <file>`.
+          signsAnything = pkgs.writeShellScript "signs-anything" ''
+            printf '%s\n' "-----BEGIN SSH SIGNATURE-----" stand-in "-----END SSH SIGNATURE-----" >"''${@: -1}.sig"
+          '';
+        in
         pkgs.runCommand "advance-deploy-rehearsal"
           {
             nativeBuildInputs = [
-              self'.packages.advance-deploy
               pkgs.git
               pkgs.openssh
             ];
-            pushPaths = ../lib/fleet-convergence-push-paths.json;
           }
           ''
             export HOME=$TMPDIR GIT_CONFIG_NOSYSTEM=1 GIT_PAGER=cat
             export GIT_AUTHOR_NAME=rehearsal GIT_AUTHOR_EMAIL=rehearsal@example.invalid
             export GIT_COMMITTER_NAME=rehearsal GIT_COMMITTER_EMAIL=rehearsal@example.invalid
             git config --global init.defaultBranch main
+            git config --global gpg.format ssh
+            git config --global gpg.ssh.program ${signsAnything}
+            git config --global user.signingkey stand-in
+            git config --global commit.gpgsign true
             cd "$TMPDIR"
-            failed=0
-
-            ssh-keygen -q -t ed25519 -N "" -C deploy -f deploy-key
-            ssh-keygen -q -t ed25519 -N "" -C other -f other-key
-            printf '%s namespaces="git" %s\n' ${principal} "$(cat deploy-key.pub)" >allowed
-            printf '%s namespaces="git" %s\n' ${principal} "$(cat other-key.pub)" >allowed-other
             : >allowed-none
+            source ${releases}/ids
+            if grep -rlE 'PRIVATE[ ]KEY' "$TMPDIR" ${releases}; then
+              echo "a private key is in the rehearsal's inputs"
+              exit 1
+            fi
 
-            git init -q --bare origin.git
-            git -C origin.git config uploadpack.allowFilter true
-            git -C origin.git config uploadpack.allowAnySHA1InWant true
-            remote=file://$TMPDIR/origin.git
-            git init -q work
-            mkdir -p work/modules/lib
-            cp "$pushPaths" work/modules/lib/fleet-convergence-push-paths.json
-
-            # commit NAME FILE...: a commit on the work tree's branch adding
-            # each FILE, pushed when that branch is main.
+            git init -q --template= --bare main.git
+            git -C main.git config uploadpack.allowFilter true
+            git -C main.git config uploadpack.allowAnySHA1InWant true
+            git init -q --template= work
+            # commit NAME: a commit on the work tree's branch, pushed there.
             commit() {
-              local name=$1
-              shift
-              for f in "$@"; do
-                mkdir -p "work/$(dirname "$f")"
-                echo "$name" >"work/$f"
-              done
+              echo "$1" >"work/$1"
               git -C work add -A
-              git -C work commit -qm "$name"
-              if [ "$(git -C work branch --show-current)" = main ]; then
-                git -C work push -q "$remote" HEAD:main
-              fi
+              git -C work commit -q --no-gpg-sign -m "$1"
+              git -C work push -q "file://$TMPDIR/main.git" HEAD
               git -C work rev-parse HEAD
             }
-            deploy_head() { git -C origin.git rev-parse -q --verify refs/heads/deploy || true; }
-            # run KEY REV [ALLOWED]: sets said and status.
-            run() {
-              status=0
-              said=$(DEPLOY_SIGNING_KEY="$(cat "$1")" advance-deploy --remote "$remote" --allowed-signers "$TMPDIR/''${3:-allowed}" --rev "$2" 2>&1) || status=$?
-            }
-            # refused CASE KEY REV ALLOWED TEXT
-            refused() {
-              local before
-              before=$(deploy_head)
-              run "$2" "$3" "$4"
-              if [ "$status" = 0 ] || [[ $said != *"$5"* ]] || [ "$(deploy_head)" != "$before" ]; then
-                echo "$1: status $status, deploy $(deploy_head) (was $before): $said"
-                failed=1
-              fi
-            }
-            verifies() { git -C origin.git -c gpg.ssh.allowedSignersFile="$TMPDIR/$2" verify-commit "$1" 2>/dev/null; }
-            # advanced CASE REV PARENTS TRAILERS: the run for REV moved deploy
-            # to a commit of REV's tree with PARENTS and exactly TRAILERS,
-            # signed by the deploy key alone.
-            advanced() {
-              local new expected
-              run deploy-key "$2"
-              new=$(deploy_head)
-              expected=$(printf 'deploy: main %s\n\nMain: %s\n%s' "$2" "$2" "$4")
-              if [ "$status" != 0 ] || [ -z "$new" ] \
-                || [ "$(git -C origin.git log -1 --format=%P "$new")" != "$3" ] \
-                || [ "$(git -C origin.git rev-parse "$new^{tree}")" != "$(git -C origin.git rev-parse "$2^{tree}")" ] \
-                || [ "$(git -C origin.git log -1 --format=%B "$new")" != "$expected" ]; then
-                echo "$1: status $status, deploy $new: $said"
-                git -C origin.git log -1 --format='parents %P%n%B' "$new" 2>&1
-                failed=1
-              fi
-              verifies "$new" allowed || { echo "$1: the head does not verify against the deploy key"; failed=1; }
-              ! verifies "$new" allowed-other || { echo "$1: the head verifies against the other key"; failed=1; }
-            }
-
-            c1=$(commit c1 README)
-            git -C work checkout -qb side
-            side=$(commit side elsewhere)
-            git -C work push -q "$remote" HEAD:side
-            git -C work checkout -q main
-
-            refused no-key /dev/null "$c1" allowed "DEPLOY_SIGNING_KEY is not set"
-            refused no-signer deploy-key "$c1" allowed-none "names no signer"
-            refused other-branch deploy-key "$side" allowed "is not on main"
-            refused unknown deploy-key 0123456789abcdef0123456789abcdef01234567 allowed "is not on main"
-            refused other-key other-key "$c1" allowed "the signed head does not verify against $TMPDIR/allowed, so DEPLOY_SIGNING_KEY is not the committed signer"
-            [ -z "$(deploy_head)" ] || { echo "deploy exists before the first accepted run"; failed=1; }
-
-            advanced first "$c1" "$c1" ""
-            d1=$(deploy_head)
-            git -C origin.git update-ref refs/heads/deploy-wave-2 "$d1"
-            run deploy-key "$c1"
-            if [ "$status" != 0 ] || [[ $said != *"nothing to push"* ]] || [ "$(deploy_head)" != "$d1" ]; then
-              echo "again: status $status, deploy $(deploy_head): $said"
-              failed=1
-            fi
-
-            c2=$(commit c2 README sops/machines/pyritex/key.json ${pyritePath}ring/value)
-            advanced forward "$c2" "$d1 $c2" ""
-            d2=$(deploy_head)
-            c3=$(commit c3 ${pyritePath}/secret)
-            advanced needs-push "$c3" "$d2 $c3" "Needs-Push: pyrite"
-            d3=$(deploy_head)
-
-            run deploy-key "$c2"
-            if [ "$status" != 0 ] || [[ $said != *"superseded by deploy's main $c3; deploy not moved"* ]] || [ "$(deploy_head)" != "$d3" ]; then
-              echo "behind: status $status, deploy $(deploy_head) (was $d3): $said"
-              failed=1
-            fi
-            git -C work checkout -qb beside "$c2"
-            s1=$(commit s1 beside)
-            git -C work checkout -q main
-            git -C work merge -q --no-edit beside
-            git -C work push -q "$remote" HEAD:main
+            m1=$(commit m1)
+            git -C work checkout -qb side; side=$(commit side); git -C work checkout -q main
+            m2=$(commit m2); m3=$(commit m3)
+            git -C work checkout -qb beside "$m2"; beside=$(commit beside); git -C work checkout -q main
+            git -C work merge -q --no-edit --no-gpg-sign beside
+            git -C work push -q "file://$TMPDIR/main.git" HEAD
             m4=$(git -C work rev-parse HEAD)
-            refused beside deploy-key "$s1" allowed "does not descend"
-            advanced merge "$m4" "$d3 $m4" ""
-            d4=$(deploy_head)
-            c5=$(commit c5 sops/machines/cinnabar/key.json sops/secrets/argentum-age.key)
-            refused other-key-later other-key "$c5" allowed "the signed head does not verify against $TMPDIR/allowed, so DEPLOY_SIGNING_KEY is not the committed signer"
-            advanced two-hosts "$c5" "$d4 $c5" "Needs-Push: argentum
-            Needs-Push: cinnabar"
-            d5=$(deploy_head)
 
-            message=$(printf 'deploy: main %s\n\nMain: %s\n' "$c5" "$c5")
-            unsigned=$(git -C origin.git commit-tree "$c5^{tree}" -p "$d5" -p "$c5" -m "$message")
-            ! verifies "$unsigned" allowed || { echo "unsigned: an unsigned head verifies"; failed=1; }
-            foreign=$(git -C origin.git -c gpg.format=ssh -c user.signingkey="$TMPDIR/other-key" commit-tree -S "$c5^{tree}" -p "$d5" -p "$c5" -m "$message")
-            ! verifies "$foreign" allowed || { echo "foreign: a head signed by the other key verifies"; failed=1; }
+            fail() { echo "$1" >>"$dir/failed"; echo "$name: $1: $2"; }
+            head_of() { git -C "$repository" rev-parse -q --verify "refs/heads/$1" || echo -; }
+            heads() { echo "$(head_of deploy-proposed) $(head_of deploy) $(head_of deploy-signed) $(head_of deploy-wave-2)"; }
+            run() {
+              before=$(heads)
+              status=0
+              said=$("$prog" "$1" --remote "file://$repository" "''${@:2}" 2>&1) || status=$?
+            }
+            # stays CASE STATUS TEXT ARGS...: the run ends with STATUS and
+            # TEXT and moves no branch.
+            stays() {
+              local case=$1 want=$2 text=$3
+              shift 3
+              run "$@"
+              if [ "$status" != "$want" ] || [[ $said != *"$text"* ]] || [ "$(heads)" != "$before" ]; then
+                fail "$case" "status $status, branches $(heads) (were $before): $said"
+              fi
+            }
+            # proposed CASE REV PARENTS: deploy-proposed moves to an unsigned
+            # commit of REV's tree with PARENTS and Main: as its only trailer,
+            # and no other branch moves.
+            proposed() {
+              local case=$1 rev=$2 parents=$3 new
+              run propose --rev "$rev"
+              new=$(head_of deploy-proposed)
+              if [ "$status" != 0 ] || [ "$new" = - ] \
+                || [ "$(heads)" != "$new ''${before#* }" ] \
+                || [ "$(git -C "$repository" log -1 --format=%P "$new")" != "$parents" ] \
+                || [ "$(git -C "$repository" rev-parse "$new^{tree}")" != "$(git -C "$repository" rev-parse "$rev^{tree}")" ] \
+                || [ "$(git -C "$repository" log -1 --format=%B "$new")" != "$(printf 'deploy: main %s\n\nMain: %s' "$rev" "$rev")" ] \
+                || git -C "$repository" cat-file commit "$new" | grep -q '^gpgsig'; then
+                fail "$case" "status $status, branches $(heads) (were $before): $said"
+                git -C "$repository" cat-file commit "$new" || true
+              fi
+            }
+            # state PROPOSED DEPLOY SIGNED: the branches before a move, `-`
+            # for none.
+            state() {
+              local branch
+              for branch in deploy-proposed deploy deploy-signed; do
+                if [ "$1" = - ]; then git -C "$repository" update-ref -d "refs/heads/$branch" 2>/dev/null || true
+                else git -C "$repository" update-ref "refs/heads/$branch" "$1"; fi
+                shift
+              done
+            }
+            # handed_in CASE SIGNED TEXT: a hand-in on the first release that
+            # breaks the rule TEXT names.
+            handed_in() {
+              state "$p5" "$first" "$2"
+              stays "$1" 1 "$3" move --allowed-signers ${releases}/allowed
+            }
 
-            git -C work mv sops/machines/cinnabar/key.json moved-key.json
-            git -C work commit -qm c6
-            git -C work push -q "$remote" HEAD:main
-            c6=$(git -C work rev-parse HEAD)
-            advanced rename "$c6" "$d5 $c6" "Needs-Push: cinnabar"
+            cases() {
+              repository=$dir/main.git
+              git -C "$repository" update-ref refs/heads/deploy "$m1"
+              git -C "$repository" update-ref refs/heads/deploy-wave-2 "$m1"
+              stays unknown 1 "is not on main" propose --rev 0123456789abcdef0123456789abcdef01234567
+              stays short 1 "is not a full commit id" propose --rev "''${m1:0:12}"
+              proposed first "$m1" "$m1"
+              stays again 0 "nothing to push" propose --rev "$m1"
+              proposed forward "$m3" "$(head_of deploy-proposed) $m3"
+              stays behind 0 "superseded by the proposed main $m3; deploy-proposed not moved" propose --rev "$m2"
+              stays beside 1 "does not descend from the proposed main ''${m3:0:12}" propose --rev "$beside"
+              proposed merge "$m4" "$(head_of deploy-proposed) $m4"
+              stays other-branch 1 "is not on main" propose --rev "$side"
 
-            [ "$(git -C origin.git rev-parse refs/heads/deploy-wave-2)" = "$d1" ] \
-              || { echo "deploy-wave-2 moved"; failed=1; }
+              repository=$dir/releases.git
+              git -C "$repository" update-ref refs/heads/deploy-wave-2 "$c1"
+              state "$p5" - -
+              stays nothing-handed-in 0 "deploy-signed does not exist" move --allowed-signers ${releases}/allowed
+              state "$p5" - "$first"
+              stays no-signer 1 "names no signer" move --allowed-signers "$TMPDIR/allowed-none"
+              state - - "$first"
+              stays no-proposals 1 "deploy-proposed does not exist" move --allowed-signers ${releases}/allowed
 
-            [ "$failed" = 0 ]
+              # moves CASE FROM TO: deploy moves to the release TO, and no
+              # other branch moves.
+              moves() {
+                state "$p5" "$2" "$3"
+                run move --allowed-signers ${releases}/allowed
+                if [ "$status" != 0 ] || [ "$(heads)" != "$p5 $3 $3 $c1" ]; then
+                  fail "$1" "status $status, branches $(heads) (were $before): $said"
+                fi
+              }
+              moves move-first - "$first"
+              moves move-forward "$first" "$forward"
+              stays move-again 0 "nothing to move" move --allowed-signers ${releases}/allowed
+
+              handed_in unsigned "$unsigned" "does not verify against"
+              handed_in unlisted "$unlisted" "does not verify against"
+              handed_in two-trailers "$two_trailers" "does not carry a release's message"
+              handed_in off-head "$off_head" "is not on the deploy head ''${first:0:12}"
+              handed_in without-main "$without_main" "has other parents than the deploy head and its Main: commit"
+              handed_in other-tree "$other_tree" "carries another tree than its Main: commit"
+              handed_in unproposed "$unproposed" "main ''${c2:0:12} was not proposed"
+              state "$p5" - "$off_head"
+              stays first-with-more 1 "has other parents than its Main: commit alone" move --allowed-signers ${releases}/allowed
+              state "$pside" "$first" "$off_main"
+              stays off-main-release 1 "is not on main, though deploy-proposed names it" move --allowed-signers ${releases}/allowed
+              state "$p5" "$nameless" "$on_nameless"
+              stays nameless-deploy 1 "the deploy head ''${nameless:0:12} names no single Main: commit" move --allowed-signers ${releases}/allowed
+              state "$p5" "$forward" "$first"
+              stays first-on-deploy 1 "is not on the deploy head ''${forward:0:12}" move --allowed-signers ${releases}/allowed
+              state "$p5" "$forward" "$backwards"
+              stays backwards 1 "does not descend from the released main ''${c5:0:12}" move --allowed-signers ${releases}/allowed
+            }
+            # against NAME PROGRAM: every case in a directory of its own, the
+            # failed ones listed in NAME/failed.
+            against() {
+              name=$1 prog=$2 dir=$TMPDIR/run/$1
+              mkdir -p "$dir"
+              cp -r main.git "$dir/main.git"
+              cp -r ${releases}/origin.git "$dir/releases.git"
+              chmod -R u+w "$dir/releases.git"
+              : >"$dir/failed"
+              cases
+            }
+
+            against real ${lib.getExe (advanceDeploy "real" { })}
+            [ ! -s run/real/failed ] || exit 1
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: change: ''
+                (against ${name} ${lib.getExe (advanceDeploy name change)} >${name}.log 2>&1) &
+              '') mutants
+            )}
+            wait
+            wrong=0
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: change: ''
+                printf '%s\n' ${lib.escapeShellArgs change.fails} | sort -u >want
+                if ! sort -u run/${name}/failed | diff -u --label "cases mutant ${name} must fail" --label "failed" want -; then
+                  cat ${name}.log
+                  wrong=1
+                fi
+                echo "mutant ${name}: $(tr '\n' ' ' <run/${name}/failed)"
+              '') mutants
+            )}
+            [ "$wrong" = 0 ]
             touch $out
           '';
     };

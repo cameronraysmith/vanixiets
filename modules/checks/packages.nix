@@ -160,6 +160,10 @@
             };
             package-realize-pin.class = "small";
             package-record-kernel-module-sources.class = "small";
+            package-release-deploy = {
+              class = "medium";
+              measured = false;
+            };
             package-renovate.class = "medium";
             package-renovate-preview.class = "small";
             package-repo-sync.class = "small";
@@ -313,6 +317,10 @@
             };
             package-realize-pin.class = "small";
             package-record-kernel-module-sources.class = "small";
+            package-release-deploy = {
+              class = "medium";
+              measured = false;
+            };
             package-renovate-preview.class = "small";
             package-repo-sync.class = "small";
             package-sandbox-setup.class = "small";

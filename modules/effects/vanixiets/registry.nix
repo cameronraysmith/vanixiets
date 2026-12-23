@@ -53,14 +53,15 @@
 # batches without running them (nixbot/nixbot/effect_checks.py), which makes
 # each rehearsal part of the pre-merge nixbot/effects gate.
 #
-# A signing secret decides what its verifiers trust: DEPLOY_SIGNING_KEY
-# makes any tree a commit every converging host deploys. Each row of
+# A signing secret decides what its verifiers trust. Each row of
 # signingSecrets, exported as flake.lib.effectSigningSecrets, names the one
-# effect and trigger that may declare its secret: an entry, or another
-# trigger of the holder, that names it fails evaluation of every herculesCI
-# output, naming the entry. checks.nixbot-wiring reads the same table to
-# admit a declared signing secret that no trigger reads while its holder
-# effect is not declared.
+# effect and trigger that may declare its secret, or null for none: any other
+# entry or trigger that names it fails evaluation of every herculesCI output,
+# naming the entry. DEPLOY_SIGNING_KEY has no holder, because a key an effect
+# holds signs without a person, and a release to the converging hosts is a
+# person's signature. checks.nixbot-wiring reads the same table to admit a
+# declared signing secret that no trigger reads while its holder effect is not
+# declared.
 {
   config,
   inputs,
@@ -328,13 +329,11 @@ let
       throw "vanixiets.effects.${name}: declares no trigger; set at least one of triggers.{main,pullRequest,pullRequestClosed,buildFinished,schedule}";
 
   signingSecrets = {
-    DEPLOY_SIGNING_KEY = {
-      effect = "advance-deploy";
-      trigger = "main";
-    };
+    DEPLOY_SIGNING_KEY = null;
   };
+  # Pure, so checks.effects-interpreter judges a fixture table with a holder.
   requireSigningSecretHolders =
-    name: entry:
+    table: name: entry:
     lib.foldlAttrs (
       checked: secret: holder:
       let
@@ -342,17 +341,24 @@ let
           kind: entry.triggers.${kind} != null && lib.elem secret entry.triggers.${kind}.secrets
         ) (builtins.attrNames entry.triggers);
       in
-      if naming == [ ] || name == holder.effect && naming == [ holder.trigger ] then
+      if naming == [ ] || holder != null && name == holder.effect && naming == [ holder.trigger ] then
         checked
       else
-        throw "vanixiets.effects.${name}: ${secret} is declared by its triggers ${lib.concatStringsSep ", " naming}, but only ${holder.effect}'s ${holder.trigger} trigger may hold it"
-    ) entry signingSecrets;
+        throw "vanixiets.effects.${name}: ${secret} is declared by its triggers ${lib.concatStringsSep ", " naming}, but ${
+          if holder == null then
+            "no effect may hold it"
+          else
+            "only ${holder.effect}'s ${holder.trigger} trigger may hold it"
+        }"
+    ) entry table;
 in
 {
   options.vanixiets.effects = lib.mkOption {
     type = types.attrsOf (types.submodule entryModule);
     default = { };
-    apply = lib.mapAttrs (name: entry: requireSigningSecretHolders name (requireTrigger name entry));
+    apply = lib.mapAttrs (
+      name: entry: requireSigningSecretHolders signingSecrets name (requireTrigger name entry)
+    );
     description = "vanixiets herculesCI effects, interpreted into herculesCI outputs.";
   };
 
@@ -360,6 +366,7 @@ in
     flake.lib.vanixietsEffectScript = renderEffectScript;
     flake.lib.vanixietsEffectSecretsMap = secretsMapFor;
     flake.lib.effectSigningSecrets = signingSecrets;
+    flake.lib.requireEffectSigningSecretHolders = requireSigningSecretHolders;
 
     herculesCI = herculesCI: {
       # nixbot runs every onPush effect on every tag push too (Mic92/nixbot docs/EFFECTS.md "Tag pushes").
