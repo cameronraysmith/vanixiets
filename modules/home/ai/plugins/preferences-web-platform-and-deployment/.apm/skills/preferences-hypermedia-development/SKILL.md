@@ -21,8 +21,9 @@ This guide covers server-first hypermedia architecture for building web applicat
 
 This paradigm complements functional domain modeling by maintaining clear effect boundaries: pure domain logic (sync), application orchestration (async/SSE), and infrastructure (I/O).
 Side effects should be explicit in type signatures and isolated at boundaries to preserve compositionality.
-In Rust (Ironstar), the async/sync boundary is the effect boundary: if a function is `async`, it performs I/O; if sync, it is pure.
-The Decider pattern (fmodel-rust) enforces this structurally: `decide` and `evolve` are pure synchronous functions; all I/O occurs at the axum/Zenoh boundary.
+In Rust, adopt a convention that makes the effect boundary visible: write functions that perform I/O as `async`, and keep synchronous functions pure.
+The compiler does not enforce it, since a synchronous function can still block on I/O, so check it in review.
+The Decider pattern (for example with fmodel-rust) gives the convention its shape: `decide` and `evolve` are pure synchronous functions; all I/O occurs at the HTTP and messaging boundary.
 
 ## Contents
 
@@ -32,7 +33,7 @@ The Decider pattern (fmodel-rust) enforces this structurally: `decide` and `evol
 | [02-sse-patterns.md](02-sse-patterns.md) | SSE protocol fundamentals, event types (PatchElements, PatchSignals), connection lifecycle, reconnection resilience, lag handling, resource cleanup |
 | [03-datastar.md](03-datastar.md) | Datastar framework patterns: signal system, data attributes, backend actions, SDK event types, ReadSignals pattern, real-time updates |
 | [04-css-architecture.md](04-css-architecture.md) | CUBE CSS methodology, composition primitives (Every Layout), design tokens with Open Props, cascade layers, `light-dark()` theming, container queries, PostCSS configuration, Light DOM requirement |
-| [05-web-components.md](05-web-components.md) | Thin wrapper pattern for third-party libraries (charts, editors, maps), vanilla vs Lit, morph exclusion, event design, memory cleanup |
+| [05-web-components.md](05-web-components.md) | Thin wrapper pattern for third-party libraries (charts, editors, maps), plain custom elements vs a component library such as Lit, morph exclusion, event design, memory cleanup |
 | [06-templating.md](06-templating.md) | Type-safe server-side templating, lazy vs eager evaluation, ID strategy for morphing, security (escaping, sanitization), testing patterns |
 | [07-event-architecture.md](07-event-architecture.md) | Event sourcing with SSE, CQRS pattern for hypermedia, event log as authority, real-time projections |
 | [08-analytics-data-serving.md](08-analytics-data-serving.md) | Analytics in axum handlers with DataFusion over Lance, or DuckDB via async-duckdb; query result serialization for SSE, predicate pushdown from UI interactions, remote data access, cache strategy |
@@ -59,9 +60,9 @@ When the document is self-contained and does not need server state (experiments,
 
 **Backend SDKs (Datastar):** Go, Rust, PHP, Python, .NET, Ruby, Java, Kotlin, TypeScript, Clojure
 
-**CSS architecture:** Open Props (design tokens), Open Props UI (copy-paste components)
+**CSS architecture:** Open Props (design tokens), optionally a component library whose CSS you copy and own (Open Props UI is one example)
 
-**Web component approaches:** Vanilla web components, Lit (for complex lifecycle management)
+**Web component approaches:** Plain custom elements, or a small component library such as Lit or FAST; [05-web-components.md](05-web-components.md) says when to add one
 
 **Templating (by language):**
 - Rust: hypertext (lazy), maud (eager), askama (file-based)
@@ -69,11 +70,14 @@ When the document is self-contained and does not need server state (experiments,
 - Python: htpy (type-safe), Jinja2 (ecosystem standard)
 - TypeScript: JSX/TSX with TypeScript
 
-**Reference implementations:**
+**What a full integration looks like:**
 
-Ironstar (`sciexp/ironstar`) is the canonical Rust integration of algebraic DDD with hypermedia architecture.
-It demonstrates the Decider pattern (fmodel-rust) for pure domain logic, embedded infrastructure (SQLite event store, Zenoh pub/sub, DuckDB analytics, moka cache), Open Props + CUBE CSS cascade layer architecture, hypertext lazy templates with datastar-rust SSE events, and Idris2 formal specifications for domain model verification.
-See the repo's CLAUDE.md for the authoritative architectural context.
+In Rust, a server that follows these patterns end to end has a Decider core of pure synchronous functions (fmodel-rust is one library for it) and an embedded event store as the authority.
+A type-checked Lean specification beside the code holds the map of its types and states (see `preferences-theoretical-foundations`).
+An in-process publish/subscribe signal tells each SSE connection that new events are committed, hypertext templates render lazily, and datastar-rust sends the fragments as SSE events.
+The CSS uses design tokens and the CUBE cascade layers.
+Caches come last, each one added only after measuring the server without it.
+What this combination teaches is that the domain core needs no knowledge of HTTP, HTML or storage, so each of those can be replaced alone.
 
 Stario (`Bobowski/stario`) is an illustrative Python 3.14+ framework for Datastar integration.
 It demonstrates the Go-style handler pattern `(Context, Writer) -> None`, declarative HTML element functions, `data`/`at` Datastar attribute helpers, and the Relay in-process pub/sub system for broadcasting events across SSE connections.

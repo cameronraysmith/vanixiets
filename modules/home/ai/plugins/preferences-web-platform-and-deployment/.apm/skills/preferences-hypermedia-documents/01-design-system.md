@@ -34,7 +34,7 @@ Each utility applies exactly one property, and utilities override block defaults
 The `exceptions` layer handles per-context overrides via `data-*` attributes.
 These are state-specific or variant-specific adjustments that need the highest layer priority.
 
-This layer ordering follows the same priority hierarchy as Ironstar (`sciexp/ironstar`), which uses `components, utilities, app` for the equivalent positions.
+Server-connected applications often name the equivalent positions `components, utilities, app`, as the `preferences-hypermedia-development` skill's `04-css-architecture.md` does; the priority hierarchy is the same.
 The document skill uses CUBE CSS terminology (`blocks`, `utilities`, `exceptions`) while preserving the same cascade semantics: utilities override blocks, exceptions override everything.
 
 ## Open Props design tokens
@@ -214,13 +214,13 @@ Visual styling comes from block and utility classes applied to the same or child
 ## Light DOM requirement
 
 Web components used within hypermedia documents should use Light DOM, not Shadow DOM.
-Light DOM allows CSS custom properties, cascade layers, and CUBE methodology to flow through web component boundaries without obstruction.
-Shadow DOM blocks the cascade, requiring duplicated or pierced styles that defeat the purpose of a unified design system.
+Selectors match within a single tree, so in Light DOM the document's cascade layers and CUBE classes apply to a component's content, and in Shadow DOM they do not.
+A shadow tree still inherits custom properties, so Open Props tokens resolve there, but every shared block, composition and utility rule would have to be supplied again inside it.
 
-Lit components can opt into Light DOM via `createRenderRoot() { return this; }`.
-This renders the component's template directly into the document's DOM, participating fully in the cascade layer system.
+Plain custom elements render in Light DOM unless they call `attachShadow()`; a library that defaults to Shadow DOM needs an opt-out, which in Lit is `createRenderRoot() { return this; }`.
+The component's content then sits directly in the document's DOM, participating fully in the cascade layer system.
 
 When a web component wraps a composition or block, the component's host element participates in the parent composition's layout algorithm.
-For example, a `<slide-deck>` component rendered in Light DOM can be a direct child of a Stack without breaking the `> * + *` selector chain.
+For example, a `<slide-deck>` component can be a direct child of a Stack, whose `> * + *` selector matches the host element; in Light DOM, composition classes also work on the elements inside it.
 
-This requirement is consistent with the web component patterns described in `preferences-hypermedia-development/05-web-components.md`.
+This requirement is consistent with the web component patterns described in the `preferences-hypermedia-development` skill's `05-web-components.md`.

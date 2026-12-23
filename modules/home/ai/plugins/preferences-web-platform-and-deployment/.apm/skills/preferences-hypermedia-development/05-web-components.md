@@ -107,22 +107,22 @@ Key implementation details:
 - Custom events must set `bubbles: true` to work with hypermedia event delegation
 - `composed: true` allows events to cross shadow DOM boundaries (use if shadow DOM present)
 
-## When to use Lit (pattern 1.5)
+## When to add a component library such as Lit
 
-Lit adds reactive properties and templating but remains lightweight compared to full frameworks.
+Plain custom elements are enough for most wrappers.
+A small component library adds reactive properties and templating but remains lightweight compared to full frameworks.
+Lit is one option and the example used below; others, such as FAST, fill the same place, and the criteria are the same for each.
 
-Use Lit instead of vanilla when ALL apply:
+Use a library instead of plain custom elements when ALL apply:
 - Complex internal state (animation timers, computed scales, tracked selections)
 - Multiple lifecycle observers (ResizeObserver, MediaQueryList, IntersectionObserver)
-- Light DOM acceptable (required for CSS token inheritance)
-- Lit's reactivity is internal to component, not competing with hypermedia signals
+- The library's reactivity is internal to component, not competing with hypermedia signals
 
-Do NOT use Lit if:
-- Shadow DOM is required (blocks CSS custom property inheritance)
+Do NOT use a library if:
 - Component is a simple library wrapper with no internal state
-- You need SSR (Lit SSR exists but adds complexity)
+- You need SSR (Lit SSR, for example, exists but adds complexity)
 
-Lit pattern:
+Example with Lit:
 ```javascript
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
@@ -138,7 +138,7 @@ export class ChartWrapper extends LitElement {
   private chart;
   private resizeObserver;
 
-  // Light DOM: allow CSS tokens to inherit from :root
+  // Light DOM: let the document's classes and cascade layers apply
   protected createRenderRoot() {
     return this;
   }
@@ -199,13 +199,14 @@ Lit-specific considerations:
 
 ## Light DOM requirement
 
-Shadow DOM encapsulation blocks CSS custom property inheritance.
-Design token systems like Open Props define tokens in `:root` which cannot reach shadow DOM.
+Selectors match within a single tree, so the document's rules and classes do not reach elements inside a shadow root.
+Design tokens do: custom properties defined on `:root`, as in Open Props, inherit into a shadow tree through its host.
 
-Always use light DOM when:
-- Component needs to inherit CSS custom properties from page
-- Component uses design tokens for colors, spacing, typography
-- Component needs to participate in page layout (flexbox/grid parent)
+Use light DOM when:
+- Component's content is styled by the page's classes, utilities or cascade layers
+- Page layout rules (a flex or grid parent, composition classes) must act on the component's inner elements; the host element itself takes part in page layout either way
+
+A component that needs only tokens and carries its own stylesheet can use either.
 
 Enable light DOM:
 ```javascript
@@ -227,10 +228,10 @@ class MyComponent extends LitElement {
 ```
 
 Trade-offs:
-- Light DOM: CSS tokens work, styles leak in/out
-- Shadow DOM: style encapsulation, CSS tokens blocked
+- Light DOM: page classes apply, styles leak in/out
+- Shadow DOM: style encapsulation, tokens still inherit, page classes do not apply
 
-For hypermedia applications with design token systems, light DOM is preferred.
+For hypermedia applications styled by shared classes and cascade layers, light DOM is preferred.
 
 ## Integration with hypermedia
 
@@ -412,7 +413,7 @@ Event naming:
 Web components with light DOM work with SSR but require hydration strategy.
 
 Declarative shadow DOM (DSD) is not recommended for hypermedia applications:
-- Requires shadow DOM (blocks CSS tokens)
+- Requires shadow DOM (page classes do not reach the content)
 - Adds complexity for minimal benefit
 - Hypermedia already handles HTML updates
 

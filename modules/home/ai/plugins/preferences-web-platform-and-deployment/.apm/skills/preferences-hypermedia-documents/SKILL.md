@@ -1,6 +1,6 @@
 ---
 name: preferences-hypermedia-documents
-description: Standalone hypermedia document authoring with Open Props, CUBE CSS, progressive enhancement, inline SVG, MathML, scroll-snap presentations, and Lit web component islands for imperative contexts. Load when creating HTML documents, slide presentations, interactive experiments, data visualizations, or SVG diagrams without a server backend.
+description: Standalone hypermedia document authoring with Open Props, CUBE CSS, progressive enhancement, inline SVG, MathML, scroll-snap presentations, and web component islands (plain custom elements or a library such as Lit) for imperative contexts. Load when creating HTML documents, slide presentations, interactive experiments, data visualizations, or SVG diagrams without a server backend.
 ---
 
 # Hypermedia documents
@@ -23,7 +23,7 @@ For the shared vocabulary of web platform properties and the paradigm routing fr
 | File | Description |
 |------|-------------|
 | [01-design-system.md](01-design-system.md) | Open Props design tokens, CUBE CSS methodology, cascade layers, `light-dark()` theming, composition primitives |
-| [02-progressive-layers.md](02-progressive-layers.md) | Seven progressive enhancement layers from semantic HTML through modern CSS to Lit web components, each evaluated against the 15 platform properties |
+| [02-progressive-layers.md](02-progressive-layers.md) | Seven progressive enhancement layers from semantic HTML through modern CSS to web components, each evaluated against the 15 platform properties |
 | [03-document-composition.md](03-document-composition.md) | Document structure patterns (single-file, modular directory, multi-page), SVG authoring and import, MathML for mathematics, mapping from Typst/Beamer features |
 | [04-presentations.md](04-presentations.md) | Scroll-snap slide presentations as a parameterization: navigation, active-slide detection, transitions, speaker notes, print export |
 
@@ -40,7 +40,7 @@ Each purpose below identifies the relevant layers from the seven-layer progressi
 | 3 | View transitions | Same-document (baseline) and cross-document animated transitions |
 | 4 | Native carousel UI | `::scroll-marker`, `::scroll-button` (Chrome 142+, progressive) |
 | 5 | Minimal JS | Keyboard navigation, hash persistence, presenter timer |
-| 6 | Lit web components | Light DOM islands for data-driven DOM and imperative contexts (canvas, WebGPU, charts) |
+| 6 | Web components | Light DOM islands for data-driven DOM and imperative contexts (canvas, WebGPU, charts) |
 | 7 | Datastar / SSE | Server-connected reactivity (transitions to application domain) |
 
 ### Experimentation
@@ -48,7 +48,7 @@ Each purpose below identifies the relevant layers from the seven-layer progressi
 Purpose: testing approaches, libraries, or web platform features in isolation.
 Layers activated: 0 (HTML), selectively from 1-6 depending on what is being tested.
 Structure: typically single-file or small modular directory.
-Examples: testing a CSS scroll-driven animation, prototyping a Lit web component wrapping Three.js, experimenting with MathML rendering.
+Examples: testing a CSS scroll-driven animation, prototyping a web component wrapping Three.js, experimenting with MathML rendering.
 Experimentation documents prioritize fast iteration over polish.
 They may skip intermediate layers to focus on the specific feature under test.
 A single HTML file with an inline `<style>` block and a `<script type="module">` tag is the typical starting point.
@@ -67,11 +67,11 @@ See `04-presentations.md` for the full presentation parameterization.
 ### Visualization
 
 Purpose: displaying data, diagrams, or interactive graphics.
-Layers activated: 0, 2 (modern CSS), 6 (Lit web components for chart libraries, WebGPU, Three.js/TypeGPU).
+Layers activated: 0, 2 (modern CSS), 6 (web components for chart libraries, WebGPU, Three.js/TypeGPU).
 Structure: modular directory with external SVG files and ES module imports.
 Visualization documents often skip the intermediate layers (1, 3-5) because CSS Grid and web components handle layout and interactivity directly.
 External SVG files are preferred over inline SVG when diagrams are complex enough to warrant separate authoring and version tracking.
-Lit web components wrap imperative rendering libraries (D3, Three.js, TypeGPU) using Light DOM so that the document's CSS cascade and Open Props tokens flow through.
+Web components wrap imperative rendering libraries (D3, Three.js, TypeGPU) using Light DOM so that the document's cascade layers and classes apply inside them.
 
 ### Interactive demo
 
@@ -100,7 +100,7 @@ The following principles govern all document types in this skill.
 - CSS handles all presentation-layer reactivity.
   JS is reserved for the irreducible set (see `preferences-web-platform-foundations`).
   Scroll-driven animations, container queries, `light-dark()` theming, and view transitions are CSS-first capabilities that do not require JS polyfills in modern browsers.
-- Lit web components encapsulate imperative islands only where the DOM's declarative model ends.
+- Web components encapsulate imperative islands only where the DOM's declarative model ends.
   Typical imperative contexts include canvas rendering, WebGPU pipelines, and third-party library integration.
 - SVG files are human-readable, external assets imported by the document rather than generated blobs.
   They use `currentColor` and CSS custom properties to participate in the document's theming system.
@@ -137,8 +137,8 @@ These primitives use CSS custom properties for configuration, making them compos
 The `light-dark()` CSS function selects values based on the resolved color scheme.
 All custom colors use OKLch for perceptual uniformity across the lightness axis.
 
-*Web components:* Lit handles data-driven DOM updates in Light DOM islands (see `01-design-system.md` for the Light DOM requirement).
-Bare `HTMLElement` extensions suffice for imperative contexts (canvas, WebGPU) that do not need Lit's reactive property system.
+*Web components:* Start with plain `HTMLElement` extensions; the `preferences-hypermedia-development` skill's `05-web-components.md` gives the test for adding a library such as Lit.
+Either way the islands render in Light DOM (see `01-design-system.md` for the Light DOM requirement).
 All web components register with `customElements.define()` and degrade to their light DOM content when JS is unavailable.
 
 *Mathematics:* MathML provides native browser rendering for mathematical notation.
@@ -155,8 +155,8 @@ See `04-presentations.md` for the complete presentation architecture.
 
 *Server connectivity (when needed):* Datastar (~15KB) provides SSE-driven reactivity when the document transitions to a hybrid application.
 
-*Reference implementation:* Ironstar (`sciexp/ironstar`) demonstrates the full Open Props + CUBE CSS + Datastar integration in a server-connected context.
-Ironstar is primarily a server-connected application, but its CSS architecture and design token usage apply directly to standalone documents.
+*Carrying the design over to a server:* the cascade layers and design tokens described here do not depend on how the HTML reaches the browser.
+A document that later gains a server keeps its CSS unchanged, and only the source of the HTML fragments moves.
 
 ## File organization
 
@@ -179,5 +179,5 @@ This suits multi-step demos or documentation sites that do not warrant a static 
 - `preferences-web-platform-foundations` -- shared vocabulary: 15 platform properties, capability ladder, paradigm routing
 - `preferences-hypermedia-development` -- server-connected hypermedia applications with Datastar, SSE, event architecture
 - the `preferences-hypermedia-development` skill's `04-css-architecture.md` -- detailed CSS architecture reference (CUBE CSS, Open Props, cascade layers)
-- the `preferences-hypermedia-development` skill's `05-web-components.md` -- detailed web component patterns (Lit, morph exclusion, event design)
+- the `preferences-hypermedia-development` skill's `05-web-components.md` -- detailed web component patterns (plain elements and component libraries, morph exclusion, event design)
 - `preferences-architectural-patterns` -- onion/hexagonal architecture, effect boundaries

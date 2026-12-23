@@ -174,7 +174,7 @@ Contrast with polling:
 - Server pushes updates when state changes occur, not on a fixed interval
 - Reduces latency (no waiting for next poll) and bandwidth (no empty responses)
 
-See `02-sse-patterns.md` for SSE streaming implementation details and `03-signals.md` for reactive state synchronization.
+See `02-sse-patterns.md` for SSE streaming implementation details and `03-datastar.md` (section "Signal system") for reactive state synchronization.
 
 ## Anti-patterns to avoid
 
@@ -383,8 +383,8 @@ SPAs trade large client bundles and dual state management for richer client-side
 ## Related documents
 
 - `02-sse-patterns.md` - Server-Sent Events streaming patterns and error handling
-- `03-signals.md` - Reactive state synchronization between server and client
-- `04-testing.md` - Testing strategies for hypermedia applications
+- `03-datastar.md` - Signals: reactive state synchronization between server and client
+- `02-sse-patterns.md`, `05-web-components.md` and `06-templating.md` - each has a testing section for its layer
 - `preferences-domain-modeling` - Functional domain modeling with algebraic types
 - `preferences-railway-oriented-programming` - Result-based error handling patterns
 - `preferences-architectural-patterns` - General architectural principles

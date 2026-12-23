@@ -117,11 +117,11 @@ Third, CSS cannot communicate with anything outside the document: no network acc
 `class extends HTMLElement` provides encapsulation, lifecycle callbacks, attribute observation, Shadow DOM (optional), and the Custom Elements registry.
 Web components are the platform's native abstraction boundary: they define new HTML elements with custom behavior while participating in the standard DOM lifecycle.
 
-Lit adds over bare custom elements a reactive property system and efficient tagged template literal rendering with DOM diffing.
-The reactive property system triggers re-renders when observed properties change, similar to a signal-based reactivity model but scoped to the component boundary.
+Component libraries build on custom elements.
+Lit, one example, adds a reactive property system and declarative templates written as tagged template literals.
+When a reactive property changes, Lit updates only the template expressions whose values changed; it does not build a virtual tree and diff it against the DOM.
 
-Heuristic: use Lit for data-driven DOM where the component's visual output is a function of its properties (charts, dynamic tables, list renderers).
-Use bare custom elements for imperative context wrappers where the component manages a non-DOM rendering context (Three.js scenes, WebGPU pipelines, audio graphs).
+Start with plain custom elements; the `preferences-hypermedia-development` skill's `05-web-components.md` gives the test for adding a library (section "When to add a component library such as Lit").
 
 ### The JS irreducible set
 
@@ -183,7 +183,7 @@ Reference: `preferences-hypermedia-development`
 Preserves all 15 platform properties.
 
 The architecture is HTML + CSS with optional JavaScript and no server dependency.
-Progressive enhancement layers from pure HTML through modern CSS to Lit web components.
+Progressive enhancement layers from pure HTML through modern CSS to web components.
 This paradigm is appropriate for content that is complete at authoring time: documentation, presentations, data visualizations, interactive explorations.
 
 Choose this paradigm when content is self-contained, no server state is needed, or the use case is experimentation or presentation.
@@ -208,7 +208,7 @@ Reference: `preferences-react-tanstack-ui-development`
 When evaluating a new project or feature, walk the capability ladder from bottom to top.
 Start by asking what HTML alone provides for the use case.
 Then ask what HTML + CSS adds.
-Then ask whether web components (Lit or bare) close the remaining gaps.
+Then ask whether web components (plain custom elements, or a library built on them) close the remaining gaps.
 Only after exhausting declarative options, determine whether the JS irreducible set is needed and whether the required state lives on the server or the client.
 The answer to the state location question determines the paradigm.
 

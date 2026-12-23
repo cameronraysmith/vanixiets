@@ -7,7 +7,8 @@ description: Web application deployment patterns for production hosting and CI/C
 
 ## Deployment philosophy
 
-Deploy web applications to Cloudflare Workers/Pages unless specific requirements dictate otherwise.
+Deploy stateless web applications to Cloudflare Workers/Pages unless specific requirements dictate otherwise.
+A server that keeps its state in one long-running process takes a different route: see [Stateful single-process servers](#stateful-single-process-servers).
 
 ### Why Cloudflare
 
@@ -37,10 +38,24 @@ Use alternative platforms when:
 - Application depends on native binaries not available in Workers runtime
 - Regulatory requirements mandate specific geographic data residency beyond Cloudflare's controls
 - Existing infrastructure investment makes migration cost-prohibitive
+- Server is a single stateful process (next section)
+
+### Stateful single-process servers
+
+Some servers keep their state in one process: an embedded database file on local disk, or long-lived server-sent event streams fed from in-process state.
+A Worker does not fit them, because an isolate has no persistent local disk and can be evicted between requests.
+Durable Objects hold state on the platform for applications written for Workers; a server written as one long-running process needs a host, such as a virtual machine, a dedicated machine, or a container platform with persistent volumes.
+
+- **Ship the server as an OCI image**, built in the repository that owns its code. Where that repository uses Nix, build the image with Nix (for example nixpkgs `dockerTools` or nix2container), so the image comes from the same locked inputs as the development build.
+- **Keep the database file on a persistent volume**, never in an image layer, and back it up separately from the image.
+- **Run one instance**, and on deploy stop the old one before the new one starts. Two instances, even for the length of a deploy, are safe only when both conditions hold: the database supports several writing processes, and every event stream is fed from a source all instances share, such as the stored event log or a message bus, rather than from state inside one process.
+- **Let event streams through.** A reverse proxy in front must not buffer them, and its idle timeout must be longer than the heartbeat interval; see the `preferences-hypermedia-development` skill's `02-sse-patterns.md`.
+
+Static assets and stateless parts of the same application can still be served from Cloudflare.
 
 ## Database configuration
 
-Prefer Cloudflare D1 for SQLite-compatible workloads, PostgreSQL for complex relational requirements.
+On Cloudflare, prefer D1 for SQLite-compatible workloads, PostgreSQL for complex relational requirements.
 
 ### Cloudflare D1 (preferred)
 

@@ -29,10 +29,10 @@ my-document/
   scripts/
     navigation.js     # ES module
   components/
-    chart-widget.js   # Lit web component
+    chart-widget.js   # web component
   assets/
     diagram-flow.svg
-  vendor/             # optional local copies of Open Props, Lit
+  vendor/             # optional local copies of Open Props and any JS library
 ```
 
 The main stylesheet uses `@import` with layer assignment to compose the cascade:
@@ -45,7 +45,7 @@ The main stylesheet uses `@import` with layer assignment to compose the cascade:
 @import "blocks.css" layer(blocks);
 ```
 
-JS modules use import maps for bare specifiers, keeping vendor dependencies resolvable without a bundler:
+JS modules use import maps for bare specifiers, keeping vendor dependencies (here Lit, as an example) resolvable without a bundler:
 
 ```html
 <script type="importmap">

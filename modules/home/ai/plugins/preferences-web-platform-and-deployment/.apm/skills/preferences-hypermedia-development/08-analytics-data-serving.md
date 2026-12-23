@@ -15,7 +15,7 @@ The sections on serialization, caching and events apply to both.
 
 ## DataFusion over Lance
 
-This section was written from the source of both libraries in December 2026, and the arrangement was not run as a whole.
+This section was written from the source of both libraries, and the arrangement was not run as a whole; check the names below against the versions you use.
 
 - **Open each table once and share it.** Wrap a Lance `Dataset` in `LanceTableProvider` and register it with a `SessionContext` under the name queries use.
 - **A dataset handle stays at the version it was opened at.** A page therefore sees a consistent table, and new data appears only after a refresh. Refresh on the domain event that announces the data, and register the new handle under the same name.
