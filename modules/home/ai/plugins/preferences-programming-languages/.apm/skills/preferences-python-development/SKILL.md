@@ -1,9 +1,15 @@
 ---
 name: preferences-python-development
-description: Python development conventions including type safety with basedpyright, beartype, and Expression library patterns. Load when working with .py files or Python projects.
+description: Python development conventions including type safety with basedpyright, beartype, and Expression library patterns, and Python as the interface to Rust (PyO3) and Julia (juliacall) with Arrow between them. Load when working with .py files or Python projects.
 ---
 
 # Python Development
+
+## What Python is for in new work
+
+Python is a thin interface over a core written in Rust, or the common interface for modelling with JAX, BayesFlow and Julia simulations; domain rules live in Rust.
+Read [02-interface-to-rust-and-julia.md](02-interface-to-rust-and-julia.md) when calling Rust or Julia, releasing a Rust library to PyPI, or passing large arrays or tables through Python.
+The patterns below apply to projects that are Python by design, and to the Python that remains.
 
 ## Architectural patterns alignment
 

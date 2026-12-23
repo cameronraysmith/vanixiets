@@ -1,6 +1,6 @@
 ---
 name: preferences-rust-development
-description: Rust development conventions covering domain modeling, error handling, API design, testing, performance, and type-level programming. Load when working with .rs files or Rust projects.
+description: Rust development conventions covering domain modeling, error handling, API design, testing, performance, type-level programming, and the default application stack. Load when working with .rs files or Rust projects, or when choosing the language and libraries of a new application or service.
 ---
 
 # Rust development
@@ -20,6 +20,9 @@ Good type design reduces both panic surface and error handling complexity.
 This hierarchy complements FDM's emphasis on explicit, type-safe dependencies.
 - *Type-driven design*: Both approaches emphasize making invalid states unrepresentable.
 Smart constructors, state machines, and strong types eliminate bug categories.
+
+**Default for new work:** Rust holds the core of an application, in one binary where relevant, with Python, Julia, Lean and Nix each in the part they do best; an existing project's language wins.
+[14-application-stack.md](14-application-stack.md) has the division, the libraries and their maturity.
 
 **Role in multi-language architectures:** Rust often serves as the base IO/Result layer discharging the lowest capability interface in a multi-language architecture, providing memory-safe, high-performance foundations for effect composition.
 A transformer stack is only one (leaky) interpreter of such an interface, never the interface itself; see preferences-theoretical-foundations, its effects-handlers reference, for why a capability interface discharged by handlers, not a transformer tower, is the primitive.
@@ -43,6 +46,7 @@ This guide is organized into focused topic files for easy navigation and AI agen
 | [11-concurrency.md](11-concurrency.md) | Capability-secure concurrency: deny capabilities, actor patterns, channel primitives, structured concurrency |
 | [12-distributed-systems.md](12-distributed-systems.md) | Distributed patterns: idempotency keys, saga orchestration, transactional outbox, event sourcing integration |
 | [13-type-level-programming.md](13-type-level-programming.md) | Strategic library extensions: typenum, frunk, nutype for type-level programming; compile-time assertions; anti-patterns to avoid |
+| [14-application-stack.md](14-application-stack.md) | What belongs in Rust and what in other languages, one binary, one catalogue of operations behind every interface, library choices with their maturity, cargo and Nix in the working loop |
 
 ## References
 
