@@ -108,16 +108,16 @@ It produces evidence toward a confidence judgment, and the calibration of that j
 Gate one is per-institution because a satisfaction obligation is only meaningful once it is stated over an institution: what counts as a sentence, a model, and a satisfaction relation between them is fixed by the institution, not by this skill.
 `preferences-theoretical-foundations` owns that formalization, including `references/institution-theory.md`; point there rather than re-deriving Goguen-and-Burstall institution theory here.
 
-## Where the audit runs in our workflow
+## Where the audit runs in the workflow
 
-The OpenSpec schema `superpowers-bridge-wrspm` carries a non-blocking section eight in its `verify` artifact instruction: a designation lint, discharge coherence, and an alphabet check.
-That section and this skill's gate three are not the same check running at different volumes; they differ in what they check and when.
-Section eight is per-change and scoped to that change's own delta specs — it lints whether a `behavioral` capability's content nouns resolve against the designation table, and whether every requirement added or modified in the change names what discharges it, running at every verify step of every change as a lightweight, mechanically-checkable pass.
-Gate three is the milestone audit over the accumulated corpus, run in fresh context at a stopping point, and it checks something section eight cannot: it re-runs the actual proof gate, inventories what the verification model bypasses, and produces wording fit for a reader outside the project — none of which a lint over vocabulary grounding can establish, because a spec can pass every designation and alphabet check and still be unverified, or verified against the wrong intent.
+A workflow that plans each change against written specifications, as OpenSpec does, can carry a non-blocking lint in its verify step: a designation lint, discharge coherence, and an alphabet check.
+That lint and this skill's gate three are not the same check running at different volumes; they differ in what they check and when.
+The per-change lint is scoped to that change's own delta specs — it lints whether a behavioral capability's content nouns resolve against the designation table, and whether every requirement added or modified in the change names what discharges it, running at every verify step of every change as a lightweight, mechanically-checkable pass.
+Gate three is the milestone audit over the accumulated corpus, run in fresh context at a stopping point, and it checks something the per-change lint cannot: it re-runs the actual proof gate, inventories what the verification model bypasses, and produces wording fit for a reader outside the project — none of which a lint over vocabulary grounding can establish, because a spec can pass every designation and alphabet check and still be unverified, or verified against the wrong intent.
 
-The satisfaction projection at `docs/development/traceability/satisfaction.md` follows a regeneration discipline for the same reason section eight's discharge-coherence table does: it is rebuilt wholesale from the synced main specs at archive time and never patched.
+Where a project keeps a satisfaction projection, a table of what discharges each requirement, the table follows a regeneration discipline: it is rebuilt wholesale from the main specs whenever a change is merged into them and never patched.
 A rebuilt discharge table is trustworthy because every row reflects the current corpus; a patched one accumulates exactly the staleness the artifact exists to prevent, one unrefreshed row at a time.
-Gate three's own report is a different artifact from this projection — it is a qualitative milestone audit including LLM judgment and human-facing wording that no mechanical rebuild can produce — but the discipline of never patching a derived discharge table applies to gate three's output for the same reason it applies to `satisfaction.md`.
+Gate three's own report is a different artifact from this projection — it is a qualitative milestone audit including LLM judgment and human-facing wording that no mechanical rebuild can produce — but the discipline of never patching a derived discharge table applies to gate three's output for the same reason.
 
 ## See also
 

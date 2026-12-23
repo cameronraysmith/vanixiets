@@ -33,7 +33,7 @@ The ideal is *a quantitative (graded) multimodal adjoint dependent type theory o
 
 Each adjective is a recognizable fragment of the contemporary type-theory literature, and each maps to exactly one citable axis.
 
-The *graded / quantitative* adjective is resource grading over a semiring, carried in the type so that a usage or effect grade is a static index rather than a runtime fact (Atkey 2018, on the polynomial semantics of quantitative type theory; Moon, Eades, and Orchard 2021, on graded modal types).
+The *graded / quantitative* adjective is resource grading carried in the type, so that a grade is a static index rather than a runtime fact: over a semiring for usage (Atkey 2018, on the polynomial semantics of quantitative type theory; Moon, Eades, and Orchard 2021, on graded modal types), and over an ordered monoid for effects (Katsumata 2014, on parametric effect monads).
 The *multimodal* adjective is a host mode theory that lets several modalities coexist in one calculus, parameterized by a 2-category of modes (Gratzer, Kavvos, Nuyts, and Birkedal 2021, multimodal dependent type theory, MTT).
 The *adjoint* adjective is the value/computation split as an `F ⊣ U` adjunction between a category of values and a category of computations (Levy 2004, call-by-push-value, together with the broader tradition of adjoint logic).
 The *higher-order algebraic effects* adjective is scoped and higher-order operations with their handlers, where an operation may take a computation as an argument rather than only first-order parameters (Wu, Schrijvers, and Hinze 2014, on scoped effect handlers; Bach Poulsen and van der Rest 2023, on hefty algebras for higher-order effects).

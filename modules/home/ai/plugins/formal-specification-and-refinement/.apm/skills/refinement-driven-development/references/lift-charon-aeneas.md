@@ -15,7 +15,7 @@ See `references/vocabulary.md` for the full term mapping and the hazard around t
 | [Aeneas: LLBC to Lean](#aeneas-llbc-to-lean) | the CLI, functional translation by symbolic execution, backward functions |
 | [The Aeneas Lean support library](#the-aeneas-lean-support-library) | the `Aeneas` package, the `Result`/`Error` model, the tactics |
 | [Alternative backends](#alternative-backends) | Coq, F*, HOL4 |
-| [Nix-flake invocation](#nix-flake-invocation) | charon/aeneas flake outputs, the intended vanixiets import, pin parity |
+| [Nix-flake invocation](#nix-flake-invocation) | charon/aeneas flake outputs, an example of the wiring in a consuming flake, pin parity |
 
 ## Charon: Rust to LLBC
 

@@ -40,22 +40,22 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Iterable, Iterator, Protocol, TypeVar
 
 # ===========================================================================
-# 0.  GRADE  —  a commutative monoid in a resource semiring R.
+# 0.  GRADE  —  a commutative monoid, ordered by equality (grades are exact).
 #     This is the *effect grade*: "what this computation did to the world,"
 #     here measured as randomness consumed.  It composes lawfully (assoc +
 #     unit) so the handler can ACCUMULATE it; that lawfulness is the only
 #     reason grading is sound rather than decorative.
 #     STATIC-GAP: enforced dynamically here; in Limit.lean this grade is a
 #     TYPE-LEVEL index — a graded modality  <Grade> a  — checked statically.
-#     Python tracks it as a runtime value, so the bound is observed, not proven.
+#     Python tracks it as a runtime value, so the grade is observed, not proven.
 # ===========================================================================
 @dataclass(frozen=True)
 class Grade:
     draws: int = 0       # uniforms consumed (the effect)
     steps: int = 0       # reactions fired   (the work)
-    def __add__(self, o: "Grade") -> "Grade":          # semiring (+)
+    def __add__(self, o: "Grade") -> "Grade":          # the monoid operation
         return Grade(self.draws + o.draws, self.steps + o.steps)
-UNIT = Grade()                                          # semiring 0 / monoid unit
+UNIT = Grade()                                          # the monoid unit
 
 # ===========================================================================
 # 1.  EFFECT SIGNATURE  —  a capability interface, NOT a monad stack.
@@ -63,8 +63,8 @@ UNIT = Grade()                                          # semiring 0 / monoid un
 #     them.  Python generators are one-shot delimited continuations, so a
 #     handler-over-a-generator is literally the algebraic-effects runner
 #     (the effectful/Bluefin model) — the free side of  F -| U.
-#     Yielding `Draw` also DEMANDS a randomness capability of its context:
-#     a coeffect, graded by its own algebra, tied to the effect by a distributive law.
+#     `Draw` also DEMANDS a randomness capability of its context: a coeffect.  Its
+#     grade, over an ordered semiring, would be a second index; it is not tracked here.
 # ===========================================================================
 class Draw:  ...                       # request: a uniform in [0,1)
 Effect = Draw

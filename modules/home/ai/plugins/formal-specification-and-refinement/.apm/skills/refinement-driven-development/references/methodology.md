@@ -49,7 +49,7 @@ cd lean-spec && lake build <TARGET>
 
 `lake build <TARGET>` elaborates and type-checks the hand-authored Lean specification, naming the spec's `lean_lib` target rather than running a bare `lake build` that would build every target in a multi-target tree; for that target this replays any proofs the spec already asserts.
 First-time setup of the Lean substrate — installing `elan` and pinning the toolchain — precedes this build; see `references/toolchain-setup.md`.
-Optionally a Lean metaprogram can emit an artifact at this step via `lake exe <name>`, but no such metaprogram generates Rust.
+Optionally a Lean metaprogram can emit data for a diagram at this step via `lake exe <name>`; neither Rust nor a table schema is generated from the specification.
 
 The intent of the loop is one CLI call per step, and that framing applies to Steps 2, 3, and 4.
 Step 1 is the deliberate exception: it is authoring, not generation.

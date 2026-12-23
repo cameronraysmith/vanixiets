@@ -81,8 +81,8 @@ Hyland, Plotkin, and Power, *Combining Effects: Sum and Tensor*, Theoretical Com
 Supports the static effect row as a coproduct of theories: the row idea is algebraic-effects theory, the substrate for reading the worked example's `Sig.sum` as a coproduct.
 
 Atkey, *Syntax and Semantics of Quantitative Type Theory*, LICS 2018.
-Supports the quantitative/graded axis: resource grading over a semiring, and the grade-in-the-type reading of the worked example's graded free monad.
-Scope: reserve for the grading axis (gap 1 and the existential-grade frontier); do not extend it to cover dependent-decide or exhaustiveness, which are ordinary dependent typing and generic totality checking.
+Supports the quantitative/graded axis: resource grading over a semiring, with the usage grade in the type.
+Scope: reserve for the usage side of the grading axis; the worked example's graded free monad (gap 1) carries an effect grade over a monoid, which Katsumata grounds, and do not extend this to cover dependent-decide or exhaustiveness, which are ordinary dependent typing and generic totality checking.
 
 McBride, *I Got Plenty o' Nuttin'*, in *A List of Successes That Can Change the World*, LNCS 9600, 2016.
 Supports the resource-grading-of-a-comonad reading that makes coeffect usage precise.

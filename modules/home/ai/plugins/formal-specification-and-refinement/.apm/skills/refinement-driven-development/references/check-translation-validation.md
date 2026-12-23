@@ -29,7 +29,7 @@ Mechanical on-the-nose proof — a machine-checked proof, re-validated by the Le
 It is not a requirement, and its absence is not a failure of the loop.
 An undischarged correspondence is an open obligation, not a defect: it is precisely the thing the next refine iteration can target, or that a lower tier can cover with empirical evidence in the meantime.
 
-The reference corpus treats unproven obligations exactly this way.
+The reference corpus, the public tutorial series `e6qu/rust-lean-aeneas`, treats unproven obligations exactly this way.
 Tutorial theorems ship as `axiom` declarations — honest, non-failing placeholders that Lean accepts while verifying nothing — with a documented roadmap to discharge them later with real Aeneas tactics (`rust-lean-aeneas`, `GAP_ANALYSIS.md`, `STATUS.md`).
 The trusted-kernel completion criterion is stated alongside this openly: if `lake build` succeeds on a real proof, the Lean kernel has verified it; if a theorem is still an `axiom`, that is simply recorded as an open item rather than masked.
 

@@ -93,7 +93,7 @@ Never call the two faces adjoint, and never collapse demand into the dual of eff
 
 The check is structural: there should be two indices in your types or contracts, not one, and they should compose by different rules.
 A single index doing double duty, or a claim that one is the adjoint or dual of the other, is the violation.
-The word *grade* is reserved for this resource-semiring index; use *effect* and *coeffect* for its two faces.
+The word *grade* is reserved for these two indices; say *effect grade* or *coeffect grade* where the difference matters.
 
 See graded-effects-coeffects.md for the graded-monad effect side, the graded-comonad coeffect side, and the distributive law between them.
 
@@ -164,7 +164,8 @@ How to work with it:
 - **Change the map first.** A change of design starts there, is settled there, and then goes into the code.
 - **Leave open what is open.** A function whose behaviour is not settled stands as a signature in a structure, as above, and not as a definition with `sorry`.
 - **Write a rule out where it can be computed.** A `decide` written as a Lean function runs, and the implementation can be compared with it.
-- **Prove only what earns it.** Whether a promise needs a proof is a separate and later question, which preferences-validation-assurance answers; the map is kept either way.
+- **Start with core Lean.** Add mathlib only when a proof needs it.
+- **Prove only what earns it.** Whether a promise needs a proof is a separate and later question, which preferences-validation-assurance answers; the map is kept either way. Gate each theorem that other results depend on with `#print axioms`, as refinement-driven-development shows in `references/lean-spec-patterns.md`.
 
 Only the first of these is the rule; the others keep a map from drifting away from the code, and a codebase adds them in this order as it can afford them:
 

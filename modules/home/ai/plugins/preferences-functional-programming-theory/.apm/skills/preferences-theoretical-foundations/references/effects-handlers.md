@@ -26,7 +26,7 @@ The thesis of the parent skill is that good architecture factors every concern t
 This file's job is to remove the false ideal that stood in that calculus's place: the idea that the ideal is an indexed monad transformer stack.
 It is not.
 The transformer stack is merely one non-canonical interpreter of a capability interface.
-For the initial/final duality that organizes the calculus, see internal-language.md; for the resource-semiring grading that types the two faces of effect and coeffect, see graded-effects-coeffects.md.
+For the initial/final duality that organizes the calculus, see internal-language.md; for the two grades, an ordered monoid for effects and an ordered semiring for coeffects, see graded-effects-coeffects.md.
 
 This file is on the foundations spine.
 
@@ -211,7 +211,7 @@ There is no single canonical category of effects; there is a plurality of presen
 
 The free monad over a signature presents a program as inspectable data — the initial algebra over the effect signature — and is the natural home for reorder-and-reinterpret.
 A Lawvere theory presents effects as operations *with equations*, capturing the algebraic laws an effect must satisfy (for example, that two writes to the same cell collapse to the second), which the bare free monad does not record.
-Graded presentations refine these with an index drawn from a resource semiring, so the type records *which* effects and *how much*; the graded story is owned by graded-effects-coeffects.
+Graded presentations refine these with an index drawn from an ordered monoid, so the type records *which* effects and *how much*; the graded story is owned by graded-effects-coeffects.
 Premonoidal and Freyd categories model effectful computation where the tensor is not fully functorial — exactly the situation when effect order matters and `f ⊗ g` differs from `g ⊗ f` — which is the categorical statement of the layer-ordering commitment discussed above.
 And the higher-order story (scoped and hefty effects) sits above all of these for operations whose arguments are computations.
 

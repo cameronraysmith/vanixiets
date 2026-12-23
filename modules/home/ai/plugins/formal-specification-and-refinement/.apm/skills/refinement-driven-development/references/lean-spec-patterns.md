@@ -4,6 +4,7 @@ The first leg of the pipeline writes the specification in Lean 4, before any Rus
 This reference covers how to model a domain in Lean 4 so that illegal states cannot be constructed, so that the spec stays *runnable*, and so that it can be differentially tested against the lifted model later in the check leg.
 The throughline is a single discipline: keep the spec inside the executable, decidable, computable fragment of Lean, because a spec you cannot `#eval` is a spec you cannot differentially test against the Aeneas-produced model.
 Set `autoImplicit` to `false` for the whole specification: by default Lean takes an unknown or misspelled type name in a signature for a new variable, and the file still type-checks.
+Write the specification in core Lean, and add mathlib only when a proof needs it.
 
 ## Contents
 
@@ -135,6 +136,18 @@ There are two tactics that close a decidable goal, and the choice carries a trus
 `native_decide` is a synonym for `decide +native`: it compiles the instance and runs it via `#eval`, which is fast on large computations but *adds the entire Lean compiler to the trusted computing base* and introduces an axiom visible in `#print axioms`.
 Prefer plain `decide` for small obligations and reserve `native_decide` for genuinely large ones, accepting the trust cost knowingly.
 
+Gate each theorem that a claim or another result depends on with `#print axioms`, which lists every axiom the theorem rests on, those of its lemmas included.
+Expect none, or only Lean's standard three: `propext`, `Classical.choice` and `Quot.sound`.
+`sorryAx` means that a proof somewhere below is unfinished, and any other name, such as the one `native_decide` adds, is an assumption to justify or remove.
+The command only prints, so state the expected answer and let the build fail when it changes:
+
+```lean
+theorem add_swap (a b : Nat) : a + b = b + a := Nat.add_comm a b
+
+/-- info: 'add_swap' does not depend on any axioms -/
+#guard_msgs in #print axioms add_swap
+```
+
 The footgun that links decidability to computability: if a `Decidable` instance reduces to `Classical.choice` rather than to `isTrue`, `decide` fails with a diagnostic naming `Classical.choice`.
 A classical decidability instance silently destroys the runnable fragment, which is why the next section forbids `Classical` in the executable path.
 
@@ -194,7 +207,7 @@ Plausible is the QuickCheck-style property-testing engine for Lean 4, the `leanp
 It is neither in lean4 core nor in batteries; mathlib4 pins it as a top-level dependency, and nixpkgs packages it independently, so it is a separate `require` in the spec's lakefile.
 Two lakefile facts attach here.
 The spec's lakefile must pin its `lean-toolchain` to the exact string in the Aeneas backend's `backends/lean/lean-toolchain`, because the check leg builds the spec and the lifted model under one toolchain; the full one-time setup — the toolchain pin, dependency resolution, and the mathlib object cache — lives in `references/toolchain-setup.md`.
-The Aeneas Lean library is itself a `require` only in the round-trip and differential-testing context, where you compare the spec against the lifted model inside Lean; a standalone Lean spec needs only its own dependencies (mathlib and Plausible) and not the Aeneas library, and that standalone case — a Lean spec kept beside a non-Rust implementation such as Python — is owned by `preferences-theoretical-foundations`.
+The Aeneas Lean library is itself a `require` only in the round-trip and differential-testing context, where you compare the spec against the lifted model inside Lean; a standalone Lean spec does not need it, and needs Plausible only where properties are tested inside Lean and mathlib only where a proof uses it, and that standalone case — a Lean spec kept beside a non-Rust implementation such as Python — is owned by `preferences-theoretical-foundations`.
 Property testing is the fast-falsification half of the development loop: state the spec-versus-model correspondence as a `∀`-quantified decidable proposition, throw random inputs at it to find a counter-example quickly, then prove it (or `decide` / `native_decide` the finite instances) for the final check.
 
 The package is the standalone Lake package `plausible`, imported with `import Plausible`; mathlib4 re-exposes it transitively through `Mathlib.Tactic.Common` (`plausible`, `Mathlib/Tactic/Common.lean:12`).
