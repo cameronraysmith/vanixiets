@@ -33,7 +33,7 @@ A value exported under several names through `flake.lib.exportAs` (`lib/export-a
 | Relations: an account on a host, a worker on a host | `lib/host-users.nix` (`flake.fleet.hosts.<host>.users.<account>`), `lib/fleet-workers.nix` (`flake.fleet.workers.<owner>.hosts.<host>`) | one record per pair, keyed by both; views from the other end (`flake.lib.hostsOfAccount`, `flake.lib.workerAccountsOn`) |
 | People | `home/users/<account>/` | one meta record per account, and the account's home content |
 | Settings every machine of a class takes | the `base` aspects: `nixos/base.nix` (the `flake.lib.nixosBaseParts` list), `darwin/base.nix` | one part per concern |
-| Kinds of machine | `nixos/hetzner-cloud.nix`, `nixos/gcp-cloud.nix`, `darwin/darwin-workstation.nix` | an import list plus the settings of that kind |
+| Kinds of machine | `nixos/hetzner-cloud.nix`, `nixos/gcp-cloud.nix`, `nixos/rented-server.nix` (both providers), `darwin/darwin-workstation.nix` | an import list plus the settings of that kind |
 | Features | `nixos/`, `darwin/`, `system/`, `home/<area>/` | one concern per file or directory |
 | Judges and obligations | beside the concern they judge, registered as `fleetObligations.<key>` | see `checks/README.md` |
 | Glue for clan, home-manager, sops and secrets | `clan/`, `system/home-manager-integration.nix`, `system/secrets.nix` | the only readers of the external system each wraps |
@@ -143,6 +143,17 @@ A cloud row's `serverType` (Hetzner) or `machineType` (GCP) and a record's `stat
 A Hetzner host's boot loader follows its server type (`nixos/hetzner-cloud.nix`); the `hetznerBootLoader` fleet obligation fails a host that overrides it.
 `flake.lib.mkUserContent` and `flake.lib.mkUserInstance` (`home/users/lib.nix`) build the users' content and clan user instances.
 `flake.lib.inventoryMembers` (`lib/inventory-members.nix`) gives a service role's members, by clan's own rule over the declared inventory.
+
+### Rented servers
+
+Both provider aspects import `nixos/rented-server.nix`, so every rented server takes it with its provider and no host is named.
+clan-core's recommended defaults (`nixosModules/clanCore/networking.nix`) open UDP 5353, multicast DNS, on every interface of every NixOS host, which suits a machine on a home or office network, where neighbours find it by its `.local` name; pyrite keeps it.
+A rented server has no such neighbours on its uplink, so the aspect leaves 5353 out of the ports its firewall opens on every interface.
+A list definition cannot take an element out of `networking.firewall.allowedUDPPorts`, and replacing the list would drop every port a later module adds; the firewall builds its rules from `networking.firewall.allInterfaces`, so the aspect restates that option from its own default with the one list filtered.
+`allowedUDPPorts` itself therefore still reads 5353 on these hosts, and the ports a server opens are read from `allInterfaces.default`.
+An assertion fails the host when `allowedUDPPorts` holds no 5353, and evaluation fails if nixpkgs renames `allInterfaces`, so the removal cannot stay behind unnoticed.
+With it a server neither answers multicast DNS queries nor receives answers to its own, on any interface: its `<host>.local` name does not resolve for ZeroTier members, the one link on which clan's ZeroTier service turns multicast DNS on.
+Fleet names come from the hosts files and the mesh resolvers and do not use it.
 
 ### Accounts and workers on a host
 
