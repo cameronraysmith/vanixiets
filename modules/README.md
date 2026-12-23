@@ -417,6 +417,13 @@ The change-flow view classifies a build's lane from `ci_build` alone: `pr_number
 No panel query reads `ci_attribute` except `failing-checks`, within the panel's range; `perses-greptimedb` asserts that bound over the view file.
 `devloop-classify-builds` runs once after each deploy that changes the `ci_build` export query, with the view closed: from a build's attribute rows it writes the repository and the commit onto `ci_build` rows stored without them, and the pull-request number into `merged_pr_number` on rows with neither number, leaving `pr_number` nixbot's.
 
+### Releases
+
+`checks.x86_64-linux.release-record-rehearsal` runs `release-record`, the program that records the releases on `deploy` and the branch's head for the telemetry store, against a local repository: no `deploy` branch, two releases under an unsigned head, a head signed by a key that is not a steering key, a signed commit that names no `main` commit, a branch on which nothing verifies, a head that holds all of `main`, and an outage shorter and longer than an hour.
+Each mutant must fail exactly the cases listed for it.
+Its output, that repository with throwaway keys, is what `devloop-ingest`'s `releaseRecord` case collects.
+The rules that read the two tables are bounded for the store's 512 MiB per query: `release` gains one row per release and is read whole, `deploy_head` gains 96 rows a day and is read for 30 days by `DeployHeadUnverified` and for one day by `ReleaseAwaited`.
+
 ### Login record
 
 `checks.x86_64-linux.login-record-parser` runs `flake.lib.sshLoginRecord`'s operators, the ones `journald/sshd-login` runs on every collecting NixOS host, in a sandboxed collector over recorded journal entries of sshd's `Accepted ` lines: RSA, Ed25519, an Ed25519 security key, an IPv6 source, a certificate, a password login and a garbled line.
@@ -688,7 +695,7 @@ It uses local `File` storage, so it establishes nothing about R2; a container sh
 
 All three run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`), each case inside a subtest of its name.
 It holds PostgreSQL with the nixbot input's migrations and fixture rows, the telemetry store with its schema job, the collector with the dev-loop logs path, a stub `gitea-mq.service` printing fixture batch lines, and `devloop-reconcile`.
-`devloop-ingest` runs the collection-path and alert-rule cases, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, 257.16 s on 2026-12-02 with the queue lines and the alert transition file, 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them, 264.93 s on 2026-12-05 with `convergenceRule`, which took 6.37 s, and 247.64 s later that day without `sizeRule`, whose case moved to `alert-rule-sql`).
+`devloop-ingest` runs the collection-path and alert-rule cases, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, 257.16 s on 2026-12-02 with the queue lines and the alert transition file, 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them, 264.93 s on 2026-12-05 with `convergenceRule`, which took 6.37 s, and 247.64 s later that day without `sizeRule`, whose case moved to `alert-rule-sql`, and 260.23 s on 2026-12-23 with `releaseRecord`).
 `devloop-ingest-reconcile` runs `firstStart`, its readiness precondition, then `reconcile`, an enormous run (1,549.93 s of script on Pyrite on 2026-12-02 with the C9 and C10 leg; 1,490.54 s of script, 1,506 s for the whole build, on 2026-11-24 before that leg; `reconcile` starts about 15 s into the script).
 `reconcile` runs clauses C1 to C8 within one UTC day, waiting for the next when fewer than 27 minutes remain, and then the C9 and C10 leg within one UTC day, waiting for the next when fewer than 7 minutes remain; on 2026-12-02 clauses C1 to C8 took about 1,505 s from the case's start and the C9 and C10 leg 24.86 s.
 `devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote, a medium run because its cases wait on the receivers' polls (26.39 s of script on Pyrite on 2026-12-02; 27.00 s on 2026-12-03 with its cases as subtests and the journal vacuumed by size, against 29.15 s on 2026-12-02 before).
@@ -700,7 +707,8 @@ What they establish: the header of `modules/vm-tests/devloop-ingest.nix`, and al
 - `PullRequestQueueWaitBurn`'s query returns a row only for its firing fixture;
 - `IetsEvaluationUnhealthy`'s query returns a row for each killed or crashed iets evaluation record and none for a clean one;
 - runtime-test result lines written to the weekly run's file reach `runtime_test_result`, and `RuntimeTestCostDrift` and `EnormousTestStale` return exactly their firing fixtures;
-- `ConvergenceBehind`'s query, rendered over fixture hosts, returns exactly the host behind its wave's target, the laptop behind after a day of reporting and the host whose hold a release named, and no row when rendered with nothing enrolled;
+- `ConvergenceBehind`'s query, rendered over fixture hosts, returns exactly the host behind its wave's target, the laptop behind after a day of reporting and the host whose hold a release named, and no row with nothing released, with later builds that no release contains, or when rendered with nothing enrolled; it counts as builds of `main` those of merge-queue batches, and not a pull request's, another branch's, another project's or a cancelled one;
+- the releases on a fixture `deploy` reach `release` once each and its unsigned head does not, and `DeployHeadUnverified` returns that head until a release is the head;
 - the three documented questions return their fixture answers.
 
 They use fixture nixbot rows and a stub gitea-mq, so the backfill's size, the widest `finished_at` tie and a change in gitea-mq's real messages are observed only on magnetite, at deployment and by `devloop-reconcile`.
@@ -748,8 +756,8 @@ Those are covered by cinnabar's build-time check, its deploy and `caddy-root-che
 What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
 Run it before merging a change to any SQL alert rule, or to the GreptimeDB package or its version.
 It takes every SQL rule from the rule table by its `language`, and fails one whose plan lets this store version return a group in several rows, each with part of its count.
-It checks the answers of `CheckOutgrewItsClass`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `SshLoginWithUndeclaredKey` and `SshLoginRecordSilent`; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
-Its script takes 9 to 13 s on Pyrite.
+It checks the answers of `CheckOutgrewItsClass`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, and `SshLoginRecordSilent`; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
+Its script takes 9 to 14 s on Pyrite.
 
 ### `tuwunel-server-name-guard`
 

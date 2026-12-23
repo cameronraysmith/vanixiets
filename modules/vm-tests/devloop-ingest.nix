@@ -1,8 +1,8 @@
 # On-demand runtime tests of the dev-loop collection path, built as three
 # tests from the one container below:
 #   - devloop-ingest, the medium test of the collection path, the documented
-#     queries and the five SQL alert rules: firstStart, noAutoCreate,
-#     overlap, tableShape, switch, documentedQueries, burnRule,
+#     queries and six SQL alert rules: firstStart, releaseRecord,
+#     noAutoCreate, overlap, tableShape, switch, documentedQueries, burnRule,
 #     ietsHealthRule, runtimeRules, convergenceRule;
 #   - devloop-ingest-flow, the medium test of the change-flow collection
 #     path: firstStart, mqEvents, alertEvents, ciBuildProject, flowQueries;
@@ -20,8 +20,9 @@
 # lines of /run/devloop-ingest/gitea-mq-lines; a stand-in nixbot.service that
 # also prints one `evaluation finished` record, preceded by a `starting
 # evaluation` line, per line of /run/devloop-ingest/nixbot-eval-lines, at
-# start and at each reload, stamped with the current time; and the
-# deploy-record activation snippet. testScript is helpers.py followed by
+# start and at each reload, stamped with the current time; release-record
+# over the repository release-record-rehearsal made, started once at boot and
+# never by its timer; and the deploy-record activation snippet. testScript is helpers.py followed by
 # the test's case list, in order.
 #
 # What it establishes: the first send of each devloop exporter this container
@@ -34,7 +35,10 @@
 # activation appends one deploy record naming both closures and reaches the
 # store; one line of each kind appended through deploy-record-append within
 # one second reaches it field for field, and a line without kind is stored as
-# an activation; the documented queries answer on GreptimeDB 1.2.1.
+# an activation; the two releases on the fixture's `deploy`, and not its
+# unsigned head, reach release, each reading of the head reaches deploy_head,
+# and DeployHeadUnverified names that head until a release is the head; the
+# documented queries answer on GreptimeDB 1.2.1.
 #
 # What it does not establish: the collector's keep-list (`retain`) and body
 # removal, which are defence in depth with no test here, because the
@@ -56,6 +60,7 @@
       lib,
       system,
       fleetPkgs,
+      self',
       ...
     }:
     {
@@ -297,6 +302,10 @@
             lib.filter (table: !received table) (fedTables tables)
             ++ lib.filter (table: !(tables ? ${table}) || received table) (lib.attrNames unfedTables);
 
+          # `deploy` as release-record-rehearsal made it, in a writable copy.
+          releaseFixture = self'.checks.release-record-rehearsal;
+          deployRepository = "/run/devloop-ingest/deploy.git";
+
           firstStart = ''
             start_all()
             store.wait_for_unit("multi-user.target")
@@ -332,6 +341,53 @@
                 assert got == want, (table, got, want)
                 print(f"ok: firstStart: DESC TABLE {table} equals the allow-list")
             print("ok: firstStart")
+          '';
+
+          # firstStart left the rows of release-record's run at boot, over
+          # two releases under an unsigned head; then the second release is
+          # the head, and the unit runs once more.
+          releaseRecord = ''
+            HEAD_EXPR = json.loads(${
+              builtins.toJSON (
+                builtins.toJSON
+                  (lib.findFirst (r: r.alert == "DeployHeadUnverified")
+                    (throw "devloop-ingest: no DeployHeadUnverified rule")
+                    (self.lib.fleetAlertRules { inherit lib; }).rules
+                  ).expr
+              )
+            })
+            DEPLOY = json.loads(store.succeed("cat ${releaseFixture}/commits.json"))
+
+
+            def commit_time(hour):
+                return int(dt.datetime(2026, 12, 1, hour, tzinfo=dt.timezone.utc).timestamp()) * 1000000
+
+
+            RELEASES = [
+                [DEPLOY["first"], DEPLOY["firstMain"], 1, commit_time(4)],
+                [DEPLOY["second"], DEPLOY["secondMain"], 2, commit_time(5)],
+            ]
+            wait_rows("release", 2)
+            got = gsql('SELECT "release", "commit", "position", "ts" FROM "release" ORDER BY "position"')
+            assert got == RELEASES, got
+            got = gsql('SELECT "head", "unreleased", "unreleased_since" FROM "deploy_head"')
+            assert got == [[DEPLOY["head"], 2, commit_time(3)]], got
+            got = gsql(HEAD_EXPR)
+            print(f"DeployHeadUnverified over an unsigned head: {got}", flush=True)
+            assert [row[0] for row in got] == [DEPLOY["head"]], got
+            old = "r.sha IS NULL"
+            assert old in HEAD_EXPR, "mutant neverFires found nothing to replace"
+            assert gsql(HEAD_EXPR.replace(old, "r.sha <> h.head")) == [], "mutant neverFires fired"
+            print("mutant neverFires rejected: no row for the unsigned head", flush=True)
+            store.succeed(
+                "runuser -u release-record -- ${lib.getExe pkgs.git} -C ${deployRepository} "
+                f"update-ref refs/heads/deploy {DEPLOY['second']}",
+                "systemctl start release-record.service",
+            )
+            wait_rows("deploy_head", 2)
+            assert gsql(HEAD_EXPR) == [], gsql(HEAD_EXPR)
+            assert _count("release") == 2, "the second run stored a release again"
+            print("ok: releaseRecord", flush=True)
           '';
 
           noAutoCreate = ''
@@ -1515,7 +1571,9 @@
           # ConvergenceBehind as fleet-alert's evaluator sends it, rendered
           # over fixture hosts, against rows written as admin. Each main
           # build is 60, 40, 5 or 3 h old and its output names its age and
-          # host, so each fixture host isolates one clause: exactly
+          # host, so each fixture host isolates one clause. While only the
+          # 60 h build is released no host is behind; with every build
+          # released, exactly
           # cinnabar, fx-awake and fx-released fire, the rule rendered with
           # nothing enrolled returns no row, and each mutant changes the
           # answer.
@@ -1531,6 +1589,8 @@
                 "fx-held"
                 "fx-released"
                 "fx-waiting"
+                "fx-key"
+                "fx-batch"
               ]
               [ "fx-observer" ]
               [ "magnetite" ]
@@ -1590,6 +1650,8 @@
                 "fx-held": "checks.x86_64-linux.nixos-fx-held",
                 "fx-released": "checks.x86_64-linux.nixos-fx-released",
                 "fx-waiting": "checks.x86_64-linux.nixos-fx-waiting",
+                "fx-key": "checks.x86_64-linux.nixos-fx-key",
+                "fx-batch": "checks.x86_64-linux.nixos-fx-batch",
                 "magnetite": "checks.x86_64-linux.nixos-magnetite",
                 "fx-laptop": "checks.aarch64-darwin.darwin-fx-laptop",
                 "fx-awake": "checks.x86_64-linux.nixos-fx-awake",
@@ -1602,31 +1664,57 @@
                 return f"/nix/store/{age:02d}-{host}"
 
 
-            BUILDS = []
+            OWN = "cameronraysmith/vanixiets"
+            BUILDS = {}
+            OUTPUTS = []
 
 
-            def build(host, age, branch="main", pr=None, project="cameronraysmith/vanixiets", output_age=None):
-                attr = HOSTS[host]
-                BUILDS.append(
-                    f"({5000 + len(BUILDS)}, '{attr}', '{attr.split('.')[1]}', 'succeeded', false, false, "
-                    f"'{system(host, age if output_age is None else output_age)}', '{at(age * HOUR + 60)}', '{at(age * HOUR)}', "
-                    f"'{COMMIT[age] if branch == 'main' else 'ab' * 20}', '{branch}', {'NULL' if pr is None else pr}, '{project}')"
+            def build(number, commit, branch="main", status="succeeded", pr=None, project=OWN):
+                BUILDS[number] = (commit, branch, project)
+                return (
+                    f"({number}, '{at(HOUR)}', '{at(HOUR)}', '{at(HOUR)}', '{status}', {'NULL' if pr is None else pr}, "
+                    f"'{branch}', '{project}', '{commit}')"
                 )
 
 
+            def output(number, host, age, output_age=None, pr=None):
+                commit, branch, project = BUILDS[number]
+                attr = HOSTS[host]
+                OUTPUTS.append(
+                    f"({number}, '{attr}', '{attr.split('.')[1]}', 'succeeded', false, false, "
+                    f"'{system(host, age if output_age is None else output_age)}', '{at(age * HOUR + 60)}', '{at(age * HOUR)}', "
+                    f"'{commit}', '{branch}', {'NULL' if pr is None else pr}, '{project}')"
+                )
+
+
+            # main's commits: the 3 h one landed in a merge-queue batch, whose
+            # branch its build keeps, and the 5 h one alone, by the push that
+            # cleared its pull request's number from the build and not from
+            # the attribute rows stored before.
+            LANDED = {60: 5060, 40: 5040, 5: 5005, 3: 5003}
+            # cinnabar's 40 h system built 3 h ago by builds that put nothing
+            # on main: a pull request's, whose branch is its base, a branch's,
+            # another project's and one cancelled inside a batch.
+            builds = [
+                build(LANDED[age], COMMIT[age], branch="gitea-mq/batch/1437" if age == 3 else "main") for age in AGES
+            ] + [
+                build(5101, "a1" * 20, pr=4820),
+                build(5102, "a2" * 20, branch="effects-trial"),
+                build(5103, "a3" * 20, project="sciexp/ironstar"),
+                build(5104, "a4" * 20, branch="gitea-mq/batch/1436", status="cancelled"),
+            ]
+            admin_sql(
+                'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "pr_number", '
+                '"branch", "project", "commit_sha") VALUES ' + ", ".join(builds)
+            )
             for host in HOSTS:
                 for age in AGES:
-                    # A merge that fast-forwards to a pull request's head
-                    # keeps its number on main's row.
-                    build(host, age, pr=4819 if age == 5 else None)
-            # cinnabar's 40 h system built 3 h ago on a pull request's branch
-            # and by another project: neither is a main build of this
-            # repository.
-            build("cinnabar", 3, branch="pr/4820", pr=4820, output_age=40)
-            build("cinnabar", 3, project="sciexp/ironstar", output_age=40)
+                    output(LANDED[age], host, age, pr=4819 if age == 5 else None)
+            for number in (5101, 5102, 5103, 5104):
+                output(number, "cinnabar", 3, output_age=40, pr=4820 if number == 5101 else None)
             admin_sql(
                 'INSERT INTO "ci_attribute" ("build_id", "attr", "system", "status", "cached", "abandoned", "outputs_out", '
-                '"started_at", "finished_at", "commit_sha", "branch", "pr_number", "project") VALUES ' + ", ".join(BUILDS)
+                '"started_at", "finished_at", "commit_sha", "branch", "pr_number", "project") VALUES ' + ", ".join(OUTPUTS)
             )
 
             RECORD = []
@@ -1641,11 +1729,13 @@
                 )
 
 
-            for host in ("cinnabar", "fx-held", "fx-released", "fx-waiting", "magnetite"):
+            for host in ("cinnabar", "fx-held", "fx-released", "fx-waiting", "fx-key", "magnetite"):
                 line(host, 39 * HOUR, "activation", closure=system(host, 40))
             for host in ("fx-awake", "fx-asleep", "fx-observer"):
                 line(host, 59 * HOUR, "activation", closure=system(host, 60))
             line("fx-laptop", 4 * HOUR, "activation", closure=system("fx-laptop", 5))
+            # fx-batch runs the batch's build, newer than its target.
+            line("fx-batch", 2 * HOUR, "activation", closure=system("fx-batch", 3))
             # cinnabar: a needs-push wait for the 40 h commit, before its
             # target, and a hold whose until has passed, carrying the 3 h
             # system it was about to activate.
@@ -1655,6 +1745,7 @@
             line("fx-released", 2 * HOUR, "hold", commit=COMMIT[3], hold="req-released", until=20 * HOUR)
             line("fx-released", HOUR, "release", release="req-released")
             line("fx-waiting", int(4.5 * HOUR), "waiting", commit=COMMIT[5], waiting="needs-push")
+            line("fx-key", int(4.5 * HOUR), "waiting", commit=COMMIT[5], waiting="machine-key")
             admin_sql(
                 'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "ts") VALUES '
                 + ", ".join(RECORD)
@@ -1681,6 +1772,26 @@
                 return sorted(row[0] for row in gsql(expr))
 
 
+            def released(*rows):
+                """One release row per (position, the build's age, hours since it was signed)."""
+                admin_sql(
+                    'INSERT INTO "release" ("release", "commit", "position", "ts") VALUES '
+                    + ", ".join(f"('{position:02d}{'ef' * 19}', '{COMMIT[age]}', {position}, '{at(int(hours * HOUR))}')" for position, age, hours in rows)
+                )
+
+
+            assert fired(CONVERGENCE_EXPR) == [], "a host is behind with nothing released"
+            released((1, 60, 59))
+            got = fired(CONVERGENCE_EXPR)
+            assert got == [], f"built merges that await a release raised {got}"
+            old = "releases AS (SELECT \"commit\", position, to_unixtime(ts) AS released FROM release)"
+            assert old in CONVERGENCE_EXPR, "mutant anyBuildIsTarget found nothing to replace"
+            got = fired(CONVERGENCE_EXPR.replace(old, 'releases AS (SELECT DISTINCT commit_sha AS "commit", built AS position, built AS released FROM builds)'))
+            assert "cinnabar" in got, f"mutant anyBuildIsTarget accepted: {got}"
+            print(f"mutant anyBuildIsTarget rejected: fires for {got}", flush=True)
+            # Release 2 was signed by a clock over two days ahead of its time.
+            released((2, 60, 4.5), (3, 40, 39), (4, 5, 4.9), (5, 3, 2.5))
+
             FIRING = ["cinnabar", "fx-awake", "fx-released"]
             got = fired(CONVERGENCE_EXPR)
             print(f"ConvergenceBehind fires for {got}", flush=True)
@@ -1692,7 +1803,7 @@
             assert all(len(row) == 2 for row in rows), rows
             assert rows[0] == [
                 "cinnabar",
-                f"running {system('cinnabar', 40)}, which no main build of checks.x86_64-linux.nixos-cinnabar produced since its target {COMMIT[5][:12]}, built 5.0 h ago",
+                f"it runs {system('cinnabar', 40)}; it should run main {COMMIT[5][:12]} or newer, released 4.9 h ago",
             ], rows[0]
             got = gsql(CONVERGENCE_NONE)
             assert got == [], got
@@ -1709,13 +1820,18 @@
                 "noHoldExpiry": (' AND o."until" > now()', ""),
                 "noRelease": (' AND o."until" > now() AND r.host IS NULL', ' AND o."until" > now()'),
                 "noWaitingArm": (" AND wt.host IS NULL", ""),
-                "waitingAnyCommit": (" AND wb.built >= t.built", ""),
+                "keyWaitBehind": (" WHERE w.kind = 'waiting'),", " WHERE w.kind = 'waiting' AND w.waiting = 'needs-push'),"),
+                "newestByClock": ("ORDER BY r.position DESC", "ORDER BY r.released DESC"),
+                "waitingAnyCommit": (" AND r.position >= t.position WHERE w.kind = 'waiting'", " WHERE w.kind = 'waiting'"),
                 "anyClosureLine": ("d.closure IS NOT NULL AND d.kind IN ('activation', 'converged')", "d.closure IS NOT NULL"),
                 "flatHolding": ("'checks.x86_64-linux.nixos-magnetite', 28800", "'checks.x86_64-linux.nixos-magnetite', 14400"),
                 "laptopWallClock": (" WHERE NOT laptop UNION ALL SELECT host, attr, m AS cut FROM reported", ""),
-                "noBranchFilter": (" AND branch = 'main'", ""),
-                "noProjectFilter": (" AND project = 'cameronraysmith/vanixiets'", ""),
-                "mainWithoutPullRequest": (" AND branch = 'main'", " AND branch = 'main' AND pr_number IS NULL"),
+                "noBranchFilter": ("(branch = 'main' OR branch LIKE 'gitea-mq/batch/%')", "true"),
+                "mainBranchOnly": (" OR branch LIKE 'gitea-mq/batch/%'", ""),
+                "pullRequestCounted": (" AND pr_number IS NULL", ""),
+                "attributeNumberTrusted": (" AND outputs_out IS NOT NULL", " AND pr_number IS NULL AND outputs_out IS NOT NULL"),
+                "cancelledCounted": (" AND status = 'succeeded'", ""),
+                "noProjectFilter": ("project = 'cameronraysmith/vanixiets' AND ", ""),
             }
             for name, (old, new) in MUTANTS.items():
                 got = fired(mutant(name, old, new))
@@ -2027,6 +2143,7 @@
           cases = {
             inherit
               firstStart
+              releaseRecord
               noAutoCreate
               overlap
               tableShape
@@ -2064,10 +2181,11 @@
             "flowQueries"
           ];
 
-          # The collection path, the documented queries and the five SQL
-          # alert rules: a medium run.
+          # The collection path, the documented queries and six SQL alert
+          # rules: a medium run.
           ingestCases = [
             "firstStart"
+            "releaseRecord"
             "noAutoCreate"
             "overlap"
             "tableShape"
@@ -2295,6 +2413,29 @@
                   vanixiets.otelCollector.devloopRecordFiles.runtime-test-result = {
                     file = devloop.runtimeTestResultFile;
                     table = "runtime_test_result";
+                  };
+                  # release-record over the fixture repository, run at boot so
+                  # firstStart sees both its tables' first rows.
+                  services.release-record = {
+                    remote = "file://${deployRepository}";
+                    allowedSigners = "${releaseFixture}/allowed";
+                  };
+                  systemd.services.release-record = {
+                    wantedBy = [ "multi-user.target" ];
+                    after = lib.mkForce [ "devloop-ingest-deploy-fixture.service" ];
+                    wants = lib.mkForce [ "devloop-ingest-deploy-fixture.service" ];
+                  };
+                  systemd.timers.release-record.wantedBy = lib.mkForce [ ];
+                  systemd.services.devloop-ingest-deploy-fixture = {
+                    description = "A writable copy of the fixture's deploy branch";
+                    serviceConfig = {
+                      Type = "oneshot";
+                      RemainAfterExit = true;
+                    };
+                    script = ''
+                      cp -r --no-preserve=mode ${releaseFixture}/origin.git ${deployRepository}
+                      chown -R release-record: ${deployRepository}
+                    '';
                   };
                   # fleet-alert's transition file, shipped as magnetite ships
                   # it, with one seeded transition of an earlier day, so
