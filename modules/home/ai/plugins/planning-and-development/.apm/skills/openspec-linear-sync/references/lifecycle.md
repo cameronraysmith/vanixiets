@@ -61,14 +61,18 @@ The ledger records `last_synced_state`, `last_synced_at`, a review-round counter
 It is per change rather than in openspec/linear.yaml because a single repository runs several changes in parallel, each bound to a different Linear issue across possibly different teams and projects, so a single flat top-level ledger could represent only one change's sync state.
 This single mechanism closes detection, idempotency, the bounded-retries counter, and observability, and `last_synced_state` is resolved against the change's `linear_team` because Linear workflow states are team-scoped.
 
-Local milestone-file existence is the authoritative current-phase signal: proposal.md, the first tasks.md `- [x]`, verify.md, and the archived change directory together determine the local phase.
+The change's own files show which phase it has reached: proposal.md, the first tasks.md `- [x]`, verify.md, and the archived change directory.
 Anchor detection is a working-copy filesystem read (`rg`/`test -f` against the working tree), not a git-plumbing read, so it observes a freshly created proposal.md or verify.md before jj seals it and is immune to the jj+git pre-seal empty-blob window that affects git-plumbing and nix-eval reads (see the jj-version-control skill).
-The Linear state is treated as a best-effort projection that a catch-up reconciliation step corrects rather than trusting.
-When the local phase and the Linear state disagree, the catch-up reconciliation computes the local phase from the milestone files, reads the Linear state, and fires the catch-up transition rather than assuming Linear is current.
+Linear holds the state of the work, so the overlay's duty is to keep it current, not to treat it as a copy that may lag.
+When the phase in the files and the Linear state disagree, the reconciliation first looks for who moved the issue.
+Linear's own history cannot tell, because an agent that uses a person's key appears there as that person; the ledger can.
+If the Linear state is still `last_synced_state`, nobody else has moved the issue: a write of ours was dropped or a crossing was never attempted, so the overlay makes that transition now.
+If the Linear state is anything else, treat it as moved by a person: change nothing, and report the change, the phase in its files and the Linear state to the person steering the session.
 
 ### Idempotency: the strictly-behind rule
 
-A transition fires only when the resolved Linear state is strictly behind the local milestone; if Linear is already at or past the target the transition is a no-op.
+A transition fires only when the Linear state is strictly behind the phase in the files and is still the one the ledger last wrote; if Linear is already at the target the transition is a no-op.
+If Linear is past the target, it says that more is done than the files show, for example a closed issue whose change has no verify.md: report that and change neither side.
 Each milestone comment posts at most once per crossing.
 apply and verify are routinely re-invoked, so this is what prevents re-runs from re-firing transitions and spamming the team-visible comment surface; it generalizes the openspec-linearized guarded form ("if the issue is in Todo, transition it to In Progress") into a strictly-behind comparison against the resolved Linear state name.
 
@@ -80,7 +84,8 @@ On exhaustion the mechanical escalation action is to post a single escalation co
 
 ### Attempt log
 
-The ledger records dropped best-effort writes in the attempt log so the system can distinguish a never-attempted transition from a failed one, and a human can see that Linear is stale.
+The ledger records dropped best-effort writes in the attempt log so the system can distinguish a never-attempted transition from a failed one and repeat the failed one.
+Nobody who reads Linear sees that log, so the session also says in its own report that a write failed, naming the issue and the state it should have.
 The Linear comment is the only other transition record, and it is exactly the surface that fails under the best-effort write model, so the attempt log is the observability backstop for dropped writes.
 
 ## Re-queue resume and mid-lifecycle mode hand-off (D11)

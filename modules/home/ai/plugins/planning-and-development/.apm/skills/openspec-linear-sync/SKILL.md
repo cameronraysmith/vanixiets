@@ -5,9 +5,9 @@ description: "linear-cli-driven Linear-to-OpenSpec lifecycle sync overlay that b
 
 # OpenSpec-Linear sync overlay
 
-This overlay binds one Linear story per OpenSpec change and projects each change's lifecycle phase onto the team-visible Linear board.
+This overlay binds one Linear story per OpenSpec change and keeps the story's state in step with the change's lifecycle phase.
 A single monorepo runs N concurrent changes whose stories span different Linear teams and projects, enumerated by the openspec/linear.yaml registry (workspace, teams, projects, and per-project documents); each change's per-issue binding and D10 sync ledger live in its own proposal.md frontmatter.
-It is a thin link-and-sync policy layer over the OpenSpec change lifecycle: OpenSpec and the superpowers-bridge own the spec-first "how", Linear owns the business "what" and the stakeholder status surface, and `openspec/specs/` is the single source of truth.
+It is a thin link-and-sync policy layer over the OpenSpec change lifecycle: OpenSpec and the superpowers-bridge own the spec-first "how" and the steps of a change, Linear owns the business "what" and the state of the work, and `openspec/specs/` is the single source of truth for requirements.
 The overlay never replaces any OpenSpec skill; layer it around the base `openspec-*` skills for normal artifact generation, task execution, and archive mechanics.
 
 The overlay drives every Linear operation through the linear-cli binary and composes the bundled linear-cli skill for the verbs.
@@ -20,7 +20,7 @@ This overlay depends on the bundled linear-cli skill (the single `linear-cli/` s
 The linear-cli skill may be delivered only to a subset of users or agents; this overlay lands in `src/core` and so reaches all agents, and an agent that loads it without the linear-cli skill present simply no-ops, degrading gracefully as described below.
 
 The overlay recommends against the Linear MCP and never invokes it, because the MCP is disabled in this environment.
-Every Linear write after setup is best-effort and non-blocking: a failed or skipped write never blocks local progress, and the dropped write is recorded in the attempt log (see references/lifecycle.md).
+Every Linear write after setup is non-blocking: a failed or skipped write never blocks local progress, and it is recorded in the attempt log and repeated at the next opportunity (see references/lifecycle.md).
 When linear-cli is not on PATH, no `credentials.toml` default is configured, or `linear auth whoami` cannot confirm the workspace, the overlay logs the condition to the attempt log and continues local OpenSpec work, attempting no mutation.
 
 ## Setup and selection invariants
