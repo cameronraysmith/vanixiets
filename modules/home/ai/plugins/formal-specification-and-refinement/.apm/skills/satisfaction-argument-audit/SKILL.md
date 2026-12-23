@@ -23,8 +23,13 @@ It points across to `refinement-driven-development` for gate one's Lean-to-Rust 
 Three gates chain to close the satisfaction argument, and each is discharged differently.
 
 **Gate one, program satisfies specification (`P ⊨ S`), discharged per institution.**
-A Lean model discharges under `lake build`; a Rust implementation discharges under `cargo` plus the Charon-and-Aeneas lift-and-check round trip; a Dafny model discharges under `dafny verify`; a Verus model discharges under `verus`.
-`refinement-driven-development` owns this leg's mechanics for the Lean-to-Rust institution, including its three check tiers from mechanical proof down to LLM triage — point there, do not restate.
+Gate one asks for the evidence the project chose for each obligation, and every obligation leaves it as proved, as tested, or as a finding.
+Proof discharges it: `lake build` for a theorem about a Lean model, `dafny verify` for Dafny, `verus` for Verus, and for Rust the Charon-and-Aeneas lift with a theorem over the lifted model.
+Tests are the default evidence for a Rust implementation: differential and property tests that compare it with the executable Lean specification.
+An obligation counts as tested only if the comparison was shown able to fail, by a planted fault that it caught, and if the inputs it generated are stated, because the evidence reaches no further; without both it is judged, which is a finding.
+Tested is never reported as proved, and a missing lift is a finding only where the project claims a proof or where the rule in `preferences-validation-assurance`, "How far to verify a promise", asks for one.
+A Lean specification that only type-checks is no evidence about the code and discharges nothing; it is kept for the design, and its absence is a finding of its own.
+`refinement-driven-development` owns the mechanics for Lean and Rust, including the three check tiers and how to choose between them; point there, do not restate.
 One discipline travels with gate one regardless of institution: never verify against a stale generated artifact, because a green check on a proof emitted from an earlier version of the code certifies proofs about code that is no longer the code, so any regeneration step in the toolchain runs before the verifier, every time.
 Runs on every edit that touches a verified artifact, as the innermost loop.
 Does not run as a one-time gate before a milestone — by the time a milestone is reached, gate one has already been green continuously, and this skill's own re-verification in gate three is a confirmation, not a first check.
@@ -86,6 +91,7 @@ The two checks are siblings and should cite each other rather than each re-deriv
 
 Gate three's deliverable is two paired statements: a claim precise enough to be quotable and exactly true given the current state of the proof chain, and an explicit list of what may not yet be claimed.
 Draft the claim from what the claims status table actually supports, not from what the design document originally promised — the audit's job is to narrow the gap between the two, not to paper over it.
+Word it by its evidence: "proved" only for a kernel- or verifier-checked result about the code, and "tested against the specification on generated cases" for the rest.
 
 The prohibition is absolute and admits no institution-specific exception: never claim a guarantee end to end.
 A trust-surface bypass, an unverified backend, or a gate-two gap anywhere in the chain breaks an end-to-end claim regardless of how much of the chain is solid.
@@ -116,7 +122,7 @@ Gate three's own report is a different artifact from this projection — it is a
 ## See also
 
 - `preferences-requirements-engineering` — the WRSPM pentad, the two discharge obligations, the alphabet side conditions, and the designation table this audit's gates check against; the ontology owner this skill points up to.
-- `refinement-driven-development` — the Lean-to-Rust mechanics and the three check tiers that discharge gate one for that institution.
+- `refinement-driven-development` — the Lean-to-Rust mechanics and the three check tiers behind gate one for that institution.
 - `preferences-theoretical-foundations` — institution theory, the formalization behind stating an obligation over an institution rather than in the abstract.
 - `preferences-essential-complexity` — the sorry-debt discipline this skill's trust-surface inventory generalizes across institutions.
 - `bdd-gherkin-formulation` — the independent-literal-oracle rule the co-vacuity check specializes to formal specifications.

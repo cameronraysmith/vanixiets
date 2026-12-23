@@ -7,7 +7,8 @@ description: >
   regression harness design, reflexive severity, and double-loop learning
   triggers. Load when reasoning about test adequacy, confidence levels,
   evidence quality, regression protection, or whether the process itself
-  should change.
+  should change, or when deciding whether tests are enough or a model
+  checker, a solver or a proof is worth it.
 ---
 
 # Validation assurance and evidence-based confidence
@@ -77,12 +78,38 @@ The validation ladder orders testing approaches from least constraining to most 
 
 Lower rungs preserve more freedom.
 Prefer the lowest rung that provides sufficient severity for the claim being tested.
+"How far to verify a promise" below continues past this table, to solvers, model checkers and proofs.
 
 The ladder is not a maturity model where you ascend from top to bottom.
 It is a tool selection guide.
 A claim about monoidal associativity belongs on the algebraic law rung; an algebraic law test is both more severe and less constraining than an example-based test for that claim.
 A claim about end-user workflow completion belongs on the integration rung; no amount of algebraic law testing would address it.
 The claim determines the rung, not the project's maturity.
+
+## How far to verify a promise
+
+A codebase keeps a type-checked Lean specification of its types and architecture by default, and nothing here decides whether it does (`preferences-theoretical-foundations`, Rule 7).
+Tests are the usual evidence that the code realizes it.
+Whether to go further, to a solver, a model checker or a proof, is decided for each promise the code makes, and not for a component or a project as a whole:
+
+1. **Does running code depend on this promise?** If not, stop. A proof about a function that only tests call protects nothing.
+2. **Is the promise itself right?** Settle that first, by reading it back and by examples, because matching code to a wrong promise proves the wrong thing. Write down what it assumes about the world, such as "the server boots"; only tests on real machines touch that.
+3. **Take the cheapest evidence that would show it broken,** and see it catch a planted fault. If the cases are few, try them all. Judge promises that share state together.
+4. **Go further only if both hold:** a failure is costly or cannot be undone, and tests cannot reach what causes it. The cause then picks the next step.
+
+| What tests cannot reach | Go to |
+|---|---|
+| An attacker, or a mistake nobody foresaw | Make it impossible by construction, or add a second, independent control. One planted fault caught proves little: an attacker picks another |
+| An order of events, a crash between steps, two machines | A model of the design in a tool that searches orders of events, such as Veil or TLA+, and tests that force the bad order in the code |
+| Too many inputs to one pure function | A proof about the code itself, for Rust through Charon and Aeneas (`refinement-driven-development`), which cannot take concurrent or unsafe code |
+| Arithmetic limits, or unsafe Rust | A checker that reads the Rust directly, such as Kani, whose searches are usually bounded, or Verus |
+
+Two questions are easily run together.
+A model of the design shows whether the design is right, under the assumptions the model makes, and never reads the code.
+Comparing the code with the specification, by tests or by a proof about the code, shows whether the code matches it.
+A component can stand high on one and low on the other, so say which one a result answers.
+
+Report each promise by its evidence: proved, by a checker or a kernel; tested, by a comparison that was seen to fail on a planted fault, with its inputs stated; or judged, which is everything else.
 
 ## Evidence quality dimensions
 
