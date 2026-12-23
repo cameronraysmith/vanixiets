@@ -278,10 +278,45 @@ in
         };
       };
 
-      # Prometheus endpoint: loopback and ZeroTier mesh only
       services.nginx.virtualHosts.${config.services.nixbot.domain}.locations =
-        flakeLib.nginxMetricsLocation
-          config.services.nginx.virtualHosts.${config.services.nixbot.domain};
+        let
+          vhost = config.services.nginx.virtualHosts.${config.services.nixbot.domain};
+        in
+        # Prometheus endpoint: loopback and ZeroTier mesh only
+        flakeLib.nginxMetricsLocation vhost
+        // {
+          # AI crawlers read the build logs in bulk. Those that honour
+          # robots.txt stop by it. `*` keeps search engines out too, since
+          # nobody needs build logs in search results; the group before it
+          # keeps link previews, whose fetchers may honour the file.
+          "= /robots.txt".alias = pkgs.writeText "robots.txt" ''
+            User-agent: facebookexternalhit
+            User-agent: LinkedInBot
+            User-agent: Twitterbot
+            Disallow:
+
+            User-agent: *
+            Disallow: /api/
+            Disallow: /builds
+            Disallow: /projects/
+            Disallow: /repos/
+          '';
+
+          # The build and log pages, refused to the training crawlers seen
+          # reading them, by the name each operator documents. Webhooks and
+          # the API stay under `/`, which refuses no agent. A function, because
+          # copying `/` in a plain attribute set recurses infinitely.
+          "/repos/" =
+            _:
+            vhost.locations."/"
+            // {
+              extraConfig = vhost.locations."/".extraConfig + ''
+                if ($http_user_agent ~ "(ClaudeBot|GPTBot|Reflectionbot|meta-externalagent)/") {
+                  return 403;
+                }
+              '';
+            };
+        };
 
       # Loopback-only scrape endpoint for magnetite's collector (design D9).
       # nixbot binds no TCP port, and a scrape through the public vhost's
