@@ -126,7 +126,7 @@ Phase 1 can migrate the build to nix-fast-build while leaving the push in GitHub
 Phase 2 can optionally migrate the push to a nix-native effect.
 
 Polyglot repositories (Rust+Python, TypeScript+Python) may have language-specific CI that migrates at different rates.
-Rust checks often migrate cleanly because crane provides comprehensive nix integration.
+Rust checks often migrate cleanly because crate2nix turns every crate of a workspace into a derivation of its own.
 Python checks using uv2nix migrate next.
 Language-specific checks that depend on non-nix tooling (browser-based E2E with playwright, language server tests) may be the last to migrate or may remain in GitHub Actions permanently.
 

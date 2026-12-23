@@ -307,7 +307,7 @@ Even if every nix derivation would be a cache hit, the CI job still spends time 
 The job-result cache eliminates all of that overhead for unchanged source sets.
 
 Source filtering (described in the companion `preferences-nix-checks-architecture` skill) drives cache efficiency at the nix layer.
-Content-addressed source paths (`builtins.path` with fixed `name`), language-specific filters (`crane.filterCargoSources`, `lib.fileset.toSource`), and lockfile-based dependency fetchers all minimize cache invalidation from unrelated changes.
+Content-addressed source paths (`builtins.path` with fixed `name`), narrowed file sets (`lib.fileset.toSource`, crate2nix's `localCratesFileset`), and lockfile-based dependency fetchers all minimize cache invalidation from unrelated changes.
 The relationship between source filtering and cache efficiency is direct: every file included in a derivation's source input contributes to the derivation hash.
 A change to any included file invalidates the cache entry.
 Excluding irrelevant files (documentation, CI configuration, unrelated source directories) prevents cascading invalidation.

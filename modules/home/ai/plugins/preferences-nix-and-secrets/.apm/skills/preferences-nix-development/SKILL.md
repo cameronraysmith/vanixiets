@@ -115,10 +115,15 @@ Conflating the two causes silent failures in cross-compilation and missing runti
 
 ### Language-specific builders
 
-Rust packages use crane, which separates dependency compilation from source compilation for incremental caching.
-The typical pattern chains `buildDepsOnly` (compiles only Cargo dependencies), `buildPackage` (compiles project source against cached deps), `cargoClippy` (lint check), and `cargoNextest` (test runner).
-For PyO3/maturin hybrid packages that produce Python wheels from Rust source, crane-maturin provides `buildMaturinPackage`.
-Reference repo: `vlaci/crane-maturin`.
+Rust workspaces use crate2nix, not crane.
+crate2nix generates `Cargo.nix` from `Cargo.lock` with one derivation per crate, so a changed dependency rebuilds only that crate and the crates above it.
+crane compiles all dependencies into one artifact, which any change to `Cargo.lock` invalidates as a whole.
+Commit the generated `Cargo.nix`, so that evaluation needs no import-from-derivation, and add a check that fails when it no longer lists the packages of `Cargo.lock`.
+The Rust section of `preferences-nix-checks-architecture`'s `references/derivation-patterns.md` has a build, test and clippy check for each workspace member.
+Packaging someone else's released Rust program is a different case, for which nixpkgs' `rustPlatform.buildRustPackage` is enough.
+
+For a PyO3 package, build the library with crate2nix too and assemble the wheel around it, as the interop section of `derivation-patterns.md` shows, so that an edit to the bindings does not compile their dependencies again.
+nixpkgs' `rustPlatform.maturinBuildHook` is simpler and suits a small dependency graph, but it compiles the whole graph in one derivation.
 
 Python packaging uses uv2nix and pyproject-nix rather than nixpkgs' `buildPythonPackage`.
 The uv2nix approach reads `uv.lock` files via `workspace.loadWorkspace`, produces nix overlays through `mkPyprojectOverlay`, and composes them with `pyproject-build-systems` into a Python package set.

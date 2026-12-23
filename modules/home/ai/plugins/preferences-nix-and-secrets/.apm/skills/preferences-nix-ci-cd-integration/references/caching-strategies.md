@@ -23,10 +23,9 @@ src = builtins.path {
 };
 ```
 
-`crane.filterCargoSources` applies Rust-specific filtering.
-It includes `*.rs` files, `Cargo.toml`, `Cargo.lock`, and build scripts while excluding tests, benches, examples, and documentation.
-Changes to a README, a test file, or a CI configuration do not invalidate the Rust build cache.
-This filter is the standard for crane-based Rust builds and should be used unless the derivation genuinely depends on excluded files.
+For Rust, crate2nix copies each workspace member's own directory into the store separately, without build output and editor files.
+An edit in one member therefore leaves the others' sources unchanged, but editing any file in a member's directory, its README included, rebuilds that member.
+The `localCratesFileset` argument of `Cargo.nix` narrows the files further.
 
 `lib.fileset.toSource` combined with `lib.fileset.unions` provides precise file set composition for JavaScript, TypeScript, and other ecosystems.
 Rather than filtering out unwanted files, this approach declares exactly which files and directories constitute the source.
@@ -53,19 +52,10 @@ Source code changes that do not modify the lockfile result in cache hits for the
 
 Several patterns allow expensive intermediate artifacts to be computed once and shared across multiple downstream derivations.
 
-Crane's `buildDepsOnly` produces a compiled-dependencies artifact from `Cargo.lock` and `Cargo.toml` without compiling workspace source code.
-This artifact is shared across `cargoClippy`, `cargoNextest`, and `buildPackage`.
-Compiling dependencies is the most expensive phase of a Rust build.
-Sharing the artifact across clippy (lint), nextest (test), and the final binary (build) avoids tripling the dependency compilation time.
-The artifact invalidates only when `Cargo.lock` or `Cargo.toml` changes.
-
-```nix
-cargoArtifacts = craneLib.buildDepsOnly { inherit src pname version; };
-
-clippy = craneLib.cargoClippy { inherit cargoArtifacts src pname version; };
-nextest = craneLib.cargoNextest { inherit cargoArtifacts src pname version; };
-package = craneLib.buildPackage { inherit cargoArtifacts src pname version; };
-```
+crate2nix builds each crate of a Cargo workspace as its own derivation.
+The build, the tests and the clippy check of every member take their third-party crates from the same store paths, which avoids compiling the dependencies once per check.
+A changed version in `Cargo.lock` rebuilds that crate and the crates above it; every other crate stays cached.
+`preferences-nix-checks-architecture`'s `references/derivation-patterns.md` has the check definitions.
 
 `bun2nix.fetchBunDeps` produces a node_modules tree from `bun.nix` that is shared across build, lint, test, and typecheck derivations for JavaScript/TypeScript packages.
 The same pattern applies to `npmDeps` for npm-based projects and `yarnDeps` for yarn-based projects.
@@ -121,7 +111,7 @@ Even if every nix derivation would be a cache hit, the CI job still spends time 
 The job-result cache eliminates all of that overhead for unchanged source sets.
 
 The glob patterns for cache key computation should match the source filtering patterns used in the nix derivations.
-If a Rust check uses `crane.filterCargoSources` to filter its input, the job-result cache should hash `src/**/*.rs`, `Cargo.toml`, and `Cargo.lock`.
+If a Rust check builds a workspace member with crate2nix, the job-result cache should hash that member's directory, the directories of the members below it, `Cargo.lock` and `Cargo.nix`.
 Misalignment between the two filtering layers (job-result cache key includes files the nix derivation ignores, or vice versa) reduces cache hit rates.
 
 

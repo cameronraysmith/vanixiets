@@ -71,74 +71,69 @@ This is inherent to the nature of secrets scanning, which must examine the full 
 The scan itself is fast, so cache invalidation is acceptable.
 
 
-## Rust (crane)
+## Rust (crate2nix)
 
-Crane provides a composable set of builders for Rust projects.
-The key pattern is `buildDepsOnly` producing a shared artifact that clippy, nextest, and the final build all consume.
+crate2nix generates `Cargo.nix`, in which every crate is a derivation of its own.
+Commit the file and regenerate it with `crate2nix generate` whenever `Cargo.lock` or any `Cargo.toml` changes.
+The examples here were read against and built with crate2nix at commit `9dbade9` (2026-12-08); an older version may refuse `featureUnification` or other arguments.
 
 ```nix
 # checks/rust.nix (flake-parts module)
 { inputs, ... }:
 {
-  perSystem = { pkgs, system, ... }:
+  perSystem =
+    { pkgs, lib, ... }:
     let
-      craneLib = inputs.crane.mkLib pkgs;
+      importCargoNix =
+        crateConfig:
+        import ../Cargo.nix {
+          inherit pkgs crateConfig;
+          release = false;
+          # One feature set for the whole workspace, so that no dependency is
+          # built once per member.
+          featureUnification = "workspace";
+          # Needed for clippy to check binaries as well as libraries.
+          buildRustCrateForPkgs = inputs.crate2nix.lib.buildRustCrateForPkgs;
+        };
 
-      src = builtins.path {
-        path = craneLib.filterCargoSources ../.;
-        name = "rust-source";
-      };
+      members = (importCargoNix { }).workspaceMembers;
 
-      commonArgs = {
-        inherit src;
-        strictDeps = true;
-        nativeBuildInputs = [ /* additional build inputs */ ];
-      };
-
-      cargoArtifacts = craneLib.buildDepsOnly commonArgs;
+      # Settings for workspace members only: a setting for every crate would
+      # rebuild every dependency.
+      linted =
+        (importCargoNix (
+          crate:
+          lib.optionalAttrs (members ? ${crate.crateName}) {
+            useClippy = true;
+            # The default, "allow", silences every lint, clippy's included.
+            capLints = "forbid";
+            extraRustcOpts = [ "-D" "warnings" ];
+          }
+        )).workspaceMembers;
     in
     {
-      checks = {
-        rust-clippy = craneLib.cargoClippy (commonArgs // {
-          inherit cargoArtifacts;
-          cargoClippyExtraArgs = "--all-targets -- --deny warnings";
-        });
-
-        rust-nextest = craneLib.cargoNextest (commonArgs // {
-          inherit cargoArtifacts;
-          partitions = 1;
-          partitionType = "count";
-        });
-
-        rust-build = craneLib.buildPackage (commonArgs // {
-          inherit cargoArtifacts;
-          doCheck = false; # tests run via nextest above
-        });
-      };
+      checks = lib.concatMapAttrs (name: member: {
+        "${name}-build" = member.build;
+        "${name}-test" = member.build.override { runTests = true; };
+        "${name}-clippy" = linted.${name}.build;
+      }) members;
     };
 }
 ```
 
-`crane.filterCargoSources` includes `*.rs`, `Cargo.toml`, `Cargo.lock`, and build scripts while excluding everything else.
-The `builtins.path` wrapper with a fixed name ensures content-addressed store paths.
+Add a check that `Cargo.nix` is current: compare the package names and versions in `Cargo.lock` with those in `Cargo.nix`, and fail with the regeneration command when they differ.
+Make it fail too when it parses no packages at all, or a change of format turns it into a check that always passes.
+It misses changes that leave names and versions alone, such as a dependency's features, a new binary or the edition.
 
-Cacheability: `buildDepsOnly` depends only on `Cargo.toml` and `Cargo.lock`.
-When only source files change, the dependency artifact is a cache hit and only the incremental compilation reruns.
+The clippy check covers each member's library and binaries, not its tests, and an error in one member also fails the check of every member that depends on it.
+A clippy check that stops linting still passes.
+Prove that it can fail, with a deliberate lint error in a library and one in a binary, when you write it and after each crate2nix update.
+The `[lints]` table of `Cargo.toml` is not copied into `Cargo.nix`; pass those settings through the builder's `lints` argument.
 
-### Per-crate isolation
+A custom toolchain goes in through `buildRustCrateForPkgs`: override `rustc`, `cargo` and `clippy` together, because any one left out stays nixpkgs' own and does not match the others.
 
-For monorepo workspaces, `lib.genAttrs` generates per-crate check derivations:
-
-```nix
-checks = lib.genAttrs crateNames (crate:
-  craneLib.cargoNextest (commonArgs // {
-    inherit cargoArtifacts;
-    cargoNextestExtraArgs = "-p ${crate}";
-  })
-);
-```
-
-This allows targeting a single failing crate without rebuilding the entire workspace.
+Cacheability: a dependency's derivation reads nothing from the repository, so it changes only with its version, its features, the crates below it, the toolchain, nixpkgs or crate2nix's builder.
+An edit to a member rebuilds that member and the members above it.
 
 
 ## Python (uv2nix / pyproject-nix)
@@ -223,33 +218,73 @@ Each package maintains its own dependency resolution while sharing a common Pyth
 Reference repos: `pyproject-nix/pyproject.nix`, `pyproject-nix/uv2nix`.
 
 
-## Rust/Python interop (crane-maturin)
+## Rust/Python interop (PyO3 wheels)
 
-crane-maturin bridges Rust compilation via crane with Python packaging via uv2nix.
+crate2nix builds the `cdylib` of a PyO3 crate but makes no wheel, so assemble the wheel around the built library.
+Every crate then stays its own derivation: in the workspace this was tried on, an edit to the bindings rebuilt that crate and the wheel, and none of the other 20 crates.
 
 ```nix
+# The bindings are the workspace member `py`, with `[lib] name = "example"`,
+# `crate-type = ["cdylib"]` and pyo3's features `extension-module` and `abi3-py311`.
 let
-  craneMaturinLib = inputs.crane-maturin.mkLib {
-    inherit pkgs;
-    crane = inputs.crane;
-    rust-overlay = inputs.rust-overlay;
-  };
+  # Python's symbols come from the interpreter that loads the module, so on
+  # macOS the linker must accept them as undefined.
+  pyo3Flags = crate:
+    lib.optionals (crate.crateName == "py" && pkgs.stdenv.hostPlatform.isDarwin) [
+      "-C" "link-arg=-undefined"
+      "-C" "link-arg=dynamic_lookup"
+      "-C" "split-debuginfo=unpacked"
+    ];
 
-  package = craneMaturinLib.buildMaturinPackage {
-    src = ../.;
-    python = pkgs.python312;
+  # The workspace's one release import: take the release packages from it too.
+  cargoNix = import ../Cargo.nix {
+    inherit pkgs;
+    release = true;
+    featureUnification = "workspace";
+    buildRustCrateForPkgs = inputs.crate2nix.lib.buildRustCrateForPkgs;
+    crateConfig = crate: { extraRustcOpts = pyo3Flags crate; };
   };
+  bindings = cargoNix.workspaceMembers.py.build.lib;
+
+  inherit (pkgs.stdenv.hostPlatform) system;
+  platformTags = {
+    aarch64-darwin = "macosx_11_0_arm64";
+    x86_64-linux = "linux_x86_64";
+  };
+  tag = "cp311-abi3-${platformTags.${system} or (throw "no wheel platform tag for ${system}")}";
 in
-{
-  packages.default = package;
-  checks = package.passthru.tests;
+pkgs.python3Packages.buildPythonPackage {
+  pname = "example";
+  version = "0.1.0";
+  format = "wheel";
+  src = pkgs.runCommand "example-0.1.0-${tag}.whl" { nativeBuildInputs = [ pkgs.python3Packages.wheel ]; } ''
+    mkdir -p out tree/example-0.1.0.dist-info
+    cp ${bindings}/lib/libexample${pkgs.stdenv.hostPlatform.extensions.sharedLibrary} tree/example.abi3.so
+    printf 'Metadata-Version: 2.1\nName: example\nVersion: 0.1.0\n' > tree/example-0.1.0.dist-info/METADATA
+    printf 'Wheel-Version: 1.0\nGenerator: nix\nRoot-Is-Purelib: false\nTag: ${tag}\n' > tree/example-0.1.0.dist-info/WHEEL
+    wheel pack tree --dest-dir out
+    cp out/*.whl $out
+  '';
+  pythonImportsCheck = [ "example" ];
 }
 ```
 
-The `nixpkgsPrebuilt` function from pyproject-nix's hacks module (`pyproject-nix.build.hacks.nixpkgsPrebuilt`) injects the crane-maturin compiled output into the uv2nix package set, avoiding a second compilation during Python packaging.
-The package exposes `passthru.tests` with pytest, clippy, documentation, formatting, and cargo test derivations.
+The metadata is written by hand, so Python dependencies, entry points and Python source files have to be added to it.
+This was tried with a small PyO3 module only, not with a large dependency graph or a crate that links C libraries.
 
-Reference repo: `vlaci/crane-maturin`.
+The checks in "Rust (crate2nix)" need the same flags for this member, or its build, clippy and test checks fail to link on macOS.
+Pass `crate: { extraRustcOpts = pyo3Flags crate; }` where that example passes `{ }`, and append `pyo3Flags crate` to the `extraRustcOpts` of its clippy import.
+The test check then runs Rust tests that do not call Python; test the Python side through the wheel.
+
+This wheel is for use inside Nix.
+For a release to PyPI use maturin, which writes the metadata and the platform tags PyPI accepts.
+
+nixpkgs' `rustPlatform.maturinBuildHook`, with `rustPlatform.cargoSetupHook` in a `buildPythonPackage`, is the simpler way when the dependency graph is small.
+It caches less: the whole graph compiles in one derivation, so any change under `src` compiles every dependency again.
+It also reuses nothing that crate2nix built, so keeping the bindings crate thin does not shorten it.
+With `cargoDeps = rustPlatform.importCargoLock { lockFile = ../Cargo.lock; }`, git dependencies also need an `outputHashes` entry each.
+
+The `nixpkgsPrebuilt` function from pyproject-nix's hacks module brings either package into a uv2nix package set without building it again.
 
 
 ## JavaScript/TypeScript (bun2nix)

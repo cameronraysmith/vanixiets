@@ -241,9 +241,8 @@ A developer checking out the same repository to `/home/alice/project` and `/home
 The `filter` parameter excludes files irrelevant to the derivation (documentation, tests, CI config) so that changes to those files do not invalidate the build cache.
 A well-designed filter is the single most impactful optimization for check cacheability because it determines which changes trigger rebuilds.
 
-`crane.filterCargoSources` applies Rust-specific filtering: it includes `*.rs` files, `Cargo.toml`, `Cargo.lock`, and build scripts while excluding tests, benches, and examples.
-This is the standard filter for crane-based Rust builds.
-Combining `crane.filterCargoSources` with `builtins.path` (for the fixed name) is the idiomatic pattern: `builtins.path { path = craneLib.filterCargoSources ./.; name = "rust-source"; }`.
+For Rust, crate2nix copies each workspace member's own directory, without build output and editor files, so an edit in one member leaves the others' sources unchanged.
+Everything else in that directory counts, so editing a member's `README.md` rebuilds it; the `localCratesFileset` argument of `Cargo.nix` narrows the files further.
 
 `lib.fileset.toSource` combined with `lib.fileset.unions` provides fine-grained file set composition for JavaScript packages and other ecosystems.
 You declare exactly which files and directories constitute the source, and the resulting store path reflects only those contents.
@@ -259,10 +258,10 @@ This separation of dependency resolution from source compilation is the foundati
 
 Several patterns allow expensive intermediate artifacts to be computed once and shared across multiple checks.
 
-Crane's `buildDepsOnly` produces a single compiled-dependencies artifact that `cargoClippy`, `cargoNextest`, and `buildPackage` all share.
-Compiling dependencies is the most expensive phase of a Rust build, and sharing this artifact across clippy, tests, and the final build avoids tripling the compile time.
-The artifact is keyed on `Cargo.toml` and `Cargo.lock` contents, so adding a source file or changing implementation code does not trigger dependency recompilation.
-Only adding, removing, or updating a dependency invalidates this artifact.
+crate2nix builds each crate as its own derivation, so a member's build, its tests and its clippy check take their third-party crates from the same store paths.
+Compiling dependencies is the most expensive part of a Rust build, and sharing them avoids paying for it once per check.
+An edit to a member leaves the dependencies' derivations unchanged, and a changed version in `Cargo.lock` rebuilds that crate and the crates above it.
+Settings meant for your own crates go through a `crateConfig` function that returns nothing for other crates, because a setting applied to every crate rebuilds every dependency.
 
 The `passthru.tests` pattern attaches test derivations to a package.
 A package's `passthru.tests.unit` and `passthru.tests.e2e` attributes are derivations that can be referenced from the flake's `checks` output.
@@ -271,7 +270,7 @@ The pattern supports the relational invariant from nix-unit: TC-006 can verify t
 
 Per-crate isolation via `lib.genAttrs` generates one check derivation per crate in a workspace.
 This allows debugging a single failing crate without rebuilding or retesting the entire workspace.
-The per-crate derivations share the same `buildDepsOnly` artifact.
+The per-crate derivations share the derivations of their dependencies.
 In CI, per-crate derivations enable finer-grained fan-out: if only one crate's source changed, only that crate's tests need to rebuild.
 
 See `references/derivation-patterns.md` for concrete nix expression skeletons.
