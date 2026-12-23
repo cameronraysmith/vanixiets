@@ -47,13 +47,39 @@ An `allowedIps` entry matching no `hosts` member SHALL make `mkFleetTopology` th
 
 ### Requirement: Declared facts are a hand-written per-host attribute set
 
-`flake.lib.topologyFacts` SHALL be a literal attribute set in `modules/lib/topology-facts.nix`, keyed by `self.lib.hosts` member name, each value `{ services = [ { name; hostnames ? [ ]; ports ? [ ]; } ]; }`, and SHALL NOT be computed from any host configuration.
+`flake.lib.topologyFacts` SHALL be a hand-written attribute set in `modules/lib/topology-facts.nix`, keyed by `self.lib.hosts` member, each value `{ services = [ { name; hostnames ? [ ]; ports ? [ ]; udpPorts ? [ ]; udpPortRanges ? [ ]; } ]; }`, and SHALL NOT be computed from any host configuration.
 It SHALL NOT restate a member's class, public `endpoints` or overlay addresses, which the generator reads from `hosts`.
+It SHALL leave out a service in `flake.lib.parkedServices.<host>`.
 
 #### Scenario: A declared fact names an unknown host
 
 - **WHEN** `flake.lib.topologyFacts` has a key that is not a member of `flake.lib.hosts`
 - **THEN** evaluating `flake.lib.fleetTopology` throws an error naming that key
+
+#### Scenario: A declared service is parked on its host
+
+- **WHEN** `flake.lib.parkedServices.<name>` lists the label of a service written for that host
+- **THEN** `flake.lib.topologyFacts.<name>.services` holds every service written for the host except that one, and all of them once the label is no longer parked
+
+### Requirement: Declared ports and services are held to the configuration
+
+The machine check of each NixOS host in `flake.lib.topologyFacts` SHALL fail when the ports declared for it there and in `flake.lib.topologyRolePorts` differ, in either direction, from those its evaluated firewall opens on every interface; a rented server's SHALL fail when it has no entry; and `fleet-topology-fresh` SHALL fail on a service declared on cinnabar that is neither parked nor published.
+A port opened on one interface by its name is outside the comparison.
+
+#### Scenario: A port is on one side only
+
+- **WHEN** a declared host's evaluated firewall opens a port or range on every interface that is not declared for it, or a declared one is not opened there
+- **THEN** its `nixos-<host>` check fails, naming the host and the port
+
+#### Scenario: A rented server has no entry
+
+- **WHEN** a host with a cloud record has no key in `flake.lib.topologyFacts`
+- **THEN** its `nixos-<host>` check fails, asking for an entry, empty when it serves nothing
+
+#### Scenario: A declared service is not published
+
+- **WHEN** a service declared on cinnabar is absent from `flake.lib.publishedServices.cinnabar` and its label is not parked
+- **THEN** `checks.x86_64-linux.fleet-topology-fresh` fails, naming the service
 
 ### Requirement: The fleet map is committed as four text files
 
@@ -234,7 +260,7 @@ A merge base whose report is not published SHALL be reported as unavailable rath
 
 ### Requirement: Trust boundary of the fleet map
 
-This interface SHALL guarantee only that the committed files equal what the inventory, the registry and the declared facts produce, that both views parse as D2, and that the served SVGs carry every committed host and network name as `<text>`.
+This interface SHALL guarantee only the comparisons above, that the committed files equal what the inventory, the registry and the declared facts produce, that both views parse as D2, and that the served SVGs carry every committed host and network name as `<text>`.
 It SHALL NOT be relied on to show that a host runs what is declared, that a hostname answers on its ports, that a device is connected, or that a layout or screenshot reads well; screenshots are evidence, not a gate.
 
 #### Scenario: A host runs a service nobody declared

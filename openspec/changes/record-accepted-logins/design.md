@@ -61,7 +61,7 @@ The alert's SQL runs in `alert-rule-sql` over fixture rows, one mutant per condi
 
 ## Risks / Trade-offs
 
-What the record does not protect against is stated in the operations runbook ("Accepted SSH logins"): root on a host can stop the receiver or forge lines from then on; any `otel-ca` holder can add false rows; the store's `admin`, root on magnetite and the R2 credentials can delete rows; initrd logins and the Macs are not recorded; and Gitea's registration is open to any GitHub account.
+What the record does not protect against is stated in the operations runbook ("Accepted SSH logins"): root on a host can stop the receiver or forge lines from then on; any `otel-ca` holder can add false rows; the store's `admin`, root on magnetite and the R2 credentials can delete rows; initrd logins and the Macs are not recorded; and Gitea's users, whose accounts only the forge's administrator creates, add their own SSH keys, whose logins are recorded but not judged.
 
 ## Migration Plan
 

@@ -51,12 +51,12 @@ A requirement relying on this assumption SHALL name it.
 
 ### Requirement: A734 — Gitea writes the keys of magnetite's gitea account from its own database
 
-It is true of Gitea as magnetite runs it, independent of what this fleet builds, that it writes `/var/lib/gitea/.ssh/authorized_keys` from the keys its users register, each under Gitea's forced command, and that its registration is open to anyone with a GitHub account through GitHub OAuth.
+It is true of Gitea as magnetite runs it, independent of what this fleet builds, that it writes `/var/lib/gitea/.ssh/authorized_keys` from the keys its users register, each under Gitea's forced command, and that, with `DISABLE_REGISTRATION = true` and `ENABLE_AUTO_REGISTRATION = false`, only its administrator creates accounts, a GitHub sign-in reaching only a linked account (read in the deployed 28.5.0's source, not observed).
 A requirement relying on this assumption SHALL name it.
 
-#### Scenario: A GitHub user registers and adds a key
+#### Scenario: A Gitea user adds a key
 
-- **WHEN** a person registers on `git.scientistexperience.net` through GitHub and adds an SSH key
+- **WHEN** a person with an account the administrator created on `git.scientistexperience.net` adds an SSH key there
 - **THEN** sshd on magnetite accepts that key for the account `gitea`, under Gitea's forced command, and the login is recorded and exempt from the alert
 
 ### Requirement: A735 — sshd accepts a key only from the sources its configuration names

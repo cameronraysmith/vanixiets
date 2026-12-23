@@ -73,9 +73,9 @@ The table states the contract as it stands on `main`; a change to any row is des
 | Field | `deployUser` | `"root"` for NixOS, the admin account for darwin, `null` for android |
 | Field | `targetHost` | `"<deployUser>@<name>.zt"`, derived, `null` without a `deployUser`: the one address every deploy path names (darwin `clan.core.networking.targetHost`, inventory `deploy.targetHost`, the fleet deployer's probe); D13 moves it to `fqdn` at the flip |
 | Field | `enrolled` | derived: whether `sops/machines/<name>` exists in the committed flake source; only enrolled non-phone members are peers |
-| Field | `services` | service labels whose canonical name `<label>.${fleet.domain}` resolves to this member (cinnabar: `matrix`, `hermes`, `ntfy`, `omnigraph`, `radicle`) |
+| Field | `services` | service labels this member declares; the canonical name `<label>.${fleet.domain}` of each one not parked (`flake.lib.publishedServices`) resolves to it |
 | Field | `zerotier` | `{ address; memberId; }`, transitional, deleted at retirement; the only home of a ZeroTier address in the tree |
-| Lib | `flake.lib.meshRecords` | list of `{ name; address; }` for every member's `fqdn` and every service label, the zone's single source |
+| Lib | `flake.lib.meshRecords` | list of `{ name; address; }` for every member's `fqdn` and every published service label, the zone's single source |
 | Lib | `flake.lib.ztRecords` | cinnabar's `.zt` records, `{ name; address; }`, until retirement |
 | Lib | `flake.lib.meshHostFiles` | every peer's and device's host file as each peer renders it, for the phones' bundles |
 | Lib | `flake.lib.meshInterfaces config` | firewall interface keys: `[ (zerotier key) "tinc-vanixiets" ]` until retirement, `[ "tinc-vanixiets" ]` after; every opening on the mesh uses it |

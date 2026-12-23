@@ -2,13 +2,19 @@
 
 ### Requirement: flake.lib.hosts declares every overlay member
 
-`flake.lib.hosts.<name>` SHALL hold one entry per overlay member, phones included, with `class` (`"nixos"`, `"darwin"` or `"android"`), `endpoints` (dial addresses, empty behind NAT), `deployUser` and `services` (labels whose canonical name resolves to this member).
+`flake.lib.hosts.<name>` SHALL hold one entry per overlay member, phones included, with `class` (`"nixos"`, `"darwin"` or `"android"`), `endpoints` (dial addresses, empty behind NAT), `deployUser` and `services` (the service labels the member declares, parked or not).
+The canonical name of each label not parked (`flake.lib.publishedServices`) SHALL resolve to this member; a parked label SHALL have none.
 No field SHALL be named `zt`.
 
 #### Scenario: The registry is evaluated
 
 - **WHEN** `nix eval --json .#lib.hosts` runs
 - **THEN** it lists cinnabar, electrum, galena, scheelite, magnetite, pyrite, stibnite, blackphos, argentum, rosegold, pixel7 and pixel11, each with `class`, `endpoints`, `deployUser` and `services`
+
+#### Scenario: A declared label is parked
+
+- **WHEN** `flake.lib.parkedServices.<name>` lists one of the member's labels
+- **THEN** `flake.lib.meshRecords` holds the canonical name `<label>.${flake.lib.fleet.domain}` of each of the member's other labels at its `address` and none for the parked one, and with no label parked it holds one for every label
 
 ### Requirement: A member's name and address are derived, never written
 
