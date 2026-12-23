@@ -5,9 +5,10 @@ Usage:
   advance-deploy propose --remote URL --rev COMMIT
   advance-deploy move --remote URL --allowed-signers FILE
 
-Both clone main from URL (trees, no blobs). Neither signs anything nor reads
-a private key, neither evaluates a host, and each pushes one branch without
-force. The wave branches `deploy-wave-<k>` are advance-waves'.
+Both clone main from URL (trees, no blobs), `move` only when there is a
+release to judge. Neither signs anything nor reads a private key, neither
+evaluates a host, and each pushes one branch without force. The wave
+branches `deploy-wave-<k>` are advance-waves'.
 
 `propose`, run for the pushed main commit C, records C on `deploy-proposed`,
 which no host follows, and leaves `deploy` alone:
@@ -18,7 +19,9 @@ which no host follows, and leaves `deploy` alone:
   - one whose Main: commit M is an ancestor of C: the new head has C's tree,
     the current head as first parent and C as second;
   - otherwise (C beside M): refused.
-C must be on main. `Main: <C>` is the only trailer.
+C must be on main. `Main: <C>` is the only trailer. A refused push is tried
+once more on the head then read, since a run for an older commit may have
+come first and no later run would propose C.
 
 `move` moves `deploy` to the head S of `deploy-signed`, which release-deploy
 writes, when S
@@ -51,6 +54,7 @@ from deploy_branch import (
     proposed_mains,
     push,
     released_main,
+    remote_heads,
     require_releasable,
     require_release,
     require_signer,
@@ -86,26 +90,42 @@ def propose(remote, commit, private):
     if not SHA.match(commit):
         raise Refusal(f"--rev {commit!r} is not a full commit id")
     clone(remote, private)
-    head = fetch_branch(PROPOSED)
-    notice = superseded(commit, head)
-    if notice is not None:
-        print(f"advance-deploy: {notice}")
+    for last in (False, True):
+        head = fetch_branch(PROPOSED)
+        notice = superseded(commit, head)
+        if notice is not None:
+            print(f"advance-deploy: {notice}")
+            return
+        new = deploy_commit(commit, head)
+        try:
+            push({PROPOSED: new})
+        except Refusal:
+            if last:
+                raise
+            continue
+        print(f"{moved(PROPOSED, head, new)} for main {commit[:12]}")
         return
-    new = deploy_commit(commit, head)
-    push({PROPOSED: new})
-    print(f"{moved(PROPOSED, head, new)} for main {commit[:12]}")
+
+
+def settled(signed, head):
+    """The notice that there is no release to judge, or None."""
+    if signed is None:
+        return f"{SIGNED} does not exist; no release was handed in"
+    if signed == head:
+        return f"{DEPLOY} is at the newest release {head[:12]}; nothing to move"
+    return None
 
 
 def move(remote, allowed_signers, private):
     require_signer(allowed_signers)
-    clone(remote, private)
-    signed = fetch_branch(SIGNED)
-    if signed is None:
-        print(f"advance-deploy: {SIGNED} does not exist; no release was handed in")
-        return
-    head = fetch_branch(DEPLOY)
-    if signed == head:
-        print(f"advance-deploy: {DEPLOY} is at the newest release {head[:12]}; nothing to move")
+    heads = remote_heads(remote, SIGNED, DEPLOY)
+    notice = settled(heads[SIGNED], heads[DEPLOY])
+    if notice is None:
+        clone(remote, private)
+        signed, head = fetch_branch(SIGNED), fetch_branch(DEPLOY)
+        notice = settled(signed, head)
+    if notice is not None:
+        print(f"advance-deploy: {notice}")
         return
     main = require_release(signed, head, allowed_signers)
     proposed = fetch_branch(PROPOSED)

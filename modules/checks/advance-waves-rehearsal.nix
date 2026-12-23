@@ -43,6 +43,10 @@ let
       ''if age > config["maxAgeSeconds"]:''
       "if False:"
     ];
+    settled-unread = [
+      "require_current(config, observations, now)\n"
+      "if len(set(remote_heads(remote, *(w[\"branch\"] for w in waves)).values())) == 1:\n        return\n    require_current(config, observations, now)\n"
+    ];
     future-observations = [
       ''if -age > config["clockSkewSeconds"]:''
       "if False:"
@@ -50,6 +54,10 @@ let
     silent-rejecter-skipped = [
       "required = sorted(set(needed) | set(rejecters))"
       "required = sorted(set(needed))"
+    ];
+    empty-wave-holds = [
+      "if not unsoaked:"
+      "if waited and not unsoaked:"
     ];
     no-verify = [
       "require_verified(moved, "
@@ -60,13 +68,30 @@ let
       "for commit, main in ahead[:1]:"
     ];
   };
+  branchSource = builtins.readFile ../../pkgs/by-name/advance-deploy/deploy_branch.py;
+  # The same, for rules in the git steps it shares with advance-deploy.
+  branchMutants = {
+    push-forced = [
+      ''git("push", "--quiet", "--atomic"''
+      ''git("push", "--quiet", "--force", "--atomic"''
+    ];
+    push-not-atomic = [
+      ''git("push", "--quiet", "--atomic"''
+      ''git("push", "--quiet"''
+    ];
+  };
   mutate =
-    name:
+    source: name:
     { from, to }:
     assert lib.assertMsg (lib.hasInfix from source)
       "advance-waves-rehearsal: mutant ${name} no longer matches the program";
     builtins.replaceStrings [ from ] [ to ] source;
   allConverging = builtins.toJSON (advanceWavesConfigOf hosts);
+  serversOnly = builtins.toJSON (advanceWavesConfigOf [
+    "cinnabar"
+    "magnetite"
+    "pyrite"
+  ]);
   argentumObserving = builtins.toJSON (advanceWavesConfigOf (lib.remove "argentum" hosts));
 in
 {
@@ -86,15 +111,33 @@ in
       };
       checks.advance-waves-rehearsal =
         let
+          # Runs $OVERTAKE, another run's push, right before the program's own.
+          overtaken = pkgs.writeShellScriptBin "git" ''
+            if [ "$1" = push ] && [ -x "''${OVERTAKE-}" ]; then env -u GIT_DIR "$OVERTAKE"; fi
+            exec ${lib.getExe pkgs.git} "$@"
+          '';
           programs = {
-            real = self'.packages.advance-waves;
+            real = self'.packages.advance-waves.override { git = overtaken; };
           }
+          // lib.mapAttrs (
+            name: pair:
+            self'.packages.advance-waves.override {
+              git = overtaken;
+              advance-deploy = self'.packages.advance-deploy.override {
+                branchText = mutate branchSource name {
+                  from = lib.elemAt pair 0;
+                  to = lib.elemAt pair 1;
+                };
+              };
+            }
+          ) branchMutants
           // lib.mapAttrs (
             name: pair:
             # The mutated text, not a file written by a derivation: nixbot
             # evaluates without import from derivation.
             self'.packages.advance-waves.override {
-              programText = mutate name {
+              git = overtaken;
+              programText = mutate source name {
                 from = lib.elemAt pair 0;
                 to = lib.elemAt pair 1;
               };
@@ -174,10 +217,11 @@ in
               pkgs.openssh
               pkgs.jq
             ];
-            inherit allConverging argentumObserving;
+            inherit allConverging argentumObserving serversOnly;
             passAsFile = [
               "allConverging"
               "argentumObserving"
+              "serversOnly"
             ];
           }
           ''
@@ -188,6 +232,7 @@ in
             cd "$TMPDIR"
             cp "$allConvergingPath" all.json
             cp "$argentumObservingPath" observing.json
+            cp "$serversOnlyPath" servers.json
 
             cp ${deployCommits}/allowed allowed
             : >allowed-none
@@ -304,8 +349,29 @@ in
               state "$d2" "$d1" "$d1" "$d1"
               expect cascade 0 "$d2 $d2 $d2" "deploy-wave-4 moved"
 
+              # pyrite, cinnabar and magnetite converge; the Macs are not
+              # enrolled and say nothing. Rosegold's wave has no converging
+              # host, so it and magnetite's follow cinnabar's soak together.
+              servers_seen() { for host in pyrite cinnabar magnetite; do seen "$host" 60; done; }
+              obs; servers_seen; conv pyrite "$d2" "$c2" 7199
+              state "$d2" "$d1" "$d1" "$d1"
+              expect servers-pyrite-soaking 0 "$d1 $d1 $d1" "waits for pyrite to converge" servers.json
+              obs; servers_seen; conv pyrite "$d2" "$c2" 7200
+              expect servers-pyrite-soaked 0 "$d2 $d1 $d1" "deploy-wave-3: ''${d2:0:12} waits for cinnabar" servers.json
+              conv cinnabar "$d2" "$c2" 7199
+              expect servers-cinnabar-soaking 0 "$d2 $d1 $d1" "deploy-wave-3: ''${d2:0:12} waits for cinnabar" servers.json
+              conv cinnabar "$d2" "$c2" 7200
+              expect servers-cinnabar-soaked 0 "$d2 $d2 $d2" "deploy-wave-4 moved to ''${d2:0:12}" servers.json
+
+              # Another run moves deploy-wave-3 further before this one pushes
+              # all three: this one moves none.
               obs; everyone_seen
               for host in argentum pyrite cinnabar rosegold; do conv "$host" "$d2" "$c2" $((3 * h)); done
+              state "$d3" "$d1" "$d1" "$d1"
+              { echo "#!${pkgs.runtimeShell}"; echo "git -C $PWD/origin.git update-ref refs/heads/deploy-wave-3 $d3"; } >overtake
+              chmod +x overtake
+              OVERTAKE=$PWD/overtake expect overtaken 1 "$d1 $d3 $d1" "no wave branch moved"
+
               state "$d3" "$d3" "$d3" "$d3"
               expect never-backwards 0 "$d3 $d3 $d3" "no wave branch moved"
 
@@ -332,6 +398,8 @@ in
               add --arg t "$(ago 1801)" '.asOf = $t'
               state "$d1" - - -
               expect stale 1 "- - -" "more than 1800 s ago"
+              state "$d2" "$d2" "$d2" "$d2"
+              expect stale-settled 1 "$d2 $d2 $d2" "more than 1800 s ago"
               add --arg t "$(ago -61)" '.asOf = $t'
               state "$d1" - - -
               expect future 1 "- - -" "ahead of the clock"
@@ -378,7 +446,7 @@ in
               cases >/dev/null
               [ "$failed" != 0 ] || { echo "mutant ${name} passed every case"; exit 1; }
               echo "mutant ${name} failed $failed cases"
-            '') (builtins.attrNames mutants)}
+            '') (builtins.attrNames (mutants // branchMutants))}
             touch $out
           '';
     };

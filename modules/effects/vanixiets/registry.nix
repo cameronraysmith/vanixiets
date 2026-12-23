@@ -19,7 +19,10 @@
 #
 # build_finished covers any finished build, not just successful main builds.
 # Its effect code comes from the default branch; event data and build artifacts
-# remain untrusted. At nixbot 2626aa2, `when` is scheduler delivery metadata,
+# remain untrusted. `when.branches` matches the branch nixbot recorded for the
+# build: a push of a tree another branch already built shares that build and
+# is delivered under that branch, with only `rev` its own
+# (nixbot/nixbot/deliver.py build_payload). At nixbot 2626aa2, `when` is scheduler delivery metadata,
 # not a shell guard. Branch/status filters select builds, not authorized actors.
 # Who may build at all is nixbot's CI approval (modules/nixos/nixbot.nix
 # prApproval), which holds an outside pull request until approved; a
@@ -29,7 +32,17 @@
 # schedule runs from nixbot's schedule sweep at each `when` occurrence (UTC),
 # or by hand with `nbo schedule run <name> <name>`, evaluated and run from the
 # default branch's tip (nixbot/nixbot/schedule_runner.py). The schedule and
-# its one effect are both named after the entry. Its identity token would say
+# its one effect are both named after the entry. Every
+# build of a commit checks each of its schedules, and each is evaluated in a
+# process of its own, all at once, so a schedule adds about 450 MB of
+# evaluation to every pull request.
+#
+# nixbot ignores `lock` on a schedule: a run never overlaps an earlier run of
+# the same schedule, but it can overlap a main or event run of the same
+# effect. A scheduled program must therefore be safe beside itself.
+# advance-deploy and advance-waves are: they push in one atomic push
+# without force, so a run that another overtook is refused and moves nothing
+# (their rehearsals' overtaken cases). Its identity token would say
 # `schedule`, never a push to main, so it gets neither the main-only guard nor
 # an audience; `checkout` requests nixbot's pushable checkout of that tip.
 #
@@ -86,7 +99,8 @@ let
         type = types.str;
         description = ''
           nixbot lock name; runs sharing one are serialised across builds and
-          trigger kinds. `{pr}` expands to the pull request number.
+          trigger kinds, except scheduled runs, which nixbot starts without
+          any lock. `{pr}` expands to the pull request number.
         '';
       };
       secrets = lib.mkOption {
@@ -175,7 +189,7 @@ let
                 types.either (types.ints.between 0 23) (types.listOf (types.ints.between 0 23))
               );
               default = null;
-              description = "Hour or hours of the day; null lets the scheduler pick one.";
+              description = "Hour or hours of the day; null for every hour.";
             };
             dayOfWeek = lib.mkOption {
               type = types.listOf (

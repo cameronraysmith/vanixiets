@@ -51,6 +51,7 @@ from deploy_branch import (
     main_of,
     out,
     push,
+    remote_heads,
     require_signer,
     require_verified,
 )
@@ -169,6 +170,10 @@ def advance(remote, allowed_signers, config, observations, now, private):
     if not waves or waves[0]["branch"] != "deploy":
         raise Refusal("the first wave's branch must be deploy")
     require_current(config, observations, now)
+    remotes = set(remote_heads(remote, *(w["branch"] for w in waves)).values())
+    if len(remotes) == 1:
+        print(f"advance-waves: {'deploy does not exist' if None in remotes else 'every wave branch is at deploy'}; no wave branch moved")
+        return
     clone(remote, private)
     heads = {w["branch"]: fetch_branch(w["branch"]) for w in waves}
     moves = {}

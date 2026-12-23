@@ -140,9 +140,19 @@ def clone(remote, private):
     os.environ["GIT_DIR"] = repository
 
 
+def remote_heads(remote, *branches):
+    """Each branch's head on remote, None for one it lacks; needs no clone."""
+    refs = {f"refs/heads/{branch}": branch for branch in branches}
+    heads = dict.fromkeys(branches)
+    for line in out("ls-remote", "--heads", remote, *refs).splitlines():
+        commit, ref = line.split("\t")
+        if ref in refs:
+            heads[refs[ref]] = commit
+    return heads
+
+
 def remote_head(branch):
-    listed = out("ls-remote", "--heads", "origin", f"refs/heads/{branch}")
-    return listed.split()[0] if listed else None
+    return remote_heads("origin", branch)[branch]
 
 
 def fetch_branch(branch):
@@ -163,5 +173,7 @@ def require_verified(commit, allowed_signers, refusal):
 
 def push(updates):
     """Sets each branch to its commit on the remote in one atomic push
-    without force, so a branch that moved meanwhile refuses them all."""
+    without force, so a branch that moved meanwhile refuses them all. Two
+    runs can overlap, since nixbot applies no lock to scheduled ones; the one
+    that comes second loses here."""
     git("push", "--quiet", "--atomic", "origin", *(f"{commit}:refs/heads/{branch}" for branch, commit in updates.items()))

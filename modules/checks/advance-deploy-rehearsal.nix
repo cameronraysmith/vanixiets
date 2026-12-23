@@ -54,6 +54,32 @@ let
       ];
       fails = [ "other-branch" ];
     };
+    push-forced = {
+      branch = [
+        ''git("push", "--quiet", "--atomic"''
+        ''git("push", "--quiet", "--force", "--atomic"''
+      ];
+      fails = [
+        "overtaken-beside"
+        "overtaken-ahead"
+        "overtaken-proposal"
+        "overtaken-twice"
+      ];
+    };
+    proposes-once = {
+      program = [
+        "for last in (False, True):"
+        "for last in (True,):"
+      ];
+      fails = [ "overtaken-proposal" ];
+    };
+    second-refusal-ignored = {
+      program = [
+        "if last:"
+        "if last and False:"
+      ];
+      fails = [ "overtaken-twice" ];
+    };
     superseded-proposed = {
       program = [
         "if is_ancestor(commit, previous):"
@@ -162,7 +188,13 @@ in
             self'.packages.advance-deploy.override {
               programText = mutate name program (change.program or null);
               branchText = mutate name branch (change.branch or null);
+              git = overtaken;
             };
+          # Runs $OVERTAKE, another run's push, right before the program's own.
+          overtaken = pkgs.writeShellScriptBin "git" ''
+            if [ "$1" = push ] && [ -x "''${OVERTAKE-}" ]; then env -u GIT_DIR "$OVERTAKE"; fi
+            exec ${lib.getExe pkgs.git} "$@"
+          '';
           # What git runs as `ssh-keygen -Y sign … <file>`.
           signsAnything = pkgs.writeShellScript "signs-anything" ''
             printf '%s\n' "-----BEGIN SSH SIGNATURE-----" stand-in "-----END SSH SIGNATURE-----" >"''${@: -1}.sig"
@@ -272,6 +304,31 @@ in
               stays short 1 "is not a full commit id" propose --rev "''${m1:0:12}"
               proposed first "$m1" "$m1"
               stays again 0 "nothing to push" propose --rev "$m1"
+              # In a copy: a proposal for the older m2 lands before m3's push,
+              # which goes on top of it; one that lands before each push
+              # fails the run and stays.
+              cp -r "$repository" "$dir/proposals.git"
+              repository=$dir/proposals.git
+              {
+                echo "#!${pkgs.runtimeShell}"
+                echo "cd $repository && [ ! -e older ] || exit 0"
+                echo "git update-ref refs/heads/deploy-proposed \$(git commit-tree --no-gpg-sign $m2^{tree} -p deploy-proposed -p $m2 -m 'deploy: main $m2' -m 'Main: $m2')"
+                echo "git rev-parse deploy-proposed >older"
+              } >"$dir/overtake"
+              chmod +x "$dir/overtake"
+              first_proposal=$(head_of deploy-proposed)
+              OVERTAKE=$dir/overtake run propose --rev "$m3"
+              if [ "$status" != 0 ] || [ "$(git -C "$repository" log -1 --format=%P deploy-proposed)" != "$(cat "$repository/older") $m3" ]; then
+                fail overtaken-proposal "status $status, branches $(heads) (were $before): $said"
+              fi
+              git -C "$repository" update-ref refs/heads/deploy-proposed "$first_proposal"
+              sed -i 's/ && .*exit 0//' "$dir/overtake"
+              OVERTAKE=$dir/overtake run propose --rev "$m3"
+              if [ "$status" != 1 ] || [ "$(head_of deploy-proposed)" != "$(cat "$repository/older")" ]; then
+                fail overtaken-twice "status $status, branches $(heads) (were $before): $said"
+              fi
+
+              repository=$dir/main.git
               proposed forward "$m3" "$(head_of deploy-proposed) $m3"
               stays behind 0 "superseded by the proposed main $m3; deploy-proposed not moved" propose --rev "$m2"
               stays beside 1 "does not descend from the proposed main ''${m3:0:12}" propose --rev "$beside"
@@ -299,6 +356,21 @@ in
               moves move-first - "$first"
               moves move-forward "$first" "$forward"
               stays move-again 0 "nothing to move" move --allowed-signers ${releases}/allowed
+
+              # overtaken_by CASE STATUS HEAD: deploy goes to HEAD after the
+              # program judged the release and before it pushes, and stays.
+              overtaken_by() {
+                state "$p5" "$first" "$forward"
+                { echo "#!${pkgs.runtimeShell}"; echo "git -C $repository update-ref refs/heads/deploy $3"; } >"$dir/overtake"
+                chmod +x "$dir/overtake"
+                OVERTAKE=$dir/overtake run move --allowed-signers ${releases}/allowed
+                if [ "$status" != "$2" ] || [ "$(heads)" != "$p5 $3 $forward $c1" ]; then
+                  fail "$1" "status $status, branches $(heads) (were $before): $said"
+                fi
+              }
+              overtaken_by overtaken-same 0 "$forward"
+              overtaken_by overtaken-ahead 1 "$backwards"
+              overtaken_by overtaken-beside 1 "$unsigned"
 
               handed_in unsigned "$unsigned" "does not verify against"
               handed_in unlisted "$unlisted" "does not verify against"
