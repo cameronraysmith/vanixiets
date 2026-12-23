@@ -27,21 +27,21 @@ If the proposition is instead quantified over all inputs, discharged by a proof 
 
 The boundary between the first four rows and the rest is the behavioral-surface boundary: a scenario is an example-based certificate of behavioral inhabitation at the public surface, and it is the wrong instrument for a proposition that is universal, proof-shaped, or environmental.
 
-## The safeadt behavioral-acceptance specification as canonical exemplar
+## A worked boundary: the ledger package
 
-The `safeadt` behavioral-acceptance specification draws this boundary explicitly and is the reference exemplar.
-Its "Behavioral surface boundary" requirement states that the layer covers only behavioral propositions and does not attempt to witness static, symbolic, proof, or universal-law properties.
-It scopes into BDD exactly the ledger Decider lifecycle and its invariant rejections, the ledger service and projection observable behavior, the observable effect and coeffect grading of a concrete operation, the geometry runtime behavior, and the verification-stack shim-import acceptance criterion.
-It scopes out, each left on its existing gate, static exhaustiveness, the Lean proofs, CrossHair symbolic checking, and the pure algebraic monoid, semiring, and homomorphism laws.
-Its "static, symbolic, proof, and universal-law properties stay on their existing gates" scenario names those gates precisely: such a property must not be moved into the BDD suite and must remain discharged by basedpyright strict, `lake build`, the CrossHair backend, or a Hypothesis property test respectively (behavioral-acceptance `spec.md`, the "Behavioral surface boundary" requirement).
+Take a small `ledger` package with an event-sourced decider and service, effect grades recorded on its operations, a geometry module with a runtime-checked contract, and a Lean spec beside the code.
+Its acceptance specification can state the boundary as a requirement of its own: the BDD layer covers only behavioral propositions and does not attempt to witness static, symbolic, proof, or universal-law properties.
+In scope for BDD are the decider lifecycle and its invariant rejections, the service and projection observable behavior, the observable effect and coeffect of a concrete operation, and the geometry runtime behavior.
+Out of scope, each left on its existing gate, are static exhaustiveness (the type checker, such as basedpyright in strict mode), the Lean proofs (`lake build`), symbolic checking (the CrossHair backend), the pure algebraic monoid, semiring, and homomorphism laws (Hypothesis property tests), and whether a dependency imports (a smoke test).
+None of these may be moved into the BDD suite; each must remain discharged by its own gate.
 
-The same specification records where a scenario sits among witnesses: a Lean proof witnesses more than a Hypothesis property, which witnesses more than a Gherkin scenario, so a scenario is a high-legibility, low-rigor example certificate that complements but never substitutes for a property or a proof, and adding it does not reduce the rigor carried by the deeper witnesses (behavioral-acceptance `spec.md`, the witnessing-spectrum requirement).
+The specification can also record where a scenario sits among witnesses: a Lean proof witnesses more than a Hypothesis property, which witnesses more than a Gherkin scenario, so a scenario is a high-legibility, low-rigor example certificate that complements but never substitutes for a property or a proof, and adding it does not reduce the rigor carried by the deeper witnesses.
 The practical reading is that routing a proposition out of BDD is not a demotion; it is placing the proposition on the gate that actually witnesses it, while BDD carries the legible behavioral shadow.
 
 ## The routing example that most often trips the gate
 
 The proposition most easily misrouted is one that looks like behavior but is really an unenforced universal law asserted on a single example.
-A scenario that checks a concrete operation's effect grade against the exact grade the production path recorded — asserting the identical constructor a decorator stored, on a grade nothing at runtime enforces — is a tautology dressed as behavior, and it routes to a property or law test rather than to a scenario (the grade case at `test_grades_steps.py:39-40` in the `safeadt` source tree).
+A scenario that checks a concrete operation's effect grade against the exact grade the production path recorded — asserting the identical constructor a decorator stored, on a grade nothing at runtime enforces — is a tautology dressed as behavior, and it routes to a property or law test rather than to a scenario.
 The behavioral shadow that does belong in BDD is the observable consequence of the grade — that handling a deposit incurs exactly the read-and-append effect and demands the balance coeffect as an observed fact of the operation — not the algebra of the grade itself, which stays on the property gate.
 The full anti-pattern with its positive and negative exemplars is owned by `bdd-gherkin-formulation` at `references/observable-outcome-discipline.md`; this file owns only the routing decision that the unenforced-law shape leaves BDD.
 

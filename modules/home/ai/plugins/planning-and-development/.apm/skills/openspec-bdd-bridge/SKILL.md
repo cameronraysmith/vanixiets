@@ -36,7 +36,7 @@ Record these verdicts as a Gate 1 modality verdict table in design.md carrying o
 Because the before-archive reconciliation greps for exact tokens, an EST-routed row must carry the literal `modality` value `est-property`, `est-contract`, or `est-symbolic`, never the corresponding Gate 1 prose name such as `Property test`, which would silently defeat the machine check.
 These tokens map one-to-one from the Gate 1 rows: a general, metamorphic, or model-based property requirement becomes `est-property`; a design-by-contract precondition, postcondition, or invariant becomes `est-contract`; and a symbolic-edge-exploration requirement becomes `est-symbolic`.
 A change with no row in that EST-routed subset carries no EST obligation and behaves exactly as a change without the enrichment.
-This mirrors the behavioral-surface boundary that the safeadt reference project keeps in its design D6 table.
+The verdict table applies Gate 1's behavioral-surface boundary to the change's own requirements.
 
 The stratum column extends the same table rather than adding a second one beside it, because the stratum is an input to the modality verdict, not a parallel axis: a capability's `world`, `interface`, or `behavioral` tag, set in the proposal per the schema's Capabilities instruction, constrains which modality Gate 1's proposition-class routing can actually reach for that requirement.
 A `behavioral`-stratum requirement is the only stratum eligible for a Gherkin scenario in the usual sense: business-facing ubiquitous-language steps bound through `bdd-step-definitions`, following Gate 1's four behavioral rows unchanged.
@@ -57,11 +57,12 @@ This is strictly additive: when no requirement's `modality` falls in the EST-rou
 
 ## Traceability convention
 
-The tag-and-guard convention is recommended rather than hard-mandated, and it generalizes the pattern safeadt proves in practice.
+The tag-and-guard convention is recommended rather than hard-mandated.
 Tag each feature at the feature level with `@<capability>`, where the capability is the OpenSpec capability directory name, and tag each scenario with `@req-<slug>` naming its requirement.
 Pair the tags with a traceability guard test that asserts every scenario is tagged, every tag is owned by a real requirement, and every in-scope behavioral requirement is witnessed by at least one scenario.
-The safeadt project realizes this guard as src/safeadt/tests/test_traceability.py with an `IN_SCOPE_REQUIREMENTS` dictionary that enumerates the behavioral requirements the guard expects to find witnessed.
-Because the guard checks in-scope behavioral requirements only, the per-requirement Gate 1 verdict recorded in design.md, together with safeadt's D6 behavioral-surface boundary, is the reference for which requirements the guard is entitled to expect.
+In Python the guard can be a `test_traceability.py` module whose `IN_SCOPE_REQUIREMENTS` dictionary maps each `req-<slug>` the guard expects to find witnessed to its owning capability.
+That dictionary is kept by hand, so the guard cannot notice a behavioral requirement that was never added to it.
+Because the guard checks in-scope behavioral requirements only, the per-requirement Gate 1 verdict recorded in design.md is the reference for which requirements the guard is entitled to expect.
 
 ## Per-runner conventions
 

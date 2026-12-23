@@ -77,7 +77,7 @@ If the answer is unclear, reformulate the scenario or take it back to discovery.
 ## Common mistakes
 
 These are the craft-level faults and their fixes.
-The mistakes that produce a green scenario proving nothing — tautological oracles, private-state inspection, vacuous smoke tests, and reason-hiding assertions — are documented with their exact assertions and citations in [`observable-outcome-discipline.md`](observable-outcome-discipline.md).
+The mistakes that produce a green scenario proving nothing — tautological oracles, private-state inspection, vacuous smoke tests, and reason-hiding assertions — are documented with their exact assertions in [`observable-outcome-discipline.md`](observable-outcome-discipline.md).
 
 | Mistake | Fix |
 |---|---|

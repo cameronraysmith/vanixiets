@@ -68,4 +68,4 @@ Gate: verification independence holds, the exit criteria are asserted with evide
 
 Each scenario carries a tag naming the capability it belongs to and a tag naming the requirement it witnesses, and a traceability table maps each in-scope behavioral requirement to at least one witnessing scenario.
 This is what lets a failing run report the owning requirement and the failing scenario name rather than only a stack trace, and it is what lets P1's coverage gate be checked mechanically rather than by inspection.
-The `safeadt` behavioral-acceptance specification carries this convention as `@<spec>` and `@req-<slug>` tags plus a requirement-to-scenario table, and it is a workable template for the tagging discipline.
+A workable form of the convention is an `@<spec>` tag and an `@req-<slug>` tag for each scenario, plus a requirement-to-scenario table.
