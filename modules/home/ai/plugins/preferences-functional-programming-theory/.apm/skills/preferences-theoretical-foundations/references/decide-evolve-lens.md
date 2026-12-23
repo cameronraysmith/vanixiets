@@ -155,29 +155,31 @@ The entire aggregate logic is captured in one pure value.
 Testing requires no mocking or infrastructure: given a command and a state, verify the events; given events and an initial state, verify the final state.
 
 The pure Decider is the *algebra* in the classical signature/algebra/interpreter split; an effectful *interpreter* runs it against infrastructure.
-A representative interpreter loads the event history, folds it into the current state via `evolve`, calls `decide` to get new events, and persists them:
+A representative interpreter loads the event history with its version, folds it into the current state via `evolve`, calls `decide` to get new events, and saves them against that version:
 
 ```haskell
-data EventSourcingInterpreter m = Interpreter
-  { loadEvents :: AggregateId -> m [Event]
-  , saveEvents :: AggregateId -> [Event] -> m ()
-  , snapshot   :: AggregateId -> State -> m ()  -- optional optimization
+data EventSourcingInterpreter m state event = Interpreter
+  { loadEvents :: AggregateId -> m (Version, [event])
+  , saveEvents :: AggregateId -> Version -> [event] -> m (Either Conflict ())
+  , snapshot   :: AggregateId -> state -> m ()  -- optional optimization
   }
 
 runDecider
   :: Monad m
-  => EventSourcingInterpreter m
+  => EventSourcingInterpreter m state event
   -> Decider cmd state event
   -> AggregateId
   -> cmd
-  -> m [event]
+  -> m (Either Conflict [event])
 runDecider interp decider aggId cmd = do
-  events <- loadEvents interp aggId
+  (version, events) <- loadEvents interp aggId
   let currentState = foldl' (evolve decider) (initialState decider) events
   let newEvents = decide decider cmd currentState
-  saveEvents interp aggId newEvents
-  return newEvents
+  saved <- saveEvents interp aggId version newEvents
+  return (newEvents <$ saved)
 ```
+
+The save refuses when events were added after `version`, and the caller then runs `runDecider` again; without that check two commands can each be allowed on the same history although the first forbids the second.
 
 The three-level separation — interface, pure algebra, effectful interpreter — lets you test the algebra in isolation, swap interpreters (production Postgres, in-memory test, simulation), and reason about the pure functions formally.
 For the operational concerns of running event-sourced aggregates (snapshots, process managers, schema evolution), see preferences-event-sourcing.
