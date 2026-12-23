@@ -755,8 +755,8 @@ Generate code:
 - Rust: structs with serde
 
 Which schema mechanism fits depends on a lowering-path bifurcation.
-For product-oriented data like the `calibration.schema.json` above, prefer a single LinkML schema as the multi-target source for the pydantic, TypeScript, SQL DDL, JSON Schema, and protobuf bindings; sum-rich discriminated-union domain types take the other arm, lowering direct to each target language.
-See preferences-data-modeling for the full statement of the lowering-path bifurcation, and nucleus-platform for its spec-anchored instance.
+For product-oriented data like the `calibration.schema.json` above, each project chooses what owns the schema: it can be written by hand in the language that owns the writes, or generated from a schema language, LinkML being one option with pydantic, TypeScript, SQL DDL, JSON Schema, and protobuf bindings; sum-rich discriminated-union domain types take the other arm and are written directly in each target language.
+See preferences-data-modeling for the full statement of the lowering-path bifurcation, and nucleus-platform for an instance built around a Lean specification.
 
 ## Strategic architecture
 

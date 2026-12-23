@@ -25,7 +25,7 @@ Model problem domains using types that:
 - **Implementation techniques**: See `preferences-algebraic-data-types` for sum/product types and `preferences-railway-oriented-programming` for error handling
 - **Application structure**: See `preferences-architectural-patterns` for how to organize domain logic in a larger system
 - **Theoretical foundations**: See preferences-theoretical-foundations (and its references/) for the categorical and type-theoretic underpinnings, including why a capability interface discharged by handlers, not a transformer stack, is the primitive
-- **Persistent data schemas**: The patterns here model the in-memory domain algebra — the domain-direct leg of the *lowering-path bifurcation* — whereas persistent columnar, table, and record schemas are a distinct, schema-factored concern owned by preferences-data-modeling, where the handle is defined in full (Lean → LinkML → bindings per nucleus-platform in a spec-anchored repo)
+- **Persistent data schemas**: The patterns here model the in-memory domain algebra — the domain-direct leg of the *lowering-path bifurcation* — whereas persistent columnar, table, and record schemas are a separate concern owned by preferences-data-modeling, where the handle is defined in full; each project chooses whether those schemas are written by hand in the language that owns the writes or generated from a schema language, LinkML being one option, and none is generated from a Lean specification (nucleus-platform shows the split in a repository built around one)
 - **Language-specific examples**: See `preferences-python-development`, `preferences-typescript-nodejs-development`, `preferences-rust-development` for concrete implementations
 
 ## Pre-implementation discovery

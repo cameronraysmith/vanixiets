@@ -5,6 +5,7 @@ The pipeline visits four objects — Lean 4 → Rust → LLBC → Lean 4 — and
 The diagramming methodology turns that agreement into a falsifiable artifact: a single versioned `type-graph.json` populated independently by three emitters, two of which are authoritative (the spec side and the impl side) and one of which is an independent witness (the public-API surface).
 Scope discipline for v1 is strict: this file *specifies* the schema and the three emitters, and it *operationalizes* only hand-constructed Mermaid diagrams with an SVG fallback.
 The real emitters are future work and are not built in v1.
+They are optional tooling: an emitter that reads the Lean environment makes data for a picture, never code, and no step of the refine, lift and check loop depends on it.
 
 ## Contents
 
@@ -76,7 +77,7 @@ The `via` label is what makes a `has-field` edge diffable at field granularity: 
 
 The spec side is ground truth because the Lean 4 declarations *are* the specification the rest of the pipeline refines toward.
 The emitter is a `lake exe` metaprogram that walks the elaborated `Lean.Environment` and emits one node per relevant declaration plus the edges its type and constructors imply.
-It is not part of the refine/lower, Charon, or Aeneas stages; it consumes the same `Environment` those stages elaborate against, and produces the artifact translation validation later checks against (see `references/check-translation-validation.md`).
+It is not part of the refine/lower, Charon, or Aeneas stages; it only reads the elaborated `Environment` of the specification, and the graph it produces is not evidence for the check leg (see `references/check-translation-validation.md`).
 
 The environment is obtained outside elaboration via `importModules ... (leakEnv := true) (loadExts := true)` after `initSearchPath (← findSysroot)`, the recipe doc-gen4 uses (`DocGen4/Load.lean:12-15` and `:21-38` in `lean-doc-gen4`); `loadExts := true` is required because the structure and instance extensions are read below.
 The walk iterates `env.constants` (an `SMap` with a `ForIn` instance over `(Name × ConstantInfo)` pairs) inside `MetaM`, run via `Meta.MetaM.toIO`.

@@ -8,8 +8,10 @@ description: Schema versioning strategies for evolving data schemas without brea
 ## Philosophy
 
 Database schemas are code and should be treated as such.
-The migration files are the single source of truth for schema definitions.
-In a spec-anchored repository this single-source-of-truth claim is relative rather than absolute: the migration and schema files are themselves a projection of an upstream structural source of truth (a Lean 4 specification), which is the projection caveat of the lowering-path bifurcation defined in full by preferences-data-modeling and instantiated in nucleus-platform.
+With the toolchain described here, the migration files are the single source of truth for schema definitions.
+That is one choice among several, and each project makes it for its tables: a schema can also be written by hand in the language that owns the writes, or generated from a schema language such as LinkML.
+Where the project keeps a Lean specification, no schema is generated from it.
+This is the table side of the lowering-path bifurcation, which preferences-data-modeling defines in full and nucleus-platform shows in a repository built around a Lean specification.
 Type-safe code generation enforces contracts between application and database.
 Cross-database compatibility is achieved through dialect-aware transpilation.
 Schema evolution must be explicit, versioned, and reversible.
@@ -34,7 +36,7 @@ Reads PostgreSQL DDL from migration files.
 Generates language-specific types and query functions.
 Supports Python (Pydantic models), TypeScript, Go, Kotlin.
 Validates queries at compile time against schema.
-LinkML is a sibling schema-first multi-target codegen tool of the same family as sqlc, generating pydantic, JSON Schema, protobuf, and TypeScript bindings from one schema while additionally emitting SQL DDL plus an ontology and RDF binding overlay; it is the schema-factored leg of the lowering-path bifurcation defined in full by preferences-data-modeling and instantiated spec-anchored in nucleus-platform.
+LinkML is an alternative that starts from a schema language instead of SQL, generating pydantic, JSON Schema, protobuf, and TypeScript bindings from one schema while additionally emitting SQL DDL plus an ontology and RDF binding overlay.
 
 ### SQLMesh
 
@@ -570,7 +572,7 @@ vim queries/new_feature.sql
 # 6. Run tests
 pytest tests/
 
-# 7. Commit the migration and query files atomically per git-preferences conventions
+# 7. Commit the migration and query files atomically per preferences-git-version-control conventions
 ```
 
 ## Integration with existing preferences

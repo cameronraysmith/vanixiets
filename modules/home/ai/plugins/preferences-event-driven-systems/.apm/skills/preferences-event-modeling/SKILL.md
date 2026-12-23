@@ -627,8 +627,8 @@ Both patterns require GWT scenarios to capture business logic that simple comman
 
 ## D2 diagram artifacts
 
-D2 diagrams should be generated alongside or as part of Event Modeling sessions, providing text-based, version-controllable representations of visual models.
-D2 output complements Qlerify JSON exports during EventCatalog transformation, allowing diagram-as-code workflows that integrate with documentation pipelines and git-based change tracking.
+D2 diagrams are text-based, version-controllable pictures of the event model, derived from the Qlerify JSON export where there is one.
+EventCatalog documentation is generated from that export and never from a diagram.
 
 ### Color conventions for Event Modeling elements
 
@@ -738,7 +738,7 @@ Step 2 (The Plot) organizes events into actor swimlanes using D2 containers.
 System-based lanes are reorganized into actor-based containers (Guest, Manager, Automation) with events moved to appropriate containers and temporal arrows adjusted to reflect actor perspective.
 
 Step 3 (The Storyboard) adds or refines command field schemas in D2 node labels or separate field tables.
-Commands gain field lists representing form structure, allowing UX mockup generation from D2 source.
+Commands gain field lists representing form structure.
 
 Step 4 (Identify Inputs) validates command names in D2 node labels.
 Command nodes are renamed to match domain language using imperative mood.
@@ -759,8 +759,9 @@ D2 diagrams integrate with Qlerify and EventCatalog transformation workflows:
 D2 diagrams can be generated from Qlerify JSON exports through transformation scripts that map Qlerify card types to D2 color conventions, swimlanes to D2 containers, and timeline arrows to D2 edges.
 
 LLMs can create D2 diagrams directly during facilitation sessions when Qlerify is unavailable or when diagram-as-code workflow is preferred, generating actor swimlanes and artifact nodes from natural language descriptions.
+Such a diagram is a sketch: enter the model in Qlerify and export it before generating documentation.
 
-D2 diagrams serve as input for EventCatalog MDX generation alongside Qlerify JSON, allowing visual documentation to be generated from version-controlled diagram source rather than requiring screenshot exports.
+EventCatalog MDX is generated from the Qlerify JSON export alone; the D2 diagram is another output of the same export, not an input.
 
 D2 source enables diff-based review of Event Model changes through git commits, making architectural evolution visible through text diffs rather than requiring visual comparison tools.
 

@@ -59,7 +59,7 @@ Interior mutability is the headline exclusion.
 `Cell`, `RefCell`, `Mutex`, `RwLock`, and `UnsafeCell` have no model anywhere in `Std`; a sweep for them returns nothing.
 They bypass the borrow checker's exclusivity, which is the soundness premise of the whole lift, and there is no `&mut`-as-value model for shared-mutable state until separation-logic support lands.
 `Rc<T>` and `Arc<T>` are likewise absent from the Lean `Std` and from `aeneas/src/` — shared ownership is outside the model, and `Box` (unique) is the only smart pointer modeled.
-(Absence for the Lean target is certain; the dossier flags as uncertain whether some other backend stubs `Rc`/`Arc`.)
+(Absence for the Lean target is certain; whether some other backend stubs `Rc`/`Arc` was not established.)
 
 `unsafe` code makes the item opaque rather than translating it (`README.md:135`).
 Raw pointers `*const T` / `*mut T` are stubbed: `RawPtr` carries the comment "We don't really use raw pointers for now" and its cast fails (`Std/RawPtr.lean:8,28`).
@@ -76,7 +76,7 @@ Closures with mutable capture have machinery (`FnMut.call_mut` returns updated s
 Iterator combinators (`map`, `filter`, `fold`, `collect`) generally do not lift, involving closures plus adapter traits.
 `String` is modeled as opaque with no operations (`Std/Alloc.lean:11`); prefer `Vec<u8>`.
 The `vec![...]` macro does not lift — it triggers a `shallow-init-box` translation error — so use `Vec::new()` plus `push`.
-This `vec![...]` failure rests on empirical evidence (the practitioner corpus `STATUS.md:45`, `GAP_ANALYSIS.md:82`); the dossier could not locate the literal emitter string in the checked-out Charon tree, so the exact handling location is uncertain even though the failure is reliably reported.
+This `vec![...]` failure rests on empirical evidence (`e6qu/rust-lean-aeneas`, `STATUS.md:45`, `GAP_ANALYSIS.md:82`); the literal error string was not found in the Charon sources, so the exact handling location is uncertain even though the failure is reliably reported.
 
 ## Ownership intent as the multiplicity encoding
 
@@ -133,7 +133,7 @@ struct Counter {
 ```
 
 Do not build a `Vec` with the `vec![...]` macro — it triggers `shallow-init-box`.
-This avoidance rests on empirical evidence from the practitioner corpus rather than a located emitter string, so treat it as a strong heuristic confirmed in practice:
+This avoidance rests on empirical evidence from that tutorial series rather than a located emitter string, so treat it as a strong heuristic confirmed in practice:
 
 ```rust
 let xs = vec![1u32, 2, 3];

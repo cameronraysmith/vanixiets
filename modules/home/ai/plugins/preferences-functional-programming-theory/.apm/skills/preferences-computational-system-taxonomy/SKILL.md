@@ -189,11 +189,11 @@ Each system operates according to its natural computational model.
 
 Consider a computational biology dashboard backed by expensive model training.
 
-The dashboard (ironstar/lakescope) is reactive.
+The dashboard is reactive.
 Users interact with visualizations, filter data, and request new analyses.
 FRP patterns handle UI state and user events.
 
-Model training (pyrovelocity on Flyte) is batch.
+Model training (a workflow on Flyte) is batch.
 Training runs for hours on GPU clusters.
 The workflow has fixed inputs and produces fixed outputs.
 

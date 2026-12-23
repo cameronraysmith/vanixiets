@@ -31,7 +31,7 @@ It is worth separating two layers of Lean setup that this file touches.
 The general substrate is `elan`, a `lean-toolchain` file, and `lake`: that triple is what any type-checkable Lean spec needs, including a standalone spec kept beside a non-Rust implementation.
 That general "keep a type-checkable Lean spec beside the implementation" stance, and the Lean-spec-beside-a-non-Rust-implementation case (for example a Lean spec beside a Python implementation), are owned by `preferences-theoretical-foundations`.
 This file specializes the substrate for the Rust round trip's check tier: on top of the general triple it adds the `require` on the Aeneas Lean library, pins the toolchain to the Aeneas backend's exact release-candidate string, and provisions the mathlib object cache that the lifted-model proofs pull in.
-A standalone Lean spec that is never lifted needs only the general substrate plus its own dependencies; the additions below are specific to comparing a spec against an Aeneas-lifted model in Lean.
+A standalone Lean spec that is never lifted needs only the general substrate and core Lean, plus mathlib once a proof needs it; the additions below are specific to comparing a spec against an Aeneas-lifted model in Lean.
 
 ## Tier-0 translation-validation smoke test
 

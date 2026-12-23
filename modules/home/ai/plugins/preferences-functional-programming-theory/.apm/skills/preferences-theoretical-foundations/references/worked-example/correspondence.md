@@ -23,12 +23,13 @@ The line references below are to the final files in this directory.
 ### Gap 1 — graded modality: the grade lives in the type
 
 In Lean the grade is a type-level index, not a runtime value.
+It is an effect grade, drawn from an ordered monoid whose order is equality because the grades are exact; the example tracks no coeffect grade, which would need an ordered semiring.
 `Prog S g α` is a program over signature `S` of grade `g` returning `α`, declared as the graded free monad at `Limit.lean:72-75`, where the `op` constructor forces the resulting grade to be `S.cost o + g` by construction.
 The consequence is visible at `Limit.lean:102-104`: `draw` has type `Prog draws ⟨1, 0⟩ Float`, so its grade is forced by the type rather than asserted, and at `Limit.lean:154-157` `propose` is typed `Prog draws ⟨2, 0⟩ Command`, its two-draw cost fixed statically.
 The `#check` lines at `Limit.lean:268-269` confirm the elaborator agrees: it prints `draws := 1` and `draws := 2` for the two programs.
 
 In Python the same grade is a runtime dataclass.
-The `# STATIC-GAP:` marker at `limit.py:48-50` states it directly: the `Grade` class at `limit.py:53-58` tracks the effect as a value the handler accumulates, so the bound is observed at run time, not proven before it.
+The `# STATIC-GAP:` marker at `limit.py:48-50` states it directly: the `Grade` class at `limit.py:53-58` tracks the effect as a value the handler accumulates, so the grade is observed at run time, not proven before it.
 The handler's `grade` field is updated by each interpreter (for example at `limit.py:88-90` and `limit.py:96-98`), which is exactly the accumulation that Lean erases because the index already carries it.
 
 ### Gap 2 — dependent decide: the event type depends on the command
@@ -82,10 +83,11 @@ The effect row Lean indexes by `Sig`, Python keeps as a yielded-request conventi
 Observability is the one place where Python reaches the same standard as Lean: the projection law `project(xs ++ ys) == project(xs) + project(ys)` is asserted as a property check at `limit.py:217-219` and is proved as the monoid-homomorphism theorem `project_hom` at `Limit.lean:242-244`, itself a corollary of `fmap_hom` at `Limit.lean:217-221`.
 In both files this is observability recovered as a theorem rather than a logging convention; in Lean it is machine-checked, and it depends on no `sorry` and no added axiom.
 
-## Upgrade path: a verified Lean-to-Rust round trip
+## Upgrade path: a Rust implementation
 
-When the implementation is Rust rather than Python, the same `Limit.lean` specification feeds the `refinement-driven-development` skill for a verified Lean-to-Rust round trip.
-The pipeline lowers the spec to a Rust implementation and lifts the implementation back as Rust to Charon to LLBC to Aeneas to Lean, so that spec and implementation can be checked for correspondence by translation validation, mechanically when tractable and otherwise by differential testing or comparison.
-At that point the file would add the Aeneas Lean library dependency pinned to rev `fa699427cdfa8f604b891fb0223ef42883dd7dc4`, matching the `flake.lock` aeneas pin, under toolchain `v4.30.0-rc2`, which is the reason the toolchain here is pinned to the Aeneas backend's own version even though the file imports nothing from Aeneas today.
-Python, by contrast, gets the human and differential verification tier rather than the mechanical one.
-This Rust tier is intentionally left to a separate session and is not implemented here.
+When the implementation is Rust rather than Python, it is written by hand from the same `Limit.lean` specification, following the `refinement-driven-development` skill.
+The default evidence is the same for both languages: tests that run the implementation and the executable Lean specification on generated cases and compare the results.
+Lifting the Rust code back into Lean with Charon and Aeneas, and proving that it corresponds to the specification, is a further step, taken only for a promise where the rule "How far to verify a promise" in `preferences-validation-assurance` asks for it.
+That step would add the Aeneas Lean library dependency, pinned to a commit whose backend uses toolchain `v4.30.0-rc2`, which is the reason the toolchain here is pinned to the Aeneas backend's own version even though the file imports nothing from Aeneas today.
+Python has no such lift, so there the tests and human review remain the evidence.
+This example contains neither the Rust implementation nor the comparison tests.

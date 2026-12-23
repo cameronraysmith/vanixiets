@@ -28,8 +28,8 @@
 
 namespace Limit
 
-/-! ## 0.  Grade — a commutative monoid in a resource semiring (in the type). -/
-
+/-! ## 0.  Effect grade — an ordered commutative monoid (in the type), not a semiring.
+    A grade here is exact and never weakened to a larger bound, so its order is equality. -/
 structure Grade where
   draws : Nat
   steps : Nat
@@ -81,7 +81,7 @@ structure Handler (S : Sig) where
 
 /-- Running is parametric in the handler: the SAME `Prog` runs under ANY handler.
     Because the grade is already in the type, the runtime need NOT accumulate it —
-    the bound that `limit.py` tracks dynamically is here erased before run time.
+    the exact grade that `limit.py` counts while running is here erased before run time.
     `partial` only because a free-monad interpreter isn't structurally recursive;
     totality of `Prog` itself is what carries the guarantees. -/
 partial def run {S : Sig} {α : Type} [Inhabited α] (h : Handler S) :
