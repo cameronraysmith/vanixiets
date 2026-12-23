@@ -3,7 +3,8 @@ name: text-to-visual-iteration
 description: >
   Mechanical workflow for iterative compilation and refinement of text-based
   visual specifications (tikz/pgf, typst/cetz, d2, mermaid, plantuml, graphviz,
-  and similar text-to-visual languages) into rendered output (SVG, PNG, PDF).
+  model-based tools such as likec4, and similar text-to-visual languages) into
+  rendered output (SVG, PNG, PDF).
   Covers the compile-inspect-refine iteration loop using both SVG text inspection
   and multimodal bitmap vision for dual-channel feedback. Use when authoring,
   compiling, or iteratively refining any text-to-visual pipeline, choosing output
@@ -21,7 +22,7 @@ Mechanical workflow for compiling text-based visual specifications into rendered
 Source files live in a git-tracked directory.
 All rendered output goes to a gitignored build artifact directory (e.g., `build/`, `dist/`, `_output/`).
 
-Generate three output formats per source file:
+Generate three output formats per source file (model-based tools differ, see [Model-based tools](#model-based-tools)):
 
 1. SVG — primary output, optimized via svgo
 2. PNG — accessory, rasterized via resvg for high-fidelity output
@@ -89,7 +90,7 @@ Prefer source-level changes over SVG post-processing hacks.
 
 Not every iteration needs both channels.
 Use SVG-only inspection for purely structural changes (repositioning elements, adjusting dimensions, fixing attribute values).
-Use bitmap-only inspection when the source format compiles to raster directly (e.g., LaTeX to PDF to PNG without SVG intermediate).
+Use bitmap-only inspection when the source format compiles to raster directly (e.g., LaTeX to PDF to PNG without SVG intermediate, or the views of a model-based tool).
 Use both channels when evaluating overall quality or when structural changes have perceptual consequences.
 
 ## Toolchain dispatch
@@ -102,8 +103,20 @@ Use both channels when evaluating overall quality or when structural changes hav
 | Mermaid | `.mmd` | `mmdc -i input.mmd -o output.svg` | Native |
 | PlantUML | `.puml` | `plantuml -tsvg` | Native |
 | Graphviz | `.gv`, `.dot` | `dot -Tsvg` | Native |
+| Model-based (LikeC4) | `.c4`, `.likec4` | `likec4 validate`, then `likec4 export png` | None direct; one raster image per view |
 
 For compilation flags, format-specific gotchas, and alternative output paths, load [references/toolchains.md](references/toolchains.md).
+
+### Model-based tools
+
+A model-based tool draws many views from one typed model, so the unit of compilation is the whole model rather than one file.
+
+1. **Validate** the model as a whole, and stop on any error or warning.
+2. **Export** one raster image per view into the build artifact directory; the SVG post-processing pipeline does not apply.
+3. **Inspect perceptually**, view by view. A change to a shared element can alter views you did not mean to touch, so look at every view that shows it.
+4. **Inspect structurally**, when needed, in the exported model data, or generate D2 or Mermaid copies and compile those. The copies are laid out by their own tool, so they show structure and labels, not the positions in the original view.
+
+Generated copies are build output like the images: gitignored, and never edited.
 
 ## Scientific visualization integration
 
@@ -113,4 +126,5 @@ The perceptual inspection step in the iteration loop is the integration point: e
 ## See also
 
 - `scientific-visualization` — perceptual design principles and review checklist
+- `preferences-architecture-diagramming` — which format suits which diagram, and when architecture calls for a model-based tool
 - `preferences-style-and-conventions` — general formatting and documentation standards
