@@ -2,6 +2,28 @@
 
 Per-format compilation details, flags, and gotchas.
 
+## Text as letters or as shapes
+
+An SVG can hold a label as a `<text>` element, which a reader, a search or a screen reader can find, or as drawn shapes, which look the same and hold no words.
+Check which one you have before inspecting labels as text: `grep -c '<text' output.svg`.
+
+| Route | Labels |
+|---|---|
+| `typst compile --format svg` | Shapes |
+| `pdf2svg`, `pdftocairo -svg` | Shapes |
+| `dvisvgm --no-fonts` | Shapes |
+| `mutool draw -F svg` | Shapes, unless `-O text=text` is given |
+
+To keep the letters, for Typst and for TikZ, compile to PDF and convert it with MuPDF's `mutool`:
+
+```bash
+mutool draw -F svg -O text=text -o output%d.svg input.pdf
+```
+
+- The result names its fonts and does not embed them, so a viewer without them substitutes others at the same positions. Look at the rendered image as well.
+- In a PDF made by TeX the spaces between words are gaps and not characters, so search for single words.
+- Do not use `dvisvgm --pdf` for this: it can drop letters where the font joins two into one, turning "effective field" into "efective feld".
+
 ## Typst / CeTZ
 
 Primary compiler: `typst compile`
@@ -22,8 +44,6 @@ Fletcher extends CeTZ with node-and-edge diagram support.
 Chronos provides sequence diagrams.
 
 Gotchas:
-- Typst SVG output uses `<text>` elements with embedded fonts by default, producing larger SVGs but ensuring accurate rendering without font dependencies.
-- svgo default configuration may strip font data needed for text rendering. If text appears broken after optimization, use `svgo --config '{"plugins": [{"name": "preset-default", "params": {"overrides": {"removeUnknownsAndDefaults": false}}}]}'`.
 - For multi-page documents, `typst compile --format svg` produces one SVG per page as `output-1.svg`, `output-2.svg`, etc.
 
 ## LaTeX / TikZ / PGF
@@ -42,12 +62,13 @@ latex input.tex
 dvisvgm --no-fonts input.dvi -o output.svg
 ```
 
-The `dvisvgm` path produces cleaner SVG (paths instead of font references) but requires the DVI workflow (`latex` not `pdflatex`).
+The `dvisvgm --no-fonts` path needs no fonts to display, but its labels are shapes and no longer text, and it requires the DVI workflow (`latex` not `pdflatex`).
 For documents using PDF-only features (transparency, embedded images), the `latexmk -pdf` then `pdf2svg` path is necessary.
 
 Gotchas:
 - TikZ `external` library pre-compiles individual figures via `\tikzexternalize`, caching each `tikzpicture` as a separate PDF.
 - `dvisvgm --font-format=woff2` embeds fonts as WOFF2 for web-compatible SVG output.
+- svgo default configuration may strip font data needed for text rendering. If text appears broken after optimizing an SVG with embedded fonts, use `svgo --config '{"plugins": [{"name": "preset-default", "params": {"overrides": {"removeUnknownsAndDefaults": false}}}]}'`.
 - `latexmk -pdf` handles multi-pass compilation (bibliography, cross-references) automatically.
 - For standalone TikZ figures, use `\documentclass[tikz]{standalone}` for tightly-cropped output without page margins.
 

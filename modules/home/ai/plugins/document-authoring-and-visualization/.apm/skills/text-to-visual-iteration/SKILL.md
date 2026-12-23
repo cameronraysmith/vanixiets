@@ -55,7 +55,7 @@ For each refinement cycle:
    - Element hierarchy, grouping (`<g>` elements), transforms
    - Coordinates, dimensions, viewBox geometry
    - Style attributes: fill, stroke, font-size, opacity, stroke-width
-   - Text content and positioning
+   - Text content and positioning, if the file has `<text>` elements; several routes, Typst's own SVG among them, draw labels as shapes (references/toolchains.md, "Text as letters or as shapes")
    - Path data for shape verification
 
 4. **Inspect perceptually** by reading the PNG via multimodal vision:
