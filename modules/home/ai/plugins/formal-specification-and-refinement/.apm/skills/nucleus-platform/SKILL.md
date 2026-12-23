@@ -1,176 +1,127 @@
 ---
 name: nucleus-platform
 description: >-
-  Router for the Nucleus pattern: a spec-anchored, approximately verifiable
-  data-modeling and computational-science monorepo where Lean 4 is the
-  structural source of truth and instantiation followed by reconstruction
-  drives structural drift toward zero. Use when standing up or operating a
-  Nucleus instance, applying its Lean/LinkML/Arrow boundaries, wiring its
-  module and check layout, placing components in maturity tiers, or choosing
-  its deliberate frozen-stack exclusions. Delegate generic techniques to the
-  sibling skills named in this router. Do not use for generic data-platform or
-  agent-orchestration work.
+  The Nucleus pattern for a spec-anchored repository: a Lean 4 specification is
+  the structural source of truth, realizations in other languages descend from
+  it, each table has one Arrow schema authority, and checks reconstruct
+  the specification from the realizations to measure drift. Use when starting
+  or operating a repository on this pattern, deciding what is authoritative for
+  a type or a table schema, placing its conformance checks, or giving a
+  component a maturity tier. The stack, the directory tree and the tools are
+  the project's own to choose and document. Do not use for generic
+  data-platform or agent-orchestration work.
 ---
 
 # Nucleus platform
 
-Nucleus is a spec-anchored, approximately-verifiable data-modeling and computational-science monorepo pattern.
-Lean 4 holds the structural source of truth outright, and the platform's central operation instantiates that spec into a polyglot stack, reconstructs the spec from those realizations, and validates that the round trip is an approximate identity.
-This skill is a thin router: it names the Nucleus instance of each general pattern and the handful of Nucleus-only rules, then delegates the how to the owning sibling skill by bare name.
-It restates nothing those siblings teach.
+Nucleus is a pattern for a repository that keeps one specification and several realizations of it in step.
+A Lean 4 specification holds the structure, the realizations are written or generated from it, and checks read the structure back out of the realizations and compare.
 
-In one breath: Lean is the structural source of truth; the domain algebra goes Lean-direct to Expression unions and Rust enums; table schemas may stay a LinkML skeleton with an orthogonal semantic overlay; Arrow is the single physical oracle; the directory layout is the operator ◯ = R ∘ L written out, and modules/checks/*.nix is the approximate R that measures structural holonomy.
+This skill holds the pattern and nothing else.
+A project that uses it documents its own stack, directory tree and exclusions in its own repository, where they can be checked against the code.
+For default technology choices see `preferences-rust-development`, its application stack page.
 
-## When to use, when not
+## The operator
 
-This skill fires for Nucleus-specific decisions.
-Standing up a new instance; orienting in an existing one (which directory holds what, the build order); placing a component in a maturity tier and reading its promotion trigger; the ODPS scope rule; authoring or maintaining the Lean-to-LinkML skeleton projection; wiring the module layout; the Arrow single-oracle invariant; and the deliberate frozen-stack exclusions all belong here.
+The pattern is one operation, ◯ = R ∘ L.
 
-It does not fire for the general technique behind any of those steps; delegate the how to the bare-named sibling that owns it:
+- **L**, the forward leg, named Descent, takes the specification S to its realizations.
+- **R**, the reconstruction, recovers the structure from the realizations and compares it with S.
 
-- generic dendritic, import-tree, or pkgs-by-name authoring → preferences-nix-development
-- check-derivation design and the eight-category taxonomy → preferences-nix-checks-architecture
-- closure-operator and holonomy framing, the no-leak discipline → preferences-compositional-continuous-verification
-- the strict Lean-to-Rust round trip via Charon and Aeneas → refinement-driven-development
-- the capability-interface and effect-handler ideal, and keeping a Lean spec beside a non-Rust implementation → preferences-theoretical-foundations
-- Dagster asset graphs and the lawful Lance IO manager → preferences-workflow-orchestration-algebra
-- Arrow interchange and scientific data contracts → preferences-data-modeling
-- ODCS/ODPS as Published-Language boundary theory → preferences-bounded-context-design
-- per-claim severity and confidence → preferences-validation-assurance
-- CI execution and niks3-on-R2 → preferences-nix-ci-cd-integration
-- the requirements stratum above the Lean structural source of truth → preferences-requirements-engineering
+A realization is in step when it is a fixed point of ◯: reconstructing from it gives back S, within a stated tolerance.
+What does not come back is the drift, called the holonomy.
+Work on the repository should lower the drift step by step, and each step should leave a check that would show it returning.
+Drift found in use can also show that the specification is wrong; then change the specification first and let the realizations follow.
 
-This skill must not fire as a generic build-a-data-platform skill, nor as agent or subagent orchestration.
+The name is mathematical: ◯ is a Lawvere-Tierney nucleus, an idempotent, inflationary, meet-preserving modality.
+That reading guides the design and no compiler enforces it; `preferences-compositional-continuous-verification` owns the closure-operator framing.
 
-## The operator and the maturity tiers
+## What is authoritative for what
 
-The central operation is ◯ = R ∘ L.
-L (the forward instantiation leg, named Descent) lowers the spec into a polyglot data-engineering, modeling, and web-application stack.
-R reconstructs the spec from those realizations and validates approximate identity.
-An artifact is verified exactly when it is a fixed point of ◯, that is, when the unit η_S : S → R(L(S)) is an equivalence to tolerance.
-The residual failure of η_S to be an equivalence is the holonomy, the structural drift the platform measures and drives down; progress is the monotone decrease of that residual, each step carrying an interpretable certificate.
-The name is mathematical, not biological: ◯ is a Lawvere-Tierney nucleus, an idempotent, inflationary, meet-preserving modality whose fixed points are sheaves, and Descent, the forward leg L, is Grothendieck descent, the gluing the conformance gates enforce.
-The closure-operator and no-leak framing behind this lives in preferences-compositional-continuous-verification.
+Every fact has one authority, and everything else that states it is derived from that authority or checked against it.
 
-Every component carries one of four maturity tags: [realized] for off-the-shelf or near-term, [build] for bespoke work owed, [deferred] for optional or future work parked with an explicit trigger, and [concept] for an interpretive framing not enforced by any compiler.
-The verbatim tier table with examples and promotion triggers is in references/maturity-tiers.md.
-
-## The two epistemically distinct bridges
-
-Nucleus runs two bridges off the Lean spec that mechanize on different timelines, and the skill must keep them separate.
-
-The realization bridge takes Lean to realizers: realizers inhabit the typed propositions of the spec, synthesized and then witnessed by test or proof.
-This is gated approximately today by CI and proved strictly later where the language permits.
-Its strict form, strict-R, is the [deferred] Lean-to-Rust round trip over a non-concurrent Rust subset via Charon and Aeneas; that round trip is owned entirely by refinement-driven-development.
-
-The translation bridge takes the Lean data model to a LinkML skeleton: it is [build], LLM-maintained, and curation joins it, so it is never a witnessed deterministic functor.
-Below LinkML, by contrast, the LinkML-schema-to-bindings leg (pydantic, dataclasses, and more) is mechanical and drift-checkable via LinkML tooling.
-
-## The structural axis and the semantic overlay
-
-Nucleus has two orthogonal axes that meet only at the artifacts, never inside one type system: Lean carries the structural and refinement axis, and LinkML carries the semantic-binding and external-provenance axis.
-Lean owns the structural source of truth outright; nothing co-claims it.
-Never describe LinkML as the logical or structural source of truth.
-
-The demotion that this axis correction encodes is precise: domain algebra is Lean-direct, while table schemas may stay LinkML.
-This domain-vs-data split is the Nucleus instance of the lowering-path bifurcation owned by preferences-data-modeling: the domain-direct path is the sum-rich domain algebra, and the schema-factored path is the product-oriented table schemas.
-The domain model is sum-rich, an exhaustiveness-checked in-memory algebra that the transforms pattern-match on, so it goes Lean-direct to Expression tagged unions and Rust enums with no intermediate schema language.
-The data model is the columnar Lance and Arrow table schemas, product-oriented regardless of the domain's sums, so at the table level the expressiveness gap closes and the schema may remain a LinkML skeleton plus ontology overlay, curator-editable.
-This is a demotion of LinkML from the domain spine, not its removal from the structural path entirely.
-
-Semantic identity is data that no type system carries.
-Whether a slot's range is CL:0000540, which CURIE an enum value binds, how a local term maps to an external vocabulary: none of this is a projection of anything in Lean, so it is curated and joined in at the LinkML layer.
-The semantic and provenance overlay is one framework, LinkML, at full strength: ontology binding via class_uri, slot_uri, and CURIE-bound enums; OWL, SHACL, and RDF emission; and a curator- and biologist-editable surface.
-LinkML's broader ontology and semantic facilities, including cross-ontology mapping provenance, are realized per-schema rather than as separate tools, grounded in the linkml and linkml-biolink-model reference repos in the local `omicslake-workspace` repository.
-
-The join of the axes is projection-plus-overlay: the [build] projection emits a LinkML skeleton from the Lean data model, and curator-authored ontology bindings are merged onto it as a mixin.
-A property-based conformance test closes the join: the published LinkML schema must accept exactly the serializations the algebraic model emits and round-trip them.
-No single artifact masquerades as serving both axes.
-Crucially, the round trip ◯ = R ∘ L is purely structural and acts only on the Lean axis; the semantic overlay is orthogonal and is not part of the round trip.
-Holonomy therefore measures structural drift only and never validates semantic bindings, which get the separate property-based conformance test (modules/checks/conformance.nix).
-
-The LinkML data-model path is proportionate here and detailed in references/linkml-data-model.md.
-In short: within the Python realizer package, a hand-authored schema/ LinkML schema is the local source, and a generated datamodel/ holds pydantic and dataclass bindings regenerated from it and never hand-edited; Nucleus adds one promotion step of its own, pydantic to LanceModel/TypedTable, from which TypedTable.to_arrow_schema() yields the single physical Arrow oracle.
-Factoring the data model through LinkML buys LinkML's mature generator suite (pydantic, dataclasses, and roughly a dozen more bindings on demand), which is the justification for the modest Lean-to-YAML projection.
-The alternative, a net-new Lean-direct generator to {TypedTable, Pydantic, TypeScript, Arrow}, is the documented other branch of an open sum-fidelity-versus-codegen trade; settle it against the first real domain instance, and do not scaffold the Lean-direct generator now.
-The Arrow interchange and data-contract techniques are owned by preferences-data-modeling; the boundary theory for ODCS and ODPS is owned by preferences-bounded-context-design.
-
-## Frozen stack and deliberate exclusions
-
-The stack is frozen.
-The compact map below routes each layer to its Nucleus instance and the sibling that owns the technique; the verbatim layer-tool-role table and the key flake inputs are in references/frozen-stack.md.
-
-| Layer | Nucleus instance | Owning skill |
+| Fact | Authority | Derived or checked |
 |---|---|---|
-| Structural source of truth (spec) | Lean 4 | preferences-theoretical-foundations |
-| Domain model (Lean-direct) | Expression tagged unions, Rust enums | preferences-domain-modeling, preferences-algebraic-data-types |
-| Data / table model | TypedTable → Arrow oracle | preferences-data-modeling |
-| Semantic / provenance overlay | LinkML | preferences-data-modeling |
-| Contracts (ports, products) | ODCS v3.1.0, ODPS v1.0.0 | preferences-bounded-context-design |
-| Compute and data plane | Dagster, DataFusion, Lance on R2, Modal | preferences-workflow-orchestration-algebra |
-| Serving | lakescope (Axum, DataFusion/Ballista, WASM/wgpu, Lit, Datastar) | apps realizer |
-| Reconstruction (R) | modules/checks/*.nix | preferences-nix-checks-architecture |
-| Build and CI | uv2nix, crate2nix, niks3-on-R2 | preferences-nix-development, preferences-nix-ci-cd-integration |
+| Structure of the domain: types, invariants, transitions | The Lean specification | Rust types, and Python types where the project has them |
+| Physical schema of a table | One Arrow schema per table | Row types in every language, table definitions, contracts |
+| Meaning of a field in an outside vocabulary | The curated overlay, where the project has one | Ontology and exchange formats |
 
-The deliberate exclusions are load-bearing and must not be silently reintroduced: crate2nix with rust-overlay rather than crane or crane-maturin; elan from nixpkgs rather than a lean4 flake input; clan-core, buildbot-nix, and nixidy are infrastructure and are not flake inputs; CUE is held in reserve, the answer only if a polyglot structural-contract need ever appears, redundant today given Arrow downstream and Lean upstream.
+### The domain goes straight from Lean
 
-## Standing up an instance
+Domain types are rich in alternatives, and the code matches on them exhaustively.
+Write them from the specification directly, as Rust enums and structs, with no schema language between that would lose the alternatives.
 
-The project template is deferred until a first instance is witnessed, so today step one is by-hand; once an instance exists, extract a template from it.
-The invocation flow runs down the L leg and back up the R leg, delegating each step:
+### Tables have one Arrow schema
 
-1. Scaffold the dendritic flake-parts root with import-tree and pre-wire the frozen inputs → preferences-nix-development.
-2. Author the Lean spec S: Model ADTs, the abstract Effects signature (read, scan, commit), and the Pipeline morphisms; gate it with a #print axioms check → preferences-theoretical-foundations and preferences-domain-modeling.
-3. Build and maintain the [build] Lean-to-LinkML skeleton projection for table schemas only; this is LLM-maintained and makes no functor claim.
-4. Generate datamodel bindings via LinkML and add the promotion step to TypedTable; treat LinkML as the logical contract for the data model with the ontology overlay as a mixin, derive the Arrow oracle, and place ODCS and ODPS contracts under the two-or-more-consumer rule → preferences-data-modeling and preferences-bounded-context-design.
-5. Inhabit the realizers: the pipeline uv workspace and the apps/lakescope crate → preferences-workflow-orchestration-algebra for the Dagster assets and the lawful Lance IO manager.
-6. Wire R as modules/checks/*.nix, import-tree-discovered, computing the approximate holonomy → preferences-nix-checks-architecture and preferences-compositional-continuous-verification, with refinement-driven-development for strict-R when it is switched on.
-7. Stand up the local stack and CI: process-compose, just check-fast, niks3-on-R2 → preferences-nix-ci-cd-integration.
+A table is a product of columns, so little is lost by describing it in a schema language, and several authorities are workable: an Arrow schema written in Rust, one generated from the Lean specification, or one generated from a schema language such as LinkML.
+The pattern does not choose between them.
+It requires that the project names one, that nothing else defines the same table, and that a check fails when a row type or a stored table disagrees with it.
+Whichever authority it names, a check also compares that schema with the types in the specification, or the tables can drift from the very thing the pattern is named for.
+Where a domain value with alternatives is stored in a table, say how, for example a column for the alternative and nullable columns for its fields, and test that writing and reading a value returns it.
 
-Carry the contract, not a worked Lean metaprogram skeleton: the default deliverable is the Lean-to-LinkML skeleton for table schemas, width-pin carrying, the ontology overlay as a mixin, the property-based conformance test, and the promotion to TypedTable then Arrow.
+This split between the domain and its tables is the lowering-path bifurcation, which `preferences-data-modeling` defines in full.
 
-## Operating the round trip
+### Meaning in outside vocabularies is separate
 
-The directory layout is the operator written out, so the build order is the tree order, down the L leg and back up the R leg; the verbatim tree is in references/directory-tree.md; the operator drawn out as a diagram is in references/nucleus-workflow.md.
-Down L: spec/ (the object S) → contracts/ (Lean-direct structural bindings plus the orthogonal LinkML overlay joined as a mixin, with the Arrow oracle derived once) → pipeline/ (compute and data realizers) → apps/ (serving realizers).
-Back up R: modules/checks/*.nix reconstruct and validate S, computing the structural holonomy; the realized gates are the components of η that are equivalences to tolerance.
+Which ontology term a column stands for is curated knowledge, not a consequence of the specification.
+A project that needs it keeps it in an overlay joined to the table schema, and LinkML is a good tool for that; a project that does not need it leaves the layer out.
+[references/linkml-data-model.md](references/linkml-data-model.md) describes the overlay and the generation path.
 
-Three operating disciplines are Nucleus-specific.
-The spec is gated by a #print axioms check so no realized obligation rests on an unintended axiom.
-I/O appears in the spec only as an abstract effect signature (Spec/Effects), with handlers living in the pipeline and apps realizers, never as a concrete effect in the spec.
-Keep the no-leak discipline: structural and semantic concerns stay on their own axes, and no artifact serves both; the framing is owned by preferences-compositional-continuous-verification.
+The overlay stays outside ◯.
+The round trip measures structural drift and says nothing on whether a term was bound correctly.
+A test can check the form of the overlay; whether a term is the right one is for a curator to judge.
 
-## Maturity-tier decisions and promotion triggers
+## The legs in practice
 
-When placing or promoting a component, read references/maturity-tiers.md and apply the Nucleus triggers.
-The realized conformance gates collectively compute the currently-approximate structural holonomy.
-The Lean-direct multi-target generator's sum-fidelity-versus-codegen-cost is an open [build] decision settled against the first real domain instance, not in the abstract.
-Substrait becomes real only if plans are pinned or the system goes multi-engine; strict-R via Charon and Aeneas switches on selectively where the language permits and is proved later; CUE becomes the answer only if a polyglot structural-contract need appears.
-The [concept] tier (the QMADTT roles) is an interpretive reading with no promotion mechanism.
+Down L, in build order:
 
-## Key invariants
+1. Write the specification: the domain types, the abstract signature of the effects such as read, scan and commit, and the pipeline steps as typed functions.
+2. Settle the authority for table schemas and derive the row types from it.
+3. Write the realizations: compute, storage and serving. Effects get their handlers here, never in the specification.
 
-- Lean 4 holds the structural source of truth outright; never call LinkML the structural or logical source of truth.
-- Two orthogonal axes: Lean for structure and refinement, LinkML for semantic binding and external provenance; they meet only at the artifacts.
-- Domain algebra is Lean-direct (Expression unions, Rust enums); table schemas may stay a LinkML skeleton plus overlay.
-- The Lean-to-LinkML projection is [build] and never a deterministic functor; the LinkML-and-below bindings are mechanical and drift-checkable.
-- The join is projection-plus-overlay (skeleton plus mixin) gated by a property-based conformance test, distinct from the round trip.
-- ◯ = R ∘ L is purely structural; holonomy is a structural metric and does not validate semantic bindings.
-- Arrow, via TypedTable.to_arrow_schema(), is the single physical oracle.
-- ODPS is live: wrap one bounded context's output, promote at two-or-more consumer classes or a cross-context consumer.
-- The project is Nucleus; Descent survives only as the name of the forward leg L; the diagram file is nucleus-workflow.mermaid.
-- Deliberate exclusions: crate2nix and rust-overlay (not crane/crane-maturin), elan from nixpkgs (not a lean4 flake input), clan-core/buildbot-nix/nixidy not inputs, CUE in reserve.
+Back up R, as checks the build runs:
 
-## References
+- Generated files equal what regenerating them gives.
+- Row types and stored tables match the Arrow schema, and the Arrow schema matches the specification.
+- Stored values satisfy the constraints a schema cannot express, such as ranges and relations between columns.
+- The domain implementation agrees with the specification on generated cases; `refinement-driven-development` owns this comparison and its stronger, mechanical form.
+- Contracts at the boundaries are valid and agree with the tables behind them (`preferences-bounded-context-design`). Write one for the output of a bounded context once it has two kinds of consumer, or one consumer in another context.
+- One path runs from specification to served result.
 
-| Reference | Open it for |
+Gate the specification itself on the axioms it uses, with `#print axioms`, so that no claimed result rests on an unintended one or on an unfinished proof; `preferences-essential-complexity` says how to handle unfinished proofs as debt.
+
+`preferences-nix-checks-architecture` owns how such checks are built, and `preferences-validation-assurance` how much each is worth.
+
+## Maturity tiers
+
+A design of this kind describes more than exists, so each component carries a tag that says which part it is:
+
+- **[realized]**: works today or is available ready-made.
+- **[build]**: specific to the project, needed and not yet there.
+- **[deferred]**: optional, with the event that would start it written down.
+- **[concept]**: a way of reading the design that nothing enforces.
+
+[references/maturity-tiers.md](references/maturity-tiers.md) has the rules for placing and promoting a component.
+
+## Invariants
+
+- Lean is the structural source of truth; no schema language is described as one.
+- Each table has one Arrow schema authority, named by the project; checks compare it with the specification above and the row types below.
+- Domain types come directly from Lean; every table row type is generated from the table's authority or checked against its Arrow schema.
+- The round trip is structural; meaning in outside vocabularies is outside it and needs a curator.
+- Generated files are never edited by hand, and a check regenerates them.
+- A step maintained by a person or a language model is called that, never a deterministic translation.
+- A component claimed to be verified names the check that shows it.
+
+## Who owns the techniques
+
+| Question | Skill |
 |---|---|
-| [references/directory-tree.md](references/directory-tree.md) | The verbatim Nucleus directory tree, the operator written out as build order. |
-| [references/frozen-stack.md](references/frozen-stack.md) | The verbatim layer-tool-role frozen-stack table, key flake inputs, and exclusions. |
-| [references/maturity-tiers.md](references/maturity-tiers.md) | The four-tier table with examples and the Nucleus promotion triggers. |
-| [references/nucleus-workflow.md](references/nucleus-workflow.md) | The operator diagram (the round trip drawn out) and how to read it; links to the mermaid source. |
-| [references/linkml-data-model.md](references/linkml-data-model.md) | The schema/-to-datamodel/ flow, the TypedTable promotion, the open codegen trade, and the omicslake reference repos. |
-
-## See also
-
-preferences-theoretical-foundations, refinement-driven-development, preferences-workflow-orchestration-algebra, preferences-compositional-continuous-verification, preferences-nix-checks-architecture, preferences-nix-development, preferences-data-modeling, preferences-architectural-patterns, preferences-computational-system-taxonomy, preferences-validation-assurance, preferences-bounded-context-design, preferences-nix-ci-cd-integration.
+| Requirements above the specification | `preferences-requirements-engineering` |
+| Domain types, and sums and products in each language | `preferences-domain-modeling`, `preferences-algebraic-data-types` |
+| Lean to Rust and back | `refinement-driven-development` |
+| A Lean specification beside code that is not Rust | `preferences-theoretical-foundations` |
+| Arrow, Lance and table contracts | `preferences-data-modeling` |
+| Pipelines and assets | `preferences-workflow-orchestration-algebra` |
+| Repository modules, builds and packages | `preferences-nix-development` |
+| Continuous integration | `preferences-nix-ci-cd-integration` |

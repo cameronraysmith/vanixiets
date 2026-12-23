@@ -1,53 +1,32 @@
 # Maturity tiers and promotion triggers
 
-Every Nucleus component carries one of four tags.
-The legend is verbatim; the per-tier examples are the canonical placements and the triggers are the organized reading of the per-item annotations, faithful to the architecture.
+Every component of a repository on this pattern carries one of four tags.
+A reader must be able to tell from the tag alone whether a component can be relied on today.
 
-Legend: [realized] off-the-shelf or near-term · [build] bespoke, owed · [deferred] optional / future, parked with a trigger · [concept] framing, not enforced by any compiler.
+## [realized]: works today or is available ready-made
 
-## [realized] — off-the-shelf or near-term
+Typical members: the check that generated files equal regenerated ones, the check of row types against the Arrow schema, a validator for contracts, the end-to-end test.
 
-Examples:
+A component enters this tier when a check that can fail runs on every change and passes.
+Together these checks compute the structural drift as far as it is measured today.
 
-- modules/checks/drift.nix — committed structural bindings == regenerated (Lean-direct generator)
-- modules/checks/arrow-oracle.nix — rust structs match TypedTable.to_arrow_schema()
-- modules/checks/contracts.nix — linkml-lint + datacontract-cli (validates BOTH ODCS and ODPS)
-- modules/checks/integration.nix — end-to-end: spec → contracts → pipeline → apps
-- pkgs/by-name/datacontract-cli/ — ODCS/ODPS validation CLI
+## [build]: specific to the project, needed and not yet there
 
-Trigger: the starting tier for tools that exist off-the-shelf or are near-term.
-The realized conformance gates collectively compute the currently-approximate structural holonomy — the components of η that are equivalences to tolerance.
+Typical members: the step from the specification to the table schemas, the conformance test of a semantic overlay, a generator that does not exist ready-made.
 
-## [build] — bespoke, owed
+Say who or what does the step meanwhile, a person or a language model, and which check catches a mistake.
+Settle an open choice between two such components on the first real domain that needs one, not in the abstract.
 
-Examples:
+## [deferred]: optional, parked with a trigger
 
-- spec/Spec/Projection/ — Lean → LinkML SKELETON projection (LLM-maintained correspondence, NOT a deterministic functor)
-- modules/checks/conformance.nix — property-based: the LinkML overlay accepts exactly the serializations the model emits + round-trips them (SEMANTIC axis, distinct from R)
-- the net-new Lean → {TypedTable, Pydantic, TypeScript, Arrow} generator (does not exist today; an open trade)
+Typical members: mechanical proof that the Rust code refines the specification, pinned query plans, a schema language shared by several languages.
 
-Trigger: bespoke work owed.
-The Lean-direct multi-target generator's sum-fidelity-versus-codegen-cost is an OPEN decision, settled against the first real domain instance, not in the abstract; until then keep the Lean-to-LinkML projection plus mechanical LinkML-and-below bindings, and keep the Lean-direct generator documented as the alternative.
+Each entry names the event that would start it, for example "when a second query engine appears" or "when an invariant is costly enough to earn a proof".
+An entry without such an event is a wish; remove it.
 
-## [deferred] — optional / future, parked with a trigger
+## [concept]: a way of reading the design
 
-Examples:
+Typical members: reading data contracts as gluing conditions between sections of a sheaf, or type modalities as roles of the parts of the stack.
 
-- modules/checks/substrait.nix — golden plan snapshots; wired only if plans pinned / multi-engine
-- modules/checks/refinement.nix — strict R: Charon/Aeneas, non-concurrent Rust subset (proofs in spec/Spec/Refinement)
-- spec/Spec/Refinement/ — proofs that Aeneas-extracted Rust realizers refine S
-- pkgs/by-name/charon/ — Rust → LLBC extractor
-- pkgs/by-name/aeneas/ — LLBC → Lean translator
-- Substrait plan IR; CUE (in reserve)
-
-Triggers, each explicit: Substrait becomes real only if you pin plans or go multi-engine; Charon/Aeneas strict R switches on selectively where the language permits (a non-concurrent Rust subset) and is proved later; CUE becomes the answer only if a polyglot structural-contract need appears.
-
-## [concept] — framing, not enforced by any compiler
-
-Examples:
-
-- QMADTT roles — a reading, not a compiler (quantitative=erasure(+Rust affine) · coeffects=contract demands · effects=I/O signature · modal/adjoint=structural round trip ◯=R∘L)
-- Contract layer as sheaf sections — a data product (contracts/odps/) is a section over the catalog-as-site; each output port is a restriction map to a consumer; the contracts/odcs/ contract on that port is the compatibility (gluing) condition the consumer agrees to. Interpretive only — the contract mechanics are owned by preferences-bounded-context-design.
-
-Trigger: none.
-It is an interpretive reading layered over the enforced tiers with no promotion mechanism.
+Nothing enforces this tier and nothing is promoted out of it.
+Never cite a member of it as a reason that something is correct.

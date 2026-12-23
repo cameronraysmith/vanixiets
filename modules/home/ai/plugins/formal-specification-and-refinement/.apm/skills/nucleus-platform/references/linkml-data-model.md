@@ -1,57 +1,30 @@
-# The LinkML data-model path
+# LinkML for outside vocabularies
 
-This is the concrete shape of the data-model leg: how a hand-authored LinkML schema generates the table bindings, where Nucleus adds its own promotion step, why the data model is factored through LinkML at all, and which omicslake repositories ground the description.
-The semantic-axis theory lives in the SKILL.md body and in preferences-data-modeling; this file is the proportionate mechanical detail.
+Read this when a project binds its data to outside vocabularies, or chooses LinkML to generate its table schemas.
+Both are optional: the pattern requires one Arrow schema authority for each table and does not say where it comes from.
 
-## schema/ to datamodel/ flow
+## What LinkML adds
 
-Within the Python realizer package, two coupled subpackages have a strict one-way generation direction.
-schema/ holds the hand-authored LinkML schema, a single YAML file (for example schema/schema.yaml) declaring prefixes, imports, classes, slots, and enums; this is the local source of truth for the bindings.
-datamodel/ holds generated code, regenerated from that schema and never hand-edited: pydantic v2 BaseModel derivatives (for example datamodel/model.py, emitted by gen-pydantic) and companion plain dataclasses (for example datamodel/dataclasses.py, emitted by gen-project -I python).
-The generated header banners and the project README both record the direction ("Auto generated from ... do not hand-edit").
+LinkML describes classes and their slots in YAML that a curator can read and edit.
+It binds them to ontology terms through `class_uri`, `slot_uri` and enumerations of identifiers, and it generates OWL, SHACL and RDF from the same file.
+No type system carries this information, which is why it is curated and not derived.
 
-Ingesting an external source means adding our own expected and desired schema for it to schema/schema.yaml — authored manually, following practices inferred from the reference instance, not via the copier mechanism — and then regenerating the datamodel bindings.
+LinkML does not carry sum types with exhaustiveness checks well, so domain types do not go through it.
 
-## The Nucleus promotion step
+## From schema to bindings
 
-Nucleus adds one step of its own, downstream of the LinkML output and not part of LinkML or the reference instance.
-Take the gen-pydantic output and promote each table-bearing class from pydantic BaseModel to LanceModel / TypedTable, from which TypedTable.to_arrow_schema() yields the single physical Arrow schema oracle for the data plane.
-The promotion re-runs whenever the schema, and therefore datamodel/, is regenerated.
+Generation runs one way:
 
-## Why factor the data model through LinkML
+- `schema/` holds the schema written by hand, with its prefixes, imports, classes, slots and enumerations.
+- `datamodel/` holds what the generators emit from it, such as pydantic models (`gen-pydantic`) and Python dataclasses, and is never edited by hand.
 
-The reason to route the table schemas through LinkML rather than Lean-direct-to-pydantic is LinkML's mature generator suite: from one schema it mechanically emits pydantic and dataclasses plus roughly a dozen more bindings (jsonschema, owl, shacl, shex, sqlschema, typescript, protobuf, graphql, jsonld, excel, java, prefixmap).
-Most are not needed initially, but on-demand interoperability bindings for free justify the modest Lean-to-YAML projection.
-This concretizes the open sum-fidelity-versus-codegen trade toward the table-schemas-stay-LinkML branch.
-Keep the Lean-direct generator documented as the alternative and keep the trade flagged open, to be settled against the first real instance; do not prescribe or scaffold the net-new Lean → {TypedTable, Pydantic, TypeScript, Arrow} generator now.
+One schema gives many more outputs on request, among them JSON Schema, SQL, TypeScript, protobuf and SHACL.
+To take in an outside source, first write the schema you expect of it, then regenerate.
 
-Globally, schema.yaml is authoritative for the bindings locally, but it is itself the [build], LLM-maintained projection downstream of the Lean structural source of truth.
-This does not make LinkML a structural source.
+## Joining it to the rest
 
-## Grounding instances
+- **LinkML as the overlay only.** The Arrow schema has another authority, and the overlay adds meaning to its columns. A check fails when the overlay names a column the schema does not have.
+- **LinkML as the table authority.** The Arrow schema is generated from it, which needs a step of the project's own if the generators do not emit Arrow, and every other row type is checked against that one Arrow schema. LinkML is then still downstream of the specification, never the structural source of truth.
 
-The flow is grounded in a real instance and its template, both in the local `omicslake-workspace` repository.
-
-- test-linkml — the concrete reference instance, a copier-instantiated LinkML project; its src/test_linkml/schema/test_linkml.yaml generates src/test_linkml/datamodel/{test_linkml_pydantic.py, test_linkml.py}, and its project/ tree holds the other twelve generated bindings. We author our schema manually following its inferred practices, not through the copier.
-- linkml-project-copier — the copier template whose template/justfile defines the gen-* recipes (gen-python, gen-project, gen-pydantic, gen-doc, and the per-binding recipes) that drive schema-to-datamodel generation.
-
-## Reference repositories
-
-All in the local `omicslake-workspace` repository, verified present.
-Near the contracts discussion:
-
-- open-data-product-standard — the ODPS specification source.
-- open-data-contract-standard — the ODCS specification source.
-
-Near the semantic axis and the data-model path:
-
-- linkml — the LinkML language plus the generator suite that emits all downstream bindings.
-- linkml-model — the LinkML metamodel, LinkML authored in LinkML.
-- linkml-biolink-model — Biolink, a LinkML-authored schema.
-- linkml-cell-annotation-schema — CAS, the LinkML schema that realizes the CL:0000540 semantic-overlay example.
-- linkml-information-resource-registry — a LinkML-modeled registry of data sources.
-- linkml-registry — an auto-generated registry of LinkML schemas discovered across GitHub.
-- test-linkml — the example instance of the copier template (above).
-- linkml-project-copier — the template (above).
-
-Note for later: the canonical Nucleus spec currently lives outside this repository and may want a permanent in-repo home; this skill is self-contained and does not link to it.
+In both cases a conformance test on generated cases shows that the published schema accepts exactly what the model writes, and reads it back unchanged.
+That test covers form. Whether a term was the right one for a column is for a curator to judge.
