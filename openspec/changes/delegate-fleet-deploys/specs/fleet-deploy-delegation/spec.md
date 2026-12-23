@@ -8,7 +8,7 @@ A requester's agent session SHALL be able, without the operator present and with
 
 #### Scenario: a session deploys magnetite at the head of the main branch
 - **WHEN** an agent session of cameron's sends a deploy request for magnetite naming no commit while stibnite is asleep
-- **THEN** the deployer deploys magnetite at the main branch's newest commit, and the session receives the log and an outcome stating that magnetite answers, runs the deployed configuration and reports no failed service
+- **THEN** the deployer deploys magnetite at the main branch's newest commit, or, once the release check is on, at the newest released commit, and the session receives the log and an outcome stating that magnetite answers, runs the deployed configuration and reports no failed service
 
 #### Scenario: a deploy activates but a service fails
 - **WHEN** a deploy activates on its host and one of the host's services has failed by the end of the settle period
@@ -117,3 +117,31 @@ A host the fleet has not provisioned SHALL NOT be a deployable host. It SHALL be
 #### Scenario: galena is provisioned again
 - **WHEN** galena is provisioned again
 - **THEN** galena becomes a deployable host that every operator may reach, with no other change to who may deploy what
+
+### Requirement: The deployer deploys only what the operator has released
+
+Once the operator has switched the release check on, the deployer SHALL deploy a host only at a merged commit that the newest release contains, and SHALL deploy nothing while it finds no release it can verify. A deploy request that names no commit SHALL deploy the newest released commit.
+
+**Decided**: by the operator on 2026-12-23, asked whether the rule that a merge alone changes no host covers the deployer: "Yes, if this seems most reasonable and in line with our security posture." Switching the check on is his act, after his first release.
+
+**Vocabulary**: `release`, of a commit, is designated in `converge-fleet-to-main-by-pull`'s `world-assumptions` delta.
+
+**Discharged by**: `fleet-deploy-delegation-interface` requirement `A deploy is refused unless the newest release contains its commit`, resting on `converge-fleet-to-main-by-pull`'s `fleet-convergence-interface` requirement `A release is one steering-key signature on one deploy commit`.
+
+**Limit**: this binds the deployer. A hand deploy under a root key is the operator's own act and is not bound by it.
+
+#### Scenario: a session asks for a merged commit that was not released
+- **WHEN** an agent session sends a deploy request naming a merged commit that the newest release does not contain
+- **THEN** the deploy request is refused, no host is contacted, and the refusal is recorded and announced
+
+#### Scenario: a session names no commit
+- **WHEN** an agent session sends a deploy request naming no commit while two merged commits await a release
+- **THEN** the host is deployed at the newest released commit, and neither of the two reaches it
+
+#### Scenario: no release can be verified
+- **WHEN** a deploy request arrives while the deployer finds no release signed by a steering key it accepts
+- **THEN** the deploy request is refused, whatever commit it names
+
+#### Scenario: before the check is switched on
+- **WHEN** a deploy request names a merged commit before the operator has switched the release check on
+- **THEN** the deployer deploys it as before, released or not

@@ -17,7 +17,7 @@ The corpus SHALL provide one designation record for each term the `fleet-converg
 | wave | — | one of the ordered groups of hosts that take a vetted commit only after the group before it took it and stayed healthy | shared |
 | release | of a commit | the operator's act of admitting a merged commit that the build service built to the fleet: one signature, made with a steering key, on the commit that carries that commit's tree to the hosts | shared |
 | release | of a hold | a requester's or the person steering's act of ending a development hold before it expires | shared |
-| steering key | — | a key of a person's that a hardware security key holds and uses only after its PIN was entered and it was touched, so that no session of any account can use it | shared |
+| steering key | — | a key of a person's that a hardware security key holds and uses only after its PIN was entered, so that no session of any account can use it without that PIN; each use is also meant to take a touch of the security key | shared |
 | observing host | — | a converging host whose host agent fetches, verifies and evaluates each vetted commit but takes none, because convergence is not yet enabled on it | shared |
 
 #### Scenario: A term resolves to two phenomena
@@ -59,10 +59,10 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A401 — comin verifies only the selected commit's signature and refuses a non-descending branch
 
-It is true of comin at the locked revision, independent of what this fleet builds, that it verifies the SSH or GPG signature of the commit it selects and of no other commit, and that it refuses a followed branch that moved to a commit not descending from the last commit it deployed.
+It is true of comin at the locked revision that it verifies the signature of the commit it selects and of no other, against signers it reads once, when it starts; that its verifier tests neither the touch nor the PIN flag of such a signature; and that it refuses a followed branch that moved to a commit not descending from the last one it deployed.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Evidence**: nlewo/comin `21ad96a`, `docs/design.md` and `internal/repository/repository.go:220-232`, read 2026-11-28; `internal/repository/repository.go:51-66` (the file is read when the repository is opened) and `internal/repository/git.go:286-333` (`commitSignedBySSH` tries every listed key whose namespaces allow `git`), read 2026-12-21. comin's own code reads no flag of a security-key signature. It verifies with golang.org/x/crypto v0.39.0, in which the handling of an `sk-ssh-ed25519@openssh.com` key and of its signature's flags was not read; v0.54.0 parses such a key and refuses its signature when the user-presence flag is unset (`ssh/keys.go`), and reads no user-verification flag.
+**Evidence**: nlewo/comin v0.15.0 (`fdc631cb`), the locked revision since 2026-12-22. `internal/repository/repository.go:51-61` (the signers file is read when the repository is opened) and `:220-232` (only the selected head is verified), and `docs/design.md` (a non-descending branch), both files identical to `21ad96a`'s, where they were read on 2026-11-28 and 2026-12-21. `internal/repository/git.go:337-385`: `commitSignedBySSH` tries every listed key whose namespaces allow `git` and hands key and signature to the library without reading a flag. golang.org/x/crypto v0.45.0, which that revision locks, `ssh/keys.go:1036-1088`: `Verify` parses an `sk-ssh-ed25519@openssh.com` key, copies the signature's flags byte into the data whose signature it checks, and tests no bit of it. A signature without the touch flag is first refused in v0.52.0 (`ssh/keys.go:1123`); no version read, up to v0.54.0, tests the PIN flag. Read on 2026-12-22 and 2026-12-23.
 
 #### Scenario: A security-key signature is verified
 
@@ -71,25 +71,30 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 #### Scenario: Read at the source
 
-- **WHEN** comin's design notes and repository code are read at `21ad96a`
-- **THEN** signature verification runs on the selected commit only, a non-descending branch head is refused, and an SSH signature in namespace `git` is accepted from any key in the allowed-signers file, which comin reads once, when it starts
+- **WHEN** comin's design notes and repository code are read at v0.15.0, and golang.org/x/crypto's `ssh/keys.go` at v0.45.0
+- **THEN** signature verification runs on the selected commit only, a non-descending branch head is refused, an SSH signature in namespace `git` is accepted from any key in the allowed-signers file, which comin reads once, when it starts, and no flag of a security-key signature is tested
+
+#### Scenario: Observed in the runtime test
+
+- **WHEN** `vmTests.x86_64-linux.fleet-convergence` ran on pyrite on 2026-12-22 with comin v0.15.0 and cases added for the purpose
+- **THEN** a head signed by a signer that the running configuration had removed was accepted until comin restarted, and a head signed by a signer it had added was refused until then
 
 #### Scenario: A comin update changes either rule
 
-- **WHEN** a comin update verifies other commits, verifies none, or accepts a non-descending head
-- **THEN** this assumption is void; the `fleet-convergence` requirements `Only vetted commits are converged to` and `A host never converges to an older commit than the one it runs` lose their discharge until the update is re-read
+- **WHEN** a comin update verifies other commits, verifies none, accepts a non-descending head, reads its signers at another time, or begins to test a flag of a security-key signature
+- **THEN** this assumption is void; the `fleet-convergence` requirements `Only vetted commits are converged to` and `A host never converges to an older commit than the one it runs` lose their discharge until the update is re-read, and a verifier that refuses a signature made without a touch removes the limit that `A merge alone changes no host` states
 
 ### Requirement: A402 — comin always activates on nix-darwin
 
-It is true of comin at the locked revision, independent of what this fleet builds, that on nix-darwin it ignores the configured deployment operation and always runs `activate-user` and `activate`.
+It is true of comin at the locked revision, independent of what this fleet builds, that on nix-darwin it activates whatever the configured deployment operation: it runs `activate-user` when the new system has one, and then `activate`. For the operations `switch` and `boot` it first sets the system profile, which macOS starts from, to the new system.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Evidence**: nlewo/comin `21ad96a`, `internal/executor/utils.go:268-295,332-347`, read 2026-11-28.
+**Evidence**: nlewo/comin v0.15.0 (`fdc631cb`), `internal/executor/utils.go:270-300` and `:337-362`, and `internal/profile/profile.go:118-128`, read 2026-12-23. At `21ad96a`, read 2026-11-28 (`internal/executor/utils.go:268-295,332-347`), comin ran `activate-user` unconditionally, so a system without one, as this fleet's Macs have, failed its deployment, and comin set only its own profile. No Mac of this fleet has run comin at either revision.
 
 #### Scenario: Read at the source
 
-- **WHEN** comin's executor is read at `21ad96a`
-- **THEN** the darwin path runs both activation steps whatever the operation
+- **WHEN** comin's executor and profile code are read at v0.15.0
+- **THEN** the darwin path runs `activate` whatever the operation, runs `activate-user` only when that file exists, and sets `/nix/var/nix/profiles/system` before either for `switch` and `boot`
 
 #### Scenario: comin honours boot or test on darwin
 
@@ -195,7 +200,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true of comin at the locked revision on macOS 26 with System Integrity Protection on, independent of what this fleet builds, that it runs as a root LaunchDaemon without Full Disk Access, and believed that an activation it runs (A402) is denied any write under `/etc/pam.d`.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Evidence**: nlewo/comin `21ad96a` and nix-darwin `c2c8034c`, read 2026-12-03; `darwin-vm-tests` measurement M7.
+**Evidence**: nlewo/comin `21ad96a`, whose `nix/darwin-module.nix` is identical at v0.15.0, and nix-darwin `c2c8034c`, read 2026-12-03; `darwin-vm-tests` measurement M7.
 
 #### Scenario: Read at the source and in a clone
 
@@ -231,6 +236,8 @@ A requirement relying on this assumption SHALL name it.
 
 **Evidence**: read and observed on 2026-12-21. clan-core `0bf280e5`, `nixosModules/clanCore/vars/secret/sops/default.nix`: a host's secret vars become sops-nix secrets, and `sops.age.keyFile` defaults to `/var/lib/sops-nix/key.txt` where the host has a stored machine key; pyrite's evaluates to that path. In the reference copies of Mic92/sops-nix at `d797e27` (`pkgs/sops-install-secrets/main.go:1408-1437`) and getsops/sops at `00fce188a` (`age/keysource.go:420-486,547`), neither the fleet's locked revision, sops-nix hands sops the key file as `SOPS_AGE_KEY_FILE` and sops loads every identity it holds. The `secret-custody-interface` requirement `The correspondence check compares machine anchors with clan machine keys` keeps `.sops.yaml`'s machine anchors equal to `key.json`.
 
+**Gated since 2026-12-22**: the `secret-custody-interface` requirement `The correspondence check compares each vars file's recipients with its reading machine's key` fails the merge gate when a secret file under `vars/` that a machine reads lists no key of that machine's `key.json`. Until then that half of this assumption was observed and not gated.
+
 **Reconciliation**: until 2026-12-21 this number stated that every push deploy uploads a host's push-only secrets from the commit its deploy record attributes to that deploy. The operator decided on that day that no deploy uploads anything to a host, which makes that statement false of the deployer and ends the rule that rested on it; the number now carries the belief the machine-key rule rests on.
 
 #### Scenario: Observed in the tree
@@ -248,19 +255,24 @@ A requirement relying on this assumption SHALL name it.
 - **WHEN** sops-nix on a converging host takes its identities from somewhere other than the key file the gate reads, or uses only the first identity that file holds
 - **THEN** this assumption is void; a host passes the gate's comparison on an identity sops-nix does not decrypt with, and that requirement loses its discharge until the comparison is re-read against sops-nix
 
-### Requirement: A731 — A steering key signs only with its security key's PIN and a touch
+### Requirement: A731 — A steering key signs only with its security key's PIN
 
-It is true of the operator's security keys, independent of what this fleet builds, that a steering key signs only after its security key's PIN was entered and the key was touched, and that its private half cannot be read out of the security key.
+It is believed of the operator's security keys that a steering key signs only after its security key's PIN was entered, because it was made with user verification required, and that its private half cannot be read out. A touch is asked for by the program that requests a signature; the security key is not known to demand one.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Evidence**: the option `flake.users.<account>.meta.steeringKeys` (`modules/home/users/lib.nix`) gives the command the keys are made with, resident on a security key with user verification required. Neither property shows in a public half, so nothing in the repository can check it. When a steering key releases a hold, the fleet deployer's sshd checks user verification on every use (`verify-required` on the key's line, `modules/lib/fleet-deployer.nix`). When it signs a release, nothing on the verifying side is known to check it (A401), so the security key alone enforces the PIN. Read 2026-12-21.
+**Evidence**: the option `flake.users.<account>.meta.steeringKeys` (`modules/home/users/lib.nix`) gives the command the keys are made with, resident on a security key with user verification required. A session's note of 2026-12-02 records both of the operator's steering keys as made so, on the YubiKeys with serials 32720546, kept at stibnite, and 32720759, kept at pyrite, the two that also hold the root keys; that note is a summary, not command output, and the operator's to correct. Neither property shows in a public half, so nothing in the repository can check it. When a steering key releases a hold, the fleet deployer's sshd checks user verification on every use (`verify-required` on the key's line, `modules/lib/fleet-deployer.nix`). When it signs a release, the verifying side tests neither flag (A401), so there the PIN rests on the security key alone and the touch on the program that asks for the signature. Whether the security keys refuse to sign without the PIN, and whether they sign without a touch, has not been tried on them. Read 2026-12-21, restated 2026-12-23.
 
 #### Scenario: Observed at the first release
 
-- **WHEN** the operator starts the release command and withholds the touch, and starts it again and gives a wrong PIN
-- **THEN** neither run produces a signature
+- **WHEN** the operator starts the release command and gives a wrong PIN, and starts it again and withholds the touch
+- **THEN** neither run produces a signature; the second shows that the release command asks for a touch, not that the security key demands one
+
+#### Scenario: Tried on each security key
+
+- **WHEN** the operator, once per security key, asks a steering key for a signature with the correct PIN through a program told to require no touch, and once with a wrong PIN
+- **THEN** the wrong PIN gives no signature, and the other result records whether that security key signs without a touch; a signature made so confirms the stated limit and voids nothing
 
 #### Scenario: A signature without the person
 
-- **WHEN** a release signature is found that was made without the PIN or without a touch, or a steering key's private half is found outside its security key
+- **WHEN** a release signature is found that was made without the PIN, or a steering key's private half is found outside its security key
 - **THEN** this assumption is void; the `fleet-convergence` requirement `A merge alone changes no host` loses its discharge until that key is removed from the signers and replaced

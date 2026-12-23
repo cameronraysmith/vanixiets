@@ -85,7 +85,7 @@ When no `deploy-proposed` branch exists, `advance-deploy` run for a pushed commi
 A release commit for *C*, the only kind of commit `deploy` holds, SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`, which SHALL be its only trailer. The release command SHALL create no other shape, and `advance-deploy` SHALL move `deploy` to no other.
 
 #### Scenario: a forward release
-- **WHEN** `checks.release-rehearsal` runs the release command for a proposed descendant of the current `Main:` commit, and `checks.advance-deploy-rehearsal` runs the scheduled program on the result
+- **WHEN** `checks.release-deploy-rehearsal` runs the release command for a proposed descendant of the current `Main:` commit, and `checks.advance-deploy-rehearsal` runs the scheduled program on the result
 - **THEN** `deploy` advances to a commit with that tree, those parents and that trailer alone
 
 ### Requirement: A release is one steering-key signature on one deploy commit
@@ -99,7 +99,7 @@ The release command SHALL be started by a person at a workstation. It SHALL crea
 - **THEN** one release commit exists, for the newest of the three, and its history contains all of them
 
 #### Scenario: the command refuses what it may not release
-- **WHEN** `checks.release-rehearsal` runs the command with a stand-in key for a `main` commit that was not proposed, for a proposed commit that does not descend from the current release, and with a key that is not among the signers
+- **WHEN** `checks.release-deploy-rehearsal` runs the command with a stand-in key for a `main` commit that was not proposed, for a proposed commit that does not descend from the current release, and with a key that is not among the signers
 - **THEN** each is refused, and nothing is pushed
 
 #### Scenario: a later wave takes the same commit
@@ -128,7 +128,9 @@ For each host in `flake.lib.fleetConvergence.hosts`, the `fleetConvergence` obli
 
 `flake.lib.fleetConvergence.signers` SHALL be the operator's `flake.users.<account>.meta.steeringKeys`. On every converging host, `services.comin.sshAllowedSignersPath` SHALL name a file with exactly one line per signer, `release@vanixiets namespaces="git" <key>`, and `services.comin.gpgPublicKeyPaths` SHALL be empty. The `fleetConvergence` obligation SHALL fail an enrolled host whose file holds no line, or a key that is not `sk-ssh-ed25519@openssh.com`.
 
-**Reason**: a key of that type is held in a hardware security key, so no machine and no session holds one (A731). The steering keys are declared once, for the fleet deployer's hold-release command; this capability reads that declaration and keeps no second list.
+**Reason**: a key of that type is held in a hardware security key, so no machine holds one and no session can use one without its PIN (A731). The steering keys are declared once, for the fleet deployer's hold-release command; this capability reads that declaration and keeps no second list.
+
+**Limit**: comin checks which key signed a head, not how. Its verifier at the locked revision reads neither the touch flag nor the PIN flag of a security-key signature (A401), so that a release was made with a touch is not something a host checks.
 
 #### Scenario: a second signer is admitted
 - **WHEN** a converging host's allowed-signers file carries a line that is not one of the operator's steering keys
@@ -141,6 +143,22 @@ For each host in `flake.lib.fleetConvergence.hosts`, the `fleetConvergence` obli
 #### Scenario: the signers are the declaration
 - **WHEN** `nix eval .#lib.fleetConvergence.signers` is compared with the operator's `steeringKeys`, and the obligations check judges a mutant that lists a signer apart from that declaration
 - **THEN** the two are equal, and the mutant fails
+
+### Requirement: comin restarts when its allowed signers change
+
+On every converging host, an activation that changes the content of comin's allowed-signers file SHALL restart comin, so that comin verifies each later head against the signers of the configuration the host runs.
+
+**Reason**: comin reads that file once, when it starts (A401), and restarts itself after a switch only when its own unit changed; a change to the file's content changes neither the unit nor the path it names. In the runtime test of 2026-12-22 a head signed by a removed signer was accepted, and one signed by an added signer refused, until comin was restarted by hand.
+
+**Commentary**: the restart comes after comin's post-deployment command, as its restart for a changed unit does, so the health check and the watcher's confirmation are not cut short.
+
+#### Scenario: a release removes a signer
+- **WHEN** `vmTests.x86_64-linux.fleet-convergence` converges its target to a release that removes one of two signers, and then makes a head signed by the removed key the newest on the followed branch, without restarting comin itself
+- **THEN** comin refuses that head as not signed, and the target keeps its system
+
+#### Scenario: a release adds a signer
+- **WHEN** the same test converges its target to a release that adds a signer, and then makes a head signed by the added key the newest, without restarting comin itself
+- **THEN** the target converges to that head
 
 ### Requirement: Each converging host runs comin on the deploy branch and builds nothing
 
@@ -157,6 +175,8 @@ For each host in `flake.lib.fleetConvergence.hosts`, the `fleetConvergence` obli
 ### Requirement: comin follows one public remote on its wave's branch behind a manual confirmer
 
 On each converging host, comin SHALL have exactly one remote, `https://github.com/cameronraysmith/vanixiets.git`, with no credential; `branches.main.name` SHALL be `deploy` in the first wave and `deploy-wave-<k>` in wave *k*; `deployConfirmer.mode` SHALL be `manual`; `exporter.listen_address` SHALL be `127.0.0.1` and `exporter.port` 4243; `postBuildCommand` SHALL run `fleet-converge-gate` and `postDeploymentCommand` SHALL run `fleet-converge-health`.
+
+**Commentary**: the remote is the public repository, where releases are signed and which every host can reach without a credential. If the repository's source later moves into another repository, the public one continues as its export with the same history, so this address, the branches and the shape of a release stay; the operator decided that on 2026-12-23. A credential here is a token, a deploy key or an SSH agent socket, which comin can take as one since v0.15.0.
 
 #### Scenario: a second remote is declared
 - **WHEN** the obligations check judges a fixture host with a second comin remote, with the confirmer not manual, or with the exporter listening on every interface
@@ -366,7 +386,9 @@ A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","u
 
 ### Requirement: Convergence and rejection lines name the deploy commit and its main commit
 
-A convergence line SHALL be `{"host","kind","converged","commit","closure","generation","ts"}` and a rejection line `{"host","kind","rejected","commit","reason","ts"}`, with `kind` `converged` and `rejected`; `converged` and `rejected` name the `deploy` commit and `commit` its `Main:` commit. `generation`, the N of the link comin's profile names, SHALL be present only when that link's system is the deployed closure and the running system.
+A convergence line SHALL be `{"host","kind","converged","commit","closure","generation","ts"}` and a rejection line `{"host","kind","rejected","commit","reason","ts"}`, with `kind` `converged` and `rejected`; `converged` and `rejected` name the `deploy` commit and `commit` its `Main:` commit. `generation`, the N of the system profile link the health hook set for the release, SHALL be present only when that link's system is the deployed closure and the running system.
+
+**Commentary**: until 2026-12-23 `generation` was the number in comin's own profile. comin sets no profile under the operation `test`, so the number is now the system profile's (`A release becomes the system a host starts from only after it is confirmed`); the check and the runtime test named as witnesses were written for comin's profile until task 5.12 lands.
 
 #### Scenario: the hook writes a convergence line
 - **WHEN** `fleet-converge-health` passes in the VM test
@@ -375,6 +397,8 @@ A convergence line SHALL be `{"host","kind","converged","commit","closure","gene
 ### Requirement: The activation line names the system profile generation
 
 The activation line SHALL be `{"host","kind","closure","previous_closure","generation","ts"}` with `kind` `activation`. Its `generation` SHALL be the number of the `/nix/var/nix/profiles/system-<N>-link` that `/nix/var/nix/profiles/system` names, read at activation, and SHALL be present only when that link resolves to the activated system. `previous_closure` SHALL be absent when no system was running.
+
+**Commentary**: the activation line of a convergence carries no `generation`: comin activates with the operation `test`, which sets no profile, and the system profile is set only after the release is confirmed (`A release becomes the system a host starts from only after it is confirmed`).
 
 #### Scenario: the activation line names its generation
 - **WHEN** `checks.x86_64-linux.deploy-record-order` runs the record script with a system profile link `system-42-link` resolving to the activated system, and again with the link resolving to another system
@@ -410,7 +434,7 @@ The deployer's health check and devloop-reconcile SHALL compare the running syst
 
 ### Requirement: A convergence line follows only a passing health check
 
-`fleet-converge-health` SHALL append a convergence line only after a passing health check.
+`fleet-converge-health` SHALL append a convergence line only after a passing health check and an accepted confirmation, and on NixOS only after the release was made the system the host starts from.
 
 #### Scenario: a failed health check writes no convergence line
 - **WHEN** the on-demand VM test converges a host whose new generation contains a failing unit
@@ -418,11 +442,17 @@ The deployer's health check and devloop-reconcile SHALL compare the running syst
 
 ### Requirement: The gate and the deployer exclude each other on a host
 
-The gate SHALL treat a hold line as starting a deploy through the deployer, and SHALL NOT accept while comin reports a deployment in progress. The deployer SHALL append the hold line before it activates, and SHALL start activating only once `comin status` on the target reports no evaluation, build or deployment in progress, counting a host without comin as idle.
+The gate SHALL treat a hold line as starting a deploy through the deployer, and SHALL accept nothing while comin reports a deployment in progress or a rollback watcher other than the one it arms runs on the host. The deployer SHALL append the hold line before it activates, and SHALL start activating only once `comin status` on the target reports no evaluation, build or deployment in progress and no rollback watcher runs there, counting a host without comin as idle.
+
+**Reason**: reading comin as idle is not enough. comin can read idle for an instant while a release it accepted is under way, and it reads idle after a rejection while the watcher is still returning the host; and a deploy stops every running watcher when it arms its own. The gate arms its watcher under the deploy record's lock before it accepts, so a running watcher marks a convergence that is not yet settled. Added on 2026-12-23; the wait is one program, `comin-idle-wait`, shared with the hand deploy.
 
 #### Scenario: a request arrives mid-convergence
 - **WHEN** the VM test sends a deploy request while comin is activating a generation
 - **THEN** the deployer's activation starts only after comin's deployment ended, and the gate accepts nothing while the hold is active
+
+#### Scenario: comin reads idle while a watcher runs
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target whose comin reads idle while a rollback watcher runs there, and `checks.x86_64-linux.fleet-converge-gate` judges a pending generation on a host where another watcher runs
+- **THEN** the deploy arms no watcher and activates nothing until that watcher has ended, ending busy when it outlasts the wait, and the gate accepts nothing
 
 ### Requirement: A hold lasts 24 hours unless its requester asks for up to 72
 
@@ -444,12 +474,14 @@ A hold's `until` SHALL be 24 h after its `ts` by default. `deploy <machine> [<co
 - **WHEN** the check sends `release beta` against a hold whose session is `hand` without `--session`, with `--session s-1`, with `--session hand`, and with the steering key
 - **THEN** only the last appends a release line, and `deploy alpha --session hand` is refused too
 
-### Requirement: A deploy waits out a hand hold
+### Requirement: A deploy is refused while a hand deploy runs
 
-`deploy` SHALL be refused, with nothing appended to the target's record, while the newest active hold on the host is a hand hold (session `hand`).
+`deploy` SHALL be refused, with nothing appended to the target's record, while the newest active hold on the host is the hold of a hand deploy (session `hand`).
 
-#### Scenario: a deploy against a hand hold
-- **WHEN** `checks.x86_64-linux.fleet-deploy-request` sends `deploy beta` while a hand hold on beta is active, and again once it expired and once a steering key released it
+**Reason**: the two activations would overlap, and the request's own hold would supersede the one the gate reads. The requester asks again once the hand deploy has ended.
+
+#### Scenario: a deploy during a hand deploy
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` sends `deploy beta` while the hold of a hand deploy on beta is active, and again once that hold expired and once it was released
 - **THEN** the first is refused with status 3 naming the hold's person and `until`, and the target's record is unchanged; the other two deploy
 
 ### Requirement: A merged commit does not release a hold
@@ -460,25 +492,21 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 - **WHEN** the gate check judges an active, unreleased hold with a newer vetted commit than the hold's commit
 - **THEN** the gate refuses
 
-### Requirement: A hand deploy holds its host
+### Requirement: A hand deploy holds its host only while it runs
 
-`clan-update-ask` (`just host update-ask`) SHALL append a 24 h hold before it activates the host, with `by` the person running it as `flake.lib.personOf` maps the local account, `session` `hand`, and the commit and closure it deploys; it SHALL stop before the build unless that person is a deployer requester with a steering key.
+`clan-update-ask` (`just host update-ask`) SHALL append a hold before it waits for comin, with `by` the person running it as `flake.lib.personOf` maps the local account, `session` `hand`, the commit and closure it deploys and `until` 2 h after its `ts`. When its update ends, activated or not, it SHALL append a release of that hold. The hold line and an activation line after it that names its closure SHALL attribute the commit to the host, as a deployer's do.
 
-#### Scenario: the hand deploy's hold
-- **WHEN** `clan-update-ask`'s check runs it against a fixture target as the alias account `crs58`
-- **THEN** the target's record gains a hold line by `cameron` with session `hand` and `until` 24 h after its `ts` before the activation line
+**Reason**: the hold does two things while the hand deploy runs: the gate accepts nothing, so comin and the hand deploy do not activate at once, and its commit and closure are what attribute the deployed commit to the host afterwards. It need not outlast the deploy: a hand deploy deploys only `main`'s newest commit, and the gate refuses anything older than what the host runs. The 2 h are a bound for a run that dies before it can release, not a pause.
 
-#### Scenario: an account that may not hold
-- **WHEN** the check runs it as `runner`, a flake user without steering keys, and as `stranger`, no flake user
-- **THEN** each run fails before the build, with nothing appended or updated
+**Commentary**: until 2026-12-23 this hold lasted 24 h, stayed after an update that activated, and could be released early only with a steering key, so the program stopped for a person without one. That stop goes with the 24 h. A release the program cannot append, because the target no longer answers, is left to the hold's `until`. A steering key still releases such a hold.
 
-### Requirement: A failed hand deploy releases its hold unless it activated
+#### Scenario: the hold and its release
+- **WHEN** `checks.x86_64-linux.clan-update-ask` runs the program against a fixture target as the alias account `crs58`, and `checks.x86_64-linux.fleet-converge-gate` judges the record it leaves
+- **THEN** the record holds a hold line by `cameron` with session `hand` and `until` 2 h after its `ts`, then the activation line, then a release of that hold; and the gate finds no active hold and takes the hold's commit as the host's attributed commit
 
-A hand hold SHALL end only by a steering key's release, its expiry, or the `clan-update-ask` run that wrote it: when `clan machines update` fails and the target does not run the hold's closure, that run SHALL append a release of its hold and exit with clan's status, and when comin stays busy it SHALL release as `A hand deploy waits for comin to be idle` states; when the target runs the closure anyway, or cannot be read, the hold SHALL stay.
-
-#### Scenario: a failed hand deploy
-- **WHEN** the check's clan update fails before activating, in a second run after activating, and in a third before activating on a target that cannot be read afterwards
-- **THEN** the first record gains a release of the hold, the second and third keep it, and every run exits with clan's status
+#### Scenario: an update that fails
+- **WHEN** the check's clan update fails before activating, in a second run after activating, and in a third on a target that cannot be reached afterwards
+- **THEN** the first two records gain a release of the hold, the third keeps the hold until its `until` and the run says so, and every run exits with clan's status
 
 ### Requirement: A hand deploy waits for comin to be idle
 
@@ -494,7 +522,13 @@ A hand hold SHALL end only by a steering key's release, its expiry, or the `clan
 
 ### Requirement: The watcher is armed before every convergence and confirmed only by a passing health check
 
-`fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300 <rejected line>` before `comin confirmation accept`, where the rejected line names the host, the `deploy` commit and its `Main:` commit. `fleet-converge-health` SHALL confirm that watcher locally (`fleet-deploy-watch --confirm <id>`) only after a passing health check, run after a 60 s settle.
+`fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300 <rejected line>` before `comin confirmation accept`, where the rejected line names the host, the `deploy` commit and its `Main:` commit, and SHALL pass it the system the host runs at that moment, which the watcher SHALL return the host to without reading it for itself. `fleet-converge-health` SHALL confirm that watcher locally (`fleet-deploy-watch --confirm <id>`) only after a passing health check, run after a 60 s settle.
+
+**Reason**: a watcher that reads the running system after it has started takes a quicker activation's new system for the old one, and would return the host to the release it was armed against. Added on 2026-12-23; as built the watcher reads it itself.
+
+#### Scenario: an activation quicker than the watcher's start
+- **WHEN** `checks.x86_64-linux.fleet-deploy-watch` arms a watcher naming system A on a fixture host that already runs system B when the watcher starts, and gives it no verdict
+- **THEN** the watcher returns the host to A when its window ends
 
 #### Scenario: a convergence that cuts the host off
 - **WHEN** the VM test converges a host to a generation that drops its network
@@ -531,6 +565,70 @@ On a failed health check, `fleet-converge-health` SHALL reject the generation to
 #### Scenario: a failing unit after converging
 - **WHEN** the on-demand VM test converges a host whose new generation contains a failing unit
 - **THEN** within 120 s of activation the host runs its previous closure, the deploy record holds a rejected line naming the commit, and the gate refuses that commit afterwards
+
+### Requirement: The health check rejects a deployment comin records as failed
+
+`fleet-converge-health` SHALL read the status comin gives its deployment of the generation being checked (`COMIN_STATUS`), and SHALL reject that generation to the watcher, with comin's error as the reason, when the status is anything but `done`, whatever its other checks find.
+
+**Reason**: an activation can fail and still leave the new system running with no failed unit. In the runtime test of 2026-12-22, with comin v0.15.0, a release whose secrets could not be installed ended its activation with exit status 2; comin recorded the deployment as failed, no unit failed, and the health check confirmed the host as converged, so nothing rolled back and the host ran without that secret.
+
+#### Scenario: comin's record is read over fixtures
+- **WHEN** `checks.x86_64-linux.fleet-converge-health` runs the health script for a generation that passes every other check while comin gives its deployment the status `failed`, another value than `done`, or none
+- **THEN** the script rejects the generation naming comin's error, the watcher returns the host, and the record gains one rejected line and no convergence line
+
+#### Scenario: a release whose secrets cannot be installed
+- **WHEN** `vmTests.x86_64-linux.fleet-convergence` converges its target to a release that carries a secret encrypted to a key the target does not hold
+- **THEN** the target runs its previous system within 120 s of the activation, its deploy record holds a rejected line naming the commit and no convergence line, and the gate refuses that commit afterwards
+
+### Requirement: A release becomes the system a host starts from only after it is confirmed
+
+On a NixOS converging host, comin's operation for its branch SHALL be `test`. After a passing health check `fleet-converge-health` SHALL confirm the watcher and, only when that confirmation was accepted, set `/nix/var/nix/profiles/system` to the release and run the release's `switch-to-configuration boot`. When that step fails it SHALL post the failure to `fleet-converge` at high priority and SHALL roll nothing back.
+
+**Reason**: comin's `switch` makes a release the start-up system at once, the rollback watcher is a transient unit that a restart ends, and the servers restart by themselves after a kernel panic. A release that crashed a host would therefore come back at every start with nothing to undo it. Under `test` an activation writes no boot entry and sets no profile, so a restart before the verdict starts the last confirmed system. Decided on 2026-12-23 by reading; none of it has run.
+
+**Order**: confirm first, then the start-up system, then the convergence line. If the watcher's window ended first, its verdict stands and it returns the host, and a start-up system set before a refused confirmation would start a rolled-back release at the next restart. A crash between the confirmation and the start-up step starts the previous confirmed system, which is safe and only older.
+
+**Commentary**: when the start-up step fails the release is healthy and running, so nothing rolls back; the host writes no convergence line, later waves wait for it, and the post is what reports it, since `ConvergenceBehind` reads the running system and sees a current host. After a restart before the verdict comin counts the release as deployed and does not repeat it, so the host stays behind until the next release and `ConvergenceBehind` reports it. The system profile then holds one generation per confirmed release and per push deploy, so `nixos-rebuild switch --rollback` goes back one of them. Until it is confirmed a release is kept from garbage collection by comin's root for the generation it built last and, once activated, by the running system's root.
+
+#### Scenario: a restart between the activation and the verdict
+- **WHEN** `vmTests.x86_64-linux.fleet-convergence` restarts its target after comin activated a release and before the health check gave its verdict
+- **THEN** the target starts the system it ran confirmed before, comin does not deploy that release again, and the record gains no convergence line for it
+
+#### Scenario: a confirmation refused after the window ended
+- **WHEN** the same test, or `checks.x86_64-linux.fleet-converge-health` over fixtures, lets the watcher's window end before the health check tries to confirm
+- **THEN** the confirmation is refused, `/nix/var/nix/profiles/system` and the boot entry are unchanged, the watcher returns the host, and no convergence line is appended
+
+#### Scenario: the start-up step fails after an accepted confirmation
+- **WHEN** `checks.x86_64-linux.fleet-converge-health` runs the health script with a passing check, an accepted confirmation and a start-up step that fails
+- **THEN** one high-priority post names the host and the failure, no convergence line is appended, and the host keeps running the release
+
+#### Scenario: the ordinary rollback after two convergences
+- **WHEN** the VM test converges its target to one release and then to another, and runs `nixos-rebuild switch --rollback` on the target
+- **THEN** after each convergence `/nix/var/nix/profiles/system` resolves to the converged closure, and after the rollback the target runs the first release's closure
+
+#### Scenario: comin's operation is not test
+- **WHEN** the obligations check judges a NixOS fixture host whose comin branch operation is `switch`
+- **THEN** it yields exactly one problem naming the host
+
+### Requirement: The gate's timer run finishes an interrupted confirmation
+
+At each timer run `fleet-converge-gate` SHALL finish a confirmation that was interrupted. While an accepted verdict for a release is still on disk and the host runs that release, it SHALL repeat the start-up step and write the convergence line if none names the release. After a restart it SHALL write that line when the running system, the start-up system and comin's last deployment, recorded as done, all name the release and no convergence or rejected line does. Otherwise it SHALL write nothing.
+
+**Reason**: a host that stops between the start-up step and the convergence line runs a confirmed release that is its start-up system, with no line to say so. Later waves would wait for it, and nothing would report it, since `ConvergenceBehind` reads the running system. The start-up step and the line are safe to repeat.
+
+**Not built**: decided on 2026-12-23 by reading; task 5.12.
+
+#### Scenario: the host stopped the hook after the start-up step
+- **WHEN** `checks.x86_64-linux.fleet-converge-gate` runs the timer's pass over a fixture with an accepted verdict for the release on disk, the running system the release, and no convergence line
+- **THEN** the start-up step runs again and one convergence line for the release is appended; a second pass appends nothing
+
+#### Scenario: the host restarted after the start-up step
+- **WHEN** the same check runs the pass over a fixture with no verdict on disk, whose running system, system profile and comin's last deployment, recorded as done, name the release, and whose record holds no convergence or rejected line for it
+- **THEN** one convergence line for the release is appended
+
+#### Scenario: the host restarted inside the start-up step
+- **WHEN** the same check runs the pass over a fixture whose system profile names the release while the running system is the one before it
+- **THEN** nothing is appended, and neither is anything for a release whose comin deployment is recorded as failed or which has a rejected line
 
 ### Requirement: Waves are refs advanced by a scheduled effect
 
@@ -611,6 +709,26 @@ The daily list rule, `ConvergenceHeldOrWaiting`, SHALL list each waiting host wi
 #### Scenario: a push deploy ends only the wait for one
 - **WHEN** `vmTests.x86_64-linux.alert-rule-sql` runs the rule over rows for one host waiting for a push deploy and one waiting for its machine key, each followed by a hold line and an activation line naming that hold's closure
 - **THEN** it lists only the second host, as waiting for its machine key
+
+### Requirement: A host waiting for its machine key raises a warning
+
+The fleet-alert rule `ConvergenceWaitingForKey`, at warning, SHALL answer a row labelled `host_name` for each converging host whose newest waiting line in `devloop.deploy_record` has `waiting` equal to `machine-key` and is followed by no convergence line. A hold, an activation or a push deploy SHALL NOT end it.
+
+**Reason**: only the operator's key act ends that wait, and it means that a released commit names a key a host lacks. Until 2026-12-23 the wait was reported in the daily low-priority list alone; the warning was decided on that day as a default the operator can overrule. The daily list still names the host. The rule's name is provisional.
+
+#### Scenario: only the machine-key wait warns
+- **WHEN** `vmTests.x86_64-linux.alert-rule-sql` runs the rule over rows for a host waiting for its machine key whose waiting line is followed by a hold and an activation of that hold's closure, a host waiting for a push deploy, and a host whose machine-key waiting line is followed by a convergence line
+- **THEN** it answers one row, for the first host, and `checks.x86_64-linux.fleet-alert` renders the rule at warning
+
+### Requirement: Built merges that await a release are reported once a day
+
+One fleet-alert rule, `ReleaseAwaited`, SHALL post to `fleet-converge` once a day, at low priority, one line giving the number of `main` commits whose build the store records as succeeded after the `Main:` commit of the newest row of `devloop.release` was built, and the build time of the oldest of them. It SHALL post nothing when there is none.
+
+**Reason**: `ConvergenceBehind` takes a release as its target, so merges that await one raise nothing. Decided on 2026-12-23 as a default the operator can overrule. The rule's name is provisional.
+
+#### Scenario: three builds since the newest release
+- **WHEN** `vmTests.x86_64-linux.alert-rule-sql` runs the rule over rows for two releases and, after the newer one's `Main:` commit, three `main` builds that succeeded and one that failed, and again over rows with no `main` build after it
+- **THEN** the first answers one row giving three and the oldest of the three's build time, the second answers no row, and `checks.x86_64-linux.fleet-alert` posts the first once in its daily window at low priority
 
 ### Requirement: The commit a host runs is read from its deploy record and nixbot's build outputs
 
@@ -703,3 +821,19 @@ For each nix-darwin converging host, the `fleet-convergence` dashboard SHALL sho
 #### Scenario: argentum's panels are served
 - **WHEN** `vmTests.x86_64-linux.perses-greptimedb` queries those panels against fixture series for argentum
 - **THEN** each panel answers with argentum's values
+
+### Requirement: Every deploy target keeps the operator's current login key
+
+The `loginKeyFloor` obligation SHALL fail the machine check of a deploy target unless the account that reaches root there accepts the operator's current login key, `flake.users.crs58.meta.loginKeys.current`, as a line without options. That account is root on NixOS, where sshd SHALL be enabled and admit root's key logins, and on a Mac the primary user, who SHALL have a passwordless sudo rule.
+
+**Reason**: a release reaches a host that nobody can log in to, so a merged change that withdrew the operator's login from a deploy target could be repaired only by a further release. The check that holds each host's authorized keys equal to the registries does not catch it, since such a change moves both sides together. The obligation landed before this requirement was written.
+
+**Commentary**: the obligation judges declared configuration: not whether the operator holds the key declared as current, and no sshd rule beside the ones named here.
+
+#### Scenario: the judge over fixture targets
+- **WHEN** `checks.x86_64-linux.login-envelope` runs the obligation's judge over a fixture target whose root accepts the current key, and over targets where that key is removed from root, where root accepts only an earlier key, where the only matching line carries a forced command, where no current key is declared, and where sshd is disabled
+- **THEN** the first yields no problem and each other exactly one, naming the host
+
+#### Scenario: a pull request withdraws the key from a target
+- **WHEN** a commit removes the operator's current login key from root's authorized keys on one NixOS deploy target, and changes nothing else
+- **THEN** that host's machine check fails at that commit with a `loginKeyFloor` message naming the host

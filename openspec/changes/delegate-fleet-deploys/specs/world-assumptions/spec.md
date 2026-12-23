@@ -286,7 +286,7 @@ A term found to denote two distinct phenomena within this repository's vocabular
 | Renovate instance | — | one running copy of the dependency updater's software, writing to the forge under one forge identity; the hosted updater and the fleet's updater are two instances | shared |
 | flake-input updater | — | the dependency updater that refreshes the locked revisions of branch-tracking flake inputs, one pull request per input, apart from Renovate | shared |
 | branch-tracking flake input | — | a flake input whose declaration names a branch, or no reference at all, so its locked revision moves whenever that branch does | shared |
-| deployer | — | the one service that deploys a host on another's behalf, holding the only key other than the operator identity that reads the machine keys of the hosts it deploys | shared |
+| deployer | — | the one service that deploys a host on another's behalf; it reaches root on the hosts it deploys and reads none of their secrets | shared |
 | deploy request | — | one ask, sent to the deployer, to deploy a named host at a named commit | shared |
 | requester | — | the person on whose behalf a deploy request is sent, identified by the request credential that sent it | shared |
 | request credential | — | the private key a person's agent sessions hold to send deploy requests, and nothing else | shared |
@@ -323,6 +323,8 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 
 **Evidence**: `pkgs/clan-cli/clan_lib/vars/secret_modules/sops.py:243-280` and `nixosModules/clanCore/vars/secret/sops/generators-to-sops.nix:63` at `d718bcf`, read on 2026-11-18.
 
+**Since 2026-12-21**: the deployer no longer runs `clan machines update` and reads no machine key, so no requirement of this change gives it a reach to scope. The assumption still describes the hand deploy, and is why the deployer was taken off the upload.
+
 #### Scenario: secrets become readable per secret at deploy time
 - **WHEN** a clan-core release in use on the fleet sends a host its secrets individually instead of its machine key, or protects a host's secrets with keys other than its machine key
 - **THEN** this assumption is void, and `secret-custody` requirement `The deployer reads only the machine keys of the hosts it deploys` loses the argument for why its scope is drawn per host rather than per secret
@@ -333,6 +335,8 @@ It is true of clan-core at `d718bcf`, independent of what this fleet builds, tha
 Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
 
 **Evidence**: `pkgs/clan-cli/clan_lib/machines/update.py:609-612`, `pkgs/clan-cli/clan_cli/machines/update.py:210,255-321`, `pkgs/clan-cli/clan_lib/ssh/upload.py:13-124` at `d718bcf`, read on 2026-11-18.
+
+**Since 2026-12-21**: this is the reason the deployer activates without `clan machines update`. It still describes the hand deploy, and the deployer still runs the vars check.
 
 #### Scenario: clan stops checking every machine or makes the upload optional
 - **WHEN** a clan-core release in use runs only the target's generators, or offers a deploy without sending the machine key

@@ -38,3 +38,19 @@ In both states, any `groups/fleet-deployers` or `users/fleet-deployer` reader un
 #### Scenario: a target's machine key is encrypted to the deployer
 - **WHEN** `keys` is set and a mutant case adds `keys.age` to the recipients of rosegold's machine key
 - **THEN** that case fails naming that machine key
+
+### Requirement: The correspondence check compares each vars file's recipients with its reading machine's key
+
+The check SHALL fail when a secret file under `vars/` that a machine reads, through a `machines/<m>` link beside the file or through a group that holds the machine, lists among its sops recipients no key of `sops/machines/<m>/key.json`, naming the file and the machine. It SHALL judge every machine that has a `key.json`. A file linked to no machine is not judged.
+
+**Built**: on 2026-12-22 (`converge-fleet-to-main-by-pull` task 2.10); this requirement states what `checks.x86_64-linux.sops-correspondence` already enforces.
+
+**Relied on by**: the deployer's comparison of a target's key file with `key.json`, and `converge-fleet-to-main-by-pull`'s world assumption `A593 — A host's secrets at a commit open with the machine key that commit names for it`. Each proves that a host holds the key a commit names; this check is what ties the commit's secret files to that key.
+
+#### Scenario: a target's key is dropped from one of its vars
+- **WHEN** the mutant case `machine-key-dropped` removes a deploy target's key from the recipients of one secret file under `vars/` that the target reads
+- **THEN** that case fails naming the file and the machine
+
+#### Scenario: a machine that is no deploy target
+- **WHEN** the mutant case `non-target-key-dropped` does the same for a machine that is not a deploy target
+- **THEN** that case fails naming the file and the machine

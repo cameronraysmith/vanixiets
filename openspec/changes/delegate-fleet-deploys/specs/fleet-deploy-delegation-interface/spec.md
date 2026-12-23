@@ -81,35 +81,81 @@ For a target of class `nixos`, it SHALL refuse with status 3 when `nix path-info
 - **WHEN** the VM test requests a merged commit for which the stand-in vars check fails
 - **THEN** the request exits 3 and its record's reason names the vars check
 
-### Requirement: The deployer activates the commit's system on the commit's own target without uploading a secret
+### Requirement: The deployer takes its target from the deployed commit
 
-`fleet-deploy-request` SHALL take the target from the deployed commit: `clan.inventory.machines.<m>.deploy.targetHost` for a NixOS machine, `darwinConfigurations.<m>.config.clan.core.networking.targetHost` for a darwin machine.
-While `flake.lib.fleetDeployer.requestConfig.deploysDarwin` is false, it SHALL end a deploy request for a darwin target with status 3 and the reason `<host> is a Mac; the fleet deployer does not deploy Macs yet. Deploy it by hand: just host update-ask <host>`, before it fetches the commit, writes a hold or runs any command on the target.
-Before it arms the rollback watcher, it SHALL compare the public halves of the identities in the target's `/var/lib/sops-nix/key.txt`, read as root on the target, with the keys `sops/machines/<m>/key.json` names at the commit, and SHALL end the request with status 3, without activating, when none matches.
-It SHALL then activate the commit's system without `clan machines update` and without sending the target any file of the repository's secrets:
-- on a NixOS target, as root: `nix-store --realise <toplevel>`, `nix-env -p /nix/var/nix/profiles/system --set <toplevel>`, then `<toplevel>/bin/switch-to-configuration boot` and `switch`, each in a transient systemd unit;
-- on a darwin target: `nix copy` of the commit's source to the target, then `sudo /run/current-system/sw/bin/darwin-rebuild switch --flake <source>#<m>` there.
-Every command it starts SHALL have:
-- no age identity, by `SOPS_AGE_KEY_FILE` or otherwise;
-- `CLAN_NO_COMMIT=1` where it is clan;
-- no `SSH_AUTH_SOCK` or `SSH_AGENT_PID` in its environment;
-- an SSH configuration naming only `/var/lib/fleet-deployer/keys/id_rsa`, the key file that holds `keys.ssh.current`.
-
-#### Scenario: a darwin target is refused while Macs are not deployed
-- **WHEN** `checks.x86_64-linux.fleet-deploy-request` requests a deploy of its darwin fixture target with `deploysDarwin` false
-- **THEN** the request exits 3 with that reason, no hold line is appended to the target's deploy record, and no command runs on the target
+`fleet-deploy-request` SHALL take the target's address from the deployed commit: `clan.inventory.machines.<m>.deploy.targetHost` for a NixOS machine, `darwinConfigurations.<m>.config.clan.core.networking.targetHost` for a darwin machine. It SHALL NOT consult clan's network selection.
 
 #### Scenario: a darwin target is deployed
 - **WHEN** rosegold is deployed through the deployer with `deploysDarwin` true
 - **THEN** the command's target is the commit's declared `cameron@…`, never `root@`, and clan's network selection is not consulted
 
-#### Scenario: a deployer with no age identity deploys in the VM test
-- **WHEN** the VM test moves every age identity out of `/var/lib/fleet-deployer/keys` and requests a deploy of a configuration with a unit that reads a sops secret
-- **THEN** the request exits 0, the target's `/var/lib/sops-nix/key.txt` has the digest, modification time, inode and mode it had before, and the unit is active
+### Requirement: A Mac is refused while the deployer does not deploy Macs
+
+While `flake.lib.fleetDeployer.requestConfig.deploysDarwin` is false, `fleet-deploy-request` SHALL end a deploy request for a darwin target with status 3 and the reason `<host> is a Mac; the fleet deployer does not deploy Macs yet. Deploy it by hand: just host update-ask <host>`, before it fetches the commit, writes a hold or runs any command on the target.
+
+#### Scenario: a darwin target is refused while Macs are not deployed
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` requests a deploy of its darwin fixture target with `deploysDarwin` false
+- **THEN** the request exits 3 with that reason, no hold line is appended to the target's deploy record, and no command runs on the target
+
+### Requirement: The deployer refuses a target that does not hold the commit's machine key
+
+Before it arms the rollback watcher, `fleet-deploy-request` SHALL compare the public halves of the identities in the target's `/var/lib/sops-nix/key.txt`, read as root on the target, with the keys `sops/machines/<m>/key.json` names at the commit, and SHALL end the request with status 3, without activating, when none matches.
 
 #### Scenario: a target without the commit's machine key in the VM test
 - **WHEN** the VM test requests a commit whose `sops/machines/target/key.json` names a key the target's key file does not hold
 - **THEN** the request exits 3 naming `key.json`, the target's running system and deploy record gain no activation, and no rollback watcher is armed
+
+### Requirement: The deployer activates the commit's system on the commit's own target without uploading a secret
+
+`fleet-deploy-request` SHALL activate the commit's system without `clan machines update` and without sending the target any file of the repository's secrets. On a NixOS target it SHALL, as root, run `nix-store --realise <toplevel>` and then `<toplevel>/bin/switch-to-configuration test` in a transient systemd unit. On a darwin target it SHALL `nix copy` the commit's source to the target and run `sudo /run/current-system/sw/bin/darwin-rebuild switch --flake <source>#<m>` there.
+
+**Not built**: the NixOS step. As built on 2026-12-23 it sets the system profile and runs `switch-to-configuration boot` before `switch`, which makes the deployed system the start-up system before the target is confirmed. Task 8.5 replaces that with the step above and the requirement that follows. The darwin step sets the start-up profile too; Macs are not deployed, and its order is settled before `deploysDarwin` is turned on.
+
+#### Scenario: a deployer with no age identity deploys in the VM test
+- **WHEN** the VM test moves every age identity out of `/var/lib/fleet-deployer/keys` and requests a deploy of a configuration with a unit that reads a sops secret
+- **THEN** the request exits 0, the target's `/var/lib/sops-nix/key.txt` has the digest, modification time, inode and mode it had before, and the unit is active
+
+#### Scenario: the activation makes nothing the start-up system
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to its NixOS fixture target
+- **THEN** the commands run before the settle period are the realise and `switch-to-configuration test`, and neither `nix-env --set` nor `switch-to-configuration boot` is among them
+
+### Requirement: A deployed system becomes the start-up system only after the target is confirmed
+
+On a NixOS target `fleet-deploy-request` SHALL make the deployed system the target's start-up system only after `fleet-deploy-watch --confirm <id>` on the target accepted its confirmation and the health check passed: it then runs `nix-env -p /nix/var/nix/profiles/system --set <toplevel>` and `<toplevel>/bin/switch-to-configuration boot`. After a refused confirmation or an unhealthy result it SHALL run neither. When either fails, the request SHALL NOT end deployed, and its reason names the step.
+
+**Not built**: decided on 2026-12-23 by reading, with the same rule for a release a host takes by itself (`converge-fleet-to-main-by-pull`, `A release becomes the system a host starts from only after it is confirmed`). Task 8.5.
+
+**Default**: the start-up step follows the health check, so an unhealthy system keeps running, is not the start-up system, and a restart returns the target to the system it ran before; the outcome message says so. The operator can overrule this order.
+
+**Reason**: the rollback watcher is a transient unit, which a restart ends. A deployed system that is already the start-up system when it crashes the target comes back at every start, with nothing left to undo it.
+
+#### Scenario: a target restarts before it is confirmed
+- **WHEN** the VM test deploys a system and restarts the target before the settle period ends
+- **THEN** the target starts the system it ran before the deploy, and the request does not end deployed
+
+#### Scenario: a failed confirmation leaves the start-up system alone
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target whose confirmation fails
+- **THEN** neither `nix-env --set` nor `switch-to-configuration boot` runs on the target
+
+#### Scenario: the watcher's window ended first
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target whose watcher has already claimed its own verdict when the confirmation arrives
+- **THEN** `--confirm` is refused, neither `nix-env --set` nor `switch-to-configuration boot` runs, and the request ends rolled back or unconfirmed; a mutant that confirms by creating the file runs both and fails the case
+
+#### Scenario: an unhealthy deploy is not the start-up system
+- **WHEN** the same check deploys a system whose health check finds a failed unit
+- **THEN** the request exits 7, the system keeps running, neither command runs, and the outcome says that a restart returns the target to its previous system
+
+#### Scenario: the start-up step fails
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target on which `switch-to-configuration boot` fails after the confirmation and a healthy result
+- **THEN** the request ends with a status other than 0 whose reason names that step, and no rollback is started
+
+### Requirement: No command the deployer starts holds an age identity or an agent
+
+Every command `fleet-deploy-request` starts SHALL have no age identity, by `SOPS_AGE_KEY_FILE` or otherwise; `CLAN_NO_COMMIT=1` where it is clan; no `SSH_AUTH_SOCK` or `SSH_AGENT_PID` in its environment; and an SSH configuration naming only `/var/lib/fleet-deployer/keys/id_rsa`, the key file that holds `keys.ssh.current`.
+
+#### Scenario: the vars check sees no age identity in the VM test
+- **WHEN** the VM test requests a deploy
+- **THEN** the vars check the request starts sees no `SOPS_AGE_KEY_FILE`
 
 ### Requirement: Only deploy targets accept the deployer's key
 
@@ -153,28 +199,43 @@ When `flake.lib.fleetDeployer.keys` is set, every target SHALL carry exactly the
 
 ### Requirement: The target arms its own rollback before the deploy
 
-Before the deploy command runs, `fleet-deploy-request` SHALL read the target's `/run/current-system` as the previous closure and arm the watcher. On NixOS it stops stale watchers and starts `fleet-deploy-watch <id> <activationWait> <confirmWindow>` through `systemd-run --unit fleet-deploy-watch-<id>`. On darwin it runs `sudo fleet-deploy-watch --arm <id> <activationWait> <confirmWindow>`, which bootstraps the job declared by the target's configuration into launchd's system domain, so the watcher runs as root, and fails while that job is already loaded. The watcher SHALL:
-- record `/run/current-system`;
-- wait up to `activationWait` seconds for it to change, and then up to `confirmWindow` seconds for `/run/fleet-deploy/<id>.confirmed` (`/var/run/fleet-deploy/` on darwin);
-- end without rolling back as soon as that file exists, during either wait, so a deploy of the running closure ends it at its confirmation;
-- when that file is absent, set a new system profile generation to the recorded system and activate it;
-- unload its own launchd job on every path.
+Before the deploy command runs, `fleet-deploy-request` SHALL read the target's `/run/current-system` as the previous closure and arm the watcher with it. On NixOS it stops stale watchers and starts `fleet-deploy-watch` through `systemd-run --unit fleet-deploy-watch-<id>`. On darwin it runs `sudo fleet-deploy-watch --arm`, which bootstraps the target's declared job into launchd's system domain and fails while that job is loaded. Both pass `<id> <activationWait> <confirmWindow>`.
 
-Every darwin target's configuration SHALL declare that job in launchd's `system` domain, with no user other than root, not kept alive, running `fleet-deploy-watch --run`.
+**Not built**: arming the watcher with the previous closure. As built the watcher records `/run/current-system` itself once it has started, so an activation quicker than its start would be taken for the previous system. Decided on 2026-12-23; task 8.6, which also settles how the closure is passed.
 
-`fleet-deploy-request` SHALL create the file as soon as SSH answers after the settle period, and SHALL stop the watcher when the deploy command fails. When the file cannot be created, it SHALL read the target's `/run/current-system` until `confirmWindow + rollbackGrace` seconds have passed. It SHALL end with status 8 only once the target runs the previous closure, and with status 9 otherwise.
+**Waits first**: a deploy waits while another rollback watcher runs on the target, and ends busy when one outlasts the wait (`converge-fleet-to-main-by-pull`, `The gate and the deployer exclude each other on a host`). So none should be running at arming, and stopping stale watchers stays as a guard.
+
+#### Scenario: the watcher is armed with the system the deployer read
+- **WHEN** `checks.x86_64-linux.fleet-deploy-watch` starts a watcher armed with a system after the fixture's running system has already changed, and no confirmation arrives
+- **THEN** the watcher returns the fixture to the system it was armed with
+
+### Requirement: The rollback watcher returns the target to the system it was armed with
+
+The watcher SHALL wait up to `activationWait` seconds for `/run/current-system` to differ from the system it was armed with, and then up to `confirmWindow` seconds for `/run/fleet-deploy/<id>.confirmed` (`/var/run/fleet-deploy/` on darwin). It SHALL end without rolling back as soon as that file exists, during either wait. When the file is absent, it SHALL set a new system profile generation to that system and activate it. It SHALL unload its own launchd job on every path.
 
 #### Scenario: the confirm never arrives in the VM test
 - **WHEN** the VM test deploys a closure whose firewall drops the deployer's SSH
 - **THEN** the request exits 8. The target's current system is the previous closure again within 60 s after it, and its newest deploy record names the previous closure with the dropped closure as `previous_closure`.
 
-#### Scenario: the confirm fails while the target keeps the deployed closure
-- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture darwin target whose confirmation fails and whose running system stays the deployed closure
-- **THEN** the request exits 9, `unconfirmed`, and is not reported rolled back; the same target read back on its previous closure exits 8
+### Requirement: A darwin target declares the watcher's job in the system domain
+
+Every darwin target's configuration SHALL declare the watcher's job in launchd's `system` domain, with no user other than root, not kept alive, running `fleet-deploy-watch --run`.
 
 #### Scenario: a darwin watcher outside the system domain
 - **WHEN** a darwin target's watcher job is declared in another domain, for another user, kept alive or running another program
 - **THEN** its `darwin-<host>` machine check fails evaluation naming the problem
+
+### Requirement: The deployer confirms the watcher and reports a rollback only after reading it
+
+`fleet-deploy-request` SHALL confirm with `fleet-deploy-watch --confirm <id>` on the target as soon as SSH answers after the settle period, and SHALL stop the watcher when the deploy command fails. When the confirmation fails or is refused, it SHALL read the target's `/run/current-system` until `confirmWindow + rollbackGrace` seconds have passed. It SHALL end with status 8 only once the target runs the previous closure, and with status 9 otherwise.
+
+**Not built**: confirming through `--confirm`. As built the deployer creates `<dir>/<id>.confirmed` over SSH, which cannot be refused: it succeeds even when the watcher's window has just ended and the watcher is returning the host. Task 8.5.
+
+**Older watcher**: a target whose running watcher has no `--confirm` fails the confirmation, which is read as failed and never as accepted. Task 8.5 reads each target's watcher before it lands.
+
+#### Scenario: the confirm fails while the target keeps the deployed closure
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture darwin target whose confirmation fails and whose running system stays the deployed closure
+- **THEN** the request exits 9, `unconfirmed`, and is not reported rolled back; the same target read back on its previous closure exits 8
 
 ### Requirement: Every request is written to the request log and posted to ntfy
 
@@ -194,6 +255,8 @@ On the deployer host:
 
 No other machine SHALL declare the `fleet-deployer` account or its key service.
 
+**Unused since 2026-12-21**: the age identities. A deploy uploads nothing and reads no secret, so no command is handed `keys/age-keys.txt`. The files, the unit that makes them and the key check that judges them are still built as stated above. Deleting them is task 8.2, which waits for the operator's explicit word.
+
 #### Scenario: a key file is widened in the VM test
 - **WHEN** the VM test makes `age.key` mode `0440`
 - **THEN** `fleet-deployer-keycheck.service` fails, and passes again once the mode is restored
@@ -209,3 +272,33 @@ No other machine SHALL declare the `fleet-deployer` account or its key service.
 #### Scenario: the declared modes are widened
 - **WHEN** the host judge is given a deployer host whose key directory is declared `0755` or whose key service runs with `UMask=0077`
 - **THEN** it yields exactly one problem for each
+
+### Requirement: A deploy is refused unless the newest release contains its commit
+
+While `flake.lib.fleetDeployer.requestConfig.requireRelease` is true, `fleet-deploy-request` SHALL fetch `refs/heads/deploy` with `main` and verify its head against the allowed signers of cinnabar's running configuration. It SHALL refuse with status 3 a commit that is neither the head's `Main:` commit nor its ancestor, and every deploy when the head is missing or unverified. A request naming no commit SHALL deploy the head's `Main:` commit. While it is false it SHALL read no release.
+
+**Not built**: decided on 2026-12-23 (design D16); task 8.3. The setting's name is provisional.
+
+**Switched on by**: a commit that sets `requireRelease`, made after the operator's first release and on his word at that time (task 8.4). The check is never inferred from whether `deploy` exists: once the setting is true, a missing branch refuses.
+
+**Signers**: the operator's steering keys, as `converge-fleet-to-main-by-pull` renders them for comin (`comin accepts only heads signed by the operator's steering keys`), read from the configuration cinnabar runs and never from the commit being deployed.
+
+#### Scenario: a merged commit that was not released
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request`, with `requireRelease` true, requests a commit on `main` that is newer than the `Main:` commit of the fixture's newest release
+- **THEN** the request exits 3 naming the release, and no command runs on the target
+
+#### Scenario: a request names no commit
+- **WHEN** the same check requests a deploy naming no commit while `main` is two commits ahead of the newest release
+- **THEN** the deployed commit is the release's `Main:` commit, not the head of `main`
+
+#### Scenario: the head of deploy is not a release
+- **WHEN** the head of the fixture's `deploy` is unsigned, signed by a key the running configuration does not list, or the branch is missing
+- **THEN** every deploy request exits 3 naming `deploy`
+
+#### Scenario: signers offered by the deployed commit
+- **WHEN** the requested commit's own tree lists another signer, which signed the head of `deploy`
+- **THEN** the request exits 3, because the signers are those of the running configuration
+
+#### Scenario: the setting is false
+- **WHEN** the check requests a deploy with `requireRelease` false and no `deploy` branch
+- **THEN** the request deploys the head of `main`, as before this requirement
