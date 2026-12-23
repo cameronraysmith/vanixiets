@@ -7,9 +7,28 @@
 # another status than at the arm, a probe silent through the settle, the
 # collector down or a comin status that never answers make the watcher return
 # the host with one rejected line naming the cause.
+# On NixOS the confirmed release becomes the system the host starts from
+# before its line is written: a confirmation refused because the watcher's
+# window ended leaves the profile and the boot entry alone and writes no line;
+# a start-up step that fails, or outlasts its bound, writes none, returns
+# nothing and is posted once at high priority. A release comin activated
+# nothing of, since it changes a switch inhibitor of the running system, is
+# rejected with the command that takes it. The mutants startUpFirst,
+# lineBeforeStartUp, refusalIgnored, lineAfterFailure, unbounded,
+# inhibitorsUnread, everyUnchanged and fromAnySystem each fail their case.
 # It also builds ./_fleet-converge-signers.nix, the restart of comin for a
 # changed allowed-signers list.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  self,
+  inputs,
+  withSystem,
+  ...
+}:
+let
+  host = import ./_converging-host.nix { inherit self inputs withSystem; };
+in
 {
   perSystem =
     {
@@ -25,6 +44,65 @@
       # and a control with another value that the pin must reject.
       production = config.flake.lib.fleetConvergence.healthConfigOf "pyrite" "nixos";
       productionConfig = pkgs.writeText "health-production.json" (builtins.toJSON production);
+      # nix-env as the watcher and the health check call it, over the fixture's
+      # systems, which are no store paths; it records its call as an event.
+      nixEnv = pkgs.writeShellScriptBin "nix-env" ''
+        [ "$1 $3" = "-p --set" ] && [ -d "$4" ] || exit 1
+        ln -sfn "$4" "$2-9-link"
+        ln -sfn "$(basename "$2")-9-link" "$2"
+        echo profile >>"$FLEET_DEPLOY_WATCH_ROOT/events"
+      '';
+      # The recorder of the posts: one JSON line each.
+      recorder = pkgs.writeShellScript "ntfy-send-recorder" ''
+        ${lib.getExe pkgs.jq} -nc --arg message "$1" --arg topic "$2" --arg token "$NTFY_TOKEN_FILE" \
+          '{message: $message, topic: $topic, token: $token, args: $ARGS.positional}' --args -- "''${@:3}" \
+          >>"$FLEET_DEPLOY_WATCH_ROOT/posts"
+      '';
+      # Each mutant is the program, or its module start_up.py, with one text
+      # replaced.
+      mutant =
+        name: file: from: to:
+        pkgs.runCommand "fleet-converge-health-${name}" { } ''
+          mkdir -p "$out/bin"
+          cp ${../../pkgs/by-name/fleet-converge-health}/{fleet_converge_health,start_up}.py "$out/bin/"
+          chmod +w "$out/bin/"*
+          substituteInPlace "$out/bin/${file}.py" --replace-fail ${lib.escapeShellArg from} ${lib.escapeShellArg to}
+          printf '#!%s\nexec ${lib.getExe pkgs.python3} %s/bin/fleet_converge_health.py\n' ${pkgs.runtimeShell} "$out" \
+            >"$out/bin/fleet-converge-health"
+          chmod +x "$out/bin/fleet-converge-health"
+        '';
+      confirms = "    verdict = run(\"fleet-deploy-watch\", \"--confirm\", watch_id)\n";
+      refused = "the watcher refused the confirmation: {verdict.stderr.strip()}\", file=sys.stderr)\n        return 1\n";
+      stepFailed = "closure, why)}\", file=sys.stderr)\n            return 1\n";
+      mutants = {
+        startUpFirst =
+          mutant "startUpFirst" "fleet_converge_health" confirms
+            "    set_start_up(config, closure)\n${confirms}";
+        lineBeforeStartUp =
+          mutant "lineBeforeStartUp" "fleet_converge_health" "        why = set_start_up(config, closure)\n"
+            (
+              "        run(\"deploy-record-append\", \"--file\", config[\"record\"], json.dumps(convergence_line(config, deploy, commit, closure)))\n"
+              + "        why = set_start_up(config, closure)\n"
+            );
+        refusalIgnored = mutant "refusalIgnored" "fleet_converge_health" refused (
+          lib.removeSuffix "        return 1\n" refused
+        );
+        lineAfterFailure = mutant "lineAfterFailure" "fleet_converge_health" stepFailed (
+          lib.removeSuffix "            return 1\n" stepFailed
+        );
+        unbounded =
+          mutant "unbounded" "start_up" "timeout=max(0, deadline - time.monotonic())"
+            "timeout=None";
+        inhibitorsUnread =
+          mutant "inhibitorsUnread" "fleet_converge_health" "    if not changed:\n"
+            "    if True:\n";
+        everyUnchanged =
+          mutant "everyUnchanged" "fleet_converge_health" "    if not changed:\n"
+            "    if False:\n";
+        fromAnySystem =
+          mutant "fromAnySystem" "fleet_converge_health" " or before.get(\"running\") != running:"
+            ":";
+      };
       controlConfig = pkgs.writeText "health-control.json" (
         builtins.toJSON (production // { cominTimeout = 9; })
       );
@@ -41,7 +119,8 @@
           {
             nativeBuildInputs = [
               self'.packages.fleet-converge-health
-              self'.packages.fleet-deploy-watch
+              (self'.packages.fleet-deploy-watch.override { nix = nixEnv; })
+              nixEnv
               self'.packages.deploy-record-append
               pkgs.jq
             ];
@@ -78,26 +157,48 @@
             if [ "$1" = list ]; then cat "$r/launchctl-list"; else echo "$*" >>"$r/launchctl"; fi
             EOF
             chmod +x "$TMPDIR/bin/"*
+            # The rollback watcher and nix-env are this check's, over fixtures.
+            ln -s "$(command -v nix-env)" "$(command -v fleet-deploy-watch)" "$TMPDIR/bin/"
             export PATH=$TMPDIR/bin:$PATH
+            ${host.unitPath}
+            unit_path "$TMPDIR/unit" ${host.pathOf "comin"}
+            unit_path "$TMPDIR/unit-without-nix-env" ${host.pathOf "comin"}
+            rm "$TMPDIR/unit-without-nix-env/nix-env"
+            unit=$TMPDIR/unit
 
             # setup <case> <class>: a host running `old` whose watcher saw the
             # switch to `new`, healthy unless the case changes it.
             setup() {
               case=$1 class=$2
-              r=$TMPDIR/$RANDOM
+              r=$(mktemp -d "$TMPDIR/root-XXXXXX")
               export FLEET_DEPLOY_WATCH_ROOT=$r FLEET_DEPLOY_WATCH_UID=0
               if [ "$class" = darwin ]; then export FLEET_DEPLOY_WATCH_OS=Darwin; else export FLEET_DEPLOY_WATCH_OS=Linux; fi
               mkdir -p "$r/run/fleet-deploy" "$r/var/run/fleet-deploy" "$r/var/log" "$r/etc/fleet-deploy-watch" \
-                "$r/sys/old/bin" "$r/sys/new" "$r/nix/var/nix/profiles/system-profiles" "$r/forge/info" "$r/cache"
+                "$r/sys/old/bin" "$r/sys/new/bin" "$r/nix/var/nix/profiles" "$r/forge/info" "$r/cache"
               for s in "$r/sys/old/activate" "$r/sys/old/bin/switch-to-configuration"; do
                 printf '#!${pkgs.runtimeShell}\necho rolled-back >>"%s/rollbacks"\nln -sfn "%s/sys/old" "%s/run/current-system"\n' "$r" "$r" "$r" >"$s"
                 chmod +x "$s"
               done
+              printf '#!${pkgs.runtimeShell}\n[ "$1" = boot ] || exit 1\nr=%s\n' "$r" >"$r/sys/new/bin/switch-to-configuration"
+              cat >>"$r/sys/new/bin/switch-to-configuration" <<'EOF'
+            [ ! -e "$r/boot-hangs" ] || sleep 20
+            [ ! -e "$r/boot-fails" ] || { echo "no space left on /boot"; exit 1; }
+            grep -q '"kind":"converged"' "$r/var/log/deploy-record.jsonl" && echo line >>"$r/events"
+            [ "$(head -n 1 "$r"/run/fleet-deploy/*.verdict 2>/dev/null)" = confirmed ] || echo unconfirmed >>"$r/events"
+            echo boot >>"$r/events"
+            EOF
+              chmod +x "$r/sys/new/bin/switch-to-configuration"
               echo system >"$r/etc/fleet-deploy-watch/domain"
               echo org.vanixiets.fleet-deploy-watch >"$r/etc/fleet-deploy-watch/label"
               ln -s "$r/sys/old" "$r/run/current-system"
-              ln -s "$r/sys/new" "$r/nix/var/nix/profiles/system-profiles/comin-7-link"
-              ln -s comin-7-link "$r/nix/var/nix/profiles/system-profiles/comin"
+              ln -s "$r/sys/old" "$r/nix/var/nix/profiles/system-8-link"
+              ln -s system-8-link "$r/nix/var/nix/profiles/system"
+              # comin sets a Mac's system profile before it activates.
+              if [ "$class" = darwin ]; then
+                ln -s "$r/sys/new" "$r/nix/var/nix/profiles/system-9-link"
+                ln -sfn system-9-link "$r/nix/var/nix/profiles/system"
+              fi
+              printf '{"command":"%s","tokenFile":"/fixture/token","topic":"fleet-converge"}\n' ${recorder} >"$r/post.json"
               echo "$r/sys/new" >"$r/out-path"
               touch "$r/forge/info/refs" "$r/cache/nix-cache-info"
               printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t0\torg.nixos.activate-system\n' >"$r/launchctl-list"
@@ -105,33 +206,40 @@
                 >"$r/var/log/deploy-record.jsonl"
               jq -n --arg r "$r" --arg class "$class" '{
                 host: "pyrite", class: $class, record: ($r + "/var/log/deploy-record.jsonl"),
-                currentSystem: ($r + "/run/current-system"), profile: ($r + "/nix/var/nix/profiles/system-profiles/comin"),
+                currentSystem: ($r + "/run/current-system"), profile: ($r + "/nix/var/nix/profiles/system"),
+                startUpTimeout: 5, startUpGrace: 5, startUpPosted: ($r + "/start-up-posted"), post: ($r + "/post.json"),
                 settle: 0, probeTimeout: 2, probeInterval: 1, cominTimeout: 1, failedAtArm: ($r + "/failed-at-arm.json"),
                 probes: {forge: ("file://" + $r + "/forge/info/refs"), cache: ("file://" + $r + "/cache/nix-cache-info")},
                 collector: (if $class == "nixos" then "opentelemetry-collector" else "org.nixos.otelcol" end)
               }' >"$r/health.json"
               export FLEET_CONVERGE_HEALTH_CONFIG=$r/health.json
-              late= comin_status=done comin_error=
+              late= comin_status=done comin_error= window=300 stays= before=
             }
 
-            # judge: arm the watcher, switch, run the health check, timed in
-            # $took, and wait up to 7 s for the watcher to end.
+            # judge: arm the watcher, switch (unless $stays), run the health
+            # check, whose seconds $took holds, and wait for the watcher to end.
+            # The health check gets the PATH of comin's unit alone, after
+            # $before; a Mac's job gets the builder's, which stands in for the
+            # system's directories that end the job's own.
             judge() {
               if [ "$class" = darwin ]; then
-                printf '%s 7200 300\n%s\n' ${watchId} '{"host":"pyrite","rejected":"dddd","commit":"mmmm"}' >"$r/var/run/fleet-deploy/request"
+                printf '%s 7200 %s\n%s\n' ${watchId} "$window" '{"host":"pyrite","rejected":"dddd","commit":"mmmm"}' >"$r/var/run/fleet-deploy/request"
                 fleet-deploy-watch --run >"$r/watch.log" 2>&1 &
               else
-                fleet-deploy-watch ${watchId} 7200 300 '{"host":"pyrite","rejected":"dddd","commit":"mmmm"}' >"$r/watch.log" 2>&1 &
+                FLEET_DEPLOY_WATCH_RUNNING=$r/sys/old FLEET_DEPLOY_WATCH_STARTUP=$r/sys/old \
+                  fleet-deploy-watch ${watchId} 7200 "$window" '{"host":"pyrite","rejected":"dddd","commit":"mmmm"}' >"$r/watch.log" 2>&1 &
               fi
               pid=$!
               sleep 1
-              ln -sfn "$r/sys/new" "$r/run/current-system"
+              [ -n "$stays" ] || ln -sfn "$r/sys/new" "$r/run/current-system"
               sleep 6
               if [ -n "$late" ]; then (sleep 1 && touch "$late") & fi
+              health=$(command -v fleet-converge-health)
+              if [ "$class" = darwin ]; then path=$PATH; else path=''${before:+$before:}$unit; fi
               start=$SECONDS
               [ -z "$comin_status" ] || export COMIN_STATUS=$comin_status COMIN_ERROR_MSG=$comin_error
               COMIN_GENERATION=${uuid} COMIN_GIT_SHA=dddd COMIN_GIT_MSG="$(printf 'deploy: main mmmm\n\nMain: mmmm')" \
-                fleet-converge-health >"$r/health.log" 2>&1 && status=0 || status=$?
+                PATH=$path "$health" >"$r/health.log" 2>&1 && status=0 || status=$?
               took=$((SECONDS - start))
               unset COMIN_STATUS COMIN_ERROR_MSG
               for _ in $(seq 7); do
@@ -148,10 +256,17 @@
               [ "$status" = 0 ] || fail "$case" "failed: $(cat "$r/health.log")"
               [ -e "$r/rollbacks" ] && fail "$case" "the watcher returned the host"
               [ "$(count rejected)" = 0 ] || fail "$case" "a rejected line was appended"
-              jq -e --arg c "$r/sys/new" 'select(.kind == "converged") | .host == "pyrite" and .converged == "dddd" and .commit == "mmmm" and .closure == $c and .generation == "7"' \
+              jq -e --arg c "$r/sys/new" 'select(.kind == "converged") | .host == "pyrite" and .converged == "dddd" and .commit == "mmmm" and .closure == $c and .generation == "9"' \
                 "$r/var/log/deploy-record.jsonl" >/dev/null || fail "$case" "no convergence line: $(cat "$r/var/log/deploy-record.jsonl")"
               [ "$(count converged)" = 1 ] || fail "$case" "$(count converged) convergence lines, not 1"
+              # On NixOS after the confirmation and before the line; a Mac's
+              # start-up system is comin's to set.
+              if [ "$class" = nixos ]; then want="profile boot"; else want=; fi
+              [ "$(events)" = "$want" ] || fail "$case" "the start-up step ran as: $(events), not: $want"
             }
+            events() { cat "$r/events" 2>/dev/null | paste -s -d ' ' -; }
+            startsFrom() { readlink -f "$r/nix/var/nix/profiles/system"; }
+            posts() { if [ -e "$r/posts" ]; then jq -s length "$r/posts"; else echo 0; fi; }
 
             # fails <reason>: rejected for a reason containing <reason>.
             fails() {
@@ -163,157 +278,321 @@
                 "$r/var/log/deploy-record.jsonl" >/dev/null || fail "$case" "no rejected line naming $1: $(cat "$r/var/log/deploy-record.jsonl")"
             }
 
-            setup pass nixos
-            judge
-            passes
+            passing() {
+              setup pass nixos
+              judge
+              passes
+            }
 
-            # comin's profile still names a generation whose system is not
-            # the deployed one (the watcher returned the host from it before):
-            # healthy, but the convergence line carries no generation.
-            setup "profile names another generation" nixos
-            mkdir -p "$r/sys/other"
-            ln -s "$r/sys/other" "$r/nix/var/nix/profiles/system-profiles/comin-8-link"
-            ln -sfn comin-8-link "$r/nix/var/nix/profiles/system-profiles/comin"
-            judge
-            [ "$status" = 0 ] || fail "$case" "failed: $(cat "$r/health.log")"
-            jq -e 'select(.kind == "converged") | has("generation") | not' "$r/var/log/deploy-record.jsonl" >/dev/null \
-              || fail "$case" "the convergence line names a generation: $(cat "$r/var/log/deploy-record.jsonl")"
+            # The watcher's window ends after the health check judged the host
+            # and before it confirms: the check's own confirmation waits until
+            # the watcher returned the host, and is refused.
+            windowEnded() {
+              setup "window ended before the confirmation" nixos
+              window=5
+              mkdir "$r/bin"
+              cat >"$r/bin/fleet-deploy-watch" <<'EOF'
+            #!${pkgs.runtimeShell}
+            if [ "$1" = --confirm ]; then
+              for _ in $(seq 20); do
+                [ ! -e "$FLEET_DEPLOY_WATCH_ROOT/rollbacks" ] || break
+                sleep 1
+              done
+            fi
+            PATH=''${PATH#"$FLEET_DEPLOY_WATCH_ROOT/bin:"}
+            exec fleet-deploy-watch "$@"
+            EOF
+              chmod +x "$r/bin/fleet-deploy-watch"
+              before=$r/bin
+              judge
+              [ "$status" = 1 ] || fail "$case" "exited $status: $(cat "$r/health.log")"
+              grep -q 'the watcher refused the confirmation' "$r/health.log" || fail "$case" "no refusal: $(cat "$r/health.log")"
+              [ -e "$r/rollbacks" ] || fail "$case" "the watcher did not return the host"
+              [ "$(count converged)" = 0 ] || fail "$case" "a convergence line was appended"
+              [ -z "$(events)" ] && [ "$(startsFrom)" = "$r/sys/old" ] \
+                || fail "$case" "the start-up system was set: $(events); $(startsFrom)"
+            }
 
-            setup "failed unit" nixos
-            printf 'broken.service loaded failed failed Broken\n' >"$r/failed"
-            judge
-            fails "failed unit broken.service"
+            # A start-up step that fails after the accepted confirmation, or
+            # does not end within the fixture's 5 s: posted once, no line, the
+            # release stays.
+            startUpFails() {
+              setup "the start-up step $1" nixos
+              touch "$r/boot-$1"
+              judge
+              [ "$status" = 1 ] || fail "$case" "exited $status: $(cat "$r/health.log")"
+              [ "$took" -le 12 ] || fail "$case" "the health check took $took s"
+              [ ! -e "$r/rollbacks" ] && [ "$(readlink -f "$r/run/current-system")" = "$r/sys/new" ] || fail "$case" "the host was returned"
+              [ "$(count converged)$(count rejected)" = 00 ] || fail "$case" "a line was appended: $(cat "$r/var/log/deploy-record.jsonl")"
+              [ "$(posts)" = 1 ] || fail "$case" "$(posts) posts, not 1"
+              jq -e --arg want "$2" '.topic == "fleet-converge" and .token == "/fixture/token" and any(.args[]; . == "Priority: high")
+                and any(.args[]; . == "Title: pyrite does not start from main mmmm")
+                and (.message | contains("pyrite runs main mmmm") and contains($want))' "$r/posts" >/dev/null \
+                || fail "$case" "wrong post: $(cat "$r/posts" 2>/dev/null)"
+            }
+
+            # mutantFails <name> <bin> <message> <case>...: the case fails on
+            # that health check with the message.
+            mutantFails() {
+              if (failed=0; PATH=$2/bin:$PATH; "''${@:4}"; [ "$failed" = 0 ]) >"$TMPDIR/$1.log" 2>&1; then
+                fail "mutant $1" "passed its case"
+              elif grep -qF "$3" "$TMPDIR/$1.log"; then
+                echo "mutant $1 rejected: $3"
+              else
+                fail "mutant $1" "failed otherwise: $(cat "$TMPDIR/$1.log")"
+              fi
+            }
+
+            failedUnit() {
+              setup "failed unit" nixos
+              printf 'broken.service loaded failed failed Broken\n' >"$r/failed"
+              judge
+              fails "failed unit broken.service"
+            }
 
             # An activation script that fails, as a secrets install does,
             # leaves the new system running and no unit failed.
-            setup "comin records the deployment as failed" nixos
-            comin_status=failed comin_error="command $r/sys/new/bin/switch-to-configuration switch fails with exit status 2"
-            judge
-            fails "comin records the deployment as failed: command $r/sys/new/bin/switch-to-configuration switch fails with exit status 2"
+            cominRecordsTheDeploymentAsFailed() {
+              setup "comin records the deployment as failed" nixos
+              comin_status=failed comin_error="command $r/sys/new/bin/switch-to-configuration switch fails with exit status 2"
+              judge
+              fails "comin records the deployment as failed: command $r/sys/new/bin/switch-to-configuration switch fails with exit status 2"
+            }
 
-            setup "darwin, comin records the deployment as failed" darwin
-            comin_status=failed comin_error="system activation command $r/sys/new/activate fails with exit status 1"
-            judge
-            fails "comin records the deployment as failed: system activation command"
+            darwinCominRecordsTheDeploymentAsFailed() {
+              setup "darwin, comin records the deployment as failed" darwin
+              comin_status=failed comin_error="system activation command $r/sys/new/activate fails with exit status 1"
+              judge
+              fails "comin records the deployment as failed: system activation command"
+            }
 
             # Without a verdict from comin, or with another than done, the
             # deployment is not known to have succeeded.
-            setup "comin gives no status" nixos
-            comin_status=
-            judge
-            fails "comin gave no status for the deployment"
+            cominGivesNoStatus() {
+              setup "comin gives no status" nixos
+              comin_status=
+              judge
+              fails "comin gave no status for the deployment"
+            }
 
-            setup "comin gives another status" nixos
-            comin_status=running
-            judge
-            fails "comin gives the deployment the status running, not done"
+            cominGivesAnotherStatus() {
+              setup "comin gives another status" nixos
+              comin_status=running
+              judge
+              fails "comin gives the deployment the status running, not done"
+            }
 
-            setup "wrong closure" nixos
-            echo "$r/sys/other" >"$r/out-path"
-            judge
-            fails "not the deployed $r/sys/other"
+            wrongClosure() {
+              setup "wrong closure" nixos
+              echo "$r/sys/other" >"$r/out-path"
+              judge
+              fails "not the deployed $r/sys/other"
+            }
 
-            setup "unreachable cache" nixos
-            rm "$r/cache/nix-cache-info"
-            judge
-            fails "the cache"
+            unreachableCache() {
+              setup "unreachable cache" nixos
+              rm "$r/cache/nix-cache-info"
+              judge
+              fails "the cache"
+            }
 
             # The cache answers only after the first probes; the settle
             # period's retries find it.
-            setup "cache back within the settle" nixos
-            rm "$r/cache/nix-cache-info"
-            late=$r/cache/nix-cache-info
-            jq '.settle = 3' "$r/health.json" >"$r/h" && mv "$r/h" "$r/health.json"
-            judge
-            passes
+            cacheBackWithinTheSettle() {
+              setup "cache back within the settle" nixos
+              rm "$r/cache/nix-cache-info"
+              late=$r/cache/nix-cache-info
+              jq '.settle = 3' "$r/health.json" >"$r/h" && mv "$r/h" "$r/health.json"
+              judge
+              passes
+            }
 
-            setup "unreachable forge" nixos
-            rm "$r/forge/info/refs"
-            judge
-            fails "the forge"
+            unreachableForge() {
+              setup "unreachable forge" nixos
+              rm "$r/forge/info/refs"
+              judge
+              fails "the forge"
+            }
 
-            setup "collector down" nixos
-            touch "$r/collector-down"
-            judge
-            fails "the collector opentelemetry-collector is not running"
+            collectorDown() {
+              setup "collector down" nixos
+              touch "$r/collector-down"
+              judge
+              fails "the collector opentelemetry-collector is not running"
+            }
 
-            setup "record names another closure" nixos
-            jq -n -c --arg c "$r/sys/other" '{host: "pyrite", kind: "activation", closure: $c, ts: "2026-12-01T00:01:00.000Z"}' \
-              >>"$r/var/log/deploy-record.jsonl"
-            judge
-            fails "the newest activation line in the deploy record names another closure"
+            recordNamesAnotherClosure() {
+              setup "record names another closure" nixos
+              jq -n -c --arg c "$r/sys/other" '{host: "pyrite", kind: "activation", closure: $c, ts: "2026-12-01T00:01:00.000Z"}' \
+                >>"$r/var/log/deploy-record.jsonl"
+              judge
+              fails "the newest activation line in the deploy record names another closure"
+            }
 
             # A deploy's hold appended while comin deploys names the closure
             # the deployer will activate next; it is not an activation.
-            setup "hold for another closure after the activation" nixos
-            jq -n -c --arg c "$r/sys/other" '{host: "pyrite", kind: "hold", hold: "h1", by: "op", commit: "eeee", closure: $c, until: "2026-12-02T00:01:00.000Z", ts: "2026-12-01T00:01:00.000Z"}' \
-              >>"$r/var/log/deploy-record.jsonl"
-            judge
-            passes
+            holdForAnotherClosureAfterTheActivation() {
+              setup "hold for another closure after the activation" nixos
+              jq -n -c --arg c "$r/sys/other" '{host: "pyrite", kind: "hold", hold: "h1", by: "op", commit: "eeee", closure: $c, until: "2026-12-02T00:01:00.000Z", ts: "2026-12-01T00:01:00.000Z"}' \
+                >>"$r/var/log/deploy-record.jsonl"
+              judge
+              passes
+            }
 
             # A comin holding its lock never answers the status read, which
             # ends after the fixture's cominTimeout of 1 s.
-            setup "comin status never answers" nixos
-            touch "$r/comin-hangs"
-            judge
-            fails "comin status did not answer within 1 s"
-            [ "$took" -le 3 ] || fail "$case" "the health check took $took s"
+            cominStatusNeverAnswers() {
+              setup "comin status never answers" nixos
+              touch "$r/comin-hangs"
+              judge
+              fails "comin status did not answer within 1 s"
+              [ "$took" -le 3 ] || fail "$case" "the health check took $took s"
+            }
 
             # A unit already failed when the gate armed the watcher is not
             # the generation's; a unit failing since is.
-            setup "failed before the arm" nixos
-            printf 'old.service loaded failed failed Old\n' >"$r/failed"
-            echo '{"id":"${watchId}","units":["old.service"]}' >"$r/failed-at-arm.json"
-            judge
-            passes
+            failedBeforeTheArm() {
+              setup "failed before the arm" nixos
+              printf 'old.service loaded failed failed Old\n' >"$r/failed"
+              echo '{"id":"${watchId}","units":["old.service"]}' >"$r/failed-at-arm.json"
+              judge
+              passes
+            }
 
-            setup "failed since the arm" nixos
-            printf 'old.service loaded failed failed Old\nnew.service loaded failed failed New\n' >"$r/failed"
-            echo '{"id":"${watchId}","units":["old.service"]}' >"$r/failed-at-arm.json"
-            judge
-            fails "failed unit new.service"
-            jq -e 'select(.kind == "rejected") | .reason | contains("old.service") | not' "$r/var/log/deploy-record.jsonl" >/dev/null \
-              || fail "$case" "the reason names the unit failed before the arm"
+            failedSinceTheArm() {
+              setup "failed since the arm" nixos
+              printf 'old.service loaded failed failed Old\nnew.service loaded failed failed New\n' >"$r/failed"
+              echo '{"id":"${watchId}","units":["old.service"]}' >"$r/failed-at-arm.json"
+              judge
+              fails "failed unit new.service"
+              jq -e 'select(.kind == "rejected") | .reason | contains("old.service") | not' "$r/var/log/deploy-record.jsonl" >/dev/null \
+                || fail "$case" "the reason names the unit failed before the arm"
+            }
 
-            setup "darwin pass" darwin
-            judge
-            passes
+            darwinPass() {
+              setup "darwin pass" darwin
+              judge
+              passes
+            }
 
             # Without a snapshot of the arm every stopped failed job counts.
-            setup "darwin failed job, no snapshot" darwin
-            printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t78\torg.nixos.broken\n' >"$r/launchctl-list"
-            judge
-            fails "launchd job org.nixos.broken last exited 78"
+            darwinFailedJobNoSnapshot() {
+              setup "darwin failed job, no snapshot" darwin
+              printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t78\torg.nixos.broken\n' >"$r/launchctl-list"
+              judge
+              fails "launchd job org.nixos.broken last exited 78"
+            }
 
             # A job stopped with the status it had when the gate armed the
             # watcher failed before the generation; a job failing since, or
             # stopped with another status, failed under it.
-            setup "darwin failed before the arm" darwin
-            printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t78\torg.nixos.broken\n' >"$r/launchctl-list"
-            echo '{"id":"${watchId}","jobs":{"org.nixos.broken":"78"}}' >"$r/failed-at-arm.json"
-            judge
-            passes
+            darwinFailedBeforeTheArm() {
+              setup "darwin failed before the arm" darwin
+              printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t78\torg.nixos.broken\n' >"$r/launchctl-list"
+              echo '{"id":"${watchId}","jobs":{"org.nixos.broken":"78"}}' >"$r/failed-at-arm.json"
+              judge
+              passes
+            }
 
-            setup "darwin failed since the arm" darwin
-            printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t78\torg.nixos.broken\n-\t1\torg.nixos.new\n' >"$r/launchctl-list"
-            echo '{"id":"${watchId}","jobs":{"org.nixos.broken":"78"}}' >"$r/failed-at-arm.json"
-            judge
-            fails "launchd job org.nixos.new last exited 1"
-            jq -e 'select(.kind == "rejected") | .reason | contains("org.nixos.broken") | not' "$r/var/log/deploy-record.jsonl" >/dev/null \
-              || fail "$case" "the reason names the job failed before the arm"
+            darwinFailedSinceTheArm() {
+              setup "darwin failed since the arm" darwin
+              printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t78\torg.nixos.broken\n-\t1\torg.nixos.new\n' >"$r/launchctl-list"
+              echo '{"id":"${watchId}","jobs":{"org.nixos.broken":"78"}}' >"$r/failed-at-arm.json"
+              judge
+              fails "launchd job org.nixos.new last exited 1"
+              jq -e 'select(.kind == "rejected") | .reason | contains("org.nixos.broken") | not' "$r/var/log/deploy-record.jsonl" >/dev/null \
+                || fail "$case" "the reason names the job failed before the arm"
+            }
 
-            setup "darwin exit status changed since the arm" darwin
-            printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t1\torg.nixos.broken\n' >"$r/launchctl-list"
-            echo '{"id":"${watchId}","jobs":{"org.nixos.broken":"78"}}' >"$r/failed-at-arm.json"
-            judge
-            fails "launchd job org.nixos.broken last exited 1"
+            darwinExitStatusChangedSinceTheArm() {
+              setup "darwin exit status changed since the arm" darwin
+              printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t1\torg.nixos.broken\n' >"$r/launchctl-list"
+              echo '{"id":"${watchId}","jobs":{"org.nixos.broken":"78"}}' >"$r/failed-at-arm.json"
+              judge
+              fails "launchd job org.nixos.broken last exited 1"
+            }
 
             # A kept-alive job relaunched after a failure runs with its last
             # exit status still non-zero.
-            setup "darwin running job, failed before" darwin
-            printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n530\t-9\torg.nixos.nix-daemon\n' >"$r/launchctl-list"
-            judge
-            passes
+            darwinRunningJobFailedBefore() {
+              setup "darwin running job, failed before" darwin
+              printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n530\t-9\torg.nixos.nix-daemon\n' >"$r/launchctl-list"
+              judge
+              passes
+            }
+
+            # unactivated <case> <inhibitor of old> <of new> <system at the arm>:
+            # comin records the release as done and activated nothing of it.
+            unactivated() {
+              setup "$1" nixos
+              stays=1
+              echo "{\"dbus-implementation\":\"$2\",\"dropped\":\"x\"}" >"$r/sys/old/switch-inhibitors"
+              echo "{\"dbus-implementation\":\"$3\",\"added\":\"y\"}" >"$r/sys/new/switch-inhibitors"
+              echo "{\"id\":\"${watchId}\",\"units\":[],\"running\":\"$r/sys/$4\"}" >"$r/failed-at-arm.json"
+              jq -n -c --arg c "$r/sys/old" '{host: "pyrite", kind: "activation", closure: $c, ts: "2026-12-01T00:00:00.000Z"}' \
+                >"$r/var/log/deploy-record.jsonl"
+              judge
+              [ "$status" = 1 ] && [ ! -e "$r/rollbacks" ] && [ "$(count converged)$(count rejected)" = 01 ] \
+                || fail "$case" "exited $status: $(cat "$r/health.log"); $(cat "$r/var/log/deploy-record.jsonl")"
+              reason=$(jq -r 'select(.kind == "rejected").reason' "$r/var/log/deploy-record.jsonl")
+            }
+            needsRestart() {
+              unactivated "a release only a restart takes" dbus broker old
+              want="run \`nix-env -p $r/nix/var/nix/profiles/system --set $r/sys/new && $r/sys/new/bin/switch-to-configuration boot\`, then restart it"
+              [[ $reason == "comin activated nothing, because the release changes dbus-implementation, which "*"$want" ]] \
+                || fail "$case" "wrong reason: $reason"
+            }
+            sameInhibitors() {
+              unactivated "not activated, the inhibitors unchanged" dbus dbus old
+              [[ $reason == "the running system is $r/sys/old, not the deployed $r/sys/new; "* ]] || fail "$case" "wrong reason: $reason"
+            }
+            ranElsewhere() {
+              unactivated "another system runs than at the arm" dbus broker first
+              [[ $reason == "the running system is $r/sys/old, not the deployed $r/sys/new; "* ]] || fail "$case" "wrong reason: $reason"
+            }
+
+            # apart <command>...: a case on its own, at most 8 at once,
+            # since each spends its time waiting for the watcher's polls.
+            # collect prints what they said and fails the check for a failed one.
+            mkdir "$TMPDIR/apart"
+            started=0
+            apart() {
+              while [ "$(jobs -rp | wc -l)" -ge 8 ]; do wait -n || true; done
+              started=$((started + 1))
+              (
+                failed=0
+                "$@"
+                [ "$failed" = 0 ]
+              ) >"$TMPDIR/apart/$started.log" 2>&1 || touch "$TMPDIR/apart/$started.failed" &
+            }
+            collect() {
+              wait
+              cat "$TMPDIR/apart/"*.log
+              [ -z "$(find "$TMPDIR/apart" -name '*.failed')" ] || failed=1
+            }
+
+            for run in passing windowEnded failedUnit cominRecordsTheDeploymentAsFailed \
+              darwinCominRecordsTheDeploymentAsFailed cominGivesNoStatus cominGivesAnotherStatus wrongClosure \
+              unreachableCache cacheBackWithinTheSettle unreachableForge collectorDown \
+              recordNamesAnotherClosure holdForAnotherClosureAfterTheActivation cominStatusNeverAnswers failedBeforeTheArm \
+              failedSinceTheArm darwinPass darwinFailedJobNoSnapshot darwinFailedBeforeTheArm \
+              darwinFailedSinceTheArm darwinExitStatusChangedSinceTheArm darwinRunningJobFailedBefore \
+              needsRestart sameInhibitors ranElsewhere; do
+              apart "$run"
+            done
+            apart startUpFails fails "ended with status 1: no space left on /boot"
+            apart startUpFails hangs "did not end in time and was stopped"
+            apart mutantFails startUpFirst ${mutants.startUpFirst} "the start-up system was set" windowEnded
+            apart mutantFails refusalIgnored ${mutants.refusalIgnored} "the start-up system was set" windowEnded
+            apart mutantFails lineBeforeStartUp ${mutants.lineBeforeStartUp} "the start-up step ran as: profile line boot" passing
+            apart mutantFails lineAfterFailure ${mutants.lineAfterFailure} "a line was appended" startUpFails fails "no space"
+            apart mutantFails unbounded ${mutants.unbounded} "the health check took" startUpFails hangs "did not end"
+            withoutNixEnv() { unit=$TMPDIR/unit-without-nix-env passing; }
+            apart mutantFails unitWithoutNixEnv ${self'.packages.fleet-converge-health} "nix-env could not run" withoutNixEnv
+            apart mutantFails inhibitorsUnread ${mutants.inhibitorsUnread} "wrong reason: the running system is" needsRestart
+            apart mutantFails everyUnchanged ${mutants.everyUnchanged} "wrong reason: comin activated nothing" sameInhibitors
+            apart mutantFails fromAnySystem ${mutants.fromAnySystem} "wrong reason: comin activated nothing" ranElsewhere
+            collect
 
             [ "$failed" = 0 ]
             touch $out

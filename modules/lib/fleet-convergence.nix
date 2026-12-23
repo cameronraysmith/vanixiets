@@ -63,10 +63,11 @@ let
     mode = "0700";
     group = "";
   };
-  # The profile comin sets for each switch, on NixOS and darwin alike (comin
-  # internal/profile/profile.go). On darwin comin also sets the system
-  # profile, which macOS starts from; on NixOS it leaves that profile alone.
-  cominProfile = "/nix/var/nix/profiles/system-profiles/comin";
+  # What comin does with a release on NixOS: activate it, with no boot entry
+  # and no profile, so a host that restarts before the release is confirmed
+  # starts the last confirmed system. fleet-converge-health makes a confirmed
+  # release the system the host starts from.
+  operation = "test";
   gateConfigEtc = "fleet-converge/gate.json";
   healthConfigEtc = "fleet-converge/health.json";
   # The ntfy client, token file and topic of a converging host's posts,
@@ -197,7 +198,7 @@ let
   #   class                 "nixos" or "darwin"
   #   configurationRevision system.configurationRevision
   #   comin                 null when comin is not enabled, else
-  #     remotes             [ { url; credential; branch; testing; } ]
+  #     remotes             [ { url; credential; branch; operation; testing; } ]
   #     confirmer           deployConfirmer.mode
   #     exporter            { address; port; }
   #     grpcSocket          { mode; group; } of comin's gRPC socket
@@ -251,6 +252,9 @@ let
             ++ lib.optional (
               wave != null && r.branch != branchOf wave
             ) "${name}'s comin follows ${r.branch}, not ${branchOf wave} (wave ${toString wave})"
+            ++
+              lib.optional (nixos && r.operation != operation)
+                "${name}'s comin deploys ${r.branch} with the operation ${r.operation}, not ${operation}, so a release would be the system it starts from before it is confirmed"
             ++
               lib.optional (r.testing != "")
                 "${name}'s comin follows the testing branch ${r.testing}, whose signed head it would deploy ahead of its wave's branch"
@@ -413,6 +417,7 @@ let
                 || (r.auth.ssh_deploy_key_path or "") != ""
                 || (r.auth.ssh_agent_sock_path or null) != null;
               branch = r.branches.main.name;
+              inherit (r.branches.main) operation;
               testing = r.branches.testing.name;
             }) cfg.remotes;
             confirmer = cfg.deployConfirmer.mode;
@@ -478,9 +483,9 @@ let
       signersRestart = lib.getExe packages.fleet-converge-health.signers;
     };
 
-  # What had failed when the gate armed the watcher, the NixOS units or the
-  # darwin org.nixos.* jobs, written by the gate and read by
-  # fleet-converge-health.
+  # The system the host ran and what had failed (the NixOS units or the darwin
+  # org.nixos.* jobs) when the gate armed the watcher, written by the gate and
+  # read by it and fleet-converge-health.
   failedAtArm = "/run/fleet-converge/failed-at-arm.json";
   # The generation comin's post-build command hands to the gate's own unit or
   # job, which waits up to submitWait seconds for comin to submit it.
@@ -488,6 +493,23 @@ let
   # The gate's refusal of the pending generation, kept where a reboot leaves
   # it, unlike /run, so a laptop that restarts within the hour still posts.
   refusal = "/var/lib/fleet-converge/refusal.json";
+
+  # Read by both fleet-converge-gate and fleet-converge-health: what the
+  # start-up step of a confirmed release (start_up.py) works on. startUpTimeout
+  # is how long the step may take before it is told to stop, and startUpGrace how
+  # long it then has before it is killed, long since a boot loader's installer
+  # on a slow disk is broken by the kill alone; in the gate's case both pass while it holds the
+  # deploy record's lock, on which every hold and activation line waits.
+  # startUpPosted names the generation whose failed step was posted; it goes
+  # with a restart, as the verdicts of the watcher do.
+  startUpConfig = {
+    currentSystem = "/run/current-system";
+    profile = "/nix/var/nix/profiles/system";
+    startUpTimeout = 120;
+    startUpGrace = 60;
+    startUpPosted = "/run/fleet-converge/start-up-posted";
+    post = "/etc/${postConfigEtc}";
+  };
 
   # What fleet-converge-gate reads on a host, installed under
   # /etc/${gateConfigEtc} by the host's convergence module.
@@ -504,7 +526,18 @@ let
     inherit failedAtArm afterBuild refusal;
     submitWait = 30;
     refusalPostAfter = 3600;
-    post = "/etc/${postConfigEtc}";
+    # Where the rollback watcher keeps the verdicts; /var/run is /run on NixOS.
+    verdicts = "/var/run/fleet-deploy";
+    # Held by switch-to-configuration for its whole run; no Mac has it.
+    activationLock = "/run/nixos/switch-to-configuration.lock";
+    inherit (startUpConfig)
+      currentSystem
+      profile
+      startUpTimeout
+      startUpGrace
+      startUpPosted
+      post
+      ;
   };
 
   # What fleet-converge-health reads on a host of `class` ("nixos" or
@@ -516,8 +549,6 @@ let
     host = name;
     inherit class;
     record = "/var/log/deploy-record.jsonl";
-    currentSystem = "/run/current-system";
-    profile = cominProfile;
     settle = 60;
     probeTimeout = 10;
     probeInterval = 5;
@@ -530,6 +561,14 @@ let
       cache = "${config.flake.lib.fleetDeployer.requestConfig.cacheStore}/nix-cache-info";
     };
     collector = if class == "nixos" then "opentelemetry-collector" else "org.nixos.otelcol";
+    inherit (startUpConfig)
+      currentSystem
+      profile
+      startUpTimeout
+      startUpGrace
+      startUpPosted
+      post
+      ;
   };
 in
 {
@@ -553,7 +592,8 @@ in
       allowedSignersText
       exporter
       grpcSocket
-      cominProfile
+      operation
+      startUpConfig
       topic
       gateConfigEtc
       healthConfigEtc

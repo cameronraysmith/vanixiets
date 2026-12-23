@@ -9,17 +9,39 @@
   flock,
   jq,
 }:
-writeShellApplication {
-  name = "deploy-record-append";
-  runtimeInputs = [
-    coreutils
-    flock
-    jq
-  ];
+let
   text = builtins.readFile ./deploy-record-append.sh;
-  meta = {
-    description = "Append one line to the host's deploy record under its lock, with a strictly increasing millisecond timestamp";
-    license = lib.licenses.mit;
-    mainProgram = "deploy-record-append";
-  };
-}
+  build =
+    name: description: text:
+    writeShellApplication {
+      inherit name text;
+      runtimeInputs = [
+        coreutils
+        flock
+        jq
+      ];
+      meta = {
+        inherit description;
+        license = lib.licenses.mit;
+        mainProgram = name;
+      };
+    };
+  begin = lib.splitString "# package.nix cuts this block" text;
+  end = lib.splitString "# end of the lock block\n" (lib.last begin);
+in
+(build "deploy-record-append"
+  "Append one line to the host's deploy record under its lock, with a strictly increasing millisecond timestamp"
+  text
+).overrideAttrs
+  {
+    # The same program without the lock, for fleet-converge-gate alone, which
+    # calls it while it holds the lock; the program itself would wait for its
+    # own caller. No host installs it.
+    passthru.held =
+      build "deploy-record-append-held" "deploy-record-append for a caller that holds the record's lock"
+        (
+          lib.throwIf (
+            lib.length begin != 2 || lib.length end != 2
+          ) "deploy-record-append.sh has no lock block to cut" (lib.head begin + lib.last end)
+        );
+  }

@@ -78,7 +78,10 @@ let
               name = "origin";
               url = fleetConvergence.remote;
               branches = {
-                main.name = fleetConvergence.branchOf (fleetConvergence.waveOf fleetConvergence.waves name);
+                main = {
+                  name = fleetConvergence.branchOf (fleetConvergence.waveOf fleetConvergence.waves name);
+                  operation = lib.mkIf pkgs.stdenv.hostPlatform.isLinux fleetConvergence.operation;
+                };
                 # comin prefers a signed testing head over the main branch,
                 # which would skip the wave's soak; an empty name turns
                 # testing off.
@@ -144,12 +147,13 @@ let
     { config, pkgs, ... }:
     let
       cfg = config.vanixiets.fleetConvergence;
-      # What the gate runs besides its own tools: comin, the rollback watcher
-      # and the deploy record's helper.
+      # What the gate and fleet-converge-health run besides their own tools:
+      # comin, the rollback watcher, the deploy record's helper and nix-env.
       gateTools = [
         config.services.comin.package
         pkgs.fleet-deploy-watch
         pkgs.deploy-record-append
+        config.nix.package
       ];
     in
     {

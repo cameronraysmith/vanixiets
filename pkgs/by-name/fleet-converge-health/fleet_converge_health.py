@@ -3,30 +3,30 @@
 Reads COMIN_GENERATION, COMIN_GIT_SHA, COMIN_GIT_MSG, COMIN_STATUS and
 COMIN_ERROR_MSG, and its configuration from FLEET_CONVERGE_HEALTH_CONFIG
 (default /etc/fleet-converge/health.json). After the settle period, a healthy host
-gets `fleet-deploy-watch --confirm <id>` and a convergence line, exit 0; an
-unhealthy one gets `fleet-deploy-watch --reject <id> <reasons>`, exit 1.
+gets, in this order, `fleet-deploy-watch --confirm <id>`; on NixOS, only if
+that was accepted, the release as the system it starts from; and a convergence
+line, exit 0. A confirmation comes first because the watcher refuses it once
+its window ended, and a start-up system set before that would be one the
+watcher is returning the host from. When the start-up step fails the release
+stays, healthy and confirmed: no line is written and the failure is posted,
+exit 1. An unhealthy host gets `fleet-deploy-watch --reject <id> <reasons>`,
+exit 1.
 """
 
 import json
 import os
-import re
 import subprocess
 import sys
 import time
 import urllib.request
 
+from start_up import convergence_line, main_commit, report_start_up_failure, set_start_up
+
 DEFAULT_CONFIG = "/etc/fleet-converge/health.json"
-TRAILER = re.compile(r"^Main:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 
 
 def run(*argv):
     return subprocess.run(argv, capture_output=True, text=True)
-
-
-def main_commit(message):
-    """The Main: trailer of the deploy commit, or None unless it names one."""
-    found = TRAILER.findall((message or "").strip().split("\n\n")[-1])
-    return found[0] if len(found) == 1 else None
 
 
 class Unanswered(Exception):
@@ -49,22 +49,6 @@ def deployed_closure(config, uuid):
     for g in (state.get("store") or {}).get("generations") or []:
         if g.get("uuid") == uuid:
             return g.get("out_path") or None
-    return None
-
-
-def generation_number(config, closure):
-    """N of the <profile>-N-link that comin's profile names, when that
-    generation's system is the deployed closure and the running system; a
-    profile that still names a generation the watcher rolled back from, or a
-    system activated around comin, gives none."""
-    profile = config["profile"]
-    link = os.readlink(profile) if os.path.islink(profile) else ""
-    m = re.fullmatch(re.escape(os.path.basename(profile)) + r"-([0-9]+)-link", os.path.basename(link))
-    if not m:
-        return None
-    system = os.path.realpath(os.path.join(os.path.dirname(profile), link))
-    if system == os.path.realpath(closure) == os.path.realpath(config["currentSystem"]):
-        return m.group(1)
     return None
 
 
@@ -110,10 +94,10 @@ def settle(config):
 
 
 def failed_at_arm(config, watch_id):
-    """What fleet-converge-gate found failed when it armed this watcher: the
-    failed units under "units" (NixOS), the stopped org.nixos.* jobs and
-    their last exit statuses under "jobs" (darwin); empty without a snapshot
-    for this id."""
+    """What fleet-converge-gate found when it armed this watcher: the system
+    the host ran under "running", the failed units under "units" (NixOS), the
+    stopped org.nixos.* jobs and their last exit statuses under "jobs"
+    (darwin); empty without a snapshot for this id."""
     try:
         with open(config["failedAtArm"]) as f:
             snapshot = json.load(f)
@@ -136,18 +120,50 @@ def deployment_problem(status, error):
     return f"comin gives the deployment the status {status}, not done"
 
 
-def problems(config, closure, silent, before, unanswered=None):
+def read_inhibitors(system):
+    try:
+        with open(os.path.join(system, "switch-inhibitors")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def restart_needed(config, closure, running, before):
+    """Why only a restart takes a release that comin records as done while the
+    host still runs the system it ran when the watcher was armed, or None.
+
+    comin compares the switch inhibitors of the running system and the
+    release, as switch-to-configuration does before a test or a switch, and
+    where one that both name differs it computes no operation for `test`: it
+    activates nothing and records the deployment as done."""
+    if config["class"] != "nixos" or running is None or before.get("running") != running:
+        return None
+    old, new = read_inhibitors(running), read_inhibitors(closure)
+    changed = sorted(name for name, value in old.items() if name in new and new[name] != value)
+    if not changed:
+        return None
+    return (
+        f"comin activated nothing, because the release changes {', '.join(changed)}, which NixOS lists as a switch inhibitor: "
+        f"a component a running system must not be switched to; only a restart takes such a release: as root on {config['host']}, run "
+        f"`nix-env -p {config['profile']} --set {closure} && {closure}/bin/switch-to-configuration boot`, then restart it"
+    )
+
+
+def problems(config, closure, silent, before, unanswered=None, done=True):
     found = []
     # The running system first: an activation can write its deploy record and
     # exit 0 without relinking /run/current-system.
     running = os.path.realpath(config["currentSystem"]) if os.path.exists(config["currentSystem"]) else None
+    restart = restart_needed(config, closure, running, before) if done and closure not in (None, running) else None
     if unanswered is not None:
         found.append(unanswered)
     elif closure is None:
         found.append("comin reports no out path for the deployed generation")
+    elif restart is not None:
+        found.append(restart)
     elif running != closure:
         found.append(f"the running system is {running or '(unreadable)'}, not the deployed {closure}")
-    if closure is not None and newest_closure(config["record"]) != closure:
+    if closure is not None and restart is None and newest_closure(config["record"]) != closure:
         found.append("the newest activation line in the deploy record names another closure")
     if config["class"] == "nixos":
         failed = run("systemctl", "--failed", "--no-legend", "--plain")
@@ -196,7 +212,7 @@ def main():
         closure, unanswered = None, str(e)
     refused = deployment_problem(os.environ.get("COMIN_STATUS"), os.environ.get("COMIN_ERROR_MSG"))
     found = [refused] if refused else []
-    found += problems(config, closure, silent, failed_at_arm(config, watch_id), unanswered)
+    found += problems(config, closure, silent, failed_at_arm(config, watch_id), unanswered, done=refused is None)
     if found:
         reason = "; ".join(found)
         print(f"fleet-converge-health: {host}: generation {uuid} fails: {reason}")
@@ -208,11 +224,13 @@ def main():
     if verdict.returncode != 0:
         print(f"fleet-converge-health: {host}: healthy, but the watcher refused the confirmation: {verdict.stderr.strip()}", file=sys.stderr)
         return 1
-    line = {"host": host, "kind": "converged", "converged": deploy, "commit": main_commit(os.environ.get("COMIN_GIT_MSG")),
-            "closure": closure}
-    generation = generation_number(config, closure)
-    if generation is not None:
-        line["generation"] = generation
+    commit = main_commit(os.environ.get("COMIN_GIT_MSG"))
+    if config["class"] == "nixos":
+        why = set_start_up(config, closure)
+        if why is not None:
+            print(f"fleet-converge-health: {report_start_up_failure(config, uuid, commit, closure, why)}", file=sys.stderr)
+            return 1
+    line = convergence_line(config, deploy, commit, closure)
     appended = run("deploy-record-append", "--file", config["record"], json.dumps(line))
     if appended.returncode != 0:
         print(f"fleet-converge-health: {host}: could not append the convergence line: {appended.stderr.strip()}", file=sys.stderr)

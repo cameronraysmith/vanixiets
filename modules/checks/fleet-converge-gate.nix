@@ -10,7 +10,8 @@
 # Needs-push is also judged against a git repository standing in for
 # comin's, with deploy heads a host can sleep through, a host with no
 # attributed commit, and a path dropped from the push-only list.
-# Then the gate runs whole against stand-ins for comin and systemd, with the
+# Then the gate runs whole, on the PATH of its unit and no other program,
+# against stand-ins for comin and systemd, with the
 # real deploy-record-append: a hold whose append holds the record's lock when
 # the gate starts is read and refused, and a hold appended while the gate
 # accepts lands only after comin's acceptance and after comin shows the
@@ -28,7 +29,29 @@
 # failed post; the file survives a restart that empties /run and /tmp, an
 # acceptance removes it, and an observe-only host keeps none and posts
 # nothing. Each of those has a mutant that fails with its message.
-{ lib, self, ... }:
+# A pending generation waits while another watcher runs, and none is armed;
+# this generation's own watcher is replaced, and one left behind for a release
+# comin never took is ended, while one whose release comin has, or whose host
+# changed, stays. The arm passes the system the
+# host runs and the one it starts from.
+# Last, the pass that finishes an interrupted confirmation, over a fixture
+# host: with the accepted verdict on disk it repeats the start-up step and
+# writes the line, once; after a restart it writes the line only when the host
+# runs the release and starts from it; it does nothing under a hold, beside a
+# watcher, while comin deploys, or for a release that is not done, rejected,
+# unconfirmed or not running; a hold appended meanwhile lands after its line;
+# a step that fails is posted once and tried again. finishMutants names the
+# mutant of each rule.
+{
+  lib,
+  self,
+  inputs,
+  withSystem,
+  ...
+}:
+let
+  host = import ./_converging-host.nix { inherit self inputs withSystem; };
+in
 {
   perSystem =
     {
@@ -92,6 +115,18 @@
         // {
           closure = c2;
         };
+      olderHoldRecord = baseRecord ++ [
+        (
+          deployHold "2026-11-30T13:00:00.000Z" m1
+          // {
+            hold = "r-0";
+            by = "raquel";
+            ts = "2026-11-30T09:59:00.000Z";
+          }
+        )
+        (deployHold "2026-11-30T13:00:00.000Z" m1)
+        release
+      ];
       baseRecord = [
         (activation c1 "2026-11-29T07:59:00Z")
         converged
@@ -111,6 +146,7 @@
           descends.${m1} = true;
           needsPush.${m1} = [ ];
           inherit mainTime;
+          watchers = [ ];
         };
         generation = {
           uuid = "6d1f0b3a-0c4e-4f7e-9a51-3b2a1c0d9e8f";
@@ -152,6 +188,12 @@
             )
           ];
           code = "hold";
+        };
+        # A session's hold still stands after a newer deploy released its own.
+        hold-older-stands = {
+          record = olderHoldRecord;
+          code = "hold";
+          reason = "held by raquel";
         };
         hold-expired = {
           record = baseRecord ++ [ (hold "2026-11-30T11:00:00.000Z" m1) ];
@@ -303,6 +345,23 @@
           };
           code = "observe-only";
         };
+        other-watcher = {
+          set.facts.watchers = [ "fleet-deploy-watch-0123456789ab" ];
+          code = "watcher";
+          reason = "fleet-deploy-watch-0123456789ab runs";
+        };
+        watchers-unread = {
+          set.facts = {
+            watchers = null;
+            watchersUnread = "No such file or directory";
+          };
+          code = "watcher";
+          reason = "could not be read: No such file or directory";
+        };
+        activating = {
+          set.facts.activating = true;
+          code = "activating";
+        };
         deploying = {
           set.facts = base.facts // {
             deploying = true;
@@ -441,7 +500,8 @@
           echo hold >>"$TMPDIR/events"
         ) </dev/null >/dev/null 2>&1 &
       '';
-      # comin status: the second read is the one inside the acceptance; with
+      # comin status: the first read is that of the pass that finishes an
+      # interrupted confirmation, the third the one inside the acceptance; with
       # $TMPDIR/race present it starts a hold's append there, and with
       # $TMPDIR/append-on-accept the acceptance does. After the acceptance,
       # comin shows the generation started once $TMPDIR/starts-after reads
@@ -450,6 +510,7 @@
       # While $TMPDIR/submit-after counts down from n, or holds `never`, comin
       # shows the generation built but not yet submitted for deployment.
       cominStub = pkgs.writeShellScript "comin" ''
+        PATH=$BUILDER_PATH
         case "$1" in
           status)
             echo x >>"$TMPDIR/status-reads"
@@ -459,10 +520,10 @@
               jq '.deploy_confirmer.submitted = ""' "$TMPDIR/comin-state.json"
               exit 0
             fi
-            if [ -e "$TMPDIR/hang-recheck" ] && [ "$(wc -l <"$TMPDIR/status-reads")" = 2 ]; then
+            if [ -e "$TMPDIR/hang-recheck" ] && [ "$(wc -l <"$TMPDIR/status-reads")" = 3 ]; then
               exec sleep 10
             fi
-            if [ -e "$TMPDIR/race" ] && [ "$(wc -l <"$TMPDIR/status-reads")" = 2 ]; then
+            if [ -e "$TMPDIR/race" ] && [ "$(wc -l <"$TMPDIR/status-reads")" = 3 ]; then
               ${holdAppend}
             fi
             if grep -qx accept "$TMPDIR/events" 2>/dev/null; then
@@ -499,6 +560,10 @@
             activationWait = 60;
             confirmWindow = 30;
             cominCommand = cominStub;
+            currentSystem = "LIVE/running";
+            profile = "LIVE/profile";
+            verdicts = "LIVE/verdicts";
+            activationLock = "LIVE/activation.lock";
           }
         )
       );
@@ -517,10 +582,110 @@
           --args "''${headers[@]}" >>"$REFUSAL_ROOT/posts"
         exit "$status"
       '';
+      # name -> { the text replaced; its replacement; the finishing case that
+      # fails; what it says }.
+      finishMutants = {
+        underHold = {
+          from = "if active_hold(entries, datetime.now(timezone.utc)) is not None:";
+          to = "if False:";
+          case = "held";
+          says = "held: acted";
+        };
+        besideWatcher = {
+          from = "if watchers != []:";
+          to = "if False:";
+          case = "watched";
+          says = "watched: acted";
+        };
+        whileDeploying = {
+          from = ''if deployer.get("is_deploying") or deployer.get("generation_to_deploy"):'';
+          to = "if False:";
+          case = "deploying";
+          says = "deploying: acted";
+        };
+        besideActivation = {
+          from = "        if activation_runs(config):";
+          to = "        if False:";
+          case = "activating";
+          says = "activating: acted";
+        };
+        notDone = {
+          from = ''if deployment.get("status") != "done" or not '';
+          to = "if not ";
+          case = "failed";
+          says = "failed: acted";
+        };
+        everyPass = {
+          from = "if any(line.get(kind) == deploy";
+          to = "if False and any(line.get(kind) == deploy";
+          case = "stopped";
+          says = "stopped: the second pass acted";
+        };
+        anySystem = {
+          from = ''if os.path.realpath(config["currentSystem"]) != closure:'';
+          to = "if False:";
+          case = "restartedInside";
+          says = "restartedInside: acted";
+        };
+        anyVerdict = {
+          from = "elif verdict is not None or os.path";
+          to = "elif os.path";
+          case = "unconfirmed";
+          says = "unconfirmed: acted";
+        };
+        anyStartUp = {
+          from = ''elif verdict is not None or os.path.realpath(config["profile"]) != closure:'';
+          to = "elif verdict is not None:";
+          case = "startsElsewhere";
+          says = "startsElsewhere: acted";
+        };
+        stepSkipped = {
+          from = "why = None if darwin else set_start_up(config, closure)";
+          to = "why = None";
+          case = "stopped";
+          says = "stopped: the start-up step ran as";
+        };
+        shellFromPath = {
+          from = ''"/bin/sh", "-c", WATCHERS'';
+          to = ''"sh", "-c", WATCHERS'';
+          case = "stopped";
+          says = "whether a rollback watcher runs could not be read: [Errno 2] No such file or directory: 'sh'";
+        };
+        neverEnds = {
+          from = "        if own_watcher(config, watch_id, watchers_now()[0] or []) is None:";
+          to = "        if True:";
+          case = "neverAccepted";
+          says = "neverAccepted: the watcher was not ended";
+        };
+        endsLostAnswer = {
+          from = ''if deployer.get("is_deploying") or watch_id in ['';
+          to = "if None in [";
+          case = "lostAnswer";
+          says = "lostAnswer: the watcher was ended";
+        };
+        endsActivated = {
+          from = ''if os.path.realpath(config["currentSystem"]) != running:'';
+          to = "if False:";
+          case = "activatedUnseen";
+          says = "activatedUnseen: the watcher was ended";
+        };
+        endsOthers = {
+          from = "if own_watcher(config, watch_id, watchers_now()[0] or []) is None:";
+          to = "if not watchers_now()[0]:";
+          case = "otherWatcher";
+          says = "otherWatcher: the watcher was ended";
+        };
+        unlocked = {
+          from = "        fcntl.flock(lock, fcntl.LOCK_EX)\n        try:\n            entries = read_record(read_lines(config[\"record\"]))\n        except Unreadable:\n";
+          to = "        try:\n            entries = read_record(read_lines(config[\"record\"]))\n        except Unreadable:\n";
+          case = "overtaken";
+          says = "overtaken: the hold landed before the pass ended";
+        };
+      };
       refusalMutants = {
         noPost = {
-          from = [ "if post is not None and not send_post(config, post):" ];
-          to = [ "if post is not None and False:" ];
+          from = [ "if post is not None:" ];
+          to = [ "if False:" ];
           says = "posts over an hour, not 1";
         };
         underHour = {
@@ -544,8 +709,8 @@
           says = "an observe-only host posted";
         };
         noRetry = {
-          from = [ "        state = held\n" ];
-          to = [ "        pass\n" ];
+          from = [ "            state = held\n" ];
+          to = [ "" ];
           says = "the failed post was not tried again";
         };
         laptopPosts = {
@@ -557,7 +722,10 @@
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        fleet-converge-gate.class = "small";
+        fleet-converge-gate = {
+          class = "medium";
+          measured = false;
+        };
       };
       checks.fleet-converge-gate =
         pkgs.runCommand "fleet-converge-gate"
@@ -565,12 +733,16 @@
             nativeBuildInputs = [
               self'.packages.fleet-converge-gate
               self'.packages.deploy-record-append
+              self'.packages.deploy-record-append.held
               pkgs.flock
               pkgs.git
               pkgs.jq
+              pkgs.procps
               pkgs.python3
             ];
             source = ../../pkgs/by-name/fleet-converge-gate/fleet_converge_gate.py;
+            # For the mutants, which run beside the packaged program.
+            PYTHONPATH = self'.packages.fleet-converge-gate.modules;
           }
           ''
             failed=0
@@ -733,6 +905,17 @@
               $'            facts["needsPush"] = {attributed: hosts}\n    else:\n        lists = push_lists(git, (main,)) or {}\n        facts["needsPush"] = {"": sorted(h for h, p in lists.items() if p)}\n'
             mutant pending-tree-only dropped-from-list 'push_lists(git, (attributed, main))' 'push_lists(git, (main,))'
             mutant renames-followed renamed-out '"--no-renames", ' ""
+            # An older hold that stands, and another watcher.
+            cp ${fixtureOf "older-hold" { }} "$TMPDIR/older-hold.fixture.json"
+            cat ${recordOf "older-hold" olderHoldRecord} >"$TMPDIR/older-hold.start.jsonl"
+            mutant newest-hold-only older-hold $'            if ended is None or ended < ts:\n                return line\n' \
+              $'            return line if ended is None or ended < ts else None\n'
+            cp ${fixtureOf "other-watcher" cases.other-watcher} "$TMPDIR/other-watcher.fixture.json"
+            cat ${recordOf "other-watcher" baseRecord} >"$TMPDIR/other-watcher.start.jsonl"
+            mutant watcher-unread other-watcher 'elif watchers:' 'elif False:'
+            cp ${fixtureOf "activating" cases.activating} "$TMPDIR/activating.fixture.json"
+            cat ${recordOf "activating" baseRecord} >"$TMPDIR/activating.start.jsonl"
+            mutant activation-ignored activating 'if facts.get("activating"):' 'if False:'
 
             # The refusal post. refusal_judge GATE OBSERVE NOW RECORD: one
             # judgement of the held fixture with the rendered refusal settings
@@ -808,6 +991,16 @@
             }
             refusal_sequence fleet-converge-gate ${rendered.refusal} >"$TMPDIR/refusal.log"
             if [ -s "$TMPDIR/refusal.log" ]; then cat "$TMPDIR/refusal.log"; failed=1; fi
+            # A lasting refusal for another's watcher posts the command that
+            # ends it.
+            jq '.facts.watchers = ["fleet-deploy-watch-0123456789ab"]' "$REFUSAL_ROOT/fixture.json" >"$REFUSAL_ROOT/watched.json"
+            rm -f "$REFUSAL_ROOT$REFUSAL" "$REFUSAL_ROOT/posts"
+            for at in 2026-11-30T21:00:00.000Z 2026-11-30T22:00:01.000Z; do
+              jq --arg now "$at" '.now = $now' "$REFUSAL_ROOT/watched.json" >"$REFUSAL_ROOT/fixture.json"
+              fleet-converge-gate --judge "$REFUSAL_ROOT/fixture.json" >/dev/null
+            done
+            jq -se 'length == 1 and (.[0].message | contains("to end the watcher on purpose, run as root on cinnabar: systemctl stop fleet-deploy-watch-0123456789ab;"))' \
+              "$REFUSAL_ROOT/posts" >/dev/null || { echo "refusal: the watcher post: $(cat "$REFUSAL_ROOT/posts" 2>/dev/null)"; failed=1; }
             # A refusal file under /run, which a restart empties.
             refusal_sequence fleet-converge-gate /run/fleet-converge/refusal.json >"$TMPDIR/refusal-run.log"
             if grep -q 'refusal: the refusal file did not survive a restart' "$TMPDIR/refusal-run.log"; then
@@ -843,10 +1036,20 @@
             # The gate run whole, with systemd's arming slowed to widen the
             # window between the record's read and comin's acceptance.
             mkdir "$TMPDIR/bin"
-            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemctl-calls"\n[ "$1" = --failed ] && echo "old.service loaded failed failed Old"\nexit 0\n' >"$TMPDIR/bin/systemctl"
-            printf '#!/bin/sh\nsleep 1\n' >"$TMPDIR/bin/systemd-run"
+            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemctl-calls"\n[ "$1" = --failed ] && echo "old.service loaded failed failed Old"\n[ "$1" = list-units ] && [ -e "$TMPDIR/bus-down" ] && { cat "$TMPDIR/bus-down" >&2; exit 1; }\n[ "$1" = list-units ] && cat "$TMPDIR/watchers" 2>/dev/null\n[ "$1" = stop ] && rm -f "$TMPDIR/watchers"\nexit 0\n' >"$TMPDIR/bin/systemctl"
+            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemd-run-calls"\nsleep 1\n' >"$TMPDIR/bin/systemd-run"
             chmod +x "$TMPDIR/bin/systemctl" "$TMPDIR/bin/systemd-run"
             export PATH=$TMPDIR/bin:$PATH
+            export BUILDER_PATH=$PATH
+            ${host.unitPath}
+            unit_path "$TMPDIR/unit" ${host.pathOf "fleet-converge-gate"}
+            unit=$TMPDIR/unit
+            packaged=$(command -v fleet-converge-gate)
+            # on_unit <command>...: run with the PATH of the gate's unit alone.
+            on_unit() { PATH=$unit timeout 60 "$@"; }
+            for program in comin fleet-deploy-watch; do
+              [ -e "$unit/$program" ] || { echo "the gate's unit has no $program"; failed=1; }
+            done
             git init -q -b main "$TMPDIR/live-repo"
             mkdir -p "$TMPDIR/live-repo/modules/lib"
             echo '{"pyrite": ["sops/machines/pyrite"]}' >"$TMPDIR/live-repo/modules/lib/fleet-convergence-push-paths.json"
@@ -860,19 +1063,24 @@
                 | .store.generations[0].source.git.selected_commit_msg = $message
                 | .fetcher.git_repository_status.remotes[0].main.commit_msg = $message
               ' ${cominState} >"$TMPDIR/comin-state.json"
+            # The live host runs one system and starts from another.
+            mkdir -p "$TMPDIR/live/verdicts" "$TMPDIR/live/running-system" "$TMPDIR/live/start-up-system"
+            ln -s running-system "$TMPDIR/live/running"
+            ln -s start-up-system "$TMPDIR/live/profile"
             live() {
+              rm -f "$TMPDIR/watchers" "$TMPDIR/systemd-run-calls" "$TMPDIR/systemctl-calls"
               rm -f "$TMPDIR/events" "$TMPDIR/status-reads" "$TMPDIR/race" "$TMPDIR/append-on-accept" "$TMPDIR/starts-after" "$TMPDIR/hang-recheck" "$TMPDIR/submit-after" "$TMPDIR/after-build.json" "$TMPDIR/arm/failed.json"
               echo ${lib.escapeShellArg (builtins.toJSON (activation c1 "2026-11-29T07:59:00Z"))} >"$TMPDIR/live.jsonl"
               jq -c --arg commit "$live_main" '.commit = $commit' <<<${lib.escapeShellArg (builtins.toJSON converged)} >>"$TMPDIR/live.jsonl"
-              jq --arg record "$TMPDIR/live.jsonl" --arg failed "$TMPDIR/arm/failed.json" --arg after "$TMPDIR/after-build.json" \
-                '.record = $record | .failedAtArm = $failed | .afterBuild = $after' ${liveConfig} >"$TMPDIR/live.json"
+              jq --arg record "$TMPDIR/live.jsonl" --arg failed "$TMPDIR/arm/failed.json" --arg after "$TMPDIR/after-build.json" --arg live "$TMPDIR/live" \
+                'map_values(if type == "string" then sub("^LIVE"; $live) else . end) | .record = $record | .failedAtArm = $failed | .afterBuild = $after' ${liveConfig} >"$TMPDIR/live.json"
             }
 
             # A hold whose append holds the lock as the gate starts.
             live
             ( flock -x 9; sleep 1; echo ${lib.escapeShellArg activeHold} >>"$TMPDIR/live.jsonl" ) 9>>"$TMPDIR/live.jsonl.lock" &
             sleep 0.3
-            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json timeout 60 fleet-converge-gate)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged")
             wait
             if [ -e "$TMPDIR/events" ] || [[ $said != *"refused: hold"* ]]; then
               echo "live, hold appended as the gate starts: $said; events: $(cat "$TMPDIR/events" 2>/dev/null)"
@@ -882,15 +1090,55 @@
             # A hold appended while the gate accepts.
             live
             touch "$TMPDIR/race"
-            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json timeout 60 fleet-converge-gate)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged")
             for _ in $(seq 100); do grep -q hold "$TMPDIR/events" 2>/dev/null && break; sleep 0.1; done
             if [ "$(tr '\n' ' ' <"$TMPDIR/events")" != "accept started hold " ] || [[ $said != *accepted* ]]; then
               echo "live, hold appended while the gate accepts: $said; events: $(tr '\n' ' ' <"$TMPDIR/events")"
               failed=1
             fi
-            # The units failed when it armed the watcher, for the health check.
-            jq -e '. == {"id": "u1", "units": ["old.service"]}' "$TMPDIR/arm/failed.json" >/dev/null \
+            # What it found when it armed the watcher.
+            jq -e --arg running "$TMPDIR/live/running-system" '. == {"id": "u1", "running": $running, "units": ["old.service"]}' "$TMPDIR/arm/failed.json" >/dev/null \
               || { echo "live: the arm's failed units: $(cat "$TMPDIR/arm/failed.json" 2>/dev/null)"; failed=1; }
+            # Both systems, each read from its own link.
+            armed="--quiet --collect --unit fleet-deploy-watch-u1 -E FLEET_DEPLOY_WATCH_RUNNING=$TMPDIR/live/running-system -E FLEET_DEPLOY_WATCH_STARTUP=$TMPDIR/live/start-up-system fleet-deploy-watch u1 60 30 "
+            [[ $(cat "$TMPDIR/systemd-run-calls") == "$armed{"* ]] && [ "$(wc -l <"$TMPDIR/systemd-run-calls")" = 1 ] \
+              || { echo "live: the watcher was armed as: $(cat "$TMPDIR/systemd-run-calls")"; failed=1; }
+            ! grep -q '^stop' "$TMPDIR/systemctl-calls" || { echo "live: the arm stopped a watcher: $(cat "$TMPDIR/systemctl-calls")"; failed=1; }
+
+            # Another deploy's watcher runs: refused, nothing armed or stopped.
+            live
+            echo "fleet-deploy-watch-0123456789ab.service loaded active running fleet-deploy-watch" >"$TMPDIR/watchers"
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged")
+            if [[ $said != *"refused: watcher"* ]] || [ -e "$TMPDIR/events" ] || [ -e "$TMPDIR/systemd-run-calls" ] || grep -q '^stop' "$TMPDIR/systemctl-calls"; then
+              echo "live, another watcher runs: $said; armed: $(cat "$TMPDIR/systemd-run-calls" 2>/dev/null); systemctl: $(cat "$TMPDIR/systemctl-calls")"
+              failed=1
+            fi
+
+            # Another activation holds its lock: refused at once, nothing armed.
+            # Once it ended, its lock file stays and is free.
+            live
+            flock -x "$TMPDIR/live/activation.lock" sleep 60 &
+            holder=$!
+            for _ in $(seq 100); do flock -n "$TMPDIR/live/activation.lock" true || break; sleep 0.1; done
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged")
+            if [[ $said != *"refused: activating"* ]] || [ -e "$TMPDIR/events" ] || [ -e "$TMPDIR/systemd-run-calls" ]; then
+              echo "live, another activation runs: $said"
+              failed=1
+            fi
+            pkill -P "$holder"
+            wait "$holder" || true
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged")
+            [[ $said == *accepted* ]] || { echo "live, the other activation ended: $said"; failed=1; }
+
+            # This generation's own, left by an acceptance without an answer,
+            # is stopped and armed anew.
+            live
+            echo "fleet-deploy-watch-u1.service loaded active running fleet-deploy-watch" >"$TMPDIR/watchers"
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged")
+            if [[ $said != *accepted* ]] || [ "$(grep '^stop' "$TMPDIR/systemctl-calls")" != "stop fleet-deploy-watch-u1" ] || [ ! -e "$TMPDIR/systemd-run-calls" ]; then
+              echo "live, its own watcher runs: $said; systemctl: $(cat "$TMPDIR/systemctl-calls")"
+              failed=1
+            fi
 
             # The gate keeps the lock until comin shows the accepted
             # generation started, two polls after the acceptance, and then
@@ -898,9 +1146,9 @@
             live
             touch "$TMPDIR/append-on-accept"
             echo 2 >"$TMPDIR/starts-after"
-            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json timeout 60 fleet-converge-gate)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged")
             for _ in $(seq 100); do grep -q hold "$TMPDIR/events" 2>/dev/null && break; sleep 0.1; done
-            if [ "$(tr '\n' ' ' <"$TMPDIR/events")" != "accept started hold " ] || [ "$(wc -l <"$TMPDIR/status-reads")" != 5 ] \
+            if [ "$(tr '\n' ' ' <"$TMPDIR/events")" != "accept started hold " ] || [ "$(wc -l <"$TMPDIR/status-reads")" != 6 ] \
               || [[ $said == *"did not start"* ]]; then
               echo "live, deployment start seen: $said; events: $(tr '\n' ' ' <"$TMPDIR/events"); status reads: $(wc -l <"$TMPDIR/status-reads")"
               failed=1
@@ -912,7 +1160,7 @@
             touch "$TMPDIR/append-on-accept"
             echo never >"$TMPDIR/starts-after"
             jq --arg log "$TMPDIR/events" '.deploymentStartWait = 2 | .log = $log' "$TMPDIR/live.json" >"$TMPDIR/live-timeout.json"
-            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live-timeout.json timeout 60 fleet-converge-gate)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live-timeout.json on_unit "$packaged")
             for _ in $(seq 100); do grep -qx hold "$TMPDIR/events" 2>/dev/null && break; sleep 0.1; done
             if ! awk '
                 $0 == "accept" { a = NR }
@@ -932,7 +1180,7 @@
             echo hang >"$TMPDIR/starts-after"
             jq --arg log "$TMPDIR/events" '.deploymentStartWait = 2 | .log = $log' "$TMPDIR/live.json" >"$TMPDIR/live-hang.json"
             started=$(date +%s)
-            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live-hang.json timeout 60 fleet-converge-gate)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live-hang.json on_unit "$packaged")
             took=$(($(date +%s) - started))
             for _ in $(seq 100); do grep -qx hold "$TMPDIR/events" 2>/dev/null && break; sleep 0.1; done
             if [ "$took" -ge 8 ] || ! awk '
@@ -949,7 +1197,7 @@
             live
             touch "$TMPDIR/hang-recheck"
             started=$(date +%s)
-            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json timeout 60 fleet-converge-gate)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged")
             took=$(($(date +%s) - started))
             if [ "$took" -ge 8 ] || [ -e "$TMPDIR/events" ] || [[ $said != *"comin status failed before the acceptance (TimeoutExpired); not accepting"* ]]; then
               echo "live, comin status hangs inside the acceptance: took $took s; $said; events: $(cat "$TMPDIR/events" 2>/dev/null)"
@@ -966,7 +1214,7 @@
             jq --arg comin "$TMPDIR/bin/comin-hang" '.cominCommand = $comin' "$TMPDIR/live.json" >"$TMPDIR/build.json"
             rm -f "$TMPDIR/systemctl-calls"
             started=$(date +%s)
-            said=$(COMIN_PHASE=build COMIN_STATUS=built COMIN_GENERATION=u-1 FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/build.json timeout 60 fleet-converge-gate) \
+            said=$(COMIN_PHASE=build COMIN_STATUS=built COMIN_GENERATION=u-1 FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/build.json on_unit "$packaged") \
               || { echo "build hand-off: the gate failed: $said"; failed=1; }
             took=$(($(date +%s) - started))
             if [ "$took" -ge 4 ] || [ "$(cat "$TMPDIR/systemctl-calls" 2>/dev/null)" != "start --no-block fleet-converge-gate.service" ] \
@@ -976,13 +1224,13 @@
             fi
 
             # The started run reads comin until it shows the handed generation
-            # submitted, two reads later, then judges and accepts it within
+            # submitted, two reads after the finishing pass's, then judges and accepts it within
             # seconds, not at the end of submitWait; the note is consumed.
-            echo 2 >"$TMPDIR/submit-after"
+            echo 3 >"$TMPDIR/submit-after"
             started=$(date +%s)
-            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json timeout 60 fleet-converge-gate)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged")
             took=$(($(date +%s) - started))
-            if [ "$took" -ge 10 ] || [ "$(tr '\n' ' ' <"$TMPDIR/events")" != "accept started " ] || [ "$(wc -l <"$TMPDIR/status-reads")" -lt 4 ] \
+            if [ "$took" -ge 10 ] || [ "$(tr '\n' ' ' <"$TMPDIR/events")" != "accept started " ] || [ "$(wc -l <"$TMPDIR/status-reads")" -lt 5 ] \
               || [[ $said != *accepted* ]] || [ -e "$TMPDIR/after-build.json" ]; then
               echo "after the build, submitted on the third read: took $took s; $said; events: $(tr '\n' ' ' <"$TMPDIR/events" 2>/dev/null); status reads: $(wc -l <"$TMPDIR/status-reads")"
               failed=1
@@ -992,7 +1240,7 @@
             # and starts nothing.
             live
             rm -f "$TMPDIR/systemctl-calls"
-            said=$(COMIN_PHASE=build COMIN_STATUS=failed COMIN_GENERATION=u-1 FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/build.json timeout 60 fleet-converge-gate) \
+            said=$(COMIN_PHASE=build COMIN_STATUS=failed COMIN_GENERATION=u-1 FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/build.json on_unit "$packaged") \
               || { echo "failed build: the gate failed: $said"; failed=1; }
             if [ -e "$TMPDIR/systemctl-calls" ] || [ -e "$TMPDIR/after-build.json" ] || [ -e "$TMPDIR/status-reads" ]; then
               echo "failed build: systemctl: $(cat "$TMPDIR/systemctl-calls" 2>/dev/null); note: $(cat "$TMPDIR/after-build.json" 2>/dev/null)"
@@ -1007,7 +1255,7 @@
             echo never >"$TMPDIR/submit-after"
             jq '.submitWait = 2' "$TMPDIR/live.json" >"$TMPDIR/never.json"
             started=$(date +%s)
-            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/never.json timeout 60 fleet-converge-gate)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/never.json on_unit "$packaged")
             took=$(($(date +%s) - started))
             if [ "$took" -ge 8 ] || [ -e "$TMPDIR/events" ] || [ "$(wc -l <"$TMPDIR/live.jsonl")" != 2 ] \
               || [[ $said != *"comin did not submit generation u-1 within 2 s of its build"* ]]; then
@@ -1022,7 +1270,7 @@
             chmod +x "$TMPDIR/bin/comin-idle"
             jq --arg comin "$TMPDIR/bin/comin-idle" --arg log "$TMPDIR/idle.log" \
               '.cominCommand = $comin | .observeOnly = true | .log = $log' "$TMPDIR/live.json" >"$TMPDIR/idle.json"
-            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/idle.json timeout 60 fleet-converge-gate)
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/idle.json on_unit "$packaged")
             if [ -n "$said" ] || [ -e "$TMPDIR/idle.log" ] || [ "$(wc -l <"$TMPDIR/live.jsonl")" != 2 ]; then
               echo "live, nothing pending: $said; log: $(cat "$TMPDIR/idle.log" 2>/dev/null)"
               failed=1
@@ -1035,9 +1283,10 @@
             mkdir -p "$TMPDIR/darwin"
             printf 'PID\tStatus\tLabel\n412\t-9\torg.nixos.running\n-\t0\torg.nixos.clean\n-\t78\torg.nixos.broken\n-\t1\tcom.example.other\n' >"$TMPDIR/darwin/list"
             printf '#!/bin/sh\ncat "$TMPDIR/darwin/list"\n' >"$TMPDIR/darwin/launchctl"
-            printf '#!/bin/sh\necho "$*" >"$TMPDIR/darwin/armed"\n' >"$TMPDIR/darwin/watch"
+            printf '#!/bin/sh\necho "$FLEET_DEPLOY_WATCH_RUNNING $FLEET_DEPLOY_WATCH_STARTUP $*" >"$TMPDIR/darwin/armed"\n' >"$TMPDIR/darwin/watch"
+            rm -f "$TMPDIR/watchers"
             chmod +x "$TMPDIR/darwin/launchctl" "$TMPDIR/darwin/watch"
-            jq -n --arg d "$TMPDIR/darwin" '{failedAtArm: ($d + "/run/failed-at-arm.json"), watchCommand: ($d + "/watch")}' >"$TMPDIR/darwin/config.json"
+            jq -n --arg d "$TMPDIR/darwin" --arg live "$TMPDIR/live" '{currentSystem: ($live + "/running"), profile: ($live + "/profile"), verdicts: $live, failedAtArm: ($d + "/run/failed-at-arm.json"), watchCommand: ($d + "/watch")}' >"$TMPDIR/darwin/config.json"
             # darwin_arm SOURCE: the arm step of SOURCE, as on darwin.
             darwin_arm() {
               rm -f "$TMPDIR/darwin/run/failed-at-arm.json" "$TMPDIR/darwin/armed"
@@ -1049,12 +1298,12 @@
             gate.arm(json.load(open(sys.argv[2])), "u1", ["u1", "7200", "300", "{}"], darwin=True)
             ' "$1" "$TMPDIR/darwin/config.json"
             }
-            snapshot='. == {"id": "u1", "jobs": {"org.nixos.broken": "78"}}'
+            snapshot='del(.running) == {"id": "u1", "jobs": {"org.nixos.broken": "78"}}'
             darwin_arm "$source" || { echo "darwin arm: the arm step failed"; failed=1; }
             jq -e "$snapshot" "$TMPDIR/darwin/run/failed-at-arm.json" >/dev/null \
               || { echo "darwin arm: the arm's failed jobs: $(cat "$TMPDIR/darwin/run/failed-at-arm.json" 2>/dev/null)"; failed=1; }
-            [ "$(cat "$TMPDIR/darwin/armed" 2>/dev/null)" = "--arm u1 7200 300 {}" ] \
-              || { echo "darwin arm: the watcher was not armed as the launchd job"; failed=1; }
+            [ "$(cat "$TMPDIR/darwin/armed" 2>/dev/null)" = "$TMPDIR/live/running-system $TMPDIR/live/start-up-system --arm u1 7200 300 {}" ] \
+              || { echo "darwin arm: the watcher was not armed as the launchd job with both systems: $(cat "$TMPDIR/darwin/armed")"; failed=1; }
             sed 's/parts\[0\] == "-" and //' "$source" >"$TMPDIR/darwin/mutant.py"
             if cmp -s "$source" "$TMPDIR/darwin/mutant.py"; then
               echo "darwin arm: the mutant is the gate itself"
@@ -1063,6 +1312,223 @@
               echo "darwin arm: a mutant recording running jobs passes"
               failed=1
             fi
+
+            # The finishing pass. A host under $F whose comin last deployed the
+            # release `new`, confirmed, and whose hook was stopped before the
+            # start-up step; $F/events holds that step's commands.
+            cat >"$TMPDIR/bin/nix-env" <<'EOF'
+            #!${pkgs.runtimeShell}
+            [ "$1 $3" = "-p --set" ] || exit 1
+            ln -sfn "$4" "$2-9-link"
+            ln -sfn "$(basename "$2")-9-link" "$2"
+            echo profile >>"$F/events"
+            EOF
+            cat >"$TMPDIR/bin/comin-finish" <<'EOF'
+            #!${pkgs.runtimeShell}
+            PATH=$BUILDER_PATH
+            if [ -e "$F/overtake" ]; then
+              hold=$(cat "$F/overtake")
+              rm "$F/overtake"
+              (deploy-record-append --file "$F/record.jsonl" "$hold" && echo hold >>"$F/events") </dev/null >/dev/null 2>&1 &
+              sleep 1
+            fi
+            cat "$F/state.json"
+            EOF
+            chmod +x "$TMPDIR/bin/nix-env" "$TMPDIR/bin/comin-finish"
+            finishable() {
+              F=$(mktemp -d "$TMPDIR/finish-XXXXXX")
+              export F
+              mkdir -p "$F/sys/old/bin" "$F/sys/new/bin" "$F/verdicts" "$F/run"
+              cat >"$F/sys/new/bin/switch-to-configuration" <<'EOF'
+            #!${pkgs.runtimeShell}
+            echo "$1" >>"$F/events"
+            [ ! -e "$F/boot-fails" ] || { echo "no space left on /boot"; exit 1; }
+            EOF
+              chmod +x "$F/sys/new/bin/switch-to-configuration"
+              ln -s "$F/sys/new" "$F/current"
+              ln -s "$F/sys/old" "$F/system-8-link"
+              ln -s system-8-link "$F/system"
+              printf 'confirmed\n\n' >"$F/verdicts/u9.verdict"
+              cp "$TMPDIR/live.jsonl" "$F/record.jsonl"
+              rm -f "$TMPDIR/watchers"
+              printf '{"command":"%s","tokenFile":"/fixture/token","topic":"fleet-converge"}\n' ${postRecorder} >"$F/post.json"
+              jq -n --arg out "$F/sys/new" --arg deploy ${deploy} --arg message ${lib.escapeShellArg (message "")} '
+                {deployer: {is_deploying: false, generation_to_deploy: null, deployment: {status: "done", generation: {uuid: "u-9",
+                  out_path: $out, source: {git: {selected_commit_id: $deploy, selected_commit_msg: $message}}}}}}' >"$F/state.json"
+              jq -n --arg f "$F" --arg comin "$TMPDIR/bin/comin-finish" '{host: "cinnabar", observeOnly: false, record: ($f + "/record.jsonl"),
+                cominCommand: $comin, afterBuild: ($f + "/after"), currentSystem: ($f + "/current"), profile: ($f + "/system"),
+                failedAtArm: ($f + "/failed.json"),
+                verdicts: ($f + "/verdicts"), startUpTimeout: 10, startUpGrace: 5, activationLock: ($f + "/activation.lock"), startUpPosted: ($f + "/run/posted"), post: ($f + "/post.json")}' >"$F/config.json"
+            }
+            edit_state() { jq "$1" "$F/state.json" >"$F/state.new" && mv "$F/state.new" "$F/state.json"; }
+            pass() { FLEET_CONVERGE_GATE_CONFIG=$F/config.json on_unit $GATE >>"$F/log" 2>&1 || echo "$1: the gate failed: $(cat "$F/log")"; }
+            events() { cat "$F/events" 2>/dev/null | paste -s -d ' ' -; }
+            finished() { grep -c '"kind":"converged","converged":"${deploy}"' "$F/record.jsonl" || true; }
+            nothing() {
+              pass "$1"
+              [ -z "$(events)" ] && [ "$(finished)" = 0 ] || echo "$1: acted: $(events); $(tail -n 1 "$F/record.jsonl")"
+            }
+            stopped() {
+              finishable
+              pass stopped
+              [ "$(events)" = "profile boot" ] || echo "stopped: the start-up step ran as: $(events); $(cat "$F/log")"
+              jq -e --arg c "$F/sys/new" 'select(.kind == "converged" and .converged == "${deploy}")
+                | .host == "cinnabar" and .commit == "${m2}" and .closure == $c and .generation == "9"' "$F/record.jsonl" >/dev/null \
+                || echo "stopped: no convergence line: $(tail -n 1 "$F/record.jsonl"); $(cat "$F/log")"
+              pass stopped
+              [ "$(events)" = "profile boot" ] && [ "$(finished)" = 1 ] || echo "stopped: the second pass acted: $(events); $(finished) lines"
+            }
+            restarted() {
+              finishable
+              rm "$F/verdicts/"*
+              ln -sfn "$F/sys/new" "$F/system-8-link"
+              pass restarted
+              [ -z "$(events)" ] && [ "$(finished)" = 1 ] || echo "restarted: $(events); $(finished) lines; $(cat "$F/log")"
+            }
+            restartedInside() {
+              finishable
+              rm "$F/verdicts/"*
+              ln -sfn "$F/sys/new" "$F/system-8-link"
+              ln -sfn "$F/sys/old" "$F/current"
+              nothing restartedInside
+            }
+            startsElsewhere() { finishable; rm "$F/verdicts/"*; nothing startsElsewhere; }
+            failed() { finishable; edit_state '.deployer.deployment.status = "failed"'; nothing failed; }
+            rejected() {
+              finishable
+              echo '{"host":"cinnabar","kind":"rejected","rejected":"${deploy}","commit":"${m2}","reason":"x","ts":"2026-11-30T11:00:00.000Z"}' >>"$F/record.jsonl"
+              nothing rejected
+            }
+            unconfirmed() {
+              finishable
+              printf 'unconfirmed\n\n' >"$F/verdicts/u9.verdict"
+              ln -sfn "$F/sys/new" "$F/system-8-link"
+              nothing unconfirmed
+            }
+            held() { finishable; echo ${lib.escapeShellArg activeHold} >>"$F/record.jsonl"; nothing held; }
+            watched() {
+              finishable
+              echo "fleet-deploy-watch-0123456789ab.service loaded active running fleet-deploy-watch" >"$TMPDIR/watchers"
+              nothing watched
+              rm "$TMPDIR/watchers"
+            }
+            deploying() {
+              finishable
+              edit_state '.deployer.is_deploying = true'
+              nothing deploying
+              finishable
+              edit_state '.deployer.generation_to_deploy = {uuid: "u-10"}'
+              nothing deploying
+            }
+            activating() {
+              finishable
+              exec 8>"$F/activation.lock"
+              flock -x 8
+              nothing activating
+              exec 8>&-
+            }
+            # A hold appended after the pass read the record.
+            overtaken() {
+              finishable
+              echo ${
+                lib.escapeShellArg (
+                  builtins.toJSON (removeAttrs (deployHold "2099-01-01T00:00:00.000Z" m1) [ "ts" ])
+                )
+              } >"$F/overtake"
+              pass overtaken
+              for _ in $(seq 100); do grep -q hold "$F/events" && break; sleep 0.1; done
+              [ "$(events)" = "profile boot hold" ] && [ "$(tail -n 1 "$F/record.jsonl" | jq -r .kind)" = hold ] \
+                || echo "overtaken: the hold landed before the pass ended: $(events); $(tail -n 2 "$F/record.jsonl")"
+            }
+            # The step fails twice, posted once, and then succeeds.
+            stepFails() {
+              finishable
+              export REFUSAL_ROOT=$F
+              touch "$F/boot-fails"
+              pass stepFails
+              pass stepFails
+              [ "$(finished)" = 0 ] || echo "stepFails: a convergence line was appended"
+              [ "$(jq -s length "$F/posts" 2>/dev/null)" = 1 ] || echo "stepFails: posts: $(cat "$F/posts" 2>/dev/null); $(cat "$F/log")"
+              jq -e 'any(.args[]; . == "Priority: high") and (.message | contains("cinnabar") and contains("no space left on /boot"))' "$F/posts" >/dev/null \
+                || echo "stepFails: wrong post: $(cat "$F/posts" 2>/dev/null)"
+              rm "$F/boot-fails"
+              pass stepFails
+              [ "$(finished)" = 1 ] || echo "stepFails: the third pass did not finish it: $(cat "$F/log")"
+            }
+            # A watcher the gate armed for generation u-10, in a record with a
+            # hold, under which it does nothing else.
+            leftover() {
+              finishable
+              echo ${lib.escapeShellArg activeHold} >>"$F/record.jsonl"
+              jq -n --arg running "$F/sys/new" '{id: "u10", running: $running, units: []}' >"$F/failed.json"
+              echo "fleet-deploy-watch-''${1:-u10}.service loaded active running fleet-deploy-watch" >"$TMPDIR/watchers"
+              rm -f "$TMPDIR/systemctl-calls"
+            }
+            stays() {
+              pass "$1"
+              ! grep -q '^stop' "$TMPDIR/systemctl-calls" || echo "$1: the watcher was ended: $(cat "$F/log")"
+              rm -f "$TMPDIR/watchers"
+            }
+            neverAccepted() {
+              leftover
+              pass neverAccepted
+              [ "$(grep '^stop' "$TMPDIR/systemctl-calls")" = "stop fleet-deploy-watch-u10" ] || echo "neverAccepted: the watcher was not ended: $(cat "$F/log")"
+              rm -f "$TMPDIR/watchers"
+            }
+            # The acceptance's answer was lost: comin is about to deploy the
+            # release, deploys it, or has.
+            lostAnswer() {
+              leftover
+              edit_state '.deployer.generation_to_deploy = {uuid: "u-10"}'
+              stays lostAnswer
+              leftover
+              edit_state '.deployer.is_deploying = true'
+              stays lostAnswer
+              leftover
+              edit_state '.deployer.deployment.generation.uuid = "u-10"'
+              stays lostAnswer
+            }
+            # comin was cut off after it activated the release, and shows the
+            # deployment before it.
+            activatedUnseen() { leftover; ln -sfn "$F/sys/old" "$F/current"; stays activatedUnseen; }
+            otherWatcher() { leftover 0123456789ab; stays otherWatcher; }
+            # The shell itself, or what it runs, cannot be used: nothing is
+            # done, and the log says why.
+            unread() {
+              finishable
+              echo "Failed to connect to bus" >"$TMPDIR/bus-down"
+              nothing unread
+              grep -q 'whether a rollback watcher runs could not be read: .*Failed to connect to bus' "$F/log" || echo "unread: the cause is not logged: $(cat "$F/log")"
+              rm "$TMPDIR/bus-down"
+            }
+            live
+            unit_path "$TMPDIR/unit-finish" ${host.pathOf "fleet-converge-gate"}
+            unit=$TMPDIR/unit-finish
+            GATE=$packaged
+            for case in unread neverAccepted lostAnswer activatedUnseen otherWatcher stopped restarted restartedInside startsElsewhere failed rejected unconfirmed held watched deploying activating overtaken stepFails; do
+              "$case" >"$TMPDIR/finish.log" 2>&1
+              if [ -s "$TMPDIR/finish.log" ]; then
+                cat "$TMPDIR/finish.log"
+                failed=1
+              fi
+            done
+            # The mutants run without the package's wrapper, which adds these.
+            unit=$unit:${lib.makeBinPath self'.packages.fleet-converge-gate.tools}
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: m: ''
+                cp "$source" "$TMPDIR/finish-${name}.py"
+                chmod +w "$TMPDIR/finish-${name}.py"
+                substituteInPlace "$TMPDIR/finish-${name}.py" --replace-fail ${lib.escapeShellArg m.from} ${lib.escapeShellArg m.to}
+                GATE="${lib.getExe pkgs.python3} $TMPDIR/finish-${name}.py"
+                ${m.case} >"$TMPDIR/finish.log" 2>&1
+                if grep -qF ${lib.escapeShellArg m.says} "$TMPDIR/finish.log"; then
+                  echo ${lib.escapeShellArg "finishing mutant ${name} rejected: ${m.says}"}
+                else
+                  echo "finishing mutant ${name} is not told apart on ${m.case}: $(cat "$TMPDIR/finish.log")"
+                  failed=1
+                fi
+              '') finishMutants
+            )}
 
             [ "$failed" = 0 ]
             touch $out

@@ -476,7 +476,7 @@ The judge also requires the activation to read the previous system before anythi
 On darwin `preActivation` reads it before launchd reloads nix-darwin's `activate-system`, which links `/run/current-system` to the already updated profile, so a later read would record the new closure as the previous one.
 On darwin the record must also be the last `postActivation` snippet, with only blank or comment lines between it and the relink.
 `checks.x86_64-linux.deploy-record-order` runs that judge over fixtures and its mutants, and runs the record script with and without the earlier read and with a system profile link that does or does not resolve to the activated system (the line's `generation`).
-Every line reaches the file through `deploy-record-append` (`pkgs/by-name/deploy-record-append`, installed on every host), which holds `/var/log/deploy-record.jsonl.lock`, takes a `kind` and stamps `ts` at millisecond precision, 1 ms after the last line's when the clock is not later, because `devloop.deploy_record` keeps one row per host and timestamp; the same check runs it under a frozen clock.
+Every line reaches the file through `deploy-record-append` (`pkgs/by-name/deploy-record-append`, installed on every host), which holds `/var/log/deploy-record.jsonl.lock`, takes a `kind` and stamps `ts` at millisecond precision, 1 ms after the last line's when the clock is not later, because `devloop.deploy_record` keeps one row per host and timestamp; the same check runs it under a frozen clock, and while another process holds the lock, which it waits for, saying so once on stderr.
 A line written before `kind` existed is an activation. Readers take the newest line carrying a `closure` (`flake.lib.deployRecordNewestClosure`), not the last line.
 
 ### Resolver reload, mesh hosts, network targets, the nixpkgs cache and omnigraph access
@@ -510,7 +510,8 @@ The fleet deployer's evaluation-time regulators are in the PR lane:
   Its failed confirmation is `unconfirmed` (9) while it keeps the deployed closure, and `rolled-back` (8) only once it runs its previous closure;
 - `checks.x86_64-linux.fleet-deploy-watch` runs the rollback watcher against a fixture root, as on NixOS and as the darwin job.
   A confirmed deploy of the running closure ends it promptly, without a rollback or waiting out the activation wait, as does a confirmed change.
-  An unconfirmed change rolls back; an unchanged, unconfirmed system ends after the activation wait;
+  An unconfirmed change rolls back; an unchanged, unconfirmed system ends after the activation wait.
+  A rollback returns two things, what the host ran and what it started from, each to what the watcher was armed with, and never makes the first the second;
 - `checks.x86_64-linux.sops-correspondence` fails on any secret that names the deployer's user, its sops group or its age key: a deploy uploads nothing, so the deployer reads no secret.
 
 ## On-demand VM tests

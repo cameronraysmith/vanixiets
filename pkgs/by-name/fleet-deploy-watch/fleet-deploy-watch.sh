@@ -12,12 +12,23 @@
 # whichever user's session armed it (F84). One job per host: `--arm` fails
 # while the job is loaded rather than replace it.
 #
-# The watcher records the running system, waits up to <activation-wait>
-# seconds for /run/current-system to change, then up to <confirm-window>
+# Whoever arms the watcher reads on the host, in the command that arms, the
+# two systems to return to and passes them in the environment:
+#   FLEET_DEPLOY_WATCH_RUNNING  readlink -f /run/current-system
+#   FLEET_DEPLOY_WATCH_STARTUP  readlink -f /nix/var/nix/profiles/system
+# A watcher that read them itself could start after the activation and take
+# the new system for the old one. It does so only when given neither, since a
+# deployer older than the variables passes none; given one, it refuses to
+# start.
+#
+# The watcher waits up to <activation-wait> seconds for /run/current-system
+# to differ from the running system it was given, then up to <confirm-window>
 # seconds for <dir>/<id>.confirmed, which the deployer writes as soon as it
-# reaches the host again. Without it, the host returns to the recorded
-# system: a new profile generation pointing at it, then its activation, which
-# also writes a deploy record. A system that never changes ends the watcher
+# reaches the host again. Without it, the host returns: the system it starts
+# from is put back where it was, if it moved, and the system it ran is
+# activated, which also writes a deploy record, without becoming the system
+# it starts from; the two differ after a push that was confirmed, found
+# unhealthy and left running. A system that never changes ends the watcher
 # without action. The confirmation ends it whenever it arrives, during the
 # activation wait too, so a deploy of the running closure does not leave
 # the watcher loaded for <activation-wait> seconds (F90).
@@ -39,6 +50,7 @@
 # FLEET_DEPLOY_WATCH_UID (in place of `id -u`) is for the checks too.
 set -u
 
+running=${FLEET_DEPLOY_WATCH_RUNNING:-} startup=${FLEET_DEPLOY_WATCH_STARTUP:-}
 root=${FLEET_DEPLOY_WATCH_ROOT:-}
 job=$root/etc/fleet-deploy-watch
 domain='' label=''
@@ -79,13 +91,25 @@ verdict() {
   exit 0
 }
 
+# bothOrNeither: refuse one of the two systems without the other.
+bothOrNeither() {
+  if [ -n "$running" ] && [ -z "$startup" ]; then
+    echo "fleet-deploy-watch: given FLEET_DEPLOY_WATCH_RUNNING without FLEET_DEPLOY_WATCH_STARTUP; not started" >&2
+    exit 2
+  elif [ -z "$running" ] && [ -n "$startup" ]; then
+    echo "fleet-deploy-watch: given FLEET_DEPLOY_WATCH_STARTUP without FLEET_DEPLOY_WATCH_RUNNING; not started" >&2
+    exit 2
+  fi
+}
+
 case "${1:-}" in
   --arm)
     [ "$#" = 4 ] || [ "$#" = 5 ] || {
       echo "usage: fleet-deploy-watch --arm <id> <activation-wait> <confirm-window> [<rejected-line>]" >&2
       exit 2
     }
-    [ "$(id -u)" = 0 ] || {
+    bothOrNeither
+    [ "${FLEET_DEPLOY_WATCH_UID:-$(id -u)}" = 0 ] || {
       echo "fleet-deploy-watch: --arm must run as root" >&2
       exit 1
     }
@@ -94,7 +118,7 @@ case "${1:-}" in
       exit 1
     fi
     install -d -m 0755 -o root -g wheel "$dir"
-    printf '%s %s %s\n%s\n' "$2" "$3" "$4" "${5:-}" >"$dir/request"
+    printf '%s %s %s\n%s\n%s\n%s\n' "$2" "$3" "$4" "${5:-}" "$running" "$startup" >"$dir/request"
     # launchd loads a plist only from a regular file owned by root and
     # writable by nobody else, not the /etc/static symlink.
     install -m 0644 -o root -g wheel "$job/job.plist" "$dir/job.plist"
@@ -125,10 +149,13 @@ case "${1:-}" in
     {
       read -r id wait window
       IFS= read -r line || line=
+      IFS= read -r running || running=
+      IFS= read -r startup || startup=
     } <"$dir/request"
     ;;
   *)
     id=$1 wait=$2 window=$3 line=${4:-}
+    bothOrNeither
     ;;
 esac
 
@@ -166,13 +193,14 @@ record() {
     echo "fleet-deploy-watch $id: could not append the rejected line"
 }
 
-# announce: the rejected line's one post, tried up to three times, after the
-# host is back so a post cannot delay the rollback.
+# announce [stayed]: the rejected line's one post, tried up to three times,
+# after the host is back so a post cannot delay the rollback; `stayed` for a
+# host the release never changed.
 announce() {
   [ -n "$rejected" ] && [ -r "$root/etc/fleet-converge/post.json" ] || return 0
   post=$(cat "$root/etc/fleet-converge/post.json")
   title=$(jq -r '"\(.host) rejected main \((.commit // "?")[:12])"' <<<"$rejected")
-  message=$(jq -r '"\(.host) returned to its previous system and will not take main \((.commit // "?")[:12]) (deploy \(.rejected[:12])) again: \(.reason). Fix it on main; a later commit converges. Details: /var/log/deploy-record.jsonl and the rollback watcher'"'"'s log on \(.host)."' <<<"$rejected")
+  message=$(jq -r --arg did "$([ "${1:-}" = stayed ] && echo "kept its system" || echo "returned to its previous system")" '"\(.host) \($did) and will not take main \((.commit // "?")[:12]) (deploy \(.rejected[:12])) again: \(.reason). A later commit that fixes this converges. Details: /var/log/deploy-record.jsonl and the rollback watcher'"'"'s log on \(.host)."' <<<"$rejected")
   for attempt in 1 2 3; do
     if NTFY_TOKEN_FILE=$(jq -r .tokenFile <<<"$post") "$(jq -r .command <<<"$post")" \
       "$message" "$(jq -r .topic <<<"$post")" -H "Priority: high" -H "Title: $title"; then
@@ -184,23 +212,42 @@ announce() {
   echo "fleet-deploy-watch $id: could not post the rejection"
 }
 
+current() { readlink -f "$root/run/current-system"; }
+starts() { readlink -f "$root/nix/var/nix/profiles/system"; }
+
+# The start-up system first, so a host that restarts during the return
+# already starts from the right one. That step has no bound, on purpose: a
+# return cut half way would leave the host on neither system. readlink -f of a
+# profile that does not exist prints the profile's own path, which no system
+# can be put back to.
 back() {
-  nix-env -p "$root/nix/var/nix/profiles/system" --set "$before"
+  if [ "$(starts)" = "$startup" ]; then
+    echo "fleet-deploy-watch $id: the host still starts from $startup"
+  elif [ "$startup" = "$root/nix/var/nix/profiles/system" ]; then
+    echo "fleet-deploy-watch $id: the host had no system profile when this watcher was armed; the one it has now stays"
+  else
+    echo "fleet-deploy-watch $id: putting the system the host starts from back to $startup"
+    nix-env -p "$root/nix/var/nix/profiles/system" --set "$startup"
+    [ -n "$domain" ] || "$startup/bin/switch-to-configuration" boot
+  fi
   if [ -n "$domain" ]; then
     "$before/activate"
   else
-    "$before/bin/switch-to-configuration" switch
+    "$before/bin/switch-to-configuration" test
   fi
 }
 
-current() { readlink -f "$root/run/current-system"; }
 given() { [ "$(head -n 1 "$dir/$id.verdict" 2>/dev/null)" = "$1" ]; }
 # The deployer's confirmation is a verdict too, refused after another.
 confirmed() { given confirmed || { [ -e "$dir/$id.confirmed" ] && claim "$id" confirmed; }; }
 reason() { tail -n +2 "$dir/$id.verdict"; }
 
-before=$(current)
-echo "fleet-deploy-watch $id: watching $before as $(id -un)"
+if [ -z "$running" ]; then
+  running=$(current)
+  startup=$(starts)
+fi
+before=$running
+echo "fleet-deploy-watch $id: watching $before, with $startup to start from, as $(id -un)"
 waited=0
 while [ "$(current)" = "$before" ]; do
   # A deploy of the running closure never changes the link; its confirmation
@@ -213,7 +260,7 @@ while [ "$(current)" = "$before" ]; do
     reason=$(reason)
     echo "fleet-deploy-watch $id: rejected ($reason); the system did not change"
     record "$reason"
-    announce
+    announce stayed
     finish
   fi
   if [ "$waited" -ge "$wait" ]; then

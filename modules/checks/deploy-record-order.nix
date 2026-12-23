@@ -71,6 +71,8 @@
       checks.deploy-record-order =
         let
           append = lib.getExe self'.packages.deploy-record-append;
+          appendHeld = lib.getExe self'.packages.deploy-record-append.held;
+          flock = lib.getExe pkgs.flock;
           record = self.lib.deployRecordScript {
             inherit pkgs append;
             hostName = "h";
@@ -163,6 +165,25 @@
                 prev=$now
               done < <(jq -r .ts "$c")
               unset LD_PRELOAD FAKETIME
+
+              # A free lock is taken without a word; a held one is waited for,
+              # said once, and the line lands after the holder's own, which the
+              # program built for a holder appends without waiting.
+              w=/build/waiting.jsonl
+              ${append} --file "$w" '{"host":"h","kind":"waiting","waiting":"needs-push","commit":"a"}' 2>/build/free.err
+              [ ! -s /build/free.err ] || fail "a free lock was reported: $(cat /build/free.err)"
+              exec 8>>"$w.lock"
+              ${flock} -x 8
+              ${append} --file "$w" '{"host":"h","kind":"waiting","waiting":"needs-push","commit":"c"}' 2>/build/wait.err 8>&- &
+              for _ in $(seq 50); do [ ! -s /build/wait.err ] || break; sleep 0.1; done
+              timeout 10 ${appendHeld} --file "$w" '{"host":"h","kind":"waiting","waiting":"needs-push","commit":"b"}' ||
+                fail "the holder's own append failed or waited for its lock"
+              [ "$(wc -l <"$w")" = 2 ] || fail "a line was appended while another held the lock: $(paste -s -d ' ' "$w")"
+              exec 8>&-
+              wait
+              [ "$(jq -r .commit "$w" | paste -s -d ' ' -)" = "a b c" ] || fail "the waiting line did not land last: $(paste -s -d ' ' "$w")"
+              [ "$(cat /build/wait.err)" = "deploy-record-append: waiting for $w.lock, which another writer or fleet-converge-gate holds" ] ||
+                fail "the wait was not said once: $(cat /build/wait.err)"
 
               before=$(wc -l <"$f")
               for bad in '{"host":"h","waiting":"needs-push"}' '{"host":"h","kind":"waiting","ts":"2026-11-30T12:00:00Z"}' '[]' 'not json'; do

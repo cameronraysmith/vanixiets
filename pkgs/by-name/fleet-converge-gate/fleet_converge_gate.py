@@ -20,8 +20,14 @@ seconds, then judges whatever is pending, as the timer's run would. Every
 `comin status` call has a timeout, so a comin that holds its lock cannot
 hang the gate.
 
+Every run first ends a watcher this gate left behind for a release comin never
+took (end_leftover_watcher), then finishes a confirmation that was interrupted
+between the watcher's accepted verdict and the convergence line
+(finish_confirmation).
+
 Modes:
-  fleet-converge-gate              judge the pending generation on this host
+  fleet-converge-gate              finish an interrupted confirmation, then
+                                   judge the pending generation on this host
   fleet-converge-gate --judge F    decide over the fixture F (JSON: config,
                                    facts, generation, now, record path, and
                                    optionally a git repository standing in
@@ -33,9 +39,9 @@ Modes:
 
 The configuration is FLEET_CONVERGE_GATE_CONFIG, default
 /etc/fleet-converge/gate.json, rendered from
-flake.lib.fleetConvergence.gateConfigOf. Its keys cominCommand,
-watchCommand and appendCommand replace comin, the watcher and the record's
-helper, for checks.x86_64-linux.fleet-converge-gate only.
+flake.lib.fleetConvergence.gateConfigOf. Its keys cominCommand and
+watchCommand replace comin and the watcher, for
+checks.x86_64-linux.fleet-converge-gate only.
 
 A refusal of one generation is kept in the file `refusal`, which outlives a
 reboot, and posted once it has lasted `refusalPostAfter` seconds, through the
@@ -52,6 +58,9 @@ import sys
 import time
 import urllib.request
 from datetime import datetime, timezone
+
+from comin_idle_wait import WATCHERS, ending, running_watchers
+from start_up import convergence_line, report_start_up_failure, send_post, set_start_up
 
 DEFAULT_CONFIG = "/etc/fleet-converge/gate.json"
 # The gate's own unit (NixOS) and launchd job (darwin), as
@@ -153,17 +162,18 @@ def main_of(message):
 
 
 def active_hold(entries, now):
-    holds = [line for kind, line, _ in entries if kind == "hold"]
-    if not holds:
-        return None
-    newest = holds[-1]
-    released = any(
-        kind == "release" and line["release"] == newest["hold"] and ts >= parse_ts(newest["ts"])
-        for kind, line, ts in entries
-    )
-    if released or parse_ts(newest["until"]) <= now:
-        return None
-    return newest
+    """The newest hold neither released nor expired. An older hold can stand
+    after a newer one was released: a session's kept for its work, and the
+    one of a deploy that came after it."""
+    released = {}
+    for kind, line, ts in reversed(entries):
+        if kind == "release":
+            released.setdefault(line["release"], ts)
+        elif kind == "hold" and parse_ts(line["until"]) > now:
+            ended = released.get(line["hold"])
+            if ended is None or ended < ts:
+                return line
+    return None
 
 
 def attributed_commit(entries):
@@ -200,8 +210,11 @@ def decide(config, facts, generation, entries_or_error, now):
     """The gate's decision.
 
     config      host, laptop, observeOnly, nixbotMetrics, idleSeconds
-    facts       deploying (bool), idleSeconds (number or None), onAC (bool or
-                None), queueDepth (number or None), headMain (sha or None),
+    facts       deploying (bool), watchers (the rollback watchers that run,
+                other than this generation's own, or None when they cannot be
+                read), watchersUnread (why not), activating (whether a system
+                is being activated), idleSeconds (number or None), onAC (bool
+                or None), queueDepth (number or None), headMain (sha or None),
                 descends ({sha: bool}: whether the generation's Main: commit
                 descends from or equals sha), needsPush ({sha: [host]}: the
                 hosts with a push-only path changed between sha and the Main:
@@ -211,14 +224,15 @@ def decide(config, facts, generation, entries_or_error, now):
     generation  {uuid, deploy, message} or None when nothing is pending
     entries     read_record's result, or an Unreadable
 
-    Returns {accept, refusals: [[code, text]], append: [line], log: [text]}.
+    Returns {accept, refusals: [[code, text]], append: [line], log: [text],
+    watchers: [name], those that caused a refusal}.
     The first refusal is the reason reported; `append` holds at most the
     needs-push waiting line, written the first time a commit waits. With
     nothing pending the decision logs nothing, since the timer runs the gate
     every 5 minutes.
     """
     host = config["host"]
-    result = {"accept": False, "refusals": [], "append": [], "log": []}
+    result = {"accept": False, "refusals": [], "append": [], "log": [], "watchers": []}
     refuse = lambda code, text: result["refusals"].append([code, text])  # noqa: E731
 
     if generation is None:
@@ -245,6 +259,18 @@ def decide(config, facts, generation, entries_or_error, now):
         hold = active_hold(entries, now)
         if hold is not None:
             refuse("hold", f"held by {hold['by']} at {hold['commit'][:12]} until {hold['until']}")
+        # Another deploy or convergence is not settled: its watcher may still
+        # be returning the host, and comin can read idle meanwhile.
+        watchers = facts.get("watchers")
+        if watchers is None:
+            refuse("watcher", f"whether a rollback watcher runs could not be read: {facts.get('watchersUnread')}")
+        elif watchers:
+            result["watchers"] = watchers
+            refuse("watcher", f"the rollback watcher {', '.join(watchers)} runs")
+        # An activation that has not relinked the running system yet would have
+        # the watcher return the host to the system before it.
+        if facts.get("activating"):
+            refuse("activating", "another activation runs on the host")
         if any(kind == "rejected" and line["commit"] == main for kind, line, _ in entries):
             refuse("rejected", f"main {main[:12]} was rejected on this host")
         attributed = attributed_commit(entries)
@@ -438,10 +464,65 @@ def repository_facts(repo, main, entries):
     return facts
 
 
+def watch_id_of(uuid):
+    """The watcher's id for a generation, which fleet-converge-health derives
+    from COMIN_GENERATION in the same way."""
+    return uuid.replace("-", "")[:12]
+
+
+def watchers_now():
+    """The rollback watchers that run, by unit (NixOS) or job (darwin) name,
+    read as a deploy's comin wait reads them, and None; or None and why they
+    cannot be read. The unit's PATH has no sh."""
+    try:
+        read = run("/bin/sh", "-c", WATCHERS, check=False, timeout=COMIN_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, str(e)
+    watchers = running_watchers(read.stdout.splitlines()) if read.returncode == 0 else None
+    if watchers is None:
+        return None, " ".join((read.stderr or read.stdout).split())[-300:] or f"exit status {read.returncode}, no output"
+    return watchers, None
+
+
+def activation_runs(config):
+    """Whether switch-to-configuration holds its lock. Taking the lock even for
+    an instant fails an activation that starts just then, so this is asked only
+    where the answer decides."""
+    try:
+        with open(config["activationLock"]) as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except FileNotFoundError:
+        return False
+    except BlockingIOError:
+        return True
+    return False
+
+
+def own_watcher(config, watch_id, watchers):
+    """Which of the running watchers watches `watch_id`, or None. darwin runs
+    every watcher as one job, whose file `watching` holds the id."""
+    unit = f"fleet-deploy-watch-{watch_id}"
+    if unit in watchers:
+        return unit
+    if len(watchers) == 1 and "/" in watchers[0]:
+        try:
+            with open(os.path.join(config["verdicts"], "watching")) as f:
+                return watchers[0] if f.read().strip() == watch_id else None
+        except OSError:
+            pass
+    return None
+
+
 def host_facts(config, state, generation, entries, measured):
     darwin = sys.platform == "darwin"
     repo = (state.get("builder") or {}).get("repository_path") or ""
     facts = {"deploying": bool((state.get("deployer") or {}).get("is_deploying"))}
+    watchers, unread = watchers_now()
+    if watchers is None:
+        facts["watchersUnread"] = unread
+    else:
+        own = own_watcher(config, watch_id_of(generation["uuid"]), watchers)
+        facts["watchers"] = [w for w in watchers if w != own]
     main = main_of(generation.get("message"))
     if main and repo:
         facts.update(repository_facts(repo, main, entries))
@@ -506,7 +587,9 @@ def judge_fixture(path):
 # What a person does about a lasting refusal, by its code.
 REFUSAL_HINTS = {
     "hold": "It converges once the hold expires or the session that set it runs `ssh fleet-deployer release {host}`.",
+    "watcher": "It converges once no rollback watcher runs.",
     "needs-push": "Push-deploy it (just host update-ask {host}) to send its secrets; it then converges.",
+    "activating": "It converges once that activation has ended.",
     "nixbot-busy": "It converges once nixbot has no build pending or running.",
 }
 
@@ -541,24 +624,13 @@ def refusal_step(config, held, generation, result, now):
     code, text = result["refusals"][0]
     main = (held["main"] or "?")[:12]
     hint = REFUSAL_HINTS.get(code, "Read `comin status` on {host}.").format(host=host)
+    if code == "watcher" and result["watchers"]:
+        hint += f" A watcher ends by itself; {ending(host, result['watchers'])}."
     message = (
         f"{host} has refused generation {held['uuid']} (main {main}) since {held['since']}: {code}: {text}. "
         f"{hint} Log: /var/log/fleet-converge-gate.log on {host}."
     )
     return {**held, "posted": True}, {"title": f"{host} refuses main {main}", "message": message}
-
-
-def send_post(config, post):
-    """Post through the ntfy client the `post` file names; whether it went."""
-    try:
-        with open(config["post"]) as f:
-            settings = json.load(f)
-        argv = [settings["command"], post["message"], settings["topic"], "-H", "Priority: default", "-H", f"Title: {post['title']}"]
-        subprocess.run(argv, env={**os.environ, "NTFY_TOKEN_FILE": settings["tokenFile"]}, check=True, timeout=30)
-        return True
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
-        log(config, [f"fleet-converge-gate: {config['host']}: could not post the lasting refusal ({type(e).__name__}); the next run tries again"])
-        return False
 
 
 def track_refusal(config, generation, result, now):
@@ -572,8 +644,11 @@ def track_refusal(config, generation, result, now):
     except (FileNotFoundError, ValueError):
         held = None
     state, post = refusal_step(config, held, generation, result, now)
-    if post is not None and not send_post(config, post):
-        state = held
+    if post is not None:
+        failed = send_post(config["post"], post["title"], post["message"], "default")
+        if failed is not None:
+            log(config, [f"fleet-converge-gate: {config['host']}: could not post the lasting refusal ({type(failed).__name__}); the next run tries again"])
+            state = held
     if state is None:
         try:
             os.remove(path)
@@ -603,7 +678,125 @@ def main():
             return status
 
 
+def append_held(config, line):
+    """Append a line while this process holds the record's lock, which
+    deploy-record-append itself would wait for."""
+    subprocess.run(["deploy-record-append-held", "--file", config["record"], json.dumps(line)], check=True)
+
+
+def end_leftover_watcher(config, darwin=sys.platform == "darwin"):
+    """End the watcher this gate armed for a release whose acceptance failed,
+    once nothing can activate under it. It would otherwise wait out
+    activationWait, and every deploy and release with it.
+
+    An acceptance whose answer was lost activates under the watcher, so it
+    stays while comin deploys or shows the release as its next or its last
+    deployment. It also stays once the host runs another system than when it
+    was armed: a comin that was cut off while it deployed forgets that
+    deployment at its start and shows the one before."""
+    with open(config["record"] + ".lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            with open(config["failedAtArm"]) as f:
+                armed = json.load(f)
+            watch_id, running = armed["id"], armed["running"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        if own_watcher(config, watch_id, watchers_now()[0] or []) is None:
+            return
+        try:
+            deployer = comin_state(config).get("deployer") or {}
+        except COMIN_FAILURES:
+            return
+        shown = [(deployer.get("deployment") or {}).get("generation"), deployer.get("generation_to_deploy")]
+        if deployer.get("is_deploying") or watch_id in [watch_id_of((g or {}).get("uuid") or "") for g in shown]:
+            return
+        if os.path.realpath(config["currentSystem"]) != running:
+            return
+        disarm(config, watch_id, darwin)
+        log(config, [f"fleet-converge-gate: {config['host']}: ended the watcher {watch_id}, whose release comin did not take"])
+
+
+def finish_confirmation(config, darwin=sys.platform == "darwin"):
+    """Finish a release that was confirmed but whose convergence line is
+    missing, because the health check was stopped after the watcher's accepted
+    verdict: a restart of the host or of comin, or a failed start-up step.
+
+    The lock is held from the first read to the last write, so no hold, and
+    so no deploy, lands between what is read here and what is set. A line
+    appended meanwhile waits, at most for the reads before the start-up step,
+    the step's startUpTimeout and then its startUpGrace. The health
+    check takes no lock for its own step: comin counts as deploying until its
+    post-deployment command has ended, so this returns, as does a deploy's
+    wait for comin. Nothing is done under an active hold, while a watcher or
+    an activation runs or while comin deploys: then what is read may be another deploy's, or not
+    settled.
+
+    While the verdict is on disk the host has not restarted since, so the
+    start-up step may be what is missing and is repeated. The verdicts go with
+    a restart; then only a host that runs the release and starts from it shows
+    that it had been confirmed. So a system a person deployed by hand that
+    equals comin's last release is, after a restart, recorded as converged
+    without a health check. A release with a convergence line is finished:
+    repeating its start-up step would undo what a person set since."""
+    with open(config["record"] + ".lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            entries = read_record(read_lines(config["record"]))
+        except Unreadable:
+            return
+        if active_hold(entries, datetime.now(timezone.utc)) is not None:
+            return
+        watchers, unread = watchers_now()
+        if watchers is None:
+            log(config, [f"fleet-converge-gate: {config['host']}: whether a rollback watcher runs could not be read: {unread}; an interrupted confirmation, if any, stays"])
+        if watchers != []:
+            return
+        try:
+            deployer = comin_state(config).get("deployer") or {}
+        except COMIN_FAILURES:
+            return
+        if deployer.get("is_deploying") or deployer.get("generation_to_deploy"):
+            return
+        deployment = deployer.get("deployment") or {}
+        generation = deployment.get("generation") or {}
+        git = (generation.get("source") or {}).get("git") or {}
+        uuid, closure, deploy = generation.get("uuid"), generation.get("out_path"), git.get("selected_commit_id")
+        if deployment.get("status") != "done" or not (uuid and closure and deploy):
+            return
+        if any(line.get(kind) == deploy for kind, line, _ in entries if kind in ("converged", "rejected")):
+            return
+        if os.path.realpath(config["currentSystem"]) != closure:
+            return
+        # The start-up step would find the activation's lock taken.
+        if activation_runs(config):
+            return
+        main = main_of(git.get("selected_commit_msg"))
+        verdict = verdict_of(config, uuid)
+        if verdict == "confirmed":
+            why = None if darwin else set_start_up(config, closure)
+            if why is not None:
+                log(config, [f"fleet-converge-gate: {report_start_up_failure(config, uuid, main, closure, why)}"])
+                return
+        elif verdict is not None or os.path.realpath(config["profile"]) != closure:
+            return
+        append_held(config, convergence_line(config, deploy, main, closure))
+        log(config, [f"fleet-converge-gate: {config['host']}: finished the interrupted confirmation of {closure} (main {(main or '?')[:12]})"])
+
+
+def verdict_of(config, uuid):
+    """The verdict the watcher of the generation `uuid` ended with, or None
+    when there is no file of it."""
+    try:
+        with open(os.path.join(config["verdicts"], f"{watch_id_of(uuid)}.verdict")) as f:
+            return f.readline().strip()
+    except FileNotFoundError:
+        return None
+
+
 def judge_once(config, handed):
+    end_leftover_watcher(config)
+    finish_confirmation(config)
     try:
         state = await_submission(config, handed["uuid"]) if handed else comin_state(config)
     except COMIN_FAILURES as e:
@@ -622,11 +815,13 @@ def judge_once(config, handed):
         facts = host_facts(config, state, generation, entries, measured) if generation else {}
         now = datetime.now(timezone.utc)
         result = decide(config, facts, generation, entries, now)
+        if result["accept"] and activation_runs(config):
+            result = decide(config, {**facts, "activating": True}, generation, entries, now)
         log(config, result["log"])
+        for line in result["append"]:
+            append_held(config, line)
         if result["accept"]:
             accept(config, generation)
-    for line in result["append"]:
-        subprocess.run([config.get("appendCommand", "deploy-record-append"), json.dumps(line)], check=True)
     track_refusal(config, generation, result, now)
     return 0
 
@@ -722,8 +917,7 @@ def accept(config, generation):
     if current != generation:
         log(config, [f"fleet-converge-gate: {host}: the pending generation changed while it was judged"])
         return
-    # fleet-converge-health derives the same id from COMIN_GENERATION.
-    watch_id = generation["uuid"].replace("-", "")[:12]
+    watch_id = watch_id_of(generation["uuid"])
     # The line the watcher appends when it returns the host, rejected by the
     # health check or unconfirmed.
     rejected = {"host": host, "rejected": generation["deploy"], "commit": main_of(generation["message"])}
@@ -733,24 +927,47 @@ def accept(config, generation):
     except subprocess.TimeoutExpired:
         log(config, [f"fleet-converge-gate: {host}: comin confirmation accept did not answer within {COMIN_TIMEOUT} s"])
         return
+    except subprocess.CalledProcessError:
+        # The watcher stays: an acceptance whose answer was lost activates
+        # under it. The next run ends it when comin did not take the release.
+        log(config, [f"fleet-converge-gate: {host}: comin confirmation accept failed; the watcher {watch_id} stays"])
+        return
     await_deployment_start(config, generation["uuid"])
 
 
 def arm(config, watch_id, args, darwin=sys.platform == "darwin"):
     """Record what has failed for fleet-converge-health, then arm the
-    watcher: a launchd job on darwin, a systemd transient unit otherwise."""
+    watcher, with the system the host runs and the one it starts from, both
+    read here: a launchd job on darwin, a systemd transient unit otherwise.
+    Only this generation's own watcher can run already, left by an acceptance
+    comin did not answer, and is replaced."""
     watch = config.get("watchCommand", "fleet-deploy-watch")
-    if not darwin:
-        subprocess.run(["systemctl", "stop", "fleet-deploy-watch-*"], check=False)
-    # fleet-converge-health judges only what failed after this.
+    if own_watcher(config, watch_id, watchers_now()[0] or []) is not None:
+        disarm(config, watch_id, darwin)
+    running = os.path.realpath(config["currentSystem"])
+    # fleet-converge-health judges only what failed after this, and
+    # end_leftover_watcher ends only the watcher named here.
     if config.get("failedAtArm"):
         os.makedirs(os.path.dirname(config["failedAtArm"]), exist_ok=True)
         with open(config["failedAtArm"], "w") as f:
-            json.dump({"id": watch_id, **failed_now(darwin)}, f)
+            json.dump({"id": watch_id, "running": running, **failed_now(darwin)}, f)
+    systems = {
+        "FLEET_DEPLOY_WATCH_RUNNING": running,
+        "FLEET_DEPLOY_WATCH_STARTUP": os.path.realpath(config["profile"]),
+    }
     if darwin:
-        subprocess.run([watch, "--arm", *args], check=True)
+        subprocess.run([watch, "--arm", *args], check=True, env={**os.environ, **systems})
     else:
-        subprocess.run(["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", watch, *args], check=True)
+        passed = [word for name, system in systems.items() for word in ("-E", f"{name}={system}")]
+        subprocess.run(["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", *passed, watch, *args], check=True)
+
+
+def disarm(config, watch_id, darwin=sys.platform == "darwin"):
+    """Stop this generation's own watcher, which returns nothing."""
+    if darwin:
+        subprocess.run([config.get("watchCommand", "fleet-deploy-watch"), "--disarm"], check=False)
+    else:
+        subprocess.run(["systemctl", "stop", f"fleet-deploy-watch-{watch_id}"], check=False)
 
 
 def failed_now(darwin):
