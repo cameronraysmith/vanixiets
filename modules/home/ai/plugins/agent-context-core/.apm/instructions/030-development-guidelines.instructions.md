@@ -1,5 +1,9 @@
 ---
 description: Force-load the style-and-conventions skill, change existing files only where they change, route skill discovery through each harness's own catalog rather than a hand-written list, and never run openspec init or update where apm manages .agents/.
+ompSubagentRules:
+  - "Change an existing file only where it changes"
+  - "Never regenerate an existing file"
+  - "Never run `openspec init` or `openspec update`"
 ---
 
 ## Development guidelines

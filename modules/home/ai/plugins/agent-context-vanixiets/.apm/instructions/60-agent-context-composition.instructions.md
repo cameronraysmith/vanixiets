@@ -17,3 +17,4 @@ The inputs are this tier's fragments, the `compilation:` block of the root `apm.
 Where home-manager already delivers the skills, it refuses unless given `--shadow-user-skills`, because agents prefer the repo-local tree: a tree installed from a 19-day-old lock once shadowed the current Nix-delivered skills and agents followed an outdated `jj-version-control`.
 
 The same fragments are also composed a second way, by Nix, into the eight user-level harness surfaces (`~/.claude/CLAUDE.md` and its counterparts for the other agent tools); that composition is unrelated to this repository's own `AGENTS.md` and is documented in `agent-context-core`, not here.
+omp's subagents receive none of those surfaces, so the same composition writes them `~/.omp/agent/RULES.md` from the fragment lines listed under `ompSubagentRules` in the fragments' frontmatter (`modules/home/ai/README.md`).

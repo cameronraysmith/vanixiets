@@ -9,6 +9,7 @@
 #   - ~/.omp/agent/AGENTS.md
 #   - ~/.config/crush/CRUSH.md
 #   - ~/.config/opencode/AGENTS.md
+# and, when ompSubagentRules is set, ~/.omp/agent/RULES.md
 { config, ... }:
 let
   inherit (config.flake.lib) mdFormat;
@@ -28,6 +29,16 @@ in
           default = { };
           description = "Markdown content with frontmatter for AI agent configuration files";
         };
+
+        ompSubagentRules = lib.mkOption {
+          type = lib.types.nullOr mdFormat;
+          default = null;
+          description = ''
+            Content of ~/.omp/agent/RULES.md, the user-level file omp's
+            subagents receive; omp withholds every AGENTS.md from them. No
+            file is written when null.
+          '';
+        };
       };
 
       config = lib.mkIf cfg.enable {
@@ -45,6 +56,9 @@ in
           ".gemini/GEMINI.md".text = cfg.settings.text;
           ".hermes/SOUL.md".text = cfg.settings.text;
           ".omp/agent/AGENTS.md".text = cfg.settings.text;
+          ".omp/agent/RULES.md" = lib.mkIf (cfg.ompSubagentRules != null) {
+            inherit (cfg.ompSubagentRules) text;
+          };
         };
       };
     };

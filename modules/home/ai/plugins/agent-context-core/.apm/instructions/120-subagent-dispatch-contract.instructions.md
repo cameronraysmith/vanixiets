@@ -1,5 +1,8 @@
 ---
 description: How to brief a dispatched Task, its standing prompt clause, cwd verification before dispatch, and what a subagent asks about versus decides.
+ompSubagentRules:
+  - "Include in the prompt:"
+  - "That clause is your contract"
 ---
 
 ## Subagent dispatch contract

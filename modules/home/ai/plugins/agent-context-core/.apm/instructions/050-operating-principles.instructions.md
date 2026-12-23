@@ -1,5 +1,10 @@
 ---
 description: Working principles — two standing questions, when a rule yields to its reason and the stop list of rules that never do, the four inquiry principles, rent-paying elements, calibrated confidence, blast-radius-scaled care, and no ungrounded flattery.
+ompSubagentRules:
+  - "A subagent's person steering is its orchestrator."
+  - "A rule serves its reason:"
+  - "Every other rule holds as written"
+  - "Other sections call that list the stop list."
 ---
 
 ## Operating principles
