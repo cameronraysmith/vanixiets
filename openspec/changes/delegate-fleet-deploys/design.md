@@ -207,6 +207,12 @@ The operator decided Q1-Q8 and, after Gate 1 was approved (Q33), Q30-Q32 on 2026
 - **Macs**: `darwin-rebuild switch` sets the start-up profile as it activates. Macs are not deployed, and the order for them is settled before `deploysDarwin` is turned on.
 - **Alternatives considered**: keeping `boot` before `switch` and removing the boot entry on rollback (a restart ends the watcher that would remove it); a watcher that outlasts a restart (it would have to act before the new system has finished starting).
 
+### D18: The deployer reads the repository through the convergence setting
+- **Decided** from the operator's requirement of 2026-12-23 on `converge-fleet-to-main-by-pull`, that the setup also work with a repository that refuses an anonymous read and holds this flake in a subdirectory. Not built (task 8.8).
+- **Choice**: the deployer takes the repository's address, the directory in it that holds the flake and the host path of a read credential from the one setting that change defines (its D4), where it has a `forge` of its own today. It fetches with the credential when the setting names one, evaluates the flake in that directory of the fetched tree, and reads `sops/machines/<machine>/key.json` under that directory.
+- **As built**, read on 2026-12-23: the fetch presents no credential, the flake reference is `git+file://<tree>?rev=<commit>` with no `dir`, and the key file is read from the tree's top.
+- **Not part of it**: the credential itself, a secret on cinnabar at the path the setting names, and the deployer's other uses of the repository's top: its `clan vars check`, since clan's command line looks for `vars/` and `sops/` at the top, and its flake references for Macs and for `vanixiets-activate`. Those are steps of a switch of repository, which neither change builds (`converge-fleet-to-main-by-pull` D4).
+
 ## Risks / Trade-offs
 
 - [Risk] cinnabar compromise yields root on the targets, and root on a target reads that target's machine key → Mitigation: no session or untrusted code runs there; the keys belong to one account at `0400`; every use is announced; stibnite and blackphos are out of reach; the move to the CAM-112 successor rotates the keys. Until 2026-12-21 the deployer also held an age key that read the targets' machine keys from the repository; it reads no secret now.
@@ -268,6 +274,8 @@ Amended once more on 2026-12-23. Added: "The start-up step gives way to a later 
 
 Amended a third time on 2026-12-23. "The target arms its own rollback before the deploy" is restated again: the arming command takes the deploy record's lock and requires the request's own hold to be active. Its witness is planned in task 8.6, and the restatement is not approved by the operator.
 
+Amended a fourth time on 2026-12-23, after the operator's requirement that the setup also work with a repository that refuses an anonymous read and holds this flake in a subdirectory. Added: "The deployer takes the source from the convergence setting", with a planned witness in task 8.8. It is not approved by the operator.
+
 | Requirement | Capability | Stratum | Modality | Witness |
 |---|---|---|---|---|
 | A requester can have a host redeployed at a merged commit and learn the outcome | `fleet-deploy-delegation` | behavioral | VM test and smoke | tasks 4.3, 5.1, 6.1, 6.2, 6.3 |
@@ -287,6 +295,7 @@ Amended a third time on 2026-12-23. "The target arms its own rollback before the
 | Grounded vocabulary for behavioral requirements (modified: eleven rows, from `deployer` to `rollback`) | `world-assumptions` | world | designation lint (verify §8) | `verify.md` §8 |
 | The deployer deploys only what the operator has released | `fleet-deploy-delegation` | behavioral | build gate (fixture check) and operator procedure | planned: task 8.3 (the check and its fixture cases), task 8.4 (the operator has it switched on after his first release) |
 | A deploy is refused unless the newest release contains its commit | `fleet-deploy-delegation-interface` | interface | build gate (`fleet-deploy-request`) | planned: task 8.3 |
+| The deployer takes the source from the convergence setting | `fleet-deploy-delegation-interface` | interface | build gate (`fleet-deploy-request`) | planned: task 8.8 |
 | The deployer activates the commit's system on the commit's own target without uploading a secret | `fleet-deploy-delegation-interface` | interface | build gate (`fleet-deploy-request`) and VM test | existing: the VM test's deploy with no age identity on the deployer, task 8.1; planned: task 8.5 (activation with `test`) |
 | A deployed system becomes the start-up system only after the target is confirmed | `fleet-deploy-delegation-interface` | interface | build gate (`fleet-deploy-request`) and VM test | planned: task 8.5; designed by reading, and none of it has run |
 | The start-up step gives way to a later deploy | `fleet-deploy-delegation-interface` | interface | build gate (`fleet-deploy-request`) | planned: task 8.5 (a later hold line, released or not, and a host that no longer runs the request's closure, with a mutant for each) |

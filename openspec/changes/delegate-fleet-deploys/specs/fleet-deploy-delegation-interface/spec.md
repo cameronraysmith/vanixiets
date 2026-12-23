@@ -366,3 +366,13 @@ While `flake.lib.fleetDeployer.requestConfig.requireRelease` is true, `fleet-dep
 #### Scenario: the setting is false
 - **WHEN** the check requests a deploy with `requireRelease` false and no `deploy` branch
 - **THEN** the request deploys the head of `main`, as before this requirement
+
+### Requirement: The deployer takes the source from the convergence setting
+
+`fleet-deploy-request` SHALL fetch from the address that `flake.lib.fleetConvergence.source` gives, with that setting's read credential when it names one, SHALL evaluate the flake in the setting's directory of the fetched tree, and SHALL read `sops/machines/<machine>/key.json` under that directory.
+
+**Not built**: task 8.8; design D18. As built the deployer has a `forge` of its own, fetches without a credential, evaluates the tree's top and reads the key file there. Today the setting gives the public repository, its top, and no credential.
+
+#### Scenario: a repository that refuses an anonymous read, with the flake in a subdirectory
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys from a fixture forge that refuses an anonymous fetch and holds the flake in a subdirectory, with the credential at the path the setting names
+- **THEN** the request deploys the system that directory's flake gives for the target, after comparing the target's key with the key file under that directory; a mutant that fetches without the credential ends refused, and mutants that evaluate the tree's top or read the key file from the top each fail the case

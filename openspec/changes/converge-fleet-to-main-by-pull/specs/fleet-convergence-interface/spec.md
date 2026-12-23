@@ -180,15 +180,41 @@ On every converging host, an activation that changes the content of comin's allo
 - **WHEN** `checks.x86_64-linux.fleet-convergence-obligations` judges a fixture in which magnetite is enrolled and enables comin without the lock-wrapped `nix`, and another without `MemoryMax` on comin's unit
 - **THEN** each mutant yields exactly one problem naming magnetite
 
-### Requirement: comin follows one public remote on its wave's branch behind a manual confirmer
+### Requirement: comin follows one remote, the source setting's, on its wave's branch behind a manual confirmer
 
-On each converging host, comin SHALL have exactly one remote, `https://github.com/cameronraysmith/vanixiets.git`, with no credential; `branches.main.name` SHALL be `deploy` in the first wave and `deploy-wave-<k>` in wave *k*; `deployConfirmer.mode` SHALL be `manual`; `exporter.listen_address` SHALL be `127.0.0.1` and `exporter.port` 4243; `postBuildCommand` SHALL run `fleet-converge-gate` and `postDeploymentCommand` SHALL run `fleet-converge-health`.
+On each converging host, comin SHALL have exactly one remote, the one `flake.lib.fleetConvergence.source` gives, with that setting's credential and no other; `branches.main.name` SHALL be `deploy` in the first wave and `deploy-wave-<k>` in wave *k*; `deployConfirmer.mode` SHALL be `manual`; `exporter.listen_address` SHALL be `127.0.0.1` and `exporter.port` 4243; `postBuildCommand` SHALL run `fleet-converge-gate` and `postDeploymentCommand` SHALL run `fleet-converge-health`.
 
-**Commentary**: the remote is the public repository, where releases are signed and which every host can reach without a credential. If the repository's source later moves into another repository, the public one continues as its export with the same history, so this address, the branches and the shape of a release stay; the operator decided that on 2026-12-23. A credential here is a token, a deploy key or an SSH agent socket, which comin can take as one since v0.15.0.
+**Commentary**: today the setting gives the public repository, `https://github.com/cameronraysmith/vanixiets.git`, with no credential, where releases are signed and which every host can reach without one. The operator confirmed that repository on 2026-12-23 and added that the setup must also work with one that refuses an anonymous read (`Every reader takes the source from one setting`). A credential here is a token, a deploy key or an SSH agent socket, which comin can take as one since v0.15.0. As built the address is written in the obligation and any credential is refused; task 2.11.
 
 #### Scenario: a second remote is declared
 - **WHEN** the obligations check judges a fixture host with a second comin remote, with the confirmer not manual, or with the exporter listening on every interface
 - **THEN** each mutant yields exactly one problem naming the host
+
+### Requirement: Every reader takes the source from one setting
+
+`flake.lib.fleetConvergence.source` SHALL hold the repository's address, the directory in it that holds the flake, and the host path of a read credential or none. comin, the gate, the health check's probe, the deployer, the hand deploy, the advance effects, the release command and the release collection SHALL take these from it, and nothing else under `modules` or `pkgs` SHALL name them. Each path a reader takes from the repository SHALL be relative to that directory.
+
+**Reason**: the operator's requirement of 2026-12-23, that the setup also work with a repository that refuses an anonymous read and holds this flake in a subdirectory. The setting is not the whole of a switch of repository, which is not part of this change (design D4).
+
+**Not built**: task 2.11. The setting's name is provisional. Today its values are the public repository, its top, and no credential.
+
+**The deployer's side**: `delegate-fleet-deploys`, `The deployer takes the source from the convergence setting`.
+
+#### Scenario: one value moves every reader
+- **WHEN** a mutant changes the setting's address
+- **THEN** comin's remote, the deployer's forge and the effects' repository change together, and `rg` finds the address in one place under `modules` and `pkgs`
+
+#### Scenario: a repository that refuses an anonymous read, with the flake in a subdirectory, over fixtures
+- **WHEN** `checks.x86_64-linux.fleet-converge-gate` and `checks.x86_64-linux.fleet-converge-health` run against a fixture repository that refuses an anonymous read and holds the flake in a subdirectory
+- **THEN** the gate finds the machine key under that directory and the probe counts the remote as answering; a mutant gate that reads from the repository's top and a mutant probe that presents no credential each fail the check
+
+#### Scenario: a target converges from such a repository
+- **WHEN** the runtime test's target follows a repository that refuses an anonymous read and holds the flake in a subdirectory, with the credential at the path the setting names, and a release is made there and a push deploy requested
+- **THEN** the target converges to that release and writes one convergence line, and the push deploy activates the system that directory's flake gives
+
+#### Scenario: a credential the setting does not name
+- **WHEN** `checks.x86_64-linux.fleet-convergence-obligations` judges a fixture host whose comin remote carries a credential other than the setting's
+- **THEN** the mutant yields exactly one problem naming the host
 
 ### Requirement: comin's builds cannot compile
 
