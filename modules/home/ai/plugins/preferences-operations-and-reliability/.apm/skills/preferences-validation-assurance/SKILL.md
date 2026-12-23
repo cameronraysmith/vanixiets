@@ -109,7 +109,12 @@ A model of the design shows whether the design is right, under the assumptions t
 Comparing the code with the specification, by tests or by a proof about the code, shows whether the code matches it.
 A component can stand high on one and low on the other, so say which one a result answers.
 
-Report each promise by its evidence: proved, by a checker or a kernel; tested, by a comparison that was seen to fail on a planted fault, with its inputs stated; or judged, which is everything else.
+Report each promise by its evidence:
+
+- **Proved:** a kernel or a checker covered every case of the code itself, or of a mechanical translation of it, with the translator named as trusted.
+- **Tested:** a comparison with the code, seen to fail on a planted fault, with its inputs stated.
+- **Checked in the design only:** a model or a specification was proved or searched, within its bounds and assumptions. This never marks the promise as kept by the code; only a test or a proof of the code does, and until then an audit reports a finding for the code (`satisfaction-argument-audit`, gate one).
+- **Judged:** everything else.
 
 ## Evidence quality dimensions
 

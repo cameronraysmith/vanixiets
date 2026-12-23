@@ -582,8 +582,8 @@ data OrderEvent
   | OrderCanceled { orderId :: OrderId, reason :: CancellationReason }
 
 -- Event sourcing operations
-appendEvents :: StreamId -> [OrderEvent] -> IO ()
-readEvents :: StreamId -> IO [OrderEvent]
+appendEvents :: StreamId -> ExpectedVersion -> [OrderEvent] -> IO (Either ConcurrencyError ActualVersion)
+readEvents :: StreamId -> IO (ActualVersion, [OrderEvent])
 ```
 
 The sum type structure enables exhaustive pattern matching in apply functions.
@@ -936,19 +936,19 @@ runProduction = foldFree interpret
   where
     interpret :: AccountCommand a -> IO (Either Error a)
     interpret (Open accNo name k) = do
-      result <- validateAndOpen accNo name  -- validate business rules
+      result <- validateAndOpen accNo name  -- validate business rules, keep the version read
       case result of
         Left err -> return (Left err)
-        Right account -> do
-          appendEvents accNo [AccountOpened accNo name]
-          return (Right (k account))
+        Right (version, account) -> do
+          saved <- appendEvents accNo version [AccountOpened accNo name]
+          return (either (Left . Conflict) (const (Right (k account))) saved)
     interpret (Debit accNo amt k) = do
       result <- validateAndDebit accNo amt
       case result of
         Left err -> return (Left err)
-        Right () -> do
-          appendEvents accNo [MoneyDebited accNo amt]
-          return (Right (k ()))
+        Right version -> do
+          saved <- appendEvents accNo version [MoneyDebited accNo amt]
+          return (either (Left . Conflict) (const (Right (k ()))) saved)
     -- ... other cases
 
 -- Test interpreter: uses in-memory state
@@ -989,14 +989,16 @@ handleCommand :: Command -> State -> Either Error [Event]
 -- Free monad interpreter calls command handler
 interpret :: AccountCommand a -> IO (Either Error a)
 interpret cmd = do
-  events <- loadEvents streamId
+  (version, events) <- loadEvents streamId
   let state = reconstruct events
   case handleCommand (toCommand cmd) state of
     Left err -> return (Left err)
     Right newEvents -> do
-      appendEvents streamId newEvents
-      return (Right (extractResult newEvents))
+      saved <- appendEvents streamId version newEvents
+      return (either (Left . Conflict) (const (Right (extractResult newEvents))) saved)
 ```
+
+The append names the version the decision was made on, and a conflict goes back to the caller, who loads and decides again (see "Optimistic concurrency").
 
 This layering preserves the aggregate pattern (commands → validation → events) while adding compositional workflow building.
 
@@ -1185,13 +1187,16 @@ snapshotFrequency :: Int
 snapshotFrequency = 100
 
 -- Save snapshot after appending events
-appendEventsWithSnapshot :: StreamId -> [Event] -> IO ()
-appendEventsWithSnapshot streamId newEvents = do
-  currentVersion <- appendEvents streamId newEvents
-  when (currentVersion `mod` snapshotFrequency == 0) $ do
-    allEvents <- loadEvents streamId
-    let state = foldl' apply initialState allEvents
-    saveSnapshot streamId (Snapshot currentVersion state)
+appendEventsWithSnapshot :: StreamId -> ExpectedVersion -> [Event] -> IO (Either ConcurrencyError ActualVersion)
+appendEventsWithSnapshot streamId expected newEvents = do
+  saved <- appendEvents streamId expected newEvents
+  case saved of
+    Right version | version `mod` snapshotFrequency == 0 -> do
+      (loadedVersion, allEvents) <- loadEvents streamId
+      let state = foldl' apply initialState allEvents
+      saveSnapshot streamId (Snapshot loadedVersion state)
+    _ -> return ()
+  return saved
 
 -- Load with snapshot optimization
 loadAggregate :: StreamId -> IO State
@@ -1199,10 +1204,10 @@ loadAggregate streamId = do
   maybeSnapshot <- loadLatestSnapshot streamId
   case maybeSnapshot of
     Nothing -> do
-      events <- loadEvents streamId
+      (_, events) <- loadEvents streamId
       return (foldl' apply initialState events)
     Just snap -> do
-      events <- loadEventsSince streamId (snapshotVersion snap)
+      (_, events) <- loadEventsSince streamId (snapshotVersion snap)
       return (foldl' apply (snapshotState snap) events)
 ```
 

@@ -377,6 +377,12 @@ This enables testing saga logic without infrastructure and composing multiple sa
 For multi-aggregate workflows, an orchestrating aggregate combines Decider and Saga to recursively process commands until quiescence:
 
 ```rust
+pub trait VersionConflict {
+    fn is_version_conflict(&self) -> bool;
+}
+
+const MAX_ATTEMPTS: u32 = 5;
+
 pub struct EventSourcedOrchestratingAggregate<C, S, E, Repository, Decider, Saga, Version, Error> {
     repository: Repository,
     decider: Decider,
@@ -396,40 +402,58 @@ impl<C, S, E, Repository, Version, Error>
         Error,
     >
 where
-    Repository: EventRepository<E, Version, Error>,
-    S: Clone,
+    Repository: EventRepository<C, E, Version, Error>,
+    C: Clone,
+    Error: VersionConflict,
 {
     pub async fn handle(&self, command: &C) -> Result<Vec<(E, Version)>, Error> {
         let mut all_events = Vec::new();
         let mut commands_to_process = vec![command.clone()];
 
         while let Some(cmd) = commands_to_process.pop() {
-            // 1. Fetch events and reconstruct state
-            let events = self.repository.fetch_events().await?;
-            let state = events.iter().fold((self.decider.initial_state)(), |s, e| {
-                (self.decider.evolve)(s, e)
-            });
+            let saved = self.decide_and_append(&cmd).await?;
 
-            // 2. Decide new events from command
-            let new_events = (self.decider.decide)(&cmd, &state)?;
-
-            // 3. Save events
-            let versions = self.repository.save(&new_events).await?;
-            all_events.extend(new_events.iter().cloned().zip(versions));
-
-            // 4. React to events with saga to produce new commands
-            for event in &new_events {
-                let reaction_commands = (self.saga.react)(event);
-                commands_to_process.extend(reaction_commands);
+            // React to events with saga to produce new commands
+            for (event, _) in &saved {
+                commands_to_process.extend((self.saga.react)(event));
             }
+            all_events.extend(saved);
         }
 
         Ok(all_events)
     }
+
+    async fn decide_and_append(&self, cmd: &C) -> Result<Vec<(E, Version)>, Error> {
+        let mut attempt = 1;
+        loop {
+            // 1. Fetch events, reconstruct state and keep the last version
+            let mut expected = None;
+            let mut state = (self.decider.initial_state)();
+            for (event, version) in self.repository.fetch_events(cmd).await? {
+                state = (self.decider.evolve)(state, &event);
+                expected = Some(version);
+            }
+
+            // 2. Decide new events from command
+            let new_events = (self.decider.decide)(cmd, &state)?;
+
+            // 3. Append only if nothing was added since step 1, else decide again
+            match self.repository.append(cmd, expected, new_events).await {
+                Err(e) if e.is_version_conflict() && attempt < MAX_ATTEMPTS => attempt += 1,
+                result => return result,
+            }
+        }
+    }
 }
 ```
 
-This pattern enables:
+The retry sits inside the loop because the caller cannot do it: calling `handle` again would decide commands that are already saved a second time.
+An error or a crash in the middle still leaves saved events whose reactions never ran, so this loop is not a durable workflow.
+Where a reaction must not be lost, drive it from the stored events with a process manager (`preferences-event-sourcing`).
+
+fmodel-rust's aggregate of the same name works differently: it computes the events of the whole chain in memory and hands them to one `save`, which a repository can make a single transaction, but as in its simple aggregate the fetched versions do not reach that save.
+
+An orchestrating aggregate enables:
 - Pure domain logic (Decider and Saga are both effect-free)
 - Recursive workflow coordination (saga reactions spawn new commands)
 - Testability (mock repository, test command → event → command chains)
