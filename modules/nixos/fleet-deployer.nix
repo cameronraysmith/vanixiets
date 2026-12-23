@@ -33,6 +33,7 @@
 let
   d = config.flake.lib.fleetDeployer;
   secretsModule = config.flake.modules.nixos.secrets;
+  inherit (config.flake.lib.fleetConvergence) startUpConfig;
 in
 {
   flake.modules.nixos.fleet-deployer =
@@ -50,7 +51,11 @@ in
       clan = pkgs.clan-cli;
       requestConfig = pkgs.writeText "fleet-deploy-config.json" (
         builtins.toJSON (
-          cfg.requestConfig
+          {
+            # The bounds a converging host's own start-up step has.
+            inherit (startUpConfig) startUpTimeout startUpGrace;
+          }
+          // cfg.requestConfig
           // {
             # The age a NixOS target substitutes to read its machine key's
             # public half: this host's own, which CI built with its system.

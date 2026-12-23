@@ -506,8 +506,9 @@ The fleet deployer's evaluation-time regulators are in the PR lane:
   on darwin targets, a rollback watcher job declared in launchd's system domain, run as root and not kept alive, since one in the deploy user's domain can neither confirm nor roll back;
 - the machine checks module asserts `flake.lib.fleetDeployer.problems` (no disabled or excluded target, no reach outside the role policy);
 - `checks.x86_64-linux.fleet-deployer-obligations` runs both judges over fixtures and mutants;
-- `checks.x86_64-linux.fleet-deploy-request` runs the forced command's parser and deploys to a darwin fixture target.
-  Its failed confirmation is `unconfirmed` (9) while it keeps the deployed closure, and `rolled-back` (8) only once it runs its previous closure;
+- `checks.x86_64-linux.fleet-deploy-request` runs the forced command's parser and deploys to a fixture target, as a NixOS host and as a Mac, whose commands run against files.
+  Its failed confirmation is `unconfirmed` (9) while the target keeps the deployed closure, and `rolled-back` (8) only once it runs its previous closure.
+  Each rule on holds, on the watcher and on the start-up system has a program that breaks it, which must fail its case;
 - `checks.x86_64-linux.fleet-deploy-watch` runs the rollback watcher against a fixture root, as on NixOS and as the darwin job.
   A confirmed deploy of the running closure ends it promptly, without a rollback or waiting out the activation wait, as does a confirmed change.
   An unconfirmed change rolls back; an unchanged, unconfirmed system ends after the activation wait.

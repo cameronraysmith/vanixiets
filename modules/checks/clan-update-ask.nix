@@ -4,12 +4,16 @@
 # The script runs against stand-ins for nix, clan, ssh, dix, uname and id;
 # ssh plays the target, whose record the real deploy-record-append writes and
 # whose rollback watcher and comin the real comin-idle-wait reads. The nix stand-in answers as
-# personOf and the deployer's requesters do: crs58 and cameron are cameron,
-# who has a steering key; runner has none; stranger is no flake user.
+# personOf does: crs58 and cameron are cameron, runner is runner and stranger
+# is no flake user.
 # origin is a bare repository beside the checkout, whose origin/main is stale
 # in every case. The recipe `just host update-ask` runs too, with the nix
 # stand-in running the script in place of the program it is given.
-# Mutants that skip the hold, the release, the comin wait, the desktop session
+# The hold is released when the update ends, activated or not. An older hold
+# that is unfinished makes the program give way: it prints the command that
+# releases that hold, which the check then runs.
+# Mutants that skip the hold, the release, the read of older holds, the last
+# read of the program's own hold, the comin wait, the desktop session
 # read or the floor, deploy the local origin/main at once or when the fetch
 # fails, fetch into the checkout, or update from the checkout rather than the
 # recorded revision, and a recipe that runs the local origin/main's program,
@@ -54,8 +58,6 @@
                 exit 1
                 ;;
               "eval --json "*"#lib.fleetDeployer.requestConfig "*) echo "{\"cominWait\":$(cat "$FIXTURE/comin-wait" 2>/dev/null || echo 6),\"probeTimeout\":1}" ;;
-              "eval "*"#lib.fleetDeployer.requesters --apply "*'r ? "cameron"'*) echo true ;;
-              "eval "*"#lib.fleetDeployer.requesters --apply "*) echo false ;;
               # beta's primary user is ada; $FIXTURE/no-agents gives it no
               # launchd user agents.
               "eval --json "*"#darwinConfigurations."*)
@@ -91,7 +93,8 @@
                 [ ! -e "$FIXTURE/fails-before" ] || exit 3
                 echo ${deployed} >"$FIXTURE/current"
                 deploy-record-append --file "$FIXTURE/record" "{\"host\":\"$3\",\"kind\":\"activation\",\"closure\":\"${deployed}\"}"
-                [ ! -e "$FIXTURE/fails-after" ] || exit 3
+                [ ! -e "$FIXTURE/cut-after" ] || touch "$FIXTURE/unreachable"
+                [ ! -e "$FIXTURE/fails-after" ] && [ ! -e "$FIXTURE/cut-after" ] || exit 3
                 ;;
               *) exit 1 ;;
             esac
@@ -105,9 +108,8 @@
             [ ! -e "$FIXTURE/unreachable" ] || exit 255
             case $cmd in
               "test -x ${append}") [ -e "$FIXTURE/helper" ] ;;
-              "readlink -f /run/current-system")
-                [ ! -e "$FIXTURE/unreadable" ] || exit 255
-                cat "$FIXTURE/current"
+              "grep -E "*" /var/log/deploy-record.jsonl")
+                eval "''${cmd/\/var\/log\/deploy-record.jsonl/\"\$FIXTURE/record\"}"
                 ;;
               "${append} "* | "sudo ${append} "*)
                 [ ! -e "$FIXTURE/append-fails" ] || exit 1
@@ -119,7 +121,15 @@
               *"launchctl managername")
                 if [ -e "$FIXTURE/logged-out" ]; then echo Background; else echo Aqua; fi
                 ;;
-              *"comin status --json"*) exec ${deployingHost.status} "$FIXTURE" "$FIXTURE/log" "$cmd" ;;
+              *"comin status --json"*)
+                # $FIXTURE/release-own: a person at the host releases the
+                # newest hold while the program waits.
+                if [ -e "$FIXTURE/release-own" ]; then
+                  rm "$FIXTURE/release-own"
+                  deploy-record-append --file "$FIXTURE/record" "$(jq -cs '[.[] | select(.kind == "hold")][-1] | {host, kind: "release", release: .hold, by: "root on beta"}' "$FIXTURE/record")"
+                fi
+                exec ${deployingHost.status} "$FIXTURE" "$FIXTURE/log" "$cmd"
+                ;;
               *) exit 1 ;;
             esac
           '')
@@ -136,13 +146,14 @@
           (pkgs.writeShellScriptBin "id" ''cat "$FIXTURE/account"'')
         ];
       };
-      # The hold clan-update-ask writes, as the first line of the record.
+      # The hold clan-update-ask writes, as the first line it appends.
       hold = pkgs.writeText "clan-update-ask-hold.jq" ''
         def t: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
-        .[0] | .host == $host and .kind == "hold" and .by == "cameron" and .session == "hand"
+        .[0] | .host == $host and .kind == "hold" and .by == $by and .session == "hand"
           and .commit == $rev and .closure == "${deployed}" and (.hold | test("^[0-9a-f]{12}$"))
-          and ((.until | t) - (.ts | t) - 86400 | if . < 0 then -. else . end) <= 5
+          and ((.until | t) - (.ts | t) - 7200 | if . < 0 then -. else . end) <= 5
       '';
+      older = "/nix/store/66666666666666666666666666666666-darwin-system-beta";
       deployingHost = import ./_deploying-host.nix { inherit pkgs lib; };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
@@ -240,9 +251,13 @@
                   ;;
                 stranger | runner) echo "$1" >"$t/account" ;;
                 no-helper) rm "$t/helper" ;;
-                append-fails | unreachable | fails-before | fails-after) touch "$t/$1" ;;
-                unreadable) touch "$t/fails-before" "$t/unreadable" ;;
+                append-fails | unreachable | fails-before | fails-after | cut-after) touch "$t/$1" ;;
                 mutant-release | recipe-fails) touch "$t/fails-before" ;;
+                released-meanwhile | mutant-own-hold) touch "$t/release-own" ;;
+                older-hand)
+                  echo alpha >"$t/node"
+                  echo Linux >"$t/os"
+                  ;;
                 comin-idle) echo 0 >"$t/comin" ;;
                 comin-busy-idle) echo 1 >"$t/comin" ;;
                 comin-busy | mutant-wait) echo 1000 >"$t/comin" ;;
@@ -274,6 +289,10 @@
                 mutant-head) touch "$t/dirty-clone" ;;
                 no-agents) touch "$t/no-agents" "$t/logged-out" ;;
               esac
+              if [ -n "$seed" ] && [ ! -e "$t/record" ]; then
+                printf '%s\n' "$seed" >"$t/record"
+              fi
+              seeded=$(wc -l 2>/dev/null <"$t/record" || echo 0)
               args=("$2")
               [ "$1" != extra-flag ] || args+=(--no-check)
               cmd=(bash -o errexit -o nounset -o pipefail "''${4:-$source}")
@@ -285,13 +304,16 @@
                 status=$?
               fi
             }
-            # record <host> <jq condition>: the hold is the record's first
-            # line and the record meets the condition.
+            # Lines the target's record holds before the next runs.
+            seed=
+            # record <host> <jq condition> [<by>]: the hold is the first line
+            # the run appended and the lines it appended meet the condition.
             record() {
-              jq -se --arg host "$1" --arg rev "$rev" "($(cat ${hold})) and ($2)" "$t/record" >/dev/null 2>&1
+              tail -n +$((seeded + 1)) "$t/record" \
+                | jq -se --arg host "$1" --arg rev "$rev" --arg by "''${3:-cameron}" "($(cat ${hold})) and ($2)" >/dev/null 2>&1
             }
-            held='length == 2 and (.[1] | .host == $host and .kind == "activation" and .closure == "${deployed}")'
-            released='length == 2 and (.[0].hold as $h | .[1] | .host == $host and .kind == "release" and .release == $h and .by == "cameron")'
+            released='length == 2 and (.[0].hold as $h | .[1] | .host == $host and .kind == "release" and .release == $h and .by == $by)'
+            held='length == 3 and (.[1] | .host == $host and .kind == "activation" and .closure == "${deployed}") and (del(.[1]) | '"$released"')'
             updated() { grep -q '^update ' "$t/log"; }
             # waited: the hold, then comin's last read, then the update.
             waited() {
@@ -299,10 +321,15 @@
                 END { exit !(h && c && h < c && c < u) }' "$t/log"
             }
             reads() { grep -c 'comin status --json' "$t/log" || true; }
+            # The older holds are read after the hold was appended.
+            read_after() {
+              awk '/deploy-record-append \047/ && !h { h = NR } /grep -E / && !g { g = NR } END { exit !(h && g && h < g) }' "$t/log"
+            }
 
             run remote beta y
             [ "$status" = 0 ] || fail remote "exit $status: $(cat "$t/out")"
-            record beta "$held" || fail remote "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+            record beta "$held" || fail remote "the record is not the hold, the activation and the release: $(cat "$t/record" 2>/dev/null)"
+            read_after || fail remote "the record was not read after the hold: $(cat "$t/log")"
             grep -q "^ssh op@beta.fixture sudo ${append} '" "$t/log" \
               || fail remote "the hold was not appended with sudo on op@beta.fixture: $(cat "$t/log")"
             # The target has no comin, which is idle after one read as root.
@@ -378,22 +405,20 @@
 
             run no-agents beta y
             [ "$status" = 0 ] || fail no-agents "exit $status: $(cat "$t/out")"
-            record beta "$held" || fail no-agents "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+            record beta "$held" || fail no-agents "the record is not the hold, the activation and the release: $(cat "$t/record" 2>/dev/null)"
             ! grep -q managername "$t/log" || fail no-agents "the session was read: $(cat "$t/log")"
 
             run local alpha y
             [ "$status" = 0 ] || fail local "exit $status: $(cat "$t/out")"
-            record alpha "$held" || fail local "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+            record alpha "$held" || fail local "the record is not the hold, the activation and the release: $(cat "$t/record" 2>/dev/null)"
             grep -q "^ssh root@localhost ${append} '" "$t/log" \
               || fail local "the hold was not appended without sudo on root@localhost: $(cat "$t/log")"
             grep -q "^ssh root@localhost sh -c " "$t/log" || fail local "comin was not read without sudo: $(cat "$t/log")"
 
-            for c in stranger runner; do
-              run "$c" beta y
-              [ "$status" != 0 ] || fail "$c" "the program succeeded"
-              [ ! -s "$t/log" ] || fail "$c" "the program went on: $(cat "$t/log")"
-              [ ! -e "$t/record" ] || fail "$c" "the record changed: $(cat "$t/record")"
-            done
+            run stranger beta y
+            [ "$status" = 1 ] || fail stranger "exit $status, not 1: $(cat "$t/out")"
+            [ ! -s "$t/log" ] || fail stranger "the program went on: $(cat "$t/log")"
+            [ ! -e "$t/record" ] || fail stranger "the record changed: $(cat "$t/record")"
 
             run declined beta n
             [ "$status" = 0 ] || fail declined "exit $status: $(cat "$t/out")"
@@ -404,6 +429,11 @@
             [ "$status" = 0 ] || fail no-helper "exit $status: $(cat "$t/out")"
             jq -se 'length == 1 and .[0].kind == "activation"' "$t/record" >/dev/null 2>&1 \
               || fail no-helper "the record is not one activation: $(cat "$t/record" 2>/dev/null)"
+
+            # An account without a steering key deploys under its own name.
+            run runner beta y
+            [ "$status" = 0 ] || fail runner "exit $status: $(cat "$t/out")"
+            record beta "$held" runner || fail runner "the record is not runner's hold, the activation and the release: $(cat "$t/record" 2>/dev/null)"
 
             for c in append-fails unreachable; do
               run "$c" beta y
@@ -418,18 +448,94 @@
 
             run fails-after beta y
             [ "$status" = 3 ] || fail fails-after "exit $status, not clan's 3: $(cat "$t/out")"
-            record beta "$held" || fail fails-after "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+            record beta "$held" || fail fails-after "the record is not the hold, the activation and the release: $(cat "$t/record" 2>/dev/null)"
 
-            run unreadable beta y
-            [ "$status" = 3 ] || fail unreadable "exit $status, not clan's 3: $(cat "$t/out")"
-            record beta 'length == 1' || fail unreadable "the record is not the hold alone: $(cat "$t/record" 2>/dev/null)"
+            # The target stops answering during the update.
+            run cut-after beta y
+            [ "$status" = 3 ] || fail cut-after "exit $status, not clan's 3: $(cat "$t/out")"
+            record beta 'length == 2 and .[1].kind == "activation"' || fail cut-after "the record is not the hold and the activation: $(cat "$t/record" 2>/dev/null)"
+            grep -qxF "clan-update-ask: clan machines update failed; hold $(jq -rs '.[0].hold' "$t/record") could not be released and stays until $(jq -rs '.[0].until' "$t/record")" "$t/out" \
+              || fail cut-after "no message naming the hold and its expiry: $(cat "$t/out")"
+
+            # A hold of session <s> by <by>, set <ago>, expiring <until>.
+            held_line() {
+              jq -cn --arg hold "$1" --arg by "$2" --arg session "$3" --arg ts "$(date -u -d "$4" +%Y-%m-%dT%H:%M:%S.%3NZ)" \
+                --arg until "$(date -u -d "$5" +%Y-%m-%dT%H:%M:%S.%3NZ)" \
+                '{host: "beta", kind: "hold", $hold, $by, $session, commit: "0123abc", closure: "${older}", $until, $ts}'
+            }
+            line() { jq -cn --arg kind "$1" --arg value "$2" --arg ts "$(date -u -d "$3" +%Y-%m-%dT%H:%M:%S.%3NZ)" "{host: \"beta\", \$kind, $4: \$value, \$ts}"; }
+            abc=$(held_line abc op s-1 '-192 min' '+20 hours')
+            def=$(held_line def op s-2 '-60 min' '+20 hours')
+            def_released=$(line release def '-50 min' 'by: "op", release')
+            abc_activated=$(line activation ${older} '-190 min' closure)
+            abc_until=$(jq -r .until <<<"$abc")
+
+            # Against an older hold that is unfinished, though a newer one
+            # was released after it, the program gives way and says how to
+            # tell whether that deploy is dead, how to release its hold, and
+            # what follows, in that order. After that command it deploys.
+            for c in older-unfinished older-behind-released; do
+              seed=$abc
+              [ "$c" = older-unfinished ] || seed=$abc$'\n'$def$'\n'$def_released
+              run "$c" beta y
+              [ "$status" = 4 ] || fail "$c" "exit $status, not 4: $(cat "$t/out")"
+              record beta "$released" || fail "$c" "the record did not gain the hold and its release: $(cat "$t/record")"
+              ! updated || fail "$c" "the host was updated"
+              [ "$(reads)" = 0 ] || fail "$c" "comin was waited for: $(cat "$t/log")"
+              printf '%s\n' \
+                "clan-update-ask: an older deploy of beta has not finished: hold abc, set by op (session s-1), until $abc_until; hold $(tail -n 1 "$t/record" | jq -r .release) is released" \
+                "clan-update-ask: whether the deploy of hold abc is dead: the hold is 3 h 12 min old; see on beta whether the rollback watcher fleet-deploy-watch-abc runs: cat /var/run/fleet-deploy/watching (it prints abc while the watcher runs); a deploy under way can wait 1 min or more before it starts its watcher" \
+                "clan-update-ask: if it is dead, release hold abc with this command, as root on beta, or with a steering key:" \
+                "${append} '{\"host\":\"beta\",\"kind\":\"release\",\"release\":\"abc\",\"by\":\"root on beta\"}'" \
+                "clan-update-ask: after that command a deploy still under way is no longer kept apart from this one: it stops when it finds its hold released before it activates, and goes on beside this one when it is past that; then run just host update-ask beta again" \
+                "clan-update-ask: gave way to the older deploy" \
+                "clan-update-ask: beta not activated" >"$t/expected"
+              tail -n 7 "$t/out" | diff "$t/expected" - || fail "$c" "not the messages expected"
+            done
+            ssh root@beta.fixture "$(grep '^${append} ' "$t/out")" || fail "$c" "the printed command failed"
+            tail -n 1 "$t/record" | jq -e '.release == "abc" and .by == "root on beta"' >/dev/null || fail "$c" "the printed command released nothing: $(cat "$t/record")"
+            : >"$t/log"
+            run "$c" beta y
+            [ "$status" = 0 ] || fail "$c" "after the printed command, exit $status: $(cat "$t/out")"
+            record beta "$held" || fail "$c" "after the printed command, the record did not gain the hold, the activation and the release: $(cat "$t/record")"
+
+            # A hand deploy runs no watcher and nothing but its own end or
+            # its expiry ends its hold, so its person is named and no command
+            # printed; a hold without a closure is unfinished.
+            by_hand=$(held_line abc raquel hand '-5 min' '+115 min' | jq -c 'del(.closure)')
+            seed=$by_hand
+            run older-hand alpha y
+            [ "$status" = 4 ] || fail older-hand "exit $status, not 4: $(cat "$t/out")"
+            ! updated || fail older-hand "the host was updated"
+            grep -qxF "clan-update-ask: whether the deploy of hold abc is dead: the hold is 0 h 5 min old, and a hand deploy runs no rollback watcher, so ask raquel whether that run goes on; the hold ends with it, or at $(jq -r .until <<<"$by_hand")" "$t/out" \
+              || fail older-hand "no message naming the person and the expiry: $(cat "$t/out")"
+            ! grep -q -e '^${append} ' -e 'after that command' "$t/out" || fail older-hand "a command that releases a hand deploy's hold was printed: $(cat "$t/out")"
+
+            # An older hold that is finished, or expired, stops nothing, and
+            # this run releases its own hold alone.
+            for c in older-finished older-expired; do
+              seed=$abc$'\n'$abc_activated
+              [ "$c" = older-finished ] || seed=$(held_line abc op s-1 '-3 hours' '-1 min')
+              run "$c" beta y
+              [ "$status" = 0 ] || fail "$c" "exit $status: $(cat "$t/out")"
+              record beta "$held" || fail "$c" "the record did not gain the hold, the activation and the release: $(cat "$t/record")"
+            done
+            seed=
+
+            # The run's own hold, released while it waited.
+            run released-meanwhile beta y
+            [ "$status" = 1 ] || fail released-meanwhile "exit $status, not 1: $(cat "$t/out")"
+            ! updated || fail released-meanwhile "the host was updated"
+            record beta 'length == 2 and .[1].by == "root on beta"' || fail released-meanwhile "the program appended another line: $(cat "$t/record")"
+            grep -qxF "clan-update-ask: hold $(jq -rs '.[0].hold' "$t/record") was released or expired on beta while this run waited" "$t/out" \
+              || fail released-meanwhile "no message naming the released hold: $(cat "$t/out")"
 
             # comin idle, busy for one read and idle by the next within the
             # fixture's cominWait of 6 s, and busy past it.
             for c in comin-idle comin-busy-idle; do
               run "$c" beta y
               [ "$status" = 0 ] || fail "$c" "exit $status: $(cat "$t/out")"
-              record beta "$held" || fail "$c" "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+              record beta "$held" || fail "$c" "the record is not the hold, the activation and the release: $(cat "$t/record" 2>/dev/null)"
               waited || fail "$c" "the update did not follow the hold and comin's last read: $(cat "$t/log")"
             done
             [ "$(reads)" = 2 ] || fail comin-busy-idle "comin was read $(reads) times, not 2"
@@ -455,7 +561,7 @@
               read -r name on <<<"$c"
               run "$name" "$on" y
               [ "$status" = 0 ] || fail "$name" "exit $status: $(cat "$t/out")"
-              record "$on" "$held" || fail "$name" "the record is not the hold then the activation: $(cat "$t/record" 2>/dev/null)"
+              record "$on" "$held" || fail "$name" "the record is not the hold, the activation and the release: $(cat "$t/record" 2>/dev/null)"
               ended || fail "$name" "the update did not wait for the watcher's end: $(cat "$t/log")"
               [ "$(reads)" = 2 ] || fail "$name" "the host was read $(reads) times, not 2"
               ! grep 'fleet-deploy-watch' "$t/log" | grep -qv 'comin status --json' || fail "$name" "the watcher was touched: $(cat "$t/log")"
@@ -524,6 +630,22 @@
             fi
             if mutant mutant-head 's/^if \[\[ \$(git -C "\$clone" rev-parse HEAD) != .*; then$/if false; then/' beta; then
               ! { [ "$status" = 1 ] && ! updated; } || fail mutant-head "a program that skips the clone check passes the changed clone"
+            fi
+            seed=$by_hand
+            if mutant mutant-hand-command 's/^      if \[\[ \$session == hand \]\]; then$/      if false; then/' beta; then
+              grep -q '^${append} ' "$t/out" || fail mutant-hand-command "a program that treats a hand hold as another printed no command: $(cat "$t/out")"
+            fi
+            seed=$abc
+            if mutant mutant-older 's/^  older=\$(judge /  older=$(true /' beta; then
+              updated || fail mutant-older "a program that reads no older hold did not update the host: $(cat "$t/out")"
+            fi
+            seed=$abc$'\n'$def$'\n'$def_released
+            if mutant mutant-newest 's/^  older=\$(judge .range(\$at) as \$i/  older=$(judge '"'"'([range($at) | select($lines[.].kind == "hold")] | last \/\/ empty) as $i/' beta; then
+              updated || fail mutant-newest "a program that reads only the newest older hold did not update the host: $(cat "$t/out")"
+            fi
+            seed=
+            if mutant mutant-own-hold 's/^  still=\$(judge /  still=$(echo true; : /' beta; then
+              updated || fail mutant-own-hold "a program that does not read its own hold again did not update the host: $(cat "$t/out")"
             fi
             # These three update the host to the commit their rule keeps out.
             if mutant mutant-local-ref 's/^rev=\$(git -C "\$clone" rev-parse FETCH_HEAD)$/rev=$(git -C "$repo" rev-parse origin\/main)/' beta; then

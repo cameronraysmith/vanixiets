@@ -37,7 +37,7 @@ let
     echo "fleet-deploy-watch-0123456789ab.service loaded $(cat "$STATE/watcher-state" 2>/dev/null || echo active) running fleet-deploy-watch"
     if [ "$left" = 1 ]; then
       rm "$STATE/watcher"
-      [ ! -e "$STATE/rolling-back" ] || cp "$STATE/previous" "$STATE/current"
+      [ ! -e "$STATE/rolling-back" ] || cp -PT --remove-destination "$STATE/previous" "$STATE/current"
       echo "WATCHER ENDED" >>"$LOG"
     else
       echo $((left - 1)) >"$STATE/watcher"
