@@ -538,6 +538,34 @@
           primaryKey = [ "host" ];
           timeIndex = "ts";
         };
+        # One row per release: a commit on the branch `deploy` signed with a
+        # steering key, from the line release-record.service appends on
+        # magnetite. commit is the main commit it releases, position its place
+        # on the branch counted from the first release, which orders releases,
+        # and ts its commit time, which the signer's machine set.
+        release = {
+          columns = [
+            (column "release" "string")
+            (column "commit" "string")
+            (column "position" "int64")
+            (timeIndex "ts")
+          ];
+          primaryKey = [ "release" ];
+          timeIndex = "ts";
+        };
+        # The head of `deploy` at each run of release-record.service, by
+        # magnetite's clock, with the number of merges to main beyond the
+        # newest release and the oldest one's commit time.
+        deploy_head = {
+          columns = [
+            (column "head" "string")
+            (column "unreleased" "int64")
+            (column "unreleased_since" "timestamp")
+            (timeIndex "ts")
+          ];
+          primaryKey = [ "head" ];
+          timeIndex = "ts";
+        };
         # One row per nixbot evaluation, from its `evaluation finished`
         # journal line (modules/nixos/nixbot-evaluation-record.patch). A
         # build evaluated twice keeps two rows, told apart by ts.

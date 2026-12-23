@@ -121,6 +121,13 @@
 #   dailyListTopicDropped, dailyListWeekly, dailyListWarning and
 #   dailyListEnrollmentIgnored must each fail. The fixture leg
 #   dailyListLeg posts its list once a day there.
+# - releaseRulesClause: ReleaseAwaited posts to fleet-converge at priority
+#   low, its window opening every day; ConvergenceWaitingForKey, which reads
+#   only the converging hosts' rows, and DeployHeadUnverified are warnings
+#   on every run; and the mutants awaitedTopicDropped, awaitedWarning,
+#   awaitedEveryRun, keyInfo, keyEnrollmentIgnored and headInfo must each
+#   fail. The fixture legs releaseAwaitedLeg and releaseWarningsLeg post
+#   each once.
 #
 # Relations within one host are assertions where the units are declared,
 # which CI already pays for when it evaluates the host (S1 review F5, S3
@@ -161,8 +168,8 @@
 # ietsHealthRule cases run PullRequestQueueWaitBurn's and
 # IetsEvaluationUnhealthy's queries on GreptimeDB 1.2.1,
 # and its convergenceRule case ConvergenceBehind's;
-# vmTests.x86_64-linux.alert-rule-sql runs CheckOutgrewItsClass's and
-# ChecksReadyToClassify's.
+# vmTests.x86_64-linux.alert-rule-sql runs CheckOutgrewItsClass's,
+# ChecksReadyToClassify's and the other convergence and release rules'.
 {
   self,
   lib,
@@ -2396,7 +2403,9 @@
           );
           convergingNames = lib.filter converging ordered;
           clauses = [
-            "WHERE ${inList "attr" (map (n: convergencePlan.${n}.attr) convergingNames)} AND branch = 'main'"
+            "WHERE ${
+              inList "attr" (map (n: convergencePlan.${n}.attr) convergingNames)
+            } AND outputs_out IS NOT NULL"
             "WHERE ${
               inList "host_name" (lib.filter (n: convergencePlan.${n}.laptop) convergingNames)
             } AND greptime_timestamp"
@@ -2526,6 +2535,98 @@
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head dailyListMutants.${n}}"}
           '') (builtins.attrNames dailyListMutants)}
+          touch "$out"
+        '';
+
+      # The release rules' settings, beside the queries alert-rule-sql runs.
+      releaseRuleNames = [
+        "ReleaseAwaited"
+        "ConvergenceWaitingForKey"
+        "DeployHeadUnverified"
+      ];
+      releaseRulesOf =
+        convergence:
+        lib.genAttrs releaseRuleNames (
+          ruleIn (self.lib.fleetAlertRules { inherit lib hosts convergence; }).rules
+        );
+      releaseFindings =
+        convergence: r:
+        let
+          awaited = r.ReleaseAwaited;
+          key = r.ConvergenceWaitingForKey;
+          head = r.DeployHeadUnverified;
+          converging = lib.filter (
+            n: lib.elem n convergence.enrolled && !lib.elem n convergence.observeOnly
+          ) (lib.concatLists convergence.waves);
+          keyClause =
+            if converging == [ ] then
+              "FROM deploy_record WHERE false)"
+            else
+              "FROM deploy_record WHERE host IN (${lib.concatMapStringsSep ", " (n: "'${n}'") converging}))";
+        in
+        lib.optional ((awaited.topic or null) != "fleet-converge")
+          "ReleaseAwaited posts to ${builtins.toJSON (awaited.topic or null)}, not fleet-converge"
+        ++ lib.optional (
+          awaited.severity != "info"
+        ) "ReleaseAwaited's severity ${awaited.severity} does not post at priority low"
+        ++
+          lib.optional (!(awaited.window.daily or false))
+            "ReleaseAwaited's window ${builtins.toJSON (awaited.window or null)} does not open every day"
+        ++
+          lib.concatMap
+            (
+              rule:
+              lib.optional (
+                rule.severity != "warning"
+              ) "${rule.alert}'s severity is ${rule.severity}, not warning"
+              ++ lib.optional (rule ? window) "${rule.alert} waits for a window"
+            )
+            [
+              key
+              head
+            ]
+        ++ lib.optional (
+          !lib.hasInfix keyClause key.expr
+        ) "ConvergenceWaitingForKey has no clause ${builtins.toJSON keyClause}";
+      releaseDeployed = releaseRulesOf convergenceDeployed;
+      releaseActual =
+        releaseFindings convergenceDeployed releaseDeployed
+        ++ releaseFindings convergenceAllEnrolled (releaseRulesOf convergenceAllEnrolled);
+      releaseMutants =
+        lib.mapAttrs
+          (
+            _: change:
+            releaseFindings convergenceDeployed (lib.mapAttrs (n: r: (change.${n} or lib.id) r) releaseDeployed)
+          )
+          {
+            awaitedTopicDropped.ReleaseAwaited = r: removeAttrs r [ "topic" ];
+            awaitedWarning.ReleaseAwaited = r: r // { severity = "warning"; };
+            awaitedEveryRun.ReleaseAwaited = r: removeAttrs r [ "window" ];
+            keyInfo.ConvergenceWaitingForKey = r: r // { severity = "info"; };
+            headInfo.DeployHeadUnverified = r: r // { severity = "info"; };
+          }
+        // {
+          keyEnrollmentIgnored = releaseFindings (
+            convergenceDeployed
+            // {
+              enrolled = [ "cinnabar" ];
+              observeOnly = [ ];
+            }
+          ) releaseDeployed;
+        };
+      releaseRulesClause =
+        assert lib.assertMsg (
+          releaseActual == [ ]
+        ) "fleet-alert release rules' rendering: ${builtins.toJSON releaseActual}";
+        assert lib.assertMsg (lib.all (f: f != [ ]) (lib.attrValues releaseMutants))
+          "fleet-alert accepted a release rule's rendering mutant: ${
+            builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) releaseMutants))
+          }";
+        pkgs.runCommand "fleet-alert-release-rules-clause" { } ''
+          echo "ok: ReleaseAwaited posts daily at priority low to fleet-converge; ConvergenceWaitingForKey and DeployHeadUnverified are warnings"
+          ${lib.concatMapStrings (n: ''
+            echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head releaseMutants.${n}}"}
+          '') (builtins.attrNames releaseMutants)}
           touch "$out"
         '';
 
@@ -3507,7 +3608,7 @@
         inherit at;
         series = lib.optionalAttrs (list != null) { ConvergenceHeldOrWaiting = [ { value = list; } ]; };
       };
-      heldList = "pyrite is held by cameron at 0123456789ab until 2026-10-28 13:00:00";
+      heldList = "pyrite is held by cameron at 0123456789ab until 2026-10-28 13:00 UTC";
       waitingList = "cinnabar waits for a push deploy of main fedcba987654";
       # The query of an SQL rule on devloop as the server records it at a
       # step, in the fixture legs' table.
@@ -3521,7 +3622,7 @@
         name = "ConvergenceHeldOrWaiting posts its list once at 09:02 New York time to fleet-converge, not again when the list changes inside the window, and again on the next day";
         steps = [
           (dailyList 1793106120 heldList) # 09:02
-          (dailyList 1793106240 "${heldList}; ${waitingList}") # 09:04
+          (dailyList 1793106240 "${heldList}\n${waitingList}") # 09:04
           (dailyList 1793106600 heldList) # 09:10
           (dailyList 1793192520 waitingList) # the next day, 09:02
         ];
@@ -3546,6 +3647,61 @@
           1
           2
           3
+        ];
+      };
+      # ReleaseAwaited's line on two runs of one morning's window: one post.
+      awaitedLine = "3 merges are not released, the oldest from 2026-10-26 09:14 UTC";
+      releaseAwaitedLeg = {
+        name = "ReleaseAwaited posts its line once at 09:02 New York time to fleet-converge, and nothing on a later run in the window";
+        steps =
+          map
+            (at: {
+              inherit at;
+              series.ReleaseAwaited = [ { value = awaitedLine; } ];
+            })
+            [
+              1793106120 # 09:02
+              1793106240 # 09:04
+            ];
+        expect = [ "0 ${self.lib.fleetConvergence.topic} [FIRING] ReleaseAwaited low" ];
+        messages = [ "value ${awaitedLine}" ];
+      };
+      # Answered at minutes 0, 10 and 11: the wait for a key posts at once
+      # and the head after its 10 min, each once.
+      releaseWarningsLeg = {
+        name = "ConvergenceWaitingForKey posts once at once, and DeployHeadUnverified once after 10 min, both at priority default";
+        steps =
+          map
+            (n: {
+              at = minute n;
+              reporting = [ "cinnabar" ];
+              series = {
+                ConvergenceWaitingForKey = [
+                  {
+                    host_name = "cinnabar";
+                    value = "the release of main 0123456789ab names the key, refused since 2026-10-26 09:14 UTC";
+                  }
+                ];
+                DeployHeadUnverified = [
+                  {
+                    head = "fedcba9876543210fedcba9876543210fedcba98";
+                    value = "there since 2026-10-26 09:14 UTC";
+                  }
+                ];
+              };
+            })
+            [
+              0
+              10
+              11
+            ];
+        expect = [
+          "0 [FIRING] ConvergenceWaitingForKey cinnabar default"
+          "1 [FIRING] DeployHeadUnverified default"
+        ];
+        messages = [
+          "value the release of main 0123456789ab names the key, refused since 2026-10-26 09:14 UTC"
+          "head=fedcba9876543210fedcba9876543210fedcba98"
         ];
       };
       # The leg's first run, for the mutants.
@@ -4385,6 +4541,8 @@
           datasetQuotaLeg
           windowLeg
           dailyListLeg
+          releaseAwaitedLeg
+          releaseWarningsLeg
           readyWeeklyLeg
           budgetFleetLeg
           budgetLaptopLeg
@@ -5155,7 +5313,7 @@
       # rule's first post and the run after it, is worth its runs, so runs
       # are added for them rather than freed elsewhere.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1040;
+      fixtureRunBudget = 1045;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;
@@ -5271,6 +5429,7 @@
                   declaredLoginsClause
                   convergenceRenderClause
                   dailyListRenderClause
+                  releaseRulesClause
                   ;
               };
             }
@@ -5292,6 +5451,7 @@
               test -e ${declaredLoginsClause}
               test -e ${convergenceRenderClause}
               test -e ${dailyListRenderClause}
+              test -e ${releaseRulesClause}
               touch "$out"
             '';
       };

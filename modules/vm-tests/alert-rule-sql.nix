@@ -5,7 +5,19 @@
 # collection path.
 #
 # ConvergenceHeldOrWaiting: as deployed it returns no row; over fixture
-# hosts it lists the held and waiting ones; each mutant changes the answer.
+# hosts it lists the held and waiting ones, each waiting one with what it
+# waits for; each mutant changes the answer. ConvergenceWaitingForKey returns
+# exactly the host whose wait for its machine key no convergence ended.
+#
+# ReleaseAwaited: one row with the newest reading's unreleased merges, and no
+# row when that reading counts none, holds no count, as before the first
+# release, or is over a day old. DeployHeadUnverified returns the newest head
+# of `deploy` while it is no release. Each mutant changes an answer.
+#
+# ConvergenceBehind: a host whose target release has no stored build fires and
+# says so, unless its own converged line names that release or a later one for
+# the system it runs, it waits for that release, or a hold stands under a
+# newer released one.
 #
 # CheckOutgrewItsClass: over fixture checks it returns exactly the checks
 # with a median over their limit or with a run over an hour, each with the
@@ -47,6 +59,8 @@ let
       "fx-held"
       "fx-released"
       "fx-expired"
+      "fx-held-under"
+      "fx-held-twice"
     ]
     [
       "fx-waiting"
@@ -55,6 +69,8 @@ let
       "fx-unactivated"
       "fx-converged"
       "fx-old-wait"
+      "fx-key"
+      "fx-key-converged"
     ]
     [
       "fx-observer"
@@ -67,11 +83,32 @@ let
     observeOnly = [ "fx-observer" ];
     laptops = [ ];
   };
-  dailyListOf =
-    convergence:
-    lib.findFirst (r: r.alert == "ConvergenceHeldOrWaiting")
-      (throw "alert-rule-sql: no ConvergenceHeldOrWaiting rule")
-      (self.lib.fleetAlertRules { inherit lib convergence; }).rules;
+  # ConvergenceBehind's hosts, each a 2 h holding time.
+  behindFixture = fixture // {
+    waves = [ behindFixture.enrolled ];
+    enrolled = [
+      "fb-old"
+      "fb-converged"
+      "fb-later"
+      "fb-left"
+      "fb-earlier"
+      "fb-waiting"
+      "fb-held-under"
+    ];
+    observeOnly = [ ];
+  };
+  convergenceRuleOf =
+    alert: convergence:
+    ruleIn alert
+      (self.lib.fleetAlertRules {
+        inherit lib convergence;
+        machineSystems =
+          self.lib.machineSystems // lib.genAttrs (lib.concatLists convergence.waves) (_: "x86_64-linux");
+      }).rules;
+  dailyListOf = convergenceRuleOf "ConvergenceHeldOrWaiting";
+  keyRuleOf = convergenceRuleOf "ConvergenceWaitingForKey";
+  awaitedRule = convergenceRuleOf "ReleaseAwaited" self.lib.fleetConvergence;
+  headRule = convergenceRuleOf "DeployHeadUnverified" self.lib.fleetConvergence;
   deployed = dailyListOf self.lib.fleetConvergence;
   # Throwaway credentials of this test's store only.
   passwords = {
@@ -495,13 +532,20 @@ in
 
 
             HOSTS = ("fx-held", "fx-released", "fx-expired", "fx-waiting", "fx-pushed", "fx-pushed-hold",
-                     "fx-unactivated", "fx-converged", "fx-old-wait", "fx-observer", "fx-other")
+                     "fx-unactivated", "fx-converged", "fx-old-wait", "fx-key", "fx-key-converged", "fx-observer", "fx-other",
+                     "fx-held-under", "fx-held-twice")
             for host in HOSTS:
                 line(host, 2000, "activation", closure=f"/nix/store/old-{host}")
             line("fx-held", 2, "hold", commit=COMMIT["a"], hold="h-held", until=20, by="sess-a")
             line("fx-released", 3, "hold", commit=COMMIT["b"], hold="h-released", until=20, by="sess-b")
             line("fx-released", 2, "release", release="h-released", by="sess-b")
             line("fx-expired", 30, "hold", commit=COMMIT["c"], hold="h-expired", until=-6, by="sess-c")
+            # An older hold stands under a newer, released one.
+            line("fx-held-under", 5, "hold", commit=COMMIT["a"], hold="h-under", until=20, by="sess-i")
+            line("fx-held-under", 3, "hold", commit=COMMIT["b"], hold="h-over", until=21, by="sess-j")
+            line("fx-held-under", 2, "release", release="h-over", by="sess-j")
+            line("fx-held-twice", 5, "hold", commit=COMMIT["a"], hold="h-first", until=20, by="sess-k")
+            line("fx-held-twice", 3, "hold", commit=COMMIT["b"], hold="h-second", until=21, by="sess-l")
             line("fx-waiting", 10, "waiting", commit=COMMIT["d"], waiting="needs-push")
             # A plain activation after the wait, which attributes no commit:
             # still waiting, as the gate judges it.
@@ -520,8 +564,14 @@ in
             line("fx-converged", 5, "converged", commit=COMMIT["f"], closure="/nix/store/converged")
             # A wait 40 days old that nothing ended.
             line("fx-old-wait", 960, "waiting", commit=COMMIT["c"], waiting="needs-push")
+            # A push deploy after a wait for a machine key does not end it.
+            line("fx-key", 10, "waiting", commit=COMMIT["e"], waiting="machine-key")
+            line("fx-key", 6, "hold", commit=COMMIT["f"], hold="h-key", until=-1, by="sess-h", closure="/nix/store/key-pushed")
+            line("fx-key", 5, "activation", closure="/nix/store/key-pushed")
+            line("fx-key-converged", 10, "waiting", commit=COMMIT["e"], waiting="machine-key")
+            line("fx-key-converged", 5, "converged", commit=COMMIT["f"], closure="/nix/store/key-converged")
             line("fx-observer", 2, "hold", commit=COMMIT["a"], hold="h-observer", until=20, by="sess-d")
-            line("fx-observer", 1, "waiting", commit=COMMIT["d"], waiting="needs-push")
+            line("fx-observer", 1, "waiting", commit=COMMIT["d"], waiting="machine-key")
             line("fx-other", 2, "hold", commit=COMMIT["a"], hold="h-other", until=20, by="sess-e")
             sql(
                 "admin",
@@ -531,20 +581,35 @@ in
             assert rows('SELECT count(*) FROM "deploy_record"') == [[len(RECORD)]]
 
 
+            # Both queries judge every hold; this judges the newest alone.
+            NEWEST_HOLD_ONLY = (
+                "FROM record AS o LEFT JOIN",
+                "FROM (SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS n FROM record WHERE kind = 'hold') "
+                "AS ranked WHERE n = 1) AS o LEFT JOIN",
+            )
+
+
             def listed(query):
                 answer = rows(query)
                 if not answer:
                     return None
                 assert len(answer) == 1 and len(answer[0]) == 1, answer
-                return sorted(answer[0][0].split("; "))
+                return sorted(answer[0][0].split("\n"))
+
+
+            def minute(seconds_ago):
+                """A stored time as the rules' posts write it."""
+                return datetime.datetime.fromtimestamp(NOW - seconds_ago, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
             with subtest("ConvergenceHeldOrWaiting lists the held and the waiting converging hosts"):
                 got = listed(DAILY)
                 print(f"ConvergenceHeldOrWaiting: {got}", flush=True)
-                assert got is not None and len(got) == 5, got
-                assert got[0].startswith(f"fx-held is held by sess-a at {COMMIT['a'][:12]} until "), got
-                assert got[1:] == [
+                assert got == [
+                    f"fx-held is held by sess-a at {COMMIT['a'][:12]} until {minute(-20 * HOUR)}",
+                    f"fx-held-twice is held by sess-l at {COMMIT['b'][:12]} until {minute(-21 * HOUR)}",
+                    f"fx-held-under is held by sess-i at {COMMIT['a'][:12]} until {minute(-20 * HOUR)}",
+                    f"fx-key waits for its machine key, named by main {COMMIT['e'][:12]}",
                     f"fx-old-wait waits for a push deploy of main {COMMIT['c'][:12]}",
                     f"fx-pushed waits for a push deploy of main {COMMIT['e'][:12]}",
                     f"fx-unactivated waits for a push deploy of main {COMMIT['e'][:12]}",
@@ -558,10 +623,14 @@ in
 
             with subtest("each ConvergenceHeldOrWaiting mutant changes the answer"):
                 MUTANTS = {
+                    "newestHoldOnly": NEWEST_HOLD_ONLY,
+                    "everyActiveHold": (" AS active WHERE rn = 1", " AS active"),
                     "noRelease": (' AND o."until" > now() AND r.host IS NULL', ' AND o."until" > now()'),
                     "noExpiry": (' AND o."until" > now()', ""),
                     "plainActivationEnds": ("c.kind = 'converged'", "c.kind IN ('converged', 'activation')"),
                     "anyActivationAfterHold": (" AND a.closure = h.closure", ""),
+                    "keyWaitEndsAtPush": (" WHERE w.waiting = 'needs-push'", ""),
+                    "waitUnnamed": ("WHEN waiting = 'machine-key' THEN", "WHEN false THEN"),
                     "legacyLineNotActivation": ("coalesce(kind, 'activation')", "kind"),
                     "thirtyDayBound": ("FROM deploy_record WHERE host IN (", "FROM deploy_record WHERE ts >= now() - INTERVAL '30 days' AND host IN ("),
                     "noHostFilter": ("WHERE host IN (", "WHERE true OR host IN ("),
@@ -576,6 +645,92 @@ in
                 got = rows(NONE_LISTED.replace(" HAVING count(*) > 0", ""))
                 assert got != [], "mutant noHaving left no row"
                 print(f"mutant noHaving rejected: {got}", flush=True)
+
+            def rejects(name, query, old, new, run, expected):
+                assert old in query, f"mutant {name} found nothing to replace"
+                got = run(query.replace(old, new))
+                assert got != expected, f"mutant {name} left the answer {got}"
+                print(f"mutant {name} rejected: {got}", flush=True)
+
+
+            KEY = json.loads(${builtins.toJSON (builtins.toJSON (keyRuleOf fixture).expr)})
+            KEY_DEPLOYED = json.loads(${builtins.toJSON (builtins.toJSON (keyRuleOf self.lib.fleetConvergence).expr)})
+
+            with subtest("ConvergenceWaitingForKey returns the host whose wait for its machine key no convergence ended"):
+                waiting_for_key = [["fx-key", f"the release of main {COMMIT['e'][:12]} names the key, refused since {minute(10 * HOUR)}"]]
+                got = rows(KEY)
+                print(f"ConvergenceWaitingForKey: {got}", flush=True)
+                assert got == waiting_for_key, got
+                assert rows(KEY_DEPLOYED) == [], "it fires with nothing enrolled"
+                for name, old, new in [
+                    ("keyEndsAtActivation", "WHERE kind = 'converged' GROUP BY", "WHERE kind IN ('converged', 'activation') GROUP BY"),
+                    ("keyAnyWait", "w.waiting = 'machine-key' AND ", ""),
+                    ("keyNeverEnds", " AND c.host IS NULL", ""),
+                    ("keyNoHostFilter", "WHERE host IN (", "WHERE true OR host IN ("),
+                ]:
+                    rejects(name, KEY, old, new, lambda query: sorted(rows(query)), waiting_for_key)
+
+            AWAITED = json.loads(${builtins.toJSON (builtins.toJSON awaitedRule.expr)})
+            HEAD = json.loads(${builtins.toJSON (builtins.toJSON headRule.expr)})
+            BEHIND = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" behindFixture).expr)})
+            RELEASE = {n: f"{n}{n + 1}" * 20 for n in range(1, 6)}
+
+
+            def release(position, commit, hours_ago):
+                sql(
+                    "admin",
+                    'INSERT INTO "release" ("release", "commit", "position", "ts") VALUES '
+                    f"('{RELEASE[position]}', '{commit * 40}', {position}, '{at(hours_ago * HOUR)}')",
+                )
+
+
+            def deploy_heads(*heads):
+                """Readings of the head, each (head, minutes ago[, unreleased, hours since the oldest])."""
+                sql(
+                    "admin",
+                    'INSERT INTO "deploy_head" ("head", "unreleased", "unreleased_since", "ts") VALUES '
+                    + ", ".join(
+                        f"('{head}', {'NULL' if not counted else counted[0]}, "
+                        f"{'NULL' if len(counted) < 2 else repr(at(counted[1] * HOUR))}, '{at(minutes * 60)}')"
+                        for head, minutes, *counted in heads
+                    ),
+                )
+
+
+            with subtest("ReleaseAwaited reports the newest reading's unreleased merges"):
+                assert rows(AWAITED) == [], rows(AWAITED)
+                deploy_heads(("ee" * 20, 26 * 60, 9, 200))
+                assert rows(AWAITED) == [], rows(AWAITED)
+                stale = [[f"9 merges are not released, the oldest from {minute(200 * HOUR)}"]]
+                got = rows(AWAITED.replace(" WHERE ts >= now() - INTERVAL '1 day'", ""))
+                assert got == stale, f"mutant awaitedStale left the answer {got}"
+                print(f"mutant awaitedStale rejected: {got}", flush=True)
+                deploy_heads((RELEASE[4], 300))
+                assert rows(AWAITED) == [], "it posts before the first release"
+                deploy_heads((RELEASE[4], 290, 5, 39), (RELEASE[4], 280, 1, 19))
+                awaited = [[f"1 merge is not released, the oldest from {minute(19 * HOUR)}"]]
+                got = rows(AWAITED)
+                print(f"ReleaseAwaited: {got}", flush=True)
+                assert got == awaited, got
+                rejects("awaitedOldest", AWAITED, "ORDER BY ts DESC", "ORDER BY ts", rows, awaited)
+                deploy_heads((RELEASE[4], 270, 0))
+                assert rows(AWAITED) == [], rows(AWAITED)
+                rejects("awaitedNone", AWAITED, " AND unreleased > 0", "", rows, [])
+                rejects("awaitedAnyReading", AWAITED, "rn = 1 AND ", "", rows, [])
+
+
+            with subtest("DeployHeadUnverified returns the newest head of deploy while it is no release"):
+                release(4, "6", 5)
+                assert rows(HEAD) == [], rows(HEAD)
+                deploy_heads((RELEASE[4], 75), ("ef" * 20, 60), ("ef" * 20, 45))
+                unverified = [["ef" * 20, f"there since {minute(HOUR)}"]]
+                got = rows(HEAD)
+                print(f"DeployHeadUnverified: {got}", flush=True)
+                assert got == unverified, got
+                rejects("neverFires", HEAD, "r.sha IS NULL", "r.sha <> h.head", rows, unverified)
+                deploy_heads((RELEASE[4], 30))
+                assert rows(HEAD) == [], rows(HEAD)
+                rejects("everyHead", HEAD, "h.rn = 1 AND ", "", rows, [])
 
             # The wave observations' writer as built, its two queries rendered
             # for four converging hosts (argentum observes), over rows in
@@ -1014,7 +1169,80 @@ in
                 )
                 refuse_split_groups("the query grouped by a cast", "devloop", whole)
 
+            def behind_build(build, host, commit, output, hours_ago):
+                """One host's machine check in a landed build on a merge-queue batch branch."""
+                sql(
+                    "admin",
+                    'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "branch", "project", "commit_sha") VALUES '
+                    f"({build}, '{at(hours_ago * HOUR)}', '{at(hours_ago * HOUR)}', '{at(hours_ago * HOUR)}', 'succeeded', "
+                    f"'gitea-mq/batch/{build}', 'cameronraysmith/vanixiets', '{commit * 40}')",
+                )
+                sql(
+                    "admin",
+                    'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "outputs_out", "finished_at", "commit_sha", "branch", "project") VALUES '
+                    f"({build}, 'checks.x86_64-linux.nixos-{host}', 'succeeded', '/nix/store/{output}', '{at(hours_ago * HOUR)}', "
+                    f"'{commit * 40}', 'gitea-mq/batch/{build}', 'cameronraysmith/vanixiets')",
+                )
+
+
+            with subtest("ConvergenceBehind says so when the store has no build of its target"):
+                RECORD.clear()
+                # The older release has a build of every host, which each runs.
+                for number, host in enumerate(${builtins.toJSON behindFixture.enrolled}):
+                    behind_build(7000 + number, host, "8", f"eight-{host}", 60)
+                    line(host, 50, "activation", closure=f"/nix/store/eight-{host}")
+                line("fb-converged", 40, "converged", commit="9" * 40, closure="/nix/store/nine")
+                line("fb-later", 40, "converged", commit="a" * 40, closure="/nix/store/ten")
+                line("fb-left", 40, "converged", commit="9" * 40, closure="/nix/store/nine")
+                line("fb-left", 30, "activation", closure="/nix/store/eight-fb-left")
+                line("fb-earlier", 40, "converged", commit="8" * 40, closure="/nix/store/eight-fb-earlier")
+                line("fb-held-under", 5, "hold", commit="8" * 40, hold="b-under", until=20, by="sess-m")
+                line("fb-held-under", 3, "hold", commit="8" * 40, hold="b-over", until=20, by="sess-n")
+                line("fb-held-under", 2, "release", release="b-over", by="sess-n")
+                line("fb-waiting", 40, "waiting", commit="9" * 40, waiting="needs-push")
+                sql(
+                    "admin",
+                    'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "ts") VALUES '
+                    + ", ".join(RECORD),
+                )
+                sql("admin", 'DELETE FROM "release"')
+                release(1, "8", 59)
+                release(2, "9", 48)
+                release(3, "a", 1)
+                behind = [
+                    [
+                        host,
+                        f"it runs /nix/store/eight-{host}; it should run main {'9' * 12} or newer, released 48.0 h ago; "
+                        "no build of that version for this server is on record, so it may run it already",
+                    ]
+                    for host in ("fb-earlier", "fb-left", "fb-old")
+                ]
+                got = sorted(rows(BEHIND))
+                print(f"ConvergenceBehind: {got}", flush=True)
+                assert got == behind, got
+                for name, old, new in [
+                    (
+                        "behindOlderBuilt",
+                        "FROM cutoff AS k JOIN releases AS r ON r.released <= k.cut",
+                        'FROM cutoff AS k JOIN releases AS r ON r.released <= k.cut JOIN builds AS b ON b.attr = k.attr AND b.commit_sha = r."commit"',
+                    ),
+                    ("behindNewestHoldOnly", *NEWEST_HOLD_ONLY),
+                    ("behindUnsaid", "WHEN tb.host IS NULL THEN", "WHEN false THEN"),
+                    ("behindConvergedOnce", " AND c.closure = n.closure", ""),
+                    ("behindAnyConverged", ' AND r.position >= t.position)', ")"),
+                    ("behindTargetOnly", ' AND r.position >= t.position)', " AND r.position = t.position)"),
+                ]:
+                    rejects(name, BEHIND, old, new, lambda query: sorted(rows(query)), behind)
+                # The cases below read these tables with rows of their own.
+                sql("admin", """DELETE FROM "deploy_record" WHERE "host" LIKE 'fb-%'""")
+
             # Rows that reach every join of the rules no case above runs.
+            release(5, "a", 90)
+            sql(
+                "admin",
+                'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "branch", "project", "commit_sha") VALUES '
+                f"(5000, '{at(101 * HOUR)}', '{at(101 * HOUR)}', '{at(100 * HOUR)}', 'succeeded', 'main', 'cameronraysmith/vanixiets', '{COMMIT['a']}')",
+            )
             sql(
                 "admin",
                 'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "outputs_out", "started_at", "finished_at", "commit_sha", '

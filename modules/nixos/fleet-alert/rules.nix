@@ -65,12 +65,14 @@
 # selector `reporting` comes from. PullRequestQueueWaitBurn (design D1),
 # IetsEvaluationUnhealthy, CheckOutgrewItsClass, ChecksReadyToClassify,
 # RuntimeTestCostDrift, EnormousTestStale, ConvergenceBehind,
-# ConvergenceHeldOrWaiting, SshLoginWithUndeclaredKey,
+# ConvergenceHeldOrWaiting, ConvergenceWaitingForKey, ReleaseAwaited,
+# DeployHeadUnverified, SshLoginWithUndeclaredKey,
 # TernAttachWithUndeclaredKey and SshLoginRecordSilent read
 # devloop's ci_build, eval_run, ci_attribute, runtime_test_result,
-# deploy_record and login_event in SQL, which promtool cannot parse;
+# deploy_record, release, deploy_head and login_event in SQL, which promtool
+# cannot parse;
 # vmTests.x86_64-linux.devloop-ingest's burnRule, ietsHealthRule,
-# runtimeRules and convergenceRule cases and
+# runtimeRules, convergenceRule and releaseRecord cases and
 # vmTests.x86_64-linux.alert-rule-sql run them on GreptimeDB 1.2.1.
 # That version returns a group in several rows, each holding part of it, when
 # a query with GROUP BY or DISTINCT also has an ORDER BY on the leading
@@ -325,6 +327,16 @@ in
           laptops = inList "host_name" (map (r: r.name) (lib.filter (r: r.laptop) converging));
           hosts = inList "host" (map (r: r.name) converging);
         };
+      # The daily window of the convergence topic's two lists.
+      convergenceMorning = {
+        zone = "America/New_York";
+        daily = true;
+        start = "09:00";
+        end = "09:05";
+      };
+      # A stored time as a person reads it in a post.
+      utcMinute = column: "to_char(${column}, '%Y-%m-%d %H:%M UTC')";
+      repositoryUrl = lib.removeSuffix ".git" config.flake.lib.fleetConvergence.remote;
       # Appended to HostMemoryPressure and HostOOMKill messages (ADR-009 item
       # 5); the evaluator substitutes the firing host for <host>.
       memoryAttribution = [
@@ -995,59 +1007,134 @@ in
         # plan or exceeds the limit. Whether a host reports is the
         # evaluator's job, not the query's: rows are labelled host_name, and
         # the evaluator holds the instance of a host that is not reporting.
+        # A release counts as older than the holding time by its commit time,
+        # which the signer's machine set: a clock that is ahead delays the
+        # alert by as much, one that is behind brings it forward, and
+        # `position`, not that time, decides which release is the newest.
+        # `release` gains one row per release and is read whole; with no row
+        # no host has a target.
+        # The target is the newest release whatever builds are stored. A host
+        # is current when it runs an output of a build of main no older than
+        # the target's, or the system of its own converged line for the target
+        # or a later release; when the store has no build of the target only
+        # the second can hold, and the value says so.
+        # Which builds are main's is read from ci_build: a push to main
+        # reuses the build of its merge-queue batch, whose branch stays
+        # gitea-mq/batch/<n>, or of the pull request, whose number the push
+        # clears in ci_build and not in the ci_attribute rows stored before.
+        # A build that did not succeed may be a batch that never landed. So,
+        # rarely, may one that did, whose system no release leads a host to.
         {
           alert = "ConvergenceBehind";
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
             "WITH h AS (SELECT host, attr, holding_s, laptop FROM (VALUES ${convergenceHosts.values}) AS v (host, attr, holding_s, laptop, converging) WHERE converging),"
-            "builds AS (SELECT c.attr, c.commit_sha, c.outputs_out, c.built FROM (SELECT CAST(attr AS STRING) AS attr, commit_sha, outputs_out, to_unixtime(finished_at) AS built FROM ci_attribute WHERE ${convergenceHosts.attrs} AND branch = 'main' AND project = 'cameronraysmith/vanixiets' AND outputs_out IS NOT NULL AND finished_at >= now() - INTERVAL '30 days') AS c JOIN h ON h.attr = c.attr),"
+            "landed AS (SELECT build_id FROM ci_build WHERE project = 'cameronraysmith/vanixiets' AND (branch = 'main' OR branch LIKE 'gitea-mq/batch/%') AND pr_number IS NULL AND status = 'succeeded' AND finished_at >= now() - INTERVAL '30 days'),"
+            "builds AS (SELECT c.attr, c.commit_sha, c.outputs_out, c.built FROM (SELECT build_id, CAST(attr AS STRING) AS attr, commit_sha, outputs_out, to_unixtime(finished_at) AS built FROM ci_attribute WHERE ${convergenceHosts.attrs} AND outputs_out IS NOT NULL AND finished_at >= now() - INTERVAL '30 days') AS c JOIN landed AS l ON l.build_id = c.build_id JOIN h ON h.attr = c.attr),"
             "reported AS (SELECT host, attr, m FROM (SELECT host, attr, m, holding_s, row_number() OVER (PARTITION BY host ORDER BY m DESC) AS rn FROM (SELECT DISTINCT r.host, h.attr, h.holding_s, r.m FROM (SELECT CAST(host_name AS STRING) AS host, to_unixtime(date_trunc('minute', greptime_timestamp)) AS m FROM fleet.system_memory_usage_bytes WHERE ${convergenceHosts.laptops} AND greptime_timestamp >= now() - INTERVAL '30 days') AS r JOIN h ON h.host = r.host WHERE h.laptop) AS minutes) AS ranked WHERE rn * 60 = holding_s),"
             "cutoff AS (SELECT host, attr, to_unixtime(now()) - holding_s AS cut FROM h WHERE NOT laptop UNION ALL SELECT host, attr, m AS cut FROM reported),"
-            "target AS (SELECT host, attr, commit_sha, built FROM (SELECT k.host, k.attr, b.commit_sha, b.built, row_number() OVER (PARTITION BY k.host ORDER BY b.built DESC) AS rn FROM cutoff AS k JOIN builds AS b ON b.attr = k.attr AND b.built <= k.cut) AS ordered WHERE rn = 1),"
+            ''releases AS (SELECT "commit", position, to_unixtime(ts) AS released FROM release),''
+            ''target AS (SELECT host, attr, "commit", position, released FROM (SELECT k.host, k.attr, r."commit", r.position, r.released, row_number() OVER (PARTITION BY k.host ORDER BY r.position DESC) AS rn FROM cutoff AS k JOIN releases AS r ON r.released <= k.cut) AS ordered WHERE rn = 1),''
+            ''target_build AS (SELECT t.host, t.attr, min(b.built) AS built FROM target AS t JOIN builds AS b ON b.attr = t.attr AND b.commit_sha = t."commit" GROUP BY t.host, t.attr),''
             ''record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "until", "release", "commit", waiting, ts FROM deploy_record),''
             "running AS (SELECT host, closure FROM (SELECT d.host, d.closure, row_number() OVER (PARTITION BY d.host ORDER BY d.ts DESC) AS rn FROM record AS d JOIN h ON h.host = d.host WHERE d.closure IS NOT NULL AND d.kind IN ('activation', 'converged')) AS newest WHERE rn = 1),"
-            ''held AS (SELECT o.host FROM (SELECT d.host, d."hold", d."until", row_number() OVER (PARTITION BY d.host ORDER BY d.ts DESC) AS rn FROM record AS d JOIN h ON h.host = d.host WHERE d.kind = 'hold') AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.rn = 1 AND o."until" > now() AND r.host IS NULL),''
-            ''waiting AS (SELECT DISTINCT w.host FROM record AS w JOIN target AS t ON t.host = w.host JOIN builds AS wb ON wb.attr = t.attr AND wb.commit_sha = w."commit" AND wb.built >= t.built WHERE w.kind = 'waiting' AND w.waiting = 'needs-push'),''
-            "current AS (SELECT DISTINCT t.host FROM target AS t JOIN running AS n ON n.host = t.host JOIN builds AS b ON b.attr = t.attr AND b.outputs_out = n.closure AND b.built >= t.built)"
-            "SELECT t.host AS host_name, concat('running ', coalesce(n.closure, 'no recorded system'), ', which no main build of ', t.attr, ' produced since its target ', substr(t.commit_sha, 1, 12), ', built ', CAST(round((to_unixtime(now()) - t.built) / 3600.0, 1) AS STRING), ' h ago') AS value FROM target AS t LEFT JOIN running AS n ON n.host = t.host LEFT JOIN current AS cu ON cu.host = t.host LEFT JOIN held AS hd ON hd.host = t.host LEFT JOIN waiting AS wt ON wt.host = t.host WHERE cu.host IS NULL AND hd.host IS NULL AND wt.host IS NULL"
+            ''held AS (SELECT DISTINCT o.host FROM record AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.kind = 'hold' AND o."until" > now() AND r.host IS NULL),''
+            ''waiting AS (SELECT DISTINCT w.host FROM record AS w JOIN target AS t ON t.host = w.host JOIN releases AS r ON r."commit" = w."commit" AND r.position >= t.position WHERE w.kind = 'waiting'),''
+            "current AS (SELECT t.host FROM target_build AS t JOIN running AS n ON n.host = t.host JOIN builds AS b ON b.attr = t.attr AND b.outputs_out = n.closure AND b.built >= t.built"
+            ''UNION SELECT t.host FROM target AS t JOIN running AS n ON n.host = t.host JOIN record AS c ON c.host = t.host AND c.kind = 'converged' AND c.closure = n.closure JOIN releases AS r ON r."commit" = c."commit" AND r.position >= t.position)''
+            ''SELECT t.host AS host_name, concat('it runs ', coalesce(n.closure, 'a system it never recorded'), '; it should run main ', substr(t."commit", 1, 12), ' or newer, released ', CAST(round((to_unixtime(now()) - t.released) / 3600.0, 1) AS STRING), ' h ago', CASE WHEN tb.host IS NULL THEN '; no build of that version for this server is on record, so it may run it already' ELSE NULL END) AS value FROM target AS t LEFT JOIN target_build AS tb ON tb.host = t.host LEFT JOIN running AS n ON n.host = t.host LEFT JOIN current AS cu ON cu.host = t.host LEFT JOIN held AS hd ON hd.host = t.host LEFT JOIN waiting AS wt ON wt.host = t.host WHERE cu.host IS NULL AND hd.host IS NULL AND wt.host IS NULL''
           ];
           for = "10m";
           severity = "warning";
-          annotations.summary = "A converging host does not run the system of any main build since its target, the newest main build older than its holding time (2 h times its wave number; 24 h of reporting for a laptop), and has no active hold and no needs-push wait for a commit since: the value names its running system and its target. Read comin's last results on the host (comin status) and the gate's log (/var/log/fleet-converge-gate.log): a pending generation the gate refuses, a failed build or evaluation, or a stopped comin. A halted wave shows in advance-waves' run output on nixbot's effects page";
+          annotations.summary = "This server should have taken a release by itself by now, and still runs something older. Nobody holds it back and it waits for nothing. On the server, read `sudo comin status` and the end of /var/log/fleet-converge-gate.log: they say whether fetching, building or accepting the release failed, or whether comin is stopped. If several servers are behind, read the last advance-waves run on nixbot's effects page first. If the line says no build is on record, first compare the commit `sudo comin status` shows with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise a deploy of the release with the fleet deployer brings it up to date meanwhile";
         }
-        # The daily list of converging hosts a hold or a needs-push wait keeps
-        # from converging, one fleet-wide post to the convergence topic each
+        # The daily list of converging hosts a hold or a wait keeps from
+        # converging, one fleet-wide post to the convergence topic each
         # morning. The value is the whole list, so the instance has no label
         # and a list that changes inside the window posts no second time; an
-        # empty list returns no row. A host waits from its newest waiting line
-        # until a later converged line, or a later hold followed by an
-        # activation of that hold's closure, as fleet-converge-gate judges it;
-        # a plain activation ends no wait. The scan has no time bound, so a
-        # wait stays listed until someone acts; deploy_record is small.
+        # empty list returns no row. A held host is listed with its newest
+        # hold that is neither released nor expired, which can be older than a
+        # released one, as fleet-converge-gate reads it. A host waits from its newest waiting line
+        # until a later converged line. A wait for a push deploy also ends at
+        # a later hold followed by an activation of that hold's closure, as
+        # fleet-converge-gate judges it; a wait for a machine key does not,
+        # and a plain activation ends no wait. The scan has no time bound, so
+        # a wait stays listed until someone acts; deploy_record is small.
         {
           alert = "ConvergenceHeldOrWaiting";
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
-            ''WITH record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "by", "release", "commit", "until", ts FROM deploy_record WHERE ${convergenceHosts.hosts}),''
-            ''held AS (SELECT o.host, o."by", o."commit", o."until" FROM (SELECT host, "hold", "by", "commit", "until", row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS rn FROM record WHERE kind = 'hold') AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.rn = 1 AND o."until" > now() AND r.host IS NULL),''
-            ''waits AS (SELECT host, "commit", ts FROM (SELECT host, "commit", ts, row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS rn FROM record WHERE kind = 'waiting') AS newest WHERE rn = 1),''
-            "ended AS (SELECT w.host FROM waits AS w JOIN record AS c ON c.host = w.host AND c.kind = 'converged' AND c.ts > w.ts UNION SELECT w.host FROM waits AS w JOIN record AS h ON h.host = w.host AND h.kind = 'hold' AND h.ts > w.ts JOIN record AS a ON a.host = h.host AND a.kind = 'activation' AND a.ts > h.ts AND a.closure = h.closure),"
-            ''waiting AS (SELECT w.host, w."commit" FROM waits AS w LEFT JOIN ended AS e ON e.host = w.host WHERE e.host IS NULL),''
-            ''lines AS (SELECT concat(host, ' is held by ', "by", ' at ', substr("commit", 1, 12), ' until ', CAST("until" AS STRING)) AS line FROM held UNION ALL SELECT concat(host, ' waits for a push deploy of main ', substr("commit", 1, 12)) AS line FROM waiting)''
-            "SELECT string_agg(line, '; ') AS value FROM lines HAVING count(*) > 0"
+            ''WITH record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "by", "release", "commit", "until", waiting, ts FROM deploy_record WHERE ${convergenceHosts.hosts}),''
+            ''held AS (SELECT host, "by", "commit", "until" FROM (SELECT o.host, o."by", o."commit", o."until", row_number() OVER (PARTITION BY o.host ORDER BY o.ts DESC) AS rn FROM record AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.kind = 'hold' AND o."until" > now() AND r.host IS NULL) AS active WHERE rn = 1),''
+            ''waits AS (SELECT host, "commit", waiting, ts FROM (SELECT host, "commit", waiting, ts, row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS rn FROM record WHERE kind = 'waiting') AS newest WHERE rn = 1),''
+            "ended AS (SELECT w.host FROM waits AS w JOIN record AS c ON c.host = w.host AND c.kind = 'converged' AND c.ts > w.ts UNION SELECT w.host FROM waits AS w JOIN record AS h ON h.host = w.host AND h.kind = 'hold' AND h.ts > w.ts JOIN record AS a ON a.host = h.host AND a.kind = 'activation' AND a.ts > h.ts AND a.closure = h.closure WHERE w.waiting = 'needs-push'),"
+            ''waiting AS (SELECT w.host, w."commit", w.waiting FROM waits AS w LEFT JOIN ended AS e ON e.host = w.host WHERE e.host IS NULL),''
+            ''lines AS (SELECT concat(host, ' is held by ', "by", ' at ', substr("commit", 1, 12), ' until ', ${utcMinute ''"until"''}) AS line FROM held UNION ALL SELECT concat(host, CASE WHEN waiting = 'machine-key' THEN ' waits for its machine key, named by main ' ELSE ' waits for a push deploy of main ' END, substr("commit", 1, 12)) AS line FROM waiting)''
+            "SELECT string_agg(line, chr(10) ORDER BY line) AS value FROM lines HAVING count(*) > 0"
           ];
           for = "0s";
           severity = "info";
           topic = config.flake.lib.fleetConvergence.topic;
-          window = {
-            zone = "America/New_York";
-            daily = true;
-            start = "09:00";
-            end = "09:05";
-          };
-          annotations.summary = "Converging hosts kept from converging: the value names each held host with its requester, commit and expiry, and each host waiting for a push deploy with the commit. A hold ends at its expiry, or by `ssh fleet-deployer release <host>` from the session that set it; push-deploy a waiting host (just host update-ask <host>) to send its secrets, after which it converges";
+          window = convergenceMorning;
+          annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown, or earlier with `ssh fleet-deployer release <server>`. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
+        }
+        # A wait for a machine key, from a converging host's newest waiting
+        # line until a later converged line; no hold, activation or push
+        # deploy ends it. The commit is in the value, not a label, so a
+        # newer release that names the same missing key posts no second time.
+        # The scan has no time bound, as the daily list's.
+        {
+          alert = "ConvergenceWaitingForKey";
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            ''WITH record AS (SELECT CAST(host AS STRING) AS host, kind, "commit", waiting, ts FROM deploy_record WHERE ${convergenceHosts.hosts}),''
+            ''waits AS (SELECT host, "commit", waiting, ts FROM (SELECT host, "commit", waiting, ts, row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS rn FROM record WHERE kind = 'waiting') AS newest WHERE rn = 1),''
+            "converged AS (SELECT host, max(ts) AS ts FROM record WHERE kind = 'converged' GROUP BY host)"
+            ''SELECT w.host AS host_name, concat('the release of main ', substr(w."commit", 1, 12), ' names the key, refused since ', ${utcMinute "w.ts"}) AS value FROM waits AS w LEFT JOIN converged AS c ON c.host = w.host AND c.ts > w.ts WHERE w.waiting = 'machine-key' AND c.host IS NULL''
+          ];
+          for = "0s";
+          severity = "warning";
+          annotations.summary = "This server refuses the current release: the release expects a machine key, the key the server opens its secrets with, that the server does not have. It keeps running what it has. If you replaced this server's key on purpose, run `just host update-ask <server>` from your Mac with a root key plugged in, which installs the key main names. If nobody replaced it, first find out who changed sops/machines/<server>/key.json in the repository. This ends once the server has taken a release";
+        }
+        # The merges to main that no release contains, one post to the
+        # convergence topic each morning, from release-record's newest reading
+        # of the forge within a day. That program leaves the count null before
+        # the first release, so the rule returns no row then. A day of
+        # deploy_head is 96 rows.
+        {
+          alert = "ReleaseAwaited";
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            "SELECT concat(CAST(unreleased AS STRING), CASE WHEN unreleased = 1 THEN ' merge is' ELSE ' merges are' END, ' not released, the oldest from ', ${utcMinute "unreleased_since"}) AS value"
+            "FROM (SELECT unreleased, unreleased_since, row_number() OVER (ORDER BY ts DESC) AS rn FROM deploy_head WHERE ts >= now() - INTERVAL '1 day') AS readings WHERE rn = 1 AND unreleased > 0"
+          ];
+          for = "0s";
+          severity = "info";
+          topic = config.flake.lib.fleetConvergence.topic;
+          window = convergenceMorning;
+          annotations.summary = "Merged changes wait for you to release them; the servers that follow releases take nothing newer until you do. To release the newest, plug in a security key and run `just release` in the vanixiets checkout: it shows what it adds and asks before it signs. If you are waiting on purpose, nothing is needed. This comes once a day while something waits";
+        }
+        # The head of `deploy` at the newest reading, while it is no release.
+        # Its release row can arrive a little after it, since the two travel
+        # through queues of their own, which `for` outlasts. deploy_head gains
+        # 96 rows a day and is read for 30 days, so an outage of the readings
+        # shorter than that does not resolve the instance.
+        {
+          alert = "DeployHeadUnverified";
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            "SELECT h.head, concat('there since ', ${utcMinute "h.since"}) AS value"
+            "FROM (SELECT head, ts, min(ts) OVER (PARTITION BY head) AS since, row_number() OVER (ORDER BY ts DESC) AS rn FROM (SELECT CAST(head AS STRING) AS head, ts FROM deploy_head WHERE ts >= now() - INTERVAL '30 days') AS seen) AS h"
+            ''LEFT JOIN (SELECT CAST("release" AS STRING) AS sha FROM release) AS r ON r.sha = h.head WHERE h.rn = 1 AND r.sha IS NULL''
+          ];
+          for = "10m";
+          severity = "warning";
+          annotations.summary = "The newest commit on the branch deploy, where servers take their releases from, is not a release you signed. Only nixbot's advance-deploy job can write that branch, and it checks your signature first, so that job, its GitHub credential or GitHub itself went wrong. Servers that follow releases check the signature too and refuse this commit. Look at ${repositoryUrl}/commits/deploy and at the last advance-deploy runs on nixbot's effects page, and release nothing until you know where the commit came from. If you just started signing with a new security key, deploy magnetite: this then ends by itself";
         }
         # A login a collecting NixOS host's sshd accepted by a method other
         # than a public key, or with a key the declared set

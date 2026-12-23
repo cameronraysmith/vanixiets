@@ -100,7 +100,8 @@ def collector_restart(mutant=None):
 def reset_devloop():
     """Stop the collector, delete its file_storage directory (cursors and
     queues), drop the tables as admin, rerun the schema job and empty the
-    deploy-record, runtime-test result and alert transition files. The
+    deploy-record, runtime-test result, alert transition, release and
+    deploy head files. The
     journald receivers then re-read the stub's journal from its beginning.
     The collector stays stopped."""
     store.succeed(
@@ -114,6 +115,8 @@ def reset_devloop():
         f": > {DEPLOY_RECORD}",
         f": > {RUNTIME_RECORD}",
         f": > {ALERT_TRANSITIONS}",
+        ": > /var/log/release-record/releases.jsonl",
+        ": > /var/log/release-record/deploy-heads.jsonl",
     )
 
 

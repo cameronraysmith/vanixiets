@@ -16,9 +16,12 @@
 # for the ingress role's `routing/logs` (D4, D6, D7, D9, D10);
 # vmTests.x86_64-linux.devloop-ingest and devloop-ingest-flow run them
 # against a real store.
+# It also runs release-record, which reads the releases on the `deploy`
+# branch and its head from the forge into two files the collector ships.
 { config, lib, ... }:
 let
   inherit (config.flake.lib.otelCollectorSchema.devloop) tables;
+  inherit (config.flake.lib) fleetConvergence;
 
   abandonMarker = "not finished when the required attributes had settled";
 
@@ -343,6 +346,13 @@ let
   # which the agent role ships into devloop.alert_event where the evaluator
   # runs (modules/nixos/fleet-alert.nix).
   alertTransitionFile = "/var/log/fleet-alert/transitions.jsonl";
+
+  # The files release-record.service appends the releases on `deploy` and
+  # that branch's head to, which magnetite's collector ships into
+  # devloop.release and devloop.deploy_head.
+  releaseRecordDir = "/var/log/release-record";
+  releaseFile = "${releaseRecordDir}/releases.jsonl";
+  deployHeadFile = "${releaseRecordDir}/deploy-heads.jsonl";
 
   # The keep-list and the body removal are defence in depth: the
   # pre-created tables and each pipeline's VRL reset decide the stored
@@ -924,6 +934,8 @@ in
       deployRecordFile
       runtimeTestResultFile
       darwinRuntimeTestResultFile
+      releaseFile
+      deployHeadFile
       ;
   };
 
@@ -937,8 +949,30 @@ in
         config.systemd.services.opentelemetry-collector.serviceConfig.SupplementaryGroups or [ ]
       );
       inherit (config.vanixiets.otelCollector) journalctlAllBoots;
+      releases = config.services.release-record;
     in
     {
+      imports = [
+        # The two inputs a test replaces.
+        {
+          options.services.release-record = {
+            remote = lib.mkOption {
+              type = lib.types.str;
+              default = fleetConvergence.remote;
+              defaultText = lib.literalExpression "flake.lib.fleetConvergence.remote";
+              description = "The repository whose `deploy` branch is recorded, read without a credential.";
+            };
+            allowedSigners = lib.mkOption {
+              type = lib.types.path;
+              default = pkgs.writeText "release-allowed-signers" (
+                fleetConvergence.allowedSignersText fleetConvergence.signers
+              );
+              defaultText = lib.literalMD "the file of `flake.lib.fleetConvergence.signers`";
+              description = "The allowed-signers file a release must verify against.";
+            };
+          };
+        }
+      ];
       assertions = [
         {
           assertion =
@@ -1063,6 +1097,73 @@ in
         timerConfig = {
           OnCalendar = "*-*-* 02:15:00 UTC";
           Persistent = true;
+        };
+      };
+
+      # The releases on `deploy` and the branch's head, read from the public
+      # repository. The host lists the unit in
+      # services.observability-notify.units, as devloop-reconcile. A static
+      # user, because a dynamic user's logs directory sits under
+      # /var/log/private, which the collector cannot enter.
+      users.users.release-record = {
+        isSystemUser = true;
+        group = "release-record";
+      };
+      users.groups.release-record = { };
+      systemd.services.release-record = {
+        description = "Record the releases on the deploy branch and its head";
+        wants = [ "network-online.target" ];
+        after = [ "network-online.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.escapeShellArgs [
+            (lib.getExe pkgs.release-record)
+            "--remote"
+            releases.remote
+            "--allowed-signers"
+            releases.allowedSigners
+            "--state"
+            "/var/lib/release-record"
+            "--releases"
+            releaseFile
+            "--heads"
+            deployHeadFile
+          ];
+          User = "release-record";
+          Group = "release-record";
+          StateDirectory = "release-record";
+          LogsDirectory = baseNameOf releaseRecordDir;
+          MemoryMax = "256M";
+          TimeoutStartSec = "5min";
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectKernelLogs = true;
+          ProtectControlGroups = true;
+          RestrictSUIDSGID = true;
+          RestrictAddressFamilies = [
+            "AF_UNIX"
+            "AF_INET"
+            "AF_INET6"
+          ];
+        };
+      };
+      systemd.timers.release-record = {
+        description = "Record the deploy branch every 15 min";
+        wantedBy = [ "timers.target" ];
+        timerConfig.OnCalendar = "*:0/15 UTC";
+      };
+      vanixiets.otelCollector.devloopRecordFiles = {
+        release = {
+          file = releaseFile;
+          table = "release";
+        };
+        deploy-head = {
+          file = deployHeadFile;
+          table = "deploy_head";
         };
       };
 
