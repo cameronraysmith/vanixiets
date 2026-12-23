@@ -239,7 +239,7 @@ When calling foreign functions:
 Use proven bindings when available:
 - Windows API: `windows` crate
 - POSIX systems: `libc` crate
-- Common C libraries: search crates.io first
+- Common C libraries: first look for a mature crate written in Rust, which needs no FFI, then for a maintained binding ([10-tooling.md](10-tooling.md) says how to record that choice)
 
 Only create custom FFI bindings when no maintained alternative exists.
 

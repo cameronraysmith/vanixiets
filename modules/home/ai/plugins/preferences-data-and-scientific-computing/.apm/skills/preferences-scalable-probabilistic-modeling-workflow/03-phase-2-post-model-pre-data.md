@@ -86,6 +86,9 @@ Examples: coupling flows, flow matching, diffusion models, consistency models.
 
 (d) Training hyperparameters: learning rate, batch size, number of epochs, simulation budget.
 
+If a service in another language is to run the trained approximator, confirm that it can be exported to that language before planning the service.
+Test it on the chosen architecture, untrained: export the summary network, the inference network with its sampling procedure, and the adapter's transforms, run them in the serving language, and compare the results with the original.
+
 For non-amortized methods (MCMC, variational inference), specify the sampler and its tuning as in the standard Bayesian workflow.
 
 ## Step 9: train approximator / fit simulated ensemble [DA]

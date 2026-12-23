@@ -61,7 +61,7 @@ Each rule names a discipline the orchestrator does not impose and the regulator 
 
 | Rule | Discipline | Verification mechanism |
 |---|---|---|
-| 1. Domain vocabulary at boundaries | asset I/O and op signatures use `NewType`/Pydantic models, never bare `str`/`float`/`dict` | basedpyright strict (static); `@beartype` on boundary functions (runtime) |
+| 1. Domain vocabulary at boundaries | asset I/O and op signatures use `NewType`/Pydantic models, or for bulk data an Arrow stream checked against a pinned schema, never bare `str`/`float`/`dict` | basedpyright strict (static); `@beartype` and the schema check on boundary functions (runtime) |
 | 2. Parse, do not validate | external data (sources, configs, upstream materializations) becomes a validated domain type via a smart constructor returning `Result` at the asset entry; no downstream re-checking | basedpyright (the type witnesses validity); Pydantic/`@beartype` at the edge; property test that the constructor rejects out-of-envelope input |
 | 3. Pipeline state as a discriminated union | multi-stage lineage is state types with `Stage_n -> Result[Stage_{n+1}, Error]`, not bool flags or `Optional` fields; illegal transitions do not typecheck | basedpyright exhaustive `match`; example test that the unrepresentable transition has no constructor |
 | 4. Failures as typed values | op/asset logic threads `Result[T, E]` composed by `bind`/`map_error` (the async track uses the `effect.async_result` builder, not method chaining); exceptions reserved for panics; errors classified domain vs infrastructure vs panic | basedpyright on the `Result` type; `@beartype`; classification maps to span-event labels |
@@ -100,14 +100,17 @@ Hypothesis provides property-based law testing through `@given`, `strategies as 
 
 The IO manager is the one component *01-dagster-categorical-mapping.md* rates *almost* a store algebra and the one you must write yourself, so it is where the categorical reading earns its keep.
 This worked example is Lance-flavored but generalizes to any content-addressed store: substitute the Lance dataset write and scan for any pure put and get against an address.
-In a spec-anchored repository the `FeatureFrame` Pydantic model and the pinned schema this manager round-trips are *schema-factored* bindings on the schema side of the *lowering-path bifurcation* (defined in full by `preferences-data-modeling`, with `nucleus-platform` as the worked instance): prefer binding the IO manager to the generated schema oracle the LinkML projection emits over the hand-authored model shown here, which is illustrative.
+It carries Arrow record batches and never builds a Python object per row; `preferences-python-development` says what that would cost, in `03-arrow-zero-copy-boundary.md`.
+The pinned schema is on the schema side of the *lowering-path bifurcation* (defined in full by `preferences-data-modeling`): take it from the table's one schema authority, whichever the project has chosen.
 
 ### The law, stated precisely
 
 Two coherence conditions turn the IO-manager-as-store-algebra mapping from *almost* into lawful.
 
-The first is *round-trip identity*: for every typed value `x`, `load_input(handle_output(x)) == x`.
-Loading what you stored returns what you stored, with no silent coercion, lossy serialization, or `Any`-shaped drift.
+The first is *round-trip identity*: `load_input(handle_output(x)) == x` for every table `x` with the asset's pinned schema, where equality means the same Arrow schema and the same content.
+The schema half covers names, types, order and nullability, so a silent coercion fails it; the content half compares the values in row order.
+How the rows are divided into batches is not part of the value, because a store may divide them differently.
+The law is claimed one schema at a time, because a store need not keep every Arrow type: Lance returned a `string_view` column as `string`, and refused a `list_view` one.
 
 The second is *address determinism*: the storage address is a pure function of `(AssetKey, PartitionKey)` alone, `address: (AssetKey, PartitionKey | None) -> StorageURI`, independent of wall-clock time, run id, or environment.
 Determinism plus injectivity (distinct keys map to distinct addresses) is what makes materialization a function of the key, which is the precise condition under which Dagster's caching and `DataVersion` early-cutoff become correct in the Build Systems à la Carte sense.
@@ -116,7 +119,7 @@ Together these make the IO manager a lawful algebra interpreting the free asset 
 
 ### The implementation
 
-The contrast that matters is typed versus `Any`-typed transport.
+The contrast that matters is a boundary checked against a pinned schema versus `Any`-typed transport.
 
 ```python
 # WRONG: Any in, Any out — the round-trip law is unstatable and unchecked.
@@ -129,110 +132,151 @@ class LanceIOManagerUntyped(dg.IOManager):
 ```
 
 ```python
-# CORRECT: boundary typed via a domain newtype/model; address a pure function.
+# CORRECT: Arrow streams checked against a pinned schema; address a pure function.
+from collections.abc import Mapping
 from typing import NewType
+from urllib.parse import quote
+
 import dagster as dg
+import lance
+import pyarrow as pa
 from beartype import beartype
-from pydantic import BaseModel
 
 StorageURI = NewType("StorageURI", str)
 
+FEATURES = pa.schema([
+    pa.field("name", pa.string(), nullable=False),
+    pa.field("value", pa.float64()),
+])
 
-class FeatureFrame(BaseModel):
-    model_config = {"frozen": True}
-    rows: tuple[tuple[str, float], ...]
+
+def escape(part: str) -> str:
+    return quote(part, safe="").replace("~", "%7E").replace("%", "~")
 
 
 @beartype
 def address(key: dg.AssetKey, partition: str | None) -> StorageURI:
-    suffix = "" if partition is None else f"/partition={partition}"
-    return StorageURI(f"lance://catalog/{'/'.join(key.path)}{suffix}")
+    parts = [f"key={escape(part)}" for part in key.path]
+    if partition is not None:
+        parts.append(f"partition={escape(partition)}")
+    return StorageURI("/".join(parts))
 
 
-class LanceIOManager(dg.ConfigurableIOManager):
-    base_uri: str
+@beartype
+def require_schema(expected: pa.Schema, actual: pa.Schema) -> None:
+    if not actual.equals(expected):
+        raise TypeError(f"expected schema:\n{expected}\ngot:\n{actual}")
+
+
+class LanceIOManager(dg.IOManager):
+    @beartype
+    def __init__(self, base_uri: str, schemas: Mapping[dg.AssetKey, pa.Schema]) -> None:
+        self._base_uri = base_uri
+        self._schemas = schemas
+
+    def _uri(self, context: dg.InputContext | dg.OutputContext) -> str:
+        partition = context.asset_partition_key if context.has_asset_partitions else None
+        return f"{self._base_uri}/{address(context.asset_key, partition)}"
 
     @beartype
-    def handle_output(self, context: dg.OutputContext, obj: FeatureFrame) -> None:
-        partition = context.partition_key if context.has_partition_key else None
-        write_lance(address(context.asset_key, partition), obj.model_dump())
+    def handle_output(self, context: dg.OutputContext, obj: pa.RecordBatchReader) -> None:
+        require_schema(self._schemas[context.asset_key], obj.schema)
+        lance.write_dataset(obj, self._uri(context), mode="overwrite")
 
     @beartype
-    def load_input(self, context: dg.InputContext) -> FeatureFrame:
-        partition = context.partition_key if context.has_partition_key else None
-        return FeatureFrame.model_validate(read_lance(address(context.asset_key, partition)))
+    def load_input(self, context: dg.InputContext) -> pa.RecordBatchReader:
+        reader = lance.dataset(self._uri(context)).scanner().to_reader()
+        require_schema(self._schemas[context.asset_key], reader.schema)
+        return reader
 ```
 
-`dg.ConfigurableIOManager` is the Pydantic-config IO manager; `dg.IOManager` is the plain base.
-The boundary methods annotate `obj: FeatureFrame` and a `FeatureFrame` return rather than `Any`, so basedpyright checks the round trip statically and `@beartype` checks it at the serialization edge that basedpyright cannot see.
-`OutputContext`/`InputContext` expose `asset_key: AssetKey`, `has_partition_key: bool`, and `partition_key: str`, so `address` is computed purely from identity.
+Both directions stream, so memory is bounded by the batches and not by the table, and a reader can be consumed only once.
+The type `pa.RecordBatchReader` does not name the columns, so basedpyright cannot check them; `require_schema` does, before anything is written and before anything is handed on.
+`address` is relative to the base location and computed purely from identity: it escapes each part of the key, so a `/` inside a part cannot make two keys meet.
+The escape character is `~` because Lance decodes percent-escapes in a URL: with `%`, the keys `["a/key=b"]` and `["a", "b"]` met at one place under `s3://` and `file://`, though not under a plain path.
+`asset_partition_key` is the partition of the asset being stored or loaded; `partition_key` is that of the run, which differs when a partition mapping reads, for example, the previous day.
+This manager loads one partition per input: when an input spans several, as when a weekly asset reads a daily one, `asset_partition_key` raises an error.
+A manager for such assets reads each of `context.asset_partition_keys` and returns their batches as one stream.
+`overwrite` replaces the content of one key and partition, and Lance keeps the earlier version.
 `@beartype` sits outermost on each method per the decorator-stacking rule.
 
 ### The property test
 
-The two laws are Hypothesis properties over generated typed values.
+The two laws are Hypothesis properties, over generated tables with the pinned schema, divided into batches of varying size, and over generated keys.
 
 ```python
-from hypothesis import given, strategies as st
-import dagster as dg
+from tempfile import TemporaryDirectory
+from urllib.parse import unquote
 
-frames = st.builds(
-    FeatureFrame,
-    rows=st.lists(st.tuples(st.text(), st.floats(allow_nan=False)), max_size=8).map(tuple),
+from hypothesis import given, settings, strategies as st
+
+KEY = dg.AssetKey(["features"])
+rows = st.lists(
+    st.fixed_dictionaries({"name": st.text(), "value": st.none() | st.floats(allow_nan=False)}),
+    max_size=8,
 )
+tables = rows.map(lambda r: pa.Table.from_pylist(r, schema=FEATURES))
 
 
-@given(frames)
-def test_round_trip_identity(x: FeatureFrame) -> None:
-    """load_input ∘ handle_output == id over typed values."""
-    out_ctx = build_output_context(asset_key=dg.AssetKey(["features"]))
-    in_ctx = build_input_context(asset_key=dg.AssetKey(["features"]))
-    mgr = LanceIOManager(base_uri="lance://catalog")
-    mgr.handle_output(out_ctx, x)
-    assert mgr.load_input(in_ctx) == x
+@settings(deadline=None)
+@given(tables, st.integers(min_value=1, max_value=4))
+def test_round_trip_identity(x: pa.Table, batch_size: int) -> None:
+    """load_input ∘ handle_output == id: the same schema and the same content."""
+    with TemporaryDirectory() as base:
+        mgr = LanceIOManager(base, {KEY: FEATURES})
+        mgr.handle_output(dg.build_output_context(asset_key=KEY), x.to_reader(batch_size))
+        loaded = mgr.load_input(dg.build_input_context(asset_key=KEY)).read_all()
+    assert loaded.schema.equals(x.schema)
+    assert loaded.equals(x)
 
 
-@given(st.lists(st.text(), min_size=1, max_size=4), st.text() | st.none())
-def test_address_determinism_and_injectivity(path: list[str], partition: str | None) -> None:
-    key = dg.AssetKey(path)
-    assert address(key, partition) == address(key, partition)  # deterministic
-    assert address(key, partition) != address(dg.AssetKey([*path, "x"]), partition)  # injective
+def parse(uri: str) -> tuple[dg.AssetKey, str | None]:
+    names = [name.split("=", 1) for name in uri.split("/")]
+    key = [unquote(value.replace("~", "%")) for kind, value in names if kind == "key"]
+    partition = [unquote(value.replace("~", "%")) for kind, value in names if kind == "partition"]
+    return dg.AssetKey(key), partition[0] if partition else None
 
 
-@given(st.lists(st.text(), min_size=1, max_size=4), st.text(), st.text())
-def test_distinct_partitions_distinct_address(path: list[str], p: str, q: str) -> None:
-    if p == q:
-        return
-    key = dg.AssetKey(path)
-    assert address(key, p) != address(key, q)
+parts = st.text("a/=%~", max_size=4) | st.text()
+keys = st.lists(parts, min_size=1, max_size=4).map(dg.AssetKey)
+
+
+@given(keys, st.none() | parts)
+def test_address_can_be_read_back(key: dg.AssetKey, partition: str | None) -> None:
+    uri = address(key, partition)
+    assert parse(uri) == (key, partition)
+    assert unquote(uri) == uri  # nothing left for a store to decode
 ```
 
-`build_output_context` and `build_input_context` are Dagster's test-context builders; substitute an in-memory store for `write_lance`/`read_lance` so the round trip runs hermetically.
-The round-trip test is the executable form of the coherence condition; the address tests pin determinism and injectivity, the conditions that make materialization a function of the key.
+`build_output_context` and `build_input_context` are Dagster's test-context builders, and the temporary directory keeps the round trip hermetic.
+Building tables from Python rows and reading them whole is right here, because they are a few rows long.
+`Table.equals` ignores how rows are divided into batches and treats NaN as unequal to itself, which is why the generator leaves NaN out.
+The round-trip test is the executable form of the coherence condition for this one schema; write one for each schema an asset uses.
+The address test shows injectivity by reading the key back, since two keys with one address could not both be recovered.
+Comparing the addresses of two independently generated keys would prove little: such a test passed for an address that only joined the parts with `/`, because two different keys that meet are almost never drawn together.
+The example ran with Dagster 1.13.35, pylance 15.0.0 and pyarrow 27.0.0, in these tests and in runs with and without partitions, and the addresses were also tried under `file://` and against a local S3 emulator.
 
 ### The runtime regulator
 
-A `@asset_check` makes the same law a runtime regulator against live materializations rather than generated values.
+An `@asset_check` watches the schema half of the law on live materializations.
 
 ```python
-import dagster as dg
+BASE_URI = "/data/catalog"  # the base location the deployed manager was given
 
 
-@dg.asset_check(asset=dg.AssetKey(["features"]), blocking=True)
-def features_round_trips(context: dg.AssetCheckExecutionContext) -> dg.AssetCheckResult:
-    mgr = LanceIOManager(base_uri="lance://catalog")
-    in_ctx = build_input_context(asset_key=dg.AssetKey(["features"]))
-    loaded = mgr.load_input(in_ctx)
-    ok = isinstance(loaded, FeatureFrame)
+@dg.asset_check(asset=KEY, blocking=True)
+def features_keep_their_schema() -> dg.AssetCheckResult:
+    stored = lance.dataset(f"{BASE_URI}/{address(KEY, None)}").schema
     return dg.AssetCheckResult(
-        passed=ok,
+        passed=stored.equals(FEATURES),
         severity=dg.AssetCheckSeverity.ERROR,
-        description="loaded materialization is a valid FeatureFrame (round-trip type holds)",
+        description="the stored table has the pinned schema",
     )
 ```
 
-`AssetCheckResult` carries `passed: bool`, `severity: AssetCheckSeverity` (`WARN` or `ERROR`), `metadata`, and `description`; `blocking=True` with `ERROR` severity stops downstream assets when the law fails.
-This check is the envelope's regulator for the round-trip law on a live asset, where the Hypothesis test is its regulator over the type's whole input space.
+`AssetCheckResult` carries `passed: bool`, `severity: AssetCheckSeverity` (`WARN` or `ERROR`), `metadata`, and `description`; `blocking=True` with `ERROR` severity stops downstream assets when the check fails.
+It reads only the schema, so it costs the same for a table of any size.
+It says nothing about content: the stream that was written is gone by then, so that half rests on the property test.
 
 To close the CCV loop, wire the property tests and `dagster definitions validate` into the closure operator — the one deterministic command that evaluates every regulator against pinned inputs.
 The canonical realization wraps them as derivations under `checks.<system>` so `nix flake check` evaluates them against the pinned `flake.lock`; in a non-nix consumer (for example a `uv` + `just`-only repository with no `flake.nix`) the same wiring is the project's single deterministic check command against its pinned `uv.lock`.
@@ -245,13 +289,13 @@ The worked `LanceIOManager` is the right answer; auditing a real one is the more
 | Constraint | What to check | Pass condition |
 |---|---|---|
 | Address purity and injectivity | `address` reads only `(AssetKey, PartitionKey)`; no run id, wall-clock time, or mutable state | a pure function whose output is determined by the key, injective so distinct keys or partitions yield distinct addresses |
-| Round-trip identity `load ∘ store = id` | one canonical transport on both sides; no silent type coercion on load | `load` returns the stored value with no lossy or `Any`-shaped drift |
-| Typed boundary | the `obj` parameter and the load return annotate a domain type, not `Any` | a domain model under `@beartype`, so the round trip is checkable statically and at the serialization edge |
+| Round-trip identity `load ∘ store = id` | one canonical transport on both sides; no silent type coercion on load | `load` returns a table with the same schema and the same content as the stored one |
+| Typed boundary | the `obj` parameter and the load return annotate a type, not `Any` | for bulk data an Arrow stream checked against a pinned schema, for small values a domain model, both under `@beartype` |
 | Thin store algebra | `handle_output`/`load_input` read and write only | no business logic embedded in the transport |
 | Partition fibering | the address includes the partition; append vs merge vs overwrite is stated | partition appears in the address and the write semantics are declared, not implicit |
-| Parse-don't-validate plus schema | external bytes become a validated domain type once, the schema is enforced, and the regulators ship together | a smart constructor on load, an asserted/pinned schema, and the property test plus `@asset_check` plus closure-operator wiring in the same commit |
+| Parse-don't-validate plus schema | external bytes are checked once, the schema is enforced, and the regulators ship together | an asserted, pinned schema on load, or a smart constructor for a small value, and the property test plus `@asset_check` plus closure-operator wiring in the same commit |
 
-When an audit fails a row, the canonical remediation is a short patch-list: type the boundary with a domain model; pick one canonical transport and pin or assert its schema; extract a pure injective `address()` reading only the key and partition; reconcile any reported metadata with the real write address; declare the partition semantics; parse-don't-validate on load; and ship the property test, the `@asset_check`, and the closure-operator wiring in the same commit.
+When an audit fails a row, the canonical remediation is a short patch-list: type the boundary; pick one canonical transport and pin or assert its schema; extract a pure injective `address()` reading only the key and partition; reconcile any reported metadata with the real write address; declare the partition semantics; parse-don't-validate on load; and ship the property test, the `@asset_check`, and the closure-operator wiring in the same commit.
 
 Three generic anti-patterns recur and each fails a specific row.
 An Arrow-in / pandas-out transport mismatch fails the round trip by type, because `load` does not return what `store` was given.
@@ -260,7 +304,7 @@ A separator-collision from naive path-flattening — joining a multi-segment `As
 
 ### File and directory-payload variant
 
-The centerpiece is a *value* store: a Lance dataset round-tripped through a Pydantic model.
+The centerpiece is a *value* store: a table written to and read from a Lance dataset as Arrow streams.
 A file or directory-payload IO manager is different — a `UPathIOManager`-style manager whose materialized artifact is a path or directory, not an in-memory value — and the law specializes accordingly.
 State `load ∘ store = id` over filesystem *contents* via content-hash or manifest equality (for example a `blake3` manifest over the materialized tree), not a value round trip, because there is no in-memory value to compare and the artifact is the bytes on disk.
 A polymorphic load return — path versus URI versus handle, selected by an input mode — must be a discriminated sum returning branded types (a `Literal`-discriminated union of `NewType` brands), never unsafe dispatch on the downstream input's type annotation, so the consumed mode is type-visible and exhaustively matchable rather than inferred from a coercion target.
@@ -312,6 +356,6 @@ A factory framework therefore owes the same Hypothesis associativity and identit
 - `preferences-python-development` — the basedpyright/beartype/Expression toolchain, decorator-stacking order, and telemetry-at-boundaries discipline.
 - `preferences-compositional-continuous-verification` — the operating-envelope-plus-regulator pair, the existence/traceability/adequacy/integrity hierarchy, the no-leak principle, and the `.#checks` enumerate-and-audit habit.
 - `preferences-event-sourcing` — the fold/replay reconstruction laws that license incremental and partitioned re-materialization.
-- `preferences-data-modeling` — the schema-factored side of the lowering-path bifurcation: the generated bindings and LinkML-to-oracle path a spec-anchored IO manager should bind to rather than a hand-authored model, with `nucleus-platform` as the worked instance.
+- `preferences-data-modeling` — the schema-factored side of the lowering-path bifurcation: the one schema authority each table has, chosen per project, that an IO manager binds to or is checked against.
 - *01-dagster-categorical-mapping.md* — the categorical mapping whose *almost* gaps this file closes.
 - *02-asset-vs-task-spectrum.md* — the orchestrator spectrum this discipline applies within.

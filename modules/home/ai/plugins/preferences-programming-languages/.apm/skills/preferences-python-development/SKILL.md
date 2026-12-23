@@ -9,6 +9,7 @@ description: Python development conventions including type safety with basedpyri
 
 Python is a thin interface over a core written in Rust, or the common interface for modelling with JAX, BayesFlow and Julia simulations; domain rules live in Rust.
 Read [02-interface-to-rust-and-julia.md](02-interface-to-rust-and-julia.md) when calling Rust or Julia, releasing a Rust library to PyPI, or passing large arrays or tables through Python.
+Where a compiled extension can do the bulk work, Python arranges the steps and the data stays in the extension's Arrow buffers; [03-arrow-zero-copy-boundary.md](03-arrow-zero-copy-boundary.md) lists where data is copied or turned into Python objects after all, and what to do instead.
 The patterns below apply to projects that are Python by design, and to the Python that remains.
 
 ## Architectural patterns alignment
@@ -166,6 +167,7 @@ match EmailAddress.create("user@example.com"):
 ### Pattern 2: State machines with discriminated unions
 
 Use discriminated unions (Python 3.10+) to model entity lifecycles.
+The lists of values and measurements in this and the later patterns suit small domain objects; keep bulk observations as Arrow columns and validate them by column ([03-arrow-zero-copy-boundary.md](03-arrow-zero-copy-boundary.md)).
 
 **Example: Data processing pipeline states**
 

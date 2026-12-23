@@ -24,6 +24,8 @@ It becomes slow, and large, the moment rows turn into Python objects, and nothin
 - Prefer a stream of record batches to one large table, so that memory stays bounded by the batch.
 - Check it: compare buffer addresses in a test, as below, or watch peak memory while the number of rows grows.
 
+[03-arrow-zero-copy-boundary.md](03-arrow-zero-copy-boundary.md) goes through the conversions one by one: what copies, why, and what to do.
+
 ## Calling Rust
 
 Build the module with PyO3.

@@ -42,7 +42,7 @@ For application domain modeling using functional programming patterns, see:
 Data schemas are contracts.
 Treat them as type signatures that make implicit assumptions explicit.
 
-- Use Pydantic schemas for data validation at ingestion boundaries
+- Validate bulk data at ingestion against the table's Arrow schema, and its values with checks over whole columns; keep per-record models such as Pydantic's for configuration, requests and small payloads
 - Define explicit column types in all model definitions (avoid `SELECT *`)
 - Document grain (primary keys) as part of the model contract
 - Implement audit checks (uniqueness, not-null constraints) as executable type constraints
@@ -88,7 +88,7 @@ Schema changes should be transactional and backward-compatible when possible.
 Validate data shape and constraints at system boundaries.
 
 - Implement validation at ingestion points (before data enters the lake)
-- Use Pydantic or similar libraries for runtime type checking in Python
+- Check records one at a time (Pydantic or similar in Python) only where they are few; check bulk data by column, in the runtime that owns the table
 - Define data quality checks as executable contracts
 - Fail fast on validation errors rather than propagating bad data
 - Log validation failures for debugging and monitoring
@@ -111,14 +111,14 @@ Key principles from ADT design:
 
 ### Schema-first binding generation
 
-Within a sufficiently expressive specification language (Lean 4 or Idris 2, the QMADTT-expressive tier, whose type-theoretic grounding is owned by preferences-theoretical-foundations and whose tier placement is set by preferences-computational-system-taxonomy) types split by how they lower to each target, a split worth naming the lowering-path bifurcation.
-Domain-direct types are the sum-rich domain and implementation algebra that the transforms pattern-match on; they lower directly to each target language (Rust enums, Python Expression tagged unions) with no intermediate schema language, and are owned by preferences-domain-modeling, whose verified Lean-to-Rust leg is refinement-driven-development.
+Types split by how they reach each language, a split worth naming the lowering-path bifurcation.
+Domain-direct types are the sum-rich domain and implementation algebra that the transforms pattern-match on; they are written directly in each language (Rust enums, Python Expression tagged unions) with no intermediate schema language, and are owned by preferences-domain-modeling, whose Lean-to-Rust leg is refinement-driven-development.
 Schema-factored types are the product-oriented columnar, table, and record data-schema types (data we ingest or derive through transformation), and each of these has one schema authority from which every binding is generated or against which it is checked.
-That authority can be an Arrow schema written in Rust, one generated from the specification, or a schema-first multi-target generator such as LinkML, where one YAML schema mechanically emits pydantic, SQL DDL, JSON Schema, protobuf, and TypeScript bindings on demand, plus an ontology overlay (SHACL, OWL, and RDF emission, with ontology binding via class_uri, slot_uri, and CURIE-bound enums).
+Each project chooses that authority: it can be an Arrow schema written by hand in the language that owns the writes, or a schema-first multi-target generator such as LinkML, where one YAML schema mechanically emits pydantic, SQL DDL, JSON Schema, protobuf, and TypeScript bindings on demand, plus an ontology overlay (SHACL, OWL, and RDF emission, with ontology binding via class_uri, slot_uri, and CURIE-bound enums).
 LinkML belongs to the same codegen-from-one-schema family as sqlc; see preferences-schema-versioning for that toolchain.
 The two arms exist because of a sum-versus-product expressiveness gap: frame-based and relational schemas cannot faithfully carry exhaustiveness-checked discriminated sums (A + B + C), so sums stay domain-direct and only product-oriented schemas go through a schema language.
-The legs are also epistemically asymmetric, in that a schema-to-bindings lowering is mechanical and drift-checkable, whereas an upstream-spec-to-schema projection (when one exists) is not necessarily a witnessed functor.
-That asymmetry yields the projection caveat: when an upstream structural source of truth exists, a data or table schema is a projection of it, not the root.
+Where a project keeps a specification of its types in a language such as Lean 4 (preferences-theoretical-foundations), neither arm is generated from it.
+The code and the table schemas are written to agree with the specification, and tests or checks compare them with it.
 The spec-anchored instance of this bifurcation, with Lean as the structural source of truth and one Arrow schema authority for each table, is the Nucleus pattern; see nucleus-platform for that instance rather than restating its mechanism here.
 
 ## Incremental processing patterns
@@ -186,6 +186,8 @@ Arrow IPC enables efficient cross-process and cross-language data transfer, and 
 
 The practical consequence is that a consumer that speaks Arrow, such as a Python dataframe library or a Rust web server, receives query results with no intermediate representation.
 Reading from or writing to a file format still decodes or encodes.
+Sharing also ends where a consumer converts: most conversions to pandas, and those to NumPy or JAX with nulls, several chunks or another type, copy.
+`preferences-python-development` lists these places and what to do at each, in `03-arrow-zero-copy-boundary.md`.
 
 ### Cross-language DuckDB bindings
 
@@ -363,7 +365,7 @@ When modeling data, prioritize:
 6. Type safety — leveraging type systems to catch errors early
 7. Transactionality — ACID guarantees for consistency
 8. Separation of concerns — logical models separate from physical storage
-9. Arrow interchange — zero-copy columnar format as the universal data handoff between languages and processes
+9. Arrow interchange — zero-copy columnar format as the universal data handoff between languages and processes; keep data in Arrow until the consumer that needs another layout, and never pass bulk data through Python objects
 
 Remember that data pipelines should make side effects explicit in their signatures and isolate them at boundaries to preserve compositionality, discharging those effects through capability interfaces and handlers rather than committing to any single carrier such as a monad transformer stack.
 See preferences-theoretical-foundations (and its references/effects-handlers.md) for why a capability interface, not a transformer tower, is the primitive.
