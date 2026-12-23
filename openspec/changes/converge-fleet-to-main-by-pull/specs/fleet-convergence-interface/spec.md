@@ -56,7 +56,9 @@ Run by its onPush trigger for a pushed commit *C*, `advance-deploy` SHALL push t
 
 ### Requirement: Only the advance effect moves the deploy branch, and only forward
 
-Run by its schedule, `advance-deploy` SHALL fast-forward `deploy`, without force, to the head *S* of `deploy-signed` only when *S* verifies against `flake.lib.fleetConvergence.signers`, has the shape of a release commit, names as `Main:` a commit that `deploy-proposed` proposed, and has the current `deploy` head as its first parent. Otherwise it SHALL move nothing and say which rule refused. The rulesets on `deploy` SHALL admit pushes from the effect's App alone.
+Run by its schedule, `advance-deploy` SHALL fast-forward `deploy`, without force, to the head *S* of `deploy-signed` only when *S* verifies against `flake.lib.fleetConvergence.signers`, has the shape of a release commit, names as `Main:` a commit that `deploy-proposed` proposed and that is an ancestor of `main` as just fetched, and has as first parent the current `deploy` head, which names one `Main:` commit. Otherwise it SHALL move nothing and say which rule refused.
+
+**Reason for the ancestor of main**: `deploy-proposed` is unsigned, so whoever can push to it could propose a commit of his own.
 
 **Reason**: the effect holds no key, so it cannot make a release; it only carries one the operator signed. Its checks keep a signature, however it was obtained, from releasing anything but a `main` commit the build service built.
 
@@ -65,8 +67,14 @@ Run by its schedule, `advance-deploy` SHALL fast-forward `deploy`, without force
 - **THEN** `deploy` advances to that commit, and a second run moves nothing
 
 #### Scenario: a hand-in that is not a release
-- **WHEN** the head of `deploy-signed` is unsigned, is signed by a key the file does not list, carries a tree other than its `Main:` commit's, names a `Main:` commit that was not proposed, or does not have the current `deploy` head as its first parent
-- **THEN** each leaves `deploy` where it was, and the run says which rule refused
+- **WHEN** the head of `deploy-signed` is unsigned, is signed by a key the file does not list, carries a tree other than its `Main:` commit's, names a `Main:` commit that was not proposed, names a proposed one that is not an ancestor of `main`, or does not have the current `deploy` head as its first parent; and when the current `deploy` head carries no `Main:` trailer, or two
+- **THEN** each leaves `deploy` where it was, and the run says which rule refused; a mutant that does not compare with `main` moves `deploy` to the commit off `main` and fails the check
+
+### Requirement: Only the effect's App pushes to the deploy branch
+
+The rulesets on `deploy` SHALL admit pushes from the effect's App alone, and SHALL forbid force pushes and deletion.
+
+**Reason for no deletion**: among others, with no `deploy` branch the first release ever signed would pass the move again as a first release.
 
 #### Scenario: the operator's own push to deploy
 - **WHEN** a signed release commit is pushed to `deploy` or to `deploy-wave-2` with the operator's forge credentials
@@ -90,7 +98,7 @@ A release commit for *C*, the only kind of commit `deploy` holds, SHALL have *C*
 
 ### Requirement: A release is one steering-key signature on one deploy commit
 
-The release command SHALL be started by a person at a workstation. It SHALL create a release commit only for a commit that `deploy-proposed` proposed and that descends from the `Main:` commit of the current `deploy` head, sign that one commit with a steering key as an SSH signature in namespace `git`, verify it against `flake.lib.fleetConvergence.signers`, and push it to `deploy-signed`. It SHALL print the commit and the merges it adds before it signs.
+A person at a workstation SHALL start the release command. It SHALL create a release commit only for a commit that `deploy-proposed` proposed, that is an ancestor of `main` as just fetched and that descends from the current `deploy` head's `Main:` commit, sign that one commit with a steering key as an SSH signature in namespace `git`, verify it against `flake.lib.fleetConvergence.signers`, and push it to `deploy-signed`. It SHALL first print the commit and the merges it adds.
 
 **Reason**: one signature releases its `Main:` commit and every merge before it, to every host: not one per merge, and not one per host, since each wave's ref is moved to the same signed commit.
 
@@ -99,8 +107,8 @@ The release command SHALL be started by a person at a workstation. It SHALL crea
 - **THEN** one release commit exists, for the newest of the three, and its history contains all of them
 
 #### Scenario: the command refuses what it may not release
-- **WHEN** `checks.release-deploy-rehearsal` runs the command with a stand-in key for a `main` commit that was not proposed, for a proposed commit that does not descend from the current release, and with a key that is not among the signers
-- **THEN** each is refused, and nothing is pushed
+- **WHEN** `checks.release-deploy-rehearsal` runs the command with a stand-in key for a `main` commit that was not proposed, for a proposed commit that is not an ancestor of `main`, for a proposed commit that does not descend from the current release, and with a key that is not among the signers
+- **THEN** each is refused, and nothing is pushed; a mutant that does not compare with `main` signs the second and fails the check
 
 #### Scenario: a later wave takes the same commit
 - **WHEN** `advance-waves` moves `deploy-wave-2` after the first wave's soak
@@ -268,11 +276,15 @@ Every `comin status` call made by the gate, by `fleet-converge-health` and by th
 
 ### Requirement: The gate refuses during an active hold
 
-The gate SHALL refuse while the host's deploy record has a hold line whose `until` lies ahead and no later release line names it.
+The gate SHALL refuse while the host's deploy record holds any hold line whose `until` lies ahead and that no later release line names, whether or not a newer hold line follows it.
 
 #### Scenario: holds over fixtures
 - **WHEN** the gate check judges an active hold, an expired hold and a released hold
 - **THEN** it refuses the first and accepts the other two
+
+#### Scenario: an older hold stands after a newer one was released
+- **WHEN** the gate check judges a record with a session's active hold, a newer hold after it, and a release of the newer one
+- **THEN** it refuses for the older hold; a mutant that reads only the newest hold accepts and fails the check
 
 ### Requirement: The gate refuses a backward commit
 
@@ -444,7 +456,7 @@ The deployer's health check and devloop-reconcile SHALL compare the running syst
 
 The gate SHALL treat a hold line as starting a deploy through the deployer, and SHALL accept nothing while comin reports a deployment in progress or a rollback watcher other than the one it arms runs on the host. The deployer SHALL append the hold line before it activates, and SHALL start activating only once `comin status` on the target reports no evaluation, build or deployment in progress and no rollback watcher runs there, counting a host without comin as idle.
 
-**Reason**: reading comin as idle is not enough. comin can read idle for an instant while a release it accepted is under way, and it reads idle after a rejection while the watcher is still returning the host; and a deploy stops every running watcher when it arms its own. The gate arms its watcher under the deploy record's lock before it accepts, so a running watcher marks a convergence that is not yet settled. Added on 2026-12-23; the wait is one program, `comin-idle-wait`, shared with the hand deploy.
+**Reason**: reading comin as idle is not enough. comin can read idle for an instant while a release it accepted is under way, and it reads idle after a rejection while the watcher is still returning the host. The gate arms its watcher under the deploy record's lock before it accepts, so a running watcher marks a convergence that is not yet settled. Added on 2026-12-23; the wait is one program, `comin-idle-wait`, shared with the hand deploy. The deployer stops no running watcher when it arms its own (`delegate-fleet-deploys`).
 
 #### Scenario: a request arrives mid-convergence
 - **WHEN** the VM test sends a deploy request while comin is activating a generation
@@ -464,25 +476,43 @@ A hold's `until` SHALL be 24 h after its `ts` by default. `deploy <machine> [<co
 
 ### Requirement: Only the requesting session or the person steering releases a hold
 
-`release <machine> [--session <id>]` SHALL append a release line naming the newest active hold on the host only for the session that set it (same requester and `--session`) or the person steering's own key, which no agent session can read. `hand` SHALL be a reserved session name that no request may give. Of the deployer's requests, only that key SHALL release a hold whose session is `hand`.
+`release <machine> [--session <id>]` SHALL append one release line for every active hold on the host that its caller may release: for a session, the holds its own requests set (same requester and `--session`); for the person steering's own key, every active hold but a hand deploy's. It SHALL be refused when there is none. No `release` SHALL end a hand deploy's active hold: it is refused, naming that hold and its `until`. `hand` SHALL be a reserved session name no request may give.
+
+**Reason for the exception**: with a hand deploy's hold gone while it still runs, a release or a deploy may activate at the same time as the hand deploy, a rejected release may stay the running system, and the running and start-up systems may differ until the next deploy. That hold ends with the hand deploy, or at its `until`, at most 2 h after it was written. Added on 2026-12-23; as built a steering key releases it.
 
 #### Scenario: release over fixtures
 - **WHEN** the check sends `release pyrite` from the holding session, from another session of the same requester, and with the person steering's own key
 - **THEN** the first and third append a release line, and the second is refused
 
-#### Scenario: release of a hand hold over fixtures
-- **WHEN** the check sends `release beta` against a hold whose session is `hand` without `--session`, with `--session s-1`, with `--session hand`, and with the steering key
-- **THEN** only the last appends a release line, and `deploy alpha --session hand` is refused too
+#### Scenario: release of a hand deploy's hold over fixtures
+- **WHEN** the check sends `release beta` against an active hold whose session is `hand` without `--session`, with `--session s-1`, with `--session hand`, and with the steering key
+- **THEN** each is refused, the steering key's naming the hold and its `until`, and nothing is appended; `deploy alpha --session hand` is refused too; a mutant whose steering key releases the hold fails the check
 
-### Requirement: A deploy is refused while a hand deploy runs
+#### Scenario: more than one active hold
+- **WHEN** the check sends `release pyrite` from a session that set two holds still active on pyrite beside another session's active hold, and then with the steering key
+- **THEN** the first appends a release line for each of the session's two holds and none for the other session's, and the second releases that one; a mutant that releases only the newest hold fails the check
 
-`deploy` SHALL be refused, with nothing appended to the target's record, while the newest active hold on the host is the hold of a hand deploy (session `hand`).
+### Requirement: A deploy that finds an older unfinished hold gives way
 
-**Reason**: the two activations would overlap, and the request's own hold would supersede the one the gate reads. The requester asks again once the hand deploy has ended.
+`fleet-deploy-request` and `clan-update-ask` SHALL each append their hold first, then read the record. When an older hold is unfinished, neither released nor expired and with no later activation line naming its closure, the newer SHALL release its own hold, activate nothing and end busy, naming the older hold and what ends it. Unless that hold is a hand deploy's, `clan-update-ask` SHALL also print the command that releases it on the host. A finished deploy's hold SHALL NOT stop a later one.
 
-#### Scenario: a deploy during a hand deploy
-- **WHEN** `checks.x86_64-linux.fleet-deploy-request` sends `deploy beta` while the hold of a hand deploy on beta is active, and again once that hold expired and once it was released
-- **THEN** the first is refused with status 3 naming the hold's person and `until`, and the target's record is unchanged; the other two deploy
+**Reason**: a deploy through the deployer and a hand deploy would otherwise activate at once. Until 2026-12-23 the deployer refused a `deploy` while a hand deploy's hold was the newest active one, reading the record before it appended its own hold, and the hand deploy read no hold; a model of the design found the order in which both activate. Appends go through the record's lock, so of two deploys that start together at least one finds the other's hold.
+
+**Not built**: tasks 5.10 and 5.15. A request that activates nothing, and a hand deploy at its end, release their own hold alone. A hold that carries no closure counts as unfinished; on 2026-12-23 every hold line in the records of pyrite, cinnabar and magnetite carried one.
+
+**Printed by the hand deploy**: in this order, how to tell whether the older deploy is dead (whether that request's watcher runs on the host, and how old its hold is), the `deploy-record-append` command, which releases exactly that one hold, by its id, and whose release line names a person at the host in `by`, and that a deploy still under way would then no longer be kept apart from this one. Nothing of this is printed when the older hold is a hand deploy's.
+
+#### Scenario: a session's deploy during a hand deploy
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` sends `deploy beta` while a hand deploy's hold on beta is active and no activation names its closure
+- **THEN** the request appends its hold and a release of it, runs nothing on the target and exits 4 naming the hand deploy's hold and the steering key's `release`; a mutant that reads the record before it appends fails the check's case of two deploys that start together
+
+#### Scenario: a hand deploy during a session's deploy
+- **WHEN** `checks.x86_64-linux.clan-update-ask` runs against a target whose record holds a session's active hold with no activation of its closure
+- **THEN** the program appends its hold and a release of it, does not update the host and exits 4 naming the session's hold; it prints, in this order, how to tell whether that deploy is dead, the `deploy-record-append` command that releases that one hold, by its id, on the host as root with a person at the host as `by`, and that a deploy still under way would then no longer be kept apart from this one; after that command is run, a second run updates the host; a mutant that reads no hold updates the host at once and fails the check. Against an older hand deploy's unfinished hold the program gives way in the same way and prints no command
+
+#### Scenario: a finished deploy's hold
+- **WHEN** either check runs against a target whose record holds a session's active hold followed by an activation of its closure
+- **THEN** the later deploy goes ahead, and when it releases its own hold the session's hold is the active one again
 
 ### Requirement: A merged commit does not release a hold
 
@@ -498,7 +528,7 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 **Reason**: the hold does two things while the hand deploy runs: the gate accepts nothing, so comin and the hand deploy do not activate at once, and its commit and closure are what attribute the deployed commit to the host afterwards. It need not outlast the deploy: a hand deploy deploys only `main`'s newest commit, and the gate refuses anything older than what the host runs. The 2 h are a bound for a run that dies before it can release, not a pause.
 
-**Commentary**: until 2026-12-23 this hold lasted 24 h, stayed after an update that activated, and could be released early only with a steering key, so the program stopped for a person without one. That stop goes with the 24 h. A release the program cannot append, because the target no longer answers, is left to the hold's `until`. A steering key still releases such a hold.
+**Commentary**: until 2026-12-23 this hold lasted 24 h, stayed after an update that activated, and could be released early only with a steering key, so the program stopped for a person without one. That stop goes with the 24 h. A release the program cannot append, because the target no longer answers, is left to the hold's `until`. No `release` ends such a hold before then, a steering key's included (`Only the requesting session or the person steering releases a hold`).
 
 #### Scenario: the hold and its release
 - **WHEN** `checks.x86_64-linux.clan-update-ask` runs the program against a fixture target as the alias account `crs58`, and `checks.x86_64-linux.fleet-converge-gate` judges the record it leaves
@@ -522,9 +552,11 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 ### Requirement: The watcher is armed before every convergence and confirmed only by a passing health check
 
-`fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300 <rejected line>` before `comin confirmation accept`, where the rejected line names the host, the `deploy` commit and its `Main:` commit, and SHALL pass it the system the host runs at that moment, which the watcher SHALL return the host to without reading it for itself. `fleet-converge-health` SHALL confirm that watcher locally (`fleet-deploy-watch --confirm <id>`) only after a passing health check, run after a 60 s settle.
+`fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300 <rejected line>` before `comin confirmation accept`, where the rejected line names the host, the `deploy` commit and its `Main:` commit, and SHALL pass it the system the host runs and the system it starts from, both read at the arming. `fleet-converge-health` SHALL confirm that watcher locally (`fleet-deploy-watch --confirm <id>`) only after a passing health check, run after a 60 s settle.
 
-**Reason**: a watcher that reads the running system after it has started takes a quicker activation's new system for the old one, and would return the host to the release it was armed against. Added on 2026-12-23; as built the watcher reads it itself.
+**Return**: the watcher puts the running system and the start-up system back separately, each to what the arming read (`delegate-fleet-deploys`, `The rollback watcher returns the target to the systems it was armed with`).
+
+**Reason**: a watcher that reads the running system after it has started takes a quicker activation's new system for the old one. And a watcher that makes the system it returns to the start-up system would, after a push that was confirmed, found unhealthy and left running, make that unhealthy system the start-up system when the next release fails; a model of the design found that order. Added on 2026-12-23; as built the watcher reads one system itself and sets the profile to it.
 
 #### Scenario: an activation quicker than the watcher's start
 - **WHEN** `checks.x86_64-linux.fleet-deploy-watch` arms a watcher naming system A on a fixture host that already runs system B when the watcher starts, and gives it no verdict
@@ -533,6 +565,10 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 #### Scenario: a convergence that cuts the host off
 - **WHEN** the VM test converges a host to a generation that drops its network
 - **THEN** the watcher returns the host to its previous closure within 360 s of activation, and appends one rejected line
+
+#### Scenario: a release fails on a host that runs an unhealthy push
+- **WHEN** `checks.x86_64-linux.fleet-deploy-watch` arms a watcher on a fixture host that runs system U and starts from system P, a release R is activated, and the watcher is given a rejection
+- **THEN** the host runs U again and still starts from P; a mutant that sets the start-up system to the system it returns to leaves the host starting from U and fails the check
 
 ### Requirement: The watcher takes one local verdict, from root, for the id it watches
 
@@ -629,6 +665,18 @@ At each timer run `fleet-converge-gate` SHALL finish a confirmation that was int
 #### Scenario: the host restarted inside the start-up step
 - **WHEN** the same check runs the pass over a fixture whose system profile names the release while the running system is the one before it
 - **THEN** nothing is appended, and neither is anything for a release whose comin deployment is recorded as failed or which has a rejected line
+
+### Requirement: The gate's timer run acts under the record's lock and only on a quiet host
+
+A timer run of `fleet-converge-gate` that finishes an interrupted confirmation SHALL hold the deploy record's lock from its first read to its last write, and SHALL do nothing while a hold is active, a watcher runs or comin is deploying.
+
+**Reason**: without the lock and these three conditions a timer run could act on a reading that a deploy had since overtaken, and set the start-up system back. A model of the design found that order.
+
+**Not built**: task 5.12.
+
+#### Scenario: a deploy overtakes the timer run
+- **WHEN** `checks.x86_64-linux.fleet-converge-gate` runs the timer's pass while a hold is active, while a watcher runs, and while comin reports a deployment in progress, each over a fixture that would otherwise be finished
+- **THEN** each pass runs no start-up step and appends nothing; a mutant that reads the record and then acts without the lock fails the case in which a hold is appended between its read and its write
 
 ### Requirement: Waves are refs advanced by a scheduled effect
 
