@@ -1388,6 +1388,9 @@
             # shapes took for keys (follow-up 1).
             shapes = {
                 "private-key": planted["pem"],
+                # Two lines of a key's body without its BEGIN line; the first
+                # is 64 characters, so the tail below lies in it.
+                "private-key-body": ("Zx9Qw8Er7Ty6" + "Ui5Op4As3Df2" + "Gh1Jk0Lz") * 2 + "\n" + ("Xc4Vb5Nm6Qw7" + "Er8Ty9Ui0Op1") * 2,
                 "age-secret-key": "AGE-" + "SECRET-KEY-1" + ("QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L" * 2)[:58],
                 "anthropic": planted["anthropic"],
                 "openai": "sk-" + "admin-" + ("c4n4ry0p3n4i" + "Adm1nK3y0123") * 6,

@@ -358,6 +358,11 @@
               key:
               ''delete_key(log.attributes, "${key}") where log.attributes["${key}"] != nil and not IsString(log.attributes["${key}"])''
             ) eventStringKeys
+            ++ map (column: scalarOnly "log.attributes" column.source.log) (
+              builtins.filter (
+                column: column.type != "string" && (column.source.log or null) != null
+              ) session.tables.session_event.columns
+            )
             ++ [
               ''set(log.body, "")''
               "truncate_all(log.attributes, 65536)"
@@ -397,6 +402,13 @@
               column: column.type == "string" && (column.source.log or null) != null
             ) session.tables.session_event.columns
           );
+          # Under a key of another type only a scalar stays.
+          scalarOnly =
+            path: key:
+            let
+              value = ''${path}["${key}"]'';
+            in
+            ''delete_key(${path}, "${key}") where ${value} != nil and not (IsString(${value}) or IsInt(${value}) or IsDouble(${value}) or IsBool(${value}))'';
           expectedSpanStatements = [
             "keep_keys(span.attributes, ${keyList (builtins.attrNames session.spans.keys)})"
           ]
@@ -404,6 +416,9 @@
             key:
             ''delete_key(span.attributes, "${key}") where span.attributes["${key}"] != nil and not IsString(span.attributes["${key}"])''
           ) spanStringKeys
+          ++ map (scalarOnly "span.attributes") (
+            builtins.filter (key: session.spans.keys.${key} != "string") (builtins.attrNames session.spans.keys)
+          )
           ++ [
             "truncate_all(span.attributes, 65536)"
             ''set(span.cache["status"], span.status.message)''
@@ -457,6 +472,7 @@
             "npm"
             "openai"
             "private-key"
+            "private-key-body"
             "pypi"
             "slack"
             "stripe"
@@ -2444,7 +2460,7 @@
             i:
             onAgent {
               processors."transform/agent-session-spans".trace_statements = builtins.filter (
-                s: !lib.hasInfix "IsString" s
+                s: !lib.hasInfix "not IsString" s
               ) i.agentSettings.processors."transform/agent-session-spans".trace_statements;
             } i;
         };
@@ -2454,7 +2470,28 @@
             i:
             onAgent {
               processors."transform/agent-session-events".log_statements = builtins.filter (
-                s: !lib.hasInfix "IsString" s
+                s: !lib.hasInfix "not IsString" s
+              ) i.agentSettings.processors."transform/agent-session-events".log_statements;
+            } i;
+        };
+        # The same under a key of another type.
+        wrongTypeSpanValueKept = {
+          clauses = [ clause.keys ];
+          mutate =
+            i:
+            onAgent {
+              processors."transform/agent-session-spans".trace_statements = builtins.filter (
+                s: !lib.hasInfix "not (IsString" s
+              ) i.agentSettings.processors."transform/agent-session-spans".trace_statements;
+            } i;
+        };
+        wrongTypeEventValueKept = {
+          clauses = [ clause.keys ];
+          mutate =
+            i:
+            onAgent {
+              processors."transform/agent-session-events".log_statements = builtins.filter (
+                s: !lib.hasInfix "not (IsString" s
               ) i.agentSettings.processors."transform/agent-session-events".log_statements;
             } i;
         };

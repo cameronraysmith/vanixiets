@@ -153,12 +153,27 @@ On spans whose `service.name` is `oh-my-pi`, before the 64 KiB cut, the agent-se
 
 After the allow-lists and the 64 KiB cut, the agent-session collector SHALL replace every match of `agentSession.credentialPatterns`, and then every run of `agentSession.encodedBlobPattern` (129 or more base64 characters), with `****` in every kept string attribute of events and spans and in the span status message. The masking is in addition to the key allow-lists, never instead of them, and catches token-shaped and encoded strings only, not every secret.
 
-**Discharged by**: `checks.x86_64-linux.otel-collector-config`'s stages and keys clauses with mutants `maskRemovedFromSpans`, `maskRemovedFromEvents`, `maskBeforeCut`, `maskShapeDropped`, `statusMessageUnmasked`, `blobNetRemovedFromSpans`, `blobNetRemovedFromEvents`, `blobNetBeforeShapes` and `credentialPatternsEmptied` (the shape names asserted); `vmTests.x86_64-linux.fleet-ingress`'s `agentSession` and `agentSpans` cases, with every credential shape assembled at run time from pieces so that `checks.x86_64-linux.gitleaks` stays clean, and the case's uncommitted mutants `maskRemoved` and `blobNetRemoved`; resting on world assumption `A203 — The collector's OTTL and queues behave as read at 0.155.0`, which `otel-collector-config` pins by the collector's version (mutant `collectorUpgraded`).
+**Discharged by**: `checks.x86_64-linux.otel-collector-config`'s stages and keys clauses with mutants `maskRemovedFromSpans`, `maskRemovedFromEvents`, `maskBeforeCut`, `maskShapeDropped`, `statusMessageUnmasked`, `blobNetRemovedFromSpans`, `blobNetRemovedFromEvents`, `blobNetBeforeShapes` and `credentialPatternsEmptied` (the shape names asserted); `vmTests.x86_64-linux.fleet-ingress`'s `agentSession` and `agentSpans` cases, with every credential shape assembled at run time from pieces so that `checks.x86_64-linux.gitleaks` stays clean, and the case's uncommitted mutants `maskRemoved` and `blobNetRemoved`; `checks.x86_64-linux.agent-session-mask` with its mutant `bodyShapeDropped`; resting on world assumption `A203 — The collector's OTTL and queues behave as read at 0.155.0`, which `otel-collector-config` pins by the collector's version (mutant `collectorUpgraded`).
 
 #### Scenario: Credentials are planted in tool output and errors
 
-- **WHEN** the VM test sends a GitHub token and a private-key block in an omp tool result, an Anthropic key in a status message, a bearer token and a JWT in a Claude Bash output, a private-key block in a Claude Read output, a GitHub token in a Claude tool-execution status, a bearer token and a 268-character base64 blob in an event's tool parameters, and in one omp result every one of the seventeen shapes, the blob, a sha512 in hex, `task_test_configuration` and `risk-admin-dashboard-components`
+- **WHEN** the VM test sends a GitHub token and a private-key block in an omp tool result, an Anthropic key in a status message, a bearer token and a JWT in a Claude Bash output, a private-key block in a Claude Read output, a GitHub token in a Claude tool-execution status, a bearer token and a 268-character base64 blob in an event's tool parameters, and in one omp result every one of the eighteen shapes, the blob, a sha512 in hex, `task_test_configuration` and `risk-admin-dashboard-components`
 - **THEN** each credential and blob is stored as `****` around its unmasked context, the hex and the two words as sent, and no part of any credential or of the blob is in what left the host, in any column or at the Langfuse sink; with the masking stage or the blob net removed the case fails
+
+#### Scenario: A private key arrives without its BEGIN line
+
+- **WHEN** an Ed25519 or RSA 4096 key arrives without its BEGIN line, with that line cut, spaced or coloured, as its first body line alone, as three or more lines from its middle or end, or cut at its end, its lines plain, indented, numbered, in a diff, quoted, coloured or in a list of strings, and JSON-escaped up to twice
+- **THEN** no 24 consecutive characters of its body are in a span attribute, status message or event that would reach the store or Langfuse, and the text beside it is as sent; without the `private-key-body` shape every such case leaks (`agent-session-mask` mutant `bodyShapeDropped`)
+
+#### Scenario: An age identity arrives cut or in lower case
+
+- **WHEN** a classical or post-quantum `age` identity arrives whole, in lower case, cut to 25 characters after its prefix, or with the front of its prefix missing
+- **THEN** no 24 consecutive characters of it are in what would leave the host
+
+#### Scenario: Text only resembles a key
+
+- **WHEN** a value holds lists of git, sha256, Nix or SRI hashes, UUIDs, Ed25519 public key lines, an `age` recipient, paths, long identifiers, a source file or a diff of one
+- **THEN** it is as sent
 
 #### Scenario: A key starts a line, follows a tab or a colour code
 
@@ -169,6 +184,11 @@ After the allow-lists and the 64 KiB cut, the agent-session collector SHALL repl
 
 - **WHEN** a Claude span carries `gen_ai.tool.call.result` as an array and an omp span `gen_ai.tool.call.arguments` as a map, each holding a GitHub token
 - **THEN** neither key is stored or sent to the Langfuse sink, and no part of the token leaves the host; `otel-collector-config` rejects `nonStringSpanValueKept` and `nonStringEventValueKept`
+
+#### Scenario: A number or boolean key arrives as an array, a map or bytes
+
+- **WHEN** a Claude span carries `input_tokens` as an array, `output_tokens` as a map and `success` as bytes, and an event `prompt_length` as an array and `event.sequence` as a map
+- **THEN** none of these values would reach the store or Langfuse; `agent-session-mask`'s mutant keeps them, and `otel-collector-config` rejects `wrongTypeSpanValueKept` and `wrongTypeEventValueKept`
 
 #### Scenario: A credential without a known shape is sent
 

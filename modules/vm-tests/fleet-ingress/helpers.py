@@ -183,6 +183,9 @@ def wait_telemetry(port, timeout=120):
     store.wait_until_succeeds(
         f"curl -sSf -o /dev/null http://127.0.0.1:{port}/metrics", timeout=timeout
     )
+    # The agent-session collector serves its telemetry before otlp/local.
+    if port == SESSION_PORT:
+        store.wait_until_succeeds("bash -c 'echo > /dev/tcp/127.0.0.1/4318'", timeout=60)
 
 
 def collector_with(unit, mutant, wait=True):

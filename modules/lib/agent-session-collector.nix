@@ -146,6 +146,18 @@ in
           column: column.type == "string" && (column.source.log or null) != null
         ) session.tables.session_event.columns
       );
+      spanTypedKeys = lib.subtractLists spanStringKeys (builtins.attrNames session.spans.keys);
+      eventTypedKeys = lib.subtractLists eventStringKeys (
+        builtins.filter (key: key != null) (
+          map (column: column.source.log or null) session.tables.session_event.columns
+        )
+      );
+      scalarOnly =
+        path: key:
+        let
+          value = ''${path}["${key}"]'';
+        in
+        ''delete_key(${path}, "${key}") where ${value} != nil and not (IsString(${value}) or IsInt(${value}) or IsDouble(${value}) or IsBool(${value}))'';
       list = keys: "[${lib.concatMapStringsSep ", " (key: ''"${key}"'') keys}]";
       oneOf = path: values: lib.concatMapStringsSep " or " (value: ''${path} == "${value}"'') values;
       # schema.nix's credential shapes as one RE2 alternation, quoted
@@ -337,6 +349,7 @@ in
                 key:
                 ''delete_key(log.attributes, "${key}") where log.attributes["${key}"] != nil and not IsString(log.attributes["${key}"])''
               ) eventStringKeys
+              ++ map (scalarOnly "log.attributes") eventTypedKeys
               ++ [
                 ''set(log.body, "")''
                 # Every kept value at most 64 KiB (design D14).
@@ -454,6 +467,9 @@ in
               key:
               ''delete_key(span.attributes, "${key}") where span.attributes["${key}"] != nil and not IsString(span.attributes["${key}"])''
             ) spanStringKeys
+            # Under a key of another type an array, a map or bytes goes too:
+            # the masks reach only a string.
+            ++ map (scalarOnly "span.attributes") spanTypedKeys
             ++ [
               # Every kept value at most 64 KiB (design D14), the
               # status message too (design D15): it holds a failed

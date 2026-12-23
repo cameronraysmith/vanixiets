@@ -1013,25 +1013,65 @@
         # whole. A length bound cannot cover a key: Go's RE2 refuses any
         # repeat above 1,000, nested ones multiplied, and an RSA key's body
         # is longer.
-        credentialPatterns = {
-          private-key = "-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----(?:[\\s\\S]*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----|(?:[^\"\\\\]|\\\\[^\"])*)";
-          age-secret-key = "AGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}";
-          anthropic = "sk-ant-[A-Za-z0-9_-]{95,}";
-          openai = "sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{124,}|sk-[A-Za-z0-9]{48}";
-          langfuse = "sk-lf-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-          github = "(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,}";
-          gitlab = "glpat-[A-Za-z0-9_-]{20,}";
-          npm = "npm_[A-Za-z0-9]{36}";
-          pypi = "pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,}";
-          linear = "lin_api_[A-Za-z0-9]{40}";
-          aws-access-key-id = "(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}";
-          gcp-api-key = "AIza[A-Za-z0-9_-]{35}";
-          digitalocean = "do[opr]_v1_[a-f0-9]{64}";
-          slack = "xox[abeoprs]-[A-Za-z0-9-]{10,}|xapp-[0-9]-[A-Za-z0-9-]{10,}|hooks\\.slack\\.com/(?:services|workflows|triggers)/[A-Za-z0-9/_+-]{20,}";
-          stripe = "(?:sk|rk)_(?:test|live|prod)_[A-Za-z0-9]{24,}";
-          jwt = "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*";
-          bearer = "(?i:bearer)\\s+[A-Za-z0-9._~+/=-]{16,}";
-        };
+        # `private-key-body` takes a body without a whole BEGIN line, and
+        # with it what looks the same, wrapped certificates and public keys;
+        # README.md §Agent-session path says what still passes.
+        credentialPatterns =
+          let
+            s = toString;
+            b = "[A-Za-z0-9+/]";
+            # n characters, at least one of class c: RE2 has no lookahead
+            # to test a length and a class at once.
+            within =
+              n: c: rest:
+              builtins.foldl' (acc: k: "(?:${c}${b}{${s k}}|${rest}${acc})") c (
+                builtins.genList (i: i + 1) (n - 1)
+              );
+            colour = "(?:\\x1b|\\\\+(?:u001[bB]|x1[bB]|033|e))\\[[0-9;]*[mK]";
+            decoration = "[ \\t>|+:\"'`,*#-]|[^\\x00-\\x7F]|\\\\+(?:[nrt\"'\\n]|u[0-9A-Fa-f]{4})|${colour}|[0-9]{1,7}(?:[ \\t>|:-]|[^\\x00-\\x7F]|\\\\+(?:t|u[0-9A-Fa-f]{4}))";
+            # Two lines' join, `by` a newline or also a blank, real or
+            # JSON-escaped any number of times, with what a listing, a diff
+            # or a quotation puts around it.
+            joined =
+              by:
+              "(?:${decoration})*${by}(?:${decoration}|[\\r\\n])*(?:[A-Za-z0-9_.~@/-]+(?::|[:-][0-9]{1,7}[:-]))?";
+            break = joined "(?:[\\r\\n]|\\\\+[nr])";
+            gap = joined "(?:[ \\t\\r\\n]|\\\\+[nrt])";
+            # A line, never a lower-case path or hex digest.
+            run = "${within 24 "[A-Z]" "[a-z0-9+/]"}${b}*";
+            # A line of 64 or more that is no identifier: a random one of
+            # 64 fails this once in 180.
+            dense = "${
+              within 16 "[G-Z]" "[A-Fa-z0-9+/]"
+            }${within 12 "[A-Z]" "[a-z0-9+/]"}${within 36 "[0-9+]" "[A-Za-z/]"}${b}*";
+            # The base64 that `openssh-key-v1` and the DER of PKCS#1,
+            # PKCS#8, SEC 1 and encrypted PKCS#8 private keys start with.
+            start = "(?:b3BlbnNzaC1rZXktdjE|(?:MII..[AQgw]IB(?:AAK[BC]|ADA)|MI[GH].AgEAM|MC.CAQAwBQYDK2V|M[HG].CAQEE|MI[GH].AgEBB|MII..[DTjz][AB].BgkqhkiG9w0BBQ|MI[GH].M..GCSqGSIb3DQEF)${b}{16})${b}*";
+            header = "(?:PRIVATE(?: |${colour})+KEY(?: BLOCK)?|Private-Lines: *[0-9]+)";
+            footer = "-{2,}END[ A-Z0-9_-]{0,100}";
+          in
+          {
+            private-key = "-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----(?:[\\s\\S]*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----|(?:[^\"\\\\]|\\\\[^\"])*)";
+            private-key-body = "(?:(?:${start}|${header}${gap}${run})(?:${gap}${run})*|(?:(?:${run}${break})+${dense}|${dense}${break}${run})(?:${break}${run})*)(?:={1,2}|(?:${gap}${b}{1,23}={0,2})?${gap}${footer})?";
+            # Classical and, with PQ, post-quantum: 58 Bech32 characters
+            # of either case (age 1.4.0 x25519.go, pq.go), or a cut key.
+            age-secret-key = "(?i:AGE-SECRET-KEY-(?:PQ-)?1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{8,}|T-KEY-(?:PQ-)?1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{40,})";
+            anthropic = "sk-ant-[A-Za-z0-9_-]{95,}";
+            openai = "sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{124,}|sk-[A-Za-z0-9]{48}";
+            langfuse = "sk-lf-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+            github = "(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,}";
+            gitlab = "glpat-[A-Za-z0-9_-]{20,}";
+            npm = "npm_[A-Za-z0-9]{36}";
+            pypi = "pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,}";
+            linear = "lin_api_[A-Za-z0-9]{40}";
+            aws-access-key-id = "(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}";
+            gcp-api-key = "AIza[A-Za-z0-9_-]{35}";
+            digitalocean = "do[opr]_v1_[a-f0-9]{64}";
+            slack = "xox[abeoprs]-[A-Za-z0-9-]{10,}|xapp-[0-9]-[A-Za-z0-9-]{10,}|hooks\\.slack\\.com/(?:services|workflows|triggers)/[A-Za-z0-9/_+-]{20,}";
+            stripe = "(?:sk|rk)_(?:test|live|prod)_[A-Za-z0-9]{24,}";
+            jwt = "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*";
+            bearer = "(?i:bearer)\\s+[A-Za-z0-9._~+/=-]{16,}";
+          };
 
         # Encoded blobs, masked to `****` in the same strings after the
         # credential shapes (design D15): a run of 129 or more characters of
