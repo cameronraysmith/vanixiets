@@ -88,7 +88,7 @@ A development hold SHALL last 24 hours unless its requester asks for up to 72. I
 
 **Reason**: until 2026-12-23 a hand deploy held its host for 24 hours, so that the next convergence would not undo it. A hand deploy deploys only the main branch's newest commit, and a host never converges to a commit older than the one it runs, so that hold protected nothing; it was dropped on that day as a default the operator can overrule.
 
-**Discharged by**: `fleet-convergence-interface` requirements `A hold lasts 24 hours unless its requester asks for up to 72`, `Only the requesting session or the person steering releases a hold`, `A merged commit does not release a hold`, `A hand deploy holds its host only while it runs` and `A deploy is refused while a hand deploy runs`.
+**Discharged by**: `fleet-convergence-interface` requirements `A hold lasts 24 hours unless its requester asks for up to 72`, `Only the requesting session or the person steering releases a hold`, `A merged commit does not release a hold`, `A hand deploy holds its host only while it runs` and `A deploy that finds an older unfinished hold gives way`.
 
 #### Scenario: a merge during a session's hold
 - **WHEN** a session holds pyrite and a vetted commit containing the session's work appears

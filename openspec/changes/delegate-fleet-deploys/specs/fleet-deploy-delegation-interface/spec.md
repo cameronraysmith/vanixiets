@@ -149,6 +149,22 @@ On a NixOS target `fleet-deploy-request` SHALL make the deployed system the targ
 - **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target on which `switch-to-configuration boot` fails after the confirmation and a healthy result
 - **THEN** the request ends with a status other than 0 whose reason names that step, and no rollback is started
 
+### Requirement: The start-up step gives way to a later deploy
+
+`fleet-deploy-request` SHALL make its system the start-up system with one command on the target, under the deploy record's lock, that sets the profile and the boot entry only if the host still runs the request's closure and no hold line follows the request's own in the record, released ones included. When that command sets nothing, the outcome SHALL say that the system runs and is healthy, and is not the start-up system because a later deploy took over.
+
+**Reason**: a hold counts as finished once its closure is activated, but the deployer still confirms, reads health and sets the start-up system after that. A hand deploy may run and finish in between, and may already have released its hold, so looking for an active hold is not enough; the deployer would set the start-up system back to its own, older one.
+
+**Not built**: task 8.5.
+
+#### Scenario: a hand deploy finished in between
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` reaches its start-up step on a fixture target whose record holds, after the request's hold, a later hold and its release, and which runs the later deploy's closure
+- **THEN** neither the profile nor the boot entry is set, and the outcome says that a later deploy took over; a mutant that looks only for active holds sets both and fails the case
+
+#### Scenario: the host no longer runs the request's closure
+- **WHEN** the same check reaches its start-up step on a fixture target that runs another closure, with no later hold line
+- **THEN** neither is set; a mutant that does not read the running system sets both and fails the case
+
 ### Requirement: No command the deployer starts holds an age identity or an agent
 
 Every command `fleet-deploy-request` starts SHALL have no age identity, by `SOPS_AGE_KEY_FILE` or otherwise; `CLAN_NO_COMMIT=1` where it is clan; no `SSH_AUTH_SOCK` or `SSH_AGENT_PID` in its environment; and an SSH configuration naming only `/var/lib/fleet-deployer/keys/id_rsa`, the key file that holds `keys.ssh.current`.
@@ -199,23 +215,71 @@ When `flake.lib.fleetDeployer.keys` is set, every target SHALL carry exactly the
 
 ### Requirement: The target arms its own rollback before the deploy
 
-Before the deploy command runs, `fleet-deploy-request` SHALL read the target's `/run/current-system` as the previous closure and arm the watcher with it. On NixOS it stops stale watchers and starts `fleet-deploy-watch` through `systemd-run --unit fleet-deploy-watch-<id>`. On darwin it runs `sudo fleet-deploy-watch --arm`, which bootstraps the target's declared job into launchd's system domain and fails while that job is loaded. Both pass `<id> <activationWait> <confirmWindow>`.
+Before it deploys, `fleet-deploy-request` SHALL arm the watcher with one command on the target that, under the deploy record's lock, requires the request's own hold to be active, reads the system the target runs and the one it starts from, and hands both to the watcher, stopping no other watcher. On NixOS it starts `fleet-deploy-watch` by `systemd-run --unit fleet-deploy-watch-<id>`; on darwin it runs `sudo fleet-deploy-watch --arm`, which bootstraps the target's declared job into launchd.
 
-**Not built**: arming the watcher with the previous closure. As built the watcher records `/run/current-system` itself once it has started, so an activation quicker than its start would be taken for the previous system. Decided on 2026-12-23; task 8.6, which also settles how the closure is passed.
+**When the hold is not active**: the request ends failed and arms nothing. A hold released before the arming would otherwise let the gate start a release with its own watcher, and the deployer would arm over it. On darwin the arming also fails while the job is already loaded.
 
-**Waits first**: a deploy waits while another rollback watcher runs on the target, and ends busy when one outlasts the wait (`converge-fleet-to-main-by-pull`, `The gate and the deployer exclude each other on a host`). So none should be running at arming, and stopping stale watchers stays as a guard.
+**Arguments**: both pass `<id> <activationWait> <confirmWindow>` with the two systems; how the systems are passed is task 8.6's to settle.
 
-#### Scenario: the watcher is armed with the system the deployer read
-- **WHEN** `checks.x86_64-linux.fleet-deploy-watch` starts a watcher armed with a system after the fixture's running system has already changed, and no confirmation arrives
-- **THEN** the watcher returns the fixture to the system it was armed with
+**Not built**: reading the two systems in the arming command, and stopping no watcher. As built the deployer reads the running system earlier over a connection of its own, the watcher records `/run/current-system` itself once it has started, and the arming stops every unit named `fleet-deploy-watch-*`. Decided on 2026-12-23; tasks 8.6 and 8.7.
 
-### Requirement: The rollback watcher returns the target to the system it was armed with
+**Waits first**: a deploy waits while another rollback watcher runs on the target, and ends busy when one outlasts the wait (`converge-fleet-to-main-by-pull`, `The gate and the deployer exclude each other on a host`).
 
-The watcher SHALL wait up to `activationWait` seconds for `/run/current-system` to differ from the system it was armed with, and then up to `confirmWindow` seconds for `/run/fleet-deploy/<id>.confirmed` (`/var/run/fleet-deploy/` on darwin). It SHALL end without rolling back as soon as that file exists, during either wait. When the file is absent, it SHALL set a new system profile generation to that system and activate it. It SHALL unload its own launchd job on every path.
+#### Scenario: the two systems are read where the watcher starts
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target whose running system changes between the request's first connection and its arming
+- **THEN** the watcher is armed with the system the target ran at the arming, and the request's record names that system as `previous`; a mutant that passes what an earlier connection read fails the case
+
+#### Scenario: a running watcher is not stopped
+- **WHEN** the same check arms on a fixture target where another watcher unit runs
+- **THEN** that unit is still running after the arming command
+
+#### Scenario: the request's hold was released before the arming
+- **WHEN** the same check deploys to a fixture target whose record gains a release of the request's hold before the arming command arrives
+- **THEN** no watcher is armed, nothing is activated and the request exits 6 naming the released hold; a mutant that arms without reading its hold fails the case
+
+### Requirement: The rollback watcher returns the target to the systems it was armed with
+
+The watcher SHALL wait up to `activationWait` seconds for `/run/current-system` to differ from the running system it was armed with, and then up to `confirmWindow` seconds for `/run/fleet-deploy/<id>.confirmed` (`/var/run/fleet-deploy/` on darwin), ending as soon as that file exists. When it is absent, it SHALL put the running system and the start-up system back, each to the one it was armed with, and SHALL NOT make the first the second. It SHALL unload its own launchd job on every path.
+
+**Not built**: the two systems. As built the watcher has one, reads it for itself after starting, and returns by setting the system profile to it and activating it with `switch`, which makes it the start-up system. A model of the design found the order in which that makes an unhealthy push the start-up system. Task 8.6.
 
 #### Scenario: the confirm never arrives in the VM test
 - **WHEN** the VM test deploys a closure whose firewall drops the deployer's SSH
 - **THEN** the request exits 8. The target's current system is the previous closure again within 60 s after it, and its newest deploy record names the previous closure with the dropped closure as `previous_closure`.
+
+#### Scenario: the watcher is armed with a system the target no longer runs
+- **WHEN** `checks.x86_64-linux.fleet-deploy-watch` starts a watcher armed with a running system after the fixture's running system has already changed, and no confirmation arrives
+- **THEN** the watcher returns the fixture to the running system it was armed with; a mutant that reads the running system itself returns nothing
+
+#### Scenario: a return on a host that runs one system and starts from another
+- **WHEN** the same check arms a watcher with running system U and start-up system P, a third system is activated, and no confirmation arrives
+- **THEN** the fixture runs U again and still starts from P; a mutant that sets the start-up system to U fails the case
+
+### Requirement: The deployer activates only under its own running watcher and its own active hold
+
+The command with which `fleet-deploy-request` activates SHALL take the deploy record's lock on the target, check that this request's own watcher runs there and that its own hold is still active, start the activation in a unit of its own, and release the lock before the activation runs. When either check fails, the request SHALL end failed and activate nothing.
+
+**Reason**: a restart of the target between the arming and the activation ends the watcher, a transient unit, and the deployer as built then activates with nothing to return the target; a model of the design found that order. And a deployer that is only slow can have its hold released on the host by a person who takes it for dead and then deploys by hand (`converge-fleet-to-main-by-pull` D6); without the second check both would activate. Once the activation is started, a hand deploy finds the watcher running and waits.
+
+**Not built**: task 8.5. A request that ends here releases its own hold when it is still active.
+
+#### Scenario: the target restarts between the arming and the activation
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target on which the request's watcher no longer runs when the activation command arrives
+- **THEN** nothing is activated, the request exits 6 naming the missing watcher, and its hold is released; a mutant that checks for the watcher in an earlier command, and one that does not check, each activate and fail the case
+
+#### Scenario: the request's hold was released on the host
+- **WHEN** the same check deploys to a fixture target whose record gains a release of the request's hold before the activation command arrives
+- **THEN** nothing is activated and the request exits 6 naming the released hold; a mutant that does not read its hold, and one that reads it without the record's lock, each fail the case
+
+### Requirement: A watcher unit that ended failed is reported before the deploy
+
+When `fleet-deploy-request` finds on the target a watcher unit that ended failed, its first message to the requester SHALL say so and name the unit, since the return that watcher was making may not have completed. It SHALL clear such a unit and SHALL NOT stop a watcher that runs.
+
+**Not built**: task 8.7. As built the deployer stops and clears every unit named `fleet-deploy-watch-*` without a word.
+
+#### Scenario: a failed watcher unit on the target
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target that holds a watcher unit in the failed state
+- **THEN** the first line the requester receives names that unit and says a return may not have completed, and the unit is cleared; a mutant that clears it silently fails the case
 
 ### Requirement: A darwin target declares the watcher's job in the system domain
 
