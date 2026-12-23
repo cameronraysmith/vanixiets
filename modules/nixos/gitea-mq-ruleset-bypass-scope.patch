@@ -1,16 +1,16 @@
 diff --git a/internal/github/ghfake/server.go b/internal/github/ghfake/server.go
-index d0e3d91..1f2e514 100644
+index 40af7e9..72ee8d2 100644
 --- a/internal/github/ghfake/server.go
 +++ b/internal/github/ghfake/server.go
-@@ -9,6 +9,7 @@ import (
- 	"io"
+@@ -10,6 +10,7 @@ import (
+ 	"maps"
  	"net/http"
  	"net/http/httptest"
 +	"path"
  	"slices"
  	"strconv"
  	"strings"
-@@ -58,6 +59,8 @@ type Ruleset struct {
+@@ -59,6 +60,8 @@ type Ruleset struct {
  	BypassActors []BypassActor   `json:"bypass_actors"`
  	Conditions   json.RawMessage `json:"conditions,omitempty"`
  	Rules        []RulesetRule   `json:"rules"`
@@ -19,7 +19,7 @@ index d0e3d91..1f2e514 100644
  }
  
  type BypassActor struct {
-@@ -103,6 +106,9 @@ type Repo struct {
+@@ -104,6 +107,9 @@ type Repo struct {
  	// stub rule evaluation directly.
  	RequiredChecks map[string][]string
  
@@ -29,7 +29,7 @@ index d0e3d91..1f2e514 100644
  	// ProtectionChecks[branch] feeds classic branch protection; absent
  	// branches answer 404 like unprotected ones.
  	ProtectionChecks map[string][]string
-@@ -303,7 +309,7 @@ func (s *Server) routes(mux *http.ServeMux) {
+@@ -305,7 +311,7 @@ func (s *Server) routes(mux *http.ServeMux) {
  	mux.HandleFunc("GET "+apiV3+"/repos/{o}/{r}/compare/{basehead...}", s.hCompare)
  
  	// Rules / rulesets.
@@ -38,7 +38,7 @@ index d0e3d91..1f2e514 100644
  	mux.HandleFunc("GET "+apiV3+"/repos/{o}/{r}/branches/{b}/protection/required_status_checks", s.hProtectionChecks)
  	mux.HandleFunc("GET "+apiV3+"/repos/{o}/{r}/rulesets", s.hListRulesets)
  	mux.HandleFunc("POST "+apiV3+"/repos/{o}/{r}/rulesets", s.hCreateRuleset)
-@@ -1000,24 +1006,60 @@ func (s *Server) hRulesForBranch(w http.ResponseWriter, r *http.Request) {
+@@ -1013,24 +1019,60 @@ func (s *Server) hRulesForBranch(w http.ResponseWriter, r *http.Request) {
  	}
  	b := r.PathValue("b")
  	s.mu.Lock()
@@ -110,7 +110,7 @@ index d0e3d91..1f2e514 100644
  }
  
  func (s *Server) hListRulesets(w http.ResponseWriter, r *http.Request) {
-@@ -1081,6 +1123,9 @@ func (s *Server) hUpdateRuleset(w http.ResponseWriter, r *http.Request) {
+@@ -1094,6 +1136,9 @@ func (s *Server) hUpdateRuleset(w http.ResponseWriter, r *http.Request) {
  	s.mu.Lock()
  	defer s.mu.Unlock()
  	rs := s.ruleset(rp, r)

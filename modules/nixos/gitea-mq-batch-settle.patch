@@ -1,8 +1,8 @@
 diff --git a/cmd/gitea-mq/main.go b/cmd/gitea-mq/main.go
-index d43bd86..debdb90 100644
+index 3111188..47c7399 100644
 --- a/cmd/gitea-mq/main.go
 +++ b/cmd/gitea-mq/main.go
-@@ -63,6 +63,8 @@ func run() error {
+@@ -65,6 +65,8 @@ func run() error {
  		"idle_poll_interval", cfg.IdlePollInterval,
  		"check_timeout", cfg.CheckTimeout,
  		"batch_max", cfg.BatchMax,
@@ -11,7 +11,7 @@ index d43bd86..debdb90 100644
  	)
  
  	// Graceful shutdown context.
-@@ -132,6 +134,8 @@ func run() error {
+@@ -140,6 +142,8 @@ func run() error {
  		SkipQueueIfUpToDate: cfg.SkipQueueIfUpToDate,
  		BatchMax:            cfg.BatchMax,
  		BisectMaxSteps:      cfg.BisectMaxSteps,
@@ -21,10 +21,10 @@ index d43bd86..debdb90 100644
  
  	discTrigger := make(chan struct{}, 1)
 diff --git a/internal/batch/batch.go b/internal/batch/batch.go
-index d1a22eb..c44942e 100644
+index 6529328..9549357 100644
 --- a/internal/batch/batch.go
 +++ b/internal/batch/batch.go
-@@ -53,6 +53,15 @@ type Engine struct {
+@@ -73,6 +73,15 @@ type Engine struct {
  	// SkipIfUpToDate lands a single up-to-date PR by fast-forwarding to its
  	// head instead of building a batch branch.
  	SkipIfUpToDate bool
@@ -40,7 +40,7 @@ index d1a22eb..c44942e 100644
  
  	// MergedPoll controls ensureMergedOrClose. Defaults: 200ms × 50 = 10s.
  	MergedPollInterval time.Duration
-@@ -120,8 +129,9 @@ func (p pendingStack) drop(id int64) pendingStack {
+@@ -191,8 +200,9 @@ func (p pendingStack) drop(id int64) pendingStack {
  }
  
  // FormAndBuild forms a new root batch from the queued head and builds its
@@ -52,7 +52,7 @@ index d1a22eb..c44942e 100644
  func (e *Engine) FormAndBuild(ctx context.Context, targetBranch string) (*pg.Batch, error) {
  	defer e.lock(targetBranch)()
  	live, err := e.Queue.GetLiveBatch(ctx, e.RepoID, targetBranch)
-@@ -136,6 +146,9 @@ func (e *Engine) FormAndBuild(ctx context.Context, targetBranch string) (*pg.Bat
+@@ -207,6 +217,9 @@ func (e *Engine) FormAndBuild(ctx context.Context, targetBranch string) (*pg.Bat
  		}
  		return nil, nil
  	}
@@ -62,7 +62,7 @@ index d1a22eb..c44942e 100644
  	b, err := e.Queue.FormBatch(ctx, e.RepoID, targetBranch, e.BatchMax)
  	if err != nil || b == nil {
  		return nil, err
-@@ -144,6 +157,49 @@ func (e *Engine) FormAndBuild(ctx context.Context, targetBranch string) (*pg.Bat
+@@ -215,6 +228,49 @@ func (e *Engine) FormAndBuild(ctx context.Context, targetBranch string) (*pg.Bat
  	return b, e.Build(ctx, b)
  }
  
@@ -113,7 +113,7 @@ index d1a22eb..c44942e 100644
  // tip. Conflicting members are ejected and construction continues. On success
  // the batch transitions to testing and every current entry's merge_branch_*
 diff --git a/internal/batch/batch_test.go b/internal/batch/batch_test.go
-index 614a859..07ca031 100644
+index dc807b7..ee0e586 100644
 --- a/internal/batch/batch_test.go
 +++ b/internal/batch/batch_test.go
 @@ -7,6 +7,7 @@ import (
@@ -124,8 +124,8 @@ index 614a859..07ca031 100644
  
  	"github.com/Mic92/gitea-mq/internal/batch"
  	"github.com/Mic92/gitea-mq/internal/forge"
-@@ -573,3 +574,128 @@ func TestPendingDrop(t *testing.T) {
- 		t.Fatalf("expected done, got %+v", b)
+@@ -923,3 +924,128 @@ func TestRunRef_StartupDropsOnlyFinished(t *testing.T) {
+ 		t.Fatalf("stale pin kept across restart: %v", refs)
  	}
  }
 +
@@ -254,10 +254,10 @@ index 614a859..07ca031 100644
 +	s.wantBatch(0, 1)
 +}
 diff --git a/internal/config/config.go b/internal/config/config.go
-index 9c7a429..6df9148 100644
+index 80af2ec..6c43210 100644
 --- a/internal/config/config.go
 +++ b/internal/config/config.go
-@@ -32,6 +32,8 @@ type Config struct {
+@@ -33,6 +33,8 @@ type Config struct {
  	SkipQueueIfUpToDate bool
  	BatchMax            int
  	BisectMaxSteps      int
@@ -266,7 +266,7 @@ index 9c7a429..6df9148 100644
  	RefreshInterval     time.Duration
  	DiscoveryInterval   time.Duration
  	LogLevel            string
-@@ -179,6 +181,14 @@ func Load() (*Config, error) {
+@@ -185,6 +187,14 @@ func Load() (*Config, error) {
  	if err != nil {
  		return nil, err
  	}
@@ -282,10 +282,10 @@ index 9c7a429..6df9148 100644
  	cfg.CacheDir = os.Getenv("GITEA_MQ_CACHE_DIR")
  	if cfg.CacheDir == "" {
 diff --git a/internal/config/config_test.go b/internal/config/config_test.go
-index f40a640..f9a50c3 100644
+index 5772653..8d0148e 100644
 --- a/internal/config/config_test.go
 +++ b/internal/config/config_test.go
-@@ -99,6 +99,32 @@ func TestLoad_BatchMax(t *testing.T) {
+@@ -100,6 +100,32 @@ func TestLoad_BatchMax(t *testing.T) {
  	}
  }
  
@@ -319,10 +319,10 @@ index f40a640..f9a50c3 100644
  	setEnv(t, giteaEnv)
  	for _, tc := range []struct{ env, want string }{
 diff --git a/internal/registry/registry.go b/internal/registry/registry.go
-index 9468c92..a1e3cef 100644
+index fb78b22..a2e8050 100644
 --- a/internal/registry/registry.go
 +++ b/internal/registry/registry.go
-@@ -44,6 +44,8 @@ type Deps struct {
+@@ -45,6 +45,8 @@ type Deps struct {
  	SkipQueueIfUpToDate bool
  	BatchMax            int
  	BisectMaxSteps      int
@@ -331,7 +331,7 @@ index 9468c92..a1e3cef 100644
  }
  
  // RepoRegistry manages the set of active repos. Thread-safe for concurrent
-@@ -119,6 +121,8 @@ func (r *RepoRegistry) Add(ctx context.Context, ref forge.RepoRef) error {
+@@ -120,6 +122,8 @@ func (r *RepoRegistry) Add(ctx context.Context, ref forge.RepoRef) error {
  			ExternalURL:    r.deps.ExternalURL,
  			BatchMax:       r.deps.BatchMax,
  			BisectMaxSteps: r.deps.BisectMaxSteps,

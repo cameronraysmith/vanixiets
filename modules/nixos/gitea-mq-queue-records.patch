@@ -1,8 +1,8 @@
 diff --git a/internal/batch/batch.go b/internal/batch/batch.go
-index c0a9627..27218a7 100644
+index 9549357..3b5e6c7 100644
 --- a/internal/batch/batch.go
 +++ b/internal/batch/batch.go
-@@ -77,11 +77,51 @@ type Engine struct {
+@@ -96,11 +96,51 @@ type Engine struct {
  	// formed without waiting for the poll tick. Optional.
  	Advance func()
  
@@ -55,7 +55,7 @@ index c0a9627..27218a7 100644
  }
  
  type landedStack struct {
-@@ -319,7 +359,7 @@ func (e *Engine) Build(ctx context.Context, b *pg.Batch) error {
+@@ -339,7 +379,7 @@ func (e *Engine) Build(ctx context.Context, b *pg.Batch) error {
  	b.TestingStartedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
  	first := b.Builds == 0
  	b.Builds++
@@ -64,7 +64,7 @@ index c0a9627..27218a7 100644
  		return err
  	}
  
-@@ -491,12 +531,13 @@ func (e *Engine) HandlePass(ctx context.Context, b *pg.Batch) error {
+@@ -511,12 +551,13 @@ func (e *Engine) HandlePass(ctx context.Context, b *pg.Batch) error {
  	b.LandedIds = append(b.LandedIds, landed...)
  	b.CurrentIds = nil
  	build := popNext(b)
@@ -79,7 +79,7 @@ index c0a9627..27218a7 100644
  	}
  
  	desc := fmt.Sprintf("Merged via batch #%d", b.ID)
-@@ -578,11 +619,12 @@ func (e *Engine) landStack(ctx context.Context, b *pg.Batch, ent *pg.QueueEntry)
+@@ -598,11 +639,12 @@ func (e *Engine) landStack(ctx context.Context, b *pg.Batch, ent *pg.QueueEntry)
  	b.LandedIds = append(b.LandedIds, landed...)
  	b.CurrentIds = nil
  	build := popNext(b)
@@ -93,7 +93,7 @@ index c0a9627..27218a7 100644
  
  	// The next batch would race GitHub's merge on the target, so wait for it;
  	// unlike ensureMergedOrClose, never close, which would race it too.
-@@ -672,7 +714,7 @@ func (e *Engine) OnMemberRemoved(ctx context.Context, targetBranch string, batch
+@@ -703,7 +745,7 @@ func (e *Engine) OnMemberRemoved(ctx context.Context, targetBranch string, batch
  	b.Pending = loadPending(b.Pending).drop(id).bytes()
  	b.EjectedIds = append(b.EjectedIds, id)
  	if !wasCurrent {
@@ -102,7 +102,7 @@ index c0a9627..27218a7 100644
  	}
  	if len(b.CurrentIds) == 0 {
  		return e.next(ctx, b)
-@@ -781,7 +823,7 @@ func (e *Engine) stack(ctx context.Context, base string, heads []string, branch
+@@ -857,7 +899,7 @@ func (e *Engine) stack(ctx context.Context, base string, heads []string, branch
  // state guard) and then runs Build.
  func (e *Engine) rebuild(ctx context.Context, b *pg.Batch) error {
  	b.State = pg.BatchStateForming
@@ -111,7 +111,7 @@ index c0a9627..27218a7 100644
  		return err
  	}
  	return e.Build(ctx, b)
-@@ -824,7 +866,7 @@ func (e *Engine) finish(ctx context.Context, b *pg.Batch, build bool) error {
+@@ -903,7 +945,7 @@ func (e *Engine) finish(ctx context.Context, b *pg.Batch, build bool) error {
  // next pops the pending stack and rebuilds, or finishes the batch.
  func (e *Engine) next(ctx context.Context, b *pg.Batch) error {
  	build := popNext(b)
@@ -120,7 +120,7 @@ index c0a9627..27218a7 100644
  		return err
  	}
  	return e.finish(ctx, b, build)
-@@ -841,6 +883,7 @@ func (e *Engine) eject(ctx context.Context, b *pg.Batch, ent *pg.QueueEntry, rea
+@@ -920,6 +962,7 @@ func (e *Engine) eject(ctx context.Context, b *pg.Batch, ent *pg.QueueEntry, rea
  	// The next SaveBatch deletes EjectedIds from the queue.
  	b.EjectedIds = append(b.EjectedIds, ent.ID)
  	metrics.Dequeued(e.Forge.Kind(), e.Owner, e.Repo, ent, reason)
@@ -128,7 +128,7 @@ index c0a9627..27218a7 100644
  }
  
  func (e *Engine) ejectCurrent(ctx context.Context, b *pg.Batch, reason metrics.Reason, state pg.CheckState, statusDesc, comment string) {
-@@ -956,6 +999,7 @@ func (e *Engine) holdBlocked(ctx context.Context, b *pg.Batch, entries []pg.Queu
+@@ -1035,6 +1078,7 @@ func (e *Engine) holdBlocked(ctx context.Context, b *pg.Batch, entries []pg.Queu
  			"post comment failed", "pr", ent.PrNumber)
  		// The next SaveBatch deletes EjectedIds from the queue.
  		b.EjectedIds = append(b.EjectedIds, ent.ID)
@@ -309,10 +309,10 @@ index d2ad127..3c5f214 100644
  		return &StartTestingResult{Removed: true}, nil
  	}
 diff --git a/internal/monitor/monitor.go b/internal/monitor/monitor.go
-index 52ecdad..866f2d1 100644
+index e24d218..adc8ea0 100644
 --- a/internal/monitor/monitor.go
 +++ b/internal/monitor/monitor.go
-@@ -213,6 +213,7 @@ func removeFromQueue(ctx context.Context, deps *Deps, entry *pg.QueueEntry, reas
+@@ -226,6 +226,7 @@ func removeFromQueue(ctx context.Context, deps *Deps, entry *pg.QueueEntry, reas
  		return err
  	}
  	metrics.Dequeued(deps.Forge.Kind(), deps.Owner, deps.Repo, entry, reason)
@@ -321,10 +321,10 @@ index 52ecdad..866f2d1 100644
  
  	return nil
 diff --git a/internal/poller/poller.go b/internal/poller/poller.go
-index 820c551..7638d06 100644
+index 915c60a..e27adf8 100644
 --- a/internal/poller/poller.go
 +++ b/internal/poller/poller.go
-@@ -107,6 +107,7 @@ func removePR(ctx context.Context, deps *Deps, result *PollResult, entry *pg.Que
+@@ -116,6 +116,7 @@ func removePR(ctx context.Context, deps *Deps, result *PollResult, entry *pg.Que
  		return err
  	}
  	metrics.Dequeued(deps.Forge.Kind(), deps.Owner, deps.Repo, entry, opts.reason)
@@ -370,10 +370,10 @@ index a4af477..2d8d559 100644
  }
  
 diff --git a/internal/queue/queue.go b/internal/queue/queue.go
-index f12d50f..504056c 100644
+index 7532e56..465cbcd 100644
 --- a/internal/queue/queue.go
 +++ b/internal/queue/queue.go
-@@ -90,7 +90,7 @@ func (s *Service) Enqueue(ctx context.Context, repoID, prNumber int64, prHeadSHA
+@@ -92,7 +92,7 @@ func (s *Service) Enqueue(ctx context.Context, repoID, prNumber int64, prHeadSHA
  	}
  
  	if isNew {

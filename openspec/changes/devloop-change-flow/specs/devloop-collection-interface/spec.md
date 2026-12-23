@@ -2,7 +2,7 @@
 
 ### Requirement: gitea-mq journals each queue entry's batch and exit
 
-magnetite's gitea-mq package SHALL carry `modules/nixos/gitea-mq-queue-records.patch`, applied after `gitea-mq-batch-settle.patch` and `gitea-mq-mirror-while-testing.patch`. It SHALL add the head commit as `head` to `msg="enqueued PR"`, journal `msg="pr batched"` (`batch`, `pr`) per member after `FormBatch` commits, and journal `msg="pr dequeued"` (`pr`, `reason`, `batch` if any) per exit, only after the `SaveBatch` or `Dequeue` that deletes the entry succeeds.
+magnetite's gitea-mq package SHALL carry `modules/nixos/gitea-mq-queue-records.patch`, applied after `gitea-mq-batch-settle.patch`. It SHALL add the head commit as `head` to `msg="enqueued PR"`, journal `msg="pr batched"` (`batch`, `pr`) per member after `FormBatch` commits, and journal `msg="pr dequeued"` (`pr`, `reason`, `batch` if any) per exit, only after the `SaveBatch` or `Dequeue` that deletes the entry succeeds.
 
 **Discharged by**: the patch's Go test, run by the gitea-mq package build, resting on world assumption `A584 — gitea-mq accepts each queue entry with one exact line, and all but two of its exit paths pass one function with a reason`.
 

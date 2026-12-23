@@ -33,12 +33,16 @@
 # asks GitHub which rulesets apply to the default branch and to the queue's
 # gitea-mq/ merge branches and adds the bypass to those alone, leaving the
 # deploy rulesets as they are; it never removes the App from a ruleset.
-# Installation selection must remain vanixiets alone: github.repos adds
-# repositories to installations, rather than filtering them.
+# github.repos adds repositories to the installations; github.allowedOwners
+# filters them. Owners match whole and without regard to case, and an empty
+# list serves every installation. An owner missing from the list stops the
+# queue for its repositories while the service stays up, so the assertions
+# below refuse an empty list and a listed repository of an unlisted owner.
 {
   flake.modules.nixos.gitea-mq =
     {
       config,
+      lib,
       options,
       pkgs,
       ...
@@ -75,6 +79,7 @@
           privateKeyFile = gen.gitea-mq-github-app-secret-key.files."key.pem".path;
           webhookSecretFile = gen.gitea-mq-github-webhook-secret.files."secret".path;
           repos = [ "cameronraysmith/vanixiets" ];
+          allowedOwners = [ "cameronraysmith" ];
         };
         batchMax = 20;
         skipQueueIfUpToDate = true;
@@ -87,13 +92,7 @@
         # before forming a batch, capped at 2 min from the oldest. Unpatched,
         # batch 120 formed 1.4 s after the first of four serial enqueues
         # (members=1), costing the other three a second full CI run.
-        # Mirror while testing (local patch, applies on top of the settle
-        # patch): a gitea-mq/<check> mirror is written only once the batch
-        # guard confirms the batch is still testing that SHA. Unpatched, a
-        # poll snapshot applied after its batch landed left a pending mirror
-        # that nothing updates (gitea-mq/docs-preview on #4297). Drop it once
-        # upstream no longer mirrors a check for a batch that is not testing.
-        # Queue records (local patch, applies on top of both): the enqueue
+        # Queue records (local patch, applies on top of it): the enqueue
         # line gains the head commit, and each batch member and each exit is
         # journalled once its write has committed, for the devloop.mq_event
         # receiver; its Go tests compare the lines with the receiver's grep,
@@ -106,12 +105,17 @@
         # gitea-mq/ branches yet, so that lookup is unobserved live: whoever
         # adds one reads rules/branches/gitea-mq/batch/1 once and checks that
         # it lists the new ruleset.
+        # Mirror test (local patch, adds a test only): upstream mirrors a
+        # check only while its batch is testing but does not test the
+        # up-to-date singleton that skipQueueIfUpToDate lands here.
+        # Upstream's TestRemoveCleansUpMergeBranchesAndDBEntries races the
+        # poller's first poll: a build that fails on it alone is rerun.
         package = options.services.gitea-mq.package.default.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ./gitea-mq-batch-settle.patch
-            ./gitea-mq-mirror-while-testing.patch
             ./gitea-mq-queue-records.patch
             ./gitea-mq-ruleset-bypass-scope.patch
+            ./gitea-mq-mirror-test.patch
           ];
           checkFlags = (old.checkFlags or [ ]) ++ [ "-v" ];
         });
@@ -147,6 +151,19 @@
           {
             assertion = cfg.batchMax == 20;
             message = "services.gitea-mq.batchMax must be 20 (flake-update waves with unlimited bisection; landing fast-forwards the target to the exact tested batch SHA) per ${adr}";
+          }
+          {
+            assertion = cfg.github.allowedOwners != [ ];
+            message = "services.gitea-mq.github.allowedOwners must name the owners the queue serves: an empty list serves every installation of the App";
+          }
+          {
+            assertion = lib.all (
+              repo:
+              lib.elem (lib.toLower (lib.head (lib.splitString "/" repo))) (
+                map lib.toLower cfg.github.allowedOwners
+              )
+            ) cfg.github.repos;
+            message = "services.gitea-mq.github.allowedOwners must include the owner of every repository in github.repos, or the queue stops for that repository";
           }
           {
             assertion = cfg.skipQueueIfUpToDate == true;
