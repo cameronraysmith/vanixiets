@@ -85,15 +85,14 @@ def inline(text, seen):
 def balanced(text, start, opening, closing):
     """Index just past the group that opens at text[start]."""
     depth = 0
-    for i in range(start, len(text)):
-        if text[i] == "\\":
-            continue
-        if text[i] == opening and (i == 0 or text[i - 1] != "\\"):
+    tokens = re.compile(rf"\\.|{re.escape(opening)}|{re.escape(closing)}", re.DOTALL)
+    for match in tokens.finditer(text, start):
+        if match.group() == opening:
             depth += 1
-        elif text[i] == closing and text[i - 1] != "\\":
+        elif match.group() == closing:
             depth -= 1
             if depth == 0:
-                return i + 1
+                return match.end()
     raise Unbalanced(f"a {opening} is never closed by {closing} in: {text[start:start + 60]!r}")
 
 
@@ -166,7 +165,9 @@ def item_labels(text):
 
 
 def wide_tables(text):
-    return re.subn(r"\\(begin|end)\{table\*\}", r"\\\1{table}", text)
+    """table* as table, and how many there were."""
+    count = len(re.findall(r"\\begin\{table\*\}", text))
+    return re.sub(r"\\(begin|end)\{table\*\}", r"\\\1{table}", text), count
 
 
 class Parser(argparse.ArgumentParser):

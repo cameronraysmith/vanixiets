@@ -131,25 +131,33 @@ With `bibliography=bib`, add `--citeproc` to the pandoc command, which then rend
   --wrap=none --standalone --from=latex --to=markdown --verbose 2> /tmp/doc-to-md/<repo-name>.pandoc.log); echo "pandoc=$?"
 pdftotext /tmp/doc-to-md/<repo-name>-arxiv.pdf /tmp/doc-to-md/<repo-name>-arxiv.txt
 python3 <skill-dir>/scripts/check_latex_conversion.py --markdown <repo-name>.md \
-  --pandoc-log /tmp/doc-to-md/<repo-name>.pandoc.log --pdf-text /tmp/doc-to-md/<repo-name>-arxiv.txt
+  --pandoc-log /tmp/doc-to-md/<repo-name>.pandoc.log --pdf-text /tmp/doc-to-md/<repo-name>-arxiv.txt \
+  --source /tmp/doc-to-md/<repo-name>.tex
 ```
 
 The check prints, whatever its result:
 
 - `citations cited=<n> entries=<n> unresolved=<keys>`, failing when a cited key has no entry;
-- `coverage distinct=<share> recall=<share> …`, two measures of how much of the PDF's text the markdown holds, failing when either is below the floor of 0.85, a provisional value to be raised as real papers are converted;
-- the words the markdown lacks, with the misses from short lines such as axis labels in a group of their own, and the commands pandoc skipped.
+- `coverage distinct=<share> recall=<share> …`, two measures of how much of the PDF's text the markdown holds, failing when either is below the floor of 0.85;
+- `front matter title=<present|absent> authors=<present|absent>`, failing when the markdown's metadata lacks either;
+- `abstract judged share=<share> …`, or `abstract not judged: <why>`, failing when the metadata's abstract holds less than 0.5 of the source's;
+- `sections judged=<n> … below=<n>: …`, the share of each source section's prose that the markdown holds, failing for a section below the floor of 0.5, which it names, and, as `sections none judged`, when no section could be scored;
+- `sections not judged=<n> share-of-source=<share> …`, the sections with too little prose to score, failing when they are more than a quarter of the source;
+- `captions source=<n> markdown=<n> lost=<n>: …`, failing when a caption of the source is on no figure or table of the markdown, and naming each;
+- the words the markdown lacks, with the misses from short lines such as axis labels in a group of their own, the citations pandoc dropped and the commands it skipped.
 
-Show the two coverage scores to the user on every run.
+On every run, show the user the two coverage scores; when any section other than the reference list, or the abstract, is not judged, their number and names; and say that the title and authors are only tested for presence, not judged.
+The check requires all four arguments, so that no measure is left out unnoticed.
 `references/arxiv-latex.md` says what each measure counts and what the check leaves out of the PDF's text.
 When the failure is in the list of skipped commands or missing words, say which part of the paper they come from.
+When it names a section, the abstract or a caption, find it in the prepared source `/tmp/doc-to-md/<repo-name>.tex`, and say what the markdown lacks of it.
 
 #### When a check fails
 
 When the prepass exits 2 or the check exits 1, stop and show its output; never continue silently.
 Offer the user two choices, and take neither on your own:
 
-- proceed, and record in the README what the check reported as missing, with both coverage scores;
+- proceed, and record in the README what the check reported as missing, beside what Phase 4 records of every LaTeX conversion;
 - convert the arXiv PDF of the same version, `/tmp/doc-to-md/<repo-name>-arxiv.pdf`, through Datalab as in Path B, after Phase 1's credential check.
 
 Marker is used only when the user asks for it with `--converter marker`.
@@ -356,7 +364,7 @@ cat <file>.md | ttok
 
 1. Document title as h1
 2. Authors and formatted citation
-3. Source information: DOI/arXiv link, conversion method (pandoc from LaTeX / Datalab hosted convert with its mode / marker from PDF), and, when an arXiv version and a published version both exist, which one was converted and the identifier of the other
+3. Source information: DOI/arXiv link, conversion method (pandoc from LaTeX / Datalab hosted convert with its mode / marker from PDF), and, when an arXiv version and a published version both exist, which one was converted and the identifier of the other; for a conversion from LaTeX, also the two coverage scores, the number and names of the sections and the abstract the check did not judge, when any, and that the title and authors were only tested for presence
 4. Files table: filename, brief description, token count
 5. Total token count across all section files
 6. Contents: hierarchical outline showing major sections and key subsections from each file

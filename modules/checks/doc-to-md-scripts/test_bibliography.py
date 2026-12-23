@@ -11,6 +11,30 @@ import unittest
 SCRIPTS = os.environ["DOC_TO_MD_SCRIPTS"]
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 PRELUDE = os.path.join(SCRIPTS, "pandoc-prelude.tex")
+# Words no test's PDF text or bibliography holds.
+FILLER = " ".join(f"zzfiller{a}{b}" for a in "abcde" for b in "abcdefgh")
+
+
+def check_run(tmp, markdown, source=None, log=None, pdf=None):
+    """Run the check with every argument it requires. Without a source, the
+    markdown gets a title, authors and a section that pass, so that a test
+    meets only the measures it is about."""
+    def write(name, text):
+        path = os.path.join(tmp, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    if source is None:
+        with open(markdown, encoding="utf-8") as f:
+            text = f.read()
+        markdown = write("stand-in.md", f"---\ntitle: T\nauthor: A\n---\n\n{text}\n\n{FILLER}\n")
+        source = write("stand-in.tex", f"\\section{{Filler}}\n{FILLER}\n")
+    log = log or write("empty.log", "")
+    pdf = pdf or write("empty.txt", "")
+    argv = ["python3", os.path.join(SCRIPTS, "check_latex_conversion.py")]
+    argv += ["--markdown", markdown, "--source", source, "--pandoc-log", log, "--pdf-text", pdf]
+    return subprocess.run(argv, capture_output=True, text=True)
 
 
 class Source(unittest.TestCase):
@@ -57,8 +81,7 @@ class Source(unittest.TestCase):
 
     def check(self, markdown, log=None):
         """The exit status and the citations line of the check's output."""
-        argv = ["python3", os.path.join(SCRIPTS, "check_latex_conversion.py"), "--markdown", markdown]
-        run = subprocess.run(argv + (["--pandoc-log", log] if log else []), capture_output=True, text=True)
+        run = check_run(self.tmp, markdown, log=log)
         return run.returncode, run.stdout.splitlines()[0] + "\n"
 
 
@@ -89,6 +112,13 @@ class Bbl(Source):
         self.assertIn("latex_prepass: the source defines \\urlprefix itself; the prelude's definition is not used", self.messages)
         text, _, _ = self.pandoc(source, prepared)
         self.assertIn("Online: <https://example.invalid/imaginary-noise>", text)
+
+    def test_the_elsarticle_doi_and_url_prefixes_print_once(self):
+        source = self.fixture("bbl")
+        self.edit(os.path.join(source, "main.bbl"), "(\\bibinfo{year}{2021}).", "(\\bibinfo{year}{2021}). \\DOIprefix\\doi{10.0000/invented}. \\URLprefix done.")
+        _, _, prepared = self.prepass(source)
+        text, _, _ = self.pandoc(source, prepared)
+        self.assertIn("(2021). doi:10.0000/invented. URL: done.", " ".join(text.split()))
 
     def test_the_bbl_wins_over_a_bib(self):
         source = self.fixture("bbl")

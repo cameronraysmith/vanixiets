@@ -3,11 +3,10 @@ and markdown, without pandoc's conversion in between."""
 
 import os
 import shutil
-import subprocess
 import tempfile
 import unittest
 
-SCRIPTS = os.environ["DOC_TO_MD_SCRIPTS"]
+from test_bibliography import check_run
 
 PARAGRAPH = "Stochastic switching flips the invented toggle between stable states whenever promoter noise overwhelms repression."
 OTHER = "Division dilutes every repressor protein, which lengthens dwell times."
@@ -26,8 +25,7 @@ class Coverage(unittest.TestCase):
             paths[name] = os.path.join(self.tmp, name)
             with open(paths[name], "w", encoding="utf-8") as f:
                 f.write(text)
-        argv = ["python3", os.path.join(SCRIPTS, "check_latex_conversion.py"), "--markdown", paths["out.md"], "--pdf-text", paths["pdf.txt"]]
-        run = subprocess.run(argv, capture_output=True, text=True)
+        run = check_run(self.tmp, paths["out.md"], pdf=paths["pdf.txt"])
         return run.returncode, run.stdout.splitlines()[1:]
 
     def test_a_lost_paragraph_of_repeated_words_lowers_recall_not_distinct(self):
@@ -66,10 +64,16 @@ class Coverage(unittest.TestCase):
         code, lines = self.run_check(pdf, f"{PARAGRAPH}\n{OTHER}\n")
         self.assertEqual(lines[1:3], ["missing words=0:", "missing figure-like words=4: expression(1) hours(1) level(1) time(1)"])
 
+    def test_a_cut_list_of_misses_says_how_many_more_there_are(self):
+        words = [f"invented{a}{b}" for a in "abcde" for b in "abcdefghi"]
+        code, lines = self.run_check(" ".join(words), "nothing")
+        self.assertEqual(code, 1)
+        self.assertEqual(lines[1], "missing words=45: " + " ".join(f"{w}(1)" for w in words[:40]) + " and 5 more")
+
     def test_text_without_spaces_between_words_is_not_measured(self):
         code, lines = self.run_check("\u3053\u308c\u306f\u767a\u660e\u3055\u308c\u305f\u30c8\u30b0\u30eb\u3067\u3059\u3002" * 20, "x")
         self.assertEqual(code, 0)
-        self.assertEqual(lines, ["coverage skipped: the PDF text is mostly in a script written without spaces between words, which this measure cannot split into words"])
+        self.assertEqual(lines[:1], ["coverage skipped: the PDF text is mostly in a script written without spaces between words, which this measure cannot split into words"])
 
 
 if __name__ == "__main__":
