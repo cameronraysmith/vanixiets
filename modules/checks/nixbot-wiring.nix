@@ -98,9 +98,12 @@
       # the registry's guard keeps every other effect and trigger from
       # reading it meanwhile, and declaring the holder ends the exemption.
       effectSecretUse =
-        { declared, effects }:
+        {
+          declared,
+          effects,
+          signing ? self.lib.effectSigningSecrets,
+        }:
         let
-          signing = self.lib.effectSigningSecrets;
           read = lib.unique (
             lib.concatMap (
               entry:
@@ -112,8 +115,9 @@
           unread = lib.subtractLists read declared;
           readUndeclared = lib.subtractLists declared read;
           awaitingHolder = builtins.filter (
-            name: signing ? ${name} && !(effects ? ${signing.${name}.effect})
+            name: awaitable name && !(effects ? ${signing.${name}.effect})
           ) declared;
+          awaitable = name: (signing.${name} or null) != null;
         in
         {
           actual = {
@@ -127,7 +131,7 @@
           findings =
             map (
               name:
-              if signing ? ${name} then
+              if awaitable name then
                 "${name} is declared and no trigger reads it, but its holder effect ${signing.${name}.effect} is declared"
               else
                 "${name} is declared and no trigger reads it, and it is no signing secret awaiting its holder effect"
@@ -146,7 +150,16 @@
       secretRuleCase =
         declared: effects:
         let
-          use = effectSecretUse { inherit declared effects; };
+          use = effectSecretUse {
+            inherit declared effects;
+            signing = {
+              HELD_SIGNING_KEY = {
+                effect = "holder";
+                trigger = "main";
+              };
+              UNHELD_SIGNING_KEY = null;
+            };
+          };
         in
         {
           inherit (use) findings;
@@ -177,10 +190,13 @@
               unreadOutsideTable = secretRuleCase [ "GITHUB_TOKEN" "UNREAD_TOKEN" ] {
                 release = readingOnMain [ "GITHUB_TOKEN" ];
               };
-              unreadWithHolderDeclared = secretRuleCase [ "DEPLOY_SIGNING_KEY" ] {
-                advance-deploy = readingOnMain [ ];
+              unreadWithHolderDeclared = secretRuleCase [ "HELD_SIGNING_KEY" ] {
+                holder = readingOnMain [ ];
               };
-              unreadAwaitingHolder = secretRuleCase [ "DEPLOY_SIGNING_KEY" ] {
+              unreadAwaitingHolder = secretRuleCase [ "HELD_SIGNING_KEY" ] {
+                release = readingOnMain [ ];
+              };
+              unreadWithoutHolder = secretRuleCase [ "UNHELD_SIGNING_KEY" ] {
                 release = readingOnMain [ ];
               };
               readUndeclared = secretRuleCase [ ] { release = readingOnMain [ "GITHUB_TOKEN" ]; };
@@ -261,13 +277,19 @@
               };
               unreadWithHolderDeclared = {
                 findings = [
-                  "DEPLOY_SIGNING_KEY is declared and no trigger reads it, but its holder effect advance-deploy is declared"
+                  "HELD_SIGNING_KEY is declared and no trigger reads it, but its holder effect holder is declared"
                 ];
                 exempt = [ ];
               };
               unreadAwaitingHolder = {
                 findings = [ ];
-                exempt = [ "DEPLOY_SIGNING_KEY" ];
+                exempt = [ "HELD_SIGNING_KEY" ];
+              };
+              unreadWithoutHolder = {
+                findings = [
+                  "UNHELD_SIGNING_KEY is declared and no trigger reads it, and it is no signing secret awaiting its holder effect"
+                ];
+                exempt = [ ];
               };
               readUndeclared = {
                 findings = [ "GITHUB_TOKEN is read by a trigger but not declared" ];

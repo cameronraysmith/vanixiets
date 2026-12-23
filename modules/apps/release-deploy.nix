@@ -1,0 +1,27 @@
+# nix run .#release-deploy -- [--key HANDLE] [COMMIT]
+# Usage: pkgs/by-name/release-deploy/release_deploy.py. The repository and the
+# signers are the ones the converging hosts follow and accept.
+{ config, lib, ... }:
+let
+  inherit (config.flake.lib.fleetConvergence) remote signers allowedSignersText;
+in
+{
+  perSystem =
+    { config, pkgs, ... }:
+    {
+      apps.release-deploy = {
+        type = "app";
+        program = lib.getExe (
+          pkgs.writeShellApplication {
+            name = "release-deploy";
+            text = ''
+              exec ${lib.getExe config.packages.release-deploy} \
+                --remote ${lib.escapeShellArg remote} \
+                --allowed-signers ${pkgs.writeText "release-signers" (allowedSignersText signers)} "$@"
+            '';
+          }
+        );
+        meta.description = "Sign a proposed main commit with a steering key and hand it in as a release for the converging hosts";
+      };
+    };
+}

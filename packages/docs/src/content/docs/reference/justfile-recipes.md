@@ -24,6 +24,7 @@ A recipe's description is its doc comment, so change the recipe rather than this
 | `just lint` |  | Lint nix files |
 | `just publish` | `+args` | Publish a jj change as a pull request, with the publish app as of origin/main |
 | `just rebuild-join` | `+args` | Restack a development join's chains onto main@origin and rebuild the join, with the app as of origin/main |
+| `just release` | `*args` | Release a built main commit, by default the newest proposed one, to the hosts that follow releases: print what it adds, ask for yes, and sign it with the plugged-in steering key; the app runs as of origin/main |
 
 ## agents
 

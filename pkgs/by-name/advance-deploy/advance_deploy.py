@@ -1,153 +1,139 @@
-"""advance-deploy: move the signed `deploy` branch forward after a push to main.
+"""advance-deploy: propose built main commits, and carry signed releases to
+`deploy`.
 
 Usage:
-  advance-deploy --remote URL --allowed-signers FILE --rev COMMIT
+  advance-deploy propose --remote URL --rev COMMIT
+  advance-deploy move --remote URL --allowed-signers FILE
 
-Run for the pushed main commit C, with the deploy signing key's private half
-in DEPLOY_SIGNING_KEY. It clones main from URL (trees, no blobs) and reads
-`deploy` there:
-  - no `deploy` branch: the new head is one commit with C's tree and C as its
-    only parent;
-  - a `deploy` head whose Main: trailer names C, or a commit C precedes:
-    nothing to do, exit 0; a run for a newer commit went first;
+Both clone main from URL (trees, no blobs). Neither signs anything nor reads
+a private key, neither evaluates a host, and each pushes one branch without
+force. The wave branches `deploy-wave-<k>` are advance-waves'.
+
+`propose`, run for the pushed main commit C, records C on `deploy-proposed`,
+which no host follows, and leaves `deploy` alone:
+  - no `deploy-proposed` branch: its head becomes one unsigned commit with
+    C's tree and C as its only parent;
+  - a head whose Main: trailer names C, or a commit C precedes: nothing to
+    do, exit 0; a run for a newer commit went first;
   - one whose Main: commit M is an ancestor of C: the new head has C's tree,
     the current head as first parent and C as second;
   - otherwise (C beside M): refused.
-C must be on main. Every head carries `Main: <C>` and, after the first, one
-`Needs-Push: <host>` trailer for each host with a path in the push-only list
-(modules/lib/fleet-convergence-push-paths.json, read from C's tree) that
-`git diff --name-only --no-renames M C` reports changed, so a file moved out
-of a listed path names its host. The first head names no host,
-since there is no earlier vetted commit to compare with. It evaluates no
-host.
+C must be on main. `Main: <C>` is the only trailer.
 
-The head is signed with DEPLOY_SIGNING_KEY as an SSH signature in namespace
-`git` and pushed to `deploy` without force only after `git verify-commit`
-accepts it against FILE, the allowed-signers file comin reads. A refusal, a
-missing key, a key that is not the committed signer or a failed signature
-exits non-zero and pushes nothing. The program touches no other branch: the
-wave branches `deploy-wave-<k>` are advance-waves'.
+`move` moves `deploy` to the head S of `deploy-signed`, which release-deploy
+writes, when S
+  - verifies against FILE, the allowed-signers file comin reads;
+  - carries `Main: <C>` alone, C's tree, and as parents the current `deploy`
+    head and C, or C alone while no `deploy` branch exists;
+  - names a C that `deploy-proposed` names, that is on main, and that
+    descends from the Main: commit of the current `deploy` head, which must
+    name one.
+It ends with exit 0 when there is no `deploy-signed` or `deploy` is already
+at S. A refusal says which rule S breaks, exits 1 and moves nothing.
 """
 
 import argparse
-import json
-import os
 import sys
 import tempfile
 
 from deploy_branch import (
+    DEPLOY,
+    PROPOSED,
     SHA,
+    SIGNED,
     Refusal,
     clone,
+    deploy_commit,
     fetch_branch,
     git,
     is_ancestor,
     main_of,
-    out,
+    proposed_mains,
     push,
+    released_main,
+    require_releasable,
+    require_release,
     require_signer,
-    require_verified,
-    trailers,
 )
 
-BRANCH = "deploy"
-PUSH_PATHS = "modules/lib/fleet-convergence-push-paths.json"
 
-
-def message_of(commit, needs_push):
-    return f"deploy: main {commit}\n\nMain: {commit}\n" + "".join(f"Needs-Push: {host}\n" for host in needs_push)
-
-
-def changed_hosts(push_paths, changed):
-    """The hosts with a listed path equal to, or a directory above, a changed file."""
-    return sorted(
-        host
-        for host, paths in push_paths.items()
-        if any(f == p or f.startswith(p.rstrip("/") + "/") for p in paths for f in changed)
-    )
-
-
-def needs_push(previous, commit):
-    try:
-        push_paths = json.loads(out("show", f"{commit}:{PUSH_PATHS}"))
-    except json.JSONDecodeError as e:
-        raise Refusal(f"{PUSH_PATHS} at {commit[:12]} is not JSON: {e}")
-    changed = git("diff", "--name-only", "--no-renames", "-z", previous, commit).stdout.split("\0")
-    return changed_hosts(push_paths, [f for f in changed if f])
-
-
-def plan(commit, head):
-    """The parents and message of the new deploy head, or the notice that
-    deploy stays where it is; raises Refusal when deploy may not move to it."""
+def superseded(commit, head):
+    """The notice that deploy-proposed stays at head, or None when commit goes
+    on top of it; raises Refusal when it may not."""
     if git("cat-file", "-e", f"{commit}^{{commit}}", check=False).returncode != 0 or not is_ancestor(commit, "refs/heads/main"):
         raise Refusal(f"{commit} is not on main")
     if head is None:
-        return [commit], message_of(commit, [])
+        return None
     previous = main_of(head)
     if previous is None:
-        raise Refusal(f"the deploy head {head[:12]} names no single Main: commit")
+        raise Refusal(f"the {PROPOSED} head {head[:12]} names no single Main: commit")
     if previous == commit:
-        return f"deploy {head[:12]} already names main {commit[:12]}; nothing to push"
+        return f"{PROPOSED} {head[:12]} already names main {commit[:12]}; nothing to push"
     if git("cat-file", "-e", f"{previous}^{{commit}}", check=False).returncode != 0:
-        raise Refusal(f"the deploy head's Main: commit {previous[:12]} is not on main")
+        raise Refusal(f"the {PROPOSED} head's Main: commit {previous[:12]} is not on main")
     if is_ancestor(commit, previous):
-        return f"{commit[:12]} is superseded by deploy's main {previous}; deploy not moved"
+        return f"{commit[:12]} is superseded by the proposed main {previous}; {PROPOSED} not moved"
     if not is_ancestor(previous, commit):
-        raise Refusal(f"{commit[:12]} does not descend from deploy's main {previous[:12]}; deploy moves only forward")
-    return [head, commit], message_of(commit, needs_push(previous, commit))
+        raise Refusal(f"{commit[:12]} does not descend from the proposed main {previous[:12]}; {PROPOSED} moves only forward")
+    return None
 
 
-def sign(commit, parents, message, key, private):
-    """A commit of commit's tree with parents and message, signed with key."""
-    path = os.path.join(private, "key")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(key if key.endswith("\n") else key + "\n")
-    try:
-        args = ["-c", "gpg.format=ssh", "-c", f"user.signingkey={path}", "commit-tree", "-S", f"{commit}^{{tree}}"]
-        for parent in parents:
-            args += ["-p", parent]
-        return git(*args, "-F", "-", stdin=message).stdout.strip()
-    finally:
-        os.remove(path)
+def moved(branch, head, new):
+    return f"advance-deploy: {branch} {'created at' if head is None else 'moved from ' + head[:12] + ' to'} {new[:12]}"
 
 
-def advance(remote, allowed_signers, commit, key, private):
+def propose(remote, commit, private):
     if not SHA.match(commit):
         raise Refusal(f"--rev {commit!r} is not a full commit id")
+    clone(remote, private)
+    head = fetch_branch(PROPOSED)
+    notice = superseded(commit, head)
+    if notice is not None:
+        print(f"advance-deploy: {notice}")
+        return
+    new = deploy_commit(commit, head)
+    push({PROPOSED: new})
+    print(f"{moved(PROPOSED, head, new)} for main {commit[:12]}")
+
+
+def move(remote, allowed_signers, private):
     require_signer(allowed_signers)
     clone(remote, private)
-    head = fetch_branch(BRANCH)
-    planned = plan(commit, head)
-    if isinstance(planned, str):
-        print(f"advance-deploy: {planned}")
+    signed = fetch_branch(SIGNED)
+    if signed is None:
+        print(f"advance-deploy: {SIGNED} does not exist; no release was handed in")
         return
-    parents, message = planned
-    new = sign(commit, parents, message, key, private)
-    require_verified(new, allowed_signers, f"the signed head does not verify against {allowed_signers}, so DEPLOY_SIGNING_KEY is not the committed signer")
-    push({BRANCH: new})
-    needs = trailers(message).get("needs-push", [])
-    print(
-        f"advance-deploy: deploy {'created at' if head is None else 'moved from ' + head[:12] + ' to'} {new[:12]}"
-        f" for main {commit[:12]}" + (f", needs a push to {' '.join(needs)}" if needs else "")
-    )
+    head = fetch_branch(DEPLOY)
+    if signed == head:
+        print(f"advance-deploy: {DEPLOY} is at the newest release {head[:12]}; nothing to move")
+        return
+    main = require_release(signed, head, allowed_signers)
+    proposed = fetch_branch(PROPOSED)
+    if proposed is None:
+        raise Refusal(f"{PROPOSED} does not exist, so main {main[:12]} was not proposed")
+    require_releasable(main, released_main(head), proposed_mains(proposed))
+    push({DEPLOY: signed})
+    print(f"{moved(DEPLOY, head, signed)}, the release of main {main[:12]}")
 
 
 def main():
     parser = argparse.ArgumentParser(prog="advance-deploy")
-    parser.add_argument("--remote", required=True)
-    parser.add_argument("--allowed-signers", required=True)
-    parser.add_argument("--rev", required=True)
+    runs = parser.add_subparsers(dest="run", required=True)
+    proposing = runs.add_parser("propose")
+    proposing.add_argument("--remote", required=True)
+    proposing.add_argument("--rev", required=True)
+    moving = runs.add_parser("move")
+    moving.add_argument("--remote", required=True)
+    moving.add_argument("--allowed-signers", required=True)
     args = parser.parse_args()
-    key = os.environ.pop("DEPLOY_SIGNING_KEY", "")
-    if not key.strip():
-        print("advance-deploy: DEPLOY_SIGNING_KEY is not set; deploy not moved", file=sys.stderr)
-        return 1
     with tempfile.TemporaryDirectory(prefix="advance-deploy.") as private:
         try:
-            advance(args.remote, args.allowed_signers, args.rev, key, private)
+            if args.run == "propose":
+                propose(args.remote, args.rev, private)
+            else:
+                move(args.remote, args.allowed_signers, private)
         except Refusal as e:
-            print(f"advance-deploy: {e}; deploy not moved", file=sys.stderr)
+            print(f"advance-deploy: {e}; {PROPOSED if args.run == 'propose' else DEPLOY} not moved", file=sys.stderr)
             return 1
     return 0
 

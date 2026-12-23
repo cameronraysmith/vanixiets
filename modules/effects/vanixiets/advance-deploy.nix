@@ -1,10 +1,10 @@
 # advance-deploy-effect: the advance-deploy effect's program, an App token
 # narrowed to contents write and then pkgs/by-name/advance-deploy.
-# No effect in ./effects.nix runs it yet. Declaring it needs, in one change,
-# flake.lib.fleetConvergence.signers set and the DEPLOY_SIGNING_KEY entry in
-# ./secrets.nix (checks.nixbot-wiring fails a declared secret no effect
-# uses), with the rulesets on deploy and deploy-wave-* already in place.
-# With no signers every run refuses.
+# No effect in ./effects.nix runs it. Declaring it needs the rulesets on
+# deploy, deploy-wave-* and deploy-proposed in place, a main trigger with the
+# arguments `<owner>/<repo> propose`, a schedule trigger with
+# `<owner>/<repo> move`, and one lock for both. It holds the App's two secrets
+# and no signing key. With no signers every scheduled run refuses.
 { config, lib, ... }:
 let
   identity = config.flake.lib.flakeUpdaterIdentity;
