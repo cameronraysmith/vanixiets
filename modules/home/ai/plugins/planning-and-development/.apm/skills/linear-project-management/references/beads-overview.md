@@ -20,7 +20,7 @@ This is the one mode where beads owns the ledger rather than acting as an option
 ## beads-epic to Linear-parent mapping
 
 A beads epic corresponds to a Linear parent Issue, and the beads sub-issues under it correspond to the technical decomposition.
-This is the rollup boundary: Linear holds the coarse parent-issue status and beads holds the local dependency graph and ready-queue, pushed up one-way (see linear-conventions.md).
+This is the boundary: Linear holds the state of the parent issue and beads holds the local dependency graph and ready-queue (see "Where the state of work lives" in linear-conventions.md).
 In Manual mode, which has no proposal.md frontmatter to hold the binding, the Linear-story binding lives in a beads issue field rather than in OpenSpec frontmatter.
 
 ## Branch-name-as-binding for the drill-down case

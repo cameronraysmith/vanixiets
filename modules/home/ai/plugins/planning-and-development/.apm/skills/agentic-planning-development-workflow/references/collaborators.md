@@ -20,5 +20,5 @@ It binds one Linear story per OpenSpec change (supporting N concurrent changes a
 
 ## Ownership by layer
 
-Linear and OpenSpec own the authoritative layers: Linear owns the business "what" with coarse parent status pushed up one-way, and OpenSpec plus the superpowers-bridge own the spec-first lifecycle and the within-change tasks.md ledger.
+Linear and OpenSpec each own a different kind of fact: Linear owns the business "what" and the state of the work, and OpenSpec plus the superpowers-bridge own the spec-first lifecycle and the within-change tasks.md ledger.
 beads is an optional drill-down, not the default decomposition owner in the HIL or AFK paths; it is the authoritative ledger only in the Manual path.

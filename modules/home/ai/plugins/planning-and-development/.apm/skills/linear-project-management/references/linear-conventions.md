@@ -32,13 +32,17 @@ Issues older than this taxonomy may carry no labels.
 
 An agent may close an individual issue but must never close a parent issue or a Project: closing either is a human act, reserved for the judgment that the whole grouped body of work is actually complete rather than merely that its last child issue closed.
 
-## One-way status rollup
+## Where the state of work lives
 
-Status rolls up one way: local is authoritative, and Linear receives a coarse projection pushed up from below.
-The detailed "how" lives in the local layer (the OpenSpec tasks.md in HIL, the plan checkboxes in AFK, the beads ledger in Manual), and Linear holds only a coarse parent-issue status.
-Pushes are one-way from local to Linear; there is no bidirectional sync that would let a Linear edit overwrite the local ledger.
-Because the push is best-effort, Linear is allowed to lag the local state, and the local milestone files remain the source of truth.
-The openspec-linear-sync overlay implements this rollup; this reference states the policy, the overlay states the mechanics.
+Linear holds the state of work: which issues exist, what state each is in, who has it, and what blocks it.
+A change's own task list holds its steps (the OpenSpec tasks.md in HIL, the plan checkboxes in AFK, the beads ledger in Manual), and the steps are never copied to Linear.
+So neither is a copy of the other: a question about a piece of work is answered in Linear, and a question about a step inside a change in its task list.
+
+The two still touch at the phase of a change, because the first checked step, the verification record and the archive each imply a Linear state.
+An agent that crosses such a point moves the issue at once, so that Linear can be relied on.
+A write that failed is a fault to repair, not an accepted delay: say so in the session's report, with the issue and the state it should have, and repeat it at the next opportunity unless the issue has moved since.
+Where the two disagree for any other reason, for example because a person moved the issue, report the disagreement and change neither side to fit the other.
+The openspec-linear-sync overlay carries this out; this reference states the policy, the overlay states the mechanics.
 
 ## Sizing and estimation
 
