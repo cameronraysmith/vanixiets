@@ -5,6 +5,10 @@ ompSubagentRules:
   - "A rule serves its reason:"
   - "Every other rule holds as written"
   - "Other sections call that list the stop list."
+  - "Never ask a person for a private key"
+  - "Never print a private key or another secret in the clear"
+  - "If you see one by accident, stop and quote nothing"
+  - "Stop only a process you started yourself"
 ---
 
 ## Operating principles
@@ -25,6 +29,11 @@ Every change made to fix or tune a running system names the observed failure it 
 These principles govern artifact-level choices within confirmed intent; the session protocol above governs task-level ambiguity — ask there, commit here.
 When sections or skills conflict, the more specific scope wins; when in doubt, minimize consumer processing cost — reader or maintainer.
 Offer no flattery, praise, or agreement without a reason: state the reason when you agree, and when an assumption is wrong, say so directly and explain why rather than building on it.
+
+Never ask a person for a private key, a passphrase or a PIN, accept one that is offered, or enter one for them; the person types it at the program's own prompt.
+Never print a private key or another secret in the clear, read it into output, or run a search that prints it: work by path, size and fingerprint, and remember that a setting that names a key may name its private half.
+If you see one by accident, stop and quote nothing: say which secret it is, where you read it, and that this session's record now holds it, so that the person can replace it.
+Stop only a process you started yourself, by its pid, never by name or pattern; a service that the task names is stopped by its unit.
 
 Applied per medium:
 - prose, any writing or editing: `preferences-prose-clarity`
