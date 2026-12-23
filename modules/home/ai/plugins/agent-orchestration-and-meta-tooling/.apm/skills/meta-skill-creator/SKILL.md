@@ -54,7 +54,7 @@ skill-name/
 │   ├── YAML frontmatter metadata (required)
 │   │   ├── name: (required)
 │   │   ├── description: (required)
-│   │   └── compatibility: (optional, rarely needed)
+│   │   └── optional fields (see "Frontmatter" under Step 4)
 │   └── Markdown instructions (required)
 └── Bundled Resources (optional)
     ├── scripts/          - Executable code (Python/Bash/etc.)
@@ -66,7 +66,7 @@ skill-name/
 
 Every SKILL.md consists of:
 
-- **Frontmatter** (YAML): Contains `name` and `description` fields (required), plus optional fields like `license`, `metadata`, and `compatibility`. Only `name` and `description` are read by Claude to determine when the skill triggers, so be clear and comprehensive about what the skill is and when it should be used. The `compatibility` field is for noting environment requirements (target product, system packages, etc.) but most skills don't need it.
+- **Frontmatter** (YAML): Contains `name` and `description` fields (required), plus the optional fields listed under "Frontmatter" in Step 4. Only `name` and `description` are read by Claude to determine when the skill triggers, so be clear and comprehensive about what the skill is and when it should be used.
 - **Body** (Markdown): Instructions and guidance for using the skill. Only loaded AFTER the skill triggers (if at all).
 
 #### Bundled Resources (optional)
@@ -208,6 +208,10 @@ A reference to a file bundled inside the same skill (a reference file or other r
 
 A reference to a separate skill instead names that skill by its bare frontmatter `name` as a prose pointer, for example "see preferences-theoretical-foundations". Do not use a path (relative or absolute), an anchor, a markdown link, or a `<topic>.md` filename for a cross-skill reference. No agent harness resolves links between separate skills; each harness addresses a skill by its name and loads its whole SKILL.md. A bare name is the only portable form across the harnesses that consume the same skill source (Claude Code, codex, opencode, droid, hermes, gemini), and a `<topic>.md` filename is non-portable because it is not the skill's real name.
 
+Name only a skill that is delivered to the reader: one in the same published collection or one of its declared dependencies.
+A pointer to a skill that was renamed, withheld or never published sends the agent to look for something that is not there.
+When renaming or removing a skill, search the whole collection for its old name and correct every pointer in the same change.
+
 ## Skill Creation Process
 
 Skill creation involves these steps:
@@ -215,8 +219,8 @@ Skill creation involves these steps:
 1. Understand the skill with concrete examples
 2. Plan reusable skill contents (scripts, references, assets)
 3. Initialize the skill (run init_skill.py)
-4. Edit the skill (implement resources and write SKILL.md)
-5. Package the skill (run package_skill.py)
+4. Edit the skill (implement resources, write SKILL.md and test it)
+5. Package the skill (run package_skill.py) when it is shared as a file
 6. Iterate based on real usage
 
 Follow these steps in order, skipping only if there is a clear reason why they are not applicable.
@@ -312,23 +316,56 @@ Any example files and directories not needed for the skill should be deleted. Th
 
 ##### Frontmatter
 
-Write the YAML frontmatter with `name` and `description`:
+Write the YAML frontmatter with the two required fields, `name` and `description`:
 
-- `name`: The skill name
+- `name`: The skill name, equal to the skill's directory name: at most 64 lowercase letters, digits and hyphens
 - `description`: This is the primary triggering mechanism for your skill, and helps Claude understand when to use the skill.
   - Include both what the Skill does and specific triggers/contexts for when to use it.
   - Include all "when to use" information here - Not in the body. The body is only loaded after triggering, so "When to Use This Skill" sections in the body are not helpful to Claude.
   - Example description for a `docx` skill: "Comprehensive document creation, editing, and analysis with support for tracked changes, comments, formatting preservation, and text extraction. Use when Claude needs to work with professional documents (.docx files) for: (1) Creating new documents, (2) Modifying or editing content, (3) Working with tracked changes, (4) Adding comments, or any other document tasks"
 
-Do not include any other fields in YAML frontmatter.
+Add an optional field only when something reads it, and use no field outside this list:
+
+| Field | Defined by | Use |
+|---|---|---|
+| `license` | [Agent Skills specification](https://agentskills.io/specification) | License name, or the name of a bundled license file |
+| `compatibility` | Agent Skills specification | Environment requirements (product, system packages, network), at most 500 characters; most skills need none |
+| `metadata` | Agent Skills specification | A map from string keys to string values for the collection's own tooling, such as `author` or `version` |
+| `allowed-tools` | Agent Skills specification, as experimental | Tools the skill may use without asking; support varies between harnesses |
+| `disable-model-invocation` | Claude Code and VS Code | `true` keeps the agent from loading the skill on its own; a person still invokes it by name |
+| `argument-hint` | Claude Code and VS Code | Hint shown for the arguments of a skill invoked as a command |
+
+The last two are extensions to the specification, and other harnesses may ignore them.
+Codex sets the same invocation policy outside the frontmatter, with `policy.allow_implicit_invocation: false` in the skill's `agents/openai.yaml`.
+Uploading a skill to claude.ai and `scripts/package_skill.py` accept the specification's six fields only and reject a skill that carries an extension.
+
+A version, if the skill needs one, is `metadata.version`, written as a quoted string, never a top-level `version` field.
+A skill needs one when something outside version control refers to a state of it, such as recorded test results; its history stays in version control, not in a CHANGELOG.md.
 
 ##### Body
 
 Write instructions for using the skill and its bundled resources.
 
+#### Test the Skill
+
+This skill owns how skills are tested; other skills point here rather than restate the method.
+A skill is tested by what an agent does with it, compared with what the same agent does without it.
+
+1. Write scenarios before the skill, or before an edit to it: realistic tasks in which its guidance should change what the agent does, and at least one similar task in which it should not apply.
+2. Put pressure in the scenarios of a skill that holds a rule: a deadline, hours already spent, a senior person's instruction to skip the step, or several together, so that breaking the rule is the easier choice. For a skill that teaches a technique or holds reference material, use tasks that fail without that knowledge instead.
+3. Run each scenario in a fresh session without the skill, and record what the agent did and the reasons it gave, word for word. For an edit, the baseline is the skill's previous text. If the baseline already behaves as wanted, the guidance is not needed.
+4. Run the same scenarios in fresh sessions with the skill, with the same model and tools. Do not tell the agent that it is being tested, or which answer is expected.
+5. Repeat each scenario several times in both conditions and read the transcripts, because a single run shows little and a count of matches hides why the agent acted as it did.
+6. Change the skill to answer the failures that remain, then run all the scenarios again, the earlier ones included.
+
+A fresh session is one that has seen neither the discussion that produced the skill nor another run; a subagent given only the task qualifies.
+Test the trigger separately: with the collection's other skills installed, a request that does not name the skill should load it, and the similar task from step 1 should not.
+Keep the scenarios and their results outside the skill directory, and record with each result the model and the state of the skill it was run on.
+When the transcripts show an agent arguing its way past a rule, the superpowers skill `writing-skills`, where it is installed, is the better source for choosing the form of the guidance and answering each excuse.
+
 ### Step 5: Packaging a Skill
 
-Once development of the skill is complete, it must be packaged into a distributable .skill file that gets shared with the user. The packaging process automatically validates the skill first to ensure it meets all requirements:
+Package a skill when it is shared as a file; a skill delivered from a repository by a plugin marketplace or a build needs no package. The packaging process automatically validates the skill first to ensure it meets all requirements:
 
 ```bash
 scripts/package_skill.py <path/to/skill-folder>
@@ -362,4 +399,13 @@ After testing the skill, users may request improvements. Often this happens righ
 1. Use the skill on real tasks
 2. Notice struggles or inefficiencies
 3. Identify how SKILL.md or bundled resources should be updated
-4. Implement changes and test again
+4. Implement changes and test again as in "Test the Skill" under Step 4
+
+**Edit the source, then rebuild:**
+
+Where a build or a package manager delivers skills, the directory the harness reads is its output.
+Edit the skill in its source repository, rebuild, and test the delivered copy.
+Never edit a delivered copy or link a working directory into the delivered tree by hand: the next delivery overwrites or conflicts with it, and until then that machine runs a skill nobody else has.
+
+After adding, renaming or removing a skill, regenerate every committed index or manifest the delivery reads, such as a marketplace file or a list of skill names and hashes, and commit it with the skill.
+A build that reads only files tracked by version control silently omits a new skill until its files are tracked.

@@ -67,22 +67,23 @@ CI-sufficient changes need no additional review by policy, while review-required
 For a stack, that review includes every member selected by the topmost intended PR.
 If the risk classification is unresolved, ask before authorizing.
 
-Under policy E1, the enqueue signal itself is merge authorization, governed by convention and manual audit rather than queue enforcement of review.
+The enqueue signal itself is merge authorization, governed by convention and manual audit rather than queue enforcement of review; this is a policy a repository adopts, not a property of queues.
 The queue is review-blind and its App bypasses rulesets, so an approving-review rule does not constrain its ref update.
 The queue derives required external checks from the forge ruleset; those checks gate the selected head and tested batch, not each lower stack member separately.
-See `docs/notes/development/version-control/adr-substitution-first-rollup-landing.md` §Decision and Appendix A R15/R16 for this policy's authority.
+A repository that adopts this policy records the decision in its own documentation.
 
-Before publication from an aarch64-darwin laptop, warm Linux CI with:
+Before publication from a machine whose system differs from the one CI builds, warm CI by building that system's checks on the CI host:
 
 ```bash
-mkdir -p logs/<category> && just check-fast auto off x86_64-linux 2>&1 | tee logs/<category>/checks-linux-$(date +%Y%m%d-%H%M%S).log
+mkdir -p logs/<category>
+nix-fast-build --skip-cached --no-nom --remote <ci-host> --no-download --retries 2 --eval-workers <workers> --eval-max-memory-size <MiB> --flake ".#checks.<ci-system>" 2>&1 | tee logs/<category>/checks-<ci-system>-$(date +%Y%m%d-%H%M%S).log
 ```
 
-`justfile::check-fast` takes positional `nom push system` parameters.
-A non-native system adds `--remote <ci-host> --no-download --retries 2`, building on `<ci-host>` and leaving outputs in that host's own store.
-Nixbot reports those available outputs as `local` and skips them (`build_scheduler.py::JobScheduler._classify`).
-`just check-fast auto on` populates niks3 for peer darwin laptops and is not needed to warm CI.
-Native laptop feedback is separate; `--no-download` brings no outputs back to the laptop, and changed post-merge trees can still require new builds.
+Never run it without both bounds: the evaluation runs on `<ci-host>`, and `<workers>` times `<MiB>` is its memory budget, chosen by measurement on that host so that it leaves headroom for the builds, as `preferences-nix-ci-cd-integration` §"nix-eval-jobs and nix-fast-build" describes.
+Where the repository wraps this in a recipe of its own, use the recipe, because it carries the bounds that suit the host.
+The run builds on `<ci-host>` and leaves the outputs in that host's own store, where CI finds them and skips the builds; nixbot, for example, reports them as `local` (`build_scheduler.py::JobScheduler._classify`).
+Uploading the outputs to a binary cache serves other machines and is not needed to warm CI.
+Feedback for the local machine's own system is separate; `--no-download` brings no outputs back to it, and changed post-merge trees can still require new builds.
 
 After warming and any required review, authorize according to shape:
 
@@ -121,7 +122,7 @@ There is no fixed fleet prefix that replaces the configured namespace.
 Never resync or repush a landed stack as the normal author workflow; start a fresh stack for subsequent work.
 Merged detection requires a merge timestamp and a head matching the local commit (`crates/mergify-stack/src/sync_status.rs::classify` and `crates/mergify-stack/src/changes.rs::classify`).
 Closed-unmerged PRs can be recreated by the client (`crates/mergify-stack/src/remote_changes.rs::group_by_change_id`).
-The ADR's first-live V1 re-confirmation is a controlled verification activity, not permission to reuse a landed stack.
+A controlled test of how the client treats a landed stack is a verification activity, not permission to reuse one.
 
 ## Optional assertions
 

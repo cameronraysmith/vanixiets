@@ -11,7 +11,7 @@ Systematic approach to fixing broken packages from nixpkgs unstable using the st
 | Scenario | Strategy | File | Recovery time |
 |----------|----------|------|---------------|
 | Single package broken | Stable fallback | modules/nixpkgs/overlays/stable-fallbacks.nix | 5 minutes |
-| Tests fail only | Build modification | modules/nixpkgs/overlays/overrides.nix | 5 minutes |
+| Tests fail only | Build modification | modules/nixpkgs/overlays/\<package\>.nix (overrideAttrs) | 5 minutes |
 | Fix exists in PR | Upstream patch | modules/nixpkgs/overlays/\<package\>.nix (overrideAttrs + fetchpatch) | 10 minutes |
 | Multiple packages broken | Flake.lock rollback | flake.lock | 2 minutes |
 | Darwin-specific issue | Platform-specific stable fallback | modules/nixpkgs/overlays/stable-fallbacks.nix (darwin section) | 5 minutes |
@@ -137,7 +137,7 @@ When to use:
 
 Steps:
 
-1. Add override to modules/nixpkgs/overlays/overrides.nix:
+1. Add the override in modules/nixpkgs/overlays/packageName.nix, a module of the shape Strategy C shows, and append `"packageName"` to `overlayOrder` in `modules/nixpkgs/compose.nix`:
 
 ```nix
 # In the overlay's attribute set, add:
@@ -172,7 +172,7 @@ darwin-rebuild switch --flake .
 3. Commit the override:
 
 ```bash
-git add modules/nixpkgs/overlays/overrides.nix
+git add modules/nixpkgs/overlays/packageName.nix modules/nixpkgs/compose.nix
 git commit -m "fix(overlays): disable packageName tests due to clang 21.x
 
 - Tests fail with -Werror on new warnings

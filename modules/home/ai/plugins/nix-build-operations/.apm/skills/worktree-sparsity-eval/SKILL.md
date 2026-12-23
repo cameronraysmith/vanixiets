@@ -75,12 +75,12 @@ It reports deltas (e.g., "File count: 98,432 -> 102,891 (+4.5%)").
 The commit goes in the repository containing the *resolved* CLAUDE.md target, not necessarily the evaluated repository.
 The update script prints the resolved target path and repository — use that for `git -C`.
 
-Commit the updated metrics per git-preferences conventions.
+Commit the updated metrics per the `preferences-git-version-control` conventions.
 The commit goes in `<target-repo>` against `<resolved-claude-md>`.
 
 ### 4. Worktree creation
 
-Create a working branch per the working branch isolation conventions in git-preferences.
+Create a working branch per the working branch isolation conventions in `preferences-git-version-control`.
 When sparse checkout is recommended, additionally configure sparse checkout with cone mode and set paths relevant to the task.
 
 In a jj-colocated repository the branch the worktree checks out must be one the jj primary does not hold: never a bookmark on or under the primary's `@`, and never one a live development join includes.

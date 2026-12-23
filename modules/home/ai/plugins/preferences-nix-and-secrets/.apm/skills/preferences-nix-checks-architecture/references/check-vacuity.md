@@ -2,8 +2,8 @@
 
 This reference supports "Operationalizing integrity" in the parent skill.
 A vacuous check is one that would pass under a plausible incorrect implementation of its target, or one whose failure mode is already observed more cheaply elsewhere.
-An audit of about 80 checks in this repository found about 60 in one of the patterns below.
-Each pattern subsection gives the smell a reviewer can recognize, the instance found here, and the replacement; "Negative controls" at the end gives how a check proves it can fail.
+An audit of about 80 checks in one repository found about 60 in one of the patterns below.
+Each pattern subsection gives the smell a reviewer can recognize, an instance (from that audit where it says so), and the replacement; "Negative controls" at the end gives how a check proves it can fail.
 The patterns are not exclusive; a single check often exhibits two.
 
 ## Self-comparison
@@ -12,7 +12,7 @@ The smell is a check whose expected value and actual value are read from the sam
 The common form sets an option to a literal in a module and then asserts that the evaluated option equals the same literal, or reads a value back from the option that set it and compares it with itself.
 The module system already guarantees that an option holds the value it was set to, so the check can fail only if the module system is broken.
 
-The audit found structural checks in this repository that read a value back from the option that set it and compared it with the literal used to set it.
+The audit found structural checks that read a value back from the option that set it and compared it with the literal used to set it.
 None of them could fail under an edit to the code they appeared to protect, because editing the literal moved both sides together.
 
 The replacement is to ask what property the literal was meant to secure.
@@ -35,11 +35,11 @@ The replacement states expected values independently: as literals for a small nu
 The smell is a check that would fail only if nixpkgs, home-manager, nix-darwin, clan-core, or Nix itself were broken.
 Asserting that `lib.mkMerge` merges, that a nixpkgs package has a given `meta` attribute, that `builtins.toJSON` emits JSON, or that an upstream module produces the systemd unit it documents are all of this kind.
 
-The audit found checks asserting facts about upstream packages and about Nix evaluation semantics, which our code neither implements nor can fix.
-Upstream maintains its own test suites, and an upstream regression that matters to us surfaces when our own configuration or behaviour checks fail on the new lock.
+The audit found checks asserting facts about upstream packages and about Nix evaluation semantics, which the repository's code neither implements nor can fix.
+Upstream maintains its own test suites, and an upstream regression that matters to the repository surfaces when its own configuration or behaviour checks fail on the new lock.
 
 The replacement is deletion.
-Where an upstream behaviour is a genuine dependency of ours, the check that covers it is the check of our own behaviour that relies on it, which fails for the right reason and names our artifact.
+Where the repository genuinely depends on an upstream behaviour, the check that covers it is the check of the repository's own behaviour that relies on it, which fails for the right reason and names the repository's artifact.
 A check that guards a deliberate divergence from upstream is not of this kind: a check asserting that clan's mesh controller package still differs from the one nixpkgs ships stays, because it is obsolete the moment the two match.
 
 ## The unreachable assertion
@@ -76,7 +76,7 @@ The cost is paid on every run and buys no failure mode that the lighter mechanis
 The audit found a credential test that spawned about 80 sequential subprocesses and took 3 minutes 55 seconds, exercising functions whose logic was pure.
 An in-process unit test of the same pure functions covers the same cases in seconds.
 
-The replacement is to move the check down the placement ladder in "Operationalizing integrity": configuration facts to module `assertions` or existing fleet obligations, pure logic to in-process unit tests, and only executed behaviour to build-time derivations.
+The replacement is to move the check down the placement ladder in "Operationalizing integrity": configuration facts to module `assertions` or fleet obligations judged in the machine checks, pure logic to in-process unit tests, and only executed behaviour to build-time derivations.
 The escalation rules in "Choosing among integration regulators" in the parent skill are the same principle applied within the integration category.
 
 ## Duplicate coverage across systems
@@ -85,9 +85,8 @@ The smell is a check exposed on every system whose derivation does not depend on
 Each additional system re-evaluates and, if uncached, re-builds an identical computation and adds no evidence.
 
 The audit found checks whose derivations were identical on every system yet were exposed on all of them, so the same evidence was evaluated once per system.
-System-independent structural checks are now gated to one system with `lib.optionalAttrs (system == "x86_64-linux")`.
 
-The replacement is to gate the check to one system, after confirming that its inputs do not differ by system.
+The replacement is to gate the check to one system with `lib.optionalAttrs (system == "x86_64-linux")`, after confirming that its inputs do not differ by system.
 The opposite error is not a fix: a check whose derivation genuinely differs per platform, such as a package, a dev shell, or a platform-gated module branch, stays on every system it can fail on.
 "System gating" in the parent skill states both directions.
 

@@ -387,7 +387,6 @@ The feedback topology is not a hierarchy but a cycle, and the system's operation
 The system is never "done."
 Continuous validation is the ambient regime within which CI/CD episodes are embedded.
 The "ambient regime" framing here remains the narrow runtime sense introduced earlier — the six nested feedback loops above are the runtime, adversarial, SLO-centered corner of the broader Compositional Continuous Verification discipline anchored in `preferences-compositional-continuous-verification`, which positions construction-time and integration-time regulators alongside this runtime regime under a single closure operator.
-This framing is elaborated in `docs/notes/research/continuous-validation-observability-engineering-guide.md`, which develops the relationship between the CI/CD/CV trichotomy and the observability-driven practices described here.
 
 ## Cross-references
 

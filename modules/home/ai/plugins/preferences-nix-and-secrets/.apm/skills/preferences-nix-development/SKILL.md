@@ -201,10 +201,10 @@ Every additional instance should be traceable to such a stated need; an instance
 ## Never unify upstream inputs' nixpkgs
 
 This is a hard constraint and the counter-rule to "Nixpkgs instantiation": instance sharing applies to a repository's own configurations only, never to upstream flake inputs.
-Setting `inputs.<x>.inputs.nixpkgs.follows = "nixpkgs"` on an upstream flake rebuilds that flake's derivations against our nixpkgs, which changes every one of their store paths and invalidates the upstream project's binary cache.
+Setting `inputs.<x>.inputs.nixpkgs.follows = "nixpkgs"` on an upstream flake rebuilds that flake's derivations against the consuming repository's nixpkgs, which changes every one of their store paths and invalidates the upstream project's binary cache.
 The evaluation saved by dropping one nixpkgs copy is paid back many times over in local compilation of packages that would otherwise have been substituted.
 An input without a `follows` is therefore a deliberate choice, not an oversight.
-`flake.lock` and input wiring are out of scope for evaluation-cost work; reduce evaluation cost by sharing instances among our own configurations and by the measures in `preferences-nix-checks-architecture`, not by rewiring inputs.
+`flake.lock` and input wiring are out of scope for evaluation-cost work; reduce evaluation cost by sharing instances among the repository's own configurations and by the measures in `preferences-nix-checks-architecture`, not by rewiring inputs.
 Adding or removing a `follows` on an existing input requires its own argument about that input's cache, made separately from any evaluation optimization.
 
 ## Module authoring patterns

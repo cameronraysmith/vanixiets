@@ -183,6 +183,11 @@ For the canonical invariant statement (iii-b), command templates, and rationale,
 - From git's perspective, `@` appears as uncommitted working directory changes
 - This breaks git-based tooling, CI/CD, and collaboration workflows
 
+**Pushing to `main`:** push `main` directly only in a repository that permits it.
+Where a merge queue, a required check or review guards the default branch, push a task bookmark and open a PR instead, and leave the local `main` bookmark where it is.
+`jj git push --all` and `--tracked` also push `main` when it has moved, so the same condition applies to them.
+The examples below that push `main` assume a repository that permits it.
+
 **The solution - atomic commit pattern with immediate git export:**
 ```bash
 # Make changes (auto-snapshotted into @)
@@ -199,7 +204,7 @@ jj describe -m "feat: done"
 # jj shows: @  xyz123 feat: done
 # git shows: modified working directory (xyz123 doesn't exist in git)
 
-jj git push --bookmark main
+jj git push --bookmark <name>
 # Fails or pushes incomplete state
 ```
 
@@ -211,7 +216,7 @@ jj new
 #           ○  xyz123 feat: done
 # git shows: commit xyz123 "feat: done" (HEAD detached)
 
-jj git push --bookmark main
+jj git push --bookmark <name>
 # Works correctly, xyz123 is a real git commit
 ```
 
@@ -635,7 +640,7 @@ Maintain `docs/experiments.md` in repository:
 jj describe -r 'description(glob:"*[exp-N]*")' -m "[exp-N:review] ..."
 jj git push --bookmark exp-N
 
-# Review → Integrated (via rebase)
+# Review → Integrated (via rebase; where a direct push to main is permitted, else open a PR from exp-N)
 jj rebase -s 'main..exp-N' -d main
 jj bookmark set main -r exp-N
 jj git push --bookmark main
@@ -1030,7 +1035,7 @@ Rebase winner onto main (preserves commit history):
 # Rebase experiment commits onto main
 jj rebase -s 'main..exp-1-winner' -d main
 
-# Move main bookmark to include these commits
+# Move main bookmark, where a direct push to main is permitted; else push exp-1-winner and open a PR
 jj bookmark set main -r exp-1-winner
 
 # Push
@@ -1048,7 +1053,7 @@ jj describe -m "feat: feature from experiment 1
 Squashed from exp-1-winner.
 Includes: ..."
 
-# Move main bookmark
+# Move main bookmark, where a direct push to main is permitted; else bookmark @ under a task name, push that and open a PR
 jj bookmark set main -r @
 
 # Push
@@ -1095,7 +1100,7 @@ jj describe -m "[exp-4] feat: add experimental cache
 
 Behind EXPERIMENTAL_CACHE feature flag."
 
-# Merge to main
+# Merge to main, where a direct push to it is permitted; else open a PR from a task bookmark
 jj bookmark set main -r @
 jj git push --bookmark main
 
@@ -1199,10 +1204,10 @@ jj bookmark track <name>@<remote>
 # Push bookmark
 jj git push --bookmark <name>
 
-# Push all changed bookmarks
+# Push all changed bookmarks (main included, if it moved)
 jj git push --all
 
-# Push all tracked bookmarks
+# Push all tracked bookmarks (main included, if it moved)
 jj git push --tracked
 ```
 
@@ -1216,8 +1221,8 @@ Symbols indicating commit state:
 - `~` - History truncated (more commits exist but are hidden)
 
 ```bash
-# After push, log shows only unpushed commits
-jj git push --bookmark main
+# Once main has advanced on the remote, log shows only unpushed commits
+jj git fetch
 jj log  # Shows @ and maybe a few commits, then ~
 
 # The ◆ symbol marks immutable commits (on remotes)
@@ -1376,7 +1381,7 @@ jj git init --colocate         # Initialize colocated repo
 jj git clone <url>             # Clone git repo with jj
 jj git fetch                   # Fetch from remote
 jj git push --bookmark <name>  # Push bookmark
-jj git push --all              # Push all changed bookmarks
+jj git push --all              # Push all changed bookmarks (main included, if it moved)
 ```
 
 ### Session operation summary

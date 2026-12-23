@@ -5,6 +5,8 @@ disable-model-invocation: true
 ---
 Triage a broken nixpkg after flake update.
 
+This skill is of use only in the repository that publishes it: the files it names are that repository's own overlays and guide.
+
 Error from: [nix flake check / darwin-rebuild switch / nix build ...]
 
 ```
@@ -16,8 +18,8 @@ $ARGUMENTS
 | Scenario | Strategy | File |
 |----------|----------|------|
 | Single package broken | Stable fallback | modules/nixpkgs/overlays/stable-fallbacks.nix |
-| Tests fail only | Build modification | modules/nixpkgs/overlays/overrides.nix |
-| Fix exists in PR | Upstream patch | modules/nixpkgs/overlays/channels.nix |
+| Tests fail only | Build modification | modules/nixpkgs/overlays/`<package>`.nix, named in `overlayOrder` in modules/nixpkgs/compose.nix |
+| Fix exists in PR | Upstream patch | modules/nixpkgs/overlays/`<package>`.nix, named in `overlayOrder` in modules/nixpkgs/compose.nix |
 | Multiple packages broken | Flake.lock rollback | flake.lock |
 
 ## Context to load
@@ -30,7 +32,8 @@ Documentation:
 Current overlays (see existing patterns):
 @modules/nixpkgs/overlays/stable-fallbacks.nix
 @modules/nixpkgs/overlays/channels.nix
-@modules/nixpkgs/overlays/overrides.nix
+@modules/nixpkgs/overlays/mactop.nix
+@modules/nixpkgs/compose.nix
 
 Architecture (if needed):
 @packages/docs/src/content/docs/development/architecture/adrs/0017-deferred-module-composition-overlay-patterns.md

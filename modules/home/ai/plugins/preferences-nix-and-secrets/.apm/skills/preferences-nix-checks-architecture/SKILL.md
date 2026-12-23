@@ -203,14 +203,14 @@ An evaluator that ignores the limit, as iets does on macOS, never restarts its w
 ### One package set per system
 
 Instantiating nixpkgs is not free: each instantiation costs about 40 MiB and 0.1 to 0.2 s of evaluation before anything is built.
-This repository had about 29 instantiations, one per machine, home, and probe, where four (one per system) suffice.
+One repository had about 29 instantiations, one per machine, home, and probe, where four (one per system) suffice.
 The package set must be instantiated once per system and consumed by machines and homes through `nixpkgs.pkgs`, not re-imported per configuration.
 `preferences-nix-development` documents the mechanism and the hard constraint that applies when an upstream input instantiates its own nixpkgs.
 
 ### System gating
 
 A check whose derivation would be identical on every system belongs to exactly one system, gated with `lib.optionalAttrs (system == "x86_64-linux")`.
-Structural checks over inventory, configuration values, or repository files are of this kind, and the modules under `modules/checks/structure/` and most of `modules/checks/` are gated this way.
+Structural checks over inventory, configuration values, or repository files are of this kind.
 A check whose derivation genuinely differs per platform must stay per system: packages, dev shells, built executables, and NixOS or home-manager module branches gated on platform all produce different derivations and can fail independently.
 
 Both error directions are real.
@@ -475,7 +475,7 @@ Rung 1 has no exception because no machine goes without a machine check.
 A machine whose toplevel is too costly to build in CI still has one, which builds only a text file holding the toplevel's drvPath with its string context discarded: evaluating it evaluates the configuration, its assertions and every fleet obligation, and building it builds nothing of the machine.
 The host registry states which form each machine's check takes, and refuses the evaluate-only form for a machine that is deployed.
 
-A fact about our own pure logic belongs in an in-process unit test of that function, such as a nix-unit suite in a `lib.test.nix` that sits beside the `lib.nix` it tests, or a language-native test runner for non-Nix code.
+A fact about the repository's own pure logic belongs in an in-process unit test of that function, such as a nix-unit suite in a `lib.test.nix` that sits beside the `lib.nix` it tests, or a language-native test runner for non-Nix code.
 
 The corollary is the rule an agent applies in review: a check that can be replaced by a cheaper rung of the ladder without losing a failure mode must be.
 A check that cannot name a plausible incorrect implementation it would catch, and that nothing else catches, has no rung at all and is deleted rather than re-pinned.
