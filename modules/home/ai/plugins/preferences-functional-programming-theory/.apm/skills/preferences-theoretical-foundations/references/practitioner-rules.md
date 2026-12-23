@@ -111,14 +111,78 @@ See internal-language.md for the existential-grade frontier and why static pinni
 
 ## Rule 7 — keep a type-checkable Lean spec the implementation mirrors
 
-Keep a type-checkable Lean architecture file for any component worth getting right, regardless of the implementation language, and let it be the spec the implementation mirrors.
-This is how we partially realize the typed ideal today even when the runtime is untyped: the Lean file is where illegal states are made unrepresentable (Rule 1), where the projection homomorphism is proved rather than merely tested (Rule 3), and where grades are pinned or shown existential (Rule 6).
-The implementation in the runtime language is then a mirror of that spec, and the gap between them is the thing verification closes.
+Keep, wherever feasible, one Lean specification for every codebase, regardless of the implementation language.
+It is the map of the whole: the types and which states they allow, the transformations between them, the interfaces to storage and other effects, and which part may depend on which.
+It has to type-check, and it need not prove anything.
+That is what earns its place, even where it repeats the implementation's types: it holds the parts together without the details of the code, so no further case has to be made for it.
+People and agents work on that map alone, before and beside the code, and then write the code that realizes it.
+Where a map is not feasible, say so in one line in the repository's development documentation, with the reason.
+
+For example, this much already says how a small system fits together:
+
+```lean
+set_option autoImplicit false
+
+inductive Run where
+  | open (started : Nat)
+  | closed (started ended : Nat) (ordered : started ≤ ended)
+
+inductive Command where
+  | close (at_ : Nat)
+
+inductive Event where
+  | closed (at_ : Nat)
+
+inductive Refusal where
+  | alreadyClosed
+  | endsBeforeStart
+  | conflict
+
+structure Version where
+  position : Nat
+
+structure Store (m : Type → Type) where
+  history : m (List Event × Version)
+  append : (decidedOn : Version) → List Event → m (Except Refusal Version)
+
+structure Architecture (m : Type → Type) where
+  decide : Command → Run → Except Refusal (List Event)
+  evolve : Run → Event → Run
+  store : Store m
+  handle : Command → m (Except Refusal Version)
+```
+
+**Set `autoImplicit` to `false`, in the lakefile or in every file.**
+By default Lean takes an unknown name in a signature for a new variable.
+Rename `Version` in the example without that line, and the file still type-checks, with `append` and `handle` now taking any type in its place; with the line, Lean reports the unknown name.
+
+A map that type-checks can still describe a fault, so let the types prevent it.
+Here `append` demands the version the decision was made on, so whoever writes a save has to say which one it was.
+
+How to work with it:
+
+- **Change the map first.** A change of design starts there, is settled there, and then goes into the code.
+- **Leave open what is open.** A function whose behaviour is not settled stands as a signature in a structure, as above, and not as a definition with `sorry`.
+- **Write a rule out where it can be computed.** A `decide` written as a Lean function runs, and the implementation can be compared with it.
+- **Prove only what earns it.** Whether a promise needs a proof is a separate and later question, which preferences-validation-assurance answers; the map is kept either way.
+
+Only the first of these is the rule; the others keep a map from drifting away from the code, and a codebase adds them in this order as it can afford them:
+
+1. It type-checks before every merge, with `autoImplicit` off.
+2. Every part of the map names what realizes it or says why nothing does, and every public item of the code is in the map or on a list of exceptions with reasons.
+3. The dependencies between the parts of the code are the ones the map allows.
+4. The functions of the map are run, and their results are compared with those of the code.
+
+When the map and the code disagree, someone decides which of them is wrong.
+Never regenerate the map from the code: it would then always agree and say nothing.
+
+This is how we partially realize the typed ideal today even when the runtime is untyped: the Lean file is where illegal states are made unrepresentable (Rule 1), where the projection homomorphism can be proved rather than merely tested (Rule 3), and where grades are pinned or shown existential (Rule 6).
+The implementation in the runtime language is then a mirror of that spec, and tests, or for some promises a proof, close the gap between them.
 
 The check depends on the implementation language.
 When the implementation is Rust, hand the verified round trip to a sibling: refinement-driven-development owns the Lean-to-Rust lowering, the lift back via translation validation, and how much mechanical correspondence is achievable; defer all verification process there.
 When the implementation is in a language without that round trip (for example Python), the correspondence is established by human review and differential testing rather than mechanically — so calibrate how much assurance that warrants per preferences-validation-assurance, which owns the check-tier and confidence-promotion model.
-Either way the Lean spec is the artifact of record; a component "worth getting right" with no type-checkable spec beside it is the violation this rule names.
+Either way the Lean spec is the artifact of record; a codebase that could have a type-checked specification and has none is the violation this rule names.
 
 ## How the rules compose
 

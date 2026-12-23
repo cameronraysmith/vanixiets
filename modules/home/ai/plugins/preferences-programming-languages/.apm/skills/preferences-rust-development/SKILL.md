@@ -22,6 +22,7 @@ This hierarchy complements FDM's emphasis on explicit, type-safe dependencies.
 Smart constructors, state machines, and strong types eliminate bug categories.
 
 **Default for new work:** Rust holds the core of an application, in one binary where relevant, with Python, Julia, Lean and Nix each in the part they do best; an existing project's language wins.
+Every codebase keeps, wherever feasible, a type-checked Lean specification of its types and architecture; the Rust types mirror it, and proofs are optional.
 [14-application-stack.md](14-application-stack.md) has the division, the libraries and their maturity.
 
 **Role in multi-language architectures:** Rust often serves as the base IO/Result layer discharging the lowest capability interface in a multi-language architecture, providing memory-safe, high-performance foundations for effect composition.

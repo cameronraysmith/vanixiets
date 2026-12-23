@@ -1,7 +1,7 @@
 ---
 name: refinement-driven-development
 description: >
-  Approximately-verifiable, refinement-driven development for type-driven domain-driven design. Use when modeling a domain as a dependently-typed Lean 4 specification, refining/lowering it to a Rust implementation, lifting the implementation back via Charon and Aeneas to check spec<->implementation correspondence (translation validation) — mechanically when tractable, otherwise via differential testing or LLM comparison — or when generating and diffing type-system diagrams of the model and implementation to track their evolution. Mechanical on-the-nose proof is the precise ideal, not a requirement; its absence is not a failure of the method.
+  Approximately-verifiable, refinement-driven development for type-driven domain-driven design. Use when modeling a domain as a dependently-typed Lean 4 specification, refining/lowering it to a Rust implementation, checking that the implementation still corresponds to the specification — by differential tests against the executable specification as the default, and by lifting the code back via Charon and Aeneas and proving it (translation validation) for the promises that earn a proof — or when generating and diffing type-system diagrams of the model and implementation to track their evolution. The specification is kept by default; proof is optional.
 ---
 
 # Refinement-driven development
@@ -9,6 +9,10 @@ description: >
 Refinement-driven development is a methodology for building a domain implementation by writing its specification first as a dependently-typed Lean 4 model, refining and lowering that model into Rust, and then lifting the Rust back into Lean to check that the implementation still corresponds to the spec.
 The portmanteau TD³ — type-driven development plus domain-driven design — is a convenient recall aid for the stance, and the name itself is anchored in the refinement calculus of Back and von Wright and of Morgan, where an implementation refines a specification under the ⊑ order.
 In one breath: specify in Lean, refine and lower to Rust, lift the Rust back through Charon and Aeneas, then check the lifted model against the original spec, and iterate.
+
+The first step stands on its own.
+Every codebase keeps a type-checked Lean specification of its types and architecture wherever feasible, whether or not anything is ever lifted or proved; `preferences-theoretical-foundations` has that rule, Rule 7 in `references/practitioner-rules.md`.
+What is chosen case by case is how far the later steps go.
 
 ## The loop
 
@@ -25,7 +29,9 @@ Charon translates Rust into LLBC, the borrow-explicit Low-Level Borrow Calculus 
 Aeneas then translates LLBC into a pure functional Lean model by symbolic execution, with backward functions modeling `&mut`; Aeneas also targets Coq, F*, and HOL4, but this skill uses the Lean backend.
 Open `references/lift-charon-aeneas.md` for the symbolic-execution account and the Nix-flake invocations.
 
-The third leg, *check*, establishes refinement (the ⊑ order) or functional / observational equivalence between the lifted model and the original spec.
+The third leg, *check*, gathers evidence that the implementation agrees with the original spec.
+By default that evidence is testing: the executable Lean spec is the oracle, and the Rust code runs against it on generated cases, with no lift.
+For a promise that earns a proof, the lifted model is shown to refine the spec (the ⊑ order) or to be functionally or observationally equivalent to it.
 The discipline of producing an artifact and then proving it matches the spec a posteriori is translation validation, after Pnueli, Siegel, and Singerman.
 Open `references/check-translation-validation.md` for the three check tiers and `references/methodology.md` for the full iteration cycle.
 
@@ -40,21 +46,24 @@ See `references/vocabulary.md` for the full term mapping and the hazard in detai
 
 Reach for this methodology when you are modeling a domain as a dependently-typed Lean 4 specification and want the type system to make illegal states unrepresentable before any code exists.
 Reach for it when refining and lowering such a spec to a Rust implementation while keeping the implementation honest to the model.
-Reach for it when lifting a Rust implementation back to Lean to check spec-to-implementation correspondence, whether mechanically when a proof is tractable, via differential testing when it is not, or via LLM comparison as the loosest tier.
+Reach for it when checking that a Rust implementation still corresponds to its Lean specification: by differential and property tests as the default, by lifting it back and proving the correspondence for a promise that earns that, or by LLM comparison as the loosest tier.
 Reach for it, too, when you want to generate and diff type-system diagrams of the model and the implementation to track how they drift apart and back together over the loop's iterations.
 
-Do not reach for it when the domain need not be lifted or verified at all, where the ceremony of the round trip buys nothing.
+Do not lift or prove where that buys nothing; the specification is still kept and type-checked, and the code is tested against it.
 Do not reach for it when the goal is simply to transpile Rust to C: that is Eurydice's job, not this skill's, and the lift-and-check round trip would be wasted effort.
 Do not reach for it for the schema-factored subset of a Lean spec, the product-oriented columnar, table, and record data-schema types that lower through LinkML multi-target codegen rather than the Charon/Aeneas round trip.
 This is the lowering-path bifurcation defined in full by preferences-data-modeling: this skill owns only the domain-direct algebra round trip, while the schema-factored leg belongs to that hub, with the spec-anchored Lean → LinkML → bindings instance being nucleus-platform.
 
 Before the first refine → lift → check cycle on a new machine, confirm each tool is present and version-matched and stand up the Lean backend the check leg needs; `references/toolchain-setup.md` covers that one-time setup and a tier-0 smoke test.
 
-## Mechanical proof is the ideal, not a requirement
+## Tests are the default evidence, proof is for what earns it
 
-The precise ideal is an on-the-nose mechanical proof that the lifted model refines or equals the spec, but its absence is not a failure of the method.
-When a mechanical proof is intractable, differential testing or LLM comparison still discharges the check at a weaker but honest tier, and the methodology remains sound.
-This honesty principle is developed in `references/mathematics.md` (the adjunction framing and its three honesty notes) and operationalized in `references/check-translation-validation.md` (the three tiers and the ideal-not-requirement stance).
+Compare the Rust code with the executable specification on generated cases and generated sequences of commands.
+Lift the code into Lean and prove the correspondence only for a promise that passes the rule in `preferences-validation-assurance`, "How far to verify a promise": running code depends on it, a failure is costly or cannot be undone, and generated cases cannot reach what would cause it.
+The lift limits which Rust can be used, so it is spent where it changes what can be claimed.
+
+A mechanical proof is the strongest result, and its absence is not a failure of the method.
+`references/check-translation-validation.md` has the three tiers and how to choose, and `references/mathematics.md` the adjunction framing with its three honesty notes.
 
 This skill's obligation is *P* ⇒ *S*, the refinement leg; its companion, *W* ∧ *S* ⇒ *R* — the satisfaction argument that the specification discharges the requirement in the presence of the world — is owned by `preferences-requirements-engineering`.
 
@@ -69,7 +78,7 @@ This skill's obligation is *P* ⇒ *S*, the refinement leg; its companion, *W* �
 | [`references/refine-and-lower.md`](references/refine-and-lower.md) | Forward Lean → Rust, the Aeneas/Charon-safe Rust subset, and ownership-intent annotations |
 | [`references/lift-charon-aeneas.md`](references/lift-charon-aeneas.md) | Charon then Aeneas, symbolic execution, backward functions, and Nix-flake invocation |
 | [`references/toolchain-setup.md`](references/toolchain-setup.md) | Confirming the toolchain works before starting, the tier-0 translation-validation smoke test, and the Lean backend (lake/elan/cache) setup |
-| [`references/check-translation-validation.md`](references/check-translation-validation.md) | The three check tiers, refinement vs equivalence, and the ideal-not-requirement stance |
+| [`references/check-translation-validation.md`](references/check-translation-validation.md) | The three check tiers, tests as the default evidence, refinement vs equivalence, and when a proof is worth its cost |
 | [`references/diagramming.md`](references/diagramming.md) | The type-graph.json schema spec, the three emitters as specification, Mermaid v1, SVG fallback, and future work |
 | [`references/prior-art-idris2.md`](references/prior-art-idris2.md) | Lessons mined from ironstar and the later Idris2 → Lean 4 test exercise |
 

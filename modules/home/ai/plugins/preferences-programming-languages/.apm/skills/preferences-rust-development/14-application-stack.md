@@ -14,7 +14,7 @@ Other languages keep what they do best:
 
 | Language | Its part |
 |---|---|
-| Lean 4 | The specification the Rust domain types mirror (`refinement-driven-development`) |
+| Lean 4 | The specification of the codebase's types and architecture, written first and type-checked throughout; the Rust types mirror it, and it need not prove anything (`preferences-theoretical-foundations`) |
 | Nix | Builds, checks and environments |
 | Python | The interface people and libraries use for modelling, and a home for what only it has, such as JAX and BayesFlow (`preferences-python-development`) |
 | Julia | Numerical simulation, called from Python |

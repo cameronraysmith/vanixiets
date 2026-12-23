@@ -21,8 +21,9 @@ That theorem makes the lift itself trustworthy; the per-program correspondence b
 ## The governing principle: mechanization when available, never required
 
 State this first because it governs everything below.
-The check leg takes advantage of mechanization whenever it is available and tractable, but it never *requires* mechanization.
-The three tiers form a fallback ladder, not a checklist every artifact must pass.
+Tests against the specification are the default evidence, and mechanical proof is for a promise that earns its cost.
+The check leg uses mechanization where it pays, and never *requires* it.
+The three tiers are choices for each obligation, not a checklist every artifact must pass.
 
 Mechanical on-the-nose proof — a machine-checked proof, re-validated by the Lean kernel, that the lifted model refines or is equivalent to the spec — is the precise *ideal*.
 It is not a requirement, and its absence is not a failure of the loop.
@@ -129,7 +130,16 @@ A refinement obligation in this setting says: under the precondition, the functi
 
 ## Tier 2 — differential testing with Plausible
 
-When a tier-1 proof is not yet available, or as a fast preliminary sanity check before investing in one, tier 2 gathers empirical evidence for functional equivalence by property-based testing.
+Tier 2 is where an obligation starts, and most stay there.
+It has two forms:
+
+- **Against the Rust code, without a lift.** The executable Lean specification is the oracle. Generate inputs and sequences of commands, run both the specification and the Rust implementation on them, for example by passing the cases through a file or a pipe as JSON, and compare every result, the refusals included. Where the cases are few, run them all. This needs neither Charon nor Aeneas and puts no limit on the Rust that may be used, so it is the default.
+- **Against the lifted model, in Lean.** Where a lift exists already, compare the two Lean artifacts directly, as the rest of this section describes. It shows whether a proof is likely to succeed before you attempt one.
+
+In both forms show once that the comparison can fail: put a mistake into the implementation and see it reported.
+State which inputs were generated, because the evidence reaches no further.
+
+The rest of this section covers the second form.
 The hand-authored Lean spec is ordinary executable Lean, and the Aeneas-lifted model is also executable Lean over the `Result` monad, so the two can be tested against each other directly: generate many random inputs and check that the spec's output agrees with the lifted model's output (the ≈ relation), collecting statistical evidence for the ≈-identity short of a proof.
 
 The framework is Plausible, Lean's QuickCheck-style property-based testing library (upstream `leanprover-community/plausible`).
@@ -163,14 +173,15 @@ So nothing tier 3 emits — judgment or proof — can corrupt the soundness esta
 
 ## Choosing a tier
 
-The tiers are a fallback ladder ordered by the strength of the guarantee they yield: tier 1 gives a kernel-checked proof, tier 2 gives statistical evidence, tier 3 gives a triage judgment.
-Always prefer the strongest tier that is *tractable* for the obligation at hand.
-The judgment criteria are finickiness and compute cost, not a wall-clock threshold.
+The tiers differ in the strength of what they yield: tier 1 gives a kernel-checked proof, tier 2 gives evidence from generated cases, tier 3 gives a triage judgment.
+Start at tier 2, and move an obligation to tier 1 only when it passes the rule in `preferences-validation-assurance`, "How far to verify a promise".
+Then ask whether the code is small and stable enough to stay in the subset that lifts; concurrent and unsafe code is not.
 
-Reach for tier 1 when the mechanical proof is tractable and not excessively finicky or compute-intensive — when the canonical `unfold`/`step`/`scalar_tac` idiom, or a short `split`/`simp_all`/`scalar_tac` combination, plausibly closes the goal.
-Drop to tier 2 when a proof is achievable in principle but the proof engineering is currently too finicky to be worth it, or when you want fast empirical confidence before committing proof effort; differential testing buys evidence cheaply and surfaces counterexamples that redirect the refine iteration.
-Fall to tier 3 when even framing the obligation for mechanization is premature — when you first need to know *whether* the spec and lifted model plausibly agree before deciding where proof or testing effort should go.
+Attempt tier 1 for such an obligation when the proof is tractable: when the canonical `unfold`/`step`/`scalar_tac` idiom, or a short `split`/`simp_all`/`scalar_tac` combination, plausibly closes the goal.
+Stay at tier 2 when the rule does not ask for more, or when the proof engineering would cost more than the promise is worth; that is a normal end state, recorded as tested and not as proved.
+Fall to tier 3 when even framing the obligation as a test is premature, when you first need to know *whether* the spec and the implementation plausibly agree before deciding where effort should go.
 
 Deliberately, there is no hard wall-clock cutoff for this decision.
 A proof that is tractable but slow is still tier 1; a proof that is fast to attempt but reliably finicky may be better served by tier 2 evidence plus an open obligation.
-The criterion is the engineering judgment of finickiness and compute cost against the value of the guarantee, and the governing principle stands above all three tiers: the mechanical on-the-nose proof is the precise ideal, its absence is not a failure, and any obligation left below tier 1 is an honest open item that the next refine iteration — or a later, less finicky proof attempt — can pick up.
+The criterion is the cost of the proof against the value of the guarantee.
+A mechanical proof remains the strongest result there is; its absence is not a failure, and an obligation covered by tests is reported as exactly that.
