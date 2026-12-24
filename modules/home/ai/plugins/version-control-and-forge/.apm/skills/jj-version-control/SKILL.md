@@ -73,8 +73,7 @@ When an agent detects `.jj/` alongside `.git/` in a repository root, jj colocate
 Detached HEAD is normal and expected in this configuration — do not attempt to reattach it.
 The combined signal means the agent should adopt the jj workflow described in this skill, with the multi-parent development join as the default operating mode for sessions with multiple active chains.
 
-For quick command orientation, see `jj-summary`.
-For comprehensive command reference, see `jj-workflow`.
+For jj commands and what goes wrong with them, see `jj-workflow`.
 For git-mode equivalents, see `preferences-git-version-control`.
 
 ## Bookmark workflow

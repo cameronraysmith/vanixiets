@@ -82,7 +82,7 @@ When a newly published plugin is not yet visible to `apm marketplace browse`, fo
 ## Transitive dependencies
 
 A plugin group may declare its own remote apm dependencies, which are installed along with it.
-The `preferences-code-and-collaboration-conventions` group, for example, declares `theclaymethod/unslop`, a prose-editing skill.
+The `preferences-code-and-collaboration-conventions` group, for example, declares the `uncomment` skill of `polylint/uncomment`, for removing source comments.
 The `planning-and-development` group likewise declares `schpet/linear-cli`, the upstream skill for the linear CLI that its `openspec-linear-sync` skill drives.
 The lockfile records a hash for every deployed file, so its size grows with the total deployed payload rather than with the number of direct dependencies.
 

@@ -84,7 +84,7 @@ The groups with remote dependencies need the network: `just agents marketplace-r
 
 ## Skills CLI
 
-`npx skills add cameronraysmith/vanixiets` lists and installs the 115 first-party skills one by one (`--list`, `--skill <name>`); it finds them through the root `skills.sh.json`, because its default search stops above `<group>/.apm/skills/<name>`.
+`npx skills add cameronraysmith/vanixiets` lists and installs the 114 first-party skills one by one (`--list`, `--skill <name>`); it finds them through the root `skills.sh.json`, because its default search stops above `<group>/.apm/skills/<name>`.
 A group's tree URL, `npx skills add https://github.com/cameronraysmith/vanixiets/tree/main/modules/home/ai/plugins/<group>`, offers that group's skills.
 Neither route installs remote skills or instructions groups.
 The `skills-cli-discovery` check (x86_64-linux) runs the skills CLI that `llm-agents` pins against a copy of the repository and fails unless it lists exactly the first-party skill directories and installs one with `--skill` unchanged.
@@ -96,7 +96,7 @@ In the Claude desktop app, Customize > Plugins > Add marketplace takes the same 
 Each of the 18 skill groups is one plugin whose entry carries `skills: ["./.apm/skills"]`, `strict: false` and no version, so installs follow the repository's commits.
 
 The plugins carry only first-party skills.
-The 96 remote skills reach users only through apm or this repository's home-manager configuration, and the four `agent-context-*` groups are not offered to Claude.
+The 95 remote skills reach users only through apm or this repository's home-manager configuration, and the four `agent-context-*` groups are not offered to Claude.
 On a machine where home-manager already delivers the skills to `~/.claude/skills`, installing a plugin loads its skills a second time, namespaced as `<group>:<skill>`.
 
 Two behaviours the Claude file relies on are observed, not documented: that Claude installs a manifest-free entry whose skills sit in the hidden `./.apm/skills` (world assumptions A217 for Claude Code, A218 for the desktop app), and that a plugin without any version follows the marketplace's commits (A219).
@@ -163,7 +163,7 @@ The topical grouping is preserved below as a maintained orientation layer; the i
 No directory listing or harness catalog reveals these clusters, because the skills that belong together conceptually are scattered across different apm packages by design — each package groups by publication concern (conceptual foundation vs. operational workflow), not by topic.
 The clusters below are drawn directly from the removed index's existing bullet ordering; grouping boundaries were not invented, only named and mapped to the packages the member skills live in.
 
-- **Conventions and version-control hygiene** — `preferences-style-and-conventions`, `preferences-git-version-control`, `preferences-prose-clarity`, `preferences-essential-complexity`, `preferences-git-history-cleanup`, `preferences-comment-cleanup` (all `preferences-code-and-collaboration-conventions`); `jj-summary`, `jj-workflow`, `jj-history-cleanup` (`version-control-and-forge`).
+- **Conventions and version-control hygiene** — `preferences-style-and-conventions`, `preferences-git-version-control`, `preferences-prose-clarity`, `preferences-essential-complexity`, `preferences-git-history-cleanup`, `preferences-comment-cleanup` (all `preferences-code-and-collaboration-conventions`); `jj-version-control`, `jj-workflow`, `jj-history-cleanup` (`version-control-and-forge`).
 - **Documentation, planning governance, and session/agent orchestration** — `preferences-documentation`, `preferences-change-management` (`preferences-code-and-collaboration-conventions`); `agentic-planning-development-workflow`, `linear-project-management` (`planning-and-development`); `meta-session-resume`, `meta-search-sessions`, `meta-orchestrator-initiate`, `meta-orchestrator-checkpoint` (`agent-orchestration-and-meta-tooling`); `using-superpowers` (remote apm dependency, not one of the 18 first-party packages).
 - **Domain modeling and event-driven architecture** — `preferences-architectural-patterns`, `preferences-architecture-diagramming`, `preferences-domain-modeling`, `preferences-discovery-process`, `preferences-collaborative-modeling`, `preferences-bounded-context-design` (`preferences-domain-driven-architecture`); `preferences-event-sourcing`, `preferences-event-modeling` (`preferences-event-driven-systems`).
 - **Theoretical foundations and formal refinement** — `preferences-algebraic-data-types`, `preferences-theoretical-foundations` (`preferences-functional-programming-theory`); `spec-anchored-architecture`, `design-model-checking`, `refinement-driven-development`, `preferences-requirements-engineering`, `satisfaction-argument-audit` (`formal-specification-and-refinement`).
@@ -176,7 +176,7 @@ The clusters below are drawn directly from the removed index's existing bullet o
 
 Three separate, independently-operated mechanisms currently suppress or withhold a skill, and nothing before this section collected them in one place.
 
-1. **`disable-model-invocation: true` frontmatter**, set per skill, prevents that skill from auto-triggering on a description match; the skill is still delivered and still invocable by explicit name or slash command. 15 of the 115 skills in this corpus carry the flag set to `true`, and 2 carry it explicitly set to `false`. Factually, all 15 are operational or command-style skills — meta-tooling commands, the event-modeling session, document-conversion utilities, and git/jj/nix operational commands — and none of them are `preferences-*` conceptual-foundation skills; no `preferences-*` skill in this corpus carries the flag.
+1. **`disable-model-invocation: true` frontmatter**, set per skill, prevents that skill from auto-triggering on a description match; the skill is still delivered and still invocable by explicit name or slash command. 15 of the 114 skills in this corpus carry the flag set to `true`, and 2 carry it explicitly set to `false`. Factually, all 15 are operational or command-style skills — meta-tooling commands, the event-modeling session, document-conversion utilities, and git/jj/nix operational commands — and none of them are `preferences-*` conceptual-foundation skills; no `preferences-*` skill in this corpus carries the flag.
 2. **The delivery exclusion list** (`excludedUpstreamSkills` in `../skills/default.nix`) removes a skill from every delivered harness target (`~/.claude/skills`, `~/.factory/skills`, codex, opencode) even though the skill still exists in the composed tree. It currently withholds `tdd`, `writing-for-agents`, `linear-cli` and `openspec`, each for a documented reason in that file.
 3. **A named reference with an explicit loading condition**, in `../../tools/agents-md.nix` (this file's sibling), states a skill's name in the generated context text alongside a stated condition for when to load it, rather than inlining the skill's full body via a path-based force-load prefix and bypassing both delivery and description-based discovery. Only one skill carries this treatment; see "Archived skill index" below for the one that used to carry the old `@` force-load prefix instead.
 
@@ -201,7 +201,6 @@ Each entry's reference below is normalized to a bare skill name rather than repr
 - essential complexity (complexity pays rent in domain invariants; refinement-chain care scaling; falsifiable rigor, sorry-debt): `preferences-essential-complexity`
 - git history cleanup: `preferences-git-history-cleanup`
 - comment cleanup (uncomment-driven noise-comment removal, load-bearing marker preservation; operational arm of the code-comments policy): `preferences-comment-cleanup`
-- jj version control: `jj-summary`
 - jj workflow (full): `jj-workflow`
 - jj history cleanup (atomic reorder/squash/split, conventional-commit narrative; jj analog of git history cleanup): `jj-history-cleanup`
 - documentation (three tiers — user-facing Diataxis, development AMDiRE, and the local README hierarchy with its index/leaf roles and earns-its-place bar; prose defers to prose-clarity, diagrams to architecture-diagramming): `preferences-documentation`
