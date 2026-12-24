@@ -7,6 +7,7 @@ An agent session redeploys a fleet host by asking the fleet deployer on cinnabar
 The deployer deploys only commits already on `main`, only to hosts the requester may reach, one deploy per host at a time.
 It answers with the log and one exit status that covers the deploy and a health check after it.
 The design is the `delegate-fleet-deploys` change (CAM-115).
+What the operator does, from releasing a commit to answering a post, is in [Releasing to the servers](/development/operations/releasing/).
 
 ## Asking for a deploy
 
@@ -57,7 +58,7 @@ A Mac's activation restarts its tincr daemon whenever its mesh host files change
 |---|---|---|
 | 0 | deployed | the host runs the commit's configuration, answers, and reports no failed unit or job, and a NixOS host starts from it |
 | 0 | released | the holds the reason names are released |
-| 3 | refused | malformed request, host outside the requester's reach, commit not on `main`, NixOS closure not built by CI, a failed `clan vars check`, a hold over 72 h, the reserved session `hand`, or a release when no hold is active or none of the active ones is the caller's to release; nothing was contacted for a deploy |
+| 3 | refused | malformed request, host outside the requester's reach, commit not on `main`, NixOS closure not built by CI, a failed `clan vars check`, a hold over 72 h, the reserved session `hand`, a Mac, or a release when no hold is active or none of the active ones is the caller's to release; nothing was contacted for such a deploy. Also a commit that names no machine key the host holds, which is read on the host after the deploy's hold was set: the hold is released and nothing is activated |
 | 4 | busy | another deploy of the host held its lock for 10 minutes, an older deploy of it has not finished, or a rollback watcher or comin on the host kept it busy for an hour, or another activation was running on it when this one was to start (the deploy's hold is released; for a watcher the reason names the command that ends it); for a release, a deploy of the host holds its lock |
 | 5 | unreachable | the host did not answer within 10 s (asleep or away); nothing was queued |
 | 6 | failed | the reason says which: nothing was activated; the activation failed and the host's watcher was stopped, the deploy's hold being released only when the host was read running another system; or the host runs the commit's configuration, confirmed and healthy, but the step that makes it the start-up system failed, gave way to a later deploy, or did not end within its 2 minutes and was stopped, which leaves unknown what the host starts from |
