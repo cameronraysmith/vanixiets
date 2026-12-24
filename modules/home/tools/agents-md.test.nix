@@ -71,11 +71,6 @@ in
 
             judge() {
               local file=$1 size scope repeated
-              size=$(wc -c < "$file")
-              if [ "$size" -gt "$budget" ]; then
-                echo "$size bytes, over the budget of $budget"
-                return 1
-              fi
               scope=$(yq --front-matter=extract '.agents' "$file")
               if [ "$scope" != '!main' ]; then
                 echo "agents is '$scope', not '!main': a top-level session would hold the rules twice"
@@ -90,6 +85,11 @@ in
               repeated=$(sed '1,/^---$/!b;d' "$file" | grep -v -e '^$' -e '^---$' | sort | uniq -d)
               if [ -n "$repeated" ]; then
                 echo "twice: $repeated"
+                return 1
+              fi
+              size=$(wc -c < "$file")
+              if [ "$size" -gt "$budget" ]; then
+                echo "$size bytes, over the budget of $budget"
                 return 1
               fi
             }

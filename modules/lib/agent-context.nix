@@ -68,6 +68,9 @@ let
       inherit fragments;
     };
     gemini = {
+      # Nearly full on workstations: an addition needs a removal, not a larger
+      # budget. The first candidate is the `inquiry-case:` sentence of core/050,
+      # which is a rule: only its owner removes it.
       budget = 21600;
       # https://antigravity.google/docs/rules/
       cap = {
@@ -97,6 +100,8 @@ let
   # The repository's AGENTS.md, as apm-context-compile composes it from the
   # fragments of the `repository` package alone.
   repository = {
+    # Nearly full: an addition needs a removal, not a larger budget. First to
+    # go: the lines of 10-repository-overview that describe the tree.
     budget = 20000;
   };
 
