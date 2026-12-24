@@ -39,7 +39,7 @@ in
           default = evaluators.stockPackage;
           defaultText = lib.literalExpression "nix-eval-jobs-stock where package is iets; null otherwise";
           readOnly = true;
-          description = "Stock nix-eval-jobs as nix-eval-jobs-stock where package is iets, for what iets refuses (import-from-derivation, --override-input, --override-flake, --repair, --help).";
+          description = "Stock nix-eval-jobs as nix-eval-jobs-stock where package is iets, for what iets refuses (--override-input, --override-flake, --repair, --help).";
         };
       };
 

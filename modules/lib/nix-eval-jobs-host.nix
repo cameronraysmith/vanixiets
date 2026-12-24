@@ -2,8 +2,8 @@
 # `memoryGiB`) and nothing else. A host whose memory holds an iets
 # evaluation of the check set gets iets as `nix-eval-jobs`, bounded in
 # workers and, on Linux, in per-worker memory, with stock beside it as
-# `nix-eval-jobs-stock` for what iets refuses (import-from-derivation,
-# --override-input, --override-flake, --repair, --help). Any other host,
+# `nix-eval-jobs-stock` for what iets refuses (--override-input,
+# --override-flake, --repair, --help). Any other host,
 # and a host whose memory is "unknown", keeps stock as `nix-eval-jobs` and
 # gets nothing else. On NixOS both names are lock-wrapped
 # (modules/nixos/nix-eval-lock.nix, which every NixOS host imports); on
