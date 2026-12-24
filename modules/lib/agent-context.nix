@@ -13,7 +13,8 @@ let
     "core/030-development-guidelines"
     "core/040-temporal-provenance-awareness"
     "core/050-operating-principles"
-    "core/060-communication"
+    "core/060-communication-head"
+    "core/060-communication-tail"
     "core/070-compositional-architecture-and-type-discipline"
     "core/080-code-comments"
     "core/090-scope-discipline"
@@ -109,6 +110,11 @@ in
     repository = withDeclaration repository;
     # Each { head; tail; } divides one former fragment; a list that names the
     # tail names the head before it.
-    splits = [ ];
+    splits = [
+      {
+        head = "core/060-communication-head";
+        tail = "core/060-communication-tail";
+      }
+    ];
   };
 }

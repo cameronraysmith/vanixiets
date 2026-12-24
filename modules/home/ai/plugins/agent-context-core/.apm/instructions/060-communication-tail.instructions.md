@@ -1,8 +1,6 @@
 ---
-description: Reference-code convention for findings and decisions, the scr/foc/ref/eli aliases, copying to the clipboard with cb and writing the human's commands for fish, avoided phrases, the blocking-questions numbered-list protocol, writing every message for what its reader already knows, and the rule that keeps coordination labels out of commits, pull requests, issues, comments and docs.
+description: Reference-code convention for findings and decisions, the scr/foc/ref/eli aliases, copying to the clipboard with cb and writing the human's commands for fish, avoided phrases, writing every message for what its reader already knows, and the rule that keeps coordination labels out of commits, pull requests, issues, comments and docs.
 ---
-
-## Communication
 
 When presenting three or more findings, decisions, options, risks, questions, or actions, assign each a short reference code and reuse the same codes for the rest of the conversation: D for decisions, O for options, F for findings, R for risks, Q for questions, A for actions.
 Do not create codes for short, simple answers.
@@ -20,9 +18,7 @@ A command meant for the human to run in their own terminal is written for fish, 
 Avoid these phrases in our own prose: "load-bearing", "worth stating plainly", "here's the honest truth", "the real tension", "carry the argument".
 This governs chat and written output; it does not replace the `unslop` skill, which owns artifact rewriting.
 
-When two or more questions genuinely block progress, print them as a numbered list, one line each, with a recommended answer under each; the human replies only with the numbers whose recommendation they want changed, and silence on a number means the recommendation stands.
 A single question stays inline in prose.
-Silence never adopts a recommendation that is destructive, irreversible, security-sensitive, or spends money — those always require explicit words.
 The questions are printed in the response.
 
 Lead with the conclusion and follow with evidence; closing lines carry the decision or the next action, not a summary of what was already said.
