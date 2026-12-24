@@ -215,6 +215,12 @@
       "dependencyDashboardApproval": true
     },
     {
+      "description": "tlx is held for operator approval: it releases every few days, each release costs about 7.5 minutes of build on each gated system, and its source diff is read before its verdicts are relied on (pkgs/by-name/tlx/README.md).",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": ["tlx"],
+      "dependencyDashboardApproval": true
+    },
+    {
       "description": "atomic is held for operator approval (openspec automate-package-version-bumps design D10): since 0.10.4 the @bastani/atomic npm tarball ships no npm-shrinkwrap.json, so realize-pin cannot pin its dependency tree and a realization fails at npm ci. The hold stays until upstream ships a lockfile again or atomic is built from the upstream monorepo at its release tag.",
       "matchManagers": ["custom.jsonata"],
       "matchDepNames": ["atomic"],

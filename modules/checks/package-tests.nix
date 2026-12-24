@@ -52,6 +52,7 @@
         ];
         secret-rotation-report = [ "unit" ];
         stack-land = [ "integration" ];
+        tlx = [ "models" ];
         transcribe-audio = [ "unit" ];
         vanixiets-docs = [
           "e2e"
@@ -156,6 +157,10 @@
             package-renovate-test-version.class = "small";
             package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "small";
+            package-tlx-test-models = {
+              class = "medium";
+              measured = false;
+            };
             package-transcribe-audio-test-unit = {
               class = "medium";
               measured = false;
@@ -222,6 +227,10 @@
             package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "medium";
             package-tart-guest-agent-test-closure.class = "small";
+            package-tlx-test-models = {
+              class = "medium";
+              measured = false;
+            };
             package-transcribe-audio-test-unit = {
               class = "medium";
               measured = false;

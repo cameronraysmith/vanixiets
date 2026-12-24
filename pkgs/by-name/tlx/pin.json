@@ -1,0 +1,31 @@
+{
+  "name": "tlx",
+  "version": "0.3.3",
+  "realizedVersion": "0.3.3",
+  "source": {
+    "githubRelease": {
+      "owner": "tlaplus-x",
+      "repo": "tlx",
+      "tagTemplate": "v{version}"
+    }
+  },
+  "artifacts": {
+    "src": {
+      "sourceBuild": {
+        "fetcher": {
+          "fetchFromGitHub": {
+            "owner": "tlaplus-x",
+            "repo": "tlx"
+          }
+        },
+        "hash": "sha256-K5doxtKVNuHwHp9P47InG6RTqcgIAQhJRRK8dXqPpQs=",
+        "depsHash": {
+          "cargo": {
+            "hash": "sha256-MCraxYdny/0JX6zF9vCawwn5u71J1xUiE/B2hRMs83g="
+          }
+        }
+      }
+    }
+  },
+  "companions": []
+}
