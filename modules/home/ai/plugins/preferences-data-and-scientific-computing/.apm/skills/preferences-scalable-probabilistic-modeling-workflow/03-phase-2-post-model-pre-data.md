@@ -1,7 +1,7 @@
 # Phase II: post-model, pre-data
 
 This phase develops, validates, and calibrates the model and inference machinery entirely on simulated data, before any observed data enters the analysis.
-It corresponds to Stages 4-5 of the general iterative methodology in `preferences-scientific-inquiry-methodology` section 03.
+It corresponds to Stages 4-5 in `preferences-scientific-inquiry-methodology` §"The iterative methodology".
 
 ## Step 4: model development
 

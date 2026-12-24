@@ -16,7 +16,7 @@ The reproduction then stays in the suite permanently as a regression witness, so
 The reproduction is subject to the same Gate 1 routing as any other proposition (`references/is-bdd-the-right-tool.md`).
 A defect in observable domain behavior is reproduced as a scenario at the public surface.
 A defect that is really a dependency-compatibility break — a shim that stopped importing, an upstream API that changed shape — is reproduced as a regression or smoke test, not as a scenario, because dressing an import check in Gherkin yields a vacuous `Given` and a `Then` that swallows the very error it should surface, which is a witness of nothing.
-A defect that violates a universal law is reproduced as a property or law test through `preferences-algebraic-laws`, since a single scenario under-constrains a proposition quantified over all inputs.
+A defect that violates a universal law is reproduced as a property or law test through `executable-specification-testing`, since a single scenario under-constrains a proposition quantified over all inputs.
 
 ## Severity and adequacy defer out
 

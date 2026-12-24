@@ -28,7 +28,7 @@ A milder form computes the expected value with a re-implementation that shares t
 The audit found checks whose expected values were computed by the code under test, so a defect in that code would have produced a matching defect in the expectation and the check would still have passed.
 
 The replacement states expected values independently: as literals for a small number of cases chosen to distinguish correct from plausible incorrect behaviour, or as a property that does not depend on the implementation, such as a round trip or an invariant over all inputs.
-`preferences-algebraic-laws` covers the property form.
+`executable-specification-testing` covers the property form.
 
 ## Testing upstream software or the Nix language
 

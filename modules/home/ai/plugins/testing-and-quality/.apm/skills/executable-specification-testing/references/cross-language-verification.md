@@ -67,7 +67,7 @@ The Charon/Aeneas path is *not* this cell: it is a functional translation of Rus
 
 ## TypeScript
 
-This entire row is *model knowledge*, not read from the projects' sources; `preferences-algebraic-laws` names fast-check as its vehicle.
+This entire row is *model knowledge*, not read from the projects' sources.
 PBT: fast-check (arbitraries, integrated shrinking) *(model knowledge)*.
 DbC/refinement: TypeScript has no widely-adopted native design-by-contract; the practical stand-in is runtime validators used as smart constructors (zod, io-ts) that make an invalid value uninstantiable at a boundary *(model knowledge)*.
 SMT/concolic: an explicit research gap — symbolic execution for JavaScript exists in research tools (ExpoSE, SymJS) but there is no mainstream, maintained SMT/concolic checker for TypeScript comparable to CrossHair or Kani *(model knowledge)*.

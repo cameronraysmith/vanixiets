@@ -95,7 +95,7 @@ This is why event logs are the source of truth: views are derived, disposable, a
 
 A caveat carries over from the projection-as-monoid-homomorphism result.
 The per-event projection is a monoid homomorphism only over an exact aggregation monoid; IEEE-754 float addition is not associative, so a float-aggregating view is not a true homomorphism and resharded rollups can disagree.
-The strict-homomorphism statement and its exact-monoid precondition live with the observability claim; see preferences-event-sourcing for the read-model-as-projection treatment and the algebraic-laws sibling below for the property test that exercises it.
+The strict-homomorphism statement and its exact-monoid precondition live with the observability claim; see preferences-event-sourcing for the read-model-as-projection treatment and observability-as-theorem in this skill for the property test that exercises it.
 
 ## Query caching as memoization
 
@@ -166,6 +166,6 @@ When the adjoint laws fail, the concern is telling you it has no best abstractio
 
 ## Where the adjacent material lives
 
-The strict monoid-homomorphism statement for projections, its exact-monoid precondition, and the property test `project(xs ++ ys) == project(xs) <> project(ys)` belong to the laws and event-sourcing siblings; see preferences-algebraic-laws for functor, monad, and monoid laws and property-based testing, and preferences-event-sourcing for operational projection patterns.
+The strict monoid-homomorphism statement for projections, its exact-monoid precondition, and the property test `project(xs ++ ys) == project(xs) <> project(ys)` are in observability-as-theorem in this skill; see preferences-event-sourcing for operational projection patterns.
 The conjectural unifying calculus this adjunction framing feeds into, including the initiality (not limit-point) universal property of a syntax presenting a doctrine, is developed in the internal-language material of this skill, not here.
 For the conceptual altitude that frames why a single typed calculus is the asymptote we approach rather than a built artifact, see the skill's own thesis material; this file supplies only the adjunction altitude beneath it.

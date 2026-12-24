@@ -254,5 +254,4 @@ When a feature is Chrome-only, document the degraded experience for other browse
 - `preferences-hypermedia-development` — server-connected hypermedia applications
 - `preferences-hypermedia-documents` — standalone document authoring
 - `preferences-react-tanstack-ui-development` — client-driven SPA development
-- `preferences-functional-reactive-programming` — theoretical foundations (signals as comonads, web components as coalgebras)
 - `preferences-architectural-patterns` — onion/hexagonal architecture, effect boundaries

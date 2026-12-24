@@ -1,18 +1,17 @@
 # Property-based-testing craft
 
-## The boundary to preferences-algebraic-laws (read first)
+## Algebraic laws and free theorems (read first)
 
-`preferences-algebraic-laws` owns laws-as-properties and the reasoning that produces them: the monoid, semigroup, functor, applicative, and monad laws each stated then expressed as property tests, the functor-applicative-monad abstraction hierarchy with least-power selection, and parametricity and free theorems in the Wadler "Theorems for Free!" sense.
-It treats property-based testing purely as the execution vehicle for those laws.
-It deliberately does *not* own the generative craft: generator and strategy design appears there only as incidental scaffolding to make a law test runnable, shrinking is mentioned only in passing as a framework feature, and stateful/model-based and metamorphic testing are absent entirely.
+An algebraic law, such as the associativity of a monoid or the composition law of a functor, is a property over all inputs.
+The law says what to assert, and the generator decides whether the assertion ever meets a hard case, so a law test needs the craft below as much as any other property test.
 
-This file owns exactly that unclaimed craft — how to design a generator, how shrinking works, how to model a stateful system, and how to state a metamorphic relation — and it does so cross-language, not Python-only.
+This file covers how to design a generator, how shrinking works, how to model a stateful system, and how to state a metamorphic relation, and it does so cross-language, not Python-only.
 
 One reclassification is forbidden.
-The equation `map(f).filter(p) == filter(p ∘ f).map(f)` is a *free theorem* derived from a polymorphic type by parametricity; `preferences-algebraic-laws` owns it as such.
+The equation `map(f).filter(p) == filter(p ∘ f).map(f)` is a *free theorem* derived from a polymorphic type by parametricity.
 It is not a metamorphic relation and must not be re-presented as one in the metamorphic section below.
 The distinction is real: a free theorem is entailed by the type and needs no test to be true (a test only guards against an implementation that breaks parametricity, e.g. via reflection), whereas a metamorphic relation is a chosen, domain-specific relationship between two runs of a function whose single output has no independent oracle.
-The event-sourcing fold and reconstruction laws are likewise pure catamorphism properties owned by `preferences-algebraic-laws`; a stateful/model-based test over the same event-sourced domain is a different construction (a command sequence against a reference model), and the overlap is of subject, not of ownership.
+The laws of event replay are fold properties, stated in `preferences-event-sourcing` under "Laws for replay"; a stateful/model-based test over the same event-sourced domain is a different construction (a command sequence against a reference model).
 
 ## Generator and strategy design
 

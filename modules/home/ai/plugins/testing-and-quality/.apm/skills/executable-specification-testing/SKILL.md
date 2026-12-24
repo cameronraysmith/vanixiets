@@ -1,6 +1,6 @@
 ---
 name: executable-specification-testing
-description: Author one executable predicate and consume it three ways without redeclaration — runtime contract enforcement, property-test strategy inference, and SMT/concolic checking — and own the property-based-testing craft (generator and strategy design, shrinking mechanics, stateful and metamorphic testing) alongside design-by-contract as a named modality and the SMT/concolic rung. Load when wiring icontract, icontract-hypothesis, and CrossHair against a single contract; designing a generator, strategy, or shrinker; writing a stateful/model-based or metamorphic property test; placing a technique on the example-to-proof rigor ladder; or choosing between samplers and solvers. Routes the algebraic law catalogue and parametricity to preferences-algebraic-laws, the Lean-to-Rust round trip and Charon/Aeneas to refinement-driven-development, and severity, confidence, and the validation ladder to preferences-validation-assurance. Points up to atdd-outer-loop, whose Gate 1 loads this skill.
+description: Author one executable predicate and consume it three ways without redeclaration — runtime contract enforcement, property-test strategy inference, and SMT/concolic checking — and own the property-based-testing craft (generator and strategy design, shrinking mechanics, stateful and metamorphic testing) alongside design-by-contract as a named modality and the SMT/concolic rung. Load when wiring icontract, icontract-hypothesis, and CrossHair against a single contract; designing a generator, strategy, or shrinker; writing an algebraic-law, stateful/model-based or metamorphic property test; placing a technique on the example-to-proof rigor ladder; or choosing between samplers and solvers. Routes the laws of event replay to preferences-event-sourcing, the Lean-to-Rust round trip and Charon/Aeneas to refinement-driven-development, and severity, confidence, and the validation ladder to preferences-validation-assurance. Points up to atdd-outer-loop, whose Gate 1 loads this skill.
 ---
 
 # Executable specification testing
@@ -8,7 +8,7 @@ description: Author one executable predicate and consume it three ways without r
 This skill owns the family of techniques that turn a specification into something a machine runs against real or symbolic inputs: property-based testing as a craft, design-by-contract as a runtime verification modality, and SMT/concolic checking as the rung above them.
 Its organizing payload is the single-contract thesis — one executable predicate authored once and consumed by three engines without redeclaration — and the craft absorbed underneath it: generator and strategy design, shrinking mechanics, stateful and metamorphic testing.
 It routes the pieces it deliberately does not restate.
-The algebraic law catalogue, the functor-applicative-monad hierarchy, and parametricity and free theorems belong to `preferences-algebraic-laws`; mechanical Lean-to-Rust proof, the Charon and Aeneas round trip, and translation validation belong to `refinement-driven-development`; severity, confidence, the validation ladder, and mutation analysis belong to `preferences-validation-assurance`; the closure-operator-and-regulators framing belongs to `preferences-compositional-continuous-verification`; the graded-dependent-type ideal and the capability-interface stance belong to `preferences-theoretical-foundations`; and keeping a Lean specification as the map of a codebase belongs to `spec-anchored-architecture`.
+The laws that event replay has to satisfy belong to `preferences-event-sourcing`; mechanical Lean-to-Rust proof, the Charon and Aeneas round trip, and translation validation belong to `refinement-driven-development`; severity, confidence, the validation ladder, and mutation analysis belong to `preferences-validation-assurance`; the closure-operator-and-regulators framing belongs to `preferences-compositional-continuous-verification`; the graded-dependent-type ideal and the capability-interface stance belong to `preferences-theoretical-foundations`; and keeping a Lean specification as the map of a codebase belongs to `spec-anchored-architecture`.
 It points up to `atdd-outer-loop`, whose Gate 1 routes a universal, symbolic, or contract-shaped proposition here, and it is a peer of `bdd-gherkin-formulation`.
 
 ## The single-contract thesis
@@ -44,7 +44,7 @@ The distinguishing property is that these are *executable predicates checked at 
 icontract is the Python bearer (`@require`/`@ensure`/`@invariant`); the Rust `contracts` crate is the direct analog lowering to runtime `assert!`; both are cross-referenced in `references/cross-language-verification.md`.
 
 The word "contract" is overloaded across the anchor skills, and this rung is none of the other six senses.
-It is not the algebraic-law sense in which `preferences-algebraic-laws` says "laws are contracts that abstractions must satisfy" — those are ∀-quantified equational laws verified by property tests, not per-call runtime pre/post-conditions.
+It is not the algebraic sense in which laws are contracts that abstractions must satisfy — those are ∀-quantified equational laws verified by property tests, not per-call runtime pre/post-conditions.
 It is not the "contract tests" of `preferences-validation-assurance`, which are a place on the validation ladder concerned with consumer-provider compatibility.
 It is not the "data contracts" of `preferences-bounded-context-design`, which govern the schema and semantics crossing a context boundary.
 It is not the "capability interface" of `preferences-theoretical-foundations`, which is the effect-handler adjunction through which a side effect is discharged.
@@ -73,13 +73,12 @@ The full cross-language placement, and the explicit Aeneas exclusion, are in `re
 
 ## The absorbed property-based-testing craft
 
-`preferences-algebraic-laws` owns *which* laws to test and *why*: the monoid, functor, applicative, and monad laws, the least-power abstraction hierarchy, and parametricity and free theorems.
-It treats property-based testing purely as the execution vehicle and does not teach the generative craft.
+An algebraic law, such as the associativity and identity of a monoid or the laws of a functor or monad, is a property over all inputs, and a test of it needs the same craft as any other property test.
 This skill owns that craft: how to *design* a generator or strategy so its distribution actually exercises the interesting region; how shrinking works and why integrated shrinking (Hedgehog's generator-produces-a-shrink-tree, proptest's `ValueTree` simplify/complicate) preserves invariants that manual or type-based shrinking (QuickCheck's separate `shrink`, default empty) cannot; how to model a system as a command sequence over a reference model for stateful/model-based testing (proptest-state-machine's `ReferenceStateMachine` + `StateMachineTest`, Hypothesis's `RuleBasedStateMachine`); and how to state a metamorphic relation when there is no independent oracle for a single output but a known relationship between two runs.
 
-The boundary is surgical and one particular misclassification is forbidden.
-The equation `map(f).filter(p) == filter(p ∘ f).map(f)` is a *free theorem* derived from the type by parametricity, owned by `preferences-algebraic-laws`; it is not a metamorphic relation and must not be reclassified as one here.
-`references/pbt-craft.md` opens with the full boundary statement and treats the four craft topics cross-language.
+One misclassification is forbidden.
+The equation `map(f).filter(p) == filter(p ∘ f).map(f)` is a *free theorem* derived from the type by parametricity; it is not a metamorphic relation and must not be reclassified as one here.
+`references/pbt-craft.md` explains the difference and treats the four craft topics cross-language.
 
 ## Samplers and solvers are complementary
 
@@ -137,7 +136,7 @@ These pointers are one-directional: this skill points up to its orchestrator and
 
 - `atdd-outer-loop` — the orchestrator whose Gate 1 routes a universal, symbolic, or contract-shaped proposition to this skill; this skill points up to it.
 - `bdd-gherkin-formulation` — peer modality for behavioral propositions; the routing boundary between them is owned by atdd-outer-loop's Gate 1.
-- `preferences-algebraic-laws` — the law catalogue, the abstraction hierarchy, and parametricity and free theorems that the property tests here verify; owns laws-as-properties, this skill owns the generative craft.
+- `preferences-event-sourcing` — the laws of event replay, snapshots and merged streams, with a property test.
 - `refinement-driven-development` — mechanical Lean-to-Rust proof, Charon and Aeneas, and translation validation; the proof the ladder points toward and the owner of the functional-translation path this skill's SMT rung is *not*.
 - `preferences-validation-assurance` — severity, confidence, the freedom-ordered validation ladder, and mutation analysis; the ladder this skill re-reads and the home of the severity criterion.
 - `preferences-compositional-continuous-verification` — the closure operator, regulator pairs, and the operating-envelope sense of "contract".
@@ -148,5 +147,5 @@ Reference files:
 
 - `references/single-contract-hub.md` — the icontract to icontract-hypothesis to CrossHair wiring with exact integration symbols, and deal as a peer dialect.
 - `references/tool-integration-sharp-edges.md` — the beartype/CrossHair claw-hook conflict, the Hypothesis compatibility shim, and the basedpyright strict relaxations.
-- `references/pbt-craft.md` — generator and strategy design, shrinking mechanics, stateful/model-based testing, and metamorphic relations, cross-language, with the algebraic-laws boundary stated first.
+- `references/pbt-craft.md` — generator and strategy design, shrinking mechanics, stateful/model-based testing, and metamorphic relations, cross-language, with the place of algebraic laws and free theorems stated first.
 - `references/cross-language-verification.md` — the Python/Rust/Haskell/Lean/TypeScript matrix over the PBT, DbC/refinement, and SMT/concolic cells, with the Aeneas exclusion and the model-knowledge cells marked.

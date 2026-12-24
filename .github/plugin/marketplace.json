@@ -10,13 +10,13 @@
   "plugins": [
     {
       "name": "preferences-functional-programming-theory",
-      "description": "Functional-programming theory preferences — category and type theory, algebraic data types, algebraic laws, functional reactive programming, railway-oriented programming, computational-system taxonomy.",
+      "description": "Functional-programming theory preferences — category and type theory, algebraic data types, railway-oriented programming.",
       "version": "0.0.0",
       "source": "./modules/home/ai/plugins/preferences-functional-programming-theory"
     },
     {
       "name": "preferences-programming-languages",
-      "description": "Per-language development preferences — Python, Haskell, Rust, TypeScript/Node.js.",
+      "description": "Per-language development preferences — Python, Rust, TypeScript/Node.js.",
       "version": "0.0.0",
       "source": "./modules/home/ai/plugins/preferences-programming-languages"
     },
@@ -28,19 +28,19 @@
     },
     {
       "name": "preferences-domain-driven-architecture",
-      "description": "Domain-driven design and architecture preferences — domain modeling, bounded-context design, strategic domain analysis, collaborative modeling, discovery, architectural patterns and diagramming.",
+      "description": "Domain-driven design and architecture preferences — domain modeling, bounded-context design, collaborative modeling, discovery, architectural patterns and diagramming.",
       "version": "0.0.0",
       "source": "./modules/home/ai/plugins/preferences-domain-driven-architecture"
     },
     {
       "name": "preferences-event-driven-systems",
-      "description": "Event-driven systems preferences — event modeling, event sourcing, EventCatalog tooling, Qlerify transform, schema versioning.",
+      "description": "Event-driven systems preferences — event modeling, event sourcing, schema versioning.",
       "version": "0.0.0",
       "source": "./modules/home/ai/plugins/preferences-event-driven-systems"
     },
     {
       "name": "preferences-web-platform-and-deployment",
-      "description": "Web platform and deployment preferences — platform foundations, hypermedia development and documents, React/TanStack UI, web-application deployment, Cloudflare Wrangler, and DFINITY's Internet Computer skills (canisters, Motoko, icp-cli, deployment, identity, chain-key tokens).",
+      "description": "Web platform and deployment preferences — platform foundations, hypermedia development and documents, React/TanStack UI, web-application deployment, and DFINITY's Internet Computer skills (canisters, Motoko, icp-cli, deployment, identity, chain-key tokens).",
       "version": "0.0.0",
       "source": "./modules/home/ai/plugins/preferences-web-platform-and-deployment"
     },
@@ -82,13 +82,13 @@
     },
     {
       "name": "agent-orchestration-and-meta-tooling",
-      "description": "Agent orchestration and meta-tooling skills — agent teams, dispatch, orchestrator lifecycle, operator decision queues, session resume and search, starting peer omp sessions in herdr, guided runbook walkthroughs, skill creation, context and handoff generation, prompt optimization, daily PR digest sessions, Claude Code cloud sandbox sessions.",
+      "description": "Agent orchestration and meta-tooling skills — agent teams, dispatch, orchestrator lifecycle, operator decision queues, session resume and search, starting peer omp sessions in herdr, guided runbook walkthroughs, skill creation, context generation, prompt optimization, daily PR digest sessions, Claude Code cloud sandbox sessions.",
       "version": "0.0.0",
       "source": "./modules/home/ai/plugins/agent-orchestration-and-meta-tooling"
     },
     {
       "name": "version-control-and-forge",
-      "description": "Version-control and forge skills — jj workflow and history, GitButler, git commit, GitHub browse, dependency source acquisition, git-native stacked PR integration.",
+      "description": "Version-control and forge skills — jj workflow and history, git commit, GitHub browse, dependency source acquisition, git-native stacked PR integration.",
       "version": "0.0.0",
       "source": "./modules/home/ai/plugins/version-control-and-forge"
     },
@@ -100,13 +100,13 @@
     },
     {
       "name": "event-modeling-workflow",
-      "description": "Event Modeling workflow skills — brownfield, greenfield, Qlerify session, EventCatalog generation.",
+      "description": "Event Modeling workflow skills — starting an event model from scratch.",
       "version": "0.0.0",
       "source": "./modules/home/ai/plugins/event-modeling-workflow"
     },
     {
       "name": "nix-build-operations",
-      "description": "Nix build-operations skills — flake PR cycle, broken-package handling, process-compose init, worktree-sparsity eval, CI log verification.",
+      "description": "Nix build-operations skills — flake PR cycle, process-compose init, worktree-sparsity eval, CI log verification.",
       "version": "0.0.0",
       "source": "./modules/home/ai/plugins/nix-build-operations"
     },

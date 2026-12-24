@@ -1,6 +1,6 @@
 name: preferences-web-platform-and-deployment
 version: 0.0.0
-description: Web platform and deployment preferences — platform foundations, hypermedia development and documents, React/TanStack UI, web-application deployment, Cloudflare Wrangler, and DFINITY's Internet Computer skills (canisters, Motoko, icp-cli, deployment, identity, chain-key tokens).
+description: Web platform and deployment preferences — platform foundations, hypermedia development and documents, React/TanStack UI, web-application deployment, and DFINITY's Internet Computer skills (canisters, Motoko, icp-cli, deployment, identity, chain-key tokens).
 dependencies:
   apm:
     # dfinity/icskills is consumed one skill directory at a time

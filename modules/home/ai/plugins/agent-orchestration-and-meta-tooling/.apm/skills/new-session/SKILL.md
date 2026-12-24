@@ -56,7 +56,7 @@ No herdr call has a timeout of its own, so a hung herdr server can hold the scri
 - The script appends its lines (the reply address and the skills to load) to the brief file in place, and a rerun does not append them again.
 - It is passed as a file: the pane receives `omp --session-id <uuid> -- "$(cat '<brief>')"`, never the brief's text, and the `--` keeps a brief that starts with `-` from being read as an option.
 - That start command is written for the tab's shell, the person's login shell (fish accepts `"$(cat …)"` as one argument), so it must not be rewritten to bash-only syntax.
-- When the new session continues earlier work, write the brief as `meta-generate-handoff-prompt` describes.
+- When the new session continues earlier work, the brief also says what was decided, what is done, what comes next, and the paths the session needs, such as the worktree, files and reference material.
 - When the person will carry out a runbook with the new session beside them, the brief says only to follow `guided-runbook-walkthrough` for that runbook.
 
 ## What the script does, in order

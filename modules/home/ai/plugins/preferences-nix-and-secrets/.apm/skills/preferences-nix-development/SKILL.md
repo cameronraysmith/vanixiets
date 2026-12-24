@@ -254,5 +254,5 @@ See `preferences-nix-checks-architecture` for the full check derivation taxonomy
 
 The check derivation taxonomy, NixOS VM test patterns, nix-unit invariant testing, and the evaluation cost and vacuity of checks are covered in `preferences-nix-checks-architecture`.
 CI pipeline integration with `nix-fast-build` and nixbot, including evaluation memory limits such as nix-eval-jobs `--max-memory-size`, is documented in `preferences-nix-ci-cd-integration`.
-Property-based testing of nix expressions and algebraic law verification are covered in `preferences-algebraic-laws`.
+Property-based testing, including tests of algebraic laws, is covered in `executable-specification-testing`.
 The no-IFD rule in "No import-from-derivation" and the instance-sharing rule in "Nixpkgs instantiation" both treat evaluation as a costed resource; "Never unify upstream inputs' nixpkgs" bounds the second.

@@ -1,7 +1,7 @@
 # Phase III: post-model, post-data
 
 This phase applies the validated model and inference machinery to observed data.
-It corresponds to Stages 6-7 of the general iterative methodology in `preferences-scientific-inquiry-methodology` section 03.
+It corresponds to Stages 6-7 in `preferences-scientific-inquiry-methodology` §"The iterative methodology".
 This is the first point at which observed data enters the analysis proper.
 
 ## Step 12: fit the observation

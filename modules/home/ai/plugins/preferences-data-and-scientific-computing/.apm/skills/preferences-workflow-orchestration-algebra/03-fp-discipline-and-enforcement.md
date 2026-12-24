@@ -342,7 +342,7 @@ def test_merge_commutative(a, b) -> None:
 ```
 
 A passing associativity and identity pair is rule 6's regulator; an integrity mutation that breaks `merge`'s associativity must be killed by this test.
-See `preferences-algebraic-laws` for the full law catalogue and the parametricity argument that some of these laws are guaranteed by the signature and need no test.
+See `executable-specification-testing` for how to design the generator of such a test.
 
 The same rule-6 monoid obligation governs the asset-factory response named in *01-dagster-categorical-mapping.md* entry 1.
 When a project ships a factory framework that builds definitions and combines them across factories, that combine is a monoid: the identity is the empty response, and the combine concatenates the contributed asset, check, and job definitions.
@@ -352,7 +352,7 @@ A factory framework therefore owes the same Hypothesis associativity and identit
 
 - `preferences-domain-modeling` — smart constructors as the initial algebra, parse-don't-validate, making illegal states unrepresentable, and the Decider as the pure algebraic core.
 - `preferences-railway-oriented-programming` — `Result`/`Ok`/`Error` composition by `bind`/`map_error`, the failure track, and domain-vs-infrastructure-vs-panic error classification.
-- `preferences-algebraic-laws` — the law catalogue (semigroup, monoid, functor, applicative, monad, fold) and property-based verification with Hypothesis.
+- `executable-specification-testing` — property-based verification of the combine and fold laws with Hypothesis.
 - `preferences-python-development` — the basedpyright/beartype/Expression toolchain, decorator-stacking order, and telemetry-at-boundaries discipline.
 - `preferences-compositional-continuous-verification` — the operating-envelope-plus-regulator pair, the existence/traceability/adequacy/integrity hierarchy, the no-leak principle, and the `.#checks` enumerate-and-audit habit.
 - `preferences-event-sourcing` — the fold/replay reconstruction laws that license incremental and partitioned re-materialization.

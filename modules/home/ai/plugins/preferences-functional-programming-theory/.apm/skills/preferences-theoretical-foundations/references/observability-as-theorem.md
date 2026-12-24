@@ -4,7 +4,7 @@ title: Observability as a monoid homomorphism
 
 This file is on the practitioner spine and is loadable on its own without the foundations-spine references.
 It states the one structural fact a read-model fold must satisfy, casts it as a checkable theorem rather than an instrumentation convention, and gives the design rule that follows.
-For the laws-and-property-testing machinery (functor, monad, and monoid laws as specifications) see preferences-algebraic-laws; for the operational mechanics of event-sourced projections see preferences-event-sourcing; for the structured-event/trace/SLO discipline that observability rests on operationally see preferences-observability-engineering.
+For the property-testing machinery see executable-specification-testing; for the operational mechanics of event-sourced projections see preferences-event-sourcing; for the structured-event/trace/SLO discipline that observability rests on operationally see preferences-observability-engineering.
 
 ## The CQRS split as an architectural boundary
 
@@ -59,7 +59,7 @@ project(xs ++ ys) == project(xs) <> project(ys)
 
 Never aggregate a read model over a non-associative operation silently.
 If the natural target carrier is floating point, either switch to an exact monoid or accept and document that the projection is an approximation, not a homomorphism, and that resharded rollups may diverge.
-This is the practitioner discharge of the theorem above; for how to site such a property test within the project's check tiers and confidence-promotion calibration see preferences-validation-assurance, and for the law-as-specification stance generally see preferences-algebraic-laws.
+This is the practitioner discharge of the theorem above; for how to site such a property test within the project's check tiers and confidence-promotion calibration see preferences-validation-assurance.
 
 ## On the "lax-monoidal 2-cell" slogan
 

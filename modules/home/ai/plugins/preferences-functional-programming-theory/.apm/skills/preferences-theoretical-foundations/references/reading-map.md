@@ -27,7 +27,6 @@ Each entry gives a full reference and one line on what it actually contributes, 
 A scope bound names the claim a source *does* ground and, when the source is easily misattributed, the claim it must never be cited for.
 Where a connection the skill draws is folklore or the author's own synthesis rather than a published theorem, it appears under grounded notes rather than being pinned to a fabricated citation.
 
-For the algebraic laws these sources underwrite as property tests, see preferences-algebraic-laws.
 For the domain-modeling patterns (aggregates, smart constructors, illegal states unrepresentable) that these foundations justify, see preferences-domain-modeling.
 For the Lean-to-Rust verification round trip that turns the worked example's proofs into a development process, see refinement-driven-development; this map is the bibliography, not the method.
 For the system-level realization of the contract algebra as operating-envelope-plus-regulator pairs composing into a closure operator, see preferences-compositional-continuous-verification; this map cites the contract theory only.

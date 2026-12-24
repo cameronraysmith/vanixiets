@@ -91,6 +91,6 @@ It demonstrates the Go-style handler pattern `(Context, Writer) -> None`, declar
 - `preferences-domain-modeling` - functional domain modeling, smart constructors
 - `preferences-railway-oriented-programming` - Result-based error handling
 - `preferences-distributed-systems` - event log authority, CQRS, idempotency patterns
-- `preferences-data-modeling` - materialized views, table formats and query engines
+- `preferences-data-modeling` - table formats and query engines
 - `preferences-rust-development` - Rust-specific patterns (integrates with Datastar-Rust/hypertext)
 - `preferences-typescript-nodejs-development` - TypeScript patterns for Node.js backends

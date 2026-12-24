@@ -243,7 +243,7 @@ When in doubt, follow this decision tree:
 | Combine independent validations | Applicative | `apply`, `mapN` | Parallel execution, error accumulation |
 | Chain dependent operations | Monad | `bind`, `and_then` | Sequential dependency, fail-fast |
 
-See preferences-algebraic-laws for the mathematical laws each abstraction must satisfy, and preferences-theoretical-foundations for the categorical setting they live in.
+See preferences-theoretical-foundations for the categorical setting these abstractions live in.
 
 ## bind: Monadic composition
 
@@ -1425,11 +1425,6 @@ See `preferences-algebraic-data-types` for:
 See `preferences-schema-versioning` for:
 - Configuring sqlc to generate Result-returning queries
 - Database operations in railway-oriented style
-
-See `preferences-data-modeling` for:
-- How ROP fits into data pipeline architecture
-- Effect isolation at boundaries
-- Capability-interface discharge for effect composition at boundaries
 
 The transformer-stack technique above combines Result with async, reader, and state effects, and is correct as language-specific engineering; a stack is one interpreter of a capability interface, not the interface itself and not the integration ideal.
 See preferences-theoretical-foundations, and in particular its effects-and-handlers material, for why a capability interface discharged by handlers, not a transformer tower, is the primitive, and for the conjectural internal language the design converges on.

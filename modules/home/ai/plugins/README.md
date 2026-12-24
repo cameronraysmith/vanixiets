@@ -5,7 +5,7 @@ created: 2026-08-25
 
 ## First-party agent skill corpus
 
-132 skills across 18 apm packages, published as a marketplace any project can install independently of the Nix configurations.
+115 skills across 18 apm packages, published as a marketplace any project can install independently of the Nix configurations.
 These counts are computed rather than maintained here: `fd --hidden SKILL.md modules/home/ai/plugins/*/.apm/skills` lists one `SKILL.md` per skill.
 Each group directory carries an `apm.yml` beside its `.apm/` tree and no other manifest.
 The two marketplace files and the skills CLI's discovery file are generated from the root `../../../../apm.yml` `marketplace:` block and the group `apm.yml` files by `pkgs/by-name/skills-marketplace`: `../../../../.github/plugin/marketplace.json` (apm's Copilot profile, all 22 groups, read by apm), `../../../../.claude-plugin/marketplace.json` (the 18 skill groups, read by Claude) and `../../../../skills.sh.json` (the 18 `.apm/skills` directories, read by `npx skills`).
@@ -82,7 +82,7 @@ The groups with remote dependencies need the network: `just agents marketplace-r
 
 ## Skills CLI
 
-`npx skills add cameronraysmith/vanixiets` lists and installs the 132 first-party skills one by one (`--list`, `--skill <name>`); it finds them through the root `skills.sh.json`, because its default search stops above `<group>/.apm/skills/<name>`.
+`npx skills add cameronraysmith/vanixiets` lists and installs the 115 first-party skills one by one (`--list`, `--skill <name>`); it finds them through the root `skills.sh.json`, because its default search stops above `<group>/.apm/skills/<name>`.
 A group's tree URL, `npx skills add https://github.com/cameronraysmith/vanixiets/tree/main/modules/home/ai/plugins/<group>`, offers that group's skills.
 Neither route installs remote skills or instructions groups.
 The `skills-cli-discovery` check (x86_64-linux) runs the skills CLI that `llm-agents` pins against a copy of the repository and fails unless it lists exactly the first-party skill directories and installs one with `--skill` unchanged.
@@ -134,18 +134,18 @@ The clusters below are drawn directly from the removed index's existing bullet o
 
 - **Conventions and version-control hygiene** — `preferences-style-and-conventions`, `preferences-git-version-control`, `preferences-prose-clarity`, `preferences-essential-complexity`, `preferences-git-history-cleanup`, `preferences-comment-cleanup` (all `preferences-code-and-collaboration-conventions`); `jj-summary`, `jj-workflow`, `jj-history-cleanup` (`version-control-and-forge`).
 - **Documentation, planning governance, and session/agent orchestration** — `preferences-documentation`, `preferences-change-management` (`preferences-code-and-collaboration-conventions`); `agentic-planning-development-workflow`, `linear-project-management` (`planning-and-development`); `meta-session-resume`, `meta-search-sessions`, `meta-orchestrator-initiate`, `meta-orchestrator-checkpoint` (`agent-orchestration-and-meta-tooling`); `using-superpowers` (remote apm dependency, not one of the 18 first-party packages).
-- **Domain modeling and event-driven architecture** — `preferences-architectural-patterns`, `preferences-architecture-diagramming`, `preferences-domain-modeling`, `preferences-discovery-process`, `preferences-collaborative-modeling`, `preferences-strategic-domain-analysis`, `preferences-bounded-context-design` (`preferences-domain-driven-architecture`); `preferences-event-sourcing`, `preferences-event-catalog-tooling`, `preferences-event-catalog-qlerify`, `preferences-event-modeling` (`preferences-event-driven-systems`).
-- **Theoretical foundations and formal refinement** — `preferences-functional-reactive-programming`, `preferences-algebraic-data-types`, `preferences-theoretical-foundations`, `preferences-computational-system-taxonomy`, `preferences-algebraic-laws` (`preferences-functional-programming-theory`); `spec-anchored-architecture`, `design-model-checking`, `refinement-driven-development`, `preferences-requirements-engineering`, `satisfaction-argument-audit` (`formal-specification-and-refinement`).
+- **Domain modeling and event-driven architecture** — `preferences-architectural-patterns`, `preferences-architecture-diagramming`, `preferences-domain-modeling`, `preferences-discovery-process`, `preferences-collaborative-modeling`, `preferences-bounded-context-design` (`preferences-domain-driven-architecture`); `preferences-event-sourcing`, `preferences-event-modeling` (`preferences-event-driven-systems`).
+- **Theoretical foundations and formal refinement** — `preferences-algebraic-data-types`, `preferences-theoretical-foundations` (`preferences-functional-programming-theory`); `spec-anchored-architecture`, `design-model-checking`, `refinement-driven-development`, `preferences-requirements-engineering`, `satisfaction-argument-audit` (`formal-specification-and-refinement`).
 - **Adaptive planning, verification, and reliability engineering** — `preferences-adaptive-planning`, `preferences-validation-assurance`, `preferences-compositional-continuous-verification`, `preferences-observability-engineering`, `preferences-production-readiness`, `preferences-distributed-systems` (`preferences-operations-and-reliability`); `preferences-workflow-orchestration-algebra`, `preferences-scalable-probabilistic-modeling-workflow`, `preferences-scientific-inquiry-methodology` (`preferences-data-and-scientific-computing`); `atdd-outer-loop` (`testing-and-quality`); `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `code-review` (remote apm dependency).
-- **Data, schema, and deployment-adjacent engineering** — `preferences-railway-oriented-programming` (`preferences-functional-programming-theory`); `preferences-data-modeling`, `preferences-json-querying` (`preferences-data-and-scientific-computing`); `preferences-schema-versioning` (`preferences-event-driven-systems`); `preferences-web-application-deployment`, `preferences-cloudflare-wrangler-reference` (`preferences-web-platform-and-deployment`); `preferences-secrets` (`preferences-nix-and-secrets`).
+- **Data, schema, and deployment-adjacent engineering** — `preferences-railway-oriented-programming` (`preferences-functional-programming-theory`); `preferences-data-modeling`, `preferences-json-querying` (`preferences-data-and-scientific-computing`); `preferences-schema-versioning` (`preferences-event-driven-systems`); `preferences-web-application-deployment` (`preferences-web-platform-and-deployment`); `preferences-secrets` (`preferences-nix-and-secrets`).
 - **Nix engineering** — `preferences-nix-development`, `preferences-nix-checks-architecture`, `preferences-nix-ci-cd-integration` (`preferences-nix-and-secrets`); `nix-flake-pr-cycle`, `ci-log-verification` (`nix-build-operations`).
-- **Language-specific and web/visualization development** — `preferences-python-development`, `preferences-rust-development`, `preferences-haskell-development`, `preferences-typescript-nodejs-development` (`preferences-programming-languages`); `preferences-react-tanstack-ui-development`, `preferences-web-platform-foundations`, `preferences-hypermedia-development`, `preferences-hypermedia-documents` (`preferences-web-platform-and-deployment`); `scientific-visualization`, `text-to-visual-iteration` (`document-authoring-and-visualization`).
+- **Language-specific and web/visualization development** — `preferences-python-development`, `preferences-rust-development`, `preferences-typescript-nodejs-development` (`preferences-programming-languages`); `preferences-react-tanstack-ui-development`, `preferences-web-platform-foundations`, `preferences-hypermedia-development`, `preferences-hypermedia-documents` (`preferences-web-platform-and-deployment`); `scientific-visualization`, `text-to-visual-iteration` (`document-authoring-and-visualization`).
 
 ### Suppression and withholding mechanisms
 
 Three separate, independently-operated mechanisms currently suppress or withhold a skill, and nothing before this section collected them in one place.
 
-1. **`disable-model-invocation: true` frontmatter**, set per skill, prevents that skill from auto-triggering on a description match; the skill is still delivered and still invocable by explicit name or slash command. 22 of the 132 skills in this corpus carry the flag set to `true`, and 2 carry it explicitly set to `false`. Factually, all 22 are operational or command-style skills — meta-tooling commands, event-modeling workflow steps, document-conversion utilities, and git/jj/nix operational commands — and none of them are `preferences-*` conceptual-foundation skills; no `preferences-*` skill in this corpus carries the flag.
+1. **`disable-model-invocation: true` frontmatter**, set per skill, prevents that skill from auto-triggering on a description match; the skill is still delivered and still invocable by explicit name or slash command. 15 of the 115 skills in this corpus carry the flag set to `true`, and 2 carry it explicitly set to `false`. Factually, all 15 are operational or command-style skills — meta-tooling commands, the event-modeling session, document-conversion utilities, and git/jj/nix operational commands — and none of them are `preferences-*` conceptual-foundation skills; no `preferences-*` skill in this corpus carries the flag.
 2. **The delivery exclusion list** (`excludedUpstreamSkills` in `../skills/default.nix`) removes a skill from every delivered harness target (`~/.claude/skills`, `~/.factory/skills`, codex, opencode) even though the skill still exists in the composed tree. It currently withholds `tdd`, `writing-for-agents`, `linear-cli` and `openspec`, each for a documented reason in that file.
 3. **A named reference with an explicit loading condition**, in `../../tools/agents-md.nix` (this file's sibling), states a skill's name in the generated context text alongside a stated condition for when to load it, rather than inlining the skill's full body via a path-based force-load prefix and bypassing both delivery and description-based discovery. Only one skill carries this treatment; see "Archived skill index" below for the one that used to carry the old `@` force-load prefix instead.
 
@@ -157,7 +157,7 @@ The `issues-beads-*` family (`issues-beads`, `issues-beads-audit`, `issues-beads
 <summary>Frozen snapshot of the proactive-read skill index, taken 2026-08-26, removed from <code>../../tools/agents-md.nix</code></summary>
 
 This list is not maintained.
-It is a byte-for-byte copy of the descriptive glosses that were force-loaded or proactively read from `agents-md.nix` at the moment they were deleted from that file, kept only so a reader can see what a session used to be told to read.
+It copies the descriptive glosses that were force-loaded or proactively read from `agents-md.nix` at the moment they were deleted from that file, without the entries of skills that have since been removed, and is kept only so a reader can see what a session used to be told to read.
 Do not treat any gloss below as current: a skill's own `description` frontmatter in its `SKILL.md` is the authoritative, currently-maintained source, and drift between these glosses and that frontmatter has already been observed at least once.
 Each entry's reference below is normalized to a bare skill name rather than reproducing the generator's original `skillsPath` interpolation (a machine-local `~/.claude/skills` prefix, with an `@` prefix on the two entries that force-loaded), since this README publishes into the marketplace and must not carry machine-local paths.
 
@@ -169,7 +169,7 @@ Each entry's reference below is normalized to a bare skill name rather than repr
 - comment cleanup (uncomment-driven noise-comment removal, load-bearing marker preservation; operational arm of the code-comments policy): `preferences-comment-cleanup`
 - jj version control: `jj-summary`
 - jj workflow (full): `jj-workflow`
-- jj history cleanup (atomic reorder/squash/split, conventional-commit narrative; jj analog of git history cleanup; see also jj-git-interactive-rebase-to-jj): `jj-history-cleanup`
+- jj history cleanup (atomic reorder/squash/split, conventional-commit narrative; jj analog of git history cleanup): `jj-history-cleanup`
 - documentation (three tiers — user-facing Diataxis, development AMDiRE, and the local README hierarchy with its index/leaf roles and earns-its-place bar; prose defers to prose-clarity, diagrams to architecture-diagramming): `preferences-documentation`
 - change management: `preferences-change-management`
 - agentic planning and development (state-machine router across the Linear-canonical board Backlog -> Todo -> In Progress -> In Review -> Done; AFK/HIL/Manual execution-mode fork; four file-anchored OpenSpec-artifact forward gates): `agentic-planning-development-workflow`
@@ -183,18 +183,12 @@ Each entry's reference below is normalized to a bare skill name rather than repr
 - architecture diagramming (C4, format selection, diagram compendium): `preferences-architecture-diagramming`
 - functional domain modeling (DDD, types, aggregates): `preferences-domain-modeling`
 - event sourcing (event replay, state reconstruction, CQRS): `preferences-event-sourcing`
-- event catalog tooling (EventCatalog, schema documentation): `preferences-event-catalog-tooling`
-- qlerify to eventcatalog (transformation workflow): `preferences-event-catalog-qlerify`
-- event modeling (Event Modeling, Qlerify, D2 diagrams): `preferences-event-modeling`
+- event modeling (Event Modeling, D2 diagrams): `preferences-event-modeling`
 - discovery process: `preferences-discovery-process`
 - collaborative modeling (EventStorming, Domain Storytelling): `preferences-collaborative-modeling`
-- strategic domain analysis (Core/Supporting/Generic classification): `preferences-strategic-domain-analysis`
 - bounded context design (context mapping, integration, ACL): `preferences-bounded-context-design`
-- functional reactive programming (FRP foundations, arrows, presheaves): `preferences-functional-reactive-programming`
 - algebraic data types (sum/product types, discriminated unions, pattern matching, making illegal states unrepresentable): `preferences-algebraic-data-types`
 - theoretical foundations (category/type-theory keystone; capability interfaces over transformer stacks, graded effects/coeffects, Lean-spec-beside-implementation; pairs with refinement-driven-development): `preferences-theoretical-foundations`
-- computational system taxonomy (closed vs open systems from automata theory and process calculi; batch/stream/services terminology mapping; heterogeneous composition patterns): `preferences-computational-system-taxonomy`
-- algebraic laws (functor/monad laws, property-based testing): `preferences-algebraic-laws`
 - refinement-driven development (dependently-typed Lean 4 spec, refine/lower to a Charon/Aeneas-safe Rust subset, lift via Aeneas.Charon, check by translation validation; mechanical proof the ideal not a requirement): `refinement-driven-development`
 - requirements engineering (WRSPM pentad; the two obligations W∧S⇒R, the satisfaction argument, and P⇒S; the four dark corners; the designation table; indicative/optative separation; KAOS goal-obstacle analysis; Parnas four-variable model; the WRSPM-versus-AMDiRE shear): `preferences-requirements-engineering`
 - satisfaction argument audit (three-gate chain across proof institutions; blind informalization for specification-versus-intent; the trust-surface inventory; the claims status table with satisfiability, non-vacuity, co-vacuity; safe external wording; the never-claim-end-to-end prohibition): `satisfaction-argument-audit`
@@ -219,7 +213,6 @@ Each entry's reference below is normalized to a bare skill name rather than repr
 - json querying (duckdb, jaq): `preferences-json-querying`
 - schema versioning: `preferences-schema-versioning`
 - web application deployment: `preferences-web-application-deployment`
-- cloudflare wrangler configuration: `preferences-cloudflare-wrangler-reference`
 - secrets management: `preferences-secrets`
 - nix development (flakes, derivations, modules, code style; new files need tracking before a flake build can see them, since flake sources are git-tracked only; verify with targeted `nix eval`/`nix build` probes and `just check-fast` rather than a bare `nix flake check` sweep — see nix flake PR cycle): `preferences-nix-development`
 - nix flake checks architecture (check taxonomy, derivation patterns, VM tests): `preferences-nix-checks-architecture`
@@ -228,7 +221,6 @@ Each entry's reference below is normalized to a bare skill name rather than repr
 - CI workflow log verification (GHA + Nix CI unified retrieval, full log archives, the repository's log-fetch command): `ci-log-verification`
 - python development: `preferences-python-development`
 - rust development: `preferences-rust-development`
-- haskell development: `preferences-haskell-development`
 - typescript/node.js development: `preferences-typescript-nodejs-development`
 - react/ui development: `preferences-react-tanstack-ui-development`
 - web platform foundations (15 properties, capability ladder, paradigm routing): `preferences-web-platform-foundations`

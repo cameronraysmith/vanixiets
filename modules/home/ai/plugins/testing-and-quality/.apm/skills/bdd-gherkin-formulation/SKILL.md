@@ -102,7 +102,7 @@ Consult it whenever you are unsure whether a Then is a genuine check or a tautol
 
 ## Is BDD the right tool?
 
-Not every change wants a Gherkin scenario: a universal law wants a property test, a pure algebraic invariant wants preferences-algebraic-laws, and a smoke or regression check wants a plain unit test.
+Not every change wants a Gherkin scenario: a universal law or a pure algebraic invariant wants a property test, and a smoke or regression check wants a plain unit test.
 The one-line litmus is that Gherkin fits an observable, example-shaped business rule stated in the domain's language; anything better expressed as a universal quantifier or an import-time smoke test does not belong in a `.feature`.
 The full boundary — the routing gate that decides BDD versus property versus unit before any scenario is written — is Gate 1 of atdd-outer-loop; do not restate it here, route to it.
 
@@ -141,7 +141,7 @@ Each of these is documented with its exact assertion in [`references/observable-
 - `bdd-step-definitions` — the runner-layer skill; binds a formulated feature to a native test runner and points up to this skill.
 - `preferences-collaborative-modeling` — Example Mapping and EventStorming, the discovery that surfaces the examples before formulation begins.
 - `preferences-domain-modeling` — ubiquitous language and algebraic-data-type literals; the source of the domain vocabulary a scenario must speak and of the literal values an independent oracle compares against.
-- `preferences-algebraic-laws` — where a universal law belongs when the litmus routes a candidate scenario away from Gherkin toward a property or law test.
+- `executable-specification-testing` — where a universal law belongs when the litmus routes a candidate scenario away from Gherkin toward a property or law test.
 - `test-driven-development` — the inner unit loop that turns each formulated scenario green step by step; the acceptance scenario is its outer frame.
 - `subagent-driven-development` — fresh-agent dispatch for implementing against a formulated feature without contaminating the authoring context.
 - `preferences-validation-assurance` — severity and test adequacy; the calibration for how strong an outcome assertion must be, referenced rather than restated here.
