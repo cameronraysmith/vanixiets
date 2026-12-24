@@ -23,7 +23,7 @@
 
 - [x] 4.1 Regenerate the two `marketplace.json` files and `skills.sh.json` with `just agents marketplace` — verify: `checks.x86_64-linux.skills-marketplace-drift` and `checks.x86_64-linux.skills-cli-discovery` build.
 - [x] 4.2 Regenerate `pkgs/by-name/apm-skills-compose/skills.json` with `just agents skills-index` — verify: `checks.x86_64-linux.package-apm-skills-compose` builds.
-- [ ] 4.3 Once the change is on `main`, refresh `apm.lock.yaml` with `just agents relock` — verify: `rg -n 'beads-issue-tracking|event-modeling-workflow' apm.lock.yaml` finds nothing.
+- [x] 4.3 Once the change is on `main`, refresh `apm.lock.yaml` with `just agents relock` — verify: `rg -n 'beads-issue-tracking|event-modeling-workflow' apm.lock.yaml` finds nothing.
 
 ## Integration Verification
 
