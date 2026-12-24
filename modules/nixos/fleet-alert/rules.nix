@@ -1079,7 +1079,7 @@ in
           severity = "info";
           topic = config.flake.lib.fleetConvergence.topic;
           window = convergenceMorning;
-          annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown, or earlier with `ssh fleet-deployer release <server>`. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
+          annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown. To end it earlier, the session that set it runs `ssh fleet-deployer release <server> --session <id>`; to end it yourself with a security key, follow the runbook releasing.md, under End a hold. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
         }
         # A wait for a machine key, from a converging host's newest waiting
         # line until a later converged line; no hold, activation or push
