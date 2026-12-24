@@ -53,7 +53,7 @@ let
 
   # Green pull requests merge by themselves through gitea-mq, except those of
   # these inputs, whose change a person reads first: the nixbot input holds the
-  # script the next run executes with this App's token, before any deploy.
+  # script the next weekly run executes with this App's token, before any deploy.
   # A name that is no root input would hold nothing, so it fails evaluation.
   readFirst =
     let
@@ -502,8 +502,8 @@ in
   # The root inputs each flake-update program takes, as nixbot's flakeUpdate
   # arguments. nixpkgs is the one package set the hosts build from, and an
   # update of it can change stdenv and so rebuild everything, so it has a
-  # program of its own that runs only on Saturdays
-  # (./effects.nix); the nightly program takes every other root input of
+  # program of its own that runs an hour after the other
+  # (./effects.nix); flake-update takes every other root input of
   # flake.lock, read from the lock at each run.
   flake.lib.flakeUpdateSelections =
     let

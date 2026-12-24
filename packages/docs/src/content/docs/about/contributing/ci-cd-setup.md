@@ -252,14 +252,17 @@ The `flake-update` and `flake-update-nixpkgs` effects refresh the flake inputs t
 
 | Trigger | nixbot effect | Program | Lock |
 |---------|---------------|---------|------|
-| `schedule` (every day, 08:00 UTC, with a checkout) | `herculesCI.onSchedule.flake-update.outputs.effects.flake-update` | `flake-update` | `flake-update` |
+| `schedule` (Saturday, 08:00 UTC, with a checkout) | `herculesCI.onSchedule.flake-update.outputs.effects.flake-update` | `flake-update` | `flake-update` |
 | `schedule` (Saturday, 09:00 UTC, with a checkout) | `herculesCI.onSchedule.flake-update-nixpkgs.outputs.effects.flake-update-nixpkgs` | `flake-update-nixpkgs` | `flake-update` |
 
 The programs (`modules/effects/vanixiets/flake-update.{nix,sh}`) run nixbot's own `flakeUpdate` script from the locked `nixbot` input with `perInput = true`: for each input it takes, it rebuilds the branch `update-<input>` from `main`, runs `nix flake update <input> --commit-lock-file`, force-pushes only when the result differs from the branch on GitHub, and opens a pull request titled `Update <input>` whose body is the lock change, treating GitHub's "already exists" answer as success.
-`flake-update` takes every root input of `main`'s `flake.lock` except `playwright-web-flake` and `nixpkgs`; `flake-update-nixpkgs` takes `nixpkgs` alone, because a `nixpkgs` update can change stdenv and rebuild everything the hosts build, so it runs once a week, on Saturday an hour after the nightly run, which puts the nightly run's shorter builds ahead of the `nixpkgs` rebuild in nixbot's queue; an earlier update is run by hand with `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`.
+`flake-update` takes every root input of `main`'s `flake.lock` except `playwright-web-flake` and `nixpkgs`; `flake-update-nixpkgs` takes `nixpkgs` alone, because a `nixpkgs` update can change stdenv and rebuild everything the hosts build, and runs an hour after `flake-update`, which puts the shorter builds ahead of the `nixpkgs` rebuild in nixbot's queue.
+Both run once a week, so updates that fail wait together on Saturday morning.
+An earlier `nixpkgs` update is run by hand with `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`.
+For any other single input, `iets` or `llm-agents` say, run `nix flake update <input>` in a checkout of current `main` and publish the lock change as an ordinary pull request: `nbo schedule run flake-update flake-update -f` takes no input name, so it refreshes every input and rebuilds every open `update-<input>` branch that is behind `main`.
 The selections are `flake.lib.flakeUpdateSelections`.
 When `main` already has an input's update, the branch is deleted; one failing input does not stop the others, and the run fails naming them.
-nixbot reads the schedules in UTC with no time zone, so the nightly run starts at 03:00 New York time in winter and 04:00 in summer and the `nixpkgs` run at 04:00 and 05:00, before the working day; nixbot does not apply `lock` to scheduled effects, so a run that overruns the hour overlaps the next. magnetite's store collection (`harmonia-gc`) runs hourly, and builds go on while it deletes.
+nixbot reads the schedules in UTC with no time zone, so `flake-update` starts at 03:00 New York time in winter and 04:00 in summer and the `nixpkgs` run at 04:00 and 05:00; nixbot does not apply `lock` to scheduled effects, so a run that overruns the hour overlaps the next. magnetite's store collection (`harmonia-gc`) runs hourly, and builds go on while it deletes.
 Each run switches GitHub's auto-merge on for its pull requests, except the `nixbot` input's; [Which updates merge by themselves](#which-updates-merge-by-themselves) says what follows.
 
 Both write as the GitHub App `vanixiets-flake-updater`, whose commits carry the author and committer `vanixiets-flake-updater[bot] <246545483+vanixiets-flake-updater[bot]@users.noreply.github.com>`.
@@ -291,7 +294,7 @@ A merge changes no host: servers take a release a person signs, and a Mac takes 
 A red pull request never enters the queue, and one that fails inside a batch is put out of it with its auto-merge switched off.
 The queue stays the only way in, although Renovate also tries to merge a green pull request itself: the rulesets refuse it while the required `gitea-mq` check is missing, and gitea-mq posts that check on an ordinary pull request only after it has moved `main` to the tested batch, which already contains the pull request's commits.
 Auto-merge follows the branch, not one commit: a new head merges too once it is green, unless it arrives while the old one is queued, when gitea-mq switches auto-merge off.
-The updater switches auto-merge on again at its next run, and Renovate with its next commit to the branch; to put a pull request back sooner, once its failure is understood, run `gh pr merge <PR> --auto --rebase`.
+The updater switches auto-merge on again at its next weekly run, and Renovate with its next commit to the branch; to put a pull request back sooner, once its failure is understood, run `gh pr merge <PR> --auto --rebase`.
 
 A person enqueues these:
 
@@ -299,7 +302,7 @@ A person enqueues these:
 |--------|-----|
 | Anything that writes `bun.lock`, the `playwright-web-flake` tag included | The site's deploy and the package releases run from it on each push to `main`, with the Cloudflare and GitHub tokens |
 | Pinned GitHub Actions | The test-cluster workflow runs them with the key that opens the repository's secrets |
-| The `nixbot` flake input | It holds the script that the next run executes with the updater's token; its source diff is read before it is enqueued |
+| The `nixbot` flake input | It holds the script that the next weekly run executes with the updater's token; its source diff is read before it is enqueued |
 | Updates that wait for approval on the Dependency Dashboard | Approval opens the pull request; the review it asks for comes before enqueueing |
 
 The pinned packages of the developer shell run from a checkout of `main` as soon as it is entered, before any activation, so Renovate proposes their releases only when they are three days old, and never one without a date.
@@ -338,7 +341,7 @@ The allowlist admits the task through one anchored pattern, `^nix run \.#realize
 Pin pull requests open at any hour of any day, at most 4 per hour.
 Two limits hold that bound: the instance's `prCommitsPerRunLimit = 4` with one run per hour, and the pin rule's `prHourlyLimit: 4`, which counts every pull request Renovate created on a `renovate/` branch in the current clock hour, so Renovate's other pull requests share those 4.
 The number of pin pull requests open at once is not limited (`prConcurrentLimit` and `branchConcurrentLimit` are 0).
-Since pin branches have no schedule, they can open and rebase during the flake-update effects' bursts, every day at 08:00 UTC and, for `nixpkgs`, on Saturday at 09:00 UTC.
+Since pin branches have no schedule, they can open and rebase during the flake-update effects' bursts, on Saturday at 08:00 UTC and, for `nixpkgs`, at 09:00 UTC.
 realize-pin's prefetches and hash builds run on magnetite inside the Renovate unit, under its `Nice = 10`, `CPUWeight = 20`, `MemoryHigh = 4G` and `MemoryMax = 8G`.
 Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to go green; [Which updates merge by themselves](#which-updates-merge-by-themselves) says which then merge.
 The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at most 2 pull requests per hour and 6 open, was superseded on 2026-11-25 by the hourly cadence above (design D7 of the `automate-package-version-bumps` change).
