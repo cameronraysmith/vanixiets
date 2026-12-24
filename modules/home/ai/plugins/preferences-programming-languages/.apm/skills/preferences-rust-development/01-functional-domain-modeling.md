@@ -960,8 +960,19 @@ pub struct Decider<'a, C, S, E, Error = ()> {
 
 ```rust
 use fmodel_rust::decider::Decider;
+use thiserror::Error;
 
-pub type OrderDecider<'a> = Decider<'a, OrderCommand, Option<Order>, OrderEvent>;
+pub type OrderDecider<'a> = Decider<'a, OrderCommand, Option<Order>, OrderEvent, OrderRefusal>;
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum OrderRefusal {
+    #[error("order already exists")]
+    AlreadyExists,
+    #[error("order does not exist")]
+    DoesNotExist,
+    #[error("order is not in status Placed")]
+    NotPlaced,
+}
 
 // Usage shows intent: commands → events given current state
 fn create_order_handler() -> OrderDecider<'static> {
@@ -983,11 +994,8 @@ pub fn order_decider<'a>() -> OrderDecider<'a> {
         decide: Box::new(|command, state| match command {
             OrderCommand::Create(cmd) => {
                 if state.is_some() {
-                    // Aggregate already exists - return failure event
-                    Ok(vec![OrderEvent::NotCreated(OrderNotCreated {
-                        identifier: cmd.identifier.clone(),
-                        reason: Reason("Order already exists".to_string()),
-                    })])
+                    // Refused: an error, and nothing is saved
+                    Err(OrderRefusal::AlreadyExists)
                 } else {
                     // Valid creation
                     Ok(vec![OrderEvent::Created(OrderCreated {
@@ -1004,20 +1012,8 @@ pub fn order_decider<'a>() -> OrderDecider<'a> {
                             identifier: cmd.identifier.clone(),
                         })])
                     }
-                    Some(_) => {
-                        // Wrong state - cannot confirm
-                        Ok(vec![OrderEvent::NotConfirmed(OrderNotConfirmed {
-                            identifier: cmd.identifier.clone(),
-                            reason: Reason("Order not in Placed status".to_string()),
-                        })])
-                    }
-                    None => {
-                        // Aggregate doesn't exist
-                        Ok(vec![OrderEvent::NotConfirmed(OrderNotConfirmed {
-                            identifier: cmd.identifier.clone(),
-                            reason: Reason("Order does not exist".to_string()),
-                        })])
-                    }
+                    Some(_) => Err(OrderRefusal::NotPlaced),
+                    None => Err(OrderRefusal::DoesNotExist),
                 }
             }
         }),
@@ -1029,68 +1025,80 @@ pub fn order_decider<'a>() -> OrderDecider<'a> {
                 line_items: e.line_items.clone(),
                 status: OrderStatus::Placed,
             }),
-            OrderEvent::Confirmed(e) => state.as_ref().map(|order| Order {
+            OrderEvent::Confirmed(_) => state.as_ref().map(|order| Order {
                 status: OrderStatus::Confirmed,
                 ..order.clone()
             }),
-            // Error events preserve state unchanged
-            OrderEvent::NotCreated(_) => state.clone(),
-            OrderEvent::NotConfirmed(_) => state.clone(),
         }),
     }
 }
 ```
 
-**Failure events vs exceptions**:
+**Refused commands**:
 
-Domain rejections are modeled as events (e.g., `OrderNotCreated`, `OrderNotConfirmed`), not as `Err` returns from `decide`.
-This preserves the event log's completeness: every command attempt is recorded, whether successful or rejected.
+A refused command is an error and saves nothing: `decide` returns `Err` with a typed reason, as above.
+Do not return an event such as `OrderNotCreated` for it.
+Infrastructure failures (database unavailable, network timeout) are not part of this error type, because `decide` performs no I/O; they come from the repository that loads and saves the events.
 
-```rust
-// Anti-pattern: Using Result::Err for domain rejections
-decide: Box::new(|command, state| match command {
-    OrderCommand::Create(cmd) => {
-        if state.is_some() {
-            Err(DomainError::OrderAlreadyExists)  // Lost from event log
-        } else {
-            Ok(vec![OrderEvent::Created(...)])
-        }
-    }
-}),
+**A refusal worth recording**:
 
-// Correct: Domain rejections as events
-decide: Box::new(|command, state| match command {
-    OrderCommand::Create(cmd) => {
-        if state.is_some() {
-            Ok(vec![OrderEvent::NotCreated(...)])  // Preserved in event log
-        } else {
-            Ok(vec![OrderEvent::Created(...)])
-        }
-    }
-}),
-```
-
-Reserve `Result::Err` for infrastructure failures (database unavailable, network timeout) that prevent decision-making entirely.
-
-**Error events preserve state**:
-
-Events representing failures should not modify aggregate state.
-`evolve` returns the state unchanged when processing error events:
+Record a refusal as an event only where the refusal itself is worth recording, as an event type of its own with that reason stated beside it; `preferences-event-sourcing`, "Law 6", has the rule.
+A payment declined by the provider is such a case, while an answer to a payment that was never requested is an ordinary error:
 
 ```rust
-evolve: Box::new(|state, event| match event {
-    // Success events modify state
-    OrderEvent::Created(e) => Some(Order { ... }),
-    OrderEvent::Confirmed(e) => state.as_ref().map(|order| Order {
-        status: OrderStatus::Confirmed,
-        ..order.clone()
-    }),
+pub enum PaymentCommand {
+    RecordAnswer(ProviderAnswer),
+}
 
-    // Error events preserve state
-    OrderEvent::NotCreated(_) => state.clone(),
-    OrderEvent::NotConfirmed(_) => state.clone(),
-    OrderEvent::NotPrepared(_) => state.clone(),
-}),
+pub enum ProviderAnswer {
+    Approved,
+    Declined { reason: String },
+}
+
+#[derive(Debug, PartialEq)]
+pub enum PaymentEvent {
+    Requested,
+    Approved,
+    /// Recorded because the order process acts on it and the customer is told why.
+    Declined { reason: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Payment {
+    Requested,
+    Approved,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum PaymentRefusal {
+    NotRequested,
+    AlreadyApproved,
+}
+
+pub fn payment_decider<'a>(
+) -> Decider<'a, PaymentCommand, Option<Payment>, PaymentEvent, PaymentRefusal> {
+    Decider {
+        initial_state: Box::new(|| None),
+
+        decide: Box::new(|PaymentCommand::RecordAnswer(answer), state| match state {
+            None => Err(PaymentRefusal::NotRequested),
+            Some(Payment::Approved) => Err(PaymentRefusal::AlreadyApproved),
+            Some(Payment::Requested) => Ok(vec![match answer {
+                ProviderAnswer::Approved => PaymentEvent::Approved,
+                ProviderAnswer::Declined { reason } => PaymentEvent::Declined {
+                    reason: reason.clone(),
+                },
+            }]),
+        }),
+
+        evolve: Box::new(|state, event| match event {
+            PaymentEvent::Requested => Some(Payment::Requested),
+            PaymentEvent::Approved => Some(Payment::Approved),
+            // The payment is still open, so another card can be tried
+            PaymentEvent::Declined { .. } => *state,
+        }),
+    }
+}
 ```
 
 ### Decider composition
@@ -1170,7 +1178,7 @@ fmodel-rust provides property-based testing support through `DeciderTestSpecific
 **Given-when-then pattern**:
 
 ```rust
-use fmodel_rust::decider_test::DeciderTestSpecification;
+use fmodel_rust::specification::DeciderTestSpecification;
 
 #[test]
 fn test_create_order() {
@@ -1266,10 +1274,7 @@ fn test_create_duplicate_order() {
             restaurant_id: RestaurantId("restaurant-1".to_string()),
             line_items: vec![],
         }))
-        .then(vec![OrderEvent::NotCreated(OrderNotCreated {
-            identifier: OrderId("order-1".to_string()),
-            reason: Reason("Order already exists".to_string()),
-        })]);
+        .then_error(OrderRefusal::AlreadyExists);
 }
 ```
 
@@ -1285,7 +1290,6 @@ Prefer fmodel-rust over cqrs-es/esrs for codebases following algebraic functiona
 | **Testability** | Requires aggregate setup and mocking | Pure functions testable with simple assertions |
 | **Algebraic laws** | None explicit | Monoid laws on composition, coalgebra-algebra duality |
 | **Type safety** | Generic over aggregate traits | Generic over command/state/event with explicit error types |
-| **Event log semantics** | Exceptions can bypass event log | Failure events preserve complete audit trail |
 
 fmodel-rust faithfully implements Jérémie Chassaing's Decider pattern, which is the algebraic realization of Debasish Ghosh's module algebra for event sourcing.
 The `decide` function corresponds to the algebra's signature, `evolve` to the algebra's interpretation, and `combine` to the monoid structure that makes aggregates compositional.

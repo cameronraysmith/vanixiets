@@ -85,8 +85,8 @@ The Decider pattern, formalized by Jérémie Chassaing in functional event sourc
 It packages a component as two pure maps over an initial state.
 
 ```haskell
-data Decider cmd state event = Decider
-  { decide       :: cmd -> state -> [event]
+data Decider cmd state event refusal = Decider
+  { decide       :: cmd -> state -> Either refusal [event]
   , evolve       :: state -> event -> state
   , initialState :: state
   , isTerminal   :: state -> Bool  -- optional: detect terminal states
@@ -95,7 +95,7 @@ data Decider cmd state event = Decider
 
 The two essential maps have these signatures:
 
-- `decide : Command -> State -> [Event]` produces events based on the current state and a command.
+- `decide : Command -> State -> Either Refusal [Event]` produces events, or refuses the command with a reason; a refusal saves nothing.
 - `evolve : State -> Event -> State` applies a single event to the state.
 
 The `decide`/`evolve` pair plus `initialState` is the minimal complete definition; `isTerminal` is an optional terminal-state detector.
@@ -118,30 +118,33 @@ data AccountEvent
   | Deposited Amount
   | Withdrawn Amount
   | AccountClosed
-  | WithdrawalRejected Reason
+
+data AccountRefusal
+  = InsufficientFunds
+  | NotAllowedInThisState
 
 data AccountState
   = NotOpened
   | Active { balance :: Amount }
   | Closed
 
-accountDecider :: Decider AccountCommand AccountState AccountEvent
+accountDecider :: Decider AccountCommand AccountState AccountEvent AccountRefusal
 accountDecider = Decider
   { decide = \cmd state -> case (cmd, state) of
-      (OpenAccount cid bal, NotOpened) -> [AccountOpened cid bal]
-      (Deposit amt, Active bal) -> [Deposited amt]
+      (OpenAccount cid bal, NotOpened) -> Right [AccountOpened cid bal]
+      (Deposit amt, Active _) -> Right [Deposited amt]
       (Withdraw amt, Active bal)
-        | amt <= bal -> [Withdrawn amt]
-        | otherwise -> [WithdrawalRejected InsufficientFunds]
-      (CloseAccount, Active _) -> [AccountClosed]
-      _ -> []  -- invalid command for current state
+        | amt <= bal -> Right [Withdrawn amt]
+        | otherwise -> Left InsufficientFunds
+      (CloseAccount, Active _) -> Right [AccountClosed]
+      _ -> Left NotAllowedInThisState
 
   , evolve = \state event -> case (state, event) of
       (NotOpened, AccountOpened _ bal) -> Active bal
       (Active bal, Deposited amt) -> Active (bal + amt)
       (Active bal, Withdrawn amt) -> Active (bal - amt)
       (Active _, AccountClosed) -> Closed
-      _ -> state  -- failure events or invalid transitions preserve state
+      _ -> state  -- events that do not apply preserve state
 
   , initialState = NotOpened
 
@@ -152,10 +155,10 @@ accountDecider = Decider
 ```
 
 The entire aggregate logic is captured in one pure value.
-Testing requires no mocking or infrastructure: given a command and a state, verify the events; given events and an initial state, verify the final state.
+Testing requires no mocking or infrastructure: given a command and a state, verify the events or the refusal; given events and an initial state, verify the final state.
 
 The pure Decider is the *algebra* in the classical signature/algebra/interpreter split; an effectful *interpreter* runs it against infrastructure.
-A representative interpreter loads the event history with its version, folds it into the current state via `evolve`, calls `decide` to get new events, and saves them against that version:
+A representative interpreter loads the event history with its version, folds it into the current state via `evolve`, calls `decide`, and saves the new events against that version, or returns the refusal and saves nothing:
 
 ```haskell
 data EventSourcingInterpreter m state event = Interpreter
@@ -164,19 +167,25 @@ data EventSourcingInterpreter m state event = Interpreter
   , snapshot   :: AggregateId -> state -> m ()  -- optional optimization
   }
 
+data Failure refusal
+  = Refused refusal
+  | Conflicted Conflict
+
 runDecider
   :: Monad m
   => EventSourcingInterpreter m state event
-  -> Decider cmd state event
+  -> Decider cmd state event refusal
   -> AggregateId
   -> cmd
-  -> m (Either Conflict [event])
+  -> m (Either (Failure refusal) [event])
 runDecider interp decider aggId cmd = do
   (version, events) <- loadEvents interp aggId
   let currentState = foldl' (evolve decider) (initialState decider) events
-  let newEvents = decide decider cmd currentState
-  saved <- saveEvents interp aggId version newEvents
-  return (newEvents <$ saved)
+  case decide decider cmd currentState of
+    Left refusal -> return (Left (Refused refusal))
+    Right newEvents -> do
+      saved <- saveEvents interp aggId version newEvents
+      return (either (Left . Conflicted) (const (Right newEvents)) saved)
 ```
 
 The save refuses when events were added after `version`, and the caller then runs `runDecider` again; without that check two commands can each be allowed on the same history although the first forbids the second.
@@ -270,9 +279,9 @@ Rutten's work on coalgebras (2000) and the profunctor-optics line of Pickering, 
 
 ## Monoidal composition of Deciders
 
-Deciders compose: two Deciders combine into a single Decider with product state and sum command/event types.
+Deciders compose: two Deciders with the same type of refusal combine into a single Decider with product state and sum command/event types.
 
-Given `Decider<C₁, S₁, E₁>` and `Decider<C₂, S₂, E₂>`, construct `Decider<C₁ + C₂, S₁ × S₂, E₁ + E₂>`:
+Given `Decider<C₁, S₁, E₁, R>` and `Decider<C₂, S₂, E₂, R>`, construct `Decider<C₁ + C₂, S₁ × S₂, E₁ + E₂, R>`:
 
 ```haskell
 data SumCmd c1 c2 = Left1 c1 | Right1 c2
@@ -280,13 +289,13 @@ data SumEvent e1 e2 = Left2 e1 | Right2 e2
 type ProductState s1 s2 = (s1, s2)
 
 combine
-  :: Decider c1 s1 e1
-  -> Decider c2 s2 e2
-  -> Decider (SumCmd c1 c2) (ProductState s1 s2) (SumEvent e1 e2)
+  :: Decider c1 s1 e1 r
+  -> Decider c2 s2 e2 r
+  -> Decider (SumCmd c1 c2) (ProductState s1 s2) (SumEvent e1 e2) r
 combine d1 d2 = Decider
   { decide = \cmd (s1, s2) -> case cmd of
-      Left1 c1 -> map Left2 (decide d1 c1 s1)
-      Right1 c2 -> map Right2 (decide d2 c2 s2)
+      Left1 c1 -> map Left2 <$> decide d1 c1 s1
+      Right1 c2 -> map Right2 <$> decide d2 c2 s2
 
   , evolve = \(s1, s2) event -> case event of
       Left2 e1 -> (evolve d1 s1 e1, s2)
@@ -304,7 +313,7 @@ This composition satisfies the monoidal axioms — associativity up to isomorphi
 combine (combine d1 d2) d3 ≅ combine d1 (combine d2 d3)
 
 unitDecider = Decider
-  { decide = \_ _ -> []
+  { decide = \_ _ -> Right []
   , evolve = \_ _ -> ()
   , initialState = ()
   , isTerminal = \_ -> False
@@ -315,16 +324,16 @@ combine unitDecider d ≅ d
 ```
 
 Deciders thus form a monoidal category: objects are type triples `(Command, State, Event)`, morphisms are Decider implementations, the monoidal product is `combine`, and the unit object is the trivial Decider.
-The product distributes command sums over state products: `(C₁ + C₂) × (S₁ × S₂) -> List(E₁ + E₂)`.
+The product distributes command sums over state products: `(C₁ + C₂) × (S₁ × S₂) -> Either R (List(E₁ + E₂))`.
 
 Concretely, an audit-log Decider composes with an account Decider to yield an account-with-audit-trail aggregate without hand-written sum/product plumbing:
 
 ```haskell
-type CombinedCmd   = SumCmd AccountCmd AuditCmd
+type CombinedCmd   = SumCmd AccountCommand AuditCmd
 type CombinedState = (AccountState, AuditState)
 type CombinedEvent = SumEvent AccountEvent AuditEvent
 
-combinedDecider :: Decider CombinedCmd CombinedState CombinedEvent
+combinedDecider :: Decider CombinedCmd CombinedState CombinedEvent AccountRefusal
 combinedDecider = combine accountDecider auditDecider
 ```
 
