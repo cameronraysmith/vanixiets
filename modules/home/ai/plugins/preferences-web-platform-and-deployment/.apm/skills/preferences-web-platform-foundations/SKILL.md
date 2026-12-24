@@ -26,14 +26,10 @@ Then HTML and CSS do it.
 
 ### Web components
 
-`class extends HTMLElement` provides encapsulation, lifecycle callbacks, attribute observation, Shadow DOM (optional), and the Custom Elements registry.
-Web components are the platform's native abstraction boundary: they define new HTML elements with custom behavior while participating in the standard DOM lifecycle.
+- **Around a canvas or a library that draws for itself**: a plain custom element.
+- **With reactive markup of its own**: Rocket, Datastar's component interface, from Datastar 1.0.5 on and still in beta.
 
-Component libraries build on custom elements.
-Lit, one example, adds a reactive property system and declarative templates written as tagged template literals.
-When a reactive property changes, Lit updates only the template expressions whose values changed; it does not build a virtual tree and diff it against the DOM.
-
-Start with plain custom elements; the `preferences-hypermedia-development` skill's `05-web-components.md` gives the test for adding a library (section "When to add a component library such as Lit").
+The `preferences-hypermedia-development` skill's `05-web-components.md` has a complete plain element, its traps, and a note on Lit for projects that already use it.
 
 ### The JS irreducible set
 

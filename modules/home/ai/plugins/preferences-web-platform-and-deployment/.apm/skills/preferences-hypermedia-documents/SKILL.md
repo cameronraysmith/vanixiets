@@ -1,6 +1,6 @@
 ---
 name: preferences-hypermedia-documents
-description: Standalone hypermedia document authoring with Open Props, CUBE CSS, progressive enhancement, inline SVG, MathML, scroll-snap presentations, and web component islands (plain custom elements or a library such as Lit) for imperative contexts. Load when creating HTML documents, slide presentations, interactive experiments, data visualizations, or SVG diagrams without a server backend.
+description: Standalone hypermedia document authoring with Open Props, CUBE CSS, progressive enhancement, inline SVG, MathML, scroll-snap presentations, and web component islands (plain custom elements) for canvas, WebGPU and charts. Load when creating HTML documents, slide presentations, interactive experiments, data visualizations, or SVG diagrams without a server backend.
 ---
 
 # Hypermedia documents
@@ -137,8 +137,8 @@ These primitives use CSS custom properties for configuration, making them compos
 The `light-dark()` CSS function selects values based on the resolved color scheme.
 All custom colors use OKLch for perceptual uniformity across the lightness axis.
 
-*Web components:* Start with plain `HTMLElement` extensions; the `preferences-hypermedia-development` skill's `05-web-components.md` gives the test for adding a library such as Lit.
-Either way the islands render in Light DOM (see `01-design-system.md` for the Light DOM requirement).
+*Web components:* An island around a canvas or a chart library is a plain `HTMLElement` extension; the `preferences-hypermedia-development` skill's `05-web-components.md` has a complete sample, and says when Rocket fits.
+The islands render in Light DOM (see `01-design-system.md` for the Light DOM requirement).
 All web components register with `customElements.define()` and degrade to their light DOM content when JS is unavailable.
 
 *Mathematics:* MathML provides native browser rendering for mathematical notation.
@@ -180,5 +180,5 @@ This suits multi-step demos or documentation sites that do not warrant a static 
 - `preferences-web-platform-foundations` -- shared vocabulary: 15 platform properties, capability ladder, paradigm routing
 - `preferences-hypermedia-development` -- server-connected hypermedia applications with Datastar, SSE, event architecture
 - the `preferences-hypermedia-development` skill's `04-css-architecture.md` -- detailed CSS architecture reference (CUBE CSS, Open Props, cascade layers)
-- the `preferences-hypermedia-development` skill's `05-web-components.md` -- detailed web component patterns (plain elements and component libraries, morph exclusion, event design)
+- the `preferences-hypermedia-development` skill's `05-web-components.md` -- detailed web component patterns (a complete plain element, its traps, when to use Rocket)
 - `preferences-architectural-patterns` -- onion/hexagonal architecture, effect boundaries

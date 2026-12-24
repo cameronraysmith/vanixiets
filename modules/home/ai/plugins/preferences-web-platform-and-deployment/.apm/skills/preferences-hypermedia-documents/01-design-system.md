@@ -217,7 +217,7 @@ Web components used within hypermedia documents should use Light DOM, not Shadow
 Selectors match within a single tree, so in Light DOM the document's cascade layers and CUBE classes apply to a component's content, and in Shadow DOM they do not.
 A shadow tree still inherits custom properties, so Open Props tokens resolve there, but every shared block, composition and utility rule would have to be supplied again inside it.
 
-Plain custom elements render in Light DOM unless they call `attachShadow()`; a library that defaults to Shadow DOM needs an opt-out, which in Lit is `createRenderRoot() { return this; }`.
+Plain custom elements render in Light DOM unless they call `attachShadow()`; a Rocket component needs `mode: 'light'`.
 The component's content then sits directly in the document's DOM, participating fully in the cascade layer system.
 
 When a web component wraps a composition or block, the component's host element participates in the parent composition's layout algorithm.
