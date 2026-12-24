@@ -289,6 +289,9 @@ let
               quiet = lib.mkDefault true;
               checkUpdate = lib.mkDefault false;
             };
+            # omp's default `aside` lets the model decide whether a message typed
+            # while it works reaches the run, and rewrites the ones that do.
+            steeringTarget = lib.mkDefault "steer";
             # Named for omp's own theme registry rather than the catppuccin flavor
             # aiAgentSettings.theme carries, which pi and atomic resolve against a
             # vendored theme file; the two are not interchangeable strings.
