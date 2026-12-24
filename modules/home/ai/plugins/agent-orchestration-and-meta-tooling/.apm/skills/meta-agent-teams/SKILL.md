@@ -52,4 +52,4 @@ Full canon — including the sanctioned destination form `jj rebase -s <join> -d
 This is the agent-team specialization of the binding orchestrator-dispatch discipline documented in the user-level agent context file.
 The same pattern applies to any orchestrator subject to a harness-level edit-gate (background sessions, future isolation requirements); teammates are simply the most common case in team-coordinated work.
 
-The implicit assumption that `@` is stable for the dispatch lifetime breaks during master-orchestrated restructures; see the `meta-orchestrator-initiate` skill's `01-discipline-and-cycle-patterns.md` §"Subagent-@-inheritance race during restructure" for the pre-restructure quiescence, post-restructure inspection, and routed re-entry disciplines that preserve diamond shape under that race.
+The working copy can change under a subagent while it runs, when the master restructures the join; see the `meta-orchestrator-initiate` skill §"Changing the chains while agents work".
