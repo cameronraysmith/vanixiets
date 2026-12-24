@@ -10,11 +10,12 @@ The line in the queue stays the item every agent and the inbox read, and the onl
 Write a page when any of these holds:
 
 - the item asks more than one question, so one checkbox cannot carry the answer;
+- it cannot be answered from its own text in about 150 words;
 - it compares three or more options on two or more properties, which is a table;
 - it depends on an order or a structure that a picture shows faster than a sentence;
 - the human must inspect evidence to decide, such as figures, the results of a test or an excerpt, and not merely know that it exists.
 
-Two signs while writing the line: you are about to write "mark each", or the line has passed about 600 characters.
+A sign while writing the line: you are about to write "mark each".
 An item with one question, two options and a recommendation stays a line, however much thread has gathered under it.
 
 ## What the line keeps
@@ -81,7 +82,7 @@ The owning session acts on such a reply as follows:
 1. Compare the revision with the page's. A reply naming an older revision is not applied: tell the human what changed since, from the page's revisions, and ask again.
 2. A reply naming no revision is taken only while the page is at `r1`; otherwise ask which revision it answers.
 3. For a destructive, irreversible, security-sensitive or money option, the reply must carry the consequence in words, as a reply copied from the page does. When it does not, ask in chat before acting.
-4. When every question is answered, move the item to Decided with the answers and the revision: `- [x] D12 Parser library: Q1 a; Q2 keep (12-02; r2; W14)`.
+4. When every question is answered, move the item to Decided with the answers and the revision: `- [x] D12 Parser of the nightly import: X replaces Y (Q1 a), and Y's old test files are kept (Q2) (12-02; r2; W14)`.
 5. When some questions are unanswered, the item stays under Decisions. Record the answers given in an entry of your own beneath it (`- NORTH: your reply of 12-02 to r2: Q1 a; Q2 open.`), and act only on what those answers settle.
 
 Raise the revision whenever a question, an option, a recommendation or a stated consequence changes.
