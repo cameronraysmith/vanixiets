@@ -1,0 +1,4 @@
+# omp gives subagents no file named AGENTS.md, only the text CLAUDE.md imports
+# from it (modules/home/ai/omp/README.md, "Project context").
+disabledExtensions:
+  - context-file:project:AGENTS.md

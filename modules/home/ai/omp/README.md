@@ -68,6 +68,18 @@ The worker homes import `homeManager.omp` without the aggregate and run omp only
 The room is a unit of the per-user omp daemon, which omp starts on demand; it listens on a socket in a `0700` directory and requires a `0600` token, so another account on the same host cannot join.
 An instance accepts at most 20 messages from one peer in 10 minutes (`WAKE_BUDGET` in `src/irc/mesh.ts`).
 
+## Project context
+
+omp gives a subagent no context file named `AGENTS.md`, but does give it a `CLAUDE.md` with the text that file imports, and this repository's `CLAUDE.md` is the one line `@AGENTS.md`.
+Of an `AGENTS.md` and a `CLAUDE.md` in one directory a session keeps one: omp 19.8.7's sessions keep `CLAUDE.md`, while its documentation and `omp render-system` say `AGENTS.md`.
+The repository's `.omp/config.yml` therefore disables `context-file:project:AGENTS.md`, which leaves the place to `CLAUDE.md`, so that a top-level session and its subagents all get the repository's text.
+The project's list adds to the user's `disabledExtensions` rather than replacing it.
+
+At each omp bump, repeat the proof in a checkout that holds both files, because a change in omp would take the text from every subagent without a message:
+
+- `omp render-system` names the repository's `CLAUDE.md` and not its `AGENTS.md` in a `<file path=…>` line.
+- After `omp -p --session-dir <dir>` with a prompt that starts one subagent, the subagent's `.jsonl` file under `<dir>` holds the heading `## Repository overview`.
+
 ## ovnfs checkouts
 
 `programs.omp.ovnfs.enable` (off by default) sets omp's `ovnfs.path` to the binary from `programs.omp.ovnfs.package`, which defaults to `pkgs/by-name/ovnfs`.
