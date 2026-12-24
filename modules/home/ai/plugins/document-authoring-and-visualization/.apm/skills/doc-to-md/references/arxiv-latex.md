@@ -1,97 +1,104 @@
-# What the arXiv route repairs and what its check measures
+# Converting arXiv LaTeX source
 
-pandoc converts an arXiv LaTeX source with exit status 0 and an empty stderr even when it has dropped parts of the paper.
-`scripts/latex_prepass.py` repairs the losses it knows of before pandoc runs, and `scripts/check_latex_conversion.py` measures what is left against the prepared source and the text of the arXiv PDF of the same version.
+Read this for Path A.
+pandoc exits 0 with an empty stderr even when it has dropped parts of the paper.
+So `scripts/latex_prepass.py` repairs the losses it knows of before pandoc runs, and `scripts/check_latex_conversion.py` measures what is left against the prepared source and the text of the arXiv PDF of the same version.
 
-## Repaired before pandoc runs
+## Download
 
-- A `.bbl`, which pandoc ignores: its bibliography becomes a References list keyed by citation key, and wins over a `.bib`.
-  Without a `.bbl` named after the main file, the only `.bbl` in the source is used; with several, none is.
-  A `.bib` alone goes to pandoc's `--citeproc`.
-- Markup inside bibliography entries (`\bibinfo`, `\bibfield`, `\newblock`, `\urlprefix`, `\DOIprefix`, `\URLprefix`, `\natexlab`, `\doi` and name fonts), defined in `scripts/pandoc-prelude.tex`.
-- elsarticle front matter (`\ead`, `\affiliation`, `\address`, `\tnotetext`, `\fntext`, `\cortext`), also in the prelude, kept as plain paragraphs.
-  The key-value form `\affiliation[a]{organization={…},city={…}}` prints its keys as text, as in "organization=…,city=…".
-  Its values stay; the label `a` that ties an author to an affiliation does not.
-- Custom labels of `itemize` and `enumerate` items, `\item[+]`, kept as bold text; a description list keeps its terms.
-- The caption of a `table*`, which becomes a `table`.
+Take the latest version number `<N>` from `https://arxiv.org/abs/<arxiv-id>`, and download source and PDF of that one version, so that the check compares like with like.
 
-The prelude's definitions go before the source only for commands the source does not define itself, because pandoc keeps the first definition of a command; `latex_prepass.py` names each one it leaves out.
+```bash
+curl -L "https://arxiv.org/e-print/<arxiv-id>v<N>" -o arxiv-source.tar.gz
+mkdir -p latex && tar -xzf arxiv-source.tar.gz -C latex/ && rm arxiv-source.tar.gz
+mkdir -p /tmp/doc-to-md && curl -L "https://arxiv.org/pdf/<arxiv-id>v<N>" -o /tmp/doc-to-md/<repo-name>-arxiv.pdf
+git add latex/ && git commit -m "feat: add arXiv LaTeX source"
+```
 
-## Detected only
+If `tar` fails, look at the file with `file`: a source of one file can come as a gzipped `.tex` without an archive (`gunzip -c`).
 
-Any other command pandoc does not know, such as a macro from a style file it does not read, is skipped.
-`pandoc --verbose` reports each one, and the check lists them as `skipped commands`.
-They do not fail the check by themselves: a skipped command that carried text shows up as missing words.
+## Convert
 
-pandoc also leaves some citation commands out of the markdown, mostly those in a caption that it writes as HTML, and logs `Not rendering RawInline` for each.
-The check lists their keys as `dropped citations`; they do not fail it.
+The main file is the one with `\documentclass` or `\begin{document}`.
 
-## Title, authors and abstract
+```bash
+(cd latex && python3 <skill-dir>/scripts/latex_prepass.py --prelude <skill-dir>/scripts/pandoc-prelude.tex <main>.tex > /tmp/doc-to-md/<repo-name>.tex); echo "prepass=$?"
+```
 
-pandoc moves these into the markdown's metadata, where any of them may be missing without a trace.
-The title and the authors are only tested for presence: the `front matter` line fails when the metadata lacks either, and nothing compares what it holds.
-Two of the papers below set them with `\icmltitle` and `\icmlauthor`, which pandoc skips, and both fail.
-The abstract, an `abstract` environment or an `\abstract{…}` command, is scored as a section is, with the same floor, but against the metadata's abstract alone, because an introduction often repeats its sentences.
-Ten abstracts that pandoc kept scored 0.92 or more, and 0.00 with the metadata's abstract removed; the eleventh, an `\abstract{…}` command, which pandoc skips, scored 0.00.
-A source without an abstract the check can find, or with fewer than 30 words in it, is reported as `abstract not judged`.
+It prints what it repaired and then `latex_prepass: bibliography=<bbl|bib|biblatex|none> citations=<n> …`.
 
-## Sections
+- `prepass=2`: the source cites but ships no bibliography pandoc can use.
+  Stop before converting, and offer the choices under "When a check fails".
+- `prepass=3`: the source opens a group it never closes, and the message shows where.
+  Stop, show it, and offer converting the arXiv PDF of the same version, the second of those choices.
+- `bibliography=bib`: add `--citeproc` to the pandoc command, which then renders citations and list from the `.bib`.
 
-The check scores each `\section` of the prepared source by itself, or each `\chapter` where there are chapters.
-A section's score is the share of the five-word sequences of its prose that occur in the markdown, and one below 0.5 fails and is named with its number and title.
-Prose leaves out what LaTeX does not typeset or does not set as running text: comments, `\iffalse` branches, verbatim, mathematics, figure, table and algorithm environments, and citation and reference commands.
-Commands the source defines without parameters are expanded, and footnotes are taken out of their sentences, as pandoc takes them out.
+```bash
+(cd latex && pandoc /tmp/doc-to-md/<repo-name>.tex -o ../<repo-name>.md \
+  --wrap=none --standalone --from=latex --to=markdown --verbose 2> /tmp/doc-to-md/<repo-name>.pandoc.log); echo "pandoc=$?"
+pdftotext /tmp/doc-to-md/<repo-name>-arxiv.pdf /tmp/doc-to-md/<repo-name>-arxiv.txt
+python3 <skill-dir>/scripts/check_latex_conversion.py --markdown <repo-name>.md \
+  --pandoc-log /tmp/doc-to-md/<repo-name>.pandoc.log --pdf-text /tmp/doc-to-md/<repo-name>-arxiv.txt \
+  --source /tmp/doc-to-md/<repo-name>.tex
+```
 
-A section with fewer than 30 words of prose, such as one of equations or tables only, is listed as `not judged`.
-Sections of tables or figures only are covered by the caption measure, as far as those have captions, not by this one.
-When such sections are more than a quarter of the source by length, the check fails, since it has then not looked at much of the paper.
-The reference list is listed there too and left to the `citations` line.
-A source in which no section is judged fails as `sections none judged`, such as one whose headings a command of its own makes: a lost section would not be seen.
-Text before the first section, other than the title, authors and abstract above, is not judged.
-The source is what `latex_prepass.py` wrote, so this measure cannot see content lost before it, such as an `\input` of a missing file; the coverage measures can.
+If pandoc itself fails, the next step is converting the PDF through Datalab, never marker.
+That is a paid upload the user has not been told of: before it, run Phase 1's credential check, stop on its message, and follow its rules "Before every upload" (cost estimate, consent for an unpublished work, wait above 100 pages).
+Without `--confirmed`, wait for the user's yes in any case, because what they confirmed was Path A.
+Note the fallback in the README.
 
-The floor comes from nine arXiv papers, and two more that played no part in choosing it.
-A conversion's sections all scored 0.54 or more, and all but one 0.77 or more; the one had lost a list of abbreviations.
-The same sections scored at most 0.38 once removed from the markdown, and all but one 0.13 or less; the one is a proof of formulaic sentences that other proofs repeat.
-The two held-out papers scored 0.89 or more whole and 0.37 or less removed.
-The margin under the floor is therefore 0.12, and over it 0.04 at the closest.
-A section that lost half its prose scores near the floor and may pass: with the second half of one section removed at a time, 59 of 100 failed.
-A failure only slightly below a floor, of sections or of coverage, makes the floor the suspect: read the named part against the PDF before blaming the conversion.
+## Read the check
 
-## Captions
+It exits 1 when any of these fails:
 
-pandoc can drop a figure or table caption, or a whole table with it, and no score shows it.
-The check takes each distinct `\caption` and `\captionof` text the prepared source typesets and looks for it among the captions of the markdown's figures and tables, each of which answers to one source caption; it names those it does not find.
-Each distinct text counts once, because pandoc gives each tabular of one table environment the same caption.
-Known causes of a lost caption are `\captionof`, the caption of an `algorithm`, a second caption in one figure or table environment, and a table inside `\resizebox` or `\subfloat`.
+| Line | Fails when |
+|---|---|
+| `citations` | a cited key has no entry |
+| `coverage distinct= recall=` | either share of the PDF's text in the markdown is below 0.85 |
+| `front matter` | the metadata lacks the title or the authors; only their presence is tested |
+| `abstract` | the metadata's abstract holds less than 0.5 of the source's |
+| `sections judged` | a section, which it names, holds less than 0.5 of its prose, or none could be scored |
+| `sections not judged` | those with fewer than 30 words of prose make up more than a quarter of the source |
+| `captions` | a caption of the source, which it names, is on no figure or table of the markdown |
 
-## Known losses
+It also lists, without failing, missing words (those from short lines such as axis labels apart), citations pandoc dropped, and commands it skipped.
 
-The check does not fail for these.
+On every run, show the user the two coverage scores; the number and names of the sections other than the reference list, and the abstract, that were not judged; and say that title and authors were only tested for presence.
+Record the same in the README.
+Say which part of the paper a missing word or a skipped command comes from.
+For a named section, abstract or caption, find it in `/tmp/doc-to-md/<repo-name>.tex` and say what the markdown lacks of it.
 
-- A figure stays a link to its file in the source, often a PDF, and the words inside it are not in the markdown; they show up as missing words.
-- `\cref` and `\Cref` lose the prefix they print, such as "Figure" or "Section".
+When every check passes, or the user has chosen to proceed:
 
-## The two coverage measures
+```bash
+git add <repo-name>.md && git commit -m "feat: convert LaTeX to markdown via pandoc"
+```
 
-Both count words of four or more letters, case-folded.
+## When a check fails
 
-- `distinct` is the share of the PDF's distinct words that occur in the markdown at all.
-- `recall` is, summed over words, min(count in the PDF, count in the markdown), divided by the PDF's word total.
-  A lost paragraph of ordinary words lowers it even when each of its words also occurs elsewhere, and math source or citation keys in the markdown cannot raise it, since no word counts more than the PDF has of it.
+When the prepass exits 2 or the check exits 1, stop and show its output; never continue silently.
+Offer the user two choices, and take neither on your own:
 
-On the PDF's side the check:
+- proceed, and record in the README what the check reported as missing;
+- convert the arXiv PDF of the same version, `/tmp/doc-to-md/<repo-name>-arxiv.pdf`, through Datalab ([datalab.md](datalab.md)), after Phase 1's credential check and its rules "Before every upload"; give the cost estimate with the choice.
 
-- removes the arXiv identifier stamp printed along the page edge;
-- removes every line that recurs, digits aside, on three or more pages: running heads, footers and page numbers;
-- normalises with NFKC, so ligatures such as "ﬁ" read as "fi", and drops soft hyphens;
-- joins a word hyphenated across a line end, and counts it as found when either the joined word or both of its parts occur, so a compound such as "cell-fate" split at its hyphen still matches.
+## Judging a result
 
-Missing words from short lines of short words, such as axis labels and legends, are listed apart as `figure-like`, so the reader can discount them.
-Text mostly in a script written without spaces between words (Chinese, Japanese, Thai and others) cannot be split into words this way, and the check says it skipped the measure.
+- A score just below a floor makes the floor the suspect: read the named part against the PDF before blaming the conversion.
+  Words inside figures alone can push coverage just below it.
+- A pass is not proof: a section that lost half its prose may still pass, and coverage alone never shows a lost section.
+- The section measure reads what the prepass wrote, so an `\input` of a missing file shows only in the coverage.
+  Text before the first section, other than title, authors and abstract, is not judged.
+- `sections none judged` also comes from a source whose headings are made by its own command.
+- A title or authors set by a style's own commands, such as `\icmltitle`, are lost, and so is an `\abstract{…}` command.
+- Usual causes of a lost caption: `\captionof`, an `algorithm`, a second caption in one environment, and a table inside `\resizebox` or `\subfloat`.
+- Coverage counts words of four or more letters, and is skipped, with a message, for scripts written without spaces between words.
 
-## What the coverage floor does not catch
+## What the prepass repairs, and what stays lost
 
-The floor of 0.85 on either coverage score catches a conversion that lost much of the paper; a lost section is for the section measure, and a lost reference list for the `citations` line.
-No floor on these scores would catch a lost section: on unedited conversions of nine arXiv papers `distinct` ran from 0.88 to 0.98 and `recall` from 0.85 to 0.99, while with one section removed they still reached 0.98 and 0.98.
-A conversion can fall just below the floor through words inside figures.
+- A `.bbl`, which pandoc ignores, becomes a References list keyed by citation key, and wins over a `.bib`; without one named after the main file, the only `.bbl` is used, and with several none.
+- `scripts/pandoc-prelude.tex` defines the markup of bibliography entries and elsarticle's front matter, except what the source defines itself, because pandoc keeps the first definition of a command.
+  The form `\affiliation[a]{organization={…}}` prints its keys as text and loses the label that ties an author to it.
+- Custom labels such as `\item[+]` are kept as bold text, and a `table*` becomes a `table`, whose caption pandoc keeps.
+- A figure stays a link to its file, often a PDF.
+- `\cref` and `\Cref` lose the prefix they print, such as "Figure".

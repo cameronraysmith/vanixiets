@@ -1,0 +1,89 @@
+# Converting PDFs through Datalab
+
+Read this for Path B, unless the invocation passed `--converter marker`, and when Path A falls back to the PDF.
+Before the upload, Phase 1's credential check has to have passed and its rules "Before every upload" have to be met: the cost estimate, consent for an unpublished work, and the wait above 100 pages.
+
+## Merge several PDFs
+
+One request converts one file, so merge a paper and its supplement first, main document first, outside the repository:
+
+```bash
+mkdir -p /tmp/doc-to-md
+qpdf --empty --pages pdfs/<main>.pdf pdfs/<supplement>.pdf -- /tmp/doc-to-md/<repo-name>.pdf; echo "merge=$?"
+qpdf --check /tmp/doc-to-md/<repo-name>.pdf >/dev/null; echo "check=$?"
+for f in pdfs/<main>.pdf pdfs/<supplement>.pdf /tmp/doc-to-md/<repo-name>.pdf; do qpdf --show-npages "$f"; done
+```
+
+`merge=3` means `qpdf` repaired a defect in an input and still wrote the output; `merge=2` is a failure.
+The merge is good when `check=0` and its page count is the sum of the inputs'.
+
+Below, `<input>` is the merged file, or `pdfs/<main>.pdf` for a single PDF, and `<stem>` its name without `.pdf`.
+
+## Convert
+
+```bash
+uvx --from 'datalab-python-sdk==0.17.0' datalab convert <input> \
+  --mode balanced --disable_image_captions --format markdown,json --max_polls 1800 -o ./
+```
+
+It writes `<stem>/` with `<stem>.md`, `<stem>.json`, `<stem>.metadata.json`, the figures as `<hash>_img.jpg`, and a marker file `.datalab-output`.
+
+- `--mode balanced`: the CLI's own default is `fast`.
+  `accurate` rewrites the text inside figures and can emit a long run of invented panel entries; it is only for a rerun when `balanced` garbled a table or a scanned page (see "Rerunning").
+- `--disable_image_captions` reduces the descriptions the service writes of each figure, without removing them all.
+- The JSON says which paragraphs came from an image; the next step needs it.
+- `--max_polls 1800`: a book can exceed the default of 300 one-second polls.
+- Do not pass `--paginate`, whose page separators Phase 3 would have to remove.
+
+If the request fails, report the error, with the request id and check URL when the CLI printed them, and stop.
+The user may rerun with `--converter marker`.
+
+## Remove the text made from figures
+
+After each image link stand paragraphs made from the image: labels printed inside the figure and model-written descriptions, neither of which is the paper's prose.
+Remove them:
+
+```bash
+python3 <skill-dir>/scripts/strip_figure_text.py <stem>/<stem>.md <stem>/<stem>.json; echo "strip=$?"
+```
+
+The script keeps each image link and the paper's caption, and prints `removed=<n> unmatched=<m>`; two zeros are a normal result.
+`strip=1` with that line means that `unmatched` is not 0 and some of these paragraphs are left: read the text after each image link and delete what the PDF does not contain as running text.
+Without that line the script failed: keep the JSON and find out why.
+
+The JSON is not committed, but getting it back takes another conversion, which can be billed.
+Delete it only after the `removed=` line was printed and any unmatched paragraphs are dealt with:
+
+```bash
+rm <stem>/<stem>.json
+```
+
+## Check and commit
+
+```bash
+md=<stem>/<stem>.md
+jq '.failed_pages' <stem>/<stem>.metadata.json
+wc -w < "$md"; pdftotext <input> - | wc -w
+rg -c '^\$\$' "$md"
+rg -v '^\s*$' "$md" | sort | uniq -c | sort -rn | head -5
+```
+
+- `failed_pages` must be `[]`.
+- A markdown word count more than a tenth below `pdftotext`'s means pages were dropped; a few percent either way is normal.
+- A paper with much mathematics and no display equation was not converted properly.
+- A line of prose repeated dozens of times is invented content.
+
+When one of these fails, do not commit; see "Rerunning".
+
+```bash
+rm <stem>/.datalab-output
+git add <stem>/ && git commit -m "feat: convert PDFs via Datalab"
+```
+
+Continue with Phase 3.
+
+## Rerunning
+
+Each conversion is billed again, so a document gets at most one rerun, in the other of the two modes: `accurate` after `balanced` garbled a table or a scanned page, `balanced` after `accurate` invented content.
+Tell the user what is wrong, give the estimate for that mode, and wait for their yes, also with `--confirmed`.
+Every other failure, invented content that came from `balanced`, and whatever is still wrong after the rerun are reported to the user and not converted again on your own.
