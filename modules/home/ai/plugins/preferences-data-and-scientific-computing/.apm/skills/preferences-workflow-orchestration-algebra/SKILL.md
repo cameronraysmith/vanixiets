@@ -13,119 +13,101 @@ description: >
 
 # Workflow orchestration algebra
 
-The Dagster asset layer is a thin coat of branding over a free-construction-plus-interpreter pattern, and reading it through Build Systems à la Carte is unusually clean precisely because of that.
+A data pipeline is a build system: tables are its targets, and steps are its rules.
+*Build Systems à la Carte* (Mokhov, Mitchell, Peyton Jones) splits such a system into a description of what depends on what, and an interpreter that runs the description against a store.
+Keep the two apart, and it can be said precisely when caching is correct and what is left for you to guarantee.
 
 ## Where to start
 
-For new work whose service is written in Rust, read [04-durable-workflows-and-ledger.md](04-durable-workflows-and-ledger.md): it runs the pipeline inside the service, and says when an orchestrator is the better choice.
-For a project on Dagster or Flyte, the rest of this skill applies directly.
-Dagster is the worked example throughout because its parts match the algebra most closely, not because it is the default.
-
-## Thesis
-
-Dagster's asset layer admits a Build Systems à la Carte (BSalC) reading exactly to the extent that it is already a free-`Tasks`-plus-store-interpreter system wearing data-engineering vocabulary.
-The asset-key dependency graph is a free term — a `Tasks`-like object, a free diagram over the dependency DAG — and the IO manager plus executor is the interpreter that runs that term against a store.
-The mapping is tight because Dagster separated *definition* (the asset-key DAG, a declared static term) from *execution* (the IO manager and executor, an algebra over a store), and that definition/execution split is the same free-structure/algebra split BSalC is built on.
-Airflow and Flyte are murkier cases precisely because they do not maintain that split as cleanly (see *02-asset-vs-task-spectrum.md*).
-
-The load-bearing rule for using any of this: almost every Dagster construct maps onto *either* the free term *or* the interpreter, and confusing the two is the main source of muddle.
-The asset graph, partitions, and data versions live on the free-term side; the IO manager, executor, and resources live on the interpreter side; sensors and schedules live on neither, because they are the impure effect pole bolted on outside BSalC.
-Keep that boundary in front of you and the rest of this skill is bookkeeping.
-
-This is not decoration.
-The category theory hands you a *proof obligation*: an IO manager is a lawful store algebra only when materialization is a pure function of `(AssetKey, PartitionKey)` and `load ∘ store = id`.
-That law is the precise, checkable condition under which Dagster's caching becomes correct in BSalC's sense, and it is the spec for the one component — a custom IO manager, here a Lance-flavored one — you have to write yourself.
-The discipline layer in *03-fp-discipline-and-enforcement.md* discharges that obligation and the others Dagster leaves unenforced.
-
-## Build Systems à la Carte in one page
-
-BSalC factors every build system into a `Task` abstraction, a `scheduler ∘ rebuilder` composition, and a constraint that fixes how rich the dependency structure may be.
-This is the spine the whole skill maps onto; the per-primitive rationale is deferred to *01-dagster-categorical-mapping.md*.
-
-A single build rule is the newtype `Task c k v = Task { run :: forall f. c f => (k -> f v) -> f v }`, with `Tasks c k v = k -> Maybe (Task c k v)` assigning a rule to each computed key and `Nothing` to each input key.
-A task is side-effect-free and isolated from the world: it only says how to compute one value, given a callback `fetch :: k -> f v` that supplies its dependencies' values.
-The rank-2 `forall f. c f =>` quantification is load-bearing — the task author does not choose `f`, so one task description runs under many interpreters (extract dependencies under `Const`, recompute under `Identity`, track under `WriterT`).
-A `Tasks` value is therefore a *free structure* over a signature of "fetch dependency" operations, and a build system is an *interpreter* — an algebra, a natural transformation — that runs it against a `Store`.
-A build is the fixpoint `value(k) = task_k(values of deps(k))`, and every real system is `build = scheduler ∘ rebuilder`: the scheduler decides order (topological, restarting, suspending), the rebuilder decides whether work is needed (dirty bit, verifying traces, constructive traces, deep constructive traces).
-
-The constraint `c` on `f` is exactly what determines the dependency structure a task can express, along the chain `Functor ⊂ Applicative ⊂ Selective ⊂ Monad`.
-`Applicative` means *static dependencies*: the full dependency graph is knowable without computing any value, extracted structurally by running the task in a non-computing applicative (`f = Const [k]`), so it can be topologically sorted ahead of time — Make, Ninja, Buck live here.
-`Monad` means *dynamic dependencies*: with `>>=` a task extracts a fetched value and chooses the next dependency from it, so the graph is discoverable only by running against a concrete store — Excel, Shake, Bazel, Nix live here.
-`Selective` sits strictly between: all candidate dependencies are statically visible (an over-approximation across all branches), but only the taken branch's effects execute at run time.
-
-A provenance flag carried throughout this skill: it cites Mokhov, Mitchell and Peyton Jones, "Build Systems à la Carte" in the ICFP 2018 version, which *predates* Selective functors.
-Selective was introduced in the authors' 2019 "Selective Applicative Functors" and folded into the JFP 2020 extended version.
-Wherever Selective is invoked — including the `Applicative ⊂ Selective ⊂ Monad` placement above — that material is reconstructed from the follow-on work, not the 2018 text, and is flagged as such at each use.
-
-## The master mapping table
-
-This is the spine of the skill: most Dagster constructs land on the free-term side or the interpreter side of the BSalC split, and each carries an explicit tightness tag.
-See *01-dagster-categorical-mapping.md* for the per-row rationale, the exact API symbols, and the worked derivations.
-
-| Dagster primitive | maps to | tightness |
-|---|---|---|
-| asset graph (`@asset`, `AssetKey`, `deps=`) | the `Tasks` object — a free diagram, a functor from the dependency DAG into the value category, presented relationally by key | tight |
-| static vs dynamic assets (`DynamicOut`, `map`/`collect`, `DynamicPartitionsDefinition`) | `Applicative` vs `Monad` — graph knowable before execution vs later deps chosen from computed values | tight (most load-bearing) |
-| IO manager (`handle_output`, `load_input`) | the store algebra — the natural transformation from "I need dep `k`" operations into actual store effects | almost (modulo `load ∘ store = id`, address a function of key) |
-| partitions (`PartitionsDefinition`, `MultiPartitionsDefinition`, `PartitionMapping`) | an indexed family `{v_p}` — a functor `P → 𝒱`, a fibration of the asset over its partition space; sparse products are presheaves on a sub-poset | tight (categorical upgrade) |
-| materialization + `code_version` + `DataVersion` | the constructive/verifying trace — `code_version` plus input data-versions hashing to output, early cutoff by its actual name | tight |
-| resources (`ConfigurableResource`) | a reader monad / coalgebra of context | almost (gestural — no laws Dagster checks) |
-| asset checks (`@asset_check`) | a refinement `{v : τ ∣ φ(v)}` evaluated post hoc — a runtime contract, not a Σ-type | almost (the proposition exists, the static guarantee does not) |
-| sensors / schedules (`@sensor`, `@schedule`, `AutomationCondition`) | the effect pole — a coalgebra `S → (Event, S)`, a stream transducer | almost (deliberately outside BSalC) |
-| ops / graphs (`@op`, `@graph`, pre-asset layer) | a morphism in a free symmetric monoidal category — boxes are ops, wires are dependencies, the tensor is parallelism | tight but legacy |
-
-## The honesty discipline
-
-Every mapping above carries one of two tags, and the tag is the most informative thing about it.
-A mapping is *tight* when Dagster's construct genuinely is the categorical object (the asset DAG is a free diagram; static-vs-dynamic is Applicative-vs-Monad; partitions are an indexed family; data versions are a trace).
-A mapping is *almost* when it holds only modulo a named coherence condition Dagster does not enforce — the IO manager is a store algebra *modulo* `load ∘ store = id`; resources are a reader monad *modulo* a discipline you impose; asset checks are a refinement *modulo* the missing static guarantee.
-The *almost* tag spans a range: at its weakest a mapping is *gestural*, a descriptive vibe to discipline yourself with rather than a structure with checkable laws, which is how the resources row is tagged.
-
-The almost is where all the information is.
-A tight mapping tells you nothing you have to do; an almost mapping names the exact proof obligation that, once discharged, upgrades a vibe into a correctness guarantee.
-The IO-manager law is the canonical example: stating it tightly is what converts "Dagster has caching" into "Dagster's caching is correct in BSalC's sense, given this property of your IO manager."
-Never present an almost mapping as tight — the dropped coherence condition is precisely the discipline the user must self-impose, and *03-fp-discipline-and-enforcement.md* is the catalogue of those impositions.
-
-## What 02 and 03 add
-
-*02-asset-vs-task-spectrum.md* develops the asset-vs-task contrast as a three-point spectrum along the BSalC constraint axis rather than a binary.
-Airflow's classic operator is an opaque side-effecting `execute()` with no value identity and no fetch/store separation, so there is no `Tasks` object to point at — definition and effect are fused.
-Flyte v2 inverts its own v1 model: it has no statically compiled pipeline graph at all, growing a runtime action tree by ordinary `async` Python control flow, which is honestly monadic-by-construction (closer to an indexed-effect monad than to a declared static term).
-Dagster sits at the static-declared-DAG-over-persisted-data end, which is why its BSalC reading is the cleanest of the three.
-The spectrum reads Airflow → Flyte v2 → Dagster as decreasing fusion of definition and execution and increasing recoverability of the free-term/interpreter split.
-
-*03-fp-discipline-and-enforcement.md* closes the almost-gaps with type-safe functional-programming discipline and CCV regulators.
-It is anchored by a fully worked lawful IO-manager example (Lance-flavored but generalizable) that discharges the `load ∘ store = id` proof obligation, and it threads the twelve enforceable rules — domain-vocabulary boundaries, parse-don't-validate, discriminated-union pipeline state, typed-failure-track errors, effects-at-boundaries, algebraic laws on combine/fold logic, and the CCV traceability/adequacy/integrity chain — onto the constructs Dagster leaves unguarded.
-The connective tissue is that every almost in the mapping table corresponds to one or more enforceable rules in 03.
-
-## Complementarity with the sibling Dagster skills
-
-Two skills cover Dagster work and they do not overlap; route by what the question is *about*.
-`dagster-expert` is an external skill from the `dagster-io/skills` marketplace, installed separately; it is not delivered with this skill.
-
-| Skill | Owns | Use for |
-|---|---|---|
-| `dagster-expert` | operational APIs, the `dg` CLI, decorator recipes, integrations | creating projects, adding definitions, debugging, looking up exact CLI/API syntax |
-| this skill | the algebra, the BSalC mapping, and the FP-law discipline closing the almost-gaps | mapping a primitive to its categorical object, choosing asset-vs-task, writing a lawful IO manager, enforcing type-safe FP laws on a pipeline |
-
-The boundary is clean: this skill names the *law and structure*, and `dagster-expert` holds the *API*.
-When this skill needs an operational API it defers to `dagster-expert` by reference rather than restating symbols.
-
-## Contents
-
-| File | Read when |
+| Situation | Read |
 |---|---|
-| [01-dagster-categorical-mapping.md](01-dagster-categorical-mapping.md) | you need the per-primitive rationale, exact API symbols, and the derivation behind each row of the mapping table |
-| [02-asset-vs-task-spectrum.md](02-asset-vs-task-spectrum.md) | choosing between asset-based and task-based orchestrators, or placing Airflow / Flyte v2 / Dagster on the constraint axis |
-| [03-fp-discipline-and-enforcement.md](03-fp-discipline-and-enforcement.md) | enforcing FP-law discipline on a pipeline, writing a lawful IO manager, or wiring CCV regulators onto Dagster definitions |
-| [04-durable-workflows-and-ledger.md](04-durable-workflows-and-ledger.md) | running a pipeline inside a Rust service, or judging whether durable workflows can replace an orchestrator |
+| New work in a service written in Rust, or durable workflows proposed in place of an orchestrator | [04-durable-workflows-and-ledger.md](04-durable-workflows-and-ledger.md) |
+| Writing or auditing an IO manager; checks and tests for a pipeline; merging partitions | [03-fp-discipline-and-enforcement.md](03-fp-discipline-and-enforcement.md) |
+| Choosing an orchestrator, or working on Dagster or Flyte | This page |
 
-## Cross-references
+Dagster is the example here because its parts match the algebra most closely, not because it is the default.
+For its commands and current API, use Dagster's documentation, or `dagster-expert` from the `dagster-io/skills` marketplace, which is installed separately and is not one of these skills.
 
-- `preferences-theoretical-foundations` — free structures, functors, natural transformations, and the categorical vocabulary the mapping table draws on
-- `executable-specification-testing` — the Hypothesis property tests that verify the combine/fold obligations in 03
-- `preferences-compositional-continuous-verification` — the operating-envelope-plus-regulator closure operator that 03 wires onto each Dagster definition
-- `preferences-domain-modeling` — smart constructors, parse-don't-validate, and making illegal states unrepresentable, applied at op/asset boundaries
-- `preferences-railway-oriented-programming` — `Result`/`AsyncResult` composition for the typed-failure-track rule
-- `preferences-python-development` — basedpyright, beartype, and Expression as the static/runtime/effect-explicit toolchain enforcing the rules
-- `preferences-event-sourcing` — the fold/replay reconstruction laws licensing incremental and partitioned re-materialization
+## Which orchestrator
+
+| | Airflow, with operators | Flyte 2 | Dagster |
+|---|---|---|---|
+| A node is | an operator with an effect | a typed function | a named, stored table or file (an asset) |
+| An edge is | an order | a value passed at run time | a declared dependency between names |
+| Graph known before the run | the order only | no; it grows while Python runs | yes, between assets |
+| Types at the boundary | none | checked when a value crosses | optional, checked while running |
+| Knows what is out of date | no | no; it caches single calls | yes, as a status |
+
+- **Dagster** where the result is a set of tables that must stay consistent with each other: lineage, partitions, staleness.
+- **Flyte 2** where the work is computing whose shape depends on intermediate values, and the inputs and outputs of a step are typed values.
+- **Airflow** where a project already has it.
+  Its assets can start one pipeline when another has updated a named table, but Airflow does not look at the data, so what is out of date is yours to record.
+
+Flyte 2 is not Flyte 1: `@workflow`, `@dynamic`, `conditional`, `map_task` and `LaunchPlan` are gone.
+A workflow is an `async` task, declared with `@env.task` on a `TaskEnvironment`, that awaits other tasks; `flyte.map` fans out, and `flyte.new_condition` waits for a signal from outside.
+
+- Its cache is off by default.
+  With `cache="auto"`, the version is a hash of the function's own source: **a change in a helper that the function calls does not invalidate the cache.**
+  Use an explicit version (`Cache("override", version_override=...)`) or a policy of your own where that matters.
+- Called directly, outside a run, a task is a plain Python function, and its types are not checked; test the types with `flyte.run`.
+
+## Description and interpreter
+
+Almost every part of Dagster belongs to one side, and mixing up the sides causes most of the confusion.
+*Tight* means that the structure is there.
+*Almost* means that it holds only under a condition that Dagster does not check, and that condition is your work.
+
+| Dagster | In the algebra | Fit | What you must add |
+|---|---|---|---|
+| Asset graph | the `Tasks` term, a free diagram over the dependencies | tight | |
+| Static assets against `DynamicOut` and dynamic partitions | `Applicative` against `Monad` | tight | |
+| Partitions and partition mappings | a family of values indexed by the partition key | tight | For a sparse product, only the valid combinations, not the full product |
+| Materialization, `code_version`, `DataVersion` | the trace of a build | tight as a record | That the versions say what you mean, and that something acts on them; see below |
+| IO manager | the store's side of the interpreter | almost | `load ∘ store = id`, and an address that depends on asset and partition only |
+| Resources | a reader of context | almost, a guideline | Pure steps that reach effects only through a resource |
+| Asset checks | a predicate on a stored value | almost | A type that carries the result; the check runs only after the table is written |
+| Sensors, schedules, automation conditions | outside: they decide when, not what | | |
+| Ops and graphs | morphisms in a free monoidal category | tight | They are the layer under assets; write assets |
+
+Never present an *almost* as *tight*: the missing condition is the useful part.
+
+## Static and dynamic dependencies
+
+- **The graph between assets is static**, and it should stay so: only then can it be sorted, drawn and checked before anything runs.
+- Dynamic structure exists in two places only: steps inside an asset (`DynamicOut` with `.map` and `.collect`), and partition keys added at run time (`DynamicPartitionsDefinition`).
+  Neither adds an edge between assets.
+- Between the two stands `Selective`: all candidate dependencies are visible in advance, and only some are used.
+  `@multi_asset(can_subset=True)` and partition mappings work this way.
+  It comes from the authors' later paper, not from the 2018 one.
+- Assets that a factory builds from configuration are still a static graph.
+  Combining the results of several factories must be associative and have a neutral element; `03-fp-discipline-and-enforcement.md` tests that.
+
+## What Dagster does not do by itself
+
+Tested with Dagster 1.13.
+
+- **It does not skip what is up to date.**
+  `code_version` and `DataVersion` yield a staleness status; a materialization still runs every selected asset.
+- **`AutomationCondition.eager()` runs downstream assets after every new materialization upstream**, even if the data version is the same.
+  To stop there, keep the guards of `eager()` and replace only its trigger: `AutomationCondition.eager().replace("any_deps_updated", AutomationCondition.any_deps_match(AutomationCondition.data_version_changed()))`.
+- **The default data version is not a hash of the content.**
+  It is derived from the code version and the versions of the inputs, and without a `code_version` it is new at every run.
+  To stop an update that changes nothing, return the hash of the content: `MaterializeResult(data_version=DataVersion(...))`.
+  With an IO manager, use `Output(value, data_version=...)`.
+- **A misspelled name in `deps=` is not an error**; a misspelled parameter is.
+  `deps=["nowhere"]` becomes an external asset, and `dagster definitions validate` passes.
+  Compare the list of external assets with the one you expect.
+- **Types between assets are not compared when the definitions load.**
+  An `int` that feeds a `str` parameter fails only in the run, and an output without annotation is not checked at all.
+- **A blocking check with severity `ERROR` stops the assets after it only in the same run, and the faulty table is already stored.**
+  A later run reads that table. With automation, add `& AutomationCondition.all_deps_blocking_checks_passed()`.
+  Keep the version before it, and let readers outside Dagster read a version that has passed.
+
+`AutomationCondition`s combine with `&`, `|` and `~` as sets of partitions to request, so the Boolean laws hold for their result, not for the written expression.
+
+## Related skills
+
+- `preferences-theoretical-foundations`, its internal-language reference, for free structures and interpreters
+- `preferences-compositional-continuous-verification` for checks that together cover a system
+- `preferences-python-development` for the Python tools and handing over Arrow data
+- `preferences-data-modeling` for schemas and table formats

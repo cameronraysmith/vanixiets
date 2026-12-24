@@ -44,13 +44,15 @@ Source tables have no step that builds them.
 Give each a ledger row when it is taken in, with its content hash, so that the same rule applies to them.
 
 Read each input at the version the ledger row will name, not at "latest", or the row states something that did not happen.
-That version must still exist: cleaning up old versions deletes it unless something holds it, so tag the versions that current ledger rows and unfinished runs name, or set the clean-up to keep them.
+That version must still exist, and cleaning up old versions deletes it.
+Tag the versions that current ledger rows and unfinished runs name, before the clean-up runs.
+Lance then refuses a clean-up that meets a tagged version; pass `error_if_tagged_old_versions=False` to keep the tagged ones and delete the rest.
 
 ## Rules for the steps
 
 - **The graph is a value.** Declare tables and their inputs as data, so it can be listed, drawn and checked for cycles without running anything. Dependencies found only while running are the harder, dynamic case; keep them inside one step where possible.
 - **Workflow code decides, activities act.** A durable workflow is replayed from its history, so its own code must be deterministic: no clock, randomness, or input and output. Those belong in activities.
-- **An activity may run twice.** Give each step a key made of the table, the partition and the run, and let it recognize a version it has already written. Lance can carry such a key in the properties of the transaction.
+- **An activity may run twice.** Give each step a key made of the table, the partition and the run, and let it recognize a version it has already written. Lance can carry such a key in `transaction_properties` when a dataset is written.
 - **The table first, then the ledger.** They are two writes, and no transaction covers both. If the process stops between them, the retry finds the version by its key and writes the missing row. The other order would record a version that does not exist.
 - **Loading what was stored returns it.** The law `load ∘ store = id` from [03-fp-discipline-and-enforcement.md](03-fp-discipline-and-enforcement.md) holds here too. Test it on generated record batches, including empty ones, nulls and nested columns.
 

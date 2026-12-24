@@ -1,147 +1,90 @@
 # Data contract and diagnostic reference
 
-This section specifies how probabilistic modeling artifacts interface with persistent storage and in-memory interchange, establishes ArviZ as the conceptual vocabulary for inference diagnostics, and delineates which quantitative diagnostics apply to which inference paradigm.
+## Diagnostics
 
-## Data contract with the Arrow-native data layer
+Use the diagnostics that belong to the method.
+Chain diagnostics say nothing about a trained network, and diagnostics of a trained network say nothing about a sampler.
 
-The probabilistic modeling workflow produces and consumes tabular artifacts at every phase.
-These artifacts follow the Arrow-native data layer conventions defined in `preferences-data-modeling`: one Arrow schema per table, versioned tables in Lance, Arrow record batches in memory, and DataFusion for queries.
+### Chains: MCMC and HMC
+
+- R-hat at most 1.01
+- Effective sample size of at least 100 for each chain, in the bulk and in the tails
+- No divergences (HMC)
+- E-BFMI above 0.3 (HMC)
+
+Variational inference has no chains, so these do not apply to it; it is judged by the next group.
+
+### Calibration on simulated datasets: any method
+
+These need posteriors fitted to a simulated ensemble.
+A trained approximator gives them at almost no cost; with a sampler, they apply wherever Step 9 has fitted the ensemble.
+
+- **SBC ranks**, tested with the log-gamma statistic, which is more sensitive than looking at the plot.
+  It compares the ranks with a simulated null distribution; in BayesFlow's `calibration_log_gamma`, a value below 0 rejects uniform ranks at the 5% level.
+  With many parameters, some fall below 0 by chance.
+- **Calibration ECDFs with simultaneous confidence bands** show the kind of error: posteriors too narrow, too wide or biased.
+- **Recovery**: posterior mean against true value.
+- **Z-score and contraction, read together**:
+
+  $$z = \frac{\mathbb{E}_{\text{post}}[f] - f(\theta^{\dagger})}{\operatorname{sd}_{\text{post}}[f]}, \qquad c = 1 - \frac{\operatorname{var}_{\text{post}}[f]}{\operatorname{var}_{\text{prior}}[f]}$$
+
+  Low contraction means that the posterior learned little from the data: the data do not identify the parameter, or the approximator does not use them.
+  High contraction with large z-scores means overconfidence: overfitting, or a faulty computation.
+- **NRMSE** of the posterior means, as one number for accuracy.
+
+**SBC of the parameters alone cannot see a posterior that equals the prior**: an approximator that ignores the data passes.
+So read it together with contraction, or add test quantities that depend on the data (Modrák et al., *Simulation-Based Calibration Checking for Bayesian Computation: The Choice of Test Quantities Shapes Sensitivity*).
+SBC also says nothing about data from outside the model's prior predictive distribution.
+
+### Trained networks only
+
+- **Misspecification**: the maximum mean discrepancy (MMD) between observed and simulated data in the learned summary space (Schmitt et al., *Detecting Model Misspecification in Amortized Bayesian Inference with Neural Networks*).
+- **An ensemble of networks**, trained with controlled overlap of the data: where they disagree, the approximation itself is uncertain, which is not the posterior's uncertainty about the parameters.
+
+### Independent of the method
+
+- Prior predictive checks (Step 7) and posterior retrodictive checks (Step 14), which always simulate again.
+- Whether the observation lies where inference was validated (Step 13): with a sampler, divergences and poor mixing hint at it; with a network, the distance in summary space.
+- **Model comparison**: PSIS-LOO where pointwise likelihoods can be evaluated; for simulators, a network trained to map data to the probabilities of the models.
+  A classifier two-sample test (C2ST) compares two sets of samples, so it tests an approximation and does not rank models.
+
+## Data contract
+
+The tables follow `preferences-data-modeling`: one Arrow schema for each table, versioned tables in Lance, Arrow record batches in memory, DataFusion for queries.
 Parquet files and DuckDB are the alternative for a project that already uses them.
-The contract is language-agnostic: one runtime owns each table and commits every write to it, and the others read it or hand Arrow data over, through the C Data Interface within a process and as Arrow IPC between processes.
+One runtime owns each table and commits every write to it; the others read it or hand Arrow data over, through the C Data Interface within a process and as Arrow IPC between processes.
 
-### Persistent artifacts
+| Table | Step | Layout |
+|---|---|---|
+| Simulation ensemble | 6 | One row per pair of parameters and data; list and struct columns for trajectories of varying length and irregular grids |
+| Diagnostics | 10 to 14 | One row per `(dataset_id, parameter)`: SBC rank, z-score, contraction. NRMSE and calibration metrics are computed over the ensemble: one row per parameter, in a table of their own |
+| Posterior samples | 12 | `sample_id` and one column per parameter |
+| Design sweeps | 11 | `design_config`, `parameter`, `metric_value` |
+| Registry | all | `model_version`, `ensemble_path`, `approximator_path`, `timestamp`, `invalidated_by` |
 
-All durable artifacts are stored as versioned tables, each checked against its one Arrow schema, and the project's query engine reads them directly.
+- **The registry makes the rules in `SKILL.md`, "What a change invalidates", queryable.**
+  Check it before reusing an ensemble or an approximator.
+- An ensemble that a later training run may reuse is kept; delete one only when the registry marks it invalid and no result that is still in use rests on it.
+- Pass query results on as a stream of record batches and do not collect them, so that memory stays bounded.
 
-Simulation ensembles (Step 6) are the largest artifacts, comprising millions of (theta, y) pairs generated by ancestral sampling from the prior predictive distribution.
-Arrow list and struct columns accommodate variable-length trajectories, irregular observation grids, and heterogeneous state vector shapes within a single table.
-Offline ensembles are persistent and reusable across approximator retraining attempts, subject to the invalidation rules in section 05: changing the prior, dynamical model, or observation model invalidates the ensemble, while changing only the approximation architecture allows reuse.
+### From Arrow to the training framework
 
-Diagnostic tables (Steps 10-14) store the quantitative outputs of algorithmic and inferential calibration.
-These include SBC ranks, z-scores, contractions, NRMSE values, and calibration metrics, organized with one row per (dataset_id, parameter) pair.
-The query engine serves these directly for interactive querying and aggregation.
-
-Posterior samples (Step 12) are stored in tabular form with columns for sample_id and each parameter.
-This layout supports direct computation of summary statistics, credible intervals, and pairwise correlations in SQL.
-
-Model provenance registries track the relationship between model versions and their derived artifacts.
-Each row records (model_version, ensemble_path, approximator_path, timestamp, invalidated_by), linking the simulation ensemble and trained approximator back to the specific generative model that produced them.
-This registry operationalizes the invalidation rules from section 05, making it queryable which artifacts remain valid after a model change.
-
-Experimental design sweep results (Step 11) store the outputs of computational experimental design, with columns for design_config, parameter, and metric_value.
-These tables record how inferential adequacy varies across observation designs (number of time points, observed variables, noise levels), enabling data-driven experimental planning.
-
-### In-memory interchange
-
-Arrow record batches serve as the interchange format between query operations and computational operations.
-Query results leave the engine as a stream of record batches; pass the stream on and do not collect it, so that memory stays bounded by the batch.
-Within a process the batches are shared without a copy where both libraries implement the C Data Interface, and Arrow IPC carries them between processes.
-
-### Adapter boundary
-
-The boundary between the data layer and the computational inference layer is explicit.
-Arrow record batches are the input; framework-native tensors (NumPy arrays, JAX arrays, PyTorch tensors, or Julia arrays) are the output.
-The adapter converts at the training boundary, handling dtype conversions, log-transforms of positive quantities, normalization, and reshaping into the tensor layouts expected by the neural approximator or sampler.
-Do the transforms and the change to the training type while the data is still in Arrow, in the query engine or in Rust, and hand over whole numeric columns without nulls, one contiguous chunk per batch.
+This boundary is the adapter of Step 8.
+Do the transforms (types, logarithms of positive quantities, normalization) while the data is still in Arrow, in the query engine or in Rust.
+Hand over whole numeric columns without nulls, one contiguous chunk per batch.
 With nulls, several chunks, a misaligned buffer or 64-bit values that JAX narrows, the hand-over fails or copies; `preferences-python-development` has the details, in `03-arrow-zero-copy-boundary.md`.
-This boundary corresponds to the preprocessing pipeline described in Step 8(c).
+Store the adapter's settings, such as means and scales, with the approximator, since inference must apply the same ones.
 
-### GPU streaming
+### Results in ArviZ's vocabulary
 
-Data flows to GPU memory via Arrow IPC or framework-native tensor transfer, depending on the computational backend.
-The choice is determined by the inference framework's data loading conventions rather than prescribed here.
+Name the groups of results as ArviZ's schema does, whatever the storage: `posterior`, `prior`, `prior_predictive`, `posterior_predictive`, `observed_data`, `log_likelihood`, `sample_stats`.
+Losses of a trained network go into `sample_stats`.
+Plots follow ArviZ's conventions as well.
 
-### Web serving
+The coupling is conceptual: versioned Arrow tables take the place of ArviZ's netCDF or Zarr files.
+Where ArviZ computes or plots, convert the groups it needs at that point (in Python a [`DataTree` has replaced `InferenceData`](https://python.arviz.org/en/latest/user_guide/migration_guide.html)), and use netCDF or Zarr to exchange results with others.
 
-Diagnostics and results reach visualization tools through a query engine on the server, which reads the versioned tables and pushes the choice of columns and rows down into the scan.
-This enables interactive exploration of diagnostic tables, posterior samples, and experimental design sweeps without requiring the full computational environment to be active.
+### Serving results
+
 See `preferences-hypermedia-development` section 08 for the choice of engine and the serving architecture.
-Running the trained approximator itself in a service written in another language is a separate question, which Step 8 settles before training.
-
-### Cross-references
-
-See `preferences-data-modeling` for the default stack and its alternatives, Arrow substrate details, the choice between DataFusion and Polars over Lance, and scientific data contracts.
-The conventions defined there apply to all artifacts described in this section.
-
-## ArviZ as conceptual reference
-
-ArviZ (Python) and Arviz.jl (Julia) define the standard vocabulary and schema structure for organizing Bayesian inference artifacts.
-Their InferenceData schema provides logical groupings that serve as the reference taxonomy for how inference outputs are structured, regardless of the physical storage format used.
-
-The relevant schema groups are:
-
-- **posterior**: parameter samples from the fitted posterior distribution
-- **prior**: parameter samples from the prior distribution
-- **prior_predictive**: simulated observations drawn from the prior predictive distribution
-- **posterior_predictive**: simulated observations drawn from the posterior predictive distribution
-- **observed_data**: the actual observed dataset used for inference
-- **log_likelihood**: pointwise log-likelihood values for model comparison
-- **sample_stats**: metadata about the inference process (acceptance rates, step sizes, divergences for MCMC; training loss, validation loss for amortized methods)
-
-These groups map onto the workflow steps: prior and prior_predictive arise from Steps 6-7, posterior and posterior_predictive from Steps 12-14, and sample_stats from Steps 9-10.
-
-The coupling to ArviZ is conceptual, not mechanical.
-ArviZ stores its data as [netCDF or Zarr](https://python.arviz.org/en/latest/) and holds it in xarray; in Python, [a `DataTree` has replaced the `InferenceData` object](https://python.arviz.org/en/latest/user_guide/migration_guide.html), and the schema of groups remains.
-In this data layer versioned Arrow tables take the place of those files for storage and queries.
-Where ArviZ itself computes or plots, convert the groups it needs at that point, and use netCDF or Zarr to exchange results with other ArviZ users.
-
-ArviZ's plotting conventions (trace plots, pair plots, forest plots, rank plots, ECDF plots, posterior predictive check overlays) define the standard visual vocabulary for Bayesian diagnostics.
-Implementation of these visualizations should use the Arrow-native stack for data access, but the plots themselves follow ArviZ's conventions for layout, labeling, and interpretation.
-
-The framing is: ArviZ defines *what* to compute and visualize; our Arrow-native stack defines *how* to store and serve it.
-
-## Diagnostic threshold delineation
-
-Different inference paradigms require fundamentally different diagnostics.
-Applying chain-convergence diagnostics to amortized inference, or diagnostics of a trained network to MCMC, is a category error.
-The following delineation clarifies which diagnostics belong to which paradigm and which are shared.
-
-### Sampling-based inference (MCMC, HMC, VI)
-
-These diagnostics assess chain convergence and mixing quality.
-They are irrelevant to amortized simulation-based inference because there are no chains to diagnose.
-
-- R-hat <= 1.01: potential scale reduction factor, measuring convergence across independent chains
-- ESS >= 100 x num_chains: effective sample size, measuring mixing efficiency relative to total samples drawn
-- Zero divergences: specific to Hamiltonian Monte Carlo, indicating the numerical integrator has not encountered pathological posterior geometry
-- E-BFMI > 0.3: energy Bayesian fraction of missing information, detecting poor exploration of the typical set in HMC
-
-### Simulation-based inference (amortized NPE, NLE, NRE)
-
-These diagnostics assess calibration and recovery quality.
-The first five, from SBC to NRMSE, need only posteriors fitted to a simulated ensemble, so they apply to sampling-based inference as well wherever Step 9 has fitted that ensemble.
-The last two examine a trained network, so they do not apply to sampling-based inference as they stand.
-
-- SBC rank uniformity via log-gamma statistic (Modrak et al. 2025, *Bayesian Analysis*): a quantitative test for rank uniformity that is more sensitive than visual ECDF inspection, providing a scalar test statistic with known null distribution
-- Calibration ECDFs with simultaneous confidence bands: continuous generalization of SBC rank histograms that reveal the pattern of miscalibration (over-concentration, under-concentration, bias) across the full probability range
-- Recovery plots: scatter of posterior mean versus true parameter value across the simulated ensemble, with ideal recovery falling along the identity line
-- Z-score and contraction: posterior z-score quantifies standardized distance from truth, contraction quantifies posterior shrinkage relative to prior, and their joint distribution diagnoses non-identifiability, overfitting, and computational artifacts (see section 01)
-- NRMSE: normalized root mean squared error of posterior means across the ensemble, providing a single scalar measure of point-estimate accuracy
-- Model misspecification detection via summary-space MMD (Schmitt et al. 2021): maximum mean discrepancy between real and simulated data in the learned summary space, detecting when the generative model fails to reproduce structural features of the observed data
-- Ensemble inference: training multiple networks with controlled data overlap quantifies epistemic uncertainty about the approximation itself, which is distinct from the posterior uncertainty about parameters; disagreement between ensemble members indicates regions where the training data is insufficient
-
-### Both paradigms
-
-These diagnostics apply regardless of the inference method, addressing model adequacy rather than computational faithfulness.
-
-Prior predictive checks (Step 7) verify that the prior generates plausible observations according to domain expertise thresholds.
-This is a property of the generative model, independent of how inference will be performed.
-
-Posterior retrodictive checks (Step 14) verify that posterior samples reproduce observed data patterns when fed back through the simulator.
-The check requires re-simulation regardless of whether posterior samples came from MCMC chains or a neural approximator.
-
-LOO-CV and model comparison operate in both paradigms but with different implementations.
-Sampling-based inference uses PSIS-LOO (Pareto-smoothed importance sampling leave-one-out cross-validation).
-Simulation-based inference uses C2ST (classifier two-sample test) or the log-gamma statistic for calibration-based comparison.
-Amortized model comparison can itself be amortized by training a model-selection network that maps observations directly to model posterior probabilities.
-
-Out-of-distribution detection (Step 13) checks whether the observation falls within the support region where inference is validated.
-For sampling-based methods, this manifests as divergences or poor mixing in regions the sampler has not been tuned for.
-For amortized methods, this manifests as the observation's learned summary falling outside the training distribution in summary space.
-
-## References
-
-- Modrak, M., Moon, A. H., Kim, S., Buerkner, P.-C., Huurre, N., Faltejskova, K., Gelman, A., & Vehtari, A. (2025). Simulation-based calibration checking for Bayesian computation: The choice of test quantities shapes sensitivity. *Bayesian Analysis*, 18(2).
-- Schmitt, M., Radev, S. T., & Burkner, P.-C. (2021). Detecting model misspecification in amortized Bayesian inference with neural networks. *arXiv preprint arXiv:2112.08866*.
-- Vehtari, A., Gelman, A., & Gabry, J. (2017). Practical Bayesian model evaluation using leave-one-out cross-validation and WAIC. *Statistics and Computing*, 27(5), 1413-1432.
-- Kumar, R., Carroll, C., Hartikainen, A., & Martin, O. (2019). ArviZ a unified library for exploratory analysis of Bayesian models in Python. *Journal of Open Source Software*, 4(33), 1143.
+Running the approximator itself in a service of another language is settled in Step 8, before training.
