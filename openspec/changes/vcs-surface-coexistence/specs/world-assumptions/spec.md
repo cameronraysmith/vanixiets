@@ -300,7 +300,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true of the operator's account on stibnite that global git configuration sets `fetch.prune = true`, so a plain `git fetch` from any working tree here is a pruning fetch, and jj treats a pruned name it tracks as deleted at the primary's next import.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation condition below is observed.
 
-**Evidence**: `git config --global --get fetch.prune` gave `true` on 2026-11-14 (survey §1); `jj-version-control` §"Operations that must not run against the primary"; omnigent `_ensure_base_resolvable` (survey §4).
+**Evidence**: `git config --global --get fetch.prune` gave `true` on 2026-11-14 (survey §1); `jj-version-control` `worktree-interop.md` §"Operations that must not run against the primary"; omnigent `_ensure_base_resolvable` (survey §4).
 No damage was found on 2026-11-14.
 
 #### Scenario: The global setting changes
@@ -325,7 +325,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true of jj, independent of what this fleet builds, that commits made in a git worktree enter the primary working tree's history store only when the primary imports git refs, as bookmarks of their branches, and that git commits made in an ovnfs checkout never enter until applied or fetched.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation condition below is observed.
 
-**Evidence**: `jj-version-control` §"How work crosses the boundary"; ovnfs `docs/checkouts.md:7-10` (survey constraint 2).
+**Evidence**: `jj-version-control` `worktree-interop.md` §"How work crosses the boundary"; ovnfs `docs/checkouts.md:7-10` (survey constraint 2).
 
 #### Scenario: jj tracks git worktrees natively
 

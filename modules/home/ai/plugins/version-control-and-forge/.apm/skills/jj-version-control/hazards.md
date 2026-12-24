@@ -1,122 +1,60 @@
-# jj working-copy hazards
+# Hazards: what you see, what it means, what to do
 
-Full catalog of working-copy hazards for jj development joins, with the detail and recovery procedures.
-See `SKILL.md` for the development-join invariant this catalog protects.
+Read this when something in a shared checkout looks wrong.
+`jjl` and `jjr` are the functions from `SKILL.md`.
+Until `jjr op log -n 20` shows a cause, take a surprising read for the trace of a neighbour's running command: `--ignore-working-copy` gives no fixed view while somebody rebases, and a commit can briefly show no files.
 
-## Splice impossibility below the join
+| You see | It means | Do |
+|---|---|---|
+| a change in `jj status` that is not yours, or one that disappears | a neighbour edits, or has just routed | nothing; keep your paths apart |
+| your file's commit ids changed | something below your chain moved | compare content, `jjr interdiff --from <old> --to <new>`; change ids stay |
+| `(divergent)` on the join or `@` | two jj commands ran at once, or an operation was taken back | `conflicts-and-repairs.md` |
+| `wip??`, or `wip` on the join | a squash emptied `@` without `--keep-emptied`, or a fork | repair `@` first if it is divergent, then `jjl bookmark set wip -r @ --allow-backwards` |
+| `@` has a new change id | the old one was emptied and abandoned by a squash without `--keep-emptied`, or somebody promoted it to a commit | `jjr op log`; see below |
+| the join has no child, or files of all chains are gone | `wip` was abandoned, or `@` moved away | `conflicts-and-repairs.md` §"`@` is not on the join" |
+| the join has two children | a tool made its own git commit, or somebody followed jj's conflict hint | below |
+| files gone from the working copy | their chain is not a parent of the join, or an explicit parent list dropped it | add the chain again with the derived form |
+| landed files gone from the working copy | the trunk is not under the join: `jjr log -r 'trunk() ~ ::<join>'` has rows | the derived form, which contains `\| trunk()` |
+| a chain root that is not on the trunk: `jjr log -r 'roots(trunk()..@) ~ trunk()+'` | no catch-up since a landing, or a chain kept on purpose | the catch-up; ask its owner about a kept one |
+| a formatting diff in a path you did not touch | a whole-tree formatter ran | do not restore or route it; tell the file's owner, whose edits are in it |
+| a description of the join that lost something | a tool regenerated it | nothing belongs in it but the `join N=` line |
 
-Splicing chain-bound content is often structurally impossible.
-An edit whose anchor was created by a chain commit has no anchor below the join, so a splice-below-join instruction cannot be satisfied and fails in a way that looks like a jj bug.
-Refuse such an instruction and ask.
+## `@` was emptied or promoted
 
-## `clan machines install` mints a second child
+A squash without `--keep-emptied` that takes the last change out of `@` abandons that commit and creates a new, undescribed one; content is safe in the target.
+Describe it `wip` again and set the bookmark.
+If instead the old change is still there with a real description, somebody turned `@` into a commit: tell them; do not move `@` yourself.
 
-`clan machines install` makes its own git commit mid-run (message form `inventory.json: update install time of <machine>`).
-jj imports the HEAD move and mints a working-copy commit on top, so the join gains a second child and the change exists twice, in jj's wip snapshot and in clan's commit.
-Verify `jj diff --from <clan-commit> --to <wip>` is empty before folding.
+## A tool commits with git during its run
 
-## A bookmark on `@` slides when `@` is exhausted
+Some tools write a file and run `git commit` themselves, `clan machines install` for one.
+jj then puts a new `@` on that commit, and the join has a second child.
+Expect it after every such run; `conflicts-and-repairs.md` §"Folding a foreign commit" has the four commands.
 
-The local bookmark `wip` on `@` is described in `SKILL.md`, "Development join".
-A `--from @` squash that empties `@` slides the `wip` bookmark down onto the join, and a path-scoped squash whose paths exhaust `@` does the same.
-Whatever reads that bookmark then sees the join instead of the working copy, so restore it with `jj bookmark set wip -r @`.
-The bookmark can instead be left conflicted: in a working copy shared by two sessions, a path-scoped `jj squash --from @ --into <change>` without `--keep-emptied` that exhausts `@` makes jj abandon it and create a new working-copy change, and `wip` can be left as `wip??` with several targets until `jj bookmark set wip -r @ --allow-backwards` sets it back onto `@`.
+## Instructions that cannot be followed
 
-## Snapshot size gating is new-files-only
+An edit that builds on lines from a chain cannot go below the join: there is nothing there to change.
+If you are told to put such a change into the base, say so instead of trying.
 
-`snapshot.max-new-file-size` gates new files only.
-Once jj tracks a file, every later snapshot ingests it whole at any size, and only a gitignore entry prevents that.
-Never download into a working copy.
+## Files that must not enter the checkout
 
-## Foreign modifications are concurrent sessions
+`snapshot.max-new-file-size` stops only new files.
+A download that starts small is tracked and then recorded again at every size; the objects stay in the repository (`cleanup-and-disk.md`).
+Only an ignore entry keeps a file out; jj reads `.gitignore` and no `.jjignore`.
+Files outside `snapshot.auto-track` need `jj file track`.
 
-A concurrent session's uncommitted work appears in your `jj status` as a foreign modification, then vanishes when that session commits it, which reads as a file mutating itself.
-Do not chase it or revert it.
+## Commits without author or signature
 
-## One file per agent is not isolation
+They come from a jj command that ran with `JJ_CONFIG` replaced, `/dev/null` included, for example exported earlier in the shell.
+A rebase then strips the join, `@` and every chain it moves.
+With the normal configuration, for each of them: `jjl metaedit --update-author --force-rewrite -r <change>`, then `jjl describe -r <change> -m "$(jjr log --no-graph -r <change> -T description)"` to add missing trailers.
+Without `--force-rewrite` jj may answer "Nothing changed" and leave the committer empty.
+For another session's commits tell the owner first.
 
-jj snapshots the entire working copy rather than the file an agent touched, so concurrent editors can still produce divergent commits and a conflicted `wip??` bookmark.
-A wholesale `--from @` squash sweeps a concurrent session's work into your chain, so path-scope every squash; the scoping protects only the routing.
-Check for `(divergent)` and `wip??` before squashing.
-A subagent is the sole editor of one chain, never of the working copy.
+## The pre-edit hook asks
 
-## Concurrent jj commands fork the join and `@`
-
-jj does not serialize operations: each command commits against the operation it started from, and the next command merges concurrent operations, keeping both rewrites of a commit as a divergent change (jj `docs/technical/concurrency.md` §"Merging divergent operations").
-Several agents in one working copy that each run `jj rebase -s <join> -d …` at the same moment to add a chain to the join leave divergent copies of the join and of `@`, shown as `(divergent)` in `jj log`.
-Recover by abandoning the empty duplicates with `jj abandon <commit-id>`, naming commit ids because the copies share a change id; recovery for the destructive class is top-level `jj undo`.
-Then confirm that `@` and the join are each a single non-divergent change and that any bookmark kept on `@` is still there.
-Prevent it by running every jj command that mutates the repository or snapshots the working copy as `flock <lock> jj …` against one lock file for the checkout, such as `/tmp/<repo>-jj.lock`.
-Once the lock was in place, no further fork occurred.
-
-## A replaced `JJ_CONFIG` strips author, signature and trailer
-
-`JJ_CONFIG` replaces the user's configuration files, so a jj command run with it pointing elsewhere, `/dev/null` included, has no `user.name` and `user.email`, no signing settings and no `templates.commit_trailers`, which adds the `Change-Id` trailer.
-Every commit that command creates or rewrites loses its author, its signature and its trailer, and a rebase in a shared checkout rewrites the join, `@` and other sessions' chains along with your own.
-Never run a mutating jj command in a shared checkout with `JJ_CONFIG` replaced; set a scratch configuration only for a scratch repository, on the one command or in a subshell, never with `export` in a shell that later runs jj in the checkout.
-Repair each rewritten commit with the normal configuration: `jj metaedit --update-author <change>` restores the author and the signature, and `jj describe <change>` adds the missing trailer.
-
-## Auto-rebase changes commit ids, not content
-
-Auto-rebase moves the commit ids on your own chain when a neighbour splices below it.
-Change ids and content are both untouched, so compare a diff digest rather than commit ids to prove nothing changed.
-
-## Surprising reads are transients until `jj op log` says otherwise
-
-`--ignore-working-copy` stops you perturbing the working copy and gives no consistent view across a concurrent rewrite, so `jj diff --stat` reports zero files for a commit that holds content while another session rebases.
-A changed `@` change id is the signature of a destroyed working-copy commit and a promoted one alike.
-Promotion leaves the old change in place with describe, bookmark and rebase entries.
-Destruction shows a squash that omitted `--keep-emptied`, with the old change abandoned.
-Recovery for the second is `jj undo`; the first needs nothing.
-
-## Concurrent sessions on one join
-
-These seven failures occurred while two or more sessions shared one join; the rules that answer them are in `SKILL.md` §"Coordinating concurrent sessions on one join".
-
-### An explicit parent list drops another session's chains
-
-Rebuilding the join with `-d <chain-a> -d <chain-b> -d <new-chain>` sets its parents to exactly that list.
-A chain another session added is not on it, so it leaves the join without a warning, and its commits stay in the graph while its content disappears from the working copy.
-Always derive the destination from the join's current parents and the trunk (`SKILL.md` §"Adding and removing chains"); recovery is the add form for each dropped chain.
-
-### The trunk drops out of the join
-
-The earlier derived form, `heads((parents(<join>) ~ ::trunk()) | <new-chain>)`, removes every parent the trunk contains and adds nothing back.
-When a chain lands and every remaining parent is based on the older trunk, the join stops containing what landed, and the landed files disappear from `@` while `jj log -r 'trunk() ~ ::<join>'` is non-empty.
-Recovery is `jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk())'`, which makes the trunk a parent again; the `| trunk()` term in every form in `SKILL.md` §"Adding and removing chains" prevents it.
-
-### A chain created but not yet joined
-
-A chain created with `jj new --no-edit` is not a parent of the join until someone adds it, so its content is not in `@`.
-Another session's derived rebase keeps every existing parent and so correctly leaves it out, and a path-scoped `jj squash --into` that chain moves those paths out of `@` into a commit `@` does not contain, so the files disappear from the working copy.
-The symptom is a chain missing from `jj log -r 'parents(<join>)'`, together with edits that vanish from the working copy after being squashed into it.
-Recovery is the add form in `SKILL.md` §"Adding and removing chains", which brings the content back into `@`; prevent it by adding every new chain to the join immediately after creating it, before any edit.
-
-### Chains left on an older trunk
-
-A landing moves the trunk under every chain in the join, and a chain created from an older trunk stays on it until something rebases it.
-The join then integrates stale bases: a pre-publish check builds a tree other than the one the merge queue lands, landed work lingers in the join, and a chain that conflicts with the landed content leaves the shared working copy conflicted for the other session as well.
-The symptom is a non-empty `jj log -r 'roots(trunk()..@) ~ trunk()+'`, a chain root whose parent is not the trunk.
-Prevent it with the catch-up rebase `jj rebase -b @ -d 'trunk()'` after every fetch that moves the trunk, as part of the landing and before announcing it (`SKILL.md` §"Diamond integration on remote advance").
-
-### A tool rewrites the join's description
-
-A script that regenerates the `join N=` description replaces whatever the session maintaining it wrote there.
-Treat any rewrite of the join's description as an announced join operation, and never keep state you need in it.
-
-### Strays go unnoticed
-
-An agent that leaves an undescribed commit behind leaves it for someone else to find.
-Run the stray checks in `diamond-workflow.md` §"Reading the shared state" before reporting; describe, route or abandon your own and report anyone else's.
-
-### A whole-tree formatter rewrites another session's files
-
-A whole-tree formatter or lint entry point (`just lint`, `prek run --all-files`, treefmt over the tree) formats every file in the shared working copy, including files another session is editing and has not yet routed into its chain.
-The symptom is a formatting diff in a path you did not edit, such as a file another session's agent is editing when one session runs `just lint`.
-Do not restore or route the reformatted paths, because restoring a file also discards the owner's unrouted edits; name them to the session that owns them, which checks each file before routing it.
-Prevent it by running hooks only on your own paths (`prek run --files <paths>`) and the whole-tree lint only from a clean clone or when no other session has unrouted edits.
-
-## Worktree interop
-
-`jj-version-control/SKILL.md` §"Worktree interop" is the authority for worktree mechanics — it carries the jj-version provenance and upstream citations this file does not, and the worktree-surface hook messages point there.
-The summary: worktree-creating surfaces are ask-gated; in a flake repository the separate tree is a colocated jj workspace (jj 0.46.0 or later) or a git worktree, never a non-colocated jj workspace; the git-worktree discipline is exclusive branch ownership and return-by-ref; and an external agent framework that manages repositories gets its own clone rather than a symlink to a working copy we also use.
+Where a hook checks the join before edits, it accepts four positions of `@`: on the join while it is being built; directly above it; at the top of a line of commits above it; on a commit inside a chain or below the chains.
+It compares the join's description with the bookmarks only in the first two.
+Anything else, two commits described `join N=`, or two children of the join make it ask.
+While you add or remove a chain it may ask between two commands: finish, rewrite the description, look again.
+It does not notice an `@` that was moved below the join: `conflicts-and-repairs.md` §"`@` is not on the join".

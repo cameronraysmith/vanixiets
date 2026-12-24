@@ -58,17 +58,19 @@ but move <source-commit-id> <target-commit-id> --status-after
 Commit IDs come from `but status -fv` or `but show <branch-id>`.
 Take them fresh before each operation, because every operation can change them.
 
+## Merging to main
+
+Outside a merge queue only (`SKILL.md` §"Fast-forward-only merge policy"): `but teardown`, `git merge --ff-only <stack-tip>`, `but setup`.
+Not `but merge`, which always makes a merge commit.
+Rebase each further independent stack onto the advanced `main` before its fast-forward.
+Delete merged branches locally and on the remote before `but setup`: it recreates local branches from the remote ones, and `but pull` then fails.
+
 ## What to avoid
 
+- Never write with git here (`git add`, `commit`, `push`, `checkout`, `merge`, `rebase`, `stash`, `cherry-pick`); use the `but` command. After an accidental commit on `gitbutler/workspace`: `git reset HEAD~1`, then `but pick <reflog-hash> <branch> --status-after`.
 - Never run `but commit` or `but absorb` without naming the changes or the target: they take every uncommitted change.
 - Do not use `but undo` to take a branch out of a stack; it reverts the last operation whole. Move the branch instead.
 
 ## No direnv initialization needed
 
 GitButler operates in a single working tree, so the repository root's direnv environment applies to all branches.
-
-## See also
-
-- [`SKILL.md`](SKILL.md) — top-level git version control principles and policy
-- [`01-git-native-mode.md`](01-git-native-mode.md) — git-native mode isolation recipes
-- [`03-jj-mode.md`](03-jj-mode.md) — jj mode isolation recipes

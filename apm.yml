@@ -28,8 +28,6 @@ marketplace:
       source: ./modules/home/ai/plugins/preferences-code-and-collaboration-conventions
     - name: preferences-data-and-scientific-computing
       source: ./modules/home/ai/plugins/preferences-data-and-scientific-computing
-    - name: beads-issue-tracking-and-session-workflow
-      source: ./modules/home/ai/plugins/beads-issue-tracking-and-session-workflow
     - name: formal-specification-and-refinement
       source: ./modules/home/ai/plugins/formal-specification-and-refinement
     - name: planning-and-development
@@ -40,8 +38,6 @@ marketplace:
       source: ./modules/home/ai/plugins/version-control-and-forge
     - name: document-authoring-and-visualization
       source: ./modules/home/ai/plugins/document-authoring-and-visualization
-    - name: event-modeling-workflow
-      source: ./modules/home/ai/plugins/event-modeling-workflow
     - name: nix-build-operations
       source: ./modules/home/ai/plugins/nix-build-operations
     - name: testing-and-quality
@@ -67,13 +63,11 @@ dependencies:
     - cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-operations-and-reliability#main
     - cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-code-and-collaboration-conventions#main
     - cameronraysmith/vanixiets/modules/home/ai/plugins/preferences-data-and-scientific-computing#main
-    - cameronraysmith/vanixiets/modules/home/ai/plugins/beads-issue-tracking-and-session-workflow#main
     - cameronraysmith/vanixiets/modules/home/ai/plugins/formal-specification-and-refinement#main
     - cameronraysmith/vanixiets/modules/home/ai/plugins/planning-and-development#main
     - cameronraysmith/vanixiets/modules/home/ai/plugins/agent-orchestration-and-meta-tooling#main
     - cameronraysmith/vanixiets/modules/home/ai/plugins/version-control-and-forge#main
     - cameronraysmith/vanixiets/modules/home/ai/plugins/document-authoring-and-visualization#main
-    - cameronraysmith/vanixiets/modules/home/ai/plugins/event-modeling-workflow#main
     - cameronraysmith/vanixiets/modules/home/ai/plugins/nix-build-operations#main
     - cameronraysmith/vanixiets/modules/home/ai/plugins/testing-and-quality#main
 # Config for `apm compile`, consumed by `modules/apps/apm-context-compile.nix`

@@ -71,7 +71,7 @@ Replan at a validation gate, when the specification changes, or when the work ha
 Score each finished item's surprise, its deviation from the plan, between 0 and 1, and replan when the sum exceeds θ × N, where N is the number of items that feed the gate.
 Without the factor N, a gate with many inputs triggers on small deviations alone.
 The risk that many parts do not fit together is a matter for the integration tests at the gate, not for this sum.
-Begin by replanning at every gate, and set θ from experience.
+Begin by replanning at every gate, and set θ from experience, lower for complex work than for clear work.
 
 ## When the method itself is wrong
 

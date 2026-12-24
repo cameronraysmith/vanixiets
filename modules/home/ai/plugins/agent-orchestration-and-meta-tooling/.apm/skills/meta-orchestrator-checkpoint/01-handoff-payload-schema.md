@@ -45,7 +45,7 @@ Required per pair:
 - *Pair identity*: `team_name`, AC name, WO name
 - *Stream*: stream slug, target repo, jj chain lineage
 - *Status*: `active` / `retired` / `completed`
-- *Session-checkpoint pointer* (retired pairs only): absolute path to the AC's `session-checkpoint` output; absolute path to the WO's `session-checkpoint` output (if WO produced one)
+- *Handoff-note pointer* (retired pairs only): absolute path to the AC's handoff note; absolute path to the WO's handoff note (if WO wrote one)
 - *Deliverables*: commits landed, PRs created or merged (with URLs in closure variant), artifacts shipped via dependency map
 - *Surprise observed*: divergence between strategic frame and execution; honest assessment
 - *Design decisions captured*: architectural choices, calibration thresholds, conventions established
@@ -98,7 +98,7 @@ Parameterization-calibration data from mission execution:
 
 ## Embed vs reference for ephemeral artifacts
 
-Pointers to artifacts under `${CLAUDE_JOB_DIR}` — per-AC `session-checkpoint` outputs, observation logs, spawn prompts, drafts of reports not yet sent — are best-effort references rather than durable storage, because that directory is ephemeral and silently swept between sessions.
+Pointers to artifacts under `${CLAUDE_JOB_DIR}` — per-AC handoff notes, observation logs, spawn prompts, drafts of reports not yet sent — are best-effort references rather than durable storage, because that directory is ephemeral and silently swept between sessions.
 Canonical content that the next master needs to act on MUST be embedded verbatim in the payload body, not only referenced by path: ratified design decisions, mission-frame summaries and addendum, the text of unanswered reports the resuming master must respond to, and any open-thread artifact whose loss would erase meaning rather than convenience.
 Rule of thumb: if losing the referenced file between checkpoint and resumption would lose meaning the next master needs to reconstruct, embed it; if losing the file would only sacrifice convenience or audit trail, a reference suffices.
 

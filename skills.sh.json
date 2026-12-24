@@ -2,9 +2,7 @@
   "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
   "paths": [
     "./modules/home/ai/plugins/agent-orchestration-and-meta-tooling/.apm/skills",
-    "./modules/home/ai/plugins/beads-issue-tracking-and-session-workflow/.apm/skills",
     "./modules/home/ai/plugins/document-authoring-and-visualization/.apm/skills",
-    "./modules/home/ai/plugins/event-modeling-workflow/.apm/skills",
     "./modules/home/ai/plugins/formal-specification-and-refinement/.apm/skills",
     "./modules/home/ai/plugins/nix-build-operations/.apm/skills",
     "./modules/home/ai/plugins/planning-and-development/.apm/skills",

@@ -1,12 +1,12 @@
 # Converting PDFs with marker
 
 doc-to-md converts a PDF with local marker only when the invocation passes `--converter marker`.
-These steps replace "Convert through Datalab" in Path B; continue with Phase 3 afterwards.
+These steps replace `datalab.md` in Path B; continue with Phase 3 afterwards.
 
 ## Set up Python environment for marker
 
-`marker-pdf` requires Python 3.12 or earlier (incompatible with 3.13+).
-Pin the version explicitly to avoid build failures from the system Python.
+Pin Python 3.12.
+The package's metadata allows later versions, but it holds Pillow below 11 and `regex` before 2025, which have no wheels for Python 3.14 and later, so an unpinned system Python can end in a failed build.
 
 ```bash
 uv init --name doc-convert --python 3.12

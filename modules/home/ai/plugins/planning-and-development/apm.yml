@@ -53,9 +53,3 @@ dependencies:
     - git: microsoft/playwright-cli
       ref: 74354ecc7a43da16d91a9bc54fa8db8283a3fcf5
       skills: [playwright-cli]
-# Soft coupling (agentic planning Manual execution mode): this package pairs with
-# beads-issue-tracking-and-session-workflow@vanixiets, whose beads issue-tracking
-# skills (issues-beads-*) have been retired pending re-base onto Linear/OpenSpec;
-# the plugin retains the surviving session-layer skills. It is deliberately a
-# comment, not a hard dependency — Manual mode must not force this plugin's
-# co-presence on consumers that do not want it.

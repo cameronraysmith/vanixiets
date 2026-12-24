@@ -40,6 +40,7 @@ Open it when you are unsure whether a Then can fail.
 - Each scenario proves one rule. Split one that proves two, merge examples that show the same thing, and split a broad rule into several.
 - An assertion about a persisted event, a log line or another side effect is a further `Then` on the scenario that triggers it, not a `Rule:` of its own.
 - A feature with many scenarios and no `Rule:` hides its acceptance criteria: extract the rules first.
+- When an example shows a rule that has no `Rule:` yet, add one and put the example under it.
 
 ## Steps
 

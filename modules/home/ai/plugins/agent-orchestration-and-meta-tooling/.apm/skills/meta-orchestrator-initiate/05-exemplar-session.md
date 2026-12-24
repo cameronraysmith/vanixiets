@@ -56,10 +56,10 @@ For each stream, master spawns the AC↔WO pair using Agent tool with `team_name
 Stream-α (high-novelty path):
 
 1. Master spawns `repo-A-α-ac` via Agent tool
-2. AC bootstraps: `session-orient` with master-supplied addendum; lists the points it expects to question
+2. AC bootstraps: orients itself with the master-supplied addendum; lists the points it expects to question
 3. AC drafts structural template for WO spawn prompt
 4. Master inlines content into AC's template and spawns `repo-A-α-wo` via Agent tool
-5. WO bootstraps: `session-orient` with AC-supplied addendum; audits target repo state; claims its jj chain
+5. WO bootstraps: orients itself with the AC-supplied addendum; audits target repo state; claims its jj chain
 
 Stream-β (low-novelty path):
 
@@ -98,8 +98,8 @@ If, alternatively, stream-α could not produce the artifact (descope), master su
 
 Three checkpoint scopes operate at different layers:
 
-- *WO context fill.* WO invokes `session-checkpoint` for its own session. AC requests master replace WO. Master spawns new WO with retired WO's checkpoint as `session-orient` addendum.
-- *AC context fill.* AC invokes `session-checkpoint` for its own session. AC sends its handoff narrative to master. Master spawns new AC with the AC's checkpoint payload as orient addendum. The new AC reorients on the stream and retains accumulated calibration.
+- *WO context fill.* WO writes a handoff note for its own session. AC requests master replace WO. Master spawns new WO with the retired WO's note as its addendum.
+- *AC context fill.* AC writes a handoff note for its own session and sends it to master. Master spawns new AC with that note as its addendum. The new AC reorients on the stream and retains accumulated calibration.
 - *Master context fill.* Master invokes `meta-orchestrator-checkpoint` (team-level scope, distinct from session-level checkpoints) and surfaces handoff narrative to user. Fresh master session invokes `meta-orchestrator-initiate` with the checkpoint payload to resume.
 
 Each layer's checkpoint feeds the next-layer-up's reorient at handoff time.
@@ -109,14 +109,14 @@ Each layer's checkpoint feeds the next-layer-up's reorient at handoff time.
 When a stream reaches integration-readiness:
 
 1. WO completes its chain; verification passes; commits are clean atomic units
-2. AC runs `session-review` (System 3-star convergence audit)
+2. AC audits the assembled stream against its acceptance criteria
 3. AC compiles evidence against the six-point evidence rubric (implementation matches proposal / no orphans / reader path coherent / risk flags closed / AC concurrence / tier-1 chain intact for elevation)
 4. AC surfaces tier-2 elevation proposal to master under condition 3 of the five-condition protocol
 5. Master surfaces to user with: validation evidence, proposed PR title, bookmark name, body protocol variant (title-plus-comment default or title-only opt-out)
 6. On user authorization: WO bookmarks the chain, pushes, creates draft PR, monitors the Nix CI, transitions to ready
-7. The merge is tier 3 and needs its own authorization: master asks the user again, and only then is the PR queued or merged per repo conventions
+7. The merge is tier 3 and needs its own authorization: unless the user has authorized merges of this kind beforehand, master asks again, and only then is the PR queued or merged per repo conventions
 
-Streams may complete independently. Non-conflicting completions merge as ready (FF + jj auto-rebase handles late streams cleanly).
+Streams may complete independently. Non-conflicting completions merge as soon as they are ready and authorized (FF + jj auto-rebase handles late streams cleanly).
 
 In our example: stream-β completes first; merges to main. Stream-α auto-rebases on next jj operation; completes shortly after; merges to main.
 

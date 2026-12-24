@@ -63,12 +63,6 @@
       "source": "./modules/home/ai/plugins/preferences-data-and-scientific-computing"
     },
     {
-      "name": "beads-issue-tracking-and-session-workflow",
-      "description": "Beads issue tracking and session-workflow skills.",
-      "version": "0.0.0",
-      "source": "./modules/home/ai/plugins/beads-issue-tracking-and-session-workflow"
-    },
-    {
       "name": "formal-specification-and-refinement",
       "description": "Formal specification and refinement skills — spec-anchored architecture, design model checking, refinement-driven development, WRSPM requirements engineering, satisfaction-argument audit.",
       "version": "0.0.0",
@@ -97,12 +91,6 @@
       "description": "Document authoring and visualization skills — doc-to-md, doc-to-md-cmd, web-to-markdown, scientific visualization, text-to-visual iteration.",
       "version": "0.0.0",
       "source": "./modules/home/ai/plugins/document-authoring-and-visualization"
-    },
-    {
-      "name": "event-modeling-workflow",
-      "description": "Event Modeling workflow skills — starting an event model from scratch.",
-      "version": "0.0.0",
-      "source": "./modules/home/ai/plugins/event-modeling-workflow"
     },
     {
       "name": "nix-build-operations",

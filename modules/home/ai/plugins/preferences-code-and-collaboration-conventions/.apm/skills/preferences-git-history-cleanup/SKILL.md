@@ -13,7 +13,7 @@ This is for git-native mode.
 - Where `.jj/` exists, do not run `git rebase` or `git revise` in the checkout; use `jj-history-cleanup`.
 - Where `gitbutler/workspace` is checked out, use `but move`, `but squash`, `but reword` and `but undo`.
 
-Mode detection is in `preferences-git-version-control` §"Commit behavior override".
+Mode detection is in `preferences-git-version-control` §"Modes".
 
 ## Which tool
 

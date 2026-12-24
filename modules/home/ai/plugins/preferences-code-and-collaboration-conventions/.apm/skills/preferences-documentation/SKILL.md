@@ -290,8 +290,8 @@ Use the following frontmatter fields to make provenance explicit.
 These fields are optional but recommended for any document in `docs/` that persists beyond a single session.
 
 - `created: YYYY-MM-DD` — date the document was first authored.
-- `last-validated: YYYY-MM-DD` — date the document's content was last reviewed and confirmed accurate, independent of incidental edits (typo fixes, formatting). Session-checkpoint updates this field for documents reviewed during a session. Session-orient uses it for staleness scanning: a file modified recently for formatting but last validated months ago is stale; an unmodified file validated recently is not.
-- `superseded-by: <path or description>` — marks a document as replaced by another. Delete or archive such a document once nothing still relies on what only it says; session-orient health checks bring candidates up.
+- `last-validated: YYYY-MM-DD` — date the document's content was last reviewed and confirmed accurate, independent of incidental edits (typo fixes, formatting). Update it when you have checked a document, even where nothing changed. Judge staleness by it: a file modified recently for formatting but last validated months ago is stale; an unmodified file validated recently is not.
+- `superseded-by: <path or description>` — marks a document as replaced by another. Delete or archive such a document once nothing still relies on what only it says.
 
 ### Conflict detection and resolution
 

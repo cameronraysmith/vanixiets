@@ -5,23 +5,23 @@ sidebar:
   order: 10
 ---
 
-This repository publishes a marketplace named `vanixiets` in two generated files: `.github/plugin/marketplace.json` for apm, listing all 22 plugin groups, and `.claude-plugin/marketplace.json` for Claude, listing the 18 groups that carry skills; a third generated file, `skills.sh.json`, points the skills CLI (`npx skills`) at the same 18 groups.
+This repository publishes a marketplace named `vanixiets` in two generated files: `.github/plugin/marketplace.json` for apm, listing all 20 plugin groups, and `.claude-plugin/marketplace.json` for Claude, listing the 16 groups that carry skills; a third generated file, `skills.sh.json`, points the skills CLI (`npx skills`) at the same 16 groups.
 Its plugins package the agent skills maintained under `modules/home/ai/plugins/`, and any project can consume them with the [apm CLI](https://github.com/microsoft/apm) and deploy them to Claude Code, Codex, Cursor, OpenCode, and the other harnesses apm supports.
 Consuming the marketplace requires only apm and does not depend on Nix or on any other part of this repository's infrastructure.
 The behavior described below was verified against apm 0.28.0, and the pinning details in particular are version-dependent.
 
 ## Routes
 
-The 22 plugin groups hold 127 first-party skills in 18 skill groups plus four `agent-context-*` instructions groups, and five of the skill groups declare remote dependencies that add 92 skills from other repositories.
+The 20 plugin groups hold 107 first-party skills in 16 skill groups plus four `agent-context-*` instructions groups, and five of the skill groups declare remote dependencies that add 95 skills from other repositories.
 Which of these a consumer receives depends on the route.
 
 | Route | Commands | Unit installed | Delivers |
 |---|---|---|---|
-| apm marketplace | `apm marketplace add cameronraysmith/vanixiets`, then `apm install '<group>@vanixiets#main'` | any subset of the 22 groups | first-party skills plus the group's remote dependencies; instructions groups as fragments for `apm compile` |
-| Claude Code and the Claude desktop app | `/plugin marketplace add cameronraysmith/vanixiets`, then `/plugin install <group>@vanixiets` | any of the 18 skill groups | first-party skills only |
-| skills CLI, whole repository | `npx skills add cameronraysmith/vanixiets --list`, then `--skill <name>` | any of the 127 skills, one by one | first-party skills only |
+| apm marketplace | `apm marketplace add cameronraysmith/vanixiets`, then `apm install '<group>@vanixiets#main'` | any subset of the 20 groups | first-party skills plus the group's remote dependencies; instructions groups as fragments for `apm compile` |
+| Claude Code and the Claude desktop app | `/plugin marketplace add cameronraysmith/vanixiets`, then `/plugin install <group>@vanixiets` | any of the 16 skill groups | first-party skills only |
+| skills CLI, whole repository | `npx skills add cameronraysmith/vanixiets --list`, then `--skill <name>` | any of the 107 skills, one by one | first-party skills only |
 | skills CLI, one group | `npx skills add https://github.com/cameronraysmith/vanixiets/tree/main/modules/home/ai/plugins/<group>` | the skills of one group | first-party skills only |
-| skills CLI, docs site | `npx skills add https://infra.cameronraysmith.net --list`, then `--skill <name>` | any of the 127 skills, one by one | first-party skills only, each download checked against its sha256 digest in the index |
+| skills CLI, docs site | `npx skills add https://infra.cameronraysmith.net --list`, then `--skill <name>` | any of the 107 skills, one by one | first-party skills only, each download checked against its sha256 digest in the index |
 
 Only apm resolves the remote dependencies, because only apm reads each group's `apm.yml`; the other routes read generated files that name each group's directory, or its skills, and nothing else.
 The docs-site route reads the [Agent Skills discovery index](https://github.com/cloudflare/agent-skills-discovery-rfc) at `/.well-known/agent-skills/index.json`, which lists each skill with its description and the sha256 digest of its download, a `SKILL.md` or, for a skill with supporting files, a zip archive; it is generated from the skill directories and published with every deploy of this site from `main`.
@@ -82,7 +82,7 @@ When a newly published plugin is not yet visible to `apm marketplace browse`, fo
 ## Transitive dependencies
 
 A plugin group may declare its own remote apm dependencies, which are installed along with it.
-The `preferences-code-and-collaboration-conventions` group, for example, declares `theclaymethod/unslop`, a prose-editing skill.
+The `preferences-code-and-collaboration-conventions` group, for example, declares the `uncomment` skill of `polylint/uncomment`, for removing source comments.
 The `planning-and-development` group likewise declares `schpet/linear-cli`, the upstream skill for the linear CLI that its `openspec-linear-sync` skill drives.
 The lockfile records a hash for every deployed file, so its size grows with the total deployed payload rather than with the number of direct dependencies.
 
@@ -127,7 +127,7 @@ In Claude Code run `/plugin marketplace add cameronraysmith/vanixiets` (or `clau
 In the Claude desktop app open Customize > Plugins > Add marketplace, enter `cameronraysmith/vanixiets`, and install groups from the list.
 
 Each Claude plugin carries only the group's own first-party skills.
-The 51 skills that four groups take from remote repositories, superpowers among them, come only through apm or this repository's home-manager configuration; install superpowers itself from `claude-plugins-official`.
+The 95 skills that five groups take from remote repositories, superpowers among them, come only through apm or this repository's home-manager configuration; install superpowers itself from `claude-plugins-official`.
 The four `agent-context-*` instructions groups are not offered to Claude.
 
 The entries declare no version, so Claude versions each install by the marketplace's commit, and "Check for updates" brings the newest commit on `main`.

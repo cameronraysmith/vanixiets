@@ -82,11 +82,6 @@
                 reason = fleetSkill;
               }
               {
-                file = "modules/home/ai/plugins/beads-issue-tracking-and-session-workflow/.apm/skills/stigmergic-convention/SKILL.md";
-                name = "schema-vet-issue";
-                reason = fleetSkill;
-              }
-              {
                 file = "modules/home/ai/plugins/preferences-code-and-collaboration-conventions/.apm/skills/preferences-style-and-conventions/SKILL.md";
                 name = "test";
                 reason = fleetSkill;

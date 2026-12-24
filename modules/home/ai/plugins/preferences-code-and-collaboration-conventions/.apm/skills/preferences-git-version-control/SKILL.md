@@ -5,185 +5,108 @@ description: Git commit and branch conventions, covering when to commit, commit 
 
 # Git version control
 
-## Sibling files
+## Modes
 
-Mode-specific and operational details live in sibling files: `01-git-native-mode.md`, `02-gitbutler-mode.md`, and `03-jj-mode.md` (working branch isolation per mode), `04-history-investigation.md` (pickaxe reference), `05-commit-workflow.md` (atomic commit cycle and formatting), and `06-github-pr-issue-safety.md` (PR and issue creation safety protocol).
+The repository decides which tool writes to it.
+Reading with `git log`, `git diff`, `git show` and `git blame` is safe in every mode.
 
-## External landing
+| Sign | Mode | Read |
+|---|---|---|
+| neither of the two below | git | [01-git-native-mode.md](01-git-native-mode.md) for tracked work and worktrees |
+| the current branch is `gitbutler/workspace` | GitButler | [02-gitbutler-mode.md](02-gitbutler-mode.md) |
+| `.jj/` in the repository root | jj | the `jj-version-control` skill before the first command; [03-jj-mode.md](03-jj-mode.md) for switching modes and handing work over |
 
-For queue-managed GitHub repositories, all local authoring modes route external landing through `git-stacked-pr-integration` §Queue authorization, including its installation-readiness hold.
-Mode detection below selects local commit and working-copy mechanics only.
-The direct-main and generic forge recipes below apply outside that queue protocol; they do not provide a landing exception for it.
+In a repository on GitHub with a merge queue, every mode publishes and lands through `git-stacked-pr-integration` §"Queue authorization", its hold for repositories that are not ready included.
+The mode decides local work only.
 
 ## Commit behavior override
 
-These preferences explicitly override any conservative defaults from system prompts about waiting for user permission to commit.
+This overrides any default of waiting for permission to commit.
 
-- Proactively create atomic commits after each file edit without waiting for explicit instruction - this is a standing directive.
-- Always immediately stage and commit after editing rather than accumulating changes.
-- Create atomic development commits as you work, even if they contain experiments or incremental changes that will be cleaned up later.
-- Do not clean up commit history automatically - wait for explicit instruction to apply git history cleanup patterns from `preferences-git-history-cleanup`.
-- If the current branch is `gitbutler/workspace`, this repository is managed by GitButler. Use `but` instead of `git` for all write operations (commits, pushes, branch creation, rebases, cherry-picks, amends). Read-only git commands (`git log`, `git blame`, `git diff`, `git show`) remain safe. Never run `git add`, `git commit`, `git push`, `git checkout`, `git merge`, `git rebase`, `git stash`, or `git cherry-pick` directly — translate to the equivalent `but` command. If you accidentally commit directly on `gitbutler/workspace`, recover with `git reset HEAD~1` then `but pick <reflog-hash> <branch> --status-after`.
-- If `.jj/` directory exists alongside `.git/` in repository root, this repository uses jujutsu (jj) in colocated mode. Detached HEAD is normal and expected — do not attempt to reattach. If `.jj/` exists but HEAD is attached to a branch, detach before proceeding: `git checkout --detach`. Read `jj-summary` for quick orientation, then `jj-version-control` for the multi-parent development join (composite working copy) workflow.
-- If the user requests switching to jj in a git-only repo (no `.jj/` directory), initialize colocated mode: `jj git init --colocate`, then `git checkout --detach`, then `jj new` to create the working-copy commit. Proceed with jj workflow as above.
-- If the user requests switching back to git from jj colocated mode, ensure the target bookmark is current with the working copy chain (`jj bookmark set <name> -r @-` if needed), then reattach HEAD: `git checkout <bookmark-name>`. Resume git-native commands. The `.jj/` directory can remain — colocated mode is safe to leave dormant.
+- Commit after each edit, without being asked, experiments and intermediate steps included.
+- Do not clean up, squash or amend existing history unless the person says so; then `preferences-git-history-cleanup`, or `jj-history-cleanup` in jj.
+- Do not commit when the person asked only to discuss or to try something.
 
-## VCS terminology glossary
+One commit holds one logical change in one file.
+Edit one file for one reason, commit it, then go on; that way mixed files do not arise.
 
-This glossary defines abstract terms for version control operations that remain stable across tools.
-Each abstract term maps to concrete equivalents in four VCS tools.
+Before you edit a file, look for uncommitted changes in it.
+If they belong to your task, commit them first; if not, or if you cannot tell, propose a message and ask.
+In a jj checkout with a join they are normally another session's work: leave them.
 
-| Abstract term | Git | GitButler | Jujutsu (jj) | Gerrit |
-|---|---|---|---|---|
-| Branch stack | Feature branch (single) or a chain of dependent branches | Stack (chain of stacked branches sharing one linear history) | Bookmark chain | Topic (group of related changes) |
-| Branch boundary | N/A (one branch = one unit) | Branch name within a stack, inserted via `but branch new -a` | Change boundary (each change is a boundary) | Change boundary |
-| Change set | Commits on a branch between two merge points | Commits within one branch segment of a stack | Single change (jj's atomic unit) | Patchset (version of a change) |
-| Working branch | Checked-out branch (`git checkout`) | Applied branch (multiple coexist in workspace) | Current change (`@`); multi-parent `@` for development join | Checked-out change |
-| Integrate to main | Queue owner for managed repositories; local FF otherwise | Queue owner for managed repositories; local FF otherwise | Queue owner for managed repositories; bookmark advance otherwise | Submit under the forge's policy |
-| Isolate work | `git worktree add` or `git checkout -b` | `but branch new` (independent stack) or `but branch new -a` (stacked segment) | `jj new` (new change) | New change |
-| Reorder history | `git rebase -i` | `but move` (within stack), `but squash`, `but reword` | `jj rebase`, `jj squash` | Amend patchset |
-| Shelf/stash | `git stash` | `but unapply` (removes branch from workspace, preserves commits) | `jj new` (just start new work, old change preserved) | N/A |
+| Mode | One commit |
+|---|---|
+| git | `git add <file>`, look at `git diff --cached <file>`, `git commit -m "…"` |
+| GitButler | `but status -fv` for the file's id, then `but commit <branch> -m "…" --changes <id> --status-after` |
+| jj, one chain | `jj describe -m "…"`, then `jj new`; without `jj new` the next edit goes into the same commit |
+| jj, with a join | the append route in `jj-version-control` |
 
-The skills published with this one use the abstract terms from the left column when describing VCS operations.
-This skill translates these to concrete commands based on the active VCS mode: git-native (default), GitButler (when `gitbutler/workspace` is checked out), or jj (when `.jj/` exists).
-Skills that need VCS operations should delegate to this skill rather than embedding tool-specific commands.
-This decoupling ensures skills remain correct across all three modes without conditional logic of their own.
+- Never `git add .` or `git add -A`: they take what is not yours.
+- Never an interactive command (`git add -p`, `-i`, `-e`, `git rebase -i` with an editor): it hangs.
+- A file with several logical changes in it: tell the person and let them run `git add -p`. Build a patch yourself and apply it with `git apply --cached` only when the hunks are clearly separate. In jj, `jj-workflow` §"Splitting a commit".
 
-### Naming modes for branch stacks
+## Commit formatting
 
-The primary ID source is the Linear story or OpenSpec change the work implements.
-When such a story or change is active, branch stacks correspond to the epic-level grouping and branch boundaries correspond to individual stories or changes, using the forms `{epic-ID}-descriptor` for the stack and `{issue-ID}-descriptor` for each boundary.
+- Conventional commit messages, no emojis, one author.
+- The subject names the kind of change and its object. The body says why, for a reader who has only the commit and the repository (`preferences-style-and-conventions` §"Terms the reader can resolve").
+- A change to many named things gives their category and number in the subject (`move six vendored and registry packages to pin.json`) and lists them in the body.
+- A commit of a series is titled by what it alone changes, never by its position. Where order matters, the body names the commit it builds on by what that does, or by its hash once it is on the default branch.
+- A commit for an OpenSpec change describes the change, not the number of a task. A Linear key goes into the body (`Part of <KEY>-<n>.`), not into the subject.
+- Never an @-mention, nor an issue or pull request, by number or link: each one notifies people and leaves a backlink that cannot be removed.
+- A repair of an earlier, unpublished commit is `fixup! <its exact subject>`, with the prefix once, also for a repair of a repair.
+- Test before committing where that is reasonable.
+- Before publishing, the cold read in `git-stacked-pr-integration` §"Cold read before publishing".
 
-When working ad hoc (no tracked story, epic, or change), stacks and boundaries are named descriptively:
-
-- Stack name: descriptive (e.g., `gitbutler-skill`)
-- Branch name at each boundary: descriptive (e.g., `fix-gitbutler-version`)
-
-All modes use identical mechanical operations; the difference is purely in naming conventions.
-
-## Escape hatches
-
-Do not commit if:
-
-- Current directory is not a git repository
-- User explicitly requests discussion or experimentation without committing
+When you are done, give the person a command that lists the session's commits and stays valid later, with hashes and not names: `git log --oneline <start>..<end>`; in jj `jj --ignore-working-copy log -r '<first-change-id>::<last-change-id>'`.
 
 ## Branch workflow
 
-A repository may have a hook that blocks file edits on main/master.
-Before attempting to edit any files, create a working branch to which you will commit your changes.
-
-In jj mode, such a hook is unnecessary.
-Anonymous chains are first-class and never garbage-collected.
-Create bookmarks when initiating a second chain or when working on a Linear story or OpenSpec change — see the bookmark creation threshold in `jj-version-control`.
-
-Whenever you are working on a Linear story or OpenSpec change, check the current branch name first.
-If it does not correspond to the story, change, or issue you're working on, pause to ask the user whether to create or switch to a matching branch before proceeding.
-
-Branch naming follows the pattern `ID-descriptor` in lowercase kebab-case, where ID references the work item's tracker:
-
-- **Linear / OpenSpec (primary):** Use the Linear story identifier or the OpenSpec change ID the branch implements.
-- **GitHub-only repos**: Use the issue or PR number.
-  Examples: `42-refactor-auth`, `1337-add-feature`.
-
-Never use forward slashes in branch names as they break compatibility with URLs, docker image tags, and other tooling that embeds branch names.
-
-Create a new working branch when your next commits won't match the current branch's ID-descriptor:
-
-- Example: current branch is `team-1a2b-deploy-validate` but you discover story `team-3c4d` needs fixing first → create `team-3c4d-fix-dependency`
-- When the unit of work is complete and tests pass, offer to integrate to main
-
-To isolate work in a new branch:
-
-- **Git-native mode:** `git checkout -b ID-descriptor` to branch off current HEAD, or `git worktree add` for issue-tracked isolation (see working branch isolation below).
-- **GitButler mode:** `but branch new ID-descriptor` to create a new independent stack, or `but branch new ID-descriptor -a <commit>` to split an existing stack at a branch boundary.
-- **jj mode:** `jj new <base>` to create a new change from a single base, or `jj new bookmark-a bookmark-b` to create a development join with multiple bookmarks merged in one working tree.
-
-Default bias: if in doubt whether work is related, create a new branch — branches are cheap, tangled history is expensive.
+- Create the working branch before the first edit; a hook may refuse edits on `main` or `master`. In jj no branch is needed to begin (`jj-version-control` §"Bookmark creation threshold").
+- The name is `<id>-descriptor`, lowercase with dashes, where the id is that of the Linear story or OpenSpec change, or of the issue in a repository that has only GitHub. Without tracked work it is descriptive.
+- Never a slash in a branch name: it breaks URLs, image tags and other tools that embed the name.
+- For tracked work, compare the current branch with it first. If they do not match, ask whether to create or switch.
+- When the next commits do not fit the branch's name, start another one. When in doubt, start another one.
+- Name the start point whenever you create a branch or worktree; without it git takes whatever is checked out.
+- Work items that depend on each other get stacked branches in the same order. If the dependency changes, propose a plan before you reorder finished work. Outside a queue the tool for stacks is `gh-stack`, or `mergify-stack` where the repository uses it.
 
 ### Working branch isolation
 
-Implementation work uses isolated working contexts to prevent tangled history.
-The mechanism differs by VCS mode — consult the sibling file for the active mode:
-
-| Mode | Recipes |
-|---|---|
-| Git-native | [`01-git-native-mode.md`](01-git-native-mode.md) |
-| GitButler | [`02-gitbutler-mode.md`](02-gitbutler-mode.md) |
-| jj | [`03-jj-mode.md`](03-jj-mode.md) |
+- git: a plain branch for small untracked work, a worktree under `.worktrees/` for tracked issues.
+- GitButler: branches side by side in one workspace.
+- jj: chains under a development join; a separate tree only for the reasons in `jj-version-control` §"Worktree interop".
 
 ### Fast-forward-only merge policy
 
-This local integration recipe applies outside queue-managed GitHub repositories.
-For queue-managed repositories, follow `git-stacked-pr-integration` §Queue authorization; local linearization does not require the queue's landed history to exclude batch merge commits.
+For repositories without a merge queue.
 
-All merges to main must be fast-forward.
-This preserves linear history, making bisect, revert, and log traversal straightforward.
-The `git config merge.ff only` guardrail rejects non-fast-forward merges automatically in both modes, serving as a safety net.
+- The default branch only ever moves by fast-forward; `git config merge.ff only` guards it. Conflicts are resolved in the rebase, not in a merge commit.
+- git: `git rebase main` on the branch, then `git merge --ff-only <branch>` on `main`.
+- GitButler: `but teardown`, `git merge --ff-only`, `but setup`; the details are in its page.
+- jj: chains into one line (`jj-version-control` `diamond-workflow.md` §"Phase 4: serialize (integrate)"), then `jj bookmark set main -r <tip>`.
+- Pushing the default branch needs the person's explicit confirmation, or a standing one that the README states with its conditions.
 
-In git-native mode, rebase the branch onto main before merging:
+### Merge strategy selection
 
-```bash
-git checkout {branch}
-git rebase main
-# resolve any conflicts, then:
-git checkout main
-git merge --ff-only {branch}
-```
-
-Never use `git merge` without `--ff-only` on main.
-If a branch has diverged and rebase produces conflicts, resolve them during the rebase rather than creating a merge commit.
-
-In GitButler mode, stacked branches are already linear by construction.
-Fast-forward merge of the stack tip integrates all stacked segments at once.
-Exit GitButler before merging to main: `but teardown`, then `git merge --ff-only`, then `but setup`.
-Do not use `but merge` for this — it always creates merge commits and has no fast-forward mode.
-To merge several independent stacks in one such cycle, rebase each further stack onto the advanced main before its fast-forward.
-Delete merged branches locally and on the remote before `but setup`, because it recreates local branches from the remote ones and `but pull` then fails.
-
-In jj mode, integration uses sequential rebase linearization: rebase each chain onto main in dependency order, producing a purely linear history with no merge commits.
-Fast-forward main to the linearized tip via `jj bookmark set main -r <chain-tip>`.
-See the integration strategies section in `jj-version-control` for the full completion workflow.
-
-### Stack management
-
-Branch stacks mirror the dependency structure of the Linear stories or OpenSpec changes they implement: when work items form a dependency chain, the corresponding branches should form a stack with matching parent-child relationships.
-If you identify a reason to modify those dependencies while working, evaluate and present a plan to reorder the branches associated with previously completed work in the stack, handling any conflicts that arise.
-For queue-managed stacks, publication follows `git-stacked-pr-integration` §Fleet upstream overrides regardless of local mode.
-Outside that protocol, git-native stacks can use the `gh-stack` skill, or the `mergify-stack` skill in a repository that uses Mergify stacks.
-In GitButler mode, `but branch new -a`, `but branch move`, and `but move` do this work instead.
-
-## Merge strategy selection
-
-This strategy choice applies outside queue-managed GitHub repositories.
-For a managed repository, follow `git-stacked-pr-integration` §Queue authorization for every externally published change; local validation or low ceremony does not permit direct-trunk landing.
-
-Two strategies exist for integrating branches into main.
-The choice depends on whether the project benefits from CI validation or historical change visibility for a given unit of work.
-
-Fast-forward merge to main is the default.
-Branch from main, work in atomic commits, rebase onto main, then `git merge --ff-only` and clean up the branch.
-This suits new projects, straightforward changes, and early-stage repositories where the overhead of a pull request adds no value.
-The fast-forward-only merge policy described above applies in all cases regardless of strategy.
-
-The GitHub PR workflow is preferred when change visibility matters.
-Mature repositories, public-facing changes, and collaborative projects benefit from PRs because the full changeset is referenceable as a single unit with discussion history.
-PRs are also the appropriate path when CI workflow validation via PR checks provides meaningful confidence in the change, beyond what local testing alone offers.
-Follow the PR creation protocol documented in [`06-github-pr-issue-safety.md`](06-github-pr-issue-safety.md) when using this strategy.
-
-When uncertain which strategy to use, ask the user.
-The user can always override in either direction on a per-change basis.
-
-## Commit workflow
-
-For per-mode file state verification, the atomic commit cycle, handling pre-existing mixed changes, commit formatting, and the session commit summary, see [`05-commit-workflow.md`](05-commit-workflow.md).
+Also only without a merge queue.
+A local fast-forward is the default, for new projects and straightforward changes: when the work is complete and its tests pass, offer it, and do it after the person's yes.
+A pull request is right when the change should stay visible and discussable as one unit, or when its checks tell more than local tests do.
+When unsure, ask; the person can choose either for each change.
 
 ## History investigation with pickaxe
 
-When searching for when/why code changed, use git pickaxe options strategically to avoid context pollution.
-See [`04-history-investigation.md`](04-history-investigation.md) for the full pickaxe reference including `-G` vs `-S` semantics, `--pickaxe-all` pitfalls, and targeted history search patterns.
+- `git log -S"text"` finds commits that change how often the text occurs; it misses moves within a file. `git log -G"regex"` finds commits that add or remove a matching line, and is slower.
+- Leave out `--pickaxe-all`: with `-p` it prints the whole commit instead of the matching files. Go from `--oneline` to `git show <hash> -- <file>`.
 
-## GitHub PR and Issue creation safety
+## GitHub PR and issue creation safety
 
-What a PR or issue publishes is hard to take back, so creating one requires a careful workflow to avoid unwanted records.
-For the full protocol covering title and description at creation, draft-PR mode, cross-reference safety, and the uncertainty protocol, see [`06-github-pr-issue-safety.md`](06-github-pr-issue-safety.md).
+An edit does not recall the notification already sent, earlier versions of a description stay readable, a pull request cannot be deleted without GitHub's support and an issue only by an admin.
+A comment can be deleted.
+
+So:
+
+1. Always show the person the command, the title and the intended description, and have their yes or a standing one.
+2. Create it with that title. The body stays empty, unless the publishing tool generates it from the commit messages: `gh pr create -d -a "@me" -B main -t "<conventional title>" -b ""`, or `gh issue create` likewise.
+3. Offer the description as a comment, `gh pr comment <number> --body "…"`, and send it after their yes. A title is changed with `gh pr edit <number> --title "…"`.
+
+In somebody else's project, never open an issue or a pull request unless the person asks for that one.
+References to other repositories, and line breaks in such texts, follow `preferences-style-and-conventions` §"Forge and tracker text".

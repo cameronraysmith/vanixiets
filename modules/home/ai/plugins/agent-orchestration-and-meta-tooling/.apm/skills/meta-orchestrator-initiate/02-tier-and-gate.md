@@ -12,8 +12,8 @@ Stakeholder gates align with tier transitions, not phase transitions.
 *Tier-by-reversibility axis:*
 
 - *Tier 1*: anonymous jj `@` chain. Fully reversible (no remote impact, no public visibility). Default operating tier for WO implementation work.
-- *Tier 2*: bookmarked branch with draft PR pushed. Semi-reversible (public-visible but title-and-body amendable; remote can be deleted-and-recreated cheaply). Entered at stream-completion readiness.
-- *Tier 3*: merged to main. Irreversible (revert is a new commit, not undo). Entered at user authorization of PR-cycle completion.
+- *Tier 2*: bookmarked branch with draft PR pushed. Semi-reversible (public-visible but title-and-body amendable; remote can be deleted-and-recreated cheaply). Entered at stream-completion readiness and with the user's authorization.
+- *Tier 3*: merged to main. Irreversible (revert is a new commit, not undo). Entered with the user's authorization of the merge.
 
 *Phase axis:*
 
@@ -22,18 +22,18 @@ Stakeholder gates align with tier transitions, not phase transitions.
 - *Phase 3*: review (audit, verification, gap closure)
 - *Phase 4*: integration (PR cycle, CI, ready transition, merge)
 
-*Orthogonality:* Phase 2 produces tier-1 commits; Phase 4 PR-cycle entry crosses tier-1 to tier-2; merge crosses tier-2 to tier-3. Phase determines what work is happening; tier determines who must authorize the next action.
+*Orthogonality:* Phase 2 produces tier-1 commits; Phase 4 PR-cycle entry crosses tier-1 to tier-2; merge crosses tier-2 to tier-3. Phase determines what work is happening; tier determines who must authorize the next action (`SKILL.md`, "Who authorizes").
 
 | | Phase 1 (planning) | Phase 2 (implementation) | Phase 3 (review) | Phase 4 (integration) |
 |---|---|---|---|---|
 | Tier 1 | AC-internal | AC-internal | AC-internal | (transitions out) |
-| Tier 2 | (not applicable) | (not applicable) | (not applicable) | Master-may-gate, may surface to user |
-| Tier 3 | (not applicable) | (not applicable) | (not applicable) | User-gated always |
+| Tier 2 | (not applicable) | (not applicable) | (not applicable) | User authorizes; master may hold back |
+| Tier 3 | (not applicable) | (not applicable) | (not applicable) | User authorizes; master may hold back |
 
 ## Master's six-point evidence rubric
 
 Master's pre-set evidence rubric for evaluating tier-2 elevation readiness when AC surfaces a stream-completion proposal.
-All six must pass for elevation to proceed:
+All six must pass before master asks the user for authorization or uses one given beforehand; passing them authorizes nothing:
 
 1. *Implementation matches proposal.* The shipped artifact aligns with the design captured at Phase-1 decomposition (no scope creep, no silent removal).
 2. *No orphaned cross-references.* Internal references between files resolve; sub-file pointers exist; canonical text matches its declared source.
@@ -45,13 +45,12 @@ All six must pass for elevation to proceed:
 Failing any of the six halts elevation pending remediation. Master surfaces the failing items back to AC for resolution rather than waiving them.
 
 The "`@` is empty" condition in point 6 is load-bearing because the empty `[wip]` at `@` is the shared coordination surface every editor writes while a development join is present.
-Keep `@` that empty `[wip]` and route completed content downward into the owning chain with editor-safe verbs (`jj absorb`, `jj squash --from @ … --keep-emptied`, `jj split --insert-after <chain-tip>` keeping the remainder); never `jj describe @` into content and never relocate `@` with a positional `jj rebase -r @ --insert-before/--insert-after`, either of which dissolves the surface other actors are concurrently writing.
-See jj-version-control/SKILL.md invariant (iii) (the composite maintenance invariant) for the canonical statement and the editor-safe routing-down command templates.
+Route completed content out of `@` into its chain as in `jj-version-control` §"Routing to a chain: append vs amend", and never move or describe `@` itself (its §"Diamond invariants" (iii) and (iii-b)).
 
 AC-side pre-staging is the optimization for characterization-style streams: the AC pre-stages the six-point rubric as a checklist embedded in its review pass before the stream surfaces to master.
 Pre-staging makes tier-2 escalation near-zero-overhead for master (each point arrives already cited rather than waiting for master to drive citation) and gives the WO a target shape during drafting so the deliverable converges toward the rubric.
 The AC fills each rubric point with file:line citations as it reviews, and the populated rubric travels with the report.
-The pre-staged rubric is part of the AC's strategic-frame artifact, not a master-prescribed structure; master remains the authority that adjudicates each point against the elevation gate.
+The pre-staged rubric is part of the AC's strategic-frame artifact, not a master-prescribed structure; master judges whether each point is met, and the user authorizes the push.
 
 ## AC five-condition surface protocol
 
@@ -64,7 +63,7 @@ The AC surfaces to master if and only if at least one condition holds:
 1. *A WO report requires master input.* The WO has raised a question, blocker, or proposal that exceeds AC's adjudication authority and needs master coordination.
 2. *Phase transition.* The pair is transitioning between phases (e.g., Phase 1 to Phase 2 spawn, Phase 3 to Phase 4 PR cycle).
 3. *Tier-2 escalation.* The stream is ready for tier-2 elevation (push, draft PR creation).
-4. *WO replacement request.* The WO has invoked `session-checkpoint` and AC is requesting master spawn a replacement.
+4. *WO replacement request.* The WO has written its handoff note and AC is requesting master spawn a replacement.
 5. *Genuine master-bound emergence.* AC has identified a strategic concern, scope expansion candidate, or cross-stream coordination need that only master can resolve.
 
 Routine status updates, internal WO-AC adjudication, and within-cycle critique iterations stay within the pair.

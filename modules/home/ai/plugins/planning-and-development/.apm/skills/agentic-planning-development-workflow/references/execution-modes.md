@@ -39,11 +39,17 @@ Entry criteria: the unit of work warrants a documented spec-first change, the hu
 
 ## Manual
 
-Pass through to the session-* loop for a human-driven series of coding-agent sessions.
-The router relinquishes to /session-orient and does not itself read beads graph metrics or the stigmergic signal table; that reading happens inside the session-* skills, starting at /session-orient.
+A human steers a series of coding-agent sessions over the beads issues, and in each session the agent takes the steps that apply:
 
-Authoritative ledger: the beads /session-orient to /session-checkpoint loop.
-beads is the task tracker in Manual mode, and the orient-to-checkpoint cycle over the beads issue DAG is the single source of truth for task completion.
+- **Orient** when the session starts: read the issue, what blocks it, the note the last session left on it and the documents it names, then say what to work on next and why.
+- **Plan** when no issue is ready to start: split the work into issues with acceptance criteria, and record which one blocks which.
+- **Review** when the issues that block another are all closed: run that issue's acceptance criteria against the assembled work, and open an issue for each part that does not fit.
+- **Checkpoint** before the session ends: set the status of every issue it touched, and write into the issue's notes what was done, what was learned and what remains.
+
+The router takes none of these steps and does not read beads graph metrics.
+
+Authoritative ledger: the beads issues.
+beads is the task tracker in Manual mode, and the status and notes that the last checkpoint left are the single source of truth for task completion.
 
 Entry criteria: there is no OpenSpec change and no away-from-keyboard plan, the work is exploratory or session-shaped rather than spec-shaped, and beads is initialized for the repository.
 In Manual mode there is no proposal.md to hold linear_story_* frontmatter, so any Linear binding lives in a beads issue field rather than in frontmatter.
@@ -55,4 +61,4 @@ Defaulting to the original mode keeps a single authoritative ledger per unit acr
 
 If the human does override the mode on re-queue, the cost is an explicit ledger hand-off the human accepts, recorded in the attempt log as the new authoritative ledger for the unit going forward.
 A bounced unit is recognized as resuming rather than starting fresh by the combination of In Progress state with a verify.md checked-FAIL or a recorded sub-gate rejection in the attempt log, so the router resumes deterministically rather than re-running from scratch.
-That deterministic resume-detection is the HIL and AFK realization (verify.md or the attempt log); Manual mode has neither, so a bounced Manual unit's resume is recognized from the beads issue status at the last session-checkpoint and is human-judged.
+That deterministic resume-detection is the HIL and AFK realization (verify.md or the attempt log); Manual mode has neither, so a bounced Manual unit's resume is recognized from the beads issue status at the last checkpoint and is human-judged.
