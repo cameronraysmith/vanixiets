@@ -48,7 +48,7 @@
 #     sudo resolvectl revert wlp2s0
 { config, lib, ... }:
 let
-  inherit (config.flake.lib) activationOrder;
+  inherit (config.flake.lib) activationOrder meshWebRecords;
 
   # DoH stamps with embedded IP addresses (no DNS lookup required).
   # Stamps encode: protocol, IP, hostname, path, flags in base64 sdns:// URI.
@@ -216,6 +216,14 @@ let
 
       # Static server definitions with embedded-IP stamps
       static = mergedConfig.stamps;
+    }
+    // lib.optionalAttrs (meshWebRecords != [ ]) {
+      # macOS takes a name's IPv6 address from /etc/hosts and still asks DNS
+      # for an IPv4 one. For a mesh web service that is the public address,
+      # which refuses; cloaked, the question is answered empty.
+      cloaking_rules = "${builtins.toFile "mesh-web-services.txt" (
+        lib.concatMapStrings (record: "=${record.name} ${record.address}\n") meshWebRecords
+      )}";
     };
 in
 {

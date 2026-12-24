@@ -252,6 +252,10 @@
             package-vanixiets-docs-payload.class = "small";
             package-vanixiets-publish.class = "small";
             package-vanixiets-secrets.class = "small";
+            package-web-reach-probe = {
+              class = "medium";
+              measured = false;
+            };
             package-wifi-link-watchdog.class = "small";
             package-with-sops-identity.class = "small";
             package-worktrunk-bin.class = "small";
@@ -438,6 +442,10 @@
             package-vanixiets-docs-payload.class = "small";
             package-vanixiets-publish.class = "small";
             package-vanixiets-secrets.class = "medium";
+            package-web-reach-probe = {
+              class = "medium";
+              measured = false;
+            };
             package-wifi-link-watchdog.class = "small";
             package-with-sops-identity.class = "small";
             package-worktrunk-bin.class = "medium";

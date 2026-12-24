@@ -21,6 +21,7 @@ let
     mesh
     meshInterfaces
     meshRecords
+    meshWebRecords
     ;
 
   resolverModule =
@@ -40,6 +41,12 @@ let
             "149.112.112.112"
           ];
           address = map (record: "/${record.name}/${record.address}") meshRecords;
+        }
+        // lib.optionalAttrs (meshWebRecords != [ ]) {
+          # dnsmasq forwards the A question of a name whose `address` is IPv6
+          # only, and a mesh web service's public record would answer it with
+          # the address that refuses.
+          local = map (record: "/${record.name}/") meshWebRecords;
         };
       };
 

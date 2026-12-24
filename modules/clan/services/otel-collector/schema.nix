@@ -7,7 +7,7 @@
 # modules/, so this is a flake-parts module exposing the data as
 # flake.lib.otelCollectorSchema; nothing imports it by path. S1 carries the
 # keys S1 deploys; later slices add theirs here.
-{ ... }:
+{ config, lib, ... }:
 {
   flake.lib.otelCollectorSchema = {
     # ADR-004's systemd unit allow-list, `.service` units only, as systemd
@@ -139,7 +139,10 @@
       # flake.modules.nixos.nix-daemon-probe on every host running the
       # daemon (flake.lib.nixDaemonWorkers).
       "nix_daemon_busy_worker_age_seconds"
-    ];
+    ]
+    ++ lib.optionals (
+      config.flake.lib.meshWebServices != { }
+    ) config.flake.lib.webReachProbe.seriesNames;
 
     # The units magnetite's memory budget reports (CAM-111 design D11), as
     # systemctl patterns: those running there on 2026-11-18 that hold memory
