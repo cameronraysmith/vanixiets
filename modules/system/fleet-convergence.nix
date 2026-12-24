@@ -37,7 +37,7 @@ let
           default = fleetConvergence.signers;
           defaultText = lib.literalExpression "flake.lib.fleetConvergence.signers";
           internal = true;
-          description = "The public key lines comin accepts a head signed by, and no other; an empty list leaves comin without an allowed-signers file.";
+          description = "The public key lines comin accepts a head signed by, and no other.";
         };
         health = lib.mkOption {
           type = lib.types.nullOr lib.types.package;
@@ -97,12 +97,11 @@ let
           # exits for its restart once the post-deployment command has ended.
           # nix-darwin instead unloads a changed job during the activation,
           # which comin runs as its child, so there the path is fixed.
-          sshAllowedSignersPath = lib.mkIf (cfg.signers != [ ]) (
+          sshAllowedSignersPath =
             if pkgs.stdenv.hostPlatform.isDarwin then
               "/etc/${fleetConvergence.allowedSignersEtc}"
             else
-              "${config.environment.etc.${fleetConvergence.allowedSignersEtc}.source}"
-          );
+              "${config.environment.etc.${fleetConvergence.allowedSignersEtc}.source}";
           deployConfirmer.mode = "manual";
           postBuildCommand = gate;
           postDeploymentCommand = lib.mkIf (cfg.health != null) (lib.getExe cfg.health);
@@ -128,9 +127,7 @@ let
               if pkgs.stdenv.hostPlatform.isDarwin then "darwin" else "nixos"
             )
           );
-          ${fleetConvergence.allowedSignersEtc} = lib.mkIf (cfg.signers != [ ]) {
-            text = fleetConvergence.allowedSignersText cfg.signers;
-          };
+          ${fleetConvergence.allowedSignersEtc}.text = fleetConvergence.allowedSignersText cfg.signers;
           # Where the rollback watcher and the gate post a convergence
           # outcome.
           ${fleetConvergence.postConfigEtc}.text = builtins.toJSON {
@@ -195,7 +192,7 @@ let
         # running with the one it read. Every switch starts this unit, or
         # restarts it when the list changed; Type=exec keeps the switch from
         # waiting for it, since it may wait for the switch.
-        systemd.services.fleet-converge-signers = lib.mkIf (cfg.signers != [ ]) {
+        systemd.services.fleet-converge-signers = {
           description = "Restart comin when its allowed-signers list changed";
           wantedBy = [ "multi-user.target" ];
           after = [ "comin.service" ];
@@ -258,7 +255,7 @@ let
 
         # A changed list changes this job alone, so nix-darwin reloads it and
         # leaves comin, which it restarts, to finish the activation.
-        launchd.daemons.fleet-converge-signers = lib.mkIf (cfg.signers != [ ]) {
+        launchd.daemons.fleet-converge-signers = {
           serviceConfig = {
             ProgramArguments = [
               (lib.getExe pkgs.fleet-converge-health.signers)

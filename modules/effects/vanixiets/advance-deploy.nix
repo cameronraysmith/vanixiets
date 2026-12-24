@@ -3,8 +3,7 @@
 # in ./effects.nix runs it. Declaring it needs the rulesets on deploy,
 # deploy-wave-* and deploy-proposed in place, a main trigger with the
 # argument `propose`, a schedule trigger with `move`, whose runs may overlap
-# (./registry.nix). It holds the App's two secrets and no signing key. With
-# no signers every scheduled run refuses.
+# (./registry.nix). It holds the App's two secrets and no signing key.
 { config, lib, ... }:
 let
   identity = config.flake.lib.flakeUpdaterIdentity;

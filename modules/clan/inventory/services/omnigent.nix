@@ -1,9 +1,5 @@
 { config, lib, ... }:
 let
-  # vars/shared/<worker-user>-deploy-request holds each worker user's enrolled
-  # deploy-request key; false makes every machine's credential-source
-  # assertions drop the key.
-  deployRequestEnrolled = true;
   workerCredentials =
     owner: user: labels:
     let
@@ -16,7 +12,7 @@ let
         file = "key";
       };
       deployRequestKey = {
-        enable = deployRequestEnrolled;
+        enable = true;
         generator = "${user}-deploy-request";
         file = "key";
       };

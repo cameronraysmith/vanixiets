@@ -329,32 +329,30 @@ let
         ++
           lib.optional (c.grpcSocket != grpcSocket)
             "${name}'s comin gRPC socket has mode ${c.grpcSocket.mode} and group \"${c.grpcSocket.group}\", not mode ${grpcSocket.mode} and group \"${grpcSocket.group}\""
-        ++ (
-          if signers == [ ] then
-            [ "${name} is enrolled but flake.lib.fleetConvergence.signers is empty" ]
+        ++ lib.optional (
+          signers == [ ]
+        ) "${name} is enrolled but flake.lib.fleetConvergence.signers is empty"
+        ++ lib.optional (
+          c.allowedSigners != map allowedSignersLine signers
+        ) "${name}'s comin allowed signers are not exactly flake.lib.fleetConvergence.signers"
+        ++ lib.optional (
+          software != [ ]
+        ) "${name}'s comin accepts keys no security key holds: ${lib.concatStringsSep ", " software}"
+        ++ lib.optional (c.allowedSignersPath != signersPath) (
+          if nixos then
+            "${name}'s comin does not name its allowed-signers file by store path, so a changed list would not change its unit"
           else
-            lib.optional (
-              c.allowedSigners != map allowedSignersLine signers
-            ) "${name}'s comin allowed signers are not exactly flake.lib.fleetConvergence.signers"
-            ++ lib.optional (
-              software != [ ]
-            ) "${name}'s comin accepts keys no security key holds: ${lib.concatStringsSep ", " software}"
-            ++ lib.optional (c.allowedSignersPath != signersPath) (
-              if nixos then
-                "${name}'s comin does not name its allowed-signers file by store path, so a changed list would not change its unit"
-              else
-                "${name}'s comin does not read its allowed signers from /etc/${allowedSignersEtc}, so a changed list would unload its job during a deployment"
-            )
-            ++
-              lib.optional
-                (
-                  c.signersRestart != [
-                    signersRestart
-                    c.allowedSignersFile
-                  ]
-                )
-                "${name} does not run fleet-converge-signers on its allowed-signers file, so comin would keep a list that a push deploy or a rollback replaced"
+            "${name}'s comin does not read its allowed signers from /etc/${allowedSignersEtc}, so a changed list would unload its job during a deployment"
         )
+        ++
+          lib.optional
+            (
+              c.signersRestart != [
+                signersRestart
+                c.allowedSignersFile
+              ]
+            )
+            "${name} does not run fleet-converge-signers on its allowed-signers file, so comin would keep a list that a push deploy or a rollback replaced"
         ++ lib.optional (
           c.postBuild != gate
         ) "${name}'s comin post-build command is not fleet-converge-gate"

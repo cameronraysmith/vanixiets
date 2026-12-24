@@ -1,10 +1,10 @@
 # advance-waves-effect: an App token narrowed to contents write, then
 # pkgs/by-name/advance-waves over the observations
 # fleet-converge-observations.service writes on magnetite into a directory
-# nixbot binds read-only into every effect's sandbox. With no signers
-# every run refuses. flake.lib.advanceWavesConfigOf renders what the
-# program reads, for the converging hosts given, so the rehearsal can wait
-# for fixture hosts; flake.lib.advanceWavesConfig is the fleet's.
+# nixbot binds read-only into every effect's sandbox.
+# flake.lib.advanceWavesConfigOf renders what the program reads, for the
+# converging hosts given, so the rehearsal can wait for fixture hosts;
+# flake.lib.advanceWavesConfig is the fleet's.
 { config, lib, ... }:
 let
   inherit (config.flake.lib.fleetConvergence)
