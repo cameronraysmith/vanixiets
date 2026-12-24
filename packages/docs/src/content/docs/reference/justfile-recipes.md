@@ -34,6 +34,7 @@ Build the agent skills and context: install, relock, skills-index, marketplace, 
 |--------|------------|-------------|
 | `just agents context` |  | Compose this repo's agent-context-\* apm packages into the repo-root AGENTS.md (vanixiets tier only). |
 | `just agents context-full` |  | Compose every agent-context-\* tier (core + vcs + vcs-jj + vanixiets) into the repo-root AGENTS.md. |
+| `just agents context-sizes` |  | Print every fragment's bytes, the total and the budget of each user-level agent context file and of this repository's AGENTS.md; fails when one is over its budget |
 | `just agents install` | `*args` | Materialize this repository's own apm skill packages from the committed lockfile; pass --shadow-user-skills where home-manager already delivers skills |
 | `just agents marketplace` |  | Regenerate the committed marketplace files from the apm.yml manifests and the group directories; skills-marketplace-drift fails until they are committed |
 | `just agents marketplace-remote` | `*args` | Install all marketplace groups from GitHub (default ref main) with apm in an isolated HOME; needs the network; options --ref REF, --repo OWNER/REPO |

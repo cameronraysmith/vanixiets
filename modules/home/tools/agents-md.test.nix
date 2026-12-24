@@ -26,6 +26,7 @@ in
             {
               options.xdg.configFile = lib.mkOption { type = lib.types.attrsOf lib.types.anything; };
               options.home.file = lib.mkOption { type = lib.types.attrsOf lib.types.anything; };
+              options.warnings = lib.mkOption { type = lib.types.listOf lib.types.str; };
             }
           ];
         }).config.home.file;

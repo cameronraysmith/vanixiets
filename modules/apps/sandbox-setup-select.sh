@@ -68,6 +68,44 @@ put_profiles_on_paths() {
   return "$status"
 }
 
+# After an activation whose result is $1, composes AGENTS.md and CLAUDE.md in
+# the checkout holding directory $2 with the activated home's composer, and
+# appends one line to setup.log with the composer's status and seconds and
+# AGENTS.md's bytes against its budget, $3; or with why it did not run. Returns 0
+# whatever the composer did.
+#
+# It runs as the account that runs the install step. On Antigravity that is
+# antigravity, which owns the checkout, so git accepts the checkout and the
+# dev shell's hook can replace the files. An install step that runs as root
+# would have to drop to the checkout's owner here.
+compose_repository_context() {
+  local clone name compile t rc size=none
+  not_composed() { echo "$(date -u +%FT%TZ) repository-context=skipped reason=$1" >>"$L/setup.log"; }
+  case $1 in
+    0 | current) ;;
+    *) not_composed "no successful activation (activate=$1)"; return 0 ;;
+  esac
+  if ! clone=$(git -C "$2" rev-parse --show-toplevel 2>&1); then
+    not_composed "no checkout git accepts at $2 (${clone%%$'\n'*})"
+    return 0
+  fi
+  name=$(awk '/^name:/ { print $2; exit }' "$clone/apm.yml" 2>/dev/null)
+  if [ "$name" != vanixiets ]; then
+    not_composed "another repository at $clone (apm.yml name: ${name:-none})"
+    return 0
+  fi
+  # By store path: the composer records the path it ran as, and the dev
+  # shell's hook composes again unless that is its own composer's store path.
+  compile=$(readlink -f "$H/.nix-profile/bin/apm-context-compile")
+  t=$(date +%s)
+  (cd "$clone" && USER=$U HOME=$H timeout -k 5 30 "$compile" --auto --if-stale) </dev/null >>"$L/run.log" 2>&1
+  rc=$?
+  t=$(($(date +%s) - t))
+  [ ! -e "$clone/AGENTS.md" ] || size=$(wc -c <"$clone/AGENTS.md")
+  echo "$(date -u +%FT%TZ) repository-context=$rc/${t}s agents-md=$size/$3 clone=$clone" >>"$L/setup.log"
+  return 0
+}
+
 # An Antigravity environment sets no SANDBOX_PROFILE, and /opt/antigravity/bin
 # is its mark.
 profile=${SANDBOX_PROFILE:-}

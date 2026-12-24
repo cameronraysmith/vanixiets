@@ -29,7 +29,7 @@ let
           enable = true;
           package = pkgs.llm-agents.pi;
 
-          context = config.programs.agents-md.settings.text;
+          context = config.programs.agents-md.surfaces.pi.text;
           extraPackages = [
             pkgs.direnv
             pkgs.diffutils

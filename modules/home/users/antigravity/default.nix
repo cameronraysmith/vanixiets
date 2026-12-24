@@ -67,11 +67,15 @@ let
       # ghq puts acquired repositories beside the cloned ones.
       programs.git.settings.ghq.root = "${config.vanixiets.sandbox.workspaceDirectory}/ghq";
 
+      programs.agents-md.profile = "antigravity";
       programs.openspec.enable = true;
       programs.uv.enable = true;
 
-      # Required tools with no standalone home module, as in claude-sandbox.
+      # Required tools with no standalone home module, as in claude-sandbox,
+      # and the dev shell's own composer, which the setup step runs in the
+      # checkout.
       home.packages = [
+        flake.packages.${pkgs.stdenv.hostPlatform.system}.apm-context-compile
         pkgs.age
         pkgs.d2
         pkgs.duckdb

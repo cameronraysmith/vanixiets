@@ -11,6 +11,14 @@ Two boundaries here account for most wrong edits in this subtree, and neither is
 
 **Generated outputs versus their generators.** `../tools/agents-md.nix` is the single source for every user-level agent context file — `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, and the rest, plus pi's `context` option, which is also what serves atomic through its legacy scan. Those destination files are nix-managed outputs. Edit the generator, never the generated file.
 
+`../../lib/agent-context.nix` (`flake.lib.agentContext`) holds, for each of those files, pi's `context` and the repository's own `AGENTS.md`, a budget in bytes and the fragments it lists, in order.
+When a text is over its budget, `checks.x86_64-linux.agent-context-budgets` fails, judging every surface and every profile's own lists from the fragments; evaluating a home only warns, so that a text cannot keep a host from being deployed, and says so when a harness is known to cut it; and `apm-context-compile` warns and exits non-zero when the `AGENTS.md` it wrote is over.
+Each names the budget's place.
+A surface that lists a missing fragment or has no budget fails evaluation.
+The commit that raises a budget says what was added and why every session must load it, rather than a README or a skill holding it.
+`just agents context-sizes` prints every fragment's bytes and each total against its budget.
+A list that omits `core/010-context-composition` gets one line at its head saying that the file is generated, and `flake.lib.agentContext.profiles.<profile>.<surface>` replaces a surface's list in the homes that set `programs.agents-md.profile`.
+
 omp gives its subagents no `AGENTS.md`, only `~/.omp/agent/RULES.md` and a project's `CLAUDE.md`.
 The same generator writes that `RULES.md` from the fragment lines whose beginnings a fragment's frontmatter lists under `ompSubagentRules`; mark a rule there when a subagent breaking it would harm work others share, destroy something or reach outside the machine.
 The `omp-subagent-rules` check bounds the file's size and fails when a marked rule is missing or the file would also reach top-level sessions, which hold the text already.

@@ -85,6 +85,10 @@
 # the digest file, and every run records the compile key (script path and
 # tier) that the prefilter compares without forking.
 #
+# apm-context-compile.nix sets repository_budget, the byte budget of the
+# vanixiets tier's AGENTS.md; --full, for a machine without user-level
+# context, has none.
+#
 # grep-able marker: APM-CONTEXT-COMPILE-OK
 set -euo pipefail
 
@@ -116,6 +120,9 @@ Options:
               missing or still a symlink; otherwise refresh the
               digest file's mtime and exit 0 silently.
   -h, --help  show this help and exit.
+
+Exits 1, with AGENTS.md written, when the vanixiets tier alone is larger
+than its budget in modules/lib/agent-context.nix.
 EOF
 }
 
@@ -316,3 +323,14 @@ echo "  ${repo_root}/CLAUDE.md"
 echo "section count (## headings, incl. the synthesized Global Instructions heading): ${section_count}"
 echo ""
 echo "APM-CONTEXT-COMPILE-OK: ${fragment_count} fragment(s) composed, ${section_count} section(s)"
+
+size="$(wc -c <"${repo_root}/AGENTS.md")"
+if [ "${full}" -eq 1 ]; then
+  echo "AGENTS.md: ${size} bytes; --full has no budget"
+  exit 0
+fi
+echo "AGENTS.md: ${size} bytes, of a budget of ${repository_budget}"
+if [ "${size}" -gt "${repository_budget}" ]; then
+  echo "apm-context-compile: warning: AGENTS.md was written with ${size} bytes, over its budget of ${repository_budget} (modules/lib/agent-context.nix); \`just agents context-sizes\` shows what fills it" >&2
+  exit 1
+fi
