@@ -14,3 +14,5 @@ The move also retired `modules/nixpkgs/duckdb-local.nix` (its toggle had nothing
 
 Restore an entry with `mv pkgs/disabled/<name> pkgs/by-name/<name>`.
 Check the entry's move commit first: several also need a commented-out or removed consumer reinstated elsewhere in `modules/` (for example `modules/home/development/tools.nix`), and restoring the package alone does not bring that consumer back.
+
+What to do when a package breaks, and whether it belongs here, is in [Handling broken packages](../../packages/docs/src/content/docs/guides/handling-broken-packages.md).
