@@ -1,0 +1,31 @@
+--- a/harmonia-store-gc/tests/integration.rs
++++ b/harmonia-store-gc/tests/integration.rs
+@@ -790,6 +790,28 @@
+ }
+ 
+ #[test]
++fn gc_keeps_store_dir_mode_when_a_path_cannot_be_deleted() {
++    use std::os::unix::fs::PermissionsExt;
++    let store = TestStore::new();
++    fs::set_permissions(&store.store_dir, fs::Permissions::from_mode(0o1775)).unwrap();
++
++    let stuck = store.add_path("stuck", 100);
++    let sealed = stuck.path.join("sealed");
++    fs::create_dir(&sealed).unwrap();
++    fs::write(sealed.join("file"), "x").unwrap();
++    fs::set_permissions(&sealed, fs::Permissions::from_mode(0o000)).unwrap();
++
++    store.run_gc_ok(&[]);
++
++    let mode = fs::metadata(&store.store_dir).unwrap().permissions().mode();
++    let undeleted = sealed.exists();
++    // Let the temporary directory be removed.
++    fs::set_permissions(&sealed, fs::Permissions::from_mode(0o700)).unwrap();
++    assert!(undeleted, "the sealed directory was deleted; run as non-root");
++    assert_eq!(mode & 0o7777, 0o1775);
++}
++
++#[test]
+ fn gc_ignores_invalid_store_basenames() {
+     let store = TestStore::new();
+ 

@@ -1,0 +1,25 @@
+--- a/harmonia-store-gc/src/gc.rs
++++ b/harmonia-store-gc/src/gc.rs
+@@ -58,7 +58,12 @@
+         let entry = match entry {
+             Ok(e) => e,
+             Err(e) => {
+-                if let Some(parent) = e.path().and_then(Path::parent) {
++                // Never chmod above real_path: its parent is the store dir.
++                if let Some(parent) = e
++                    .path()
++                    .and_then(Path::parent)
++                    .filter(|d| d.starts_with(real_path))
++                {
+                     let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o755));
+                 }
+                 last_err = Some((
+@@ -82,7 +87,7 @@
+         };
+         if remove(p).is_err() {
+             // Removal needs write permission on the parent, not on p.
+-            if let Some(parent) = p.parent() {
++            if let Some(parent) = p.parent().filter(|d| d.starts_with(real_path)) {
+                 let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o755));
+             }
+             if let Err(e) = remove(p) {
