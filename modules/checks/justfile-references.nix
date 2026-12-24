@@ -109,6 +109,11 @@
                 name = "make test";
                 reason = fleetSkill;
               }
+              {
+                file = "modules/home/ai/plugins/agent-orchestration-and-meta-tooling/.apm/skills/herdr/SKILL.md";
+                name = "test";
+                reason = "generic example in a verbatim copy of herdr's own skill";
+              }
             ];
           # justfile-reference only reads the justfile with `just --dump` to
           # generate the recipe reference page, and runs no recipe.
