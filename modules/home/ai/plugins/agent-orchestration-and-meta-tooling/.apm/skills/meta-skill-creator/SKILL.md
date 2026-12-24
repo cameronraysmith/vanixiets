@@ -212,6 +212,21 @@ Name only a skill that is delivered to the reader: one in the same published col
 A pointer to a skill that was renamed, withheld or never published sends the agent to look for something that is not there.
 When renaming or removing a skill, search the whole collection for its old name and correct every pointer in the same change.
 
+#### Declaring needs
+
+When an agent cannot do a skill's work rightly without another skill's text, declare that in the `SKILL.md` under a `## Needs` heading, one bullet for each needed skill with the reason:
+
+```markdown
+## Needs
+
+- `skill-name`: what the work takes from it that this skill does not explain.
+```
+
+Declare a need only where the skill tells the agent to do something and leaves the how to the other skill.
+Use a plain pointer in the prose for everything else: a neighbouring topic, a task that belongs to the other skill, or a source for further reading.
+Two skills may point at each other, but needs must not form a circle: if two skills need each other, move the shared part into one of them or merge them.
+A repository can check this in its build.
+
 ## Skill Creation Process
 
 Skill creation involves these steps:

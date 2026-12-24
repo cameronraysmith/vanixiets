@@ -11,6 +11,11 @@ When a change has no delta specs, or its delta specs carry no behavioral require
 
 The carrier gate that defers here is the pre-apply spec-and-feature alignment sub-gate in the agentic-planning-development-workflow router; see ../agentic-planning-development-workflow/references/board-and-gates.md#spec-and-feature-alignment-pre-apply for where this skill sits on the board.
 
+## Needs
+
+- `atdd-outer-loop`: its Gate 1 decision table routes each requirement to a modality, and that table is not repeated here.
+- `bdd-gherkin-formulation`: it says how to write the scenarios that the pre-apply alignment lays out.
+
 ## Two encodings of one acceptance layer
 
 An OpenSpec delta spec and a Gherkin feature file are two encodings of the same acceptance layer, and this skill maintains the translation between them.

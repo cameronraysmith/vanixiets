@@ -13,6 +13,10 @@ Keep both skills separately visible; the upstream skill is third-party content a
 The pattern has been observed landing by fast-forward, with the forge merging the pull requests by reachability.
 That observation does not establish Mergify publication, native registration, queue batching, or asynchronous queue completion.
 
+## Needs
+
+- `mergify-stack`: it holds the commands and mechanics for creating, rewriting and publishing a stack, which this skill only overrides in places.
+
 ## Role contracts
 
 A worker prepares and verifies one independently shippable change, commits it, and returns its ref plus verification evidence to the orchestrator without publishing or landing it.

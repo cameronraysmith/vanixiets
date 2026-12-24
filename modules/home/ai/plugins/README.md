@@ -35,6 +35,8 @@ flowchart LR
 ```
 
 `pkgs/by-name/apm-skills-compose/` flattens the packages plus remote apm dependencies such as superpowers into one tree and records its skill names, and the `nix hash path` of each remote skill, in the committed `skills.json` index; the build fails when the names drift, when a first-party skill differs from its `.apm/skills/` source, or when a remote skill's hash moves (after a deliberate ref or apm bump, review the named skills, then `just agents skills-index` regenerates the index). `../skills/default.nix` then enumerates that index, applies an exclusion list, and delivers the result. A skill present in the composed output but absent from `~/.claude/skills/` is withheld deliberately, not broken — the exclusions and their reasons are in that file.
+The build also fails when a name in a first-party skill's `## Needs` section is not a composed skill, is the skill itself or has no reason, and when the needs form a circle.
+A name elsewhere in a first-party skill's Markdown that is recognizable as a skill and does not exist fails `checks.x86_64-linux.skill-references` instead, so it blocks a merge and not a home activation; that check's module lists the exceptions with their reasons, and `pkgs/by-name/apm-skills-compose/skill-references.nix` says what both rules recognize.
 
 ## Remote apm dependencies
 

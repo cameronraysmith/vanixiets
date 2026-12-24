@@ -81,6 +81,8 @@ let
 
   hashPath = path: ''nix-hash --type sha256 --sri "${path}" || echo missing'';
 
+  skillReferences = callPackage ./skill-references.nix { };
+
   # Design D7, G1. Records every difference, naming the skill, then fails.
   treeOracle = ''
     oracle_status=0
@@ -116,6 +118,13 @@ let
       oracle_fail "skills.json records a remote hash for ${n}, which is not a remote skill"
     '') (lib.subtractLists remoteSkills (lib.attrNames skillIndex.remote))
   )
+  # Not under a null index, so that a missing need cannot keep the index from
+  # being regenerated.
+  + lib.optionalString (skillIndex != null) ''
+    ls "$out/.claude/skills" > "$TMPDIR/skill-names"
+    ${lib.getExe skillReferences} needs "$TMPDIR/skill-names" /dev/null "$out/.claude/skills" \
+      ${lib.escapeShellArgs (map (s: s.name) firstPartySkills)} || oracle_status=1
+  ''
   + ''
     if [ "$(${hashPath "$out/.claude/skills"})" != "$(${hashPath "$out/.agents/skills"})" ]; then
       diff -r "$out/.claude/skills" "$out/.agents/skills" >&2 || true
@@ -138,6 +147,7 @@ runCommandLocal "apm-skills-compose"
       skillNames = if skillIndex == null then null else skillIndex.names;
       firstPartySkills = map (s: s.name) firstPartySkills;
       deps = apmDeps;
+      inherit skillReferences;
       inherit (apmDeps) tests;
     }
     // lib.optionalAttrs (skillIndex != null) {

@@ -12,6 +12,11 @@ It is a workflow sibling to `preferences-git-history-cleanup`, and like it, a co
 The tool's own usage skill is `uncomment`, written by its upstream and pinned to the same release as `uncomment-bin`; load it for the commands, the scan record fields, `keep`, tag linting, configuration layering and the Rust library.
 This skill adds what that one leaves out: the policy's cautions about what uncomment removes by default and why it never runs unattended, the classification gate between census and apply, and this repository's configuration, the hardened `uncomment.toml` template beside this file.
 
+## Needs
+
+- `preferences-style-and-conventions`: its §"Code comments" is the policy and the list of comments to keep that the classification applies.
+- `uncomment`: it documents the commands, scan record fields, `keep` and configuration layering that the workflow uses.
+
 ## The tool: uncomment
 
 The workflow is built on this repository's `uncomment-bin` package (`pkgs/by-name/uncomment-bin`), a tree-sitter comment remover whose bare invocation is allow-by-default, not deny-by-default: it preserves TODO, FIXME, HACK, XXX, NOSONAR (in any case), NOTE and WARNING (upper case only), the `~keep` marker, doc comments, and linting directives (eslint-disable, clippy::, noqa, and similar; these are case-sensitive, so `# NOQA` is removed) unless told otherwise, and removes everything else.

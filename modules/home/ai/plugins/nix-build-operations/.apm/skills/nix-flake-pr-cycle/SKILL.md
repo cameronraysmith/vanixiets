@@ -119,7 +119,7 @@ jj git push -b <bookmark-name>
 A push to the default branch, by `jj git push` or `git push`, forced or not, needs the person's explicit confirmation, or a standing one that the person gave for that repository and that the repository's README states with its conditions; a push to a task bookmark does not.
 A standing confirmation covers a forced push only if it says so.
 Where the agent harness gates commands with a permission hook, read what the hook lets through before relying on it.
-A sound gate permits a push to a task bookmark and asks for a push to the default branch without a standing confirmation, a deleted ref, and `--mirror` or `--all`.
+A sound gate permits a push to a task bookmark and asks for a push to the default branch without a standing confirmation that covers it, a deleted ref, and `--mirror` or `--all`.
 Such a hook usually reads the command text of the tool call, so it does not see a push performed inside a script.
 Hook permission does not authorize direct-default-branch landing in a queue-managed repository; external handoff follows the policy owner.
 

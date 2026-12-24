@@ -21,6 +21,10 @@ That decision belongs to the `jj-version-control` skill's `tiered-ceremony.md`, 
 In a flake repository the separate working copy is a git worktree or a colocated jj workspace (jj 0.46.0 or later), never a non-colocated jj workspace; the `git sparse-checkout` recipes below apply to a git worktree, and a jj workspace narrows its checkout with `jj sparse set` instead.
 Before creating a worktree in a jj-colocated repository, read `jj-version-control` §"Worktree interop" for the branch-ownership and return-by-ref discipline.
 
+## Needs
+
+- `jj-version-control`: its §"Worktree interop" holds the branch-ownership and return-by-ref rules to follow before creating a worktree in a jj-colocated repository.
+
 ## Thresholds
 
 | Metric | Threshold | Rationale |
