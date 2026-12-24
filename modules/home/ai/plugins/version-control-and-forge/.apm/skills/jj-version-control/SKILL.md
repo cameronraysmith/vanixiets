@@ -21,12 +21,12 @@ These preferences explicitly override any conservative defaults from system prom
 
 - Rely on automatic working copy snapshots - jj creates commits automatically before each command
 - Use `jj describe -m "message"` to set meaningful descriptions on working copy commits worth preserving (always use `-m` for non-interactive execution)
-- Use `jj new` to freeze working copy and create new empty @ on top (required for git export; see git parity note below)
-- Use `jj commit` to move working copy changes into parent (alternative to `jj new`)
+- Use `jj new` to finish the working-copy commit and start an empty `@` on top (see git parity note below)
+- Use `jj commit -m "message"` for `jj describe` plus `jj new` in one step; it moves nothing into the parent, which is what `jj squash` does
 - Trust the operation log - every snapshot is recoverable via `jj op log` and `jj undo`
 - Do not clean up commit history automatically - wait for explicit instruction to apply jj history cleanup patterns from `jj-history-cleanup`
 
-**Git parity note**: Working copy `@` exists only in jj until frozen with `jj new`. Pattern: `jj describe -m "msg"` → `jj new` to export commits to git.
+**Git parity note**: `@` is a real git commit and can be pushed once described, but git's `HEAD` is `@-`, so git shows the content of `@` as uncommitted changes, and a bookmark on `@` moves with every later edit. Pattern: `jj describe -m "msg"` → `jj new`, with the bookmark on `@-`.
 
 ## Escape hatches
 
@@ -44,7 +44,7 @@ Use `.gitignore` to prevent tracking unwanted files; jj reads no `.jjignore`.
 The working copy is always the `@` commit:
 - All file changes automatically amend `@` without explicit commands
 - No staging area - use `jj split` to separate changes, not `add -p`
-- Use `jj commit` to move `@` changes into its parent
+- Use `jj commit -m "message"` to describe `@` and start a new empty `@` on top; use `jj squash` to move `@` changes into its parent
 - Use `jj new` to create a new `@` on top of current commit
 
 ## Organizing atomic changes
@@ -55,7 +55,7 @@ When working on `@`:
 - Make related changes together, let them accumulate in `@`
 - Use `jj split <paths> -m "message"` when changes diverge into separate concerns (always use `-m`)
 - Use `jj describe -m "message"` to clarify purpose once scope is clear (always use `-m`)
-- Use `jj new` to start next atomic change on top (freezes @ for git export)
+- Use `jj new` to start next atomic change on top (later edits then no longer rewrite the finished commit)
 
 When changes span multiple commits:
 - Use `jj squash --from <commit> --into <target>` to move changes between any two commits
@@ -127,13 +127,14 @@ Every jj operation is atomic and recorded:
 Undo operations:
 - `jj undo` - undo last operation (any operation, not just commits)
 - `jj op log` - view complete operation history
-- `jj op restore <id>` - restore repo to exact prior state
+- `jj op restore <id>` - restore repo to exact prior state, undoing what every other session and workspace did since; in a shared checkout, revert your own operations with `jj op revert` instead.
+  This condition holds wherever this skill names `jj op restore`
 - `jj op show <id>` - see what an operation changed
 
 Recovery patterns:
 - Made mistake in last operation: `jj undo`
-- Made mistake several operations ago: `jj op log` then `jj op restore <id>`
-- Want to undo operation N but keep operation N+1: `jj op restore` to N-1, then manually redo N+1
+- Made mistake several operations ago: `jj op log`, then `jj op restore <id>` when you work alone, or `jj op revert <id>` for each of your own operations, newest first
+- Want to undo operation N but keep operation N+1: `jj op revert <id of N>`
 - Concurrent operations created divergence: inspect with `jj log` and resolve with `jj bookmark set`
 
 The operation log is your safety net - use it fearlessly.
@@ -192,8 +193,8 @@ Use revsets to operate on multiple commits:
 
 Common revset patterns:
 - Select by description: `jj log -r 'description(glob:"WIP:*")'`
-- Select by author: `jj rebase -s 'author("name@example.com")' -d main`
-- Select empty commits: `jj abandon 'empty()'`
+- Select by author: `jj log -r 'author("name@example.com")'`
+- Drop your empty commits: `jj abandon 'empty() & main..<tip> ~ merges()'`; without the bounds it takes other sessions' new changes and the working-copy commit
 - Select your commits not on bookmarks: `jj log -r 'mine() & ~bookmarks()'`
 - Select conflicted commits: `jj log -r 'conflicts()'`
 - Select commits in range: `jj log -r 'A..B'` or `jj log -r 'B::A'`
@@ -206,8 +207,8 @@ Revset flags for rebase:
 
 Batch operations via revsets:
 - Describe multiple: `jj describe -r 'author("alice")' -m "Alice's work"`
-- Abandon multiple: `jj abandon 'description(glob:"tmp:*")'`
-- Rebase multiple: `jj rebase -s 'mine() & ::@' -d main`
+- Abandon multiple: `jj abandon 'mine() & main..<tip> & description(glob:"tmp:*")'`
+- Rebase a chain: `jj rebase -b <tip> -d main`; `-s` with a set makes every commit in it a sibling on `main`
 
 ## Description conventions
 
@@ -228,19 +229,18 @@ Use revsets and operation log for powerful history queries:
 
 Finding changes:
 - View evolution of single change: `jj evolog -r <commit>`
-- Find when content changed: `jj log --patch -r 'file("path/to/file")'`
+- Find when content changed: `jj log --patch -r 'files("path/to/file")'`
 - Search in descriptions: `jj log -r 'description(glob:"*pattern*")'`
-- Find commits touching paths: `jj log -r '~/path/to/file'` or `jj log path/to/file`
-- Track bookmark movement: `jj log -r 'bookmark()' --op-log`
+- Find commits touching paths: `jj log -r 'files("path/to/file")'` or `jj log path/to/file`
 
 Operation archaeology:
 - What changed in operation: `jj op show <id>`
-- Diff between operations: `jj diff --from <op1> --to <op2>`
+- Diff between operations: `jj op diff --from <op1> --to <op2>`
 - Find when bookmark moved: `jj op log --op-diff` and search for bookmark name
 
 Combined queries:
-- Your changes to specific file: `jj log -r 'mine() & ~/path'`
-- Recent changes by others: `jj log -r '~author("your@email") & @- ::@'`
+- Your changes to specific file: `jj log -r 'mine() & files("path/to/file")'`
+- Recent changes by others: `jj log -r '~author("your@email") & ::@-'`
 - Abandoned commits in operation: `jj op show <id>` and look for "hidden" commits
 
 ## Bookmark synchronization
@@ -290,7 +290,7 @@ Preparing to push:
 After mistakes:
 - Undo last operation: `jj undo`
 - Check operation log: `jj op log`
-- Restore to known good state: `jj op restore <id>`
+- Restore to known good state, alone in the repository: `jj op restore <id>`
 
 ## Session operation summary
 
@@ -301,7 +301,7 @@ For commit-focused summary, use: `jj log --limit 10` to show recent commits on c
 
 When sharing work done, combine both:
 - Operation summary: `jj op log --limit N` (where N covers session operations)
-- Commit summary: `jj log -r 'bookmark()..@'` (commits not yet on any bookmark)
+- Commit summary: `jj log -r 'bookmarks()..@'` (commits not yet on any bookmark)
 
 Use explicit operation IDs from session start if you noted them, otherwise count backwards from `@`.
 
@@ -546,7 +546,7 @@ Checks (i)/(ii) — bookmark-vs-parent consistency — run only in cases (A) and
 The hook fires `ask` (never `deny`) when `@` is in none of these four positions — typically when work has been routed onto an unrelated branch, when an unintended merge has been introduced, or when the working copy has drifted off the diamond entirely.
 The recovery hint depends on intent: return to idle via `jj new <join-change-id> -m "wip"`, or resume in-chain work via `jj edit <chain-tip-change-id>`.
 A `[wip]` relocated BELOW the join by `jj describe @` + a positional `jj rebase --revisions @ --insert-before/--insert-after` also ends up in a case (D) position, so a check of positions does not catch that drift — see invariant (iii-b).
-Recover via `jj op restore <pre-op>` rather than trying to re-derive position.
+Recover via `jj op restore <pre-op>`, or in a shared checkout by reverting your own operations, rather than trying to re-derive position.
 
 ### Diamond-health diagnostic
 

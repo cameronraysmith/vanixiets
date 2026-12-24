@@ -55,14 +55,6 @@
                 reason = fleetSkill;
               })
               [
-                "deploy"
-                "deploy-production"
-                "deploy-staging"
-                "edit-secrets"
-                "rotate-secret"
-                "run-with-secrets"
-                "show-secrets"
-                "sops-add-key"
                 "updatekeys"
               ]
             ++
