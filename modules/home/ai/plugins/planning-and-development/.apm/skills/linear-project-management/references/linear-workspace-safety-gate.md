@@ -5,9 +5,8 @@ Read it before proposing any Linear mutation, in this hub or in the openspec-lin
 
 ## The gate
 
-Never propose a Linear mutation until the correct personal-versus-work workspace is confirmed via `linear auth whoami`.
+Never propose a Linear mutation until the correct personal-versus-work workspace is confirmed via `linear auth whoami --workspace <slug>`, naming the workspace the mutation will name.
 Confirm explicitly which workspace `whoami` reports before any create, update, transition, comment, or document write.
-Optionally scope the check to a candidate workspace with `linear auth whoami --workspace <slug>`.
 
 Every linear-cli read or mutation must pass an explicit workspace-selecting `--workspace <slug>`; refuse commands that do not expose that selector.
 The command help was verified against 4.0.0 for `auth whoami`, `team list`, `project list`, `issue query`, `issue view`, `document list`, `issue create`, `issue update`, and `label list`; at 4.0.0 `--workspace <slug>` is a global option that every command accepts.

@@ -471,7 +471,7 @@ pub struct ProcessObservations {
 }
 ```
 
-Optionally derive `Serialize`/`Deserialize` if commands cross API boundaries (HTTP, message queue).
+If commands cross API boundaries (HTTP, message queue), derive `Serialize`/`Deserialize` on a DTO in `dto/` and convert it to the command, as "DTO separation pattern" describes.
 For internal commands, `Debug` and `Clone` usually suffice.
 
 ### Event conventions

@@ -48,7 +48,7 @@ Escape hatches (do not rely on automatic snapshotting):
 - Working on untracked files outside `snapshot.auto-track` patterns
 
 Note: Unlike git, there is no staging area. All tracked files are always snapshotted.
-Use `.jjignore` or `.gitignore` to prevent tracking unwanted files.
+Use `.gitignore` to prevent tracking unwanted files; jj reads no `.jjignore`.
 
 ## Non-interactive command execution
 
@@ -861,7 +861,7 @@ Split commits:
 # NON-INTERACTIVE: Split by paths with description (REQUIRED for automation)
 jj split <paths> -m "description for selected changes"
 # Specified paths → new @- commit with description
-# Remaining changes → new @ commit (no description)
+# Remaining changes → @, which keeps the description it had before the split, if any
 
 # Example: Split single file from working copy
 jj split src/feature.rs -m "feat: implement feature X"
@@ -896,7 +896,7 @@ blocks waiting for interactive description input. This is the most common mistak
 **After splitting**, remember to freeze commits for git export:
 ```bash
 jj split file.txt -m "refactor: extract changes"
-# Now have: @  (remaining changes, no description)
+# Now have: @  (remaining changes, with the description @ had before, if any)
 #           ○  @- (file.txt changes, described)
 
 jj describe -m "refactor: remaining changes"  # Describe the new @
@@ -910,15 +910,19 @@ Edit commit content:
 # Approach 1: Edit in place
 jj edit <commit>
 # Make changes (automatically amends commit)
-jj new @-  # Return to previous location
+jj new <chain-tip>  # Return to the top of the chain
 
 # Approach 2: Edit without checkout
 jj diffedit -r <commit>
 
 # Approach 3: Move specific changes
 jj edit <commit>
-jj commit <files>  # Move some changes to new child
-jj new @-  # Return
+jj commit <files> -m "message"  # The named files stay in this commit, which takes the message
+# The other changes are now in @, a new child without a description, beside the chain and not in it.
+# Describe them and move them into the chain (or squash them where they belong) before leaving:
+jj describe -m "message for the rest"
+jj rebase -r @ --insert-after @-
+jj new <chain-tip>  # Return to the top of the chain
 ```
 
 ### Auto-distribute changes with absorb

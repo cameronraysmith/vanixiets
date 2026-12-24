@@ -6,7 +6,8 @@ disable-model-invocation: true
 ---
 # Workspace CLAUDE.md Generator
 
-Create or intelligently update a comprehensive workspace-level CLAUDE.md file that provides navigation, context, and development guidelines for multi-repository workspaces containing primary projects and auxiliary repositories.
+Create or intelligently update a short workspace-level CLAUDE.md file for multi-repository workspaces containing primary projects and auxiliary repositories.
+Every agent reads it at its start, so it says what each repository is and where to read on, and leaves the guidelines and details to the repositories' own files.
 
 **Smart Mode Detection**: This command automatically detects whether you need to create a new workspace CLAUDE.md or update an existing one, preserving your customizations while ensuring completeness and accuracy.
 
@@ -18,7 +19,7 @@ Create or intelligently update a comprehensive workspace-level CLAUDE.md file th
 - **Location**: Workspace root directory containing multiple repositories
 - **Purpose**: Navigation hub and context provider for multi-repository development
 - **Scope**: Cross-repository coordination and navigation
-- **Key Feature**: Working directory detection logic to guide Claude to the right context
+- **Key Feature**: Working directory detection logic to guide the agent to the right context
 
 ### Project CLAUDE.md (Created by `/init`)
 - **Location**: Individual repository/project root
@@ -108,7 +109,7 @@ The command processes arguments in order, with later parameters providing contex
 
 ## Execution Instructions
 
-You will generate or update a comprehensive workspace CLAUDE.md file using the enhanced parameter system with explicit mode control and contextual information.
+You will generate or update the workspace CLAUDE.md file using the enhanced parameter system with explicit mode control and contextual information.
 
 ### Step 0: Argument Processing and Mode Validation
 
@@ -194,13 +195,13 @@ pwd
 ls -la
 
 # Find all git repositories (up to 2 levels deep)
-find . -maxdepth 2 -name ".git" -type d | head -30
+find . -maxdepth 2 -name ".git" | head -30   # a linked worktree's .git is a file
 
 # Check for git worktrees
 git worktree list 2>/dev/null || echo "No worktrees in current directory"
 
 # For each git repository found, check if it's a worktree
-for repo in $(find . -maxdepth 2 -name ".git" -type d | head -10); do
+for repo in $(find . -maxdepth 2 -name ".git" | head -10); do
     dir=$(dirname "$repo")
     echo "Checking $dir:"
     cd "$dir" && git worktree list 2>/dev/null | head -1 || git rev-parse --show-toplevel 2>/dev/null
@@ -247,7 +248,8 @@ fi
 
 ### Step 4: Generate the Workspace CLAUDE.md
 
-Use this concrete template, filling in the discovered information and provided parameters:
+Use this concrete template, filling in the discovered information and provided parameters.
+Keep the working directory detection, the primary repository and one line for each other repository; leave out every other section that would say nothing particular to this workspace:
 
 ```bash
 # Use provided workspace name or auto-detect
@@ -450,13 +452,13 @@ grep -n "^#" CLAUDE.md | head -20
 pwd && ls -la
 
 # Find all git repositories
-find . -maxdepth 2 -name ".git" -type d | head -30
+find . -maxdepth 2 -name ".git" | head -30   # a linked worktree's .git is a file
 
 # Check worktree status
 git worktree list 2>/dev/null || echo "No worktrees in current directory"
 
 # Check each repository for key indicators
-for repo in $(find . -maxdepth 2 -name ".git" -type d | head -15); do
+for repo in $(find . -maxdepth 2 -name ".git" | head -15); do
     dir=$(dirname "$repo")
     echo "Analyzing $dir:"
     cd "$dir"
@@ -482,10 +484,10 @@ done
 **Gap Analysis Process:**
 ```bash
 # Extract repository names from current CLAUDE.md
-grep -o '\*\*`[^`]*`\*\*' CLAUDE.md | sed 's/\*\*`\([^`]*\)`\*\*/\1/' | sort > documented_repos.tmp
+grep -o '\*\*`[^`]*`\*\*' CLAUDE.md | sed -e 's/\*\*`\([^`]*\)`\*\*/\1/' -e 's|/$||' | sort > documented_repos.tmp
 
 # Get actual repository directories
-find . -maxdepth 2 -name ".git" -type d | dirname | sed 's|\./||' | sort > actual_repos.tmp
+find . -mindepth 2 -maxdepth 2 -name ".git" -exec dirname {} \; | sed 's|^\./||' | sort > actual_repos.tmp
 
 # Compare lists
 echo "=== NEW REPOSITORIES (not documented) ==="
@@ -530,7 +532,7 @@ rm -f documented_repos.tmp actual_repos.tmp
 
 2. **Fix Structure Issues**:
    - Ensure Working Directory Detection is first major section
-   - Verify all required sections are present
+   - Verify that working directory detection, the primary repository and one line for each other repository are present
    - Fix broken path references
    - Update workspace name if needed
 
@@ -624,12 +626,12 @@ If you encounter issues with provided arguments:
 ### CREATE MODE Success Criteria
 
 The newly generated CLAUDE.md should:
-1. Provide clear navigation logic for Claude Code agents
+1. Provide clear navigation logic for agents
 2. Document all repositories with their purposes  
 3. Include working directory detection as first section
 4. Reference (not duplicate) project-specific CLAUDE.md files
 5. Support efficient cross-repository development
-6. Follow the established workspace pattern from examples
+6. Follow the workspace pattern described above under "Understanding the Workspace Pattern"
 
 ### UPDATE MODE Success Criteria  
 
@@ -723,5 +725,5 @@ The updated CLAUDE.md should:
 2. Test navigation logic with current workspace
 3. Verify preserved customizations still apply  
 4. Update any remaining project-specific references
-5. Consider documenting new repositories in more detail
+5. Move details that have grown in this file into the repositories they describe
 ```

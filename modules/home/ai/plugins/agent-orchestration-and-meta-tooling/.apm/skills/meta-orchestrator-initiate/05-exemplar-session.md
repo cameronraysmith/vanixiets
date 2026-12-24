@@ -30,7 +30,7 @@ Master's decomposition applies the conjunction criterion:
 
 For our illustrative example: N=2. Stream-α targets repo-A (modifies `src/foo.rs` and `src/bar.rs`); stream-β targets repo-B (modifies `lib/baz.py` and `tests/test_baz.py`). File sets are disjoint by virtue of different repos; would also be disjoint if both targeted the same repo since file paths do not overlap.
 
-Master populates the initial cross-stream dependency map. For our example: stream-β depends on stream-α producing the wire-protocol header definition by end of Phase 2.
+Master populates the initial cross-stream dependency map. For our example: stream-β depends on stream-α producing the wire-protocol header definition early in the parallel cycles (Phase 4 below), before stream-β needs it.
 
 Master self-assesses stream-novelty for each:
 
@@ -113,7 +113,8 @@ When a stream reaches integration-readiness:
 3. AC compiles evidence against the six-point evidence rubric (implementation matches proposal / no orphans / reader path coherent / risk flags closed / AC concurrence / tier-1 chain intact for elevation)
 4. AC surfaces tier-2 elevation proposal to master under condition 3 of the five-condition protocol
 5. Master surfaces to user with: validation evidence, proposed PR title, bookmark name, body protocol variant (title-plus-comment default or title-only opt-out)
-6. On user authorization: WO bookmarks the chain, pushes, creates draft PR, monitors the Nix CI, transitions to ready, executes Mergify FF auto-merge per repo conventions
+6. On user authorization: WO bookmarks the chain, pushes, creates draft PR, monitors the Nix CI, transitions to ready
+7. The merge is tier 3 and needs its own authorization: master asks the user again, and only then is the PR queued or merged per repo conventions
 
 Streams may complete independently. Non-conflicting completions merge as ready (FF + jj auto-rebase handles late streams cleanly).
 

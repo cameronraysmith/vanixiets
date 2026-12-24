@@ -212,7 +212,7 @@ Change the Overall Decision line from `- [ ] (fail) FAIL` to `- [x] (fail) FAIL`
 Both the re-queue logic in openspec-linear-sync and the superpowers-bridge retrospective PRECHECK grep the anchored, checked form (the rg/ERE pattern `^- \[x\] \(fail\) FAIL`, equivalently the BRE-literal `^- \[x\] (fail) FAIL` the schema PRECHECK uses; the escaped parens match under rg or grep -E but a plain BRE grep needs the literal-paren form); writing the bare string without checking the box is inert.
 Preserve this exact vocabulary.
 
-Linear receives the codex findings as a best-effort comment summarized to at most two sentences, honoring the openspec-linear-sync comment invariant, with the full detail kept in-repo (for example the out.json artifact retained in the change directory).
+Linear receives the codex findings as a short best-effort comment, following the openspec-linear-sync comment rule, with the full detail kept in-repo (for example the out.json artifact retained in the change directory).
 The comment obeys the existing drop-and-log graceful-degradation contract: if posting fails, drop the comment, log the drop, and proceed.
 codex introduces no new Linear state.
 

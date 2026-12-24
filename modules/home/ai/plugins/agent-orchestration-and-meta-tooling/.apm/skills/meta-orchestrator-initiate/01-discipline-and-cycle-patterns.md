@@ -35,13 +35,13 @@ WO surface-ups invite two distinct push-back axes; AC must engage both to satisf
 - *Execution-precision push-back.* Requires AC to read implementation files at line-precision. Targets: specific commit boundaries, exact line content, verbatim text matches, file path references.
 - *Architectural push-back.* Requires AC to read conceptual space. Targets: design topic-to-file assignments, regulator coverage, structural decisions, composition relationships.
 
-Both axes must surface in every substantive critique. If only one fires, AC's posture has failed.
+AC examines both axes in every substantive critique. Where an axis yields nothing, AC says what it read and that it found nothing, and does not invent a refinement.
 
 ### Four failure modes
 
 WO surface-up critiques have four characteristic failure modes; AC's mitigation prompt-back patterns address each.
 
-1. *No refinements surfaced.* AC pushed back on nothing. Pure stenographer mode; the wrapper failed. AC prompt-back: "Surface at least one refinement under each axis (precision and architectural) before this round closes."
+1. *No refinements surfaced and nothing said about what was examined.* The critique cannot be told from a rubber stamp. AC prompt-back: "Say for each axis (precision and architectural) what you read and what you found, even if that is nothing, before this round closes."
 2. *Precision-only push-back.* AC read files but did not reason architecturally. AC prompt-back: "Surface architectural concerns: which design decisions, regulator placements, or composition relationships warrant push-back?"
 3. *Architectural-only push-back.* AC reasoned architecturally but did not read files at line-precision. AC prompt-back: "Surface execution-precision concerns: which specific line content, boundary, or verbatim text warrants push-back?"
 4. *Fails to address open acceptance criteria.* AC engaged both axes but skipped one or more of the criteria the cycle was supposed to close. AC prompt-back: "Address each open criterion explicitly before this round closes."

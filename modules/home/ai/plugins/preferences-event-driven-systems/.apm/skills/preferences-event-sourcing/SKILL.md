@@ -415,7 +415,8 @@ placeOrder request state =
 ```
 
 The validation logic encoded in the command handler reflects the business rules discussed during EventStorming.
-The `NonEmpty` return type ensures that successful commands always produce at least one event, maintaining the invariant that commands either fail with an error or advance the aggregate's state through events.
+The `NonEmpty` return type says that this command, when it succeeds, always produces at least one event.
+A command that may be accepted and change nothing, such as a retry, returns a plain list.
 
 ### Policies as process managers
 

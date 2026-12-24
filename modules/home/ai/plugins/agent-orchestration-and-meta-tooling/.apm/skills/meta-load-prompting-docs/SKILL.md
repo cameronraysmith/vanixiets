@@ -31,4 +31,4 @@ Use this information to optimally understand and apply current best practices fo
 - Long-horizon reasoning and state tracking
 - Tool usage patterns and parallel execution
 - Minimizing hallucinations and maximizing instruction following
-- Optimizing for the installed Claude Code version and the Claude model in use
+- Wording prompts and skills by capability, so that they work with each model in use and not only in one agent program

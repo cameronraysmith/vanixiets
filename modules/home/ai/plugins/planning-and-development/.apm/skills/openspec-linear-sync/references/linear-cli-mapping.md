@@ -14,7 +14,7 @@ A command that omits `--workspace` can resolve through environment or config cre
 
 ## Setup and selection populate the registry
 
-Setup confirms the workspace via `linear auth whoami` and records `workspace.slug` in openspec/linear.yaml, then registers at least one team and, when the human chooses one, a project: `linear team list` and `linear project list` enumerate candidates, and the human-confirmed choice is written as a `teams.<TEAM-KEY>` entry and, for a chosen project, a `projects.<project-slug>` entry (the project carrying `teams: [<TEAM-KEY>]`).
+Setup confirms the workspace via `linear auth whoami --workspace <slug>` and records `workspace.slug` in openspec/linear.yaml, then registers at least one team and, when the human chooses one, a project: `linear team list` and `linear project list` enumerate candidates, and the human-confirmed choice is written as a `teams.<TEAM-KEY>` entry and, for a chosen project, a `projects.<project-slug>` entry (the project carrying `teams: [<TEAM-KEY>]`).
 The registry grows over time: a later change may bind to a different team or project, in which case its Backlog candidate scan targets and selects among the registered teams and projects, registering a new entry if the chosen team or project is not yet present.
 Selection is always human-gated and never auto-inferred from names, ordering, or seemingly obvious matches, and every read in the scan still passes `--workspace <slug>` so the workspace safety gate holds across all registered teams and projects.
 
@@ -25,11 +25,11 @@ The human may optionally choose to bind a project, but a project is never fabric
 
 Each row maps one former MCP call to a CLI command.
 The command help for these verbs is verified against 4.0.0.
-Every command, read or mutation, passes an explicit `--workspace <slug>` after the `linear auth whoami` gate has confirmed the workspace, because a command lacking it can resolve through environment or config credentials before reaching the credentials default, so do not rely on an ambient workspace.
+Every command, read or mutation, passes an explicit `--workspace <slug>` after the `linear auth whoami --workspace <slug>` gate has confirmed the workspace, because a command lacking it can resolve through environment or config credentials before reaching the credentials default, so do not rely on an ambient workspace.
 
 | Operation | Former MCP call | linear-cli verb |
 |---|---|---|
-| Confirm workspace (the safety gate) | n/a | `linear auth whoami` |
+| Confirm workspace (the safety gate) | n/a | `linear auth whoami --workspace <slug>` |
 | Setup: list teams | `list_teams` | `linear team list` |
 | Setup: list projects | `list_projects` | `linear project list` |
 | Setup: list issue labels | `list_issue_labels` | `linear label list` |
@@ -135,7 +135,7 @@ linear issue update <id> --state "In Review" --workspace <slug>
 printf 'Verification artifact written; the change is ready for roborev and documenter review.\n' > /tmp/c.md
 linear issue comment add <id> --body-file /tmp/c.md --workspace <slug>
 # Optional codex roborev findings summary at the roborev sub-gate, posted within In Review (no new state).
-# Best-effort and non-blocking: the operator summarizes THIS run's actual verdict into at most two sentences,
+# Best-effort and non-blocking: the operator summarizes THIS run's actual verdict briefly,
 # never a fixed/hard-coded string. Under panel mode that summary is the majority verdict plus the recurring
 # (recommended-blocking) findings; the single-round case summarizes the one verdict. Full detail stays in-repo
 # (the out.json artifact in the change directory), and a failed post is dropped-and-logged in the attempt log.
@@ -169,21 +169,24 @@ caps=$(openspec status --change "<change>" --json \
 # <caps> is the list of capabilities this change touched,
 # captured pre-archive into $caps above.
 # Gate the whole mirror on linear_project presence: with no project there is nothing to parent documents to.
+# $unmirrored collects the capabilities whose document was not written, for the closing comment.
+unmirrored=""
 if [ -z "<pslug>" ]; then
   # Record the skip in the attempt log; the change still archives cleanly.
   # { transition: "archive->mirror", outcome: "dropped", note: "no linear_project bound; spec mirror skipped" }
-  :
+  unmirrored="$caps"
 elif [ -z "$planning_root" ]; then
   # Workspace mode (planningHome.kind != "repo"): no single main specs dir to mirror from.
   # Skip the spec-mirror and log a skip note rather than guessing a path; consistent with the
   # overlay's non-blocking, single-openspec-root-per-repo design. The change still archives cleanly.
   # { transition: "archive->mirror", outcome: "dropped", note: "workspace-mode planningHome; no repo main specs dir; spec mirror skipped" }
-  :
+  unmirrored="$caps"
 else
 for cap in $caps; do
   # A capability whose spec exceeds Linear's document size limit is listed in unmirrored and skipped.
   # { transition: "archive->mirror", outcome: "dropped", note: "<capability> exceeds Linear's document size limit; spec mirror skipped" }
   if yq -e --arg c "$cap" '(.defaults.archive_documents.unmirrored // []) | any(. == $c)' openspec/linear.yaml >/dev/null; then
+    unmirrored="$unmirrored $cap"
     continue
   fi
   # Primary lookup: the stored per-capability document id under this project in openspec/linear.yaml.
@@ -194,13 +197,17 @@ for cap in $caps; do
       | jq -r --arg t "OpenSpec: $cap" '.[] | select(.title == $t) | .id')
   fi
   if [ -n "$DOC_ID" ]; then
-    linear document update "$DOC_ID" --title "OpenSpec: $cap" --content-file "$planning_root/openspec/specs/$cap/spec.md" --workspace <slug>
+    linear document update "$DOC_ID" --title "OpenSpec: $cap" --content-file "$planning_root/openspec/specs/$cap/spec.md" --workspace <slug> \
+      || unmirrored="$unmirrored $cap"
   else
     # Create already-parented to the project; document create has no --json, so read the id back
     # rather than piping create stdout into a list+jq lookup. Re-scan the list by deterministic
     # title (linear api is the alternative when the title scan is ambiguous);
     # the list is the plain array noted in the UPSERT recipe above.
-    linear document create --project <p> --title "OpenSpec: $cap" --content-file "$planning_root/openspec/specs/$cap/spec.md" --workspace <slug>
+    if ! linear document create --project <p> --title "OpenSpec: $cap" --content-file "$planning_root/openspec/specs/$cap/spec.md" --workspace <slug>; then
+      unmirrored="$unmirrored $cap"
+      continue
+    fi
     NEW_ID=$(linear document list --project <p> --json --workspace <slug> \
       | jq -r --arg t "OpenSpec: $cap" '.[] | select(.title == $t) | .id')
     # The yq commands here are written for kislyuk/yq (a jq wrapper), for which -i requires a YAML output flag,
@@ -212,11 +219,16 @@ done
 fi
 # Then, and only then, fire Done.
 linear issue update <id> --state "Done" --workspace <slug>
-printf 'The OpenSpec change is archived and its canonical specs are mirrored to the project documents.\n' > /tmp/c.md
+if [ -z "$unmirrored" ]; then
+  printf 'The OpenSpec change is archived and its canonical specs are mirrored to the project documents.\n' > /tmp/c.md
+else
+  printf 'The OpenSpec change is archived. These specs were not mirrored to project documents and are current only in the repository: %s.\n' \
+    "$(printf '%s' "$unmirrored" | xargs)" > /tmp/c.md
+fi
 linear issue comment add <id> --body-file /tmp/c.md --workspace <slug>
 ```
 
-Each comment stays at most two sentences, each write is best-effort and non-blocking, and a dropped write is recorded in the attempt log rather than blocking local progress.
+Each comment stays short, each write is best-effort and non-blocking, and a dropped write is recorded in the attempt log rather than blocking local progress.
 
 ## Worked catch-up reconciliation across a multi-state gap
 

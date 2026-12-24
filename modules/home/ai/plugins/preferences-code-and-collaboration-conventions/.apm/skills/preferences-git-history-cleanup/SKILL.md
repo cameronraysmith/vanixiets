@@ -59,30 +59,29 @@ The rebase todo file has one line per commit: `<action> <hash> <message>`
 
 ### reorder commits
 
-Use sed/awk to rearrange lines in the todo file:
+Git passes the path of the todo file to the editor command, which must write the new order back to that file:
 
 ```bash
-# Move commit at line N to line M (example: move line 3 to line 1)
-GIT_SEQUENCE_EDITOR="awk 'NR==3 {saved=\$0; next} NR==1 {print saved} {print}' > /tmp/rebase-todo && cat /tmp/rebase-todo" git rebase -i HEAD~5
+# Move line 3 to line 1
+GIT_SEQUENCE_EDITOR='f() { awk "NR<3 {held = held \$0 \"\n\"; next} NR==3 {print; printf \"%s\", held; next} {print}" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }; f' git rebase -i HEAD~5
 
 # Reverse order
-GIT_SEQUENCE_EDITOR="tac" git rebase -i HEAD~3
+GIT_SEQUENCE_EDITOR='f() { awk "/^pick/ {held = \$0 \"\n\" held} END {printf \"%s\", held}" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }; f' git rebase -i HEAD~3
 
-# Custom order: use awk to print lines in desired sequence
-GIT_SEQUENCE_EDITOR="awk '{lines[NR]=\$0} END {for (i in order) print lines[order[i]]}'" git rebase -i HEAD~N
+# Any other order: the script under "use temporary files for complex edits"
 ```
 
 ### squash/fixup commits
 
 ```bash
-# Squash commit at line N into previous (N-1)
-GIT_SEQUENCE_EDITOR="sed -i.bak 'Ns/^pick/squash/'" git rebase -i HEAD~5
+# Squash commit at line N into previous (N-1); GIT_EDITOR=true accepts the combined message
+GIT_SEQUENCE_EDITOR="sed -i.bak 'Ns/^pick/squash/'" GIT_EDITOR=true git rebase -i HEAD~5
 
 # Fixup (squash without message)
 GIT_SEQUENCE_EDITOR="sed -i.bak 'Ns/^pick/fixup/'" git rebase -i HEAD~5
 
 # Squash all commits after first
-GIT_SEQUENCE_EDITOR="sed -i.bak '2,\$s/^pick/squash/'" git rebase -i HEAD~5
+GIT_SEQUENCE_EDITOR="sed -i.bak '2,\$s/^pick/squash/'" GIT_EDITOR=true git rebase -i HEAD~5
 ```
 
 ### drop commits

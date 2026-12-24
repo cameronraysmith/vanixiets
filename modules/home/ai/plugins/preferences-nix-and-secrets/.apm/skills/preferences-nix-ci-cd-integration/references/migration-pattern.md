@@ -21,11 +21,11 @@ Deprecated CI artifacts (the old `ci-build-category.sh` script, the superseded w
 This preserves git history for reference while removing the dead code from the active workflow directory.
 
 The third is the phase 2 transition commit.
-It adds `buildbot-nix.toml`, configures Mergify to gate on `buildbot/nix-eval` and `buildbot/nix-build`, and converts the GitHub Actions nix-check job to a buildbot-results passthrough.
-The `build-with-buildbot` topic is added to the repository's GitHub settings.
+It adds `nixbot.toml` where the defaults do not suit the repository, and configures the merge gate to require `nixbot/nix-eval` and `nixbot/nix-build`.
+The repository is enabled in nixbot before this commit is pushed, so that the statuses it gates on are posted.
 
 The fourth is the final cleanup commit.
-With buildbot-nix confirmed operational and merge gating validated, the passthrough nix-check job in GitHub Actions is removed entirely.
+With nixbot confirmed operational and merge gating validated, the nix-check job in GitHub Actions is removed entirely.
 Only CD workflows and platform-specific checks remain.
 
 
@@ -64,39 +64,39 @@ The system expression `$(nix eval --impure --raw --expr 'builtins.currentSystem'
 
 ## Phase 2 delegation details
 
-Phase 2 requires a running buildbot-nix instance with access to the repository's forge (GitHub or Gitea).
-The readiness gate is confirming that the repository appears in the buildbot project list after adding the `build-with-buildbot` topic.
+Phase 2 requires a running nixbot instance with access to the repository's forge; `nixbot-configuration.md` describes setting one up and enabling a repository.
+The readiness gate is a test pull request on which nixbot has posted `nixbot/nix-eval` and `nixbot/nix-build`.
 
-The `buildbot-nix.toml` file scopes evaluation:
+Without a `nixbot.toml`, nixbot evaluates `checks` for the systems its instance is configured to evaluate and build.
+A repository whose other systems must not gate restricts itself to one:
 
 ```toml
 attribute = "checks.x86_64-linux"
 ```
 
-For repositories that target only one system, this prevents evaluation failures from cross-system attributes that the worker cannot build.
-Multi-system repositories may omit `attribute` or scope to multiple systems if workers for each system are available.
+`attribute` is one path and cannot list several systems, so a repository that gates on several leaves it at the default, and the instance has a builder for each.
 
-In a repository that lands through Mergify's pull-request rules, gate on the buildbot results as follows.
+In a repository that lands through Mergify's pull-request rules, gate on the nixbot results as follows.
 Where a merge queue lands pull requests instead, authorization follows `git-stacked-pr-integration` §Queue authorization.
 
 ```yaml
 pull_request_rules:
   - name: merge when checks pass
     conditions:
-      - check-success=buildbot/nix-eval
-      - check-success=buildbot/nix-build
+      - check-success=nixbot/nix-eval
+      - check-success=nixbot/nix-build
       - check-success=check-fast-forward
     actions:
       merge:
         method: merge
 ```
 
-List the remaining GitHub Actions checks alongside the buildbot checks in the Mergify conditions.
+List the remaining GitHub Actions checks alongside the nixbot checks in the Mergify conditions.
 
 
 ## What stays in GitHub Actions
 
-Certain workflows remain in GitHub Actions regardless of buildbot-nix delegation because they are either platform-specific or not expressible as nix checks.
+Certain workflows remain in GitHub Actions regardless of the delegation to nixbot because they are either platform-specific or not expressible as nix checks.
 
 CD workflows (deploy, release, publish) use platform-native effects that interact with GitHub APIs, container registries, or external services.
 These are discussed in the SKILL.md effect execution strategies section.
@@ -105,7 +105,7 @@ A fast-forward check verifies that a PR can land without a merge commit; a merge
 This is a git operation, not a nix check.
 
 Flake.lock update automation (renovate, dependabot, or custom workflows) creates update PRs on a schedule.
-The update itself is a git operation; buildbot-nix validates the updated flake via its normal push-triggered evaluation.
+The update itself is a git operation; nixbot validates the updated flake when it builds the pull request.
 
 Issue and PR labeling, triage automation, and notification workflows are CI platform features with no nix equivalent.
 
@@ -116,9 +116,8 @@ The *push* phase (uploading to a registry) remains a platform-native effect or b
 
 ## Per-repo variation guidance
 
-nix-darwin repositories may define `checks.aarch64-darwin` attributes that buildbot-nix workers (typically `x86_64-linux`) cannot build.
-The `attribute` scoping in `buildbot-nix.toml` must account for this.
-Options include: scoping to the buildable system, adding aarch64-darwin workers, or retaining a GitHub Actions job for darwin-specific checks alongside buildbot for linux checks.
+nix-darwin repositories may define `checks.aarch64-darwin` attributes that an `x86_64-linux` CI host cannot build itself.
+Options include: giving the CI host an aarch64-darwin remote builder, or restricting `attribute` in `nixbot.toml` to the buildable system, with or without a macOS workflow job for the darwin checks.
 
 Container image repositories need build/push separation.
 The pure build (producing a store path containing the OCI image layers) is a check.
@@ -139,7 +138,7 @@ The complex case exercises the full pattern: categorized dispatch replacement, m
 If the pattern works for the complex case, simpler repositories follow as straightforward applications.
 
 The dogfooding consideration also favors starting with the infrastructure repository.
-When the repository that defines the buildbot-nix configuration is itself built by buildbot-nix, the migration validates the entire pipeline end-to-end.
+When the repository that defines the nixbot configuration is itself built by nixbot, the migration validates the entire pipeline end-to-end.
 
 Template repositories and library repositories with simple check surfaces migrate last.
 Their CI is typically a single `nix flake check` invocation that gains little from nix-fast-build parallelism, though the binary cache integration still provides value.

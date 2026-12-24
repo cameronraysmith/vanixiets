@@ -31,7 +31,7 @@ It does not assert that the composition actually starts, that services bind port
 The runtime envelope is entirely unsampled.
 
 A typical instance is a `checks.dev-platform = self'.packages.dev-platform` entry that exercises evaluation and build of a dev-platform process-compose composition without executing it.
-The composition itself is defined in its own modules, such as `modules/process-compose.nix` and `modules/services/signoz.nix`.
+The composition itself is defined in its own modules, such as `modules/process-compose.nix` and `modules/services/greptimedb.nix`.
 The pattern is appropriate when the dev-platform composition is intended for the developer loop rather than as the production deployment shape: when the deployed surface is NixOS-shaped (or, more broadly, container-shaped), runtime sampling of the process-compose composition tells us about the dev loop's well-formedness rather than about the deployed system.
 
 The eval-gate pattern catches a real class of failures: a developer edits a service definition, a referenced package no longer builds, and the check fires.
@@ -82,10 +82,10 @@ It cannot exercise secrets activation through sops-nix or clan-vars, because act
 It cannot exercise the boot sequence at all, because there is no boot.
 It cannot exercise multi-machine coordination beyond simulating multiple machines as multiple processes on one host, which collapses the network topology to loopback.
 
-The concrete consequence for a SigNoz/ClickHouse subsystem illustrates the boundary.
-The dev-platform composition starts ClickHouse, the SigNoz collector, and the SigNoz query service together and lets a developer point load at the collector and observe traces and metrics arrive.
+The concrete consequence for a telemetry subsystem of GreptimeDB and Perses illustrates the boundary.
+The dev-platform composition starts an OpenTelemetry collector, GreptimeDB, and Perses together and lets a developer point load at the collector and observe traces and metrics arrive.
 This is a faithful sample of the application-layer flow.
-It is not a sample of how the same subsystem behaves under NixOS deployment: systemd unit ordering between ClickHouse Keeper and the collector, resource limits applied via systemd slices, secrets activation for the collector's downstream credentials, and ClickHouse Keeper raft topology across multiple machines are all outside the process-compose envelope.
+It is not a sample of how the same subsystem behaves under NixOS deployment: systemd unit ordering between GreptimeDB and the collector, resource limits applied via systemd slices, secrets activation for the collector's downstream credentials, and a GreptimeDB cluster whose metadata and data nodes run on several machines are all outside the process-compose envelope.
 A regression in any of those properties passes process-compose and fails in production.
 
 ## When adequate

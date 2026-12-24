@@ -6,7 +6,7 @@ disable-model-invocation: true
 ---
 Reverse engineer the Event Model that "should have existed" for a brownfield codebase.
 
-This command loads all relevant preferences for: Event Modeling (Qlerify 7-step methodology), functional domain modeling (DDD aggregates, Decider pattern), bounded context design (context mapping, ACL), event sourcing (CQRS, event replay, state reconstruction), strategic domain analysis (Core/Supporting/Generic classification), EventCatalog transformation (schema documentation), railway-oriented programming (Result types), and algebraic laws (property-based testing).
+Before starting, load the skills for the parts the session needs: `preferences-event-modeling` (Qlerify 7-step methodology, and what the model puts into the Lean specification), `spec-anchored-architecture` (how that specification is kept), `preferences-domain-modeling` (DDD aggregates, Decider pattern), `preferences-bounded-context-design` (context mapping, ACL), `preferences-event-sourcing` (CQRS, event replay, state reconstruction), `preferences-strategic-domain-analysis` (Core/Supporting/Generic classification), `preferences-railway-oriented-programming` (Result types), and `preferences-algebraic-laws` (property-based testing).
 
 ## Workflow
 
@@ -74,7 +74,7 @@ Extract Given-When-Then scenarios from:
 ### Phase 7: Artifact Generation
 
 Produce:
-- Event Model documentation suitable for EventCatalog
+- The event model, written by hand into the project's Lean specification: actors, commands, events, refusals, read models and workflows, with the scenarios as checked examples
 - Bounded context map
 - Aggregate identification with Decider pattern mapping
 - Gap analysis: what's missing vs ideal Event Model

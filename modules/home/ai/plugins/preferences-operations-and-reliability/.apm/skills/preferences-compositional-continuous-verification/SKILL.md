@@ -70,7 +70,7 @@ Without this regulator the exemption mechanism becomes a silent drift channel wh
 
 `nix flake check` against a pinned flake input is the closure operator.
 The command evaluates every derivation listed in `checks.<system>`, builds them in parallel through lazy content-addressed caching, and succeeds if and only if every derivation succeeds.
-Buildbot-nix in CI does the same thing via `nix-eval-jobs` for parallel evaluation across a worker pool.
+A CI service such as nixbot does the same thing via `nix-eval-jobs`, evaluating in parallel worker processes.
 
 The deterministic pass-or-fail decision against pinned inputs is what operationalizes the thesis question.
 The meta-regulators for traceability, adequacy, integrity, and the exemption audit are themselves derivations in `checks.<system>` and participate in the same parallel evaluation as every other regulator; if any of them detects a gap, the closure operator fails with a concrete cause rather than passing while the apparatus silently degrades.
@@ -95,7 +95,8 @@ Whether the specification matches the need is exactly the satisfaction argument 
 ## What this means for an agent session
 
 CCV is the structural commitment behind the agent's local-validation-then-PR workflow.
-Running `nix flake check` locally before opening a pull request is not a courtesy to CI; it is the agent exercising the closure operator on the same content-addressed graph that buildbot-nix will exercise downstream, with hash equality guaranteeing that a local pass is a CI pass against the same inputs.
+When a change's reach warrants the whole check set, running `nix flake check` locally before opening a pull request is not a courtesy to CI; it is the agent exercising the closure operator on the same content-addressed graph that CI will exercise downstream, with hash equality guaranteeing that a local pass is a CI pass against the same inputs.
+For a narrower change, building the checks it can reach is enough, because CI evaluates the whole set.
 The discipline collapses the build-time/CI-time distinction that ad-hoc pipelines maintain: there is one closure operator, evaluated locally during development and remotely during gating, with no separate CI configuration that could drift from the regulators it nominally runs.
 The companion skill `nix-flake-pr-cycle` documents the operational workflow.
 
@@ -108,7 +109,7 @@ nix eval --json ".#checks.$(nix eval --impure --raw --expr 'builtins.currentSyst
 nix eval --json ".#checks.$(nix eval --impure --raw --expr 'builtins.currentSystem')" --apply builtins.attrNames | jaq -r '.[]'
 ```
 
-These enumerate `currentSystem` only; multi-platform coverage across the fleet's systems is buildbot-nix's domain in CI, and `preferences-nix-checks-architecture` documents the multi-system audit form.
+These enumerate `currentSystem` only; multi-platform coverage is the CI service's domain, and `preferences-nix-checks-architecture` documents the multi-system audit form.
 
 The question on running these is not "how many checks does this repo have?" but "does this check set cover everything relevant in this repo, or are unchecked components leaking?"
 Proposing to refactor, add, update, or remove flake checks along the way is a structural obligation toward traceability rather than a welcome side-quest; an agent that discovers an unchecked artifact while doing other work and declines to wire its regulator is silently allowing the apparatus to shrink.
@@ -143,7 +144,7 @@ See `preferences-nix-checks-architecture` §"Choosing among integration regulato
 ## Cross-references
 
 - `preferences-nix-checks-architecture` — flake-side check taxonomy and meta-check derivation patterns
-- `preferences-nix-ci-cd-integration` — buildbot-nix as the closure-operator executor in CI
+- `preferences-nix-ci-cd-integration` — nixbot as the closure-operator executor in CI
 - `preferences-validation-assurance` — Mayo's severity criterion and mutation-based integrity evidence as the assurance side of CCV's integrity property
 - `preferences-requirements-engineering` — owns the satisfaction argument `W ∧ S ⇒ R` and the world/requirements/specification stratification behind the validation leg this skill treats as an upstream channel
 - `preferences-theoretical-foundations` — owns the assume-guarantee contract algebra (refinement, ⊗, ∧) that the operating-envelope-plus-regulator pair realizes at the system level

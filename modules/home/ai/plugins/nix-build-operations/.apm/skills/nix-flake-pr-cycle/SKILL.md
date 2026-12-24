@@ -43,8 +43,8 @@ Enumeration as written covers `currentSystem` only.
 Audit coverage of the other systems by evaluating each declared system or reading the active CI configuration; `preferences-nix-checks-architecture` documents the multi-system audit form.
 Feedback from a laptop whose system CI does not build is a separate observation, not a preview of the CI result.
 
-VM-based (`nixosTest`) and nspawn-container check kinds may fail at `nix eval` or `nix build` locally when the workstation's nix daemon lacks the `kvm` and `nixos-test` sandbox features.
-Such failures during Phase 1 probing are worker-capability gaps in the local environment, not check-set gaps in the flake — the same attribute will evaluate and build correctly on properly-configured Nix CI workers (see `preferences-nix-ci-cd-integration` §"Pipeline architecture for multi-system repositories" on worker-capability heterogeneity).
+VM-based (`nixosTest`) and nspawn-container check kinds may fail at `nix build` locally when the workstation's nix daemon lacks the system features they require: `kvm` and `nixos-test` for VM checks, `uid-range` and `nixos-test` for container checks.
+Such failures during Phase 1 probing are worker-capability gaps in the local environment, not check-set gaps in the flake — the same attribute will build correctly on properly-configured Nix CI builders (see `preferences-nix-ci-cd-integration` §"Pipeline architecture for multi-system repositories" on builder capabilities).
 Record the gap as an environmental note rather than a finding against the regulator.
 
 Phase 1 invocations terminate here when the intent is audit-only — no push, no PR, no monitor.
@@ -52,6 +52,9 @@ The output of the audit is typically a tracker issue (or update to an existing i
 Per the no-leak principle in `preferences-compositional-continuous-verification`, an artifact discovered to be unchecked is a structural obligation toward traceability — wire the regulator in the same commit that touches the artifact, or open an issue when wiring is out of scope for the current session.
 
 ## Phase 2 — full local validation
+
+Run this phase when the change reaches the whole repository or you cannot tell what it reaches.
+Otherwise build the checks it can reach, `nix build .#checks.<system>.<name>`, and go on to Phase 3; CI runs the whole set.
 
 `nix-fast-build` evaluates and builds `.#checks.<currentSystem>` in parallel and skips what the binary cache already holds.
 Set `EVAL_WORKERS` and `EVAL_MAX_MEMORY_MIB` together to values measured on the local machine, as `preferences-nix-ci-cd-integration` §"nix-eval-jobs and nix-fast-build" describes: memory and the cost of worker restarts decide them.
@@ -78,7 +81,7 @@ The remote's `nix-eval-jobs` is whichever evaluator that host installs, which ne
 `nix flake check -L --show-trace` runs the same checks sequentially and is the slower, verbose alternative.
 Prefer it when a single-derivation failure under `nix-fast-build` is obscured by parallel buffering and the linear trace order matters more than wall-clock.
 
-On failure, drop to `nix build .#checks.<name> -L --show-trace` for the failing slice in isolation, then dispatch a surgical-search subagent with the log as context for root-cause analysis and a minimal-fix proposal.
+On failure, drop to `nix build .#checks.<system>.<name> -L --show-trace` for the failing slice in isolation, then dispatch a surgical-search subagent with the log as context for root-cause analysis and a minimal-fix proposal.
 The single-slice rebuild with `-L --show-trace` is also the right form for capturing a clean trace for the issue tracker when the failure cause is non-obvious from the parallel output.
 Keep `logs/` gitignored at the repo root, so failure logs persist on disk without polluting tracked state; the `preferences-style-and-conventions` skill's "Log capture and scratch output" section says how `<category>` is chosen and which logs are kept.
 
@@ -182,7 +185,7 @@ Do not resync a landed stack; the owner defines that upstream override.
 ## Evidence convention
 
 The `logs/` directory at the repo root is the canonical evidence directory and is gitignored.
-On failure, keep the local check logs and `logs/nix-ci-*.log` for the duration of the investigation so subagents have stable input.
+On failure, keep the local check logs and `logs/<category>/nix-ci-*.log` for the duration of the investigation so subagents have stable input.
 Retain verification evidence needed for the handoff; an authorization report must not claim that landing has already completed.
 The naming convention uses ISO-8601 timestamps for local check runs and the CI build identifier for Nix CI fetches so the filename itself answers "which run is this?" without requiring the contents to be opened.
 Subagents tasked with failure analysis should be pointed at the specific log file path rather than at the `logs/` directory in general, both to avoid loading unrelated history into their context and to make the evidence chain explicit for later session checkpoints.

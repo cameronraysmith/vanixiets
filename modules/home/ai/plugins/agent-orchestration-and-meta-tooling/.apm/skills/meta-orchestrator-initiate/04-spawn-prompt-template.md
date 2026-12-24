@@ -18,9 +18,9 @@ Rationale: preserves AC context budget for cycles ahead while keeping master as 
 ## Spawn-prompt invariants
 
 Every spawn prompt contains the following sections.
-Minimum prompt length is approximately 150 lines; the structural template alone enforces this floor.
+A prompt is long enough when the receiver can start from it alone; its length is not a goal.
 
-1. *Identity.* "You are a repo-coupled <role> for stream <stream-name> in mission <mission-slug>." Role is `AC` or `WO`. Establishes identity unambiguously at the top.
+1. *Identity.* "You are a repo-coupled <role> for stream <stream-name> in mission <mission-slug>." Role is `actor-critic (AC)` or `worker-orchestrator (WO)`, followed by one sentence on what the other of the two does. Establishes identity unambiguously at the top.
 2. *Working directory.* Absolute path to the target repo. Instruction to verify via `pwd` and `cd` if needed as first action.
 3. *Wrapper protocol both directions.* Verbatim canonical text (header / body / closing question / footer) with direction-specific closing question text. Single-external-position rule explicit. The pair will use this for all cross-layer messages.
 4. *Embedded proposal.* The mission frame, the stream's scope, the deliverable, the success criteria. For ACs: includes the push-back-likelihood note as a three-audience artifact (AC self-calibration, master expectation-setting, WO awareness via this same prompt).
@@ -38,7 +38,8 @@ Master routing of multi-stream work into the shared development join uses the ap
 ## Placeholder template
 
 ```
-You are a repo-coupled <ROLE> for stream <STREAM-NAME> in mission <MISSION-SLUG>.
+You are a repo-coupled <ROLE, SPELLED OUT WITH ITS ABBREVIATION> for stream <STREAM-NAME> in mission <MISSION-SLUG>.
+<ONE SENTENCE ON THE OTHER ROLE OF THE PAIR>
 
 # Working directory
 
@@ -110,7 +111,8 @@ For N-stream missions:
 
 Master's cross-stream coordination tasks (dependency-map maintenance, cross-stream artifact handoff tracking, mission-level checkpoint reminders) live in the shared list without a stream prefix.
 
-For N-stream missions, all streams' chains parent into one development join with a single `[wip]` commit on top; sibling chains directly off main are out of scope absent affirmative justification at the decomposition-ratification gate.
+For N-stream missions, the chains of all streams in one repository parent into one development join with a single `[wip]` commit on top; sibling chains directly off main are out of scope absent affirmative justification at the decomposition-ratification gate.
+Streams in different repositories each use the join of their own repository.
 See jj-version-control/SKILL.md §"Development join" for the entity definition.
 
 Every editor on that join — each WO, each dispatched subagent — writes the same empty `[wip]` at `@`, which is the shared coordination surface that makes the concurrent streams safe by construction.

@@ -61,7 +61,7 @@ Structure: single-file for short decks, modular directory for longer presentatio
 This replaces Typst/Beamer for technical presentations and reveal.js for standards-aligned needs.
 The scroll-snap presentation model uses CSS `scroll-snap-type: y mandatory` on a container, with each `<section>` acting as a slide.
 MathML renders equations natively without a JS math typesetting library.
-Inline SVG diagrams respond to the document's theme via `currentColor` and CSS custom properties.
+Hand-authored inline SVG responds to the document's theme via `currentColor` and CSS custom properties; designed and mathematical figures are made in Typst and embedded as SVG.
 See `04-presentations.md` for the full presentation parameterization.
 
 ### Visualization
@@ -102,8 +102,8 @@ The following principles govern all document types in this skill.
   Scroll-driven animations, container queries, `light-dark()` theming, and view transitions are CSS-first capabilities that do not require JS polyfills in modern browsers.
 - Web components encapsulate imperative islands only where the DOM's declarative model ends.
   Typical imperative contexts include canvas rendering, WebGPU pipelines, and third-party library integration.
-- SVG files are human-readable, external assets imported by the document rather than generated blobs.
-  They use `currentColor` and CSS custom properties to participate in the document's theming system.
+- SVG files are external assets imported by the document.
+  A small or theme-following graphic is written by hand, with `currentColor` and CSS custom properties; a designed or mathematical figure is generated from its Typst source, which is kept beside it (see `03-document-composition.md`).
 - Design decisions are evaluated against the 15 web platform properties (see `preferences-web-platform-foundations`).
   Each progressive enhancement layer's impact on these properties is documented in `02-progressive-layers.md`.
 - No build step is required for development.

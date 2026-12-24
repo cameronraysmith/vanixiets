@@ -12,6 +12,7 @@ Assembles the strategic frame from a user-supplied mission directive (or from a 
 
 This skill is the team-level analog of `session-orient`.
 Where `session-orient` initializes one session, this initializes a team of sessions: a planning master orchestrator plus N repo-coupled AC↔WO pairs that execute parallel work streams in target repositories.
+AC stands for actor-critic, the session that frames and critiques a stream, and WO for worker-orchestrator, the session that carries it out.
 
 ## When to invoke
 

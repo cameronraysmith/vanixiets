@@ -86,12 +86,6 @@ A capability goes into `unmirrored` when its spec exceeds Linear's document size
 Each per-capability entry's `id` is the stored-id home that the archive-time UPSERT prefers over a title-match lookup; the UPSERT resolves the change's project from `linear_project`, iterates every capability, reads its stored id first, and on create writes the returned id back under that project's capability entry (see references/linear-cli-mapping.md).
 A single change routinely produces multiple capability specs that each become their own Linear document under the same project, so each project's `archive_documents` map holds one entry per capability the change produces.
 
-## Backward compatibility and migration
-
-A legacy single-team/single-project openspec/linear.yaml — with top-level `team:` and `project:` blocks plus the flat top-level ledger fields (`last_synced_state`, `last_synced_at`, `review_round`, `max_review_rounds`, `attempt_log`) and a top-level `archive_documents.documents` map — is read as a one-entry registry.
-The top-level `team:` becomes a single `teams` entry, the top-level `project:` becomes a single `projects` entry with `teams: [<that team>]` and the old `archive_documents` nested under it, and `defaults.max_review_rounds` and `defaults.issue_label_filter` adopt the legacy top-level values.
-The flat top-level ledger fields belong to the single active change and migrate into that change's proposal.md frontmatter as its sync ledger.
-
 ## Manual-mode binding location
 
 Manual mode has no proposal.md and therefore no place to hold `linear_story_*` frontmatter, so its Linear binding lives in a beads issue field instead.

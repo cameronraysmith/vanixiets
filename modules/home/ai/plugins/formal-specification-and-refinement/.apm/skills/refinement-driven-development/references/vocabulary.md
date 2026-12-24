@@ -3,7 +3,6 @@
 This reference fixes the terms of refinement-driven development so the pipeline can be discussed without ambiguity.
 The pipeline is a composition of three steps, and its hazard is that one English word — *extraction* — names two opposite legs at once, so this skill bans the bare word and substitutes disciplined replacements throughout.
 The name of the methodology is anchored in *refinement calculus* (Back & von Wright; Morgan), the order-theoretic account of programs related by a refinement order ⊑.
-The single-word recall alias is TD³ (type-driven development × domain-driven design), used at most once and never as the skill name.
 
 ## Contents
 

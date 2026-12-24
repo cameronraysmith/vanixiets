@@ -154,8 +154,11 @@ jj diffedit -r <commit>
 # Approach 3: Move specific changes
 jj edit <commit>
 # Make partial changes
-jj commit <files>  # Move some changes to new child
-# Remaining changes stay in edited commit
+jj commit <files> -m "message"  # The named files stay in this commit, which takes the message
+# The other changes are now in @, a new child without a description, beside the chain and not in it.
+# Describe them and move them into the chain (or squash them where they belong) before leaving:
+jj describe -m "message for the rest"
+jj rebase -r @ --insert-after @-
 jj new <chain-tip>  # Return to the top of the chain
 ```
 
@@ -285,7 +288,7 @@ jj squash  # Move resolution into conflicted commit
 # Option 2: Resolve in place
 jj edit abc123
 # Fix conflicts (automatically amends)
-jj new @-
+jj new <chain-tip>  # Return to the top of the chain
 
 # Option 3: Undo and try different approach
 jj undo  # Undo the operation that caused conflict
@@ -442,7 +445,7 @@ jj new abc123 && cargo test && jj new @-
 jj new ghi789 && cargo test && jj new @-
 
 # Step 9: If all good, update bookmark
-jj bookmark set feature-xy -r @
+jj bookmark set feature-xy -r ghi789
 ```
 
 If any step fails, `jj undo` backs out immediately.
@@ -495,7 +498,7 @@ Either removes the shared editing surface other actors are concurrently writing 
 To route a change down a chain while leaving `@` empty, use `jj absorb` (above) — the preferred routing-down verb in a development join, which distributes the working-copy diff into the commits that last touched each path while leaving `@` in place and empty — or `jj squash --from @ --into <chain-tip> --keep-emptied [-- <paths>]` (amend, `-m` omitted to preserve the tip description; no editor opens, because the empty wip has no description to merge) and `jj squash --from @ --insert-after/--insert-before <target> -m "msg" --keep-emptied [-- <paths>]` (append/splice, where the explicit `-m` keeps the editor from opening).
 The six diamond invariants and the never-rewrite-`@` discipline are canonical in the `jj-version-control` skill's `SKILL.md` and `diamond-workflow.md`; defer to them for the join-safe routing and splice recipes before applying any cleanup idiom from this skill.
 
-The linear-chain idioms throughout this skill assume a single chain rooted at `main` with `@` at its tip, and several of them move or reuse `@` (the per-commit `jj new $commit` test loop under "Verify atomicity", `jj bookmark set ... -r @`, `jj squash -r <c>  # into current @`).
+The linear-chain idioms throughout this skill assume a single chain rooted at `main` with `@` at its tip, and several of them move or reuse `@` (the per-commit `jj new $commit` test loop under "Verify atomicity", `jj bookmark set ... -r @`).
 In a multi-parent development join `@` is the shared empty `[wip]` sitting on the join: never `jj describe @` and never positional `jj rebase -r @`/`--revisions @ --insert-before/--insert-after`, since either drifts the wip off the join and breaks concurrent editing.
 Route changes downward with `jj squash --from @ ... --keep-emptied` or `jj absorb`, and consult `jj-version-control/diamond-workflow.md` before applying any cleanup idiom here.
 
@@ -527,7 +530,7 @@ Convert merge-heavy history to linear sequence (computing a linear extension of 
 
 ```bash
 # Identify merge commits
-jj log -r 'merge() & main..@'
+jj log -r 'merges() & main..@'
 
 # For each merge, decide to keep or linearize
 # To linearize: rebase one branch onto the other

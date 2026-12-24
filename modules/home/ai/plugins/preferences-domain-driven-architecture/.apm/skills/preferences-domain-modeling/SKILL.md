@@ -652,7 +652,8 @@ pub struct Decider<'a, C, S, E, Refusal> {
 
 The Decider has three components:
 
-1. **decide: Command → State → Result<NonEmpty<Event>, Refusal>**: Pure function that validates commands against current state and produces events.
+1. **decide: Command → State → Result<List<Event>, Refusal>**: Pure function that validates commands against current state and produces events.
+An accepted command that changes nothing, such as a repeated or retried one, returns an empty list.
 A command that violates a domain rule is refused: `decide` returns a typed domain error that names the rule, and nothing is saved.
 The same command applied to the same state always produces the same events—no hidden state, no I/O, no side effects.
 
@@ -756,7 +757,7 @@ This makes aggregates compositional: replaying events in sequence produces the s
 
 The Decider structure instantiates Debasish Ghosh's three-layer pattern from "Functional and Reactive Domain Modeling":
 
-- **Signature**: The type-level specification `Decider<C, S, E>` defines the shape of decision-making (commands, state, events) without implementation.
+- **Signature**: The type-level specification `Decider<C, S, E, Refusal>` defines the shape of decision-making (commands, state, events, refusals) without implementation.
 - **Algebra**: The concrete Decider instance (like `order_decider()`) implements the signature's operations (`decide`, `evolve`, `initial_state`).
 - **Interpreter**: `EventSourcedAggregate` (from the application layer) executes the Decider by fetching events with their version, reconstructing state via fold, applying commands, and persisting new events only if that version is still the latest.
 
@@ -772,9 +773,9 @@ These yellow stickies translate directly to aggregate implementation structure:
 
 3. **Command functions returning events**: Blue command stickies attached to the yellow aggregate become functions with signatures:
    ```haskell
-   handleCommand :: Command -> State -> Result (NonEmpty Event) Error
+   handleCommand :: Command -> State -> Result [Event] Error
    ```
-   Commands either succeed and emit one or more events, or fail with a domain error.
+   Commands either succeed and return their events, none if nothing changes, or fail with a domain error.
 
 4. **The fold/applyEvent function**: Orange event stickies become variants in the Event sum type, and the aggregate implements `applyEvent` to evolve state for each event variant.
 
@@ -790,13 +791,12 @@ data OrderState = OrderState
   }
 
 -- As validation in command handlers
-addLine :: OrderLine -> OrderState -> Result OrderState OrderError
+addLine :: OrderLine -> OrderState -> Result [OrderEvent] OrderError
 addLine line state =
-  let newLines = line : state.lines
-      newTotal = sum (map lineAmount newLines)
+  let newTotal = state.total + lineAmount line
   in if newTotal > maxOrderAmount
      then Error (OrderTooLarge newTotal)
-     else Ok (OrderState newLines newTotal)
+     else Ok [LineAdded line]  -- evolve adds the line and its amount
 ```
 
 Refinement types (like `NonEmpty`) enforce invariants at the type level.
@@ -1169,16 +1169,16 @@ trait AccountService {
     type Amount;
     type Error;
 
-    fn open(&self, no: &str, name: &str, opening_date: Date)
+    async fn open(&self, no: &str, name: &str, opening_date: Date)
         -> Result<Self::Account, Self::Error>;
 
-    fn close(&self, account: &Self::Account, close_date: Date)
+    async fn close(&self, account: &Self::Account, close_date: Date)
         -> Result<Self::Account, Self::Error>;
 
-    fn debit(&self, account: &Self::Account, amount: Self::Amount)
+    async fn debit(&self, account: &Self::Account, amount: Self::Amount)
         -> Result<Self::Account, Self::Error>;
 
-    fn credit(&self, account: &Self::Account, amount: Self::Amount)
+    async fn credit(&self, account: &Self::Account, amount: Self::Amount)
         -> Result<Self::Account, Self::Error>;
 
     fn balance(&self, account: &Self::Account) -> Self::Amount;
@@ -1218,7 +1218,7 @@ impl AccountService for PostgresAccountService {
     type Amount = Decimal;
     type Error = DatabaseError;
 
-    fn open(&self, no: &str, name: &str, opening_date: Date)
+    async fn open(&self, no: &str, name: &str, opening_date: Date)
         -> Result<Account, DatabaseError>
     {
         // Validate using smart constructor
@@ -1237,7 +1237,7 @@ impl AccountService for PostgresAccountService {
         Ok(account)
     }
 
-    fn debit(&self, account: &Account, amount: Decimal) -> Result<Account, DatabaseError> {
+    async fn debit(&self, account: &Account, amount: Decimal) -> Result<Account, DatabaseError> {
         let updated = account.debit(amount)?;  // Domain logic
 
         // Persist change
@@ -1265,7 +1265,7 @@ impl AccountService for InMemoryAccountService {
     type Amount = Decimal;
     type Error = TestError;
 
-    fn open(&self, no: &str, name: &str, opening_date: Date)
+    async fn open(&self, no: &str, name: &str, opening_date: Date)
         -> Result<Account, TestError>
     {
         let account = Account::open(no, name, opening_date)?;
@@ -1273,7 +1273,7 @@ impl AccountService for InMemoryAccountService {
         Ok(account)
     }
 
-    fn debit(&self, account: &Account, amount: Decimal) -> Result<Account, TestError> {
+    async fn debit(&self, account: &Account, amount: Decimal) -> Result<Account, TestError> {
         let updated = account.debit(amount)?;
         self.accounts.write().unwrap().insert(account.number().to_string(), updated.clone());
         Ok(updated)
@@ -1300,13 +1300,13 @@ async fn run_account_workflow<S: AccountService>(
     transactions: Vec<Transaction>,
 ) -> Result<S::Account, S::Error> {
     // Open account
-    let mut account = service.open(account_no, name, Date::today())?;
+    let mut account = service.open(account_no, name, Date::today()).await?;
 
     // Apply transactions
     for transaction in transactions {
         account = match transaction {
-            Transaction::Debit(amount) => service.debit(&account, amount)?,
-            Transaction::Credit(amount) => service.credit(&account, amount)?,
+            Transaction::Debit(amount) => service.debit(&account, amount).await?,
+            Transaction::Credit(amount) => service.credit(&account, amount).await?,
         };
     }
 

@@ -159,7 +159,7 @@ File: `modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-repo
 
 ## Task 2.10: Scope buildbot's legacy gating example
 
-File: `modules/home/ai/plugins/preferences-nix-and-secrets/.apm/skills/preferences-nix-ci-cd-integration/references/buildbot-nix-configuration.md`.
+File: `modules/home/ai/plugins/preferences-nix-and-secrets/.apm/skills/preferences-nix-ci-cd-integration/references/buildbot-nix-configuration.md` (since replaced by `nixbot-configuration.md`).
 
 1. Read `Mergify gating` and its surrounding generic configuration.
 2. Mark the legacy gate example's applicability and route this protocol to the owner without changing generic buildbot configuration.

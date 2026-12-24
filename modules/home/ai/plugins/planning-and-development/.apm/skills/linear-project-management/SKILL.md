@@ -37,7 +37,7 @@ Read the workspace safety gate before proposing any Linear mutation.
 | File | Description |
 |------|-------------|
 | [references/linear-overview.md](references/linear-overview.md) | The Initiative > Project > Milestone > Issue ontology, Cycles as a scheduling overlay, and the SYNC/NOSYNC issue-body section markers |
-| [references/linear-workspace-safety-gate.md](references/linear-workspace-safety-gate.md) | The hardest constraint: never mutate Linear until the workspace is confirmed via `linear auth whoami`; the five-tier credential precedence and why LINEAR_WORKSPACE is the wrong lever |
+| [references/linear-workspace-safety-gate.md](references/linear-workspace-safety-gate.md) | The hardest constraint: never mutate Linear until the workspace is confirmed via `linear auth whoami --workspace <slug>`; the five-tier credential precedence and why LINEAR_WORKSPACE is the wrong lever |
 | [references/linear-conventions.md](references/linear-conventions.md) | Issue body = TL;DR + Deliverables + Acceptance Criteria only; status in fields/comments; where the state of work lives; sizing; triage versus backlog versus deferral |
 
 ### GitHub

@@ -1,13 +1,13 @@
 # Nix-native effects
 
-This reference documents the effect system used by buildbot-nix, derived from the hercules-ci-effects library.
+This reference documents the effect system that nixbot runs, which follows Hercules CI effects, with the hercules-ci-effects library.
 It covers the `mkEffect` and `modularEffect` APIs, the bubblewrap execution environment, secret injection, common effect types, the `runIf` gating pattern, flake-parts integration, the `herculesCI` flake output interface, and local testing.
 
 
 ## `mkEffect` API
 
 `mkEffect` wraps `stdenvNoCC.mkDerivation` with effect-specific behavior.
-The resulting derivation has `isEffect = true` in its passthru attributes, which buildbot-nix uses to distinguish effects from regular derivations during post-build discovery.
+The resulting derivation has `isEffect = true`, which distinguishes effects from regular derivations during discovery.
 
 The derivation's build phases follow a structured lifecycle:
 
@@ -48,15 +48,15 @@ The module system handles type checking, default values, and option merging, whi
 
 ## Bubblewrap execution environment
 
-buildbot-nix executes effects in a bubblewrap (`bwrap`) sandbox.
+nixbot executes effects in a bubblewrap (`bwrap`) sandbox.
 The sandbox provides namespace isolation while granting the network and nix daemon access that effects require.
 
 The bwrap invocation uses:
 
 - `--unshare-all --share-net`: new namespaces for pid, mount, user, ipc, uts, and cgroup, but the network namespace is shared with the host. Effects can make network connections (SSH, HTTP, registry pushes).
 - `--ro-bind /nix/store /nix/store`: the nix store is available read-only. Effects can reference store paths but cannot modify the store directly.
-- `--bind /nix/var/nix/daemon-socket /nix/var/nix/daemon-socket`: the nix daemon socket is accessible. Effects can invoke `nix build`, `nix copy`, and `nix-copy-closure` inside the sandbox.
-- `--uid 0 --gid 0`: the process runs as root inside the user namespace. This is necessary for effects that invoke system-level commands (e.g., `switch-to-configuration`).
+- `--bind <private socket> /nix/var/nix/daemon-socket/socket`: a nix daemon of the effect's own, which does not treat it as a trusted user. Effects can invoke `nix build`, `nix copy`, and `nix-copy-closure` inside the sandbox.
+- `--uid 0 --gid 0`: by default the process runs as root inside the user namespace, as under hercules-ci-agent.
 - `--hostname hercules-ci`: the hostname is set for compatibility with scripts that check `$HOSTNAME` for environment detection.
 
 Environment variables set inside the sandbox:
@@ -65,7 +65,7 @@ Environment variables set inside the sandbox:
 - `HERCULES_CI_SECRETS_JSON=/run/secrets.json`: path to the mounted secrets file.
 
 The sandbox does not provide persistent storage between effect runs.
-State persistence uses the `getStatePhase`/`putStatePhase` mechanism, which stores state in the buildbot master's database.
+State persistence uses the `getStatePhase`/`putStatePhase` mechanism, which stores state files per project in nixbot through its state API.
 
 
 ## Secret injection patterns
@@ -119,13 +119,14 @@ The effect builds the system closure (or uses `buildOnDestination = true` to bui
 ```nix
 effects.deploy-server = runNixOS {
   ssh.destination = "root@<server>";
-  system = self.nixosConfigurations.server.config.system.build.toplevel;
+  configuration = self.nixosConfigurations.server;
   secretsMap.ssh = "deploy-ssh-key";
+  userSetupScript = "writeSSHKey ssh";
 };
 ```
 
 `buildOnDestination` (boolean, default `false`) offloads the build to the target machine.
-This is useful when the target has hardware-specific features (GPU, specific CPU extensions) that the buildbot worker lacks.
+This is useful when the target has hardware-specific features (GPU, specific CPU extensions) that the CI host's builders lack.
 
 ### `flakeUpdate`
 
@@ -165,12 +166,11 @@ Low-level SSH effect providing `nix-copy-closure` and arbitrary command executio
 
 `runIf condition effect` is the mechanism for conditional effect execution with the "verify even when gated off" property.
 
-When `condition` evaluates to `true`, the effect is returned unmodified.
-buildbot-nix discovers and executes it normally.
+When `condition` evaluates to `true`, nixbot discovers the effect and executes it normally.
 
-When `condition` evaluates to `false`, the effect's `inputDerivation` is returned with two passthru overrides: `isEffect = false` (so buildbot-nix does not execute it) and `buildDependenciesOnly = true`.
+When `condition` evaluates to `false`, the effect is replaced by its `inputDerivation` with two overrides: `isEffect = false` (so it is not executed) and `buildDependenciesOnly = true`.
 The `inputDerivation` attribute of a derivation represents its full build-dependency closure without the derivation's own build.
-By exposing this as a non-effect, buildbot-nix builds the entire dependency closure, verifying that the deployment *would* succeed, without executing the side-effecting operation.
+nixbot then builds the entire dependency closure, verifying that the deployment *would* succeed, without executing the side-effecting operation.
 
 The `prebuilt` passthru attribute is preserved regardless of the condition.
 This makes the built artifacts accessible even when the effect is gated off.
@@ -179,15 +179,19 @@ Typical usage gates deployment on branch identity:
 
 ```nix
 effects.deploy = runIf
-  (herculesCI.config.repo.branch == "main")
+  (primaryRepo.branch == "main")
   (runNixOS {
     ssh.destination = "root@<server>";
-    system = config.system.build.toplevel;
+    configuration = self.nixosConfigurations.server;
+    secretsMap.ssh = "deploy-ssh-key";
+    userSetupScript = "writeSSHKey ssh";
   });
 ```
 
-On a pull request, `branch` is not `"main"`, so the deployment does not execute.
-But the NixOS system closure is still built and cached, catching configuration errors before merge.
+On a push to any other branch that runs effects, the deployment does not execute, but the NixOS system closure is still built and cached.
+
+Do not rely on this condition to keep a pull request from deploying: nixbot sets `primaryRepo.branch` to the branch the pull request targets, so on a pull request against `main` the condition is true.
+What keeps the effect from running there is nixbot's own gate, `effects_on_pull_requests`, which is off by default; the pull request then only builds the effect's dependencies, which catches configuration errors before merge.
 
 
 ## Flake-parts integration
@@ -217,7 +221,7 @@ These higher-level options compose the underlying `mkEffect` calls with appropri
 
 ## The `herculesCI` flake output interface
 
-The `herculesCI` flake output is a function (not a plain attribute set) called by the agent (or buildbot-nix) with context about the repository:
+The `herculesCI` flake output is a function (not a plain attribute set) that nixbot, like hercules-ci-agent, calls with context about the repository:
 
 ```nix
 herculesCI = { primaryRepo, herculesCI, ... }: {
@@ -244,37 +248,38 @@ The function argument provides:
 - `primaryRepo.rev`: the git revision (commit hash)
 - `primaryRepo.remoteHttpUrl`: the repository's HTTP URL
 
-`onPush.<job>.outputs` defines what to build and which effects to run on push events.
+`onPush.<job>.outputs.effects` defines which effects run on push events; nixbot builds the attribute that `nixbot.toml` names and takes only the effects from this output.
 `onSchedule.<job>` defines scheduled operations with `when` (cron-like schedule) and `outputs` (what to build/run).
-`ciSystems` restricts which systems are evaluated (overrides the default of all systems in the flake).
+`ciSystems` names the systems passed to outputs that are functions; which systems nixbot evaluates is set by its `evalSystems` option and the repository's `attribute`.
 
-buildbot-nix looks for the `herculesCI` output first.
-If absent, it falls back to looking for an `effects` output directly.
+nixbot looks for `herculesCI.onPush` first.
+If absent, it uses the flake's top-level `effects` output as the effects of the default job.
 The `herculesCI` interface is preferred because it provides the full context (branch, tag, forge type) that effects use for gating decisions.
 
 
 ## Local testing
 
-The `buildbot-effects run` CLI command executes effects locally in the same bubblewrap sandbox used by buildbot-nix.
+nixbot's command line, `nbo effects run`, executes effects locally in the same bubblewrap sandbox that the server uses.
 This allows validating effect scripts before pushing, catching issues like missing dependencies, incorrect secret references, and broken deployment logic.
 
 ```bash
-buildbot-effects run \
-  --secrets ./local-secrets.json \
-  .#herculesCI.onPush.default.outputs.effects.deploy-server
+nbo effects list
+nbo effects run --secrets ./local-secrets.json default.deploy-server
 ```
+
+An effect is named by its `onPush` job and its attribute path, so `default.deploy-server` is `onPush.default.outputs.effects.deploy-server`.
 
 The `--secrets` flag provides a local secrets JSON file with the same structure as the agent-side secrets.
 Secret values for local testing can be dummy values (for dry-run effects) or real credentials (for testing against staging environments).
 
-The local sandbox uses the same bwrap flags as the server, so effects that work locally will work on the buildbot worker.
-The exception is network-dependent effects: the local machine may have different network access (VPN, firewall rules) than the buildbot worker.
+The local sandbox uses the same bwrap flags as the server, so effects that work locally will usually work there.
+The exception is network-dependent effects: the local machine may have different network access (VPN, firewall rules) than the CI host.
 
 
 ## Reference repositories
 
-`nix-community/buildbot-nix` contains the buildbot-nix source, including the effect runner, the NixOS modules for master and worker, the GitHub and Gitea forge backends, and the `buildbot-effects` CLI.
-The `GITHUB.md` file documents the GitHub App setup procedure.
+`Mic92/nixbot` contains the nixbot source, including the effect runner, the NixOS module, the forge backends, and the `nbo` CLI.
+Its `docs/EFFECTS.md` documents effects, with nixbot's additions such as ordering, locks and pull-request events, and `docs/GITHUB.md` the GitHub App setup.
 
 `hercules-ci/hercules-ci-effects` contains the upstream effect library: `mkEffect`, `modularEffect`, all common effect types (`runNixOS`, `runNixDarwin`, `flakeUpdate`, etc.), the flake-parts module, and the `secretsMap` infrastructure.
 The `effects/` directory contains the implementation of each effect type.

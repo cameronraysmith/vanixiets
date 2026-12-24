@@ -31,8 +31,8 @@ where $r$ is the rework cost ratio (effort to discard and replan an invalid item
 The net progress rate is $\text{NPR}(d) = \min(k,\; R_{\text{plan}}(d))$, bounded by agent implementation capacity $k$ (items/cycle).
 
 Under standard assumptions — exponential accuracy decay $\alpha(d) = e^{-\lambda d}$ and superlinear planning cost $T_{\text{plan}}(d) = c \cdot d^\beta$ with $\beta > 1$ — $R_{\text{plan}}$ has an interior maximum at finite $d^*$: the depth where marginal yield from one additional planning step is exactly offset by marginal accuracy loss and planning cost.
-When agent capacity exceeds optimal plan throughput ($k > R_{\text{plan}}(d^*)$), the effective depth must decrease below $d^*$ to sustain throughput.
-Thus $d^*_{\text{eff}}$ *decreases* as $k$ increases — more agents demand shallower, faster planning cycles.
+When agent capacity reaches or exceeds optimal plan throughput ($k \ge R_{\text{plan}}(d^*)$), planning is the bottleneck and $d^*$ is the best depth: planning deeper or shallower lowers throughput, and more agents add nothing until planning becomes faster or more accurate.
+When agent capacity is smaller, every depth with $R_{\text{plan}}(d) \ge k$ keeps all agents supplied, and the shallowest of them leaves the least unvalidated work.
 
 > TODO: Validate the $R_{\text{plan}}(d)$ formulation, functional form assumptions ($\alpha(d) = e^{-\lambda d}$, $T_{\text{plan}}(d) = c \cdot d^\beta$), and the MPC co-optimization statement (section 1 below) against Grüne & Pannek (2017) Ch. 5 performance bounds and Rawlings, Mayne & Diehl (2017) Ch. 1-2 finite-horizon formulation.
 
@@ -180,9 +180,9 @@ Compound integration risk at high-fan-in nodes — the legitimate concern that m
 - *Role*: reified execution plan — a dependency graph derived from the specification that records what work exists, what's blocked, what's ready, and what's done.
 - *Key operations*: `bd ready` (antichain query), `bd claim` (atomic assignment), `bd tree` (dependency visualization), `bd close` (completion + unblock dependents).
 - *Integration pattern*: specification documents then (planning process) then Beads DAG then (agent execution) then implementation artifacts then (validation) then releasable increment.
-- Beads is a materialized view of the plan, not the plan itself. The authoritative specification lives in design documents, ADRs, or formal specs. Issues are derived from and traced back to these.
+- Beads is a materialized view of the plan, not the plan itself. What must hold lives in the specification, and why it was chosen in the ADRs. Issues are derived from and traced back to the specification.
 
-### Claude Code agent skills and hooks
+### Agent skills and hooks
 
 - *Skills*: encapsulated, reusable capabilities with documented interfaces. Each skill should map to a well-understood domain operation (file creation, testing, deployment, etc.) with clear pre/postconditions.
 - *Hooks*: event-driven triggers that enforce workflow invariants (e.g., pre-commit validation, post-implementation test execution, DAG state updates after task completion).
@@ -223,7 +223,7 @@ while project.has_remaining_work():
 | Metric | What it measures | Target regime |
 |--------|-----------------|---------------|
 | Plan survival rate | % of planned work items that pass validation without rework | >90% (if lower, plan accuracy is insufficient) |
-| Buffer depth | Number of ready (unblocked, unassigned) work items | $B^*$ +/- 20% (starving if below, stale if above) |
+| Buffer depth | Number of ready (unblocked, unassigned) work items | Around $B^*$ (too small if agents wait for work, too large if items go stale before anyone takes them) |
 | Agent utilization | % of agent capacity actively implementing | 70-85% (higher leads to queueing instability) |
 | Cycle time | Time from task claim to task close | Trending down or stable (increasing suggests growing complexity or bad plans) |
 | Rework ratio | % of completed work requiring revision after validation | <10% (higher suggests planning or V&V failure) |

@@ -492,7 +492,7 @@ func (q *Queries) CreateUser(
 
 ### Schema evolution
 
-When evolving schemas, maintain compatibility:
+When something you do not change in the same step reads the schema or holds data in it, maintain compatibility as below; otherwise make the change in one migration and keep no old shape:
 
 ```sql
 -- migrations/004_add_user_role.sql
@@ -592,7 +592,7 @@ This workflow aligns with principles from other preference skills:
 - Immutability of migration files
 
 **From `preferences-algebraic-data-types`:**
-- ENUMs for sum types (order_status, user_role)
+- Sum types as ENUMs (order_status), or as a VARCHAR with a CHECK constraint (the user role under "Schema evolution")
 - DOMAIN types for newtypes (email_address, positive_int)
 - Making illegal states unrepresentable
 - Cross-language discriminated unions

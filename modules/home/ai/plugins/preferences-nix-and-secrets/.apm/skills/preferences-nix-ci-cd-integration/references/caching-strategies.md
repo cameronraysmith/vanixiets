@@ -143,7 +143,7 @@ The free tier provides a useful starting point for small projects.
 The tradeoff is that the free tier's storage limit (currently 5 GB) causes eviction under sustained CI load.
 Projects that build many derivations frequently (monorepos, projects with many check categories, projects with cross-compilation) can exceed the free tier and experience declining cache hit rates as older derivations are evicted.
 
-For projects that have already provisioned niks3 infrastructure (e.g., as part of a buildbot-nix deployment), using niks3 as the binary cache adds negligible operational overhead since the infrastructure already exists.
+For projects that have already provisioned niks3 infrastructure (e.g., for a nixbot instance that uploads to it), using niks3 as the binary cache adds negligible operational overhead since the infrastructure already exists.
 For projects without existing infrastructure, cachix provides faster time-to-value at the cost of the storage ceiling.
 
 A hybrid approach is viable: use cachix for small projects and niks3 for CI-heavy projects, with both configured as substituters in the appropriate order.

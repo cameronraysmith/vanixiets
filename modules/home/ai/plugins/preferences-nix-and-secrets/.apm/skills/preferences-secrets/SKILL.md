@@ -372,6 +372,9 @@ updatekeys:
 
 Prevent committing unencrypted secrets:
 
+In a Nix repository, package this check with `pkgs.writeShellApplication`, naming `git` and `gnugrep` in `runtimeInputs`, and add it to the hooks the flake declares, so that it is linted and every checkout gets it.
+The script below, installed by hand, is for a repository without Nix.
+
 ```bash
 # .git/hooks/pre-commit
 #!/usr/bin/env bash
@@ -461,7 +464,9 @@ chmod +x .git/hooks/pre-commit
 
 ### CI/CD key strategy
 
-Use single age key shared with GitHub Actions (acceptable for most projects):
+A Nix CI service that runs effects gets their secrets from its own per-repository secrets file; see `preferences-nix-ci-cd-integration`, `references/nixbot-configuration.md`.
+
+Where GitHub Actions workflows need secrets, share a single age key with them (acceptable for most projects):
 
 **Benefits**:
 - One secret to manage in GitHub Actions
@@ -472,6 +477,16 @@ Use single age key shared with GitHub Actions (acceptable for most projects):
 - Scope to repository or environment level
 - Use separate CI keys per repository
 - Rotate when team members with CI access leave
+
+**Replacing the CI key**, in this order, so that no step leaves the workflows without a key that works:
+
+1. Add the new public key to `.sops.yaml` beside the old one, re-encrypt every file (`just updatekeys`), and push.
+2. Store the new private key in the GitHub Actions secret, and see one workflow run decrypt with it.
+3. Remove the old public key from `.sops.yaml`, re-encrypt, and push.
+4. Only now enter new values for the secrets: whoever held the old key can still decrypt every earlier revision of the files.
+
+The key is replaced only when the values are.
+If it may have leaked, go through the four steps without a pause; a value entered before step 3 can still be read with the old key.
 
 **Setup**:
 
@@ -793,18 +808,18 @@ See `preferences-web-application-deployment` for Cloudflare secrets management d
 
 ### Key rotation schedules
 
+Choose the interval of a scheduled rotation for each key from what it opens, how many people and machines hold it, and whether a leak would be noticed, and record it beside the key.
+The events below call for a rotation whatever the interval.
+
 **Development keys**:
 - Rotate when transitioning from shared key to per-developer keys
 - Rotate when team member leaves (if they had access)
-- Rotate every 12 months for long-lived projects
 
 **CI keys**:
-- Rotate every 6 months for production systems
 - Rotate immediately if GitHub Actions logs exposed
 - Rotate when repository access policies change
 
 **Production secrets**:
-- Rotate credentials every 90 days (databases, API tokens)
 - Rotate immediately if compromise suspected
 - Use automated rotation where possible (cloud provider integrations)
 
@@ -826,7 +841,7 @@ sops exec-env vars/shared.yaml '\
 
 **Regular reviews**:
 - Monthly: Review `.sops.yaml` for outdated keys
-- Quarterly: Rotate high-value credentials
+- Quarterly: Check which credentials are due for rotation
 - Annually: Complete security audit of secrets management
 
 ### Incident response (compromised keys)
@@ -835,14 +850,16 @@ sops exec-env vars/shared.yaml '\
 
 1. **Immediate actions**:
    ```bash
-   # Generate new age key
+   # Generate the replacement for a developer's key
    age-keygen -o ~/.config/sops/age/new-keys.txt
+   # or, when the CI key is the compromised one, for that key (do NOT commit it)
+   age-keygen -o new-ci-key.txt
 
    # Update .sops.yaml with new key, remove compromised key
    # Re-encrypt all secrets
    just updatekeys
 
-   # Update GitHub Actions secret
+   # When the CI key was replaced, update the GitHub Actions secret
    gh secret set CI_AGE_KEY --repo=owner/repo < new-ci-key.txt
    ```
 
@@ -875,12 +892,12 @@ sops exec-env vars/shared.yaml '\
 
 ```yaml
 # Development key (shared among core team)
-# Rotation schedule: Every 12 months or when team changes
+# Rotation schedule: <the chosen interval>, or when team changes
 # Storage: Bitwarden "Project X - Dev Key"
 - &dev age1dn8w7y4t4h23fmeenr3dghfz5qh53jcjq9qfv26km3mnv8l44g0sghptu3
 
 # CI key (GitHub Actions only)
-# Rotation schedule: Every 6 months
+# Rotation schedule: <the chosen interval>
 # Storage: GitHub secret CI_AGE_KEY
 - &ci age1m9m8h5vqr7dqlmvnzcwshmm4uk8umcllazum6eaulkdp3qc88ugs22j3p8
 ```
@@ -894,7 +911,7 @@ This project uses sops for secrets management.
 
 ## Setup
 
-1. Install sops: `brew install sops age`
+1. Enter the dev shell, which provides `sops` and `age`: `nix develop`
 2. Request age key from team lead
 3. Install key: `just sops-add-key`
 4. Verify: `just show-secrets`

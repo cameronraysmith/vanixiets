@@ -1,6 +1,6 @@
 ---
 name: preferences-event-modeling
-description: Event Modeling methodology with 7-step process, Qlerify integration, and D2 diagrams. Load when designing event-driven systems or creating event models.
+description: Event Modeling methodology with 7-step process, optional Qlerify sessions, and the event model as a Lean specification. Load when designing event-driven systems or creating event models.
 ---
 
 # Event Modeling
@@ -8,10 +8,11 @@ description: Event Modeling methodology with 7-step process, Qlerify integration
 ## Purpose
 
 Event Modeling is a specification technique that produces detailed system blueprints through a structured 7-step methodology, transforming abstract domain understanding into implementable designs with precise command schemas, read model projections, and behavioral scenarios.
-This document covers Adam Dymitruk's Event Modeling methodology as implemented in Qlerify, providing workflow patterns, UI conventions, and algebraic interpretations for Claude Code guidance during Event Modeling sessions.
+This document covers Adam Dymitruk's Event Modeling methodology, with the hosted tool Qlerify as one optional way to find the model, and provides workflow patterns, UI conventions, and algebraic interpretations for an agent that guides Event Modeling sessions.
+The result of a session is written into the project's type-checked Lean specification, where the event model lives; see "The model in the Lean specification" below.
 
 Event Modeling differs from EventStorming by focusing on specification rather than discovery.
-Where EventStorming explores domain structure through chaotic collaborative brainstorming, Event Modeling systematically documents commands, read models, and behavioral scenarios with field-level schemas suitable for code generation and EventCatalog transformation.
+Where EventStorming explores domain structure through chaotic collaborative brainstorming, Event Modeling systematically documents commands, read models, and behavioral scenarios with field-level schemas precise enough to be written as Lean types and checked examples.
 EventStorming reveals what events exist and how they relate, while Event Modeling specifies exactly what data each command requires, what information actors need before making decisions, and what scenarios must be tested.
 
 ## Relationship to other documents
@@ -24,16 +25,13 @@ Event Modeling produces implementation-ready specifications with field-level sch
 Teams may use EventStorming for exploration without proceeding to Event Modeling, or start Event Modeling directly without prior EventStorming.
 If both techniques have been used, EventStorming artifacts can optionally enrich Event Modeling's brainstorming phase as supplementary input.
 
-`preferences-event-catalog-qlerify` provides the transformation workflow from Qlerify Event Modeling JSON exports to EventCatalog MDX artifacts with JSON Schema.
-Event Modeling sessions produce the source artifacts that this transformation consumes, generating discoverable documentation from implementation specifications.
-
-`preferences-event-catalog-tooling` documents EventCatalog concepts and algebraic foundations including the Decider pattern, free monoid events, and module algebra services that Event Modeling artifacts map to during transformation.
+`spec-anchored-architecture` says how the Lean specification that holds the event model is kept, and how the code written from it is compared with it.
 
 `preferences-discovery-process` positions Event Modeling within the DDD workflow.
 Event Modeling appears after initial EventStorming (step 2) when teams have identified domain events and aggregates but need detailed specifications before implementation.
 The methodology spans steps 2 through 7 of the discovery process, bridging collaborative exploration and formal specification.
 
-`preferences-domain-modeling` implements the Decider pattern that Event Modeling aggregates map to during code generation.
+`preferences-domain-modeling` implements the Decider pattern that Event Modeling aggregates map to in the specification and in the code.
 Commands discovered through Event Modeling become inputs to the `decide` function, events become outputs, and aggregate roots become Decider modules with private state.
 
 `preferences-railway-oriented-programming` composes validation rules discovered through Given-When-Then scenarios into type-safe error handling pipelines, translating behavioral specifications into Result types and validation chains.
@@ -49,7 +47,7 @@ The output is informal artifacts like sticky notes suitable for team alignment, 
 
 Use Event Modeling when you need implementation-ready specifications with field-level schemas.
 Event Modeling's 7-step process includes its own discovery phase (Step 1: Brainstorming) that generates events through AI-assisted prompts or collaborative input.
-The methodology produces typed command schemas, read model definitions, Given-When-Then scenarios, and bounded context assignments suitable for code generation.
+The methodology produces typed command schemas, read model definitions, Given-When-Then scenarios, and bounded context assignments, ready to be written into the Lean specification.
 Teams can start Event Modeling from scratch using natural language workflow descriptions without prior discovery work.
 
 Optionally combine both techniques when you want collaborative discovery to inform specification.
@@ -272,8 +270,7 @@ The Qlerify approach separates swimlanes (actor perspective: who performs action
 
 This separation prevents conflating actor flow with system boundaries, a common source of confusion when the same visual element represents both user journeys and deployment units.
 
-The bounded context assignments directly map to EventCatalog services during transformation.
-Each context becomes a service directory containing its aggregate roots as entities.
+In the specification, each bounded context is a namespace or module of its own that holds the types and functions of its aggregates.
 
 ### Step 7: Elaborate Scenarios
 
@@ -326,7 +323,7 @@ Incorrect mappings cause artifacts to appear in wrong swim lanes or wrong colors
 
 Unlike manual EventStorming where sticky notes carry only names, Qlerify AI generates field names, data types (uuid, timestamp, int, boolean, string, enum), primary keys, cardinality (one-to-one, one-to-many, many-to-one, many-to-many), related entities (foreign key references), and example data for enums and validation.
 
-Field-level detail enables direct UI mockup rendering in the sidebar, schema export to EventCatalog with JSON Schema, and code generation with typed signatures.
+Field-level detail enables direct UI mockup rendering in the sidebar, and it gives the fields and their types when the model is written into the Lean specification.
 
 ### Workflow generation
 
@@ -348,9 +345,35 @@ Teams review and refine suggestions using the field selector to add or remove fi
 
 Use cases include generating Location entity fields after creating translation read model, generating Booking query fields after creating automation read model, and filling in details when AI's initial generation missed entity complexity.
 
+## The model in the Lean specification
+
+The event model lives in the project's type-checked Lean specification, and code is written from it afterwards.
+`spec-anchored-architecture` says how such a specification is kept; this section says what an event model puts into it.
+
+| In the event model | In the specification |
+|---|---|
+| Actors, automation included | A type of actors, and a function that says which actor may give a command |
+| Commands and events with their fields | One inductive type for each of the two |
+| Reasons why a command is refused | An inductive type of refusals |
+| Rules of an aggregate | `decide`, which answers a command with events or a refusal |
+| Read models | Functions from the events to what the actor sees |
+| Translation of an external event | A type for the incoming data, and a function from it to a command or to nothing |
+| Automation | A function from a read model to the commands to give |
+| A workflow in time | A named list of steps, each saying who gives which command, which Lean runs |
+| Given-When-Then scenarios | Examples that Lean checks |
+| Bounded contexts | A namespace or module each |
+| Hotspots and open rules | A signature in a structure, without a definition |
+
+A workflow that uses a renamed command no longer compiles, and a scenario that a changed rule contradicts fails.
+[references/model-in-lean.md](references/model-in-lean.md) is a small model to start from; it leaves out translation, automation that reads a read model, and open rules.
+
+Whatever was used to find the model, sticky notes, a diagram or Qlerify, does not hold it.
+The model is written into the specification from a Qlerify export by hand, and later changes are made in the specification first.
+
 ## Mapping Event Modeling artifacts to algebraic types
 
-Event Modeling artifacts map systematically to formal type-level specifications suitable for implementation, preserving algebraic structure discovered during specification.
+Event Modeling artifacts map systematically to types and functions, preserving algebraic structure discovered during specification.
+The Haskell, Rust and Python below show the shape of the code; the types and rules it follows are settled in the Lean specification first.
 
 ### Events as free monoid elements
 
@@ -565,6 +588,7 @@ def test_gps_coordinates_beyond_boundary_trigger_departure(distance, timestamp):
 ```
 
 The collection of GWT scenarios suggests properties that should hold universally, guiding property test generation.
+The same scenarios stand as checked examples in the specification, and `refinement-driven-development` says how to run the specification and the code on the same cases.
 
 ## Translation and automation pattern details
 
@@ -627,8 +651,9 @@ Both patterns require GWT scenarios to capture business logic that simple comman
 
 ## D2 diagram artifacts
 
-D2 diagrams are text-based, version-controllable pictures of the event model, derived from the Qlerify JSON export where there is one.
-EventCatalog documentation is generated from that export and never from a diagram.
+A diagram is a picture of the event model, drawn from a workflow in the specification with one lane for each actor; it is never the model itself.
+Draw a quick one in Mermaid and a designed one in Typst, as `preferences-architecture-diagramming` says.
+D2 is described here for projects that use it; its colors and lanes apply in the other formats too.
 
 ### Color conventions for Event Modeling elements
 
@@ -752,20 +777,18 @@ A second D2 diagram shows aggregate roots (yellow boxes) grouped into bounded co
 Step 7 (Elaborate Scenarios) adds GWT annotations to event nodes or produces separate scenario diagrams.
 GWT scenarios appear as purple boxes connected to events or as structured text annotations on event nodes.
 
-### Integration with Qlerify and EventCatalog workflow
+### Diagrams during a session
 
-D2 diagrams integrate with Qlerify and EventCatalog transformation workflows:
-
-D2 diagrams can be generated from Qlerify JSON exports through transformation scripts that map Qlerify card types to D2 color conventions, swimlanes to D2 containers, and timeline arrows to D2 edges.
+Where a session uses Qlerify, D2 diagrams can be generated from its JSON export through transformation scripts that map Qlerify card types to D2 color conventions, swimlanes to D2 containers, and timeline arrows to D2 edges.
 
 LLMs can create D2 diagrams directly during facilitation sessions when Qlerify is unavailable or when diagram-as-code workflow is preferred, generating actor swimlanes and artifact nodes from natural language descriptions.
-Such a diagram is a sketch: enter the model in Qlerify and export it before generating documentation.
-
-EventCatalog MDX is generated from the Qlerify JSON export alone; the D2 diagram is another output of the same export, not an input.
+Such a diagram is a sketch: write the model into the Lean specification before any code is written from it.
 
 D2 source enables diff-based review of Event Model changes through git commits, making architectural evolution visible through text diffs rather than requiring visual comparison tools.
 
-## Process workflow for Claude Code guidance
+## Process workflow for guiding a session
+
+The steps below name Qlerify's controls; without Qlerify, ask the same questions and write the answers into the Lean specification directly.
 
 ### Pre-session setup
 
@@ -829,17 +852,16 @@ Filter by release to validate end-to-end coherence, checking for orphaned events
 
 ### Session wrap-up
 
-Export artifacts including workflow as JSON for EventCatalog transformation, workflow as PDF or image for documentation, and User Story Map view per release for sprint planning.
+Write the model into the Lean specification, by hand from the Qlerify export where Qlerify was used, and type-check it.
+Export the workflow as PDF or image where people want a picture of the session, and the User Story Map view per release for sprint planning.
 
-Coach next steps including validating with domain experts especially GWT scenarios and translation logic, completing Domain Model if code generation desired, transforming to EventCatalog for team documentation, generating code skeleton via Qlerify AI code gen if applicable, and implementing business logic using GWT scenarios as test cases.
+Coach next steps including validating the workflows, scenarios and translation logic of the specification with domain experts, settling the rules it still leaves open, writing the code from it, and running the code on the GWT scenarios as test cases.
 
 ## See also
 
 `preferences-collaborative-modeling` provides facilitation techniques for EventStorming and Domain Storytelling that precede Event Modeling in the discovery workflow, surfacing domain events and bounded contexts before systematic specification.
 
-`preferences-event-catalog-qlerify` documents the transformation workflow from Qlerify JSON exports to EventCatalog MDX artifacts with JSON Schema, consuming the specifications produced by Event Modeling sessions.
-
-`preferences-event-catalog-tooling` describes EventCatalog concepts and algebraic documentation patterns including Decider pattern implementation and free monoid event streams that Event Modeling artifacts map to.
+`spec-anchored-architecture` describes how the Lean specification that holds the event model is kept in step with the code.
 
 `preferences-discovery-process` positions Event Modeling within the DDD 8-step workflow, showing how Event Modeling appears in steps 2-7 after initial EventStorming establishes domain landscape.
 
@@ -847,7 +869,7 @@ Coach next steps including validating with domain experts especially GWT scenari
 
 `preferences-railway-oriented-programming` composes validation rules from GWT scenarios into Result types and error handling pipelines, translating behavioral specifications into type-safe implementations.
 
-`preferences-schema-versioning` provides evolution strategies when extending JSON Schemas generated from Event Modeling beyond initial field-level specifications.
+`preferences-schema-versioning` provides evolution strategies for the schemas of events that are already stored or published.
 
 Adam Dymitruk's Event Modeling methodology: https://eventmodeling.org/posts/what-is-event-modeling/
 

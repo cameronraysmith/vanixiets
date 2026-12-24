@@ -199,7 +199,7 @@ It connects the engine (DataFusion, DuckDB or Polars), on-disk storage (Lance or
 Arrow record batches serve as the universal in-memory interchange format.
 Within a process, results cross language boundaries through Arrow's C Data Interface without serialization or copying, where both libraries implement it.
 DataFusion, DuckDB, Polars, pyarrow and arrow-rs do; Arrow.jl did not in December 2026, so a hand-over to or from Julia needs its own route (`preferences-python-development` has one).
-Parquet files memory-map to Arrow with predicate pushdown, so the transition from storage to compute avoids unnecessary materialization.
+Parquet is decoded into Arrow when it is read, and predicate pushdown skips the row groups a query cannot need, so less is decoded.
 Arrow IPC enables efficient cross-process and cross-language data transfer, and GPU streaming via Arrow IPC or GDS/KvikIO saturates GPU compute without CPU-side bottlenecks.
 
 The practical consequence is that a consumer that speaks Arrow, such as a Python dataframe library or a Rust web server, receives query results with no intermediate representation.

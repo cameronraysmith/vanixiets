@@ -353,7 +353,7 @@ mod tests {
 
 ## Test execution and tooling
 
-Use `cargo test` to run all tests before committing.
+Before committing, run the tests the change can reach, for example `cargo test -p <crate>` for a crate and again for the crates that depend on it; run `cargo test --workspace` when the change reaches the whole workspace or you cannot tell.
 
 Consider `cargo nextest` for faster test execution with better output:
 

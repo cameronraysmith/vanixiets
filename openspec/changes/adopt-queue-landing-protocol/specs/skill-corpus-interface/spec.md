@@ -83,7 +83,7 @@ The first-party callers listed below SHALL point to this owner and SHALL remove 
 - `version-control-and-forge/.apm/skills/jj-version-control/diamond-workflow.md`
 - `version-control-and-forge/.apm/skills/jj-version-control/tiered-ceremony.md`
 - `agent-context-vanixiets/.apm/instructions/10-repository-overview.instructions.md`
-- `preferences-nix-and-secrets/.apm/skills/preferences-nix-ci-cd-integration/references/buildbot-nix-configuration.md`
+- `preferences-nix-and-secrets/.apm/skills/preferences-nix-ci-cd-integration/references/nixbot-configuration.md`
 - `preferences-nix-and-secrets/.apm/skills/preferences-nix-ci-cd-integration/references/migration-pattern.md`
 
 All listed paths are relative to `modules/home/ai/plugins/`.

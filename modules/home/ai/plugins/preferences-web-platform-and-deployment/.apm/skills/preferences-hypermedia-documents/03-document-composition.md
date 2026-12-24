@@ -73,7 +73,8 @@ Cross-document view transitions require Chrome, Edge, or Safari as of 2026; Fire
 
 ### Authoring principles
 
-Write SVG by hand or with minimal tooling rather than relying on GUI editor output.
+Make a designed or mathematical figure in Typst and embed it as SVG (see "Figures made in Typst" below); `preferences-architecture-diagramming` names the format for the other kinds.
+Write a small graphic, or one that must follow the document's theme, by hand or with minimal tooling rather than relying on GUI editor output.
 Use `viewBox` for intrinsic scaling so the graphic adapts to its container without fixed dimensions.
 Structure content with `<g>` groups and meaningful `id` attributes for readability and targetability.
 Use `currentColor` for strokes and fills that should inherit the document text color.
@@ -116,6 +117,17 @@ Include `<title>` and `<desc>` as the first children for accessibility.
 Add `role="img"` and `aria-labelledby` on the root `<svg>` element.
 Keep each SVG file focused on a single diagram.
 Avoid Inkscape and Illustrator bloat; if using a GUI tool, clean output with svgo before committing.
+
+### Figures made in Typst
+
+The document stays HTML; Typst, with CeTZ for shapes and Fletcher for nodes and arrows, makes only the figure inside it.
+Set the page to the figure's own size with no background, `#set page(width: auto, height: auto, margin: 0pt, fill: none)`, and compile it with `typst compile --format svg`.
+Use a margin of a few points where strokes reach the edge, or they are cut off.
+Keep the `.typ` source beside the SVG, and change the source, never the SVG.
+
+Embed the result with `<img>` and an `alt` text that says what the figure shows, because Typst draws labels as shapes and not as text.
+Its colors are fixed when it is compiled, so the document's theme does not reach them.
+Where the figure must work in light and dark mode, let the source choose its colors from `sys.inputs`, compile it once for each (`--input theme=dark`), and select with `<picture>` and `prefers-color-scheme`.
 
 ### Import methods
 
@@ -352,8 +364,8 @@ The "layer" column references the progressive enhancement layers defined in the 
 | Math mode / `$...$` | `<math>` (MathML) | 0 |
 | `#pause` / `\pause` | CSS animation delay + `@starting-style` or intersection observer | 2/5 |
 | `#figure` / `\includegraphics` | `<figure><img>` or inline `<svg>` | 0 |
-| CeTZ diagrams | Hand-authored SVG | 0 |
-| Fletcher node-edge diagrams | SVG with `<g>` groups, `<marker>` arrowheads, `<path>` edges | 0 |
+| CeTZ diagrams | The same Typst source compiled to SVG, in `<figure><img>` | 0 |
+| Fletcher node-edge diagrams | The same Typst source compiled to SVG, in `<figure><img>` | 0 |
 | `#footnote` / `\footnote` | Popover API with anchor positioning | 2 |
 | Theorem environments | Semantic HTML with CUBE CSS blocks and `data-*` exceptions | 0/1 |
 | `#bibliography` / `\bibliography` | `<footer>` with reference list or inline citations | 0 |
@@ -370,9 +382,10 @@ The "layer" column references the progressive enhancement layers defined in the 
 The web approach trades Typst's precise typographic control for progressive enhancement, addressability, and platform-native rendering.
 Every slide and section is a URL, every element participates in the browser's accessibility tree, and the content degrades gracefully when advanced CSS features are unavailable.
 
-Complex CeTZ and Fletcher diagrams require hand-translation to SVG, which is more verbose than the source DSL but produces human-readable, themeable output that participates in the document cascade.
-The SVG authoring patterns described earlier in this document apply directly.
+CeTZ and Fletcher diagrams keep their source and are embedded as compiled SVG, as described above.
+Redraw one by hand only where it has to take part in the document cascade, for example to animate its parts.
 
 Mathematical notation via MathML covers the vast majority of scientific use cases.
-Only advanced LaTeX macro packages lack direct MathML equivalents: tikz-cd commutative diagrams, specialized notation systems like Feynman diagrams, and custom macro-heavy workflows that depend on TeX's macro expansion model.
-For those cases, KaTeX or MathJax provide a progressive enhancement bridge while MathML handles the common path.
+Commutative diagrams and Feynman diagrams are figures: make them in Typst.
+Only custom macro-heavy workflows that depend on TeX's macro expansion model lack a direct MathML equivalent.
+For those, KaTeX or MathJax provide a progressive enhancement bridge while MathML handles the common path.

@@ -210,18 +210,18 @@ Working notes in `docs/notes/` are a separate, ephemeral thing: drafts that get 
 
 ### Markdown formatting conventions
 
+The documentation system decides how a page gets its title.
+mdBook, GitHub and other plain Markdown renderers take a first-level heading, `# Title: subtitle`; mdBook does not process YAML frontmatter and would show it as content.
 Some documentation generators like Astro Starlight require markdown files to use YAML frontmatter with a title like
 ```yaml
 ---
 title: "Title: subtitle"
 ---
 ```
-instead of the `# Title: subtitle` format.
-As such it's best to primarily use this convention when authoring markdown.
+instead of the heading.
 Note that quotes are required in YAML when the title contains special characters like colons; simple titles without special characters don't require quotes.
 Not all markdown documents require subtitles—the subtitle format is shown here for completeness to demonstrate proper quoting.
 
-Plain markdown systems (GitHub, static markdown) also support frontmatter titles, making this convention broadly compatible.
 When working in a documentation directory, check for frontmatter in existing files to confirm the convention in use.
 If files contain `title:` in YAML frontmatter, use `##` to start content sections to avoid duplicate titles in rendered output.
 
@@ -291,7 +291,7 @@ These fields are optional but recommended for any document in `docs/` that persi
 
 - `created: YYYY-MM-DD` — date the document was first authored.
 - `last-validated: YYYY-MM-DD` — date the document's content was last reviewed and confirmed accurate, independent of incidental edits (typo fixes, formatting). Session-checkpoint updates this field for documents reviewed during a session. Session-orient uses it for staleness scanning: a file modified recently for formatting but last validated months ago is stale; an unmodified file validated recently is not.
-- `superseded-by: <path or description>` — marks a document as replaced by another. Documents with this field older than 30 days should be deleted or archived during session-orient health checks.
+- `superseded-by: <path or description>` — marks a document as replaced by another. Delete or archive such a document once nothing still relies on what only it says; session-orient health checks bring candidates up.
 
 ### Conflict detection and resolution
 
