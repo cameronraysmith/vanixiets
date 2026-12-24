@@ -41,6 +41,9 @@ in
 
             # Approval and interaction
             approval_policy = "on-request";
+            # Unset, eligible OpenAI sessions send approval requests to an
+            # automatic reviewer instead of the user since codex 0.180.0.
+            approvals_reviewer = "user";
             file_opener = "none";
             # preferred_auth_method was removed upstream; ConfigToml accepts but
             # silently drops unknown keys (no serde deny_unknown_fields). Auth
