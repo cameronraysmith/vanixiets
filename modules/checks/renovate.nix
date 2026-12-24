@@ -28,10 +28,31 @@
 # whereas a file passed as an argument is treated as *global* self-hosted
 # config unless `--no-global` is also given (lib/config-validator.ts). Our file
 # is repo config, so auto-detection is the honest invocation.
-{ ... }:
+#
+# Evaluation also holds the rule that sets minimumReleaseAge to exactly the
+# pinned packages (pkgs/by-name/*/pin.json) the default dev shell lists.
+{ lib, ... }:
 {
   perSystem =
-    { pkgs, system, ... }:
+    {
+      pkgs,
+      self',
+      system,
+      ...
+    }:
+    let
+      byName = ../../pkgs/by-name;
+      shell = map (drv: drv.outPath or null) self'.devShells.default.nativeBuildInputs;
+      shellPins = lib.filter (
+        name:
+        builtins.pathExists (byName + "/${name}/pin.json")
+        && lib.elem (self'.packages.${name}.outPath or "") shell
+      ) (lib.attrNames (builtins.readDir byName));
+      aged = lib.concatMap (rule: rule.matchDepNames) (
+        lib.filter (rule: rule ? minimumReleaseAge)
+          (lib.importJSON ../../.github/renovate.json).packageRules
+      );
+    in
     {
       testSizes.checks =
         {
@@ -44,6 +65,8 @@
         }
         .${system} or { };
       checks.renovate-config =
+        assert lib.assertMsg (lib.sort lib.lessThan aged == shellPins)
+          "renovate-config: .github/renovate.json ages ${toString aged}, but the dev shell's pinned packages are ${toString shellPins}";
         pkgs.runCommand "renovate-config"
           {
             nativeBuildInputs = [ pkgs.renovate ];

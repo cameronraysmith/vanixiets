@@ -37,6 +37,10 @@ def unb64(text):
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
+def pull_request(head):
+    return {"number": len(opened), "node_id": f"PR_{head}", "head": {"ref": head}}
+
+
 def jwt_problem(auth):
     """None if `auth` carries a JWT the test App signed, else why not."""
     if not auth or not auth.startswith("Bearer "):
@@ -117,7 +121,13 @@ class Forge(http.server.BaseHTTPRequestHandler):
                     return self.reply(404, {"message": "Not Found"})
                 return self.reply(200, {"id": INSTALLATION, "app_id": int(app_id)})
             return self.reply(201, {"token": MINTED, "permissions": body.get("permissions")})
+        if path == "/api/graphql" and "enablePullRequestAutoMerge(" in body["query"]:
+            body = {"enablePullRequestAutoMerge": body["variables"]}
         self.record("minted" if auth == f"Bearer {MINTED}" else auth, body)
+        if path == "/api/graphql":
+            return self.reply(200, {"data": {}})
+        if (self.command, path) == ("GET", f"{API}/repos/{OWNER}/{REPO}/pulls"):
+            return self.reply(200, [pull_request(head) for head in opened])
         if (self.command, path) == ("POST", f"{API}/repos/{OWNER}/{REPO}/pulls"):
             if body["head"] in opened:
                 return self.reply(422, {
@@ -125,7 +135,7 @@ class Forge(http.server.BaseHTTPRequestHandler):
                     "errors": [{"message": f"A pull request already exists for {OWNER}:{body['head']}."}],
                 })
             opened.add(body["head"])
-            return self.reply(201, {"number": len(opened)})
+            return self.reply(201, pull_request(body["head"]))
         if (self.command, path) == ("DELETE", f"{API}/installation/token"):
             return self.reply(204)
         return self.reply(404, {"message": "Not Found"})
