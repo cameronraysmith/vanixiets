@@ -196,6 +196,7 @@ in
       place = "cloudflare";
       procedure = "reissue-prompt";
       class = "cloud-admin";
+      ends = "unknown";
       overlap = true;
       mirrors = [ "vars:vanixiets-effects-secrets/secrets" ];
     };
@@ -209,6 +210,7 @@ in
       place = "unrecorded";
       procedure = "reissue-prompt";
       class = "forge-token";
+      ends = "unknown";
       mirrors = [ "vars:vanixiets-effects-secrets/secrets" ];
     };
     "vars:vanixiets-effects-secrets/r2-evidence-access-key-id" = {
@@ -221,6 +223,7 @@ in
       place = "cloudflare";
       procedure = "reissue-prompt";
       class = "cloud-admin";
+      ends = "unknown";
       overlap = true;
       mirrors = [ "vars:vanixiets-effects-secrets/secrets" ];
     };

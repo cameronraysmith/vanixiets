@@ -41,7 +41,7 @@ Decisions tagged `D<n>` are developed in `design.md`; the inventory behind the c
   - 730 days for signing keys, host identities and reader keys.
   - 1095 days for CA keys.
   - Memorized passwords and data-at-rest keys rotate on events only.
-  - A removed reader holding a live value makes that value due now, unless its key is recorded as destroyed, as the retired development key is (D8).
+  - A removed reader holding a live value makes that value due now, unless its key is recorded as destroyed (D8).
 - **One report, batched by place (D6, D7).** `nix run .#secret-rotation-report`, run from the checkout, prints the due and overdue secrets:
   - one batch per place: one console account, or one clan regenerate-and-deploy per host set;
   - ordered inside a batch so consumers move before the old value is revoked;

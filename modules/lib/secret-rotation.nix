@@ -159,6 +159,11 @@ let
           default = false;
           description = "True asserts it is established that the issuer holds the old and the new value live at once; false asserts nothing and is the safe reading.";
         };
+        ends = mkOption {
+          type = types.nullOr (types.either (types.enum openEnds) calendarDate);
+          default = null;
+          description = "The UTC date on which the issuer ends the value, as YYYY-MM-DD; `never` when it ends the value at no date, `unknown` when nobody has established it. An issued value of a class with the trigger `issuer-expiry` states one of these unless `probe` reads its end; null states nothing. The fleet alert rules SecretValueEndsSoon and SecretValueEnded read the dates, so a replacement updates this with the value.";
+        };
         mirrors = mkOption {
           type = types.listOf (types.enum (lib.remove name (lib.attrNames cfg.secrets)));
           default = [ ];
@@ -208,6 +213,17 @@ let
           description = "Where `secret-rotation-report --omp-grants` reads the sign-in time of an omp grant of a class the issuer ends a fixed time after sign-in; null leaves its date unknown.";
         };
       };
+    };
+
+  openEnds = [
+    "never"
+    "unknown"
+  ];
+  # Only days the calendar has: the alert rules compute with the date.
+  calendarDate =
+    types.strMatching "20[0-9]{2}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))|20([02468][048]|[13579][26])-02-29"
+    // {
+      description = "date of the calendar written YYYY-MM-DD";
     };
 
   readerKeyModule = {
@@ -302,7 +318,8 @@ let
   # Store and select must agree with the id, which the report and the checks
   # match against the tree; a generator is entered whole or file by file,
   # never both; a value of a class whose values are never replaced has no
-  # procedure and may have no place, and every other value has both. Each
+  # procedure and may have no place, and every other value has both; an
+  # issued value that its issuer may end says when, or that nobody knows. Each
   # rule returns its problems as data, and `refuse` is the one place that
   # throws them.
   entryProblems =
@@ -333,6 +350,12 @@ let
         ++ lib.optional (
           !classes.${s.class}.neverReplaced && s.place == null
         ) "${id}: class ${s.class} needs a place, or place unrecorded"
+        ++ lib.optional (
+          s.origin == "issued"
+          && lib.elem "issuer-expiry" classes.${s.class}.triggers
+          && s.probe == null
+          && s.ends == null
+        ) "${id}: an issued value of class ${s.class} needs ends: a date (YYYY-MM-DD), never or unknown"
         ++ (
           let
             whole = "vars:${lib.head (lib.splitString "/" s.select)}";
@@ -404,6 +427,11 @@ in
     places = placeProblems;
     entries = entryProblems;
   };
+
+  # id -> date, for each live value with a dated end.
+  config.flake.lib.secretEnds = lib.mapAttrs (_: s: s.ends) (
+    lib.filterAttrs (_: s: !s.retired && s.ends != null && !lib.elem s.ends openEnds) cfg.secrets
+  );
 
   config.flake.secretRotation.resolved = lib.mapAttrs (
     _: s:

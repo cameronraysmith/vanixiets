@@ -92,6 +92,10 @@ let
       program = mutant "issuer-expiry-dropped" "and procedure != \"relogin\"" "and False";
       test = "Steps.test_another_forge_token_gets_the_issuer_expiry";
     };
+    issuer-end-ignored = {
+      program = mutant "issuer-end-ignored" "if by_end <= as_of:" "if False:";
+      test = "Sections.test_a_value_is_due_on_the_day_its_issuer_ends_it";
+    };
     data-only-compared = {
       program =
         mutant "data-only-compared" "values[\"/\".join(prefix)] = node"

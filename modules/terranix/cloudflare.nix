@@ -277,6 +277,7 @@
     place = "cloudflare";
     procedure = "reissue-clan-secret";
     class = "cloud-admin";
+    ends = "unknown";
     overlap = true;
   };
 }

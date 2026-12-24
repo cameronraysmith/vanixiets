@@ -119,6 +119,7 @@
       place = "cloudflare";
       procedure = "reissue-prompt";
       class = "cloud-admin";
+      ends = "unknown";
       overlap = true;
       mirrors = [ "vars:ironstar-effects-secrets/secrets" ];
     };
@@ -132,6 +133,7 @@
       place = "unrecorded";
       procedure = "reissue-prompt";
       class = "forge-token";
+      ends = "unknown";
       mirrors = [ "vars:ironstar-effects-secrets/secrets" ];
     };
     "vars:ironstar-effects-secrets/secrets" = {

@@ -756,7 +756,7 @@ Those are covered by cinnabar's build-time check, its deploy and `caddy-root-che
 
 `alert-rule-sql`, a small test on Pyrite or Magnetite (`uid-range`), runs the telemetry store from `flake.modules.nixos.greptimedb` in one systemd-nspawn container with the devloop tables its rules read, and answers fleet-alert rules' SQL over fixture rows as the read-only `regulator` account.
 What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
-Run it before merging a change to any SQL alert rule, or to the GreptimeDB package or its version.
+Run it before merging a change to any SQL alert rule, to `SecretValueEndsSoon` or `SecretValueEnded`, which it runs as PromQL over constants, or to the GreptimeDB package or its version.
 It takes every SQL rule from the rule table by its `language`, and fails one whose plan lets this store version return a group in several rows, each with part of its count.
 It checks the answers of `CheckOutgrewItsClass`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, and `SshLoginRecordSilent`; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
 Its script takes 9 to 14 s on Pyrite.

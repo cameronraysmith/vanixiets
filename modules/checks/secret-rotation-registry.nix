@@ -166,21 +166,43 @@ let
     "vars:alpha" = {
       store = "vars";
       select = "alpha";
+      origin = "generated";
       class = "token";
       procedure = "regenerate";
       place = "console";
+      probe = null;
+      ends = null;
+    };
+    "sops:beta" = {
+      store = "clan-secret";
+      select = "beta";
+      origin = "issued";
+      class = "token";
+      procedure = "reissue-clan-secret";
+      place = "console";
+      probe = null;
+      ends = "unknown";
     };
     "legacy:secrets/shared.yaml#ID" = {
       store = "legacy";
       select = "secrets/shared.yaml#ID";
+      origin = "issued";
       class = "identifier";
       procedure = null;
       place = null;
+      probe = null;
+      ends = null;
     };
   };
   classes = {
-    token.neverReplaced = false;
-    identifier.neverReplaced = true;
+    token = {
+      neverReplaced = false;
+      triggers = [ "issuer-expiry" ];
+    };
+    identifier = {
+      neverReplaced = true;
+      triggers = [ ];
+    };
   };
   exactly = expected: got: {
     judge =
@@ -255,6 +277,15 @@ let
     placeMissing = entriesCase [ "vars:alpha: class token needs a place, or place unrecorded" ] {
       "vars:alpha".place = null;
     };
+    issuedWithoutEnds = entriesCase [
+      "sops:beta: an issued value of class token needs ends: a date (YYYY-MM-DD), never or unknown"
+    ] { "sops:beta".ends = null; };
+    probedWithoutEnds = entriesCase [ ] {
+      "sops:beta" = {
+        ends = null;
+        probe.host = "host";
+      };
+    };
     bothForms =
       entriesCase
         [
@@ -280,6 +311,21 @@ let
     });
     procedureMisspelt = refusalCase 1 (alpha {
       procedure = "regnerate";
+    });
+    endsNever = refusalCase 0 (alpha {
+      ends = "never";
+    });
+    endsLeapDay = refusalCase 0 (alpha {
+      ends = "2028-02-29";
+    });
+    endsNoLeapDay = refusalCase 1 (alpha {
+      ends = "2027-02-29";
+    });
+    endsNoSuchDay = refusalCase 1 (alpha {
+      ends = "2027-04-31";
+    });
+    endsMisspelt = refusalCase 1 (alpha {
+      ends = "unkown";
     });
     unrecordedBesideCustody = refusalCase 1 {
       readerKeys.reader.custody = [

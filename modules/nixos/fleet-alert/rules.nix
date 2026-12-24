@@ -150,8 +150,40 @@ in
       # Logins before it are recorded and not judged. It is a fixed start,
       # not a moving window, and is never raised to silence a post.
       loginJudgedFrom ? null,
+      # The registered end dates (YYYY-MM-DD) SecretValueEndsSoon and
+      # SecretValueEnded judge, by secret id. A parameter so tests can plant
+      # dates.
+      secretEnds ? config.flake.lib.secretEnds,
     }:
     let
+      # Unix time at which a date (YYYY-MM-DD) begins in UTC: Howard Hinnant's
+      # days_from_civil, https://howardhinnant.github.io/date_algorithms.html
+      dateEpoch =
+        date:
+        let
+          part = map lib.toIntBase10 (lib.splitString "-" date);
+          month = builtins.elemAt part 1;
+          y = builtins.head part - (if month <= 2 then 1 else 0);
+          m = if month > 2 then month - 3 else month + 9;
+        in
+        86400 * (365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + builtins.elemAt part 2 - 719469);
+      # One constant series per dated secret, its value the date's Unix time.
+      # Ids go unescaped into a PromQL string that label_replace also expands
+      # `$` in. An expression the store refuses freezes the whole fleet
+      # database, so with no date this is one that selects nothing.
+      secretEndSeries =
+        let
+          ids = builtins.attrNames secretEnds;
+          series =
+            id:
+            ''label_replace(label_replace(vector(${
+              toString (dateEpoch secretEnds.${id})
+            }), "secret", "${id}", "", ""), "ends", "${secretEnds.${id}}", "", "")'';
+        in
+        assert lib.assertMsg (lib.all (id: builtins.match "[A-Za-z0-9:#/._@+-]+" id != null) ids)
+          "fleetAlertRules: the ids of secrets with an end date must match [A-Za-z0-9:#/._@+-]+, so the expression needs no escape; got ${builtins.toJSON ids}";
+        if ids == [ ] then "(vector(0) > 0)" else "(${lib.concatMapStringsSep " or " series ids})";
+
       # A host is expected, or always-on, only once it collects (S4 design
       # D6, D9), and only for the selectors its platform writes (design D9):
       # darwin writes no available memory, paging, ZFS, OOM or systemd series.
@@ -780,6 +812,22 @@ in
           for = "10m";
           severity = "warning";
           annotations.summary = "No R2 usage poll has succeeded for over 2 h; check r2-usage.service's journal on the host, and that its cloudflare-analytics token still has Account Analytics Read";
+        }
+        # Holds past the end, so that no RESOLVED reads as a replacement when
+        # the date comes; a later date in the registry resolves both.
+        {
+          alert = "SecretValueEndsSoon";
+          expr = "ceil((${secretEndSeries} - time()) / 86400) <= 14";
+          for = "0s";
+          severity = "warning";
+          annotations.summary = "The issuer of this secret ends its value on the date in ends, and the value is the days left. Issue a new one before then and record its end date as `ends` of the secret's entry in flake.secretRotation, whose place says where it is issued; `nix run .#secret-rotation-report` prints the steps once it is due. This resolves when magnetite is deployed with the later date";
+        }
+        {
+          alert = "SecretValueEnded";
+          expr = "floor((time() - ${secretEndSeries}) / 86400) >= 0";
+          for = "0s";
+          severity = "warning";
+          annotations.summary = "The date in ends has come, so the issuer has ended this secret's value or ends it today, and whatever uses it is refused; the value is the days since. If it was replaced, record the new value's end date as `ends` of its entry in flake.secretRotation; otherwise replace it now, with the steps `nix run .#secret-rotation-report` prints. This resolves when magnetite is deployed with the later date";
         }
         {
           alert = "WeeklyPipelineTest";

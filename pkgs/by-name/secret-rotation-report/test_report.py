@@ -437,6 +437,25 @@ class Sections(unittest.TestCase):
         self.assertEqual(report.classify(value, {}, self.certificate, [], datetime.date(2026, 4, 1))[0], "due")
         self.assertEqual(report.classify(value, {}, self.certificate, [], datetime.date(2026, 3, 31))[0], "later")
 
+    def test_a_value_is_due_on_the_day_its_issuer_ends_it(self):
+        value = {"date": datetime.date(2026, 1, 1), "removed": []}
+        entry = {"ends": "2026-02-01"}
+        section, _, reasons = report.classify(value, entry, self.token, [], datetime.date(2026, 2, 1))
+        self.assertEqual((section, reasons), ("due", ["its issuer ends it on 2026-02-01"]))
+        self.assertEqual(report.classify(value, entry, self.token, [], datetime.date(2026, 1, 31))[0], "later")
+
+    def test_an_unknown_end_is_a_question(self):
+        s = Scratch()
+        try:
+            s.create("secrets/multi.yaml", {"one": "1"}, "alpha")
+            s.commit("create")
+            for ends, kinds in (("unknown", ["ends"]), ("never", []), ("2099-01-01", [])):
+                secrets = legacy("secrets/multi.yaml", "one", ends=ends)
+                built = report.build(registry(secrets), report.Tree(s.root), DAY, None, None)
+                self.assertEqual([p["kind"] for p in built["problems"]], kinds)
+        finally:
+            s.close()
+
     def test_a_fixture_is_never_due_even_with_a_removed_reader(self):
         value = {"date": datetime.date(2020, 1, 1), "removed": ["age1someone"]}
         self.assertEqual(report.classify(value, {}, self.fixture, [], DAY)[0], "never")
@@ -577,6 +596,16 @@ class Steps(unittest.TestCase):
 
     def test_another_forge_token_gets_the_issuer_expiry(self):
         self.assertIn(self.expiry, report.steps(self.issued("reissue-legacy", "github-cameron")))
+
+    def test_a_value_with_an_end_is_told_to_record_the_new_one(self):
+        r = self.issued("reissue-legacy", "github-cameron")
+        record = (
+            "Last, record the date the issuer ends the new value, or never, as `ends` of its entry "
+            "and deploy magnetite, whose alerts keep the old date until then."
+        )
+        self.assertNotIn(record, report.steps(r))
+        r["ends"] = "2026-02-01"
+        self.assertEqual(report.steps(r)[-1], record)
 
 
 class Custody(unittest.TestCase):

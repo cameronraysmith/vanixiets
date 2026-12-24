@@ -193,6 +193,7 @@ in
       place = "cloudflare";
       procedure = "reissue-prompt";
       class = "cloud-admin";
+      ends = "unknown";
       overlap = true;
     };
     "vars:greptimedb-users" = {

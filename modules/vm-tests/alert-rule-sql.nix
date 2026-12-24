@@ -42,6 +42,11 @@
 # sshd rules none of them. Each mutant changes the answer by exactly what
 # its condition decides.
 #
+# SecretValueEndsSoon and SecretValueEnded, in PromQL over constants and no
+# table: over planted dates the store returns the secrets that end within 14
+# days, with their labels, and those whose date has come, and with no date
+# registered it answers both with no series.
+#
 # Every SQL rule of the table, over the fixtures' names and thresholds: the
 # store's plan for it reads no table in PerSeries partitions, which this
 # store version takes for whole groups where they are parts. A control query
@@ -245,6 +250,27 @@ let
   attachRule =
     ruleIn "TernAttachWithUndeclaredKey"
       (self.lib.fleetAlertRules ({ inherit lib; } // loginArgs)).rules;
+  # The test script moves these dates to where their names say.
+  secretEnds = {
+    "vars:fx-passed" = "2030-01-01";
+    "sops:fx/in-13-days" = "2030-01-02";
+    "legacy:fx.yaml#in-15-days" = "2030-01-03";
+  };
+  secretRulesOver =
+    ends:
+    lib.genAttrs [ "SecretValueEndsSoon" "SecretValueEnded" ] (
+      alert:
+      let
+        rule =
+          ruleIn alert
+            (self.lib.fleetAlertRules {
+              inherit lib;
+              secretEnds = ends;
+            }).rules;
+      in
+      assert rule.language == "promql" && rule.database == "fleet";
+      rule.expr
+    );
   sqlRules = map (r: { inherit (r) alert database expr; }) (
     lib.filter (r: (r.language or "") == "sql")
       (self.lib.fleetAlertRules (
@@ -1089,6 +1115,42 @@ in
                     got = silent(SILENT.replace(old, new))
                     assert got == expected, f"mutant {name} read {got}"
                     print(f"mutant {name} rejected: it returns {got}", flush=True)
+
+            SECRET_RULES = json.loads(${builtins.toJSON (builtins.toJSON (secretRulesOver secretEnds))})
+            NO_SECRET_RULES = json.loads(${builtins.toJSON (builtins.toJSON (secretRulesOver { }))})
+
+
+            def prom(query):
+                """The series of an instant query, as the evaluator asks it."""
+                cmd = [
+                    "curl", "-sS", "--fail-with-body", "-u", f"regulator:{PASSWORDS['regulator']}",
+                    "--header", "x-greptime-db-name: fleet", "--get", "--data-urlencode", f"query={query}",
+                    "http://127.0.0.1:4000/v1/prometheus/api/v1/query",
+                ]
+                answer = json.loads(store.succeed(shlex.join(cmd)))
+                assert answer["status"] == "success" and answer["data"]["resultType"] == "vector", answer
+                return sorted((r["metric"]["secret"], r["metric"]["ends"], float(r["value"][1])) for r in answer["data"]["result"])
+
+
+            with subtest("the secret end date rules return the secrets whose dates are within 14 days or have come"):
+                PLANTED = {"2030-01-01": -2.5, "2030-01-02": 12.5, "2030-01-03": 14.5}
+
+
+                def planted(query):
+                    for date, days in PLANTED.items():
+                        epoch = f"vector({int(datetime.datetime.fromisoformat(date + 'T00:00:00+00:00').timestamp())})"
+                        assert epoch in query, f"{epoch} is not in {query}"
+                        query = query.replace(epoch, f"vector({NOW + int(days * 86400)})")
+                    return query
+
+
+                soon = prom(planted(SECRET_RULES["SecretValueEndsSoon"]))
+                ended = prom(planted(SECRET_RULES["SecretValueEnded"]))
+                print(f"SecretValueEndsSoon: {soon}; SecretValueEnded: {ended}", flush=True)
+                assert soon == [("sops:fx/in-13-days", "2030-01-02", 13.0), ("vars:fx-passed", "2030-01-01", -2.0)], soon
+                assert ended == [("vars:fx-passed", "2030-01-01", 2.0)], ended
+                for alert, query in NO_SECRET_RULES.items():
+                    assert prom(query) == [], f"{alert} returns a series with no date registered"
 
             SQL_RULES = json.loads(${builtins.toJSON (builtins.toJSON sqlRules)})
             PER_SERIES = '"distribution":"PerSeries"'

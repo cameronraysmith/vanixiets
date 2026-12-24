@@ -317,7 +317,9 @@ in
         overlap = true;
       };
       "${file}#honcho-api-key" = issued "honcho" "third-party-key";
-      "${file}#github-token" = issued "github-cameron" "forge-token";
+      "${file}#github-token" = issued "github-cameron" "forge-token" // {
+        ends = "unknown";
+      };
       "${file}#buzz-nsec" = {
         origin = "generated";
         place = "nostr";
@@ -325,7 +327,9 @@ in
         class = "signing-key";
       };
       "${file}#rclone-gdrive-client-secret" = issued "google-oauth" "app-key";
-      "${file}#rclone-gdrive-token" = issued "google-oauth" "forge-token";
+      "${file}#rclone-gdrive-token" = issued "google-oauth" "forge-token" // {
+        ends = "unknown";
+      };
       "${file}#ssh-public-key" = {
         origin = "imported";
         place = "keystore";
@@ -351,9 +355,13 @@ in
         class = "service-shared";
         risk = "outside";
       };
-      "${file}#git-credentials" = issued "github-cameron" "forge-token";
+      "${file}#git-credentials" = issued "github-cameron" "forge-token" // {
+        ends = "unknown";
+      };
       "${file}#context7-api-key" = issued "context7" "third-party-key";
-      "${file}#aws-credentials" = issued "aws" "cloud-admin";
+      "${file}#aws-credentials" = issued "aws" "cloud-admin" // {
+        ends = "unknown";
+      };
       "${file}#tm-source-drive-data-root" = identifier "keystore";
       "${file}#moshi-pairing-token" = issued "moshi" "third-party-key";
       "${file}#nsc-token" = issued "namespace" "third-party-key";

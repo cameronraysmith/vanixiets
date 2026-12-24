@@ -28,11 +28,6 @@ let
   };
 in
 {
-  # The retired `&dev` anchor of .sops.yaml, from sops-dev-ssh in Bitwarden.
-  flake.secretRotation.destroyedReaders = [
-    "age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy"
-  ];
-
   # One entry per recipient. The NixOS host anchors are the machine keys of
   # modules/lib/secret-rotation/machines.nix. No key here reads every file
   # except the root keys and the recovery key.
@@ -200,13 +195,17 @@ in
         mirrors = [ "outside:actions-CACHIX_AUTH_TOKEN" ];
       };
       "${shared}#CACHIX_CACHE_NAME" = identifier "cachix";
-      "${shared}#GITHUB_TOKEN" = issued "github-cameron" "forge-token";
+      "${shared}#GITHUB_TOKEN" = issued "github-cameron" "forge-token" // {
+        ends = "unknown";
+      };
       "${shared}#BITWARDEN_EMAIL" = identifier "keystore";
       "${shared}#CLOUDFLARE_API_TOKEN" = issued "cloudflare" "cloud-admin" // {
+        ends = "unknown";
         overlap = true;
       };
       "${shared}#CLOUDFLARE_ACCOUNT_ID" = identifier "cloudflare";
       "${shared}#FAST_FORWARD_PAT" = issued "github-cameron" "forge-token" // {
+        ends = "unknown";
         mirrors = [ "outside:actions-FAST_FORWARD_PAT" ];
       };
       "${shared}#FLAKE_UPDATER_APP_ID" = identifier "github-cameron";
@@ -230,7 +229,9 @@ in
       "${argocd}/stringData/type" = identifier "k3d";
       "${argocd}/stringData/url" = identifier "k3d";
       "${argocd}/stringData/username" = identifier "k3d";
-      "${argocd}/stringData/password" = issued "github-cameron" "forge-token";
+      "${argocd}/stringData/password" = issued "github-cameron" "forge-token" // {
+        ends = "unknown";
+      };
 
       "${stepCaKeys}#root_ca_key" = caKey "root_ca_key";
       "${stepCaKeys}#intermediate_ca_key" = caKey "intermediate_ca_key";
@@ -258,6 +259,7 @@ in
         place = "github-cameron";
         procedure = "reissue-actions";
         class = "forge-token";
+        ends = "unknown";
         mirrors = [ "${shared}#FAST_FORWARD_PAT" ];
       };
       "outside:actions-SOPS_AGE_KEY" = {
@@ -303,6 +305,8 @@ in
         retired "keystore" "The private half of the retired &admin reader (age1vy7wsnf8eg5229evq3ywup285jzk9cntsx5hhddjtwsjh0kf4c6s9fmalv); a copy is in cameron's Bitwarden vault, and whether another copy exists elsewhere is not recorded; it opens every revision of the files under secrets/ that named it";
       "outside:reader-admin-user" =
         retired "keystore" "The private half of the retired operator key, the &admin-user reader and the clan users cameron and crs58 (age1vn8fpkmkzkjttcuc3prq3jrp7t5fsrdqey74ydu5p88keqmcupvs8jtmv8), derived from the Bitwarden SSH key sops-admin-user-ssh, which stays in the vault; until they are deleted, copies are also in ~/.config/sops/age/keys.txt of crs58's homes on the Macs and on the NixOS machines that decrypted the earlier bridge file; it opens every revision of every encrypted file from before it left them";
+      "outside:reader-dev" =
+        retired "keystore" "The private half of the retired &dev reader (age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy), derived from the Bitwarden SSH key sops-dev-ssh, which stays in the vault; whether another copy exists elsewhere is not recorded; it reads no current file but opens every revision of the files under secrets/ that named it";
       "outside:reader-ci" =
         retired "keystore" "The private half of the retired &ci reader (age1ldx73kk4kvl3mycjdhngxrrv69wn7cvhreqwzl0gphuftnj5pulqaprgel), derived from the Bitwarden SSH key sops-ci-ssh; it opens every revision of the files under secrets/clusters/local/ from before it left them";
       "outside:reader-claude-sandbox-user" =
