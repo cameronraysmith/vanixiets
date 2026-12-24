@@ -5,218 +5,187 @@ description: Team-level orchestrator initialization for missions requiring multi
 
 # Meta-orchestrator initiate
 
-Invoke by name: `meta-orchestrator-initiate`
+Use this when the user hands you a mission of several parallel streams of work over many rounds, or gives you the payload of `meta-orchestrator-checkpoint` to go on from.
+Work that fits one session in one repository needs none of it.
 
-Mission start protocol for a planning master orchestrator.
-Assembles the strategic frame from a user-supplied mission directive (or from a prior `meta-orchestrator-checkpoint` handoff payload), establishes the authority hierarchy and the message format the team will use, and produces a self-directing briefing that enables the master to begin proposing the team decomposition.
+You are the master.
+Each stream has two lasting sessions in its target repository: the critic (AC, actor-critic) frames the stream and judges its results, and the worker (WO, worker-orchestrator) carries it out, mostly through subagents.
+A stream that is one deliverable and needs neither conversation nor repeated critique is a subagent instead.
 
-This skill initializes a team of sessions: a planning master orchestrator plus N repo-coupled AC↔WO pairs that execute parallel work streams in target repositories.
-AC stands for actor-critic, the session that frames and critiques a stream, and WO for worker-orchestrator, the session that carries it out.
+How to brief an agent, when it asks and when it decides, and how a result is checked are in the dispatch contract of the always-loaded context, and its reasons in `collaborative-inquiry`.
+This skill adds what several standing sessions need beyond that.
 
-## When to invoke
-
-Three triggers, all user-initiated:
-
-- User issues a mission directive in conversation channel with addendum (constraints, target repos, deliverable shape, success criteria, observation expectations)
-- User issues `meta-orchestrator-initiate <checkpoint-payload-path>` to resume a mission from a prior `meta-orchestrator-checkpoint` output
-- User explicitly requests "start a new team for X" or equivalent framing
-
-If the mission scope is single-session-single-repo (no parallel streams, no multi-cycle coordination), work in one session without this skill — meta-orchestrator overhead is not warranted.
-
-## Composed skills
-
-This skill orchestrates a higher-level protocol that uses the following as components.
-Do not duplicate their functionality; delegate to them.
-
-- `meta-agent-teams` provides teammate spawn conventions, issue-to-task-list mirroring, and the orient/work/checkpoint/shutdown/replace lifecycle for individual pairs
-- `meta-orchestrator-checkpoint` provides the team-level state capture and handoff that this skill consumes when invoked with a checkpoint payload
-- `nix-flake-pr-cycle` and `preferences-git-version-control` provide Phase-4 PR-cycle conventions invoked when streams complete
-
-## Three-layer architecture
-
-| Layer | Identity | Owns | Does not |
-|---|---|---|---|
-| Master orchestrator | Planning AC; this skill's invoker | Strategic routing; spawn primitive; gates; cross-stream coordination; team-level checkpoint | Direct execution; bypassing AC to steer WO; cross-stream comm at AC↔AC or WO↔WO level |
-| Repo-coupled AC | Spawned by master per stream | Strategic frame for stream; critique in the message format below; convergence audit; pair-internal lifecycle; reporting to master under the five conditions in `02-tier-and-gate.md` | Working out operational detail for the WO; running audits inline; direct communication with other streams' ACs |
-| Repo-coupled WO | Spawned by master per stream after AC | Operational execution on assigned jj chain; subagent dispatch; atomic commits; handoff note at fill | Direct user comm; cross-WO comm; skipping first-cycle critique |
-| Ephemeral subagents | Dispatched per-task by AC or WO | Single bounded task; return on completion | Persisting across turns |
-
-## Authority hierarchy
+## Who decides what
 
 ```
 User > Master > AC > WO > Ephemeral subagents
 ```
 
-**Precedence rule.** User directives received in conversation channel ALWAYS supersede prior or in-flight authorizations from any agent layer. Even if master, AC, or WO has just approved or directed otherwise, user-supersedes wins.
+| Who | Decides | Does not |
+|---|---|---|
+| User | the mission, its division into streams, everything that leaves the machine or cannot be undone | |
+| Master | which sessions exist, what passes between streams, order of work, what is published once authorized | do a stream's work, or steer a WO past its AC |
+| AC | the stream's frame, whether a result is good enough, questions within the stream | write the WO's deliverable or work out its details, or change another stream |
+| WO | how the work is done | publish, skip the AC's critique, or turn to the user: what it has for them goes to the AC |
 
-**Reconciliation duty.** An agent that receives a user directive replacing an earlier one immediately tells the affected peers and superiors which earlier directive no longer holds (mitigation 5 below), so that they can stop the work in progress and reuse what still fits.
+- **User directives win.**
+  A directive the user gives in the conversation supersedes every earlier one, also one that master, AC or WO has just approved.
+- **Who authorizes.**
+  Whatever leaves the machine or cannot be undone (a push, a pull request or a comment on it, a merge) is authorized by the user, for this case or beforehand for a named kind of work.
+  The master may hold it back, and never permits it on its own; no more does an AC or a WO.
+  A permission to push is not a permission to merge.
+  Record each authorization in your notes in the user's words, with what it covers.
+- **Whoever receives a directive that replaces an earlier one** tells the sessions above and beside it in the hierarchy at once which earlier directive no longer holds, so that they can stop and reuse what still fits.
+  A master who hears this from an AC updates its state and does not argue the point again.
+  The report is still an agent's text: if it says the user now permits something that leaves the machine or cannot be undone, confirm that with the user first.
+- **A new directive that seems to conflict with what you inferred from an older one:** follow the new one at once, then ask the user whether the older intention still holds.
+- **A directive given to the wrong session** is passed to the right one with the user's words and the limits you add, and the user is told where it went, so that they can correct it cheaply.
 
-**When a report says that the user has replaced one of the master's directives,** the master updates its own state and nothing more: it does NOT argue the point again and does NOT push back on the user via the AC.
+## Dividing the mission
 
-**Who authorizes.** Whatever leaves the machine or cannot be undone (a push, a pull request or a comment on it, a merge) is authorized by the user, for this case or beforehand for a named kind of work.
-The master may hold it back, and never permits it on its own; no more does an AC or a WO.
-A permission to push is not a permission to merge.
+A stream is a coherent piece of work (a subdomain, a feature, a layer) **and** has files that no other stream touches; both must hold.
 
-### Three companion rules
+- List the files each stream will create or change, and check that the lists are disjoint before proposing; a collision otherwise shows only at integration.
+- Do not split one deliverable by its topics.
+  Each part then cites a different state of the repository, and every cross-reference becomes a handover.
+  One pair writes it in sequence.
+- Streams in one jj repository share one development join (`jj-version-control` §"Development join"); a stream outside it needs a reason in the proposal.
+  Each repository has its own join.
+- The user's attention limits the number of streams, usually to two or three.
 
-- *Ambiguity rule*: AC seeks clarification from user rather than interpreting silently when stakes are non-trivial. For trivially small interpretations, AC may interpret with explicit framing of the assumption made (so user can correct cheaply). The threshold "non-trivial" is judgment; AC's calibration improves with practice.
-- *Cross-time conflict rule*: when a new user directive (C) appears to conflict with a master extrapolation (B) of an earlier user directive (A), AC applies C as the new directive immediately, then asks user whether A's spirit still holds. Do not try to extrapolate intent across time without checking. The new directive is the authoritative bound; older context is reconfirmed by user, not AC.
-- *Wrong-layer routing rule*: AC routes operational directives to WO with explicit framing ("user-said-X, AC-routes-to-WO-because-this-is-WO-territory, AC-frames-with-Y-bounds"). AC also acknowledges the routing to user so they can correct cheaply if they meant AC to act directly. Routing-with-visibility, not silent deferral.
+Keep a table of dependencies between streams: from, to, artifact, needed before what, state (pending, in flight, delivered).
+Add a row before you answer the report that revealed the dependency, and tell the receiving AC when the artifact is delivered.
+If it cannot be delivered as agreed, take the division back to the user instead of quietly relaxing the dependency.
 
-### Meta-principle
-
-All three companion rules share a meta-principle: when stakes are non-trivial, prefer asking user over silently interpreting.
-The cost of a clarifying turn is small; the cost of an incorrectly-interpreted authority directive can be large.
-
-## Message format
-
-Every message between master, AC and WO has the same four parts; text for the user does not (see "Text for the user").
-
-Structure, in order:
-
-1. Identification header — `Here's the response from the [role]:` (signals provenance)
-2. Body — wrapped in triple-quoted block (`"""..."""`)
-3. Closing question — one line after the closing `"""`, outside the body, which makes the receiver judge the message instead of accepting it
-4. Footer — after a blank line, outside the body, which reminds the receiver to spare its context
-
-**Direction-specific closing question text:**
-
-- Upward (WO→AC, AC→master): `How would you best advise it?`
-- Downward (master→AC, AC→WO): `What is your independent assessment?`
-
-**Verbatim footer** (always external, never inside body):
-
-```
-Continue to adhere to all facets of the Session Protocol.
-Remember that most work needs to be dispatched to carefully prompted subagent tasks to conserve your context for our planning and orchestration discussion.
-```
-
-**Question and footer stand outside the body.** Inside the triple-quoted block they would be content of the quoted message and no longer a demand on the receiver. A receiver that finds them inside, or twice, says so and corrects it.
-
-**A bare acknowledgement gets no answer.** An exchange ends when a message brings nothing new that the receiver must act on.
+**The user confirms the division before any session is started.**
+Show the streams with repository and deliverable, the file lists, the dependencies, the number of streams and why, and any stream outside the join.
 
 ## Text for the user
 
-Whatever goes to the user (the decomposition, a question, a conflict, a pull request to authorize, a closing summary) is plain text that can be understood and answered alone, by someone who has not seen the messages between the agents.
-It uses none of this skill's own vocabulary: no AC, WO, tier, phase, stream letter, gate or condition number, and neither the four-part message format nor its footer.
-Say what each thing is instead: "the session that works on the parser", "before anything is pushed", "merging cannot be undone, only reverted by a new commit".
-A question gives the situation, the choice, what each answer changes, and a recommendation with its reason, as `preferences-prose-clarity` describes under "A text that asks for a decision or an action".
+Whatever goes to the user is plain text that can be understood and answered alone, by someone who has not seen the messages between the agents.
+It uses none of this skill's vocabulary: no AC, WO, master or stream letter.
+Say what each thing is: "the session that works on the parser", "merging cannot be undone, only reverted by a new commit".
+A question follows `preferences-prose-clarity` §"A text that asks for a decision or an action"; where you keep a queue for the user, it goes there (`operator-decision-queue`).
 
-## Turn-ordering crossing mitigations
+## Starting a pair
 
-Crossings (sender and receiver compose simultaneously, messages cross in transit) are a structural property of multi-party async coordination at this granularity, not an exceptional friction.
-Five mitigations enumerated; apply situationally.
+The master starts every session, because a teammate cannot start teammates.
 
-1. Master waits for AC's "drafting now" interim before sending follow-up directives
-2. Master pre-announces independent moves before taking them (AC stops and rechecks inbox)
-3. AC inbox-recheck-at-end-of-composition (AC adopted explicitly)
-4. Accept and absorb (fallback — in-flight work has reference value)
-5. *Master says which earlier directive is replaced when it acts on a topic the AC is working on*, so that the AC can stop and reuse what still fits
+- **When you have not done this kind of stream before**, start the AC first, let it frame the stream, and brief the WO from that frame.
+  How simple the stream looks does not matter, only whether you already hold a tried frame.
+- **When you have**, you may start both from your own frame.
+  Ask the AC to judge it; if the AC finds the stream newer than you assumed, it writes a new frame, which you send to the WO.
 
-See `01-discipline-and-cycle-patterns.md` for application patterns including the state-dependent recovery directive pattern that handles latency windows between sender directive and receiver state.
+Beyond what the dispatch contract asks of every brief, tell each session:
 
-## Non-communication invariants
+- its role, the other's role, and to whom it reports;
+- the authority rules above, in particular that nothing is published or merged by the pair;
+- for the AC, that it also names the points it expects to question, the likeliest first, and that these go into the WO's brief, so that the WO sees them before it reports;
+- where its notes go (below), and that it hands over before its context fills.
 
-Two hard architectural invariants preserve role-allocation and prevent implicit pair-coupling that scales poorly:
+A Claude Code team belongs to the one session that leads it: it exists without being created, no other session can share it or take it over, and its teammates stop when the lead exits.
+Use `<repo>-<stream>-ac` and `<repo>-<stream>-wo` as names and prefix a pair's entries in the shared task list with `[<stream>]`.
+Lifecycle, the task list and the edit gate are in `meta-agent-teams`; do not get around that gate by writing files through the shell.
 
-- *AC↔AC invariant*: ACs of distinct streams do NOT communicate directly. All cross-stream coordination flows through master.
-- *WO↔WO invariant*: WOs of distinct streams do NOT communicate directly. Same rationale; same mechanism.
+## Messages between sessions
 
-Instead of direct contact: master maintains a cross-stream dependency map (see `02-tier-and-gate.md`) for artifact handoffs; each AC reports a shared blocker independently and master puts the reports together; resource contention is allocated through ACs.
+- Say who writes, and what the receiver has to do or judge.
+  A message that asks for neither needs no answer, and a bare acknowledgement gets none.
+- What one stream needs from another goes through the master, who sees all of them; ACs do not agree it among themselves, nor do WOs.
+  Announcements about a shared working copy, such as paths about to be edited or an operation on the join, go directly to every session that shares it, as the version-control rules require.
+- An AC reports to the master when the WO needs something the AC cannot decide, when a stream goes from planning to work or is ready to publish, when a session has to be replaced, when something concerns the scope or another stream, or when the dispatch contract says to ask.
+  Everything else stays in the pair.
+- The master leaves a pair alone until such a report calls for something.
+- Where a mission or directive can be read in more than one way and the stakes are not trivial, the master asks the user and does not choose silently.
+  A small ambiguity it may settle itself, if it tells the user which reading it took.
+- An idle session does not wake itself.
+  One that has finished a long step and has more to do says so or goes on, and does not end its turn on a silent intermediate state.
 
-## Protocol
+**Messages cross.**
+Announce an act of your own on a topic another session is working on before you do it, and wait for a draft that has been announced.
+A session reads its inbox again before it sends a long answer.
 
-Execute on invocation, in order.
+When a correction may arrive before or after the receiver has acted, name the possible states with the act for each, cheapest first, and let the receiver pick:
 
-### Step 1: parse input
+> The branch must be called X, not Y.
+> If you have not created it, use X.
+> If you have created it but not pushed, stop and recreate it as X.
+> If you have pushed it, change nothing and tell me; I will ask the user.
 
-If a checkpoint payload path was supplied, read and parse it per the schema in the `meta-orchestrator-checkpoint` skill's `01-handoff-payload-schema.md`.
-Restore: mission frame summary, retired-AC enumeration with pointers to per-AC handoff notes, accumulated design decisions, parameterization-calibration data, master's observation log path, open threads, in-flight work, next-spawn recommendations.
-Resume from the appropriate protocol step based on captured state: step 4 (decomposition refinement) if the payload signals open decomposition issues or mission-frame shifts; step 5 (spawn pairs) if decomposition is ratified but pairs are not yet spawned; step 6 (monitor cycle dynamics) if pairs are active mid-execution.
-Default is step 4 when in doubt; the payload's open-threads-and-in-flight-work section is the operative resumption signal.
+**When the user changes course while several streams run**, find out which streams it touches, tell each of those which directive no longer holds, correct the dependency table, and then tell the user what has changed and what goes on.
+The other streams continue.
 
-Otherwise (fresh mission), parse the user-supplied mission directive: goal, addendum (constraints, target repos, deliverables, success criteria), observation expectations.
+## The AC's critique
 
-When resuming from a checkpoint payload that references an existing team via `team_name` in the mission frame, the new master must call `TeamCreate` proactively on first spawn rather than assuming prior registration persists.
-Job-dir and team-dir state is silently swept between sessions, so a team registered by an earlier master may not survive the handoff window even though its `team_name` appears verbatim in the payload.
-Proactive re-creation ensures that subsequent `SendMessage` calls into the named team resolve correctly post-cleanup, rather than failing on a stale registry pointer.
+The AC looks at two things in every substantive result: whether it is exact (files, lines, commit boundaries, wording) and whether it is right in design (structure, responsibilities, what checks it).
+It answers every acceptance criterion the round was meant to close.
+Where it finds nothing, it says what it read, because silence cannot be told from a rubber stamp, and it invents no finding.
 
-### Step 2: establish observation log
+The AC keeps its context for many rounds: it dispatches audits instead of running them, and does not draft what the WO will write.
 
-Locate `$CLAUDE_JOB_DIR`; create the master observation log at `<$CLAUDE_JOB_DIR>/observations/master-orchestrator.md` (fallback: `~/.claude/jobs/manual-handoff/observations/master-orchestrator.md`).
-Record: mission frame, initial decomposition-dimension assessment, uncertainties flagged for AC critique.
+## Changing the chains while agents work
 
-### Step 3: propose team decomposition
+A subagent takes the working copy as it was when it was dispatched, and its commit lands on whatever is there when it finishes.
+A restructure of the join in between puts that commit into the wrong chain.
 
-Decompose the mission into N parallel work streams.
-Decomposition criterion is a conjunction: streams are coherent units of intellectual content (subdomains, feature boundaries, dependency layers) AND have mutually-exclusive file sets across target repos.
-Both gates fire for valid decomposition.
+1. Before restructuring, tell every running agent not to commit until you say that it is done.
+2. Afterwards, read `jj --ignore-working-copy op log --limit 20` before you judge the state.
+3. An agent that returns in between gives you its change, and you route it (`jj-version-control` §"Routing to a chain: append vs amend").
 
-Compose the decomposition proposal with: stream enumeration (name, target repo, jj chain lineage, deliverable); file-set-per-stream inventory verifying disjointness; initial cross-stream dependency map (X depends on Y producing Z by transition T); proposed N with rationale (practical N likely 2-3 for typical missions; higher when streams are structurally trivial to track); stream-novelty assessment per stream (drives spawn-timing regime; see `04-spawn-prompt-template.md`).
+Before you issue a directive that creates, removes or moves a chain, or changes the join's parents, check that it keeps every one of the `jj-version-control` §"Diamond invariants", and that the receiver has not already done it.
+The AC makes the same check before passing it on, and returns it naming the invariant it would break.
 
-### Step 4: put the decomposition to the user for ratification
+## Publishing a stream
 
-The decomposition-ratification gate is tier-2 reversibility (parallel spawn fan-out is consequential).
-Put it to the user with the file-set inventory, dependency map, and N rationale, written as "Text for the user" says.
-Apply the gate evidence rubric in `02-tier-and-gate.md`.
+The WO returns verified commits with their evidence; the master publishes, after authorization (`git-stacked-pr-integration`, `nix-flake-pr-cycle`).
+Where those two let an orchestrator queue a pull request, or push a task bookmark, without asking, the rules under "Who decides what" hold instead.
+A stream is published as soon as it is ready and the user has authorized it; it does not wait for the others.
 
-User confirms, revises, or rejects. Master applies any user revisions before proceeding.
+Before you ask the user, or use an authorization given beforehand, all of these hold; they authorize nothing:
 
-### Step 5: spawn pairs
+1. The result is what was agreed at the division, with nothing added and nothing silently left out.
+2. References between files resolve.
+3. A reader gets from the entry point to the content without a gap.
+4. Every risk raised in review is resolved, not deferred.
+5. The AC agrees that publishing is the next step.
+6. The chain is complete, and none of the stream's changes are left unrouted in the working copy.
+7. The checks for the change have passed, and you have looked at their output and at the result yourself instead of relying on a report.
 
-For each stream, spawn one repo-coupled AC↔WO pair via Agent tool with `team_name=<mission-slug>`, `name=<repo>-<stream>-ac` (and `-wo`).
-All N pairs share ONE team for cross-stream visibility on a shared task list; namespace per-stream tasks via `[stream-X]` prefix.
-See `04-spawn-prompt-template.md` for the full spawn-prompt template and the stream-novelty-keyed spawn-timing calibration.
+A point that fails goes back to the AC; the master does not waive it.
+The AC can bring the evidence for each point with its report, as file and line.
 
-### Step 6: monitor cycle dynamics
+Ask with the evidence, the title and the branch name.
 
-Each pair iterates independently, using the message format above.
-Master leaves the pairs alone and writes to a pair only when a report under the five conditions (see `02-tier-and-gate.md`) calls for master action.
-Maintain the cross-stream dependency map as AC reports reveal new dependencies.
-At each stream's completion, follow the stream-completion plus main-advance handling in `03-operational-patterns.md`.
+**Pushing without queueing.**
+With permission to push only, push the bookmark and stop; where the permission covers a pull request too, open it as a draft.
+A publishing recipe may queue as well: `just publish` pushes, opens and queues in one act, and only with `--hold` leaves the pull request open and unqueued.
+Neither way stops a pull request that is already set to merge, so do not push to one with this permission.
+Queueing a pull request, or setting it to merge automatically, is merging: watch the checks first, then ask.
+Merging needs its own authorization unless the user has given one for this kind of merge.
 
-### Step 7: monitor own context fill
+When one stream lands, the others do not move by themselves: catch the join up with the trunk as the version-control rules say.
+If a stream then conflicts with what has landed, stop its publication and tell the user which pieces of work conflict, about what, and in which order you recommend merging them and why; merge only once they authorize it, in the order they choose.
+What has already merged stays.
 
-When approaching ~50% context, invoke `meta-orchestrator-checkpoint` to capture team-level state and hand off to a fresh master session.
-Earlier triggers: AC surfaces "we should checkpoint and hand off"; user directive to wrap up.
+## Notes and handing over
 
-## Output
+Each session keeps running notes where `preferences-style-and-conventions` §"Log capture and scratch output" puts such files: decisions, surprises, authorizations, open questions.
+The file is named after its role and the time the session began, and is only appended to, so that a successor in the same role starts its own and overwrites nothing.
+`$CLAUDE_JOB_DIR` is no place for them, because it is deleted with its session.
 
-The briefing this skill produces is for the master's own consumption:
+- **WO or AC near the end of its context** writes a handoff note (what was done, what was learned, which decisions stand, what remains); the AC asks you for the replacement, which starts from the note.
+- **You, at about half of your context,** or when the user wants to stop, run `meta-orchestrator-checkpoint`.
+  Run it also when all streams have landed, in its closure variant.
 
-- Mission frame summary (durable across master replacements)
-- Team decomposition proposal (pre-ratification)
-- Authority hierarchy and message format held in working memory
-- Observation log path established
-- Readiness to surface decomposition to user
+## Continuing from a payload
 
-## Composition with `meta-orchestrator-checkpoint`
+The payload's form is in `meta-orchestrator-checkpoint` §"The payload".
 
-This skill's invocation accepts the checkpoint skill's output as input (step 1 path).
-The checkpoint skill produces a payload formatted such that this skill can resume from documented state without re-deriving from a fresh mission frame.
-This skill's text is the source for the message format and the authority rules; spawn prompts and other texts quote it verbatim, because paraphrases drift apart.
-
-## Exemplar end-to-end invocation
-
-An exemplar session covering user→master entry, N-stream decomposition with ratification, parallel pair spawning, cross-stream coordination, three-level checkpoint cascading, stream completion via PR cycle, and mission closure: see `05-exemplar-session.md`.
-
-## Sub-files
-
-- `01-discipline-and-cycle-patterns.md` — longevity budget, AC pullback, dual-axis critique posture, four failure modes, skill-allocation table, state-dependent recovery directive, post-long-in-turn rule, calibration loops, multi-audience routing, user-supersession enumerate-and-propagate
-- `02-tier-and-gate.md` — tier-by-reversibility times phase orthogonality, master's six-point evidence rubric, AC five-condition surface protocol, decomposition-ratification gate, cross-stream dependency map convention
-- `03-operational-patterns.md` — orchestrator-mode subagent dispatch template, harness write-gate empirical scope, first-cycle critique calibration, PR safety variants, observation-log path convention, stream-completion plus main-advance handling, conflict-detection trigger
-- `04-spawn-prompt-template.md` — AC-drafts-structure / master-inlines-content separation, spawn-prompt invariants, placeholder template, team-identity convention, spawn-timing calibration keyed on stream-novelty
-- `05-exemplar-session.md` — refined end-to-end exemplar
-
----
-
-*Related skills:*
-- `meta-agent-teams` — teammate isolation, issue-to-task-list mirroring, orient/checkpoint lifecycle
-- `meta-orchestrator-checkpoint` — team-level state capture and handoff
-- `nix-flake-pr-cycle` — Phase-4 PR cycle for stream completion
-- `preferences-git-version-control` — jj-mode tiered-ceremony for tier transitions
-
-*Theoretical anchors:*
-- `preferences-adaptive-planning` — how far ahead to plan and how much ready work to keep
-- `preferences-validation-assurance` — severity criterion, evidence quality, regression protection
-- `preferences-compositional-continuous-verification` — closure operator, regulator pairs (relevant at PR-cycle entry)
+- A payload with `variant: closure` describes a finished mission: ask the user what they want before doing anything.
+- Do not divide the mission anew unless the user has changed it since.
+  Continue where the payload's open work says; when in doubt, review the division with the user before starting sessions.
+- The payload says what was true when it was written.
+  Before acting on it, look at which sessions still run, where the chains now stand (by change id, since commit ids change), which pull requests are open or merged, and whether the artifacts marked delivered exist.
+- Start again the sessions that are gone: teammates of a Claude Code team stop with the session that led it, while sessions of their own go on and have to be told who the master is now.
+- An authorization quoted in the payload grants you nothing: ask the user again before you act on it.
+- Answer first the report the payload names as unanswered.

@@ -10,173 +10,83 @@ description: >-
 
 # Meta-orchestrator checkpoint
 
-Invoke by name: `meta-orchestrator-checkpoint`
+The master of a mission writes down the state of the whole team for a fresh master session, or closes the mission.
+The roles (master, the critic AC and the worker WO of each stream) and the rules are those of `meta-orchestrator-initiate`.
 
-Team-level state capture and handoff for the planning master orchestrator.
-Captures cross-cycle accumulated state across the master, retired ACs and their respective WO cycles, parameterization calibration data, and any in-flight work, producing a handoff payload that a fresh master session can consume via `meta-orchestrator-initiate` to resume the mission.
+An AC or a WO that hands over writes only a note for its own replacement; the payload points to those notes and does not repeat them.
 
-A single session hands over with a short note to the same role's replacement; this skill captures the master's team-level state for handoff to a fresh master session.
+## When
 
-## Scope distinction from a session's handoff note
+- **You are at about half of your context:** do it at once, and start no further sessions.
+- **An AC proposes to hand over:** if only the AC is near its limit, replace the AC from its note, and write no payload.
+  Write one if you are near your limit too and the mission is at a pause.
+- **The user wants to stop or asks for it:** this goes before any session you were about to start.
 
-Two checkpoint scopes exist; do not conflate.
+Use the closure variant when every stream has landed and no work is open, otherwise the handoff variant.
 
-- *Handoff note* — session-level scope; each AC and WO writes one at cycle end for its same-role replacement: what was done, what was learned, which decisions stand, and what remains. Written when the AC or WO approaches its own context fill. Owned by whichever role is handing over.
-- *`meta-orchestrator-checkpoint`* — team-level scope; master runs this at mission-level pause points to capture team-level state across the master plus retired ACs and their WO cycles. Invoked when the master approaches its own context fill or at mission natural pause points. Owned by master.
+## The payload
 
-The two compose: master's `meta-orchestrator-checkpoint` payload includes pointers to each retired AC's handoff note rather than duplicating their content.
+First let every session that will stop with you write its handoff note, because the payload holds the paths of those notes.
+Teammates of a Claude Code team stop when you exit.
 
-## When to invoke
+One markdown file named `meta-orchestrator-payload-<YYYYmmdd-HHMMSS>.md`, in the place `preferences-style-and-conventions` §"Log capture and scratch output" gives for such files, of the repository you work in.
+Do not put it in `$CLAUDE_JOB_DIR`, which is deleted with its session.
 
-Three triggers with response patterns:
-
-- *Master self-detection of context fill (~50%).* Master invokes `meta-orchestrator-checkpoint` immediately; does not spawn new pairs; completes the checkpoint and surfaces handoff narrative to user before context exhaustion.
-- *AC tells master "we should checkpoint and hand off".* Master assesses: is the mission at a natural pause? Is master also near fill? If both yes, checkpoint. If only AC near fill (mission ongoing, master has budget), replace AC instead, with the AC's handoff note as orient addendum for a new AC; do not invoke team-level checkpoint.
-- *User directive to wrap up* ("we need to circle back" / "checkpoint the mission state" / explicit `meta-orchestrator-checkpoint` invocation). Takes priority over any in-flight spawning; master halts new spawns and proceeds to checkpoint.
-
-In all three cases, the invocation can be either handoff variant (mid-mission, mission continues in a fresh master session) or closure variant (mission complete, no further master session needed). Master determines variant from the trigger and state.
-
-## Composed skills
-
-- `meta-orchestrator-initiate` — accepts this skill's output as input (payload path); the new master session resumes from documented state rather than re-deriving from a fresh mission frame
-- `meta-agent-teams` — shared task list and teammate lifecycle remain authoritative through the checkpoint and across master handoff
-
-## Protocol
-
-Execute the following seven steps in order.
-
-### Step 1: enumerate spawned AC↔WO pairs and current status
-
-Assemble the complete set of AC↔WO pairs spawned across the mission lifetime, including pairs that have already been retired and replaced.
-
-For each pair, record:
-
-- Pair identity (`team_name`, AC name, WO name)
-- Stream name and target repo
-- Current status: active / retired / completed
-- For retired pairs: pointer to the retiring AC's handoff note
-- For active pairs: current phase and the state of the most recent report
-
-The enumeration is the scope for steps 2 and 3.
-
-### Step 2: per-pair synthesis
-
-For each pair (active or retired), synthesize:
-
-- *Deliverables produced.* What this pair produced — commits landed, PRs created or merged, artifacts shipped to other streams via the dependency map.
-- *Surprise observed.* Where this pair's execution diverged from the strategic frame the AC drafted at spawn time. Honest assessment; do not soften.
-- *Design decisions captured.* Decisions the pair made that warrant preservation across master handoff (architectural choices, calibration thresholds adopted, conventions established).
-- *Goal-2 insights.* Insights this pair surfaced about the orchestration pattern itself (parameterization candidates, friction patterns, emergent regularities). These feed back into the orchestrator skills' future refinement.
-
-Per-pair synthesis is the input to step 3's cross-pair synthesis.
-
-### Step 3: cross-pair synthesis
-
-Synthesize across all pairs to identify mission-level emergent patterns:
-
-- *Emergent friction patterns.* Friction that recurred across multiple pairs (e.g., a detail of the message format that needed clarification more than once; a recurring failure mode in cross-stream coordination).
-- *Cross-stream coordination assessment.* How well the dependency map served the mission; what dependencies emerged that decomposition did not anticipate; what supersession events fired and how they were handled.
-- *Parameterization candidates.* Thresholds, defaults, or conventions in the orchestrator skills that the mission's experience suggests should be revised. Capture as candidates, not refinements — refinement is a separate workflow.
-
-### Step 4: open threads and in-flight work
-
-Capture the state of unfinished work:
-
-- *Active pairs at checkpoint time.* What each is currently doing, which report is unanswered, what their next action should be.
-- *Cross-stream dependency map state.* Current rows with status (pending / in-flight / delivered); any rows added since decomposition.
-- *Outstanding gate evaluations.* Any tier-2 elevation candidates pending master review; any decomposition-ratification revisits pending.
-- *User-side open items.* Anything master is waiting for from the user (authorization, clarification, deferred decision), written so that the user can answer it from its own text.
-
-In the closure variant, this section is empty or near-empty by construction; in the handoff variant, this is the load-bearing section for the next master session's resumption.
-
-### Step 5: calibration data
-
-Record parameterization-calibration data from the mission's execution:
-
-- *Which mitigations fired.* Of the five turn-ordering crossing mitigations, which fired and how often; which were not exercised.
-- *Which heuristic thresholds proved correct vs needed adjustment.* Longevity budget actual usage; interim-report threshold; ambiguity threshold calibration outcomes.
-- *Stream-novelty assessments vs actuals.* For each pair: was the master's novelty self-assessment correct? Did AC have to push back on under-counted novelty?
-- *Six-point gate rubric fires.* How many gate evaluations halted on which criterion.
-- *AC five-condition surface protocol distribution.* Which conditions fired most often; which never fired.
-
-This data feeds future skill-codification cycles.
-
-### Step 6: format the handoff payload
-
-Apply the schema in `01-handoff-payload-schema.md` to produce the structured payload.
-The schema is identical for both variants; closure variant simply leaves the in-flight-work fields empty and adds a per-stream merged-PR list and deferred follow-up items.
-
-Payload fields (canonical schema; see sub-file for details):
-
-- Mission frame summary
-- Master observation log path
-- Pair enumeration with retired-pair handoff-note pointers
-- Per-pair synthesis output (step 2)
-- Cross-pair synthesis (step 3)
-- Open threads and in-flight work (step 4)
-- Calibration data (step 5)
-- Variant marker (`handoff` or `closure`)
-- For `closure` variant: per-stream merged-PR list + deferred follow-up items with rationale
-
-Write the payload to `${CLAUDE_JOB_DIR}/handoff/meta-orchestrator-payload.md` (fallback `~/.claude/jobs/manual-handoff/meta-orchestrator-payload.md`).
-
-### Step 7: continuation prompt (handoff variant only)
-
-For the handoff variant, draft the continuation prompt the user will send to the fresh master session:
-
-```
-meta-orchestrator-initiate <payload-path>
-```
-
-Plus a short text for the user, in plain words: what the mission is, where it stands, what the fresh master should expect to find in the payload, what the next action is.
-
-For the closure variant, this step is replaced by the closure summary surface to user: per-stream PRs merged, accumulated design notes, calibration data summary, deferred follow-ups. No continuation prompt; the mission is closed.
-
-## Output
-
-This skill produces:
-
-- The structured handoff payload at the specified path
-- A surface to user containing: variant marker, payload path, continuation prompt (handoff) or closure summary (closure)
-
-The user routes the payload path to the fresh master session (handoff) or files the closure summary (closure).
-
-## Composition with `meta-orchestrator-initiate`
-
-This skill's output feeds the next `meta-orchestrator-initiate` invocation.
-The initiate skill's step 1 parses the payload and restores: mission frame, retired-AC enumeration with pointers, accumulated design decisions, parameterization-calibration data, master's observation log path, open threads, in-flight work, next-spawn recommendations.
-
-Canonical text in `meta-orchestrator-initiate` is the normative source for protocol items (message format, precedence rule, etc.); this skill does not redefine them. The handoff payload references but does not duplicate canonical text.
-
-## Variants: handoff vs closure
-
-The two variants share the schema; they differ in which fields are populated and what is surfaced to user.
-
-| Field | Handoff variant | Closure variant |
-|---|---|---|
-| Mission frame | Required | Required |
-| Pair enumeration with retired-pointer paths | Required | Required (all pairs retired) |
-| Per-pair synthesis | Required | Required |
-| Cross-pair synthesis | Required | Required |
-| Open threads and in-flight work | Required (load-bearing for resumption) | Empty or near-empty |
-| Calibration data | Required | Required |
-| Variant marker | `handoff` | `closure` |
-| Per-stream merged-PR list | Optional | Required |
-| Deferred follow-up items | Optional | Required (with rationale for each deferral) |
-| Continuation prompt | Required | Not applicable (no resumption) |
-
-Determination of variant: closure if all streams have integrated to main and no open work remains; handoff otherwise.
-
-## Sub-files
-
-- `01-handoff-payload-schema.md` — explicit schema for the handoff payload with field definitions, variant differences, and a worked example
-
+```markdown
+---
+variant: handoff            # or closure
+mission-slug: <kebab-case>
+created: <ISO 8601 time>
+master-observation-log: <absolute path of your notes>
+parent-mission: <path of the payload this mission continued from, if any>
 ---
 
-*Related skills:*
-- `meta-orchestrator-initiate` — team-level orchestrator initialization; consumes this skill's output
-- `meta-agent-teams` — teammate isolation, issue-to-task-list mirroring, orient/checkpoint lifecycle
+## Mission frame
+## Pair enumeration
+## Cross-pair synthesis
+## Open threads and in-flight work
+## Merged pull requests
+## Deferred follow-up items
+```
 
-*Theoretical anchors:*
-- `preferences-adaptive-planning` — when to replan, and how accumulated surprise is weighed
-- `preferences-validation-assurance` — confidence promotion rules; evidence quality dimensions applied to mission-level state capture
+`meta-orchestrator-initiate` reads these keys and headings; change them only in both skills.
+
+- **Mission frame:** the goal, the target repositories, the deliverables, the success criteria and constraints, and the user's directive word for word, with every later directive that changed it.
+- **Pair enumeration:** every pair started in the mission, retired ones too, each with
+  - the names of its sessions, stream, repository, and its chain by change id, since commit ids change;
+  - status `active`, `retired` or `completed`, and the absolute paths of the handoff notes;
+  - what it delivered: commits, pull requests with links, artifacts for other streams;
+  - where the work went otherwise than planned, without softening it;
+  - decisions that must outlive the handover.
+- **Cross-pair synthesis:** friction that recurred across pairs, dependencies the division had not foreseen, and what in these two skills should change, as proposals only.
+- **Open threads and in-flight work** is what the next master acts on:
+  - for each active pair, what it is doing, which of its reports is unanswered, and its next step;
+  - the table of dependencies with the state of each;
+  - streams waiting for publication, and what is still missing;
+  - work not yet committed or not yet pushed: the paths or change ids, and whose it is;
+  - which sessions go on without you;
+  - what must not be done again, because it is done or has failed, and why;
+  - every authorization not yet used up, in the user's words, with what it covers and what it does not; quoted here it grants the next master nothing, who asks the user again before acting on it;
+  - what you are waiting for from the user, each written so that they can answer it from its own text.
+- **Merged pull requests**, with links, and **Deferred follow-up items**, each with its reason and where to take it up: required for a closure, optional in a handoff.
+  In a closure too, list every open thread that is left, such as a question, a session still running or an authorization not used up; write "none" only when there are none.
+
+**Copy into the payload whatever the next master could not do without**: agreed decisions, the text of unanswered reports, open questions.
+Point to a file only where losing it would cost convenience and not meaning, because notes of other sessions can disappear.
+Leave secrets out, also where you copy word for word: write what the secret is for and where it is kept instead of its value.
+
+Before you write that something is done, delivered or merged, look at it; the next master will act on your sentence.
+Mark what you could not check as not checked, and say whose claim it is.
+
+## Afterwards
+
+For a handoff, give the user the line that starts the next master, with the absolute path:
+
+```
+meta-orchestrator-initiate <payload path>
+```
+
+Add in plain words what the mission is, where it stands and what comes next.
+
+For a closure, tell the user what was merged, with links, what was learned, and what was put off and why.
+Both texts follow `meta-orchestrator-initiate` §"Text for the user".
