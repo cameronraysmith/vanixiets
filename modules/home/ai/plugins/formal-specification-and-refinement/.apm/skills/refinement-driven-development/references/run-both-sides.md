@@ -6,15 +6,6 @@ The comparison says only that both sides agree on the cases that ran.
 It does not notice when both are wrong in the same way, and it reaches no input that was not generated.
 It is required from the first commit of a function on; the skill's section "Compare from the first commit" has that rule.
 
-## Contents
-
-- [The recipe](#the-recipe)
-- [A complete example](#a-complete-example)
-- [What the example finds, and what it does not compare](#what-the-example-finds-and-what-it-does-not-compare)
-- [When a comparison fails](#when-a-comparison-fails)
-- [A specification in prose](#a-specification-in-prose)
-- [A larger example to copy from](#a-larger-example-to-copy-from)
-
 ## The recipe
 
 1. **Make the specification run.** Write each rule as a Lean function that computes, and add a small program that prints one row for each case: the input and the decision.
@@ -287,12 +278,9 @@ The run ends with one line for each change it noticed.
 
 ### What the example finds, and what it does not compare
 
-Four trials show what each part is for:
-
-- With `>=` instead of `>` at the limit in `account.rs`, or with 501 instead of 500 in `load`, the fixed table differs.
-- With a loader that calls a limit of 501 malformed instead of too high, the run stops with that reason.
-- With a wrong answer for the single balance 333, the fixed table agrees and the random cases find it.
-- With only the balances 0 and 98 and the amounts 0, 99 and 501, code and specification still agree, but the changed subtraction is reported as not noticed: no case in that table pays out more than nothing.
+The fixed table notices a wrong boundary, in `withdraw` as in `load`, and a refusal for the wrong reason stops the run.
+A wrong answer for the single balance 333 passes the table, and only the random cases find it.
+A table with too few values passes too, and only the deliberate changes show it: with the balances 0 and 98 and the amounts 0, 99 and 501, the changed subtraction goes unnoticed.
 
 **How many random cases.**
 Multiply the count by the share of random cases that would show the fault.
@@ -352,12 +340,5 @@ When the table grows long, or its rules begin to depend on each other, write the
 
 ## A larger example to copy from
 
-The public repository [ModernRelay/omnigraph](https://github.com/ModernRelay/omnigraph/tree/68b7e7e8/verification/lean) compares its access policies in this way, at commit 68b7e7e8.
-`verification/lean/check.sh` runs everything:
-
-| File | What it does |
-|---|---|
-| `DecisionTable.lean` and `crates/omnigraph-policy/examples/decision_table.rs` | Print the same fixed table from the specification and from the real policy engine, for `diff` |
-| `Generate.lean` | Writes random policies in the program's own file format, with the seed at the head and invalid ones mixed in; the Rust side sends them through its real loaders |
-| `OperationTable.lean` | Prints what the running server must answer, compared with what its tests observed |
-| `Mutations.lean` | Changes the specification in one place at a time and fails if the table stays the same |
+The public repository [ModernRelay/omnigraph](https://github.com/ModernRelay/omnigraph/tree/68b7e7e8/verification/lean) compares its access policies in this way at commit 68b7e7e8; `verification/lean/check.sh` runs everything.
+Read `Generate.lean` there for random policies in the program's own file format with invalid ones mixed in, `OperationTable.lean` for a comparison with a running server, and `Mutations.lean` for the deliberate changes.
