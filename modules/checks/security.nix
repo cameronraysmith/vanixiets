@@ -32,7 +32,7 @@
             fi
 
             cd $src
-            gitleaks detect --no-git --source . --config .gitleaks.toml --verbose
+            gitleaks detect --no-git --redact --source . --config .gitleaks.toml --verbose
             touch $out
           '';
     };
