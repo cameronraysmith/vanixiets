@@ -250,16 +250,16 @@ References, all fetched on 2026-11-28; each class's `sources` attribute (task 1.
   - Batching by interval class: rejected because the operator's cost is a login and a deploy, not a class.
   - Batching by host only: rejected because it splits one console visit across several sittings.
 
-### D8: A value a removed reader holds is due, except through the destroyed development key
+### D8: A value a removed reader holds is due, unless that reader's key is destroyed
 
-- **Choice**: A live value whose removed readers include any key other than those in `destroyedReaders` is due now. The one other exception is a retired-type reader removed in a revision a dated batch lists in `reencryptions` and that left no retired-type reader in the file (D4, D17); a reader removed in any other revision, or of a type the batch does not retire, keeps the rule. `destroyedReaders` holds one key: the retired development key `age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy` (`&dev`, "sops-dev-ssh in Bitwarden"), which the operator recorded as destroyed on 2026-11-29.
+- **Choice**: A live value whose removed readers include any key other than those in `destroyedReaders` is due now. The one other exception is a retired-type reader removed in a revision a dated batch lists in `reencryptions` and that left no retired-type reader in the file (D4, D17); a reader removed in any other revision, or of a type the batch does not retire, keeps the rule. `destroyedReaders` holds no key. The retired development key `age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy` (`&dev`) was listed there, recorded as destroyed on 2026-11-29, until its source, the Bitwarden SSH key `sops-dev-ssh`, was found still in the vault; it is entered as `outside:reader-dev` like the other withdrawn readers.
   The report names other removed readers from today's `.sops.yaml`, `sops/users` and `sops/machines`, or else from the `.sops.yaml` anchor that named the key in history (`git log -S`), or else prints the key.
-- **Effect on 2026-11-28's inventory**: of the 49 live values held by a removed reader, 39 were held only by `&dev` and are no longer due on that account. Ten stay due:
+- **Effect**: on 2026-11-28, 49 live values were held by a removed reader, and 39 of them by `&dev` alone. The withdrawn `&admin` and `&admin-user` keys have left every file since, so when `&dev` left `destroyedReaders` it was among the removed readers of 34 due values and the only one of none: no value became due by it. The other ten of 2026-11-28 were:
   - five values in `secrets/shared.yaml` (`CACHIX_AUTH_TOKEN`, `CLOUDFLARE_API_TOKEN`, `FAST_FORWARD_PAT`, `FLAKE_UPDATER_PRIVATE_KEY`, `GITHUB_TOKEN`), held by `&blackphos`, `&ci`, the retired `&orb-nixos` and `&stibnite` keys, and the three family members' keys removed on 2026-11-16;
   - the four local-cluster step-ca keys, held by `&blackphos` and the retired `&orb-nixos` and `&stibnite` keys;
   - `user-password-cameron`, held by the first galena machine key.
 - **Rationale**: one list of public keys is the smallest record that lets the report drop a reader; a key not on it keeps the rule.
-- **Not for classical exposure**: `destroyedReaders` drops a reader from the removed-reader rule only. It does not clear a value's classical exposure (D17), because a quantum computer recovers an X25519 private key from its public half, which every revision of the repository records, so destroying the private half does not remove the exposure. The values held only by `&dev` are still classical-exposed.
+- **Not for classical exposure**: `destroyedReaders` drops a reader from the removed-reader rule only. It does not clear a value's classical exposure (D17), because a quantum computer recovers an X25519 private key from its public half, which every revision of the repository records, so destroying the private half does not remove the exposure.
 - **Alternatives considered**: a record per former reader with a name and a flag. Rejected because only one reader needs it, and names are already recoverable from history.
 
 ### D9: Issuer-side expiry for forge tokens and Cloudflare tokens

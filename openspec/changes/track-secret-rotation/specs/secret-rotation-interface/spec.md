@@ -23,7 +23,7 @@ It SHALL NOT claim any of the six non-guarantees below.
 #### Scenario: The registry is evaluated
 
 - **WHEN** `flake.secretRotation` is evaluated
-- **THEN** it has the attributes above, every `secrets` entry has the twelve fields, and `destroyedReaders` is `[ "age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy" ]`
+- **THEN** it has the attributes above, every `secrets` entry has the twelve fields, and `destroyedReaders` is `[ ]`
 
 ### Requirement: The registry declares reader keys and dated batches
 
@@ -411,10 +411,10 @@ For each value, the report SHALL compute the recipients of every revision since 
 - **WHEN** the report runs at trunk `0d7a12c3f3c0`
 - **THEN** `legacy:secrets/shared.yaml#FAST_FORWARD_PAT` is due, naming among others `&blackphos` and the keys of raquel, janettesmith and christophersmith
 
-#### Scenario: A value held only by the destroyed development key
+#### Scenario: A value held only by a destroyed reader
 
-- **WHEN** the report runs at trunk `0d7a12c3f3c0`, where the retired `&dev` key `age1js028x…` is the only removed reader of `legacy:secrets/home-manager/users/crs58/secrets.yaml#github-token`
-- **THEN** that value is not due on account of removed readers, and no value is listed with `&dev` among its reasons
+- **WHEN** the only removed reader of a value is a key in `destroyedReaders`
+- **THEN** that value is not due on account of removed readers
 
 ### Requirement: A value due through a removed reader is due now
 
@@ -446,10 +446,10 @@ With `--batch <name>` the report SHALL classify every live value as `still-class
 - **WHEN** the report runs with `--batch post-quantum-readers` at trunk `0d7a12c3f3c0`
 - **THEN** every live value with repository ciphertext whose effective `risk` is neither `accepted` nor `none` is `still-classical`, and the counts of `re-encrypted` and `replaced` are 0
 
-#### Scenario: A value held only by the destroyed development key
+#### Scenario: A value held only by a destroyed reader
 
-- **WHEN** the report runs with `--batch post-quantum-readers` and `&dev` was a recipient of `legacy:secrets/home-manager/users/crs58/secrets.yaml#github-token` when its current value was written
-- **THEN** that value is not `replaced`, though `&dev` is in `destroyedReaders`
+- **WHEN** the report runs with `--batch post-quantum-readers` and a classical key in `destroyedReaders` was a recipient of a value when its current ciphertext was written
+- **THEN** that value is not `replaced`
 
 #### Scenario: A mixed file
 
