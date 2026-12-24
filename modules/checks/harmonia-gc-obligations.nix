@@ -1,10 +1,11 @@
 # checks.x86_64-linux.harmonia-gc-obligations: the judge of
 # flake.lib.harmoniaGcObligations (modules/system/harmonia-gc.nix) accepts a
 # NixOS unit bounded by TimeoutStartSec and a darwin job that runs harmonia-gc's
-# argv under `timeout` with its output and errors in the one log, and finds
-# exactly one problem in each mutant: no TimeoutStartSec, a different
-# duration, no timeout wrapper, a wrapper around a different argument list,
-# no StandardOutPath, no StandardErrorPath, and a log path elsewhere.
+# argv under `timeout` with its output and errors in the one log, both with the
+# open-file limit, and finds exactly one problem in each mutant: no
+# TimeoutStartSec, a different duration, no timeout wrapper, a wrapper around a
+# different argument list, no StandardOutPath, no StandardErrorPath, a log path
+# elsewhere, and on each platform no file limit and one below the minimum.
 #
 # Per-host facts are asserted by modules/checks/machines.nix on every
 # nixos-<host> and darwin-<host> check, which already evaluates the
@@ -29,10 +30,12 @@
         ++ argv;
         StandardOutPath = o.logPath;
         StandardErrorPath = o.logPath;
+        SoftResourceLimits.NumberOfFiles = o.openFiles;
       };
       nixosOk = {
         Type = "oneshot";
         TimeoutStartSec = o.bound;
+        LimitNOFILE = o.openFiles;
       };
       darwin = service: {
         platform = "darwin";
@@ -53,6 +56,8 @@
         };
         nixosNoTimeout = nixos (removeAttrs nixosOk [ "TimeoutStartSec" ]);
         nixosOtherDuration = nixos (nixosOk // { TimeoutStartSec = "4h"; });
+        nixosNoFileLimit = nixos (removeAttrs nixosOk [ "LimitNOFILE" ]);
+        nixosLowFileLimit = nixos (nixosOk // { LimitNOFILE = 1024; });
         darwinNoWrapper = darwin (darwinOk // { ProgramArguments = argv; });
         darwinOtherArgv = darwin (
           darwinOk
@@ -69,6 +74,8 @@
         darwinNoStdout = darwin (removeAttrs darwinOk [ "StandardOutPath" ]);
         darwinNoStderr = darwin (removeAttrs darwinOk [ "StandardErrorPath" ]);
         darwinLogElsewhere = darwin (darwinOk // { StandardErrorPath = "/tmp/harmonia-gc.err"; });
+        darwinNoFileLimit = darwin (removeAttrs darwinOk [ "SoftResourceLimits" ]);
+        darwinLowFileLimit = darwin (darwinOk // { SoftResourceLimits.NumberOfFiles = 256; });
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {

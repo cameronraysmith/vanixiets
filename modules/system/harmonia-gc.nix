@@ -9,10 +9,16 @@
 # run time limit, by running upstream's argv under coreutils' `timeout`.
 # darwin also keeps the run's output and errors in one log (D2).
 #
+# Both platforms also raise the soft limit on open files, 256 under launchd
+# and 1024 under systemd by default. Out of descriptors, harmonia-gc refuses
+# the connections through which builds protect their paths, which fails those
+# builds, and its delete_store_path sets the store directory to 0755 when it
+# cannot open a directory directly below it.
+#
 # flake.lib.harmoniaGcObligations.failures, asserted by
 # modules/checks/machines.nix on every nixos-<host> and darwin-<host> check,
 # judges each host's evaluated unit or job, so a later override that drops the
-# bound or the log fails before deploy;
+# bound, the log or the file limit fails before deploy;
 # checks.x86_64-linux.harmonia-gc-obligations runs the judge over fixtures.
 {
   config,
@@ -23,6 +29,10 @@
 let
   bound = "2h";
   logPath = "/var/log/harmonia-gc.log";
+  # Deleting opens up to 10 directories per CPU (walkdir's max_open), 180 on
+  # stibnite's 18, and each protected build holds 3 descriptors, so this
+  # leaves room for over 2,600 builds.
+  openFiles = 8192;
 
   gcSettings = {
     enable = true;
@@ -30,7 +40,14 @@ let
     keepRecent = "1d";
   };
 
-  # One message per way `service` fails the bound or, on darwin, the log.
+  fileLimitProblems =
+    key: limit:
+    lib.optional (
+      !(builtins.isInt limit && limit >= openFiles)
+    ) "harmonia-gc's ${key} is ${builtins.toJSON limit}, not ${toString openFiles} or more";
+
+  # One message per way `service` fails the bound, the file limit or, on
+  # darwin, the log.
   # `service` is the unit's serviceConfig on NixOS, the job's on darwin;
   # `argv` is services.harmonia-dev.gc.argv, which the darwin wrapper must
   # end with exactly.
@@ -45,6 +62,7 @@ let
         "harmonia-gc's TimeoutStartSec is ${
           builtins.toJSON (service.TimeoutStartSec or null)
         }, not \"${bound}\""
+      ++ fileLimitProblems "LimitNOFILE" (service.LimitNOFILE or null)
     else
       let
         args = service.ProgramArguments or [ ];
@@ -70,10 +88,18 @@ let
           [
             "StandardOutPath"
             "StandardErrorPath"
-          ];
+          ]
+      ++ fileLimitProblems "SoftResourceLimits.NumberOfFiles" (
+        lib.attrByPath [ "SoftResourceLimits" "NumberOfFiles" ] null service
+      );
 
   harmoniaGcObligations = {
-    inherit bound logPath problems;
+    inherit
+      bound
+      logPath
+      openFiles
+      problems
+      ;
     failures =
       name: hostConfig:
       if config.flake.lib.hosts.${name}.class == "darwin" then
@@ -123,6 +149,7 @@ in
         );
         StandardOutPath = logPath;
         StandardErrorPath = logPath;
+        SoftResourceLimits.NumberOfFiles = openFiles;
       };
     };
 
@@ -142,6 +169,7 @@ in
     # collection yields to builds and services.
     systemd.services.harmonia-gc.serviceConfig = {
       TimeoutStartSec = bound;
+      LimitNOFILE = openFiles;
       CPUSchedulingPolicy = "batch";
       IOSchedulingClass = "idle";
       IOSchedulingPriority = 7;
