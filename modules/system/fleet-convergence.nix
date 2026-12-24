@@ -172,6 +172,8 @@ let
 
       config = lib.mkIf cfg.enrolled {
         services.nixEvalLock.enable = true;
+        # Covers the evaluation and its wait for the host evaluation lock.
+        services.comin.evalTimeout = 7200;
 
         # nix-eval-locked queues comin's evaluations behind nixbot's on the
         # host evaluation lock and runs its builds at once.

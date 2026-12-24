@@ -205,12 +205,12 @@ in
           '';
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # Large: twenty-two in-guest flake evaluations of a NixOS system, which is
+      # Large: twenty-four in-guest flake evaluations of a NixOS system, which is
       # what comin does on a host; split in two, each half would sit at
       # medium's limit and repeat the boot and the first evaluation.
       testSizes.vmTests.fleet-convergence = {
         class = "large";
-        reason = "twenty-two in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and three restarts";
+        reason = "twenty-four in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and three restarts";
       };
       vmTests.fleet-convergence = pkgs.testers.runNixOSTest (
         { nodes, ... }:
@@ -593,7 +593,7 @@ in
                 spec = {"spec": system["spec"], "mark": system["mark"]}
                 deployer.succeed(
                     f"cd {flake_dir} && printf %s {shlex.quote(json.dumps(spec))} > system.json"
-                    f" && printf %s {system['out']} > closure"
+                    f" && printf %s {system['out']} > closure && printf %s {name} > name"
                     + (f" && cp ${machineKeys}/{key}.json sops/machines/target/key.json" if key else "")
                     + f" && git add -A && git commit -q -m {name} && git push -q origin HEAD:main"
                 )
@@ -759,10 +759,28 @@ in
 
             # Enrolment: a push deploy attributes a commit to the target, as
             # on a host, since the gate keeps a host with none waiting.
-            main_commit("enrolled", HELD_SYSTEM)
+            enrolled = main_commit("enrolled", HELD_SYSTEM)
             request("deploy target --session a", 0)
             request("release target --session a", 0)
             enrolment_releases = kind("release")
+
+            with subtest("comin before the first release fetches, takes nothing and reports nothing"):
+                before = record()
+                target.succeed("systemctl restart comin.service")
+                target.wait_until_succeeds("comin status --json | jq -e '[.. | strings | select(contains(\"origin/deploy\"))] != []'", timeout=120)
+                judge()
+                target.succeed("systemctl is-active comin.service")
+                assert target.succeed("systemctl show -P NRestarts comin.service").strip() == "0"
+                failed = target.succeed("systemctl list-units --failed --no-legend --plain").strip()
+                assert failed == "", failed
+                assert record() == before and target_posts() == [] and current() == HELD, (record(), target_posts())
+
+            with subtest("a first release that names the running system converges"):
+                d0 = advance(enrolled)
+                line = await_converged(enrolled)
+                assert line["converged"] == d0 and line["closure"] == HELD and "activated" not in line, line
+                assert current() == HELD and starts_from() == HELD
+                await_watcher_end()
 
             with subtest("a convergence substitutes the whole system and builds nothing"):
                 v1 = systems["v1"]
@@ -796,6 +814,17 @@ in
                 # accepted it; the timer is off.
                 target.succeed(f"journalctl -u fleet-converge-gate --no-pager | grep -q 'main {m1[:12]}) accepted'")
                 assert kind("rejected") == [], kind("rejected")
+
+            with subtest("a release that leaves the system as it is gets a line that says nothing was activated"):
+                before = record()
+                same = main_commit("same-system", v1)
+                ds = advance(same)
+                line = await_converged(same)
+                assert line["converged"] == ds and line["closure"] == v1["out"] and line["activated"] is False, line
+                assert line.get("generation") == generation(), (line, generation())
+                await_comin_logged(f"out path {v1['out']} with operation ${fleetConvergence.operation} has already been deployed")
+                judge()
+                assert record() == before + [line], record()
 
             with subtest("a deployer hold blocks the next convergence"):
                 mh = main_commit("held", HELD_SYSTEM)

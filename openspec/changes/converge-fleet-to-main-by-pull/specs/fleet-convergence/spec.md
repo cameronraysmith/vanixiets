@@ -128,11 +128,11 @@ A converging laptop SHALL change configuration by convergence only after an inac
 
 ### Requirement: Convergence proceeds in waves and halts on a failure
 
-The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnabar, then rosegold, then magnetite. A host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and stayed healthy for 2 hours, not counting an observing host or a host not yet enrolled. An unreachable host of an earlier wave SHALL delay later waves for at most 24 hours. A failed health check in any wave SHALL stop the commit reaching later waves.
+The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnabar, then rosegold, then magnetite. A host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and stayed healthy for 2 hours, not counting an observing host or a host not yet enrolled. A laptop of an earlier wave that was switched off since before the release SHALL delay later waves only until it has been silent for 24 hours. Any other silent host of an earlier wave SHALL hold the later waves until a person acts, and `ConvergenceBehind` SHALL then name the servers that wait. A failed health check in any wave SHALL stop the commit reaching later waves.
 
 **Commentary**: the waves order convergence only. A deploy through the deployer is not held by them, and after a release it is the normal route for a server that is awake; the waves then serve a release that nobody pushes. What that gives up is the soak: a pushed release reaches magnetite with no other host having run it for 2 hours first, protected by that deploy's own health check and rollback alone.
 
-**Discharged by**: `fleet-convergence-interface` requirements `Waves are refs advanced by a scheduled effect`, `The wave observations are written on magnetite from the store`, `The waves are pyrite and argentum, cinnabar, rosegold, magnetite`, `magnetite is alone in the last wave` and `An observe-only host neither holds its wave nor raises ConvergenceBehind`.
+**Discharged by**: `fleet-convergence-interface` requirements `Waves are refs advanced by a scheduled effect`, `Only a laptop that was off since before a release is skipped`, `The wave observations are written on magnetite from the store`, `The waves are pyrite and argentum, cinnabar, rosegold, magnetite`, `magnetite is alone in the last wave` and `An observe-only host neither holds its wave nor raises ConvergenceBehind`.
 
 #### Scenario: pyrite fails its health check
 - **WHEN** pyrite, in the first wave, converges to a vetted commit and fails its health check

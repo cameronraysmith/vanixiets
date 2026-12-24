@@ -27,8 +27,40 @@ let
       "silent = [h for h in waited if"
       "silent = [h for h in [] if"
     ];
+    server-skipped = [
+      ''if host not in config["laptops"] or first is None:''
+      "if first is None:"
+    ];
+    skipped-at-once = [
+      "for h in silent if (first :="
+      "for h in waited if (first :="
+    ];
+    skipped-whenever-silent = [
+      ''first[2] - last.timestamp() > config["clockSkewSeconds"]''
+      "True"
+    ];
+    judged-by-candidate = [
+      "return newer[-1] if newer else None"
+      "return newer[0] if newer else None"
+    ];
+    lines-unread = [
+      "enumerate(commits) if c in lines)"
+      "enumerate(commits) if False)"
+    ];
+    skew-ignored = [
+      ''last.timestamp() > config["clockSkewSeconds"]''
+      "last.timestamp() > 0"
+    ];
+    halt-unsaid = [
+      "            if host in silent:"
+      "            if False:"
+    ];
+    untaken-unsaid = [
+      "if not any(c == commit for h in waited"
+      "if False and not any(c == commit for h in waited"
+    ];
     backwards = [
-      "if commit == target:"
+      "if release[0] == target:"
       "if False:"
     ];
     off-line-ref-walked = [
@@ -64,8 +96,8 @@ let
       "require_verified(heads[branch] or moved, "
     ];
     tip-only = [
-      "for commit, main in ahead:"
-      "for commit, main in ahead[:1]:"
+      "for commit, main, _ in ahead:"
+      "for commit, main, _ in ahead[:1]:"
     ];
   };
   branchSource = builtins.readFile ../../pkgs/by-name/advance-deploy/deploy_branch.py;
@@ -86,6 +118,7 @@ let
     assert lib.assertMsg (lib.hasInfix from source)
       "advance-waves-rehearsal: mutant ${name} no longer matches the program";
     builtins.replaceStrings [ from ] [ to ] source;
+  now = "2026-12-04T12:00:00Z";
   allConverging = builtins.toJSON (advanceWavesConfigOf hosts);
   serversOnly = builtins.toJSON (advanceWavesConfigOf [
     "cinnabar"
@@ -174,6 +207,10 @@ in
                   git -C work push -q "$remote" HEAD:main
                   git -C work rev-parse HEAD
                 }
+                # Hours before the rehearsal's now at which each was made:
+                # d1 60, d2 50, d3 40, d4 and those beside it 20.
+                export GIT_COMMITTER_DATE
+                made() { GIT_COMMITTER_DATE=$(date -u -d "${now} $1 hours ago" +%Y-%m-%dT%H:%M:%SZ); }
                 # deploy_commit MAIN [PARENT] [KEY]: a deploy commit of MAIN's
                 # tree naming it, signed with KEY (default the deploy key; "none"
                 # unsigned).
@@ -185,8 +222,10 @@ in
                     -m "$(printf 'deploy: main %s\n\nMain: %s\n' "$1" "$1")"
                 }
                 c1=$(main_commit c1); c2=$(main_commit c2); c3=$(main_commit c3); c4=$(main_commit c4)
-                d1=$(deploy_commit "$c1"); d2=$(deploy_commit "$c2" "$d1")
-                d3=$(deploy_commit "$c3" "$d2"); d4=$(deploy_commit "$c4" "$d3")
+                made 60; d1=$(deploy_commit "$c1")
+                made 50; d2=$(deploy_commit "$c2" "$d1")
+                made 40; d3=$(deploy_commit "$c3" "$d2")
+                made 20; d4=$(deploy_commit "$c4" "$d3")
                 unsigned=$(deploy_commit "$c4" "$d3" none)
                 beside=$(deploy_commit "$c3" "$d1")
                 mkdir $out
@@ -238,14 +277,13 @@ in
             : >allowed-none
             cp -r ${deployCommits}/origin.git origin.git
             chmod -R u+w origin.git
-            remote=file://$TMPDIR/origin.git
             source ${deployCommits}/ids
             if grep -rlE 'PRIVATE[ ]KEY' "$TMPDIR"; then
               echo "a private key is in the rehearsal's directory"
               exit 1
             fi
 
-            now=2026-12-04T12:00:00Z
+            now=${now}
             now_s=$(date -u -d "$now" +%s)
             ago() { date -u -d "@$((now_s - $1))" +%Y-%m-%dT%H:%M:%S.000Z; }
             h=3600
@@ -297,12 +335,78 @@ in
               state - - - -
               expect no-deploy 0 "- - -" "deploy does not exist"
 
-              obs; conv pyrite "$d1" "$c1" $((3 * h)); everyone_seen; seen argentum $((25 * h))
+              obs; conv pyrite "$d1" "$c1" $((3 * h)); everyone_seen; seen argentum $((61 * h))
               state "$d1" - - -
               expect laptop-asleep 0 "$d1 - -" "skipping argentum"
-              obs; everyone_seen; seen argentum $((25 * h)); seen pyrite never
+              obs; everyone_seen; seen argentum $((61 * h)); seen pyrite never
               state "$d1" - - -
-              expect wave-silent 0 "$d1 - -" "skipping pyrite"
+              expect wave-silent 0 "$d1 - -" "skipping pyrite for ''${d1:0:12}: it has never reported"
+              state "$d1" - - -
+              expect wave-untaken 0 "$d1 - -" "deploy-wave-2: no host of the wave before has taken ''${d1:0:12}"
+
+              # pyrite, a laptop, over d2, d3 (made 40 h ago) and d4 (20 h).
+              # laptop SEEN LINE...: argentum took every one, pyrite those
+              # named, and it last reported SEEN seconds ago.
+              laptop() {
+                obs; everyone_seen; seen pyrite "$1"; shift
+                conv argentum "$d2" "$c2" $((49 * h)); conv argentum "$d3" "$c3" $((39 * h)); conv argentum "$d4" "$c4" $((19 * h))
+                for line in "$@"; do conv pyrite "''${!line}" "$c1" $((26 * h)); done
+              }
+              # It hung on d3 and d4 contains d3: a halt for both.
+              laptop $((25 * h)) d2
+              state "$d4" "$d2" - -
+              expect hung-on-release 0 "$d2 - -" "deploy-wave-2 halted at ''${d4:0:12} (main ''${c4:0:12}): pyrite has not reported since 2026-12-03T11:00:00+00:00; a person must start it, deploy the release to it, or take it out of \`enrolled\`"
+              state "$d3" "$d2" - -
+              expect hung-on-release-first 0 "$d2 - -" "deploy-wave-2 halted at ''${d3:0:12}"
+              laptop $((25 * h)) d2 d3
+              state "$d4" "$d2" - -
+              expect off-after-its-line 0 "$d4 - -" "skipping pyrite for ''${d4:0:12}"
+              laptop $((41 * h)) d2
+              state "$d4" "$d2" - -
+              expect off-before-both 0 "$d4 - -" "so not since ''${d3:0:12}, the first release it has no line for"
+              state "$d3" "$d2" - -
+              expect off-before-first 0 "$d3 - -" "skipping pyrite for ''${d3:0:12}"
+              laptop $((22 * h)) d2 d3
+              state "$d4" "$d3" - -
+              expect off-under-a-day 0 "$d3 - -" "waits for pyrite"
+              # With no line at all, from where the later branch stands.
+              laptop $((25 * h))
+              state "$d4" "$d3" - -
+              expect lineless 0 "$d4 - -" "skipping pyrite"
+              state "$d4" "$d2" - -
+              expect lineless-since-older 0 "$d2 - -" "deploy-wave-2 halted at ''${d4:0:12}"
+              # Its line is older than the later branch: it reported since d2.
+              laptop $((45 * h)) d1
+              state "$d3" "$d2" - -
+              expect line-behind-branch 0 "$d2 - -" "deploy-wave-2 halted at ''${d3:0:12}"
+              laptop $((40 * h + 60)) d2
+              state "$d3" "$d2" - -
+              expect within-skew 0 "$d2 - -" "deploy-wave-2 halted at ''${d3:0:12}"
+              laptop $((40 * h + 61)) d2
+              expect beyond-skew 0 "$d3 - -" "skipping pyrite"
+
+              # cinnabar, a server: a halt whenever it went silent.
+              for silent in $((25 * h)) $((41 * h)) never; do
+                obs; everyone_seen; seen cinnabar "$silent"; conv cinnabar "$d2" "$c2" $((45 * h))
+                state "$d4" "$d4" "$d2" "$d2"
+                expect "server-silent-$silent" 0 "$d4 $d2 $d2" "deploy-wave-3 halted at ''${d4:0:12} (main ''${c4:0:12}): cinnabar has n"
+              done
+
+              # Two waves silent at once.
+              both() {
+                obs; seen magnetite 60; seen pyrite "$1"; seen cinnabar $((25 * h))
+                for host in pyrite cinnabar; do conv "$host" "$d2" "$c2" $((45 * h)); done
+                state "$d3" "$d2" "$d2" "$d2"
+              }
+              both $((25 * h))
+              expect two-hung 0 "$d2 $d2 $d2" "deploy-wave-2 halted at ''${d3:0:12}" servers.json
+              both $((41 * h))
+              expect laptop-off-server-hung 0 "$d3 $d2 $d2" "deploy-wave-3 halted at ''${d3:0:12}" servers.json
+              obs; for host in argentum pyrite rosegold; do seen "$host" $((41 * h)); conv "$host" "$d2" "$c2" $((45 * h)); done
+              for host in cinnabar magnetite; do seen "$host" 60; done
+              conv cinnabar "$d3" "$c3" $((3 * h))
+              state "$d3" "$d2" "$d2" "$d2"
+              expect two-off 0 "$d3 $d3 $d3" "deploy-wave-4: no host of the wave before has taken ''${d3:0:12}"
 
               obs; conv pyrite "$d1" "$c1" $((3 * h)); everyone_seen
               state "$d1" - - -
@@ -404,15 +508,17 @@ in
               state "$d1" - - -
               expect future 1 "- - -" "ahead of the clock"
 
+              # pyrite rejected d2, took d3 and was off before d4.
               obs; everyone_seen; seen pyrite $((25 * h))
-              rej pyrite "$d3" "$c3" $((30 * h))
-              conv argentum "$d2" "$c2" $((4 * h)); conv argentum "$d4" "$c4" $((3 * h))
-              state "$d4" "$d2" - -
-              expect rejecter-asleep 0 "$d2 - -" "waits for pyrite to converge and soak 7200 s; pyrite rejected a commit it descends from"
+              rej pyrite "$d2" "$c2" $((45 * h)); conv pyrite "$d3" "$c3" $((35 * h))
+              conv argentum "$d4" "$c4" $((3 * h))
               state "$d4" "$d1" - -
-              expect rejecter-asleep-older 0 "$d2 - -" "deploy-wave-2 moved to ''${d2:0:12}"
+              expect rejecter-asleep 0 "$d1 - -" "waits for pyrite to converge and soak 7200 s; pyrite rejected a commit it descends from"
+              conv argentum "$d3" "$c3" $((4 * h))
+              state "$d4" "$d1" - -
+              expect rejecter-asleep-older 0 "$d3 - -" "deploy-wave-2 moved to ''${d3:0:12}"
               seen pyrite 60; conv pyrite "$d4" "$c4" $((3 * h))
-              state "$d4" "$d2" - -
+              state "$d4" "$d1" - -
               expect rejecter-back 0 "$d4 - -" "deploy-wave-2 moved to ''${d4:0:12}"
 
               obs; everyone_seen
@@ -438,14 +544,28 @@ in
               fi
             }
 
-            prog=${lib.getExe programs.real}
-            cases
-            [ "$failed" = 0 ] || { echo "the program failed $failed cases"; exit 1; }
+            # against NAME PROGRAM: every case in a directory of its own, which
+            # stands in for $TMPDIR; the number of failed ones in NAME.failed.
+            against() {
+              prog=$2
+              mkdir "run-$1"
+              cp -r origin.git allowed allowed-none ./*.json "run-$1/"
+              cd "run-$1"
+              export TMPDIR=$PWD
+              remote=file://$TMPDIR/origin.git
+              cases
+              echo "$failed" >"../$1.failed"
+            }
+            (against real ${lib.getExe programs.real})
+            [ "$(cat real.failed)" = 0 ] || { echo "the program failed $(cat real.failed) cases"; exit 1; }
             ${lib.concatMapStrings (name: ''
-              prog=${lib.getExe programs.${name}}
-              cases >/dev/null
-              [ "$failed" != 0 ] || { echo "mutant ${name} passed every case"; exit 1; }
-              echo "mutant ${name} failed $failed cases"
+              (against ${name} ${lib.getExe programs.${name}} >${name}.log 2>&1) &
+            '') (builtins.attrNames (mutants // branchMutants))}
+            wait
+            ${lib.concatMapStrings (name: ''
+              [ -s ${name}.failed ] || { cat ${name}.log; echo "mutant ${name} did not finish"; exit 1; }
+              [ "$(cat ${name}.failed)" != 0 ] || { echo "mutant ${name} passed every case"; exit 1; }
+              echo "mutant ${name} failed $(cat ${name}.failed) cases"
             '') (builtins.attrNames (mutants // branchMutants))}
             touch $out
           '';

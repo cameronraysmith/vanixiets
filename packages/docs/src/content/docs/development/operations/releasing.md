@@ -65,18 +65,24 @@ The `Main:` line names the released commit.
 
 | Server | Takes the release |
 |---|---|
-| pyrite | first, once it has been idle for 30 minutes on mains power |
+| pyrite | first, on mains power, once its screen is locked or nobody has used it for 30 minutes |
 | cinnabar | after pyrite has run it for 2 hours without trouble, at the next hourly step |
 | magnetite | after cinnabar has run it for 2 hours without trouble, at the next hourly step, and once no build is running or waiting |
 
 The hourly step runs at five minutes past the hour, so a server follows the one before it by two to three hours.
-A server that is away holds up the next one for at most 24 hours.
+A pyrite that was switched off before the release holds up the others only until it has been silent for 24 hours.
+Any other silent server holds them up until you act: start it, deploy the release to it, or take it out of `enrolled`.
+The same goes for a pyrite that last reported after the release was signed: it may have hung on it, or merely gone to sleep before its turn.
+`ConvergenceBehind` then names the servers that wait, and the last `advance-waves` run on the build service's effects page names the silent one.
 A server that rejected a release stops the ones after it.
 
 After it takes a release, a server checks itself for about a minute: no newly failed unit, telemetry running, GitHub and the binary cache reachable.
 If the check fails, it goes back to the system it ran before.
 If it restarts before the check has passed, it also starts the earlier system.
 A release that succeeds posts nothing.
+
+A release may leave a server's system as it is.
+That server then changes nothing and lets the next one have the release, without a health check of its own.
 
 ### What does not wait for a release
 
@@ -153,9 +159,18 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | `backward` | A release that contains what it runs. The server runs a newer commit than the release, usually after a hand deploy. | Release that commit or a newer one. |
 | `watcher`, `activating`, `deploying` | The end of a deploy that is under way. | Wait. A watcher ends by itself; the post says how to end one that does not. |
 | `nixbot-busy`, `nixbot-unknown` | A quiet build service (magnetite only). | Wait. For `nixbot-unknown`, check that the build service runs. |
-| `laptop-active`, `laptop-battery` | 30 idle minutes on mains power (pyrite only). | Leave pyrite alone and plugged in, or deploy the release. |
+| `laptop-active`, `laptop-battery` | A locked screen or 30 idle minutes, on mains power (pyrite only). | Lock pyrite's screen and leave it plugged in, or deploy the release. |
 | `record` | A deploy record it can read. | See [A server started from an older generation](#a-server-started-from-an-older-generation). |
 | `observe-only` | Nothing. It only watches releases for now. | See [Enrol a server](#enrol-a-server). |
+
+### No word, only `ConvergenceBehind`
+
+`ConvergenceBehind` names the server, and the log on it has no `refused:` for the release. Two things look like this:
+
+- **The server could not evaluate the release.** `sudo comin status` shows the error. The server does not try the same release again by itself.
+- **The log says `comin does not deploy`.** Someone deployed something else to the server since it last took a release, and the new release has the same system as that earlier one.
+
+In both cases, deploy the release with the fleet deployer, or release something newer that changes the server.
 
 ### `machine-key-unknown`
 
@@ -223,7 +238,7 @@ Servers later in the order wait for it, for the length of the hold.
 **For longer**, undo its enrolment as described in [Enrol a server](#enrol-a-server).
 The other servers then no longer wait for it.
 pyrite is the exception: it goes first, and the checks fail a change that takes it out while cinnabar or magnetite still follows.
-A pyrite that is switched off needs nothing: the others wait 24 hours for it and go on.
+A pyrite that you switched off before a release needs nothing: the others go on once it has been silent for 24 hours.
 
 ## A release that needs a restart
 

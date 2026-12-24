@@ -586,6 +586,166 @@ in
       # name -> { the text replaced; its replacement; the finishing case that
       # fails; what it says }.
       finishMutants = {
+        unchangedNever = {
+          from = "    if generation is None:\n        record_unchanged(config)\n";
+          to = "";
+          case = "unchangedRelease";
+          says = "unchangedRelease: no line says that nothing was activated";
+        };
+        unchangedAsActivated = {
+          from = '', "activated": False})'';
+          to = "})";
+          case = "unchangedRelease";
+          says = "unchangedRelease: no line says that nothing was activated";
+        };
+        unchangedTwice = {
+          from = "deploy in recorded or ";
+          to = "";
+          case = "unchangedRelease";
+          says = "unchangedRelease: the second pass wrote";
+        };
+        unchangedHeld = {
+          from = ''refuse("hold", f"held'';
+          to = ''str(f"held'';
+          case = "unchangedUnderHold";
+          says = "unchangedUnderHold: wrote";
+        };
+        unchangedWatched = {
+          from = ''refuse("watcher", f"the rollback'';
+          to = ''str(f"the rollback'';
+          case = "unchangedBesideWatcher";
+          says = "unchangedBesideWatcher: wrote";
+        };
+        unchangedActivating = {
+          from = '', "activating": activation_runs(config)}'';
+          to = "}";
+          case = "unchangedBesideActivation";
+          says = "unchangedBesideActivation: wrote";
+        };
+        unchangedRejected = {
+          from = ''refuse("rejected", f"main'';
+          to = ''str(f"main'';
+          case = "unchangedRejectedRelease";
+          says = "unchangedRejectedRelease: wrote";
+        };
+        unchangedLastRejected = {
+          from = " or last_deploy not in recorded";
+          to = "";
+          case = "unchangedAfterRejection";
+          says = "unchangedAfterRejection: wrote";
+        };
+        unchangedNotDone = {
+          from = ''if deployment.get("status") != "done" or deployer.get("generation_to_deploy") or '';
+          to = "if ";
+          case = "unchangedBeforeDone";
+          says = "unchangedBeforeDone: wrote";
+        };
+        unchangedAnySystem = {
+          from = " or built.get(\"out_path\") != closure:";
+          to = ":";
+          case = "changedRelease";
+          says = "changedRelease: wrote";
+        };
+        unchangedUnbuilt = {
+          from = "built.get(\"build_status\") != \"built\" or ";
+          to = "";
+          case = "unchangedUnbuilt";
+          says = "unchangedUnbuilt: wrote";
+        };
+        unchangedNotRunning = {
+          from = "if runs != closure or starts != closure:";
+          to = "if starts != closure:";
+          case = "unchangedNotRunning";
+          says = "unchangedNotRunning: wrote";
+        };
+        unchangedNotStarted = {
+          from = "if runs != closure or starts != closure:";
+          to = "if runs != closure:";
+          case = "unchangedNotStartedFrom";
+          says = "unchangedNotStartedFrom: wrote";
+        };
+        systemsReadFirst =
+          let
+            lines = lib.concatMapStrings (line: "        ${line}\n");
+            others = [
+              ''facts = {**host_facts(still, state, generation, entries, {}), "activating": activation_runs(config)}''
+              "result = decide(still, facts, generation, entries, datetime.now(timezone.utc))"
+            ];
+            systems = ''runs, starts = (os.path.realpath(config[path]) for path in ("currentSystem", "profile"))'';
+          in
+          {
+            from = lines (
+              others
+              ++ [
+                "# Read last: an activation that ended before the watcher and the"
+                "# activation were read above has changed them by now."
+                systems
+              ]
+            );
+            to = lines ([ systems ] ++ others);
+            case = "movedBetweenReads";
+            says = "movedBetweenReads: wrote";
+          };
+        movedUnsaid = {
+          from = ''log_once(config, f"fleet'';
+          to = ''str(f"fleet'';
+          case = "unchangedNotRunning";
+          says = "unchangedNotRunning: logged 0 times for the first release";
+        };
+        movedEachPass = {
+          from = "            if any(text in line for line in f):";
+          to = "            if False:";
+          case = "unchangedNotRunning";
+          says = "unchangedNotRunning: logged 2 times for the first release";
+        };
+        movedOnceForAll = {
+          from = "            if any(text in line for line in f):";
+          to = ''if any("comin does not deploy" in line for line in f):'';
+          case = "unchangedNotRunning";
+          says = "unchangedNotRunning: logged 0 times for the second release";
+        };
+        unchangedKeyMissing = {
+          from = ''refuse("machine-key", f"main'';
+          to = ''str(f"main'';
+          case = "unchangedNotHeld";
+          says = "unchangedNotHeld: wrote";
+        };
+        unchangedBackward = {
+          from = ''refuse("backward", f"main'';
+          to = ''str(f"main'';
+          case = "unchangedBackward";
+          says = "unchangedBackward: wrote";
+        };
+        unchangedLaptop = {
+          from = ''"laptop": False, "nixbotMetrics": None'';
+          to = "";
+          case = "unchangedInUse";
+          says = "unchangedInUse: ";
+        };
+        lockedCounted = {
+          from = ''props.get("LockedHint") == "yes" or '';
+          to = "";
+          case = "console";
+          says = "console: locked: 0.0, not inf";
+        };
+        greeterCounted = {
+          from = ''or props.get("Class") == "greeter"'';
+          to = "";
+          case = "console";
+          says = "console: greeter: 0.0, not inf";
+        };
+        otherSession = {
+          from = ''"show-session", session,'';
+          to = ''"show-session", "7",'';
+          case = "console";
+          says = "console: locked: 0.0, not inf";
+        };
+        everySessionIdle = {
+          from = ''if props.get("LockedHint") == "yes" or'';
+          to = "if True or";
+          case = "console";
+          says = "console: inUse: inf, not 0.0";
+        };
         underHold = {
           from = "if active_hold(entries, datetime.now(timezone.utc)) is not None:";
           to = "if False:";
@@ -623,22 +783,46 @@ in
           says = "stopped: the second pass acted";
         };
         anySystem = {
-          from = ''if os.path.realpath(config["currentSystem"]) != closure:'';
-          to = "if False:";
+          from = "if runs != closure or (verdict";
+          to = "if (verdict";
           case = "restartedInside";
           says = "restartedInside: acted";
         };
         anyVerdict = {
-          from = "elif verdict is not None or os.path";
-          to = "elif os.path";
+          from = ''if verdict not in (None, "confirmed"):'';
+          to = "if False:";
           case = "unconfirmed";
           says = "unconfirmed: acted";
         };
         anyStartUp = {
-          from = ''elif verdict is not None or os.path.realpath(config["profile"]) != closure:'';
-          to = "elif verdict is not None:";
+          from = " or (verdict is None and starts != closure)";
+          to = "";
           case = "startsElsewhere";
           says = "startsElsewhere: acted";
+        };
+        confirmedReadFirst =
+          let
+            read = ''os.path.realpath(config["currentSystem"])'';
+          in
+          {
+            from = [
+              "        verdict = verdict_of(config, uuid)\n"
+              "if ${read} != closure:"
+              "if runs != closure or (verdict"
+            ];
+            to = [
+              "        first = ${read}\n        verdict = verdict_of(config, uuid)\n"
+              "if first != closure:"
+              "if first != closure or (verdict"
+            ];
+            case = "movedBeforeVerdict";
+            says = "movedBeforeVerdict: acted";
+          };
+        stepUnread = {
+          from = "if runs != closure or (verdict";
+          to = "if verdict is None and runs != closure or (verdict";
+          case = "movedInStep";
+          says = "movedInStep: a convergence line was appended";
         };
         stepSkipped = {
           from = "why = None if darwin else set_start_up(config, closure)";
@@ -1594,7 +1778,7 @@ in
               jq -n --arg f "$F" --arg comin "$TMPDIR/bin/comin-finish" '{host: "cinnabar", observeOnly: false, record: ($f + "/record.jsonl"),
                 cominCommand: $comin, afterBuild: ($f + "/after"), currentSystem: ($f + "/current"), profile: ($f + "/system"),
                 failedAtArm: ($f + "/failed.json"),
-                verdicts: ($f + "/verdicts"), startUpTimeout: 10, startUpGrace: 5, activationLock: ($f + "/activation.lock"), startUpPosted: ($f + "/run/posted"), post: ($f + "/post.json")}' >"$F/config.json"
+                log: ($f + "/gate.log"), verdicts: ($f + "/verdicts"), startUpTimeout: 10, startUpGrace: 5, activationLock: ($f + "/activation.lock"), startUpPosted: ($f + "/run/posted"), post: ($f + "/post.json")}' >"$F/config.json"
             }
             edit_state() { jq "$1" "$F/state.json" >"$F/state.new" && mv "$F/state.new" "$F/state.json"; }
             pass() { FLEET_CONVERGE_GATE_CONFIG=$F/config.json on_unit $GATE >>"$F/log" 2>&1 || echo "$1: the gate failed: $(cat "$F/log")"; }
@@ -1641,6 +1825,26 @@ in
               ln -sfn "$F/sys/new" "$F/system-8-link"
               nothing unconfirmed
             }
+            # An activation ends after the watcher and the activation were read:
+            # the verdict is a pipe, whose writer moves the system once the
+            # gate opens it.
+            movedBeforeVerdict() {
+              finishable
+              rm "$F/verdicts/u9.verdict"
+              mkfifo "$F/verdicts/u9.verdict"
+              timeout 30 ${pkgs.runtimeShell} -c 'exec >"$F/verdicts/u9.verdict"; ln -sfn "$F/sys/old" "$F/current"; echo confirmed' &
+              nothing movedBeforeVerdict
+              wait $!
+              [ "$(readlink "$F/current")" = "$F/sys/old" ] || echo "movedBeforeVerdict: the system was not moved"
+            }
+            # The system changes while the start-up step runs.
+            movedInStep() {
+              finishable
+              echo 'ln -sfn "$F/sys/old" "$F/current"' >>"$F/sys/new/bin/switch-to-configuration"
+              pass movedInStep
+              [ "$(events)" = "profile boot" ] || echo "movedInStep: the start-up step ran as: $(events); $(cat "$F/log")"
+              [ "$(finished)" = 0 ] || echo "movedInStep: a convergence line was appended"
+            }
             held() { finishable; echo ${lib.escapeShellArg activeHold} >>"$F/record.jsonl"; nothing held; }
             watched() {
               finishable
@@ -1675,6 +1879,181 @@ in
               for _ in $(seq 100); do grep -q hold "$F/events" && break; sleep 0.1; done
               [ "$(events)" = "profile boot hold" ] && [ "$(tail -n 1 "$F/record.jsonl" | jq -r .kind)" = hold ] \
                 || echo "overtaken: the hold landed before the pass ended: $(events); $(tail -n 2 "$F/record.jsonl")"
+            }
+            # The release after comin's last one leaves the system as it is:
+            # the last release names A and has its line, and the one built
+            # after it names B.
+            unchangedAfter() {
+              finishable
+              mkdir -p "$F/sys/other"
+              rm "$F/verdicts/"*
+              ln -sfn "$F/sys/new" "$F/system-8-link"
+              cat "$TMPDIR/keys/old" "$TMPDIR/keys/new" >"$F/key"
+              jq --arg F "$F" '.keyFile = ($F + "/key") | .keyJson = "sops/machines/cinnabar/key.json"' "$F/config.json" >"$F/config.new"
+              mv "$F/config.new" "$F/config.json"
+              release_state "$headA" "$headB"
+              jq -nc --arg deploy "$headA" --arg commit "$A" --arg closure "$F/sys/new" '{host: "cinnabar", kind: "converged",
+                converged: $deploy, commit: $commit, closure: $closure, ts: "2026-11-30T11:00:00.000Z"}' >>"$F/record.jsonl"
+              cp "$F/record.jsonl" "$F/before.jsonl"
+            }
+            # release_state LAST BUILT: comin deployed the head LAST and built BUILT.
+            release_state() {
+              jq -n --arg out "$F/sys/new" --arg repo "$TMPDIR/comin.git" --arg last "$1" --arg built "$2" \
+                --arg lastMessage "$(git -C "$work" log -1 --format=%B "$1")" --arg builtMessage "$(git -C "$work" log -1 --format=%B "$2")" '
+                def generation($uuid; $deploy; $message): {uuid: $uuid, out_path: $out, build_status: "built",
+                  source: {git: {selected_commit_id: $deploy, selected_commit_msg: $message}}};
+                {builder: {repository_path: $repo, generation: generation("u-10"; $built; $builtMessage)},
+                  deploy_confirmer: {submitted: ""},
+                  deployer: {is_deploying: false, generation_to_deploy: null,
+                    deployment: {status: "done", generation: generation("u-9"; $last; $lastMessage)}}}' >"$F/state.json"
+            }
+            # The record gained nothing.
+            writes_nothing() {
+              pass "$1"
+              cmp -s "$F/record.jsonl" "$F/before.jsonl" || echo "$1: wrote $(tail -n 1 "$F/record.jsonl")"
+              [ -z "$(events)" ] || echo "$1: acted: $(events)"
+            }
+            unchangedLine() {
+              [ "$(wc -l <"$F/record.jsonl")" = "$(($(wc -l <"$F/before.jsonl") + 1))" ] && tail -n 1 "$F/record.jsonl" \
+                | jq -e --arg d "$headB" --arg m "$B" --arg c "$F/sys/new" '.kind == "converged" and .converged == $d and .commit == $m
+                    and .closure == $c and .activated == false and .generation == "8" and .host == "cinnabar"' >/dev/null
+            }
+            unchangedRelease() {
+              unchangedAfter
+              pass unchangedRelease
+              unchangedLine || echo "unchangedRelease: no line says that nothing was activated: $(tail -n 1 "$F/record.jsonl"); $(cat "$F/log")"
+              pass unchangedRelease
+              pass unchangedRelease
+              [ "$(wc -l <"$F/record.jsonl")" = "$(($(wc -l <"$F/before.jsonl") + 1))" ] || echo "unchangedRelease: the second pass wrote $(tail -n 1 "$F/record.jsonl")"
+              [ -z "$(events)" ] || echo "unchangedRelease: acted: $(events)"
+            }
+            unchangedUnderHold() {
+              unchangedAfter
+              echo ${lib.escapeShellArg activeHold} >>"$F/record.jsonl"
+              cp "$F/record.jsonl" "$F/before.jsonl"
+              writes_nothing unchangedUnderHold
+            }
+            unchangedBesideWatcher() {
+              unchangedAfter
+              echo "fleet-deploy-watch-0123456789ab.service loaded active running fleet-deploy-watch" >"$TMPDIR/watchers"
+              writes_nothing unchangedBesideWatcher
+              rm "$TMPDIR/watchers"
+            }
+            unchangedBesideActivation() {
+              unchangedAfter
+              exec 8>"$F/activation.lock"
+              flock -x 8
+              writes_nothing unchangedBesideActivation
+              exec 8>&-
+            }
+            # A rejection of the commit the unchanged release names.
+            unchangedRejectedRelease() {
+              unchangedAfter
+              jq -nc --arg deploy "$headC" --arg commit "$B" '{host: "cinnabar", kind: "rejected", rejected: $deploy, commit: $commit,
+                reason: "x", ts: "2026-11-30T11:01:00.000Z"}' >>"$F/record.jsonl"
+              cp "$F/record.jsonl" "$F/before.jsonl"
+              writes_nothing unchangedRejectedRelease
+            }
+            # comin's last deployment was rejected without a change of system.
+            unchangedAfterRejection() {
+              unchangedAfter
+              sed -i '$d' "$F/record.jsonl"
+              jq -nc --arg deploy "$headA" --arg commit "$A" --arg first "$(git -C "$work" rev-parse "$A")" '
+                {host: "cinnabar", kind: "converged", converged: "${deploy}", commit: $first, closure: "/nix/store/x", ts: "2026-11-30T10:59:00.000Z"},
+                {host: "cinnabar", kind: "rejected", rejected: $deploy, commit: $commit, reason: "x", ts: "2026-11-30T11:00:00.000Z"}' >>"$F/record.jsonl"
+              cp "$F/record.jsonl" "$F/before.jsonl"
+              writes_nothing unchangedAfterRejection
+            }
+            unchangedBeforeDone() {
+              for state in '.deployer.deployment.status = "running"' '.deployer.deployment.status = "failed"' '.deployer.generation_to_deploy = {uuid: "u-10"}'; do
+                unchangedAfter
+                edit_state "$state"
+                writes_nothing unchangedBeforeDone
+              done
+            }
+            unchangedUnbuilt() { unchangedAfter; edit_state '.builder.generation.build_status = "failed"'; writes_nothing unchangedUnbuilt; }
+            changedRelease() { unchangedAfter; edit_state '.builder.generation.out_path += "er"'; writes_nothing changedRelease; }
+            # A push deploy moved the host since: said once for each release.
+            unchangedNotRunning() {
+              unchangedAfter
+              ln -sfn "$F/sys/old" "$F/current"
+              for round in "first $headB $B" "second $headC $C"; do
+                read -r name deploy main <<<"$round"
+                release_state "$headA" "$deploy"
+                writes_nothing unchangedNotRunning
+                writes_nothing unchangedNotRunning
+                times=$(grep -cF "comin does not deploy ''${deploy:0:12} (main ''${main:0:12}): it deployed that system last, $F/sys/new, but the host runs $F/sys/old" "$F/gate.log" 2>/dev/null || true)
+                [ "$times" = 1 ] || echo "unchangedNotRunning: logged ''${times:-0} times for the $name release"
+              done
+            }
+            # An activation ends after the watcher and before the systems are
+            # read: the key file is read between the two.
+            movedBetweenReads() {
+              unchangedAfter
+              printf '#!%s\nln -sfn "%s/sys/old" "%s/current"\nexec %s "$@"\n' ${pkgs.runtimeShell} "$F" "$F" ${lib.getExe' pkgs.age "age-keygen"} >"$TMPDIR/unit-finish/age-keygen"
+              chmod +x "$TMPDIR/unit-finish/age-keygen"
+              writes_nothing movedBetweenReads
+              [ "$(readlink "$F/current")" = "$F/sys/old" ] || echo "movedBetweenReads: the system was not moved"
+              rm "$TMPDIR/unit-finish/age-keygen"
+            }
+            unchangedNotStartedFrom() { unchangedAfter; ln -sfn "$F/sys/old" "$F/system-8-link"; writes_nothing unchangedNotStartedFrom; }
+            # The release names a machine key the host lacks: it waits, once.
+            unchangedNotHeld() {
+              unchangedAfter
+              cat "$TMPDIR/keys/old" >"$F/key"
+              pass unchangedNotHeld
+              pass unchangedNotHeld
+              [ "$(tail -n +"$(($(wc -l <"$F/before.jsonl") + 1))" "$F/record.jsonl" | jq -r '.kind + " " + (.waiting // "")')" = "waiting machine-key" ] \
+                || echo "unchangedNotHeld: wrote $(tail -n 1 "$F/record.jsonl")"
+            }
+            # A person deployed a newer commit with the same system since.
+            unchangedBackward() {
+              unchangedAfter
+              jq -nc --arg commit "$C" --arg closure "$F/sys/new" '{host: "cinnabar", kind: "converged", converged: "${deploy}",
+                commit: $commit, closure: $closure, ts: "2026-11-30T11:01:00.000Z"}' >>"$F/record.jsonl"
+              cp "$F/record.jsonl" "$F/before.jsonl"
+              writes_nothing unchangedBackward
+            }
+            # Nothing is activated, so neither a person at the console nor a
+            # build keeps the line away.
+            unchangedInUse() {
+              unchangedAfter
+              jq '.laptop = true | .idleSeconds = 1800 | .nixbotMetrics = "http://127.0.0.1:9/metrics"' "$F/config.json" >"$F/config.new"
+              mv "$F/config.new" "$F/config.json"
+              pass unchangedInUse
+              unchangedLine || echo "unchangedInUse: no line: $(cat "$F/log")"
+            }
+            # What the console's session tells: name, its properties, the
+            # seconds idle_seconds answers.
+            console() {
+              # Session 6 is the seat's active one; any other, an ssh login or
+              # the user's manager, has no seat and is not locked.
+              cat >"$TMPDIR/bin/loginctl" <<EOF
+            #!${pkgs.runtimeShell}
+            case "\$1 \$2" in
+              "show-seat seat0") echo 6 ;;
+              "show-session 6") cat "$TMPDIR/session" ;;
+              *) printf '%s\n' Type=tty Class=user LockedHint=no IdleHint=no IdleSinceHintMonotonic=0 ;;
+            esac
+            EOF
+              chmod +x "$TMPDIR/bin/loginctl"
+              read_console() {
+                printf '%s\n' "''${@:3}" >"$TMPDIR/session"
+                got=$(PYTHONPATH=${self'.packages.fleet-converge-gate.modules} PATH=$TMPDIR/bin:$PATH ${lib.getExe pkgs.python3} -c '
+            import importlib.util, sys
+            spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
+            gate = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gate)
+            print(gate.idle_seconds(False))
+            ' "$consoleGate")
+                [ "$got" = "$2" ] || echo "console: $1: $got, not $2"
+              }
+              consoleGate=$source
+              [ "$GATE" = "$packaged" ] || consoleGate=''${GATE##* }
+              read_console inUse 0.0 IdleHint=no IdleSinceHintMonotonic=0 LockedHint=no Class=user
+              read_console locked inf Type=wayland IdleHint=no IdleSinceHintMonotonic=0 LockedHint=yes Class=user
+              read_console greeter inf IdleHint=no IdleSinceHintMonotonic=0 LockedHint=no Class=greeter
+              rm "$TMPDIR/bin/loginctl"
             }
             # The step fails twice, posted once, and then succeeds.
             stepFails() {
@@ -1741,7 +2120,7 @@ in
             unit_path "$TMPDIR/unit-finish" ${host.pathOf "fleet-converge-gate"}
             unit=$TMPDIR/unit-finish
             GATE=$packaged
-            for case in unread neverAccepted lostAnswer activatedUnseen otherWatcher stopped restarted restartedInside startsElsewhere failed rejected unconfirmed held watched deploying activating overtaken stepFails; do
+            for case in movedBeforeVerdict movedInStep unread neverAccepted lostAnswer activatedUnseen otherWatcher stopped restarted restartedInside startsElsewhere failed rejected unconfirmed held watched deploying activating overtaken stepFails unchangedRelease unchangedUnderHold unchangedBesideWatcher unchangedBesideActivation unchangedRejectedRelease unchangedAfterRejection unchangedBeforeDone unchangedUnbuilt changedRelease unchangedNotRunning movedBetweenReads unchangedNotStartedFrom unchangedNotHeld unchangedBackward unchangedInUse console; do
               "$case" >"$TMPDIR/finish.log" 2>&1
               if [ -s "$TMPDIR/finish.log" ]; then
                 cat "$TMPDIR/finish.log"
@@ -1754,7 +2133,11 @@ in
               lib.mapAttrsToList (name: m: ''
                 cp "$source" "$TMPDIR/finish-${name}.py"
                 chmod +w "$TMPDIR/finish-${name}.py"
-                substituteInPlace "$TMPDIR/finish-${name}.py" --replace-fail ${lib.escapeShellArg m.from} ${lib.escapeShellArg m.to}
+                ${lib.concatStrings (
+                  lib.zipListsWith (f: t: ''
+                    substituteInPlace "$TMPDIR/finish-${name}.py" --replace-fail ${lib.escapeShellArg f} ${lib.escapeShellArg t}
+                  '') (lib.toList m.from) (lib.toList m.to)
+                )}
                 GATE="${lib.getExe pkgs.python3} $TMPDIR/finish-${name}.py"
                 ${m.case} >"$TMPDIR/finish.log" 2>&1
                 if grep -qF ${lib.escapeShellArg m.says} "$TMPDIR/finish.log"; then

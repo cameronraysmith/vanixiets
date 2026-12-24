@@ -5,8 +5,8 @@ Usage:
                 --observations FILE|- [--now UTC]
 
 The configuration lists the waves in order, each with its branch and hosts
-(the first wave's branch is `deploy`), the converging hosts, and in seconds
-the soak, the silence, the observations' maximum age and the clock skew
+(the first wave's branch is `deploy`), the converging hosts, the laptops, and
+in seconds the soak, the silence, the observations' maximum age and the clock skew
 allowed. The observations are the deploy record's convergence and rejection
 lines of every host, each host's newest report to the telemetry store, and
 when they were taken:
@@ -19,15 +19,22 @@ Lines of any other kind are ignored.
 Wave k's branch moves to the newest deploy commit D on wave k-1's branch,
 ahead of where it is, such that:
   - no host has a rejected line for D or for D's Main: commit;
-  - every converging host of wave k-1 that reported within the silence has a
+  - every converging host of wave k-1 that is not skipped for D has a
     convergence line for D at least the soak old;
   - every host that rejected a commit D descends from, ahead of wave k's
     branch, has such a line for D, however long it has been silent.
-Other converging hosts of wave k-1 silent that long are skipped and reported.
+A host is skipped for D, and reported, only when it is a laptop, has been
+silent for at least the silence, and has not reported since the first release
+it has no line for: the oldest one up to D that is newer than its newest
+convergence line, or, with no line at all, the oldest one ahead of wave k's
+branch. Its last report must precede that commit's committer time by more
+than the clock skew. A laptop with no report in the observations counts as
+silent since ever. Any other silent host halts the waves after it, until a
+person starts it, deploys the release to it or takes it out of `enrolled`.
 Hosts that do not converge (observe-only or not enrolled) are not waited for.
 Waves are judged in order, each from its predecessor's branch as this run
-leaves it. A rejection that stops a wave is reported as its halt; it is not
-an error. Each target must verify against FILE, the allowed-signers file
+leaves it. A rejection or a silent host that stops a wave is reported as its
+halt; it is not an error. Each target must verify against FILE, the allowed-signers file
 comin reads, and every moved branch is pushed in one atomic push without
 force. Exit 1, pushing nothing, for: observations older than the maximum age
 or ahead of the clock beyond the skew; a waited host missing from
@@ -47,9 +54,9 @@ from deploy_branch import (
     Refusal,
     clone,
     fetch_branch,
+    git,
     is_ancestor,
-    main_of,
-    out,
+    named_main,
     push,
     remote_heads,
     require_signer,
@@ -111,21 +118,43 @@ def require_current(config, observations, now):
         raise Refusal(f"the observations do not say when {', '.join(missing)} last reported")
 
 
-def candidates(source, target, branch, source_branch):
-    """The deploy commits on source's first-parent line ahead of target,
-    newest first, ending at target or at a commit naming no Main: commit. A
-    target the walk does not meet is off the line and refused."""
-    found = []
-    for commit in out("rev-list", "--first-parent", source).split():
-        if commit == target:
-            return found
-        main = main_of(commit)
+def deploy_line(source):
+    """The releases on source's first-parent line, newest first, as (commit,
+    Main: commit, committer time), and the commit naming no Main: that ends
+    the line, or None."""
+    releases = []
+    for entry in filter(None, git("log", "-z", "--first-parent", "--format=%H %ct%n%B", source).stdout.split("\0")):
+        head, _, message = entry.partition("\n")
+        commit, made = head.split()
+        main = named_main(message)
         if main is None:
-            break
-        found.append((commit, main))
-    if target is not None:
+            return releases, commit
+        releases.append((commit, main, int(made)))
+    return releases, None
+
+
+def candidates(line, end, target, branch, source_branch):
+    """The releases of the line ahead of target, newest first. A target that
+    is neither on the line nor its end is refused."""
+    found = []
+    for release in line:
+        if release[0] == target:
+            return found
+        found.append(release)
+    if target not in (None, end):
         raise Refusal(f"{branch} {target[:12]} is not on {source_branch}'s first-parent line; a person must move {branch}")
     return found
+
+
+def first_without_line(line, ahead, commit, lines):
+    """The oldest release up to commit that is newer than the newest one in
+    lines, the commits a host has convergence lines for; with none of them on
+    the line, the oldest one ahead. None when the host has a line for commit
+    or a newer release."""
+    commits = [c for c, _, _ in line]
+    newest = next((n for n, c in enumerate(commits) if c in lines), len(ahead))
+    newer = line[commits.index(commit):newest]
+    return newer[-1] if newer else None
 
 
 def judge(wave, source_wave, source, target, config, observations, now):
@@ -135,30 +164,49 @@ def judge(wave, source_wave, source, target, config, observations, now):
     branch = wave["branch"]
     if target is not None and not is_ancestor(target, source):
         raise Refusal(f"{branch} {target[:12]} is not behind {source_wave['branch']} {source[:12]}; a person must move {branch}")
-    ahead = candidates(source, target, branch, source_wave["branch"])
+    line, end = deploy_line(source)
+    ahead = candidates(line, end, target, branch, source_wave["branch"])
     if not ahead:
         return None, [f"{branch} is at {source_wave['branch']}"]
 
     def soaked(host, commit):
         return any(c == commit and (now - ts).total_seconds() >= config["soakSeconds"] for c, ts in converged.get(host, []))
 
+    def silence(host):
+        last = reporting.get(host)
+        return "has never reported" if last is None else f"has not reported since {last.isoformat(timespec='seconds')}"
+
+    def missed(host, commit):
+        """The release that lets the silent host be skipped for commit, or None."""
+        first = first_without_line(line, ahead, commit, {c for c, _ in converged.get(host, [])})
+        if host not in config["laptops"] or first is None:
+            return None
+        last = reporting.get(host)
+        return first if last is None or first[2] - last.timestamp() > config["clockSkewSeconds"] else None
+
     waited = [h for h in source_wave["hosts"] if h in config["converging"]]
     silent = [h for h in waited if reporting.get(h) is None or (now - reporting[h]).total_seconds() >= config["silentSeconds"]]
-    for host in silent:
-        said.append(f"{branch}: skipping {host}, which has not reported for {config['silentSeconds']} s")
-    needed = [h for h in waited if h not in silent]
     # (host, deploy commit) for each rejection of a commit ahead of target.
-    rejections = [(host, c) for host, deploy, named in rejected for c, m in ahead if deploy == c or named == m]
-    for commit, main in ahead:
+    rejections = [(host, c) for host, deploy, named in rejected for c, m, _ in ahead if deploy == c or named == m]
+    for commit, main, _ in ahead:
         by = sorted({host for host, c in rejections if c == commit})
         if by:
             said.append(f"{branch} halted at {commit[:12]} (main {main[:12]}): rejected by {', '.join(by)}")
             continue
         rejecters = sorted({host for host, c in rejections if is_ancestor(c, commit)})
+        skipped = {h: first for h in silent if (first := missed(h, commit))}
+        needed = [h for h in waited if h not in skipped]
         required = sorted(set(needed) | set(rejecters))
+        for host in sorted(set(skipped) - set(rejecters)):
+            said.append(f"{branch}: skipping {host} for {commit[:12]}: it {silence(host)}, so not since {skipped[host][0][:12]}, the first release it has no line for")
         unsoaked = [h for h in required if not soaked(h, commit)]
         if not unsoaked:
+            if not any(c == commit for h in waited for c, _ in converged.get(h, [])):
+                said.append(f"{branch}: no host of the wave before has taken {commit[:12]}")
             return commit, said
+        for host in unsoaked:
+            if host in silent:
+                said.append(f"{branch} halted at {commit[:12]} (main {main[:12]}): {host} {silence(host)}; a person must start it, deploy the release to it, or take it out of `enrolled`")
         why = f"; {', '.join(rejecters)} rejected a commit it descends from" if rejecters else ""
         said.append(f"{branch}: {commit[:12]} waits for {', '.join(unsoaked)} to converge and soak {config['soakSeconds']} s{why}")
     return None, said
