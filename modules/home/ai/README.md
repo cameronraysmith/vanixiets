@@ -25,6 +25,11 @@ omp gives its subagents no `AGENTS.md`, only `~/.omp/agent/RULES.md` and a proje
 The same generator writes that `RULES.md` from the fragment lines whose beginnings a fragment's frontmatter lists under `ompSubagentRules`; mark a rule there when a subagent breaking it would harm work others share, destroy something or reach outside the machine.
 The `omp-subagent-rules` check bounds the file's size and fails when a marked rule is missing or the file would also reach top-level sessions, which hold the text already.
 
+omp's top-level sessions get a paragraph on tone, its own preset unless `~/.omp/agent/PERSONALITY.md` exists; subagents and `omp -p` get none.
+`programs.agents-md.ompPersonality` writes that file, and a blank text fails evaluation because omp would fall back to its preset.
+A person sets it in their own profile (`../users/crs58/omp-personality.md`); the Omnigent worker homes, which take nothing from a person's profile, keep omp's preset.
+`omp render-system` prints the prompt that a session in the current directory would get.
+
 **Source versus delivered.** Skills are authored under `plugins/<group>/.apm/skills/<skill>/`.
 Claude Code, OpenCode, Droid, and Hermes receive read-only nix-store symlinks.
 Codex and Pi consume writable real-file copies under `~/.agents/skills`, which are materialized because Codex v0.135.0 skips symlinked skill-file leaves.

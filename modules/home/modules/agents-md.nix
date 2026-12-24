@@ -9,7 +9,8 @@
 #   - ~/.omp/agent/AGENTS.md
 #   - ~/.config/crush/CRUSH.md
 #   - ~/.config/opencode/AGENTS.md
-# and, when ompSubagentRules is set, ~/.omp/agent/RULES.md
+# and, when ompSubagentRules is set, ~/.omp/agent/RULES.md, and, when
+# ompPersonality is set, ~/.omp/agent/PERSONALITY.md
 { config, ... }:
 let
   inherit (config.flake.lib) mdFormat;
@@ -121,6 +122,19 @@ in
             file is written when null.
           '';
         };
+
+        # omp takes an empty file for none and falls back to its preset with
+        # a warning in its log.
+        ompPersonality = lib.mkOption {
+          type = lib.types.nullOr lib.types.nonEmptyStr;
+          default = null;
+          description = ''
+            Content of ~/.omp/agent/PERSONALITY.md, which replaces the
+            paragraph on tone in the system prompt of omp's top-level
+            sessions. Subagents and `omp -p` get no such paragraph. No file
+            is written when null, and omp then uses its own preset.
+          '';
+        };
       };
 
       config = lib.mkIf cfg.enable {
@@ -142,6 +156,9 @@ in
           ".omp/agent/AGENTS.md".text = cfg.surfaces.omp.text;
           ".omp/agent/RULES.md" = lib.mkIf (cfg.ompSubagentRules != null) {
             inherit (cfg.ompSubagentRules) text;
+          };
+          ".omp/agent/PERSONALITY.md" = lib.mkIf (cfg.ompPersonality != null) {
+            text = cfg.ompPersonality;
           };
         };
       };

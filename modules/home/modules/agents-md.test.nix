@@ -135,6 +135,30 @@
               ];
             };
 
+            testPersonalityIsWrittenAsGiven = {
+              expr =
+                (evalAgentsMd {
+                  programs.agents-md = {
+                    enable = true;
+                    surfaces = lib.genAttrs harnesses (_: {
+                      budget = 100;
+                      declaredAt = "budgets.nix:7";
+                      fragments = [ ];
+                    });
+                    ompPersonality = "Tone\n";
+                  };
+                }).home.file.".omp/agent/PERSONALITY.md".text;
+              expected = "Tone\n";
+            };
+
+            testBlankPersonalityFails = {
+              expr =
+                (evalAgentsMd {
+                  programs.agents-md.ompPersonality = " \n";
+                }).programs.agents-md.ompPersonality;
+              expectedError.type = "ThrownError";
+            };
+
             testDisabledRegistersNoFiles = {
               expr = (disabled.home.file == { }) && (disabled.xdg.configFile == { });
               expected = true;

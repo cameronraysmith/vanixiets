@@ -55,6 +55,8 @@ let
       # modules/home/ai/openspec/default.nix.
       programs.openspec.enable = true;
 
+      programs.agents-md.ompPersonality = builtins.readFile ./omp-personality.md;
+
       programs.omp.settings = {
         tui.vimMode = true;
         tui.vimModeDisplay = "icon";
