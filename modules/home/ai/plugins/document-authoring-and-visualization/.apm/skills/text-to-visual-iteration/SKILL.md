@@ -15,116 +15,95 @@ description: >
 
 # Text-to-visual iteration
 
-Mechanical workflow for compiling text-based visual specifications into rendered output and iteratively refining them through a dual-feedback loop combining structural SVG inspection with multimodal bitmap perception.
+How to compile a picture from text, convert it without damage, and check it by looking at it.
+Which tool draws which picture is decided in `preferences-architecture-diagramming`, and what makes a picture readable in `scientific-visualization`.
 
-## Artifact conventions
+## Files
 
-Source files live in a git-tracked directory.
-All rendered output goes to a gitignored build artifact directory (e.g., `build/`, `dist/`, `_output/`).
+The source is tracked in git.
+Everything rendered goes into an ignored directory such as `build/`, and is never edited; change the source.
+From one source make SVG for the web, PDF for documents, and PNG where only a bitmap works and for your own look at the result.
 
-Generate three output formats per source file (model-based tools differ, see [Model-based tools](#model-based-tools)):
+## Compile
 
-1. SVG — primary output, optimized via svgo
-2. PNG — accessory, rasterized via resvg for high-fidelity output
-3. PDF — accessory, converted via rsvg-convert (librsvg) as vector output
+| Source | SVG | PNG and PDF |
+|---|---|---|
+| Typst (`.typ`) | `typst compile --format svg in.typ out.svg` | `typst compile --format png --ppi 300 in.typ out.png`, `typst compile in.typ out.pdf` |
+| D2 (`.d2`) | `d2 --layout elk in.d2 out.svg` | `d2 --layout elk in.d2 out.png`, the same with `out.pdf` |
+| Mermaid (`.mmd`) | `mmdc -i in.mmd -o out.svg` | `mmdc -i in.mmd -o out.png -s 2`, `mmdc -i in.mmd -o out.pdf` |
+| Graphviz (`.gv`) | `dot -Tsvg in.gv -o out.svg` | `dot -Tpng -Gdpi=300 in.gv -o out.png`, `dot -Tpdf in.gv -o out.pdf` |
+| PlantUML (`.puml`) | `plantuml -tsvg -o build in.puml` | the same with `-tpng` or `-tpdf` |
+| LaTeX, TikZ (`.tex`) | see the reference page | `latexmk -pdf -interaction=nonstopmode in.tex`, then `pdftocairo -png -r 300 -singlefile in.pdf out` |
+| LikeC4 (`.c4`) | none | `likec4 export png -o build src/`, see "Model-based tools" |
 
-The three-format convention ensures portability across web (SVG), documents and slides (PDF), and contexts requiring bitmap images (PNG).
+Read [references/toolchains.md](references/toolchains.md) when a command above fails, when labels must stay searchable text, and for TikZ, multi-page Typst files, LikeC4 and Mermaid without a browser.
 
-## Post-processing pipeline
+## Convert an SVG without losing its labels
 
-After compiling source to SVG, run the post-processing chain:
+**Let the tool that drew a D2 or Mermaid picture also write its PNG and PDF.**
+`resvg` and `rsvg-convert` succeed on these SVGs and give a wrong picture:
+
+- Mermaid puts the labels of many kinds of diagram, flowcharts among them, into `<foreignObject>`, which both leave out, so every such label is missing; labels that are text, as in sequence diagrams, appear in another font.
+- D2 embeds its fonts, which both ignore; the text appears in another font and no longer fits what was measured for it.
+
+For SVG from Graphviz, Typst or written by hand:
 
 ```bash
-svgo input.svg -o optimized.svg
-resvg optimized.svg output.png --width <target-width>
-rsvg-convert --format pdf --output output.pdf optimized.svg
+resvg in.svg out.png --width 1200      # 1200 for web and slides, 2400 for print
+rsvg-convert --format pdf --output out.pdf in.svg
 ```
 
-For batch processing, iterate over source files and preserve the filename stem across outputs.
-Target width for resvg depends on context: 1200px for web and slides, 2400px for print, or use `--dpi 300` for DPI-based sizing.
+`svgo` makes an SVG for the web smaller and is not needed for anything else.
+**With its defaults it removes ids that nothing in the file refers to by `#`, and `role="img"`.**
+A figure named with `role="img"` and `aria-labelledby` then has no name for a screen reader, and CSS or a script that uses an id stops working.
+Use this `svgo.config.mjs` for such files; `--config` takes a file, not JSON on the command line:
 
-## Iteration loop
+```js
+export default {
+  plugins: [
+    { name: "preset-default",
+      params: { overrides: {
+        cleanupIds: false,
+        removeUnknownsAndDefaults: { keepRoleAttr: true, keepAriaAttrs: true },
+      } } },
+  ],
+};
+```
 
-For each refinement cycle:
+```bash
+svgo --config svgo.config.mjs in.svg -o out.svg
+```
 
-1. **Compile** source to SVG using the appropriate toolchain (see dispatch table below, or load [references/toolchains.md](references/toolchains.md) for per-format details).
+## Check every picture by looking at it
 
-2. **Post-process** the SVG through the pipeline above.
+Nobody hands over a picture they have not looked at.
+A compiler that reports success says nothing about overlaps, missing labels or a wrong font.
 
-3. **Inspect structurally** by reading the optimized SVG as text:
-   - Element hierarchy, grouping (`<g>` elements), transforms
-   - Coordinates, dimensions, viewBox geometry
-   - Style attributes: fill, stroke, font-size, opacity, stroke-width
-   - Text content and positioning, if the file has `<text>` elements; several routes, Typst's own SVG among them, draw labels as shapes (references/toolchains.md, "Text as letters or as shapes")
-   - Path data for shape verification
+1. Compile, and make a PNG by the route above.
+2. Look at the whole picture at the size at which it will be shown.
+3. Look at it enlarged, part by part, for example with `magick out.png -crop 50%x50% part-%d.png`.
+4. Correct the source, not the SVG, and repeat until a full look finds nothing or the person accepts it.
 
-4. **Inspect perceptually** by reading the PNG via multimodal vision:
-   - Layout balance and whitespace distribution
-   - Label legibility and overlap detection
-   - Color contrast and discriminability
-   - Visual hierarchy and emphasis
-   - For scientific figures: evaluate against the `scientific-visualization` checklist
+Look for:
 
-5. **Diagnose** by comparing structural and perceptual findings.
-Structural inspection reveals what the SVG contains; perceptual inspection reveals how it reads visually.
-Mismatches between intended structure and perceived result indicate refinement targets.
+- **Labels:** all there, in the intended font, not cut off, not crossed by a line, not on top of one another, readable at the final size.
+- **Arrows:** a line meets its arrowhead along the head's axis; it ends at the middle of the base of a closed head, and at the tip of an open one.
+  A curve that arrives at a slant under a fixed head, or a line that runs through a closed head to its tip, is a fault; turn the head or change the curve.
+- **Layout:** no element outside the frame, even spacing, and what matters most is seen first.
+- **Content:** every element and connection of the source is there and is the one meant.
+- **Color and contrast:** the limits in `scientific-visualization`; for a figure of data, its whole list.
 
-6. **Refine** by modifying the source file to address findings.
-Prefer source-level changes over SVG post-processing hacks.
+Read the SVG as text for what the eye judges badly: exact color values, coordinates, alignment, and whether two boxes overlap.
+`grep -c '<text' out.svg` says whether labels are text at all; Typst and most PDF converters draw them as shapes.
 
-7. **Repeat** until the visualization meets quality criteria or the user approves.
+## Model-based tools
 
-### Feedback channel selection
+LikeC4 compiles a whole model into many views, so check it as a whole:
 
-| Concern | Channel | Rationale |
-|---------|---------|-----------|
-| Element overlap or collision | SVG text | Coordinate arithmetic is precise |
-| Color values and consistency | SVG text | Exact hex/rgb values readable |
-| Overall visual balance | Bitmap vision | Gestalt perception needed |
-| Label readability at target size | Bitmap vision | Rendering-dependent |
-| Font rendering quality | Bitmap vision | SVG text shows intent, bitmap shows result |
-| Alignment precision | SVG text | Coordinate comparison |
-| Accessibility (contrast, CVD) | Both | SVG for values, bitmap for perceptual verification |
-
-### When to skip dual feedback
-
-Not every iteration needs both channels.
-Use SVG-only inspection for purely structural changes (repositioning elements, adjusting dimensions, fixing attribute values).
-Use bitmap-only inspection when the source format compiles to raster directly (e.g., LaTeX to PDF to PNG without SVG intermediate, or the views of a model-based tool).
-Use both channels when evaluating overall quality or when structural changes have perceptual consequences.
-
-## Toolchain dispatch
-
-| Source format | Extension | Compiler | SVG output |
-|---|---|---|---|
-| Typst / CeTZ | `.typ` | `typst compile --format svg` | Native |
-| LaTeX / TikZ / PGF | `.tex` | `latexmk -pdf` then `pdf2svg` or `dvisvgm` | Via intermediate |
-| D2 | `.d2` | `d2 --layout elk` | Native (default) |
-| Mermaid | `.mmd` | `mmdc -i input.mmd -o output.svg` | Native |
-| PlantUML | `.puml` | `plantuml -tsvg` | Native |
-| Graphviz | `.gv`, `.dot` | `dot -Tsvg` | Native |
-| Model-based (LikeC4) | `.c4`, `.likec4` | `likec4 validate`, then `likec4 export png` | None direct; one raster image per view |
-
-For compilation flags, format-specific gotchas, and alternative output paths, load [references/toolchains.md](references/toolchains.md).
-
-### Model-based tools
-
-A model-based tool draws many views from one typed model, so the unit of compilation is the whole model rather than one file.
-
-1. **Validate** the model as a whole, and stop on any error or warning.
-2. **Export** one raster image per view into the build artifact directory; the SVG post-processing pipeline does not apply.
-3. **Inspect perceptually**, view by view. A change to a shared element can alter views you did not mean to touch, so look at every view that shows it.
-4. **Inspect structurally**, when needed, in the exported model data, or generate D2 or Mermaid copies and compile those. The copies are laid out by their own tool, so they show structure and labels, not the positions in the original view.
-
-Generated copies are build output like the images: gitignored, and never edited.
-
-## Scientific visualization integration
-
-When the output serves a scientific purpose (data figures, experimental results, statistical plots), load `scientific-visualization/SKILL.md` and apply its design or review workflow.
-The perceptual inspection step in the iteration loop is the integration point: evaluate the bitmap against the scientific-visualization checklist during step 4.
-
-## See also
-
-- `scientific-visualization` — perceptual design principles and review checklist
-- `preferences-architecture-diagramming` — which format suits which diagram, and when architecture calls for a model-based tool
-- `preferences-style-and-conventions` — general formatting and documentation standards
+1. `likec4 validate --max-warnings 0 src/` first, and stop on any error or warning.
+   Without the option warnings pass, and `likec4 export` writes pictures even from a model with errors.
+2. Export one PNG for each view.
+3. Look at every view that shows a changed element, not only the one you meant to change.
+4. For the structure, read `likec4 export json`, or generate D2 or Mermaid copies.
+   A copy is laid out by its own tool, so it shows elements and labels but not the positions of the view.
+   Copies are build output: write them into the ignored directory with `-o`, and never edit them.
