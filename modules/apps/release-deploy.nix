@@ -3,7 +3,7 @@
 # signers are the ones the converging hosts follow and accept.
 { config, lib, ... }:
 let
-  inherit (config.flake.lib.fleetConvergence) remote signers allowedSignersText;
+  inherit (config.flake.lib.fleetConvergence) source signers allowedSignersText;
 in
 {
   perSystem =
@@ -16,7 +16,7 @@ in
             name = "release-deploy";
             text = ''
               exec ${lib.getExe config.packages.release-deploy} \
-                --remote ${lib.escapeShellArg remote} \
+                --remote ${lib.escapeShellArg source.address} \
                 --allowed-signers ${pkgs.writeText "release-signers" (allowedSignersText signers)} "$@"
             '';
           }

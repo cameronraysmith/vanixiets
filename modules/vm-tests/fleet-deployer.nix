@@ -205,7 +205,11 @@
                       "deployer"
                     ];
                     cacheStore = "file:///var/lib/test-cache";
-                    forge = "/srv/forge.git";
+                    source = {
+                      address = "/srv/forge.git";
+                      directory = ".";
+                      environment = { };
+                    };
                     stateDir = "/var/lib/fleet-deployer";
                     runDir = "/run/fleet-deployer";
                     # Short waits for the cases that wait them out. lockWait

@@ -267,7 +267,7 @@ in
       # nothing was built) in the 30 whole UTC days before today.
       sizeRuns =
         inList:
-        "SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d FROM ci_attribute WHERE ${inList} AND project = 'cameronraysmith/vanixiets' AND status = 'succeeded' AND NOT cached AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now()) AND finished_at - started_at >= INTERVAL '1 second'";
+        "SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d FROM ci_attribute WHERE ${inList} AND project = '${sourceSlug}' AND status = 'succeeded' AND NOT cached AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now()) AND finished_at - started_at >= INTERVAL '1 second'";
       # The class a median falls in, by flake.lib.testSizeLimits.
       classOf =
         column:
@@ -336,7 +336,8 @@ in
       };
       # A stored time as a person reads it in a post.
       utcMinute = column: "to_char(${column}, '%Y-%m-%d %H:%M UTC')";
-      repositoryUrl = lib.removeSuffix ".git" config.flake.lib.fleetConvergence.remote;
+      inherit (config.flake.lib.fleetConvergence) sourceSlug;
+      repositoryUrl = lib.removeSuffix ".git" config.flake.lib.fleetConvergence.source.address;
       # Appended to HostMemoryPressure and HostOOMKill messages (ADR-009 item
       # 5); the evaluator substitutes the firing host for <host>.
       memoryAttribution = [
@@ -1030,7 +1031,7 @@ in
           language = "sql";
           expr = lib.concatStringsSep " " [
             "WITH h AS (SELECT host, attr, holding_s, laptop FROM (VALUES ${convergenceHosts.values}) AS v (host, attr, holding_s, laptop, converging) WHERE converging),"
-            "landed AS (SELECT build_id FROM ci_build WHERE project = 'cameronraysmith/vanixiets' AND (branch = 'main' OR branch LIKE 'gitea-mq/batch/%') AND pr_number IS NULL AND status = 'succeeded' AND finished_at >= now() - INTERVAL '30 days'),"
+            "landed AS (SELECT build_id FROM ci_build WHERE project = '${sourceSlug}' AND (branch = 'main' OR branch LIKE 'gitea-mq/batch/%') AND pr_number IS NULL AND status = 'succeeded' AND finished_at >= now() - INTERVAL '30 days'),"
             "builds AS (SELECT c.attr, c.commit_sha, c.outputs_out, c.built FROM (SELECT build_id, CAST(attr AS STRING) AS attr, commit_sha, outputs_out, to_unixtime(finished_at) AS built FROM ci_attribute WHERE ${convergenceHosts.attrs} AND outputs_out IS NOT NULL AND finished_at >= now() - INTERVAL '30 days') AS c JOIN landed AS l ON l.build_id = c.build_id JOIN h ON h.attr = c.attr),"
             "reported AS (SELECT host, attr, m FROM (SELECT host, attr, m, holding_s, row_number() OVER (PARTITION BY host ORDER BY m DESC) AS rn FROM (SELECT DISTINCT r.host, h.attr, h.holding_s, r.m FROM (SELECT CAST(host_name AS STRING) AS host, to_unixtime(date_trunc('minute', greptime_timestamp)) AS m FROM fleet.system_memory_usage_bytes WHERE ${convergenceHosts.laptops} AND greptime_timestamp >= now() - INTERVAL '30 days') AS r JOIN h ON h.host = r.host WHERE h.laptop) AS minutes) AS ranked WHERE rn * 60 = holding_s),"
             "cutoff AS (SELECT host, attr, to_unixtime(now()) - holding_s AS cut FROM h WHERE NOT laptop UNION ALL SELECT host, attr, m AS cut FROM reported),"

@@ -46,6 +46,7 @@
 # a step that fails is posted once and tried again. finishMutants names the
 # mutant of each rule.
 {
+  config,
   lib,
   self,
   inputs,
@@ -54,6 +55,7 @@
 }:
 let
   host = import ./_converging-host.nix { inherit self inputs withSystem; };
+  movedSource = import ./_moved-source.nix { inherit config lib withSystem; };
 in
 {
   perSystem =
@@ -567,6 +569,7 @@ in
       );
       # The refusal file and post settings as a host renders them.
       rendered = self.lib.fleetConvergence.gateConfigOf "cinnabar" "/var/lib/sops-nix/key.txt";
+      movedKeyJson = (movedSource.convergence.gateConfigOf "cinnabar" "").keyJson;
       heldRecord = recordOf "refusal-held" (baseRecord ++ [ (deployHold "2099-01-01T00:00:00.000Z" m1) ]);
       clearRecord = recordOf "refusal-clear" baseRecord;
       # Records each post as JSON with its exit status, which
@@ -922,6 +925,13 @@ in
               head=$(deploy_head "''${mains[$row]}" "$head")
               heads[$row]=$head
             done
+            # The flake in a directory, whose key file names another key than
+            # the one at the top.
+            name_key "$work" sops/machines/cinnabar/key.json old
+            name_key "$work" ${movedKeyJson} new
+            D=$(commit D)
+            head=$(deploy_head "$D" "$head")
+            headD=$head
             git -C "$work" update-ref refs/heads/deploy "$head"
             git clone -q --bare "$work" "$TMPDIR/comin.git"
 
@@ -1032,6 +1042,16 @@ in
                 waiting_for unattributed "$A" needs-push
               done
             }
+            # The key file is the one under the source's directory. A gate given
+            # the path at the top refuses.
+            inDirectory() {
+              cat "$TMPDIR/keys/new" >"$TMPDIR/inDirectory.key"
+              repo_case inDirectory cinnabar "$A" "$headD"
+              verdict inDirectory machine-key
+              jq '.config.keyJson = "${movedKeyJson}"' "$TMPDIR/inDirectory.fixture.json" >"$TMPDIR/inDirectory.json"
+              mv "$TMPDIR/inDirectory.json" "$TMPDIR/inDirectory.fixture.json"
+              verdict inDirectory accepted
+            }
             # The commit already waits for a push when the key is found missing.
             unattributedNotHeld() {
               cat "$TMPDIR/keys/new" >"$TMPDIR/unattributedNotHeld.key"
@@ -1043,7 +1063,7 @@ in
               waiting_for unattributedNotHeld "$B" needs-push machine-key
             }
             GATE=$packaged
-            for case in rule notHeld pushed replaced otherFiles unattributed unattributedNotHeld; do
+            for case in rule inDirectory notHeld pushed replaced otherFiles unattributed unattributedNotHeld; do
               "$case" >"$TMPDIR/key.log" 2>&1
               if [ -s "$TMPDIR/key.log" ]; then
                 cat "$TMPDIR/key.log"

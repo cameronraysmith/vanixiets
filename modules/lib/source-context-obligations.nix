@@ -21,7 +21,9 @@
 # drvPaths is the end-to-end evidence.
 { self, lib, ... }:
 let
-  source = builtins.unsafeDiscardStringContext self.outPath;
+  # The whole copied tree, which every path of the flake names in its string
+  # context; self.outPath is a directory in it when the flake is in one.
+  source = builtins.unsafeDiscardStringContext self.sourceInfo.outPath;
 
   carriesSource =
     value:

@@ -35,6 +35,9 @@
 # their caller may release, and only while no deploy holds the host's lock; an
 # unfinished hand deploy's hold (session `hand`, which no request may name) is
 # released by none.
+# A source that refuses an anonymous read and holds the flake in a directory
+# deploys that directory's system, by its key file; programs that ignore the
+# credential or, for either, the directory fail.
 # A target that answers no SSH ends unreachable (5) before the commit is
 # evaluated: none of the resolve, cache and vars stand-ins may run (F83).
 # Machine key: a commit is deployed only to a target holding a key it names,
@@ -42,7 +45,15 @@
 # With deploysDarwin false, a deploy of the darwin target is refused (3)
 # naming the hand deploy, with no hold line appended and nothing run on it.
 # The deploy path itself is exercised by vmTests.x86_64-linux.fleet-deployer.
-{ lib, ... }:
+{
+  config,
+  lib,
+  withSystem,
+  ...
+}:
+let
+  flakeConfig = config;
+in
 {
   perSystem =
     {
@@ -179,6 +190,38 @@
       # What a deploy other than the request's activates.
       laterClosure = fixtureTarget.system "later";
       program = "${self'.packages.fleet-deploy-request}/bin/.fleet-deploy-request-wrapped";
+      token = "fixture-token";
+      privateForge = import ./_private-forge.nix { inherit pkgs; };
+      movedSource = import ./_moved-source.nix {
+        config = flakeConfig;
+        inherit lib withSystem;
+        credential = "${pkgs.writeText "fixture-token" token}";
+      };
+      # The closure the flake a reference names has: the file beside it.
+      resolveInTree = pkgs.writeShellScript "resolve-in-tree" ''
+        tree=''${1#git+file://}
+        directory=.
+        case $tree in *"&dir="*) directory=''${tree##*&dir=} ;; esac
+        echo "{\"closure\": \"$(cat "''${tree%%\?*}/$directory/closure")\", \"targetHost\": \"root@alpha\"}"
+      '';
+      # name -> { the text replaced; its replacement; the outcome it ends in }.
+      sourceMutants = {
+        withoutCredential = {
+          from = '', **self.config["source"]["environment"]}'';
+          to = "}";
+          ends = ''.outcome == "failed" and (.reason | contains("fetch")) and .closure == null'';
+        };
+        evaluatesTop = {
+          from = ''f"&dir={directory}"'';
+          to = ''""'';
+          ends = ''.closure == "${laterClosure}"'';
+        };
+        keyFromTop = {
+          from = ''posixpath.join(self.config["source"]["directory"], "sops/machines"'';
+          to = ''posixpath.join("sops/machines"'';
+          ends = ''.outcome == "refused" and (.reason | contains("not a key sops/machines/alpha/key.json names"))'';
+        };
+      };
       # The hold the request wrote: exactly one line naming it, its fields,
       # and its length (until less ts, within the time the request took to
       # append it).
@@ -1696,14 +1739,14 @@
             head=$(git -C "$TMPDIR/forge" rev-parse HEAD)
             mkdir "$TMPDIR/state"
             jq --arg tmp "$TMPDIR" \
-              '.stateDir = $tmp + "/state" | .runDir = $tmp + "/run" | .forge = $tmp + "/forge"' \
+              '.stateDir = $tmp + "/state" | .runDir = $tmp + "/run" | .source = {address: ($tmp + "/forge"), directory: ".", environment: {}}' \
               ${recordConfig} >"$TMPDIR/record-config.json"
             export FLEET_DEPLOY_CONFIG=$TMPDIR/record-config.json
             ${lib.concatMapStrings record records}
 
             mkdir "$TMPDIR/deploy-state"
             jq --arg tmp "$TMPDIR" \
-              '.stateDir = $tmp + "/deploy-state" | .runDir = $tmp + "/deploy-run" | .forge = $tmp + "/forge"' \
+              '.stateDir = $tmp + "/deploy-state" | .runDir = $tmp + "/deploy-run" | .source = {address: ($tmp + "/forge"), directory: ".", environment: {}}' \
               ${deployConfig} >"$TMPDIR/deploy-config.json"
             export FLEET_DEPLOY_CONFIG=$TMPDIR/deploy-config.json
             mkdir "$TMPDIR/deploys"
@@ -1744,7 +1787,7 @@
                 git -C "$c/forge" add sops
               fi
               git -C "$c/forge" -c user.name=fixture -c user.email=fixture@localhost commit --quiet --allow-empty -m "$2"
-              jq --arg c "$c" '.stateDir = $c + "/state" | .runDir = $c + "/run" | .forge = $c + "/forge"' \
+              jq --arg c "$c" '.stateDir = $c + "/state" | .runDir = $c + "/run" | .source.address = $c + "/forge"' \
                 "$TMPDIR/deploy-config.json" >"$c/config.json"
               status=0
               FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="deploy alpha" "$1" op >"$c/out" 2>&1 || status=$?
@@ -1779,6 +1822,52 @@
               failed=1
             }
 
+            # The source setting's other shape: the top holds another system
+            # and names another key than the flake's directory.
+            work=$TMPDIR/private-work
+            in=$work/${movedSource.source.directory}
+            git init --quiet -b main "$work"
+            mkdir -p "$work/sops/machines/alpha" "$in/sops/machines/alpha" "$TMPDIR/private"
+            echo ${laterClosure} >"$work/closure"
+            echo ${deployedClosure} >"$in/closure"
+            echo '[{"publickey": "age1other", "type": "age"}]' >"$work/sops/machines/alpha/key.json"
+            cp ${machineKeyRule.files}/held/key.json "$in/sops/machines/alpha/key.json"
+            git -C "$work" add .
+            git -C "$work" -c user.name=fixture -c user.email=fixture@localhost commit --quiet -m fixture
+            git clone --quiet --bare "$work" "$TMPDIR/private/forge.git"
+            ${lib.getExe privateForge} 8177 "$TMPDIR/private" ${token} 2>/dev/null &
+            private=$!
+            # from_source <name> <program>: a deploy from it; $line is its record.
+            from_source() {
+              c=$TMPDIR/source-$1
+              t=$c/state/target
+              mkdir -p "$t"
+              ${target { host = "alpha"; }}
+              jq --arg c "$c" --argjson source ${lib.escapeShellArg (builtins.toJSON movedSource.deployer.requestConfig.source)} '
+                .stateDir = $c + "/state" | .runDir = $c + "/run" | .source = $source | .resolveCommand = "${resolveInTree}"
+              ' "$TMPDIR/deploy-config.json" >"$c/config.json"
+              FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="deploy alpha" "$2" op >"$c/out" 2>&1 || true
+              line=$(tail -n 1 "$c/state/requests.jsonl")
+            }
+            from_source program ${program}
+            jq -e '.outcome == "deployed" and .closure == "${deployedClosure}"' <<<"$line" >/dev/null || {
+              echo "a source with a credential and a directory: $line, $(cat "$TMPDIR/source-program/out")"
+              failed=1
+            }
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: m: ''
+                cp ${program} "$TMPDIR/source-${name}.py"
+                chmod +w "$TMPDIR/source-${name}.py"
+                ${mutate "source-${name}.py" m}
+                from_source ${name} "$TMPDIR/source-${name}.py"
+                jq -e ${lib.escapeShellArg m.ends} <<<"$line" >/dev/null || {
+                  echo "source mutant ${name} is not told apart: $line"
+                  failed=1
+                }
+              '') sourceMutants
+            )}
+            kill "$private"
+
             ${together "program" null 1}
             ${together "reads-first" readsFirst 2}
 
@@ -1802,7 +1891,7 @@
 
             mkdir "$TMPDIR/asleep-state"
             jq --arg tmp "$TMPDIR" \
-              '.stateDir = $tmp + "/asleep-state" | .runDir = $tmp + "/asleep-run" | .forge = $tmp + "/forge"' \
+              '.stateDir = $tmp + "/asleep-state" | .runDir = $tmp + "/asleep-run" | .source = {address: ($tmp + "/forge"), directory: ".", environment: {}}' \
               ${unreachableConfig} >"$TMPDIR/asleep-config.json"
             set +e
             FLEET_DEPLOY_CONFIG=$TMPDIR/asleep-config.json SSH_ORIGINAL_COMMAND="deploy alpha" \

@@ -16,6 +16,7 @@
   writeShellApplication,
   coreutils,
   flock,
+  git,
   gnugrep,
   gnused,
   jq,
@@ -38,7 +39,9 @@ symlinkJoin {
   ];
   nativeBuildInputs = [ makeWrapper ];
   postBuild = ''
-    wrapProgram $out/bin/fleet-converge-health --prefix PYTHONPATH : ${startUp}
+    wrapProgram $out/bin/fleet-converge-health \
+      --prefix PYTHONPATH : ${startUp} \
+      --suffix PATH : ${lib.makeBinPath [ git ]}
   '';
   passthru = {
     inherit startUp;

@@ -41,6 +41,7 @@ let
     accountOf
     ;
   inherit (config.flake.lib.commitSigningObligations) keyMaterial;
+  inherit (config.flake.lib.fleetConvergence) source sourceEnvironment;
   users = config.flake.users;
   inventory = config.flake.clan.inventory.machines;
 
@@ -480,7 +481,12 @@ in
       machines = lib.attrNames inventory;
       requesters = lib.mapAttrs (_: r: r.machines) requesters;
       cacheStore = "https://cache.scientistexperience.net";
-      forge = "https://github.com/cameronraysmith/vanixiets.git";
+      # The repository a commit is taken from, the directory in it that holds
+      # the flake, and what git needs in its environment to read it.
+      source = {
+        inherit (source) address directory;
+        environment = sourceEnvironment;
+      };
       stateDir = "/var/lib/${account}";
       runDir = "/run/${account}";
       lockWait = 600;

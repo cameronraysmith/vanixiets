@@ -14,6 +14,8 @@ let
     branchOf
     enrolled
     observeOnly
+    source
+    sourceSlug
     ;
   configOf = converging: {
     waves = lib.imap1 (k: hosts: {
@@ -61,6 +63,8 @@ in
                 pkgs.coreutils
               ];
               text = ''
+                remote=${lib.escapeShellArg source.address}
+                slug=${lib.escapeShellArg sourceSlug}
                 allowed_signers=${allowedSigners}
                 waves_config=${wavesConfig}
                 observations=${observationsFile}

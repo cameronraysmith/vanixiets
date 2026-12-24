@@ -80,7 +80,10 @@
 # A failed run marks only that main commit's nixbot/effects status, since
 # pull request and queue builds never run onPush effects (nixbot.toml), and
 # the next push's run catches its commits up.
-{ withSystem, ... }:
+{ config, withSystem, ... }:
+let
+  inherit (config.flake.lib.fleetConvergence) sourceSlug;
+in
 {
   vanixiets.effects = withSystem "x86_64-linux" (
     { config, ... }:
@@ -211,7 +214,7 @@
         program = config.apps.pull-request-notes-effect.program;
         rehearsals = [ config.checks.package-pull-request-notes-test-integration ];
         triggers.main = {
-          args = [ "cameronraysmith/vanixiets" ];
+          args = [ sourceSlug ];
           lock = "pull-request-notes";
           secrets = [
             "FLAKE_UPDATER_APP_ID"

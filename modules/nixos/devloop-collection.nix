@@ -958,9 +958,9 @@ in
           options.services.release-record = {
             remote = lib.mkOption {
               type = lib.types.str;
-              default = fleetConvergence.remote;
-              defaultText = lib.literalExpression "flake.lib.fleetConvergence.remote";
-              description = "The repository whose `deploy` branch is recorded, read without a credential.";
+              default = fleetConvergence.source.address;
+              defaultText = lib.literalExpression "flake.lib.fleetConvergence.source.address";
+              description = "The repository whose `deploy` branch is recorded.";
             };
             allowedSigners = lib.mkOption {
               type = lib.types.path;
@@ -1100,8 +1100,9 @@ in
         };
       };
 
-      # The releases on `deploy` and the branch's head, read from the public
-      # repository. The host lists the unit in
+      # The releases on `deploy` and the branch's head, read from the source
+      # repository, with its credential when it names one, which this user
+      # then has to be able to read. The host lists the unit in
       # services.observability-notify.units, as devloop-reconcile. A static
       # user, because a dynamic user's logs directory sits under
       # /var/log/private, which the collector cannot enter.
@@ -1114,6 +1115,7 @@ in
         description = "Record the releases on the deploy branch and its head";
         wants = [ "network-online.target" ];
         after = [ "network-online.target" ];
+        environment = fleetConvergence.sourceEnvironment;
         serviceConfig = {
           Type = "oneshot";
           ExecStart = lib.escapeShellArgs [

@@ -5,6 +5,7 @@
   self,
   inputs,
   withSystem,
+  module ? self.modules.nixos.fleet-convergence,
   signers ? [
     "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tFixtureSteering fixture steering"
   ],
@@ -13,7 +14,7 @@ rec {
   inherit
     (inputs.nixpkgs.lib.nixosSystem {
       modules = [
-        self.modules.nixos.fleet-convergence
+        module
         self.modules.nixos.nix-eval-lock
         {
           vanixiets.fleetConvergence = {
