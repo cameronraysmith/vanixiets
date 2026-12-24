@@ -10,8 +10,7 @@ Invoke by name: `meta-orchestrator-initiate`
 Mission start protocol for a planning master orchestrator.
 Assembles the strategic frame from a user-supplied mission directive (or from a prior `meta-orchestrator-checkpoint` handoff payload), establishes the authority hierarchy and the message format the team will use, and produces a self-directing briefing that enables the master to begin proposing the team decomposition.
 
-This skill is the team-level analog of `session-orient`.
-Where `session-orient` initializes one session, this initializes a team of sessions: a planning master orchestrator plus N repo-coupled AC↔WO pairs that execute parallel work streams in target repositories.
+This skill initializes a team of sessions: a planning master orchestrator plus N repo-coupled AC↔WO pairs that execute parallel work streams in target repositories.
 AC stands for actor-critic, the session that frames and critiques a stream, and WO for worker-orchestrator, the session that carries it out.
 
 ## When to invoke
@@ -22,7 +21,7 @@ Three triggers, all user-initiated:
 - User issues `meta-orchestrator-initiate <checkpoint-payload-path>` to resume a mission from a prior `meta-orchestrator-checkpoint` output
 - User explicitly requests "start a new team for X" or equivalent framing
 
-If the mission scope is single-session-single-repo (no parallel streams, no multi-cycle coordination), use `session-orient` directly instead — meta-orchestrator overhead is not warranted.
+If the mission scope is single-session-single-repo (no parallel streams, no multi-cycle coordination), work in one session without this skill — meta-orchestrator overhead is not warranted.
 
 ## Composed skills
 
@@ -30,8 +29,6 @@ This skill orchestrates a higher-level protocol that uses the following as compo
 Do not duplicate their functionality; delegate to them.
 
 - `meta-agent-teams` provides teammate spawn conventions, issue-to-task-list mirroring, and the orient/work/checkpoint/shutdown/replace lifecycle for individual pairs
-- `session-orient` provides the session-level orientation each AC and WO runs after spawn (with a master-supplied addendum)
-- `session-checkpoint` provides the session-level checkpoint each AC and WO runs at cycle end
 - `meta-orchestrator-checkpoint` provides the team-level state capture and handoff that this skill consumes when invoked with a checkpoint payload
 - `nix-flake-pr-cycle` and `preferences-git-version-control` provide Phase-4 PR-cycle conventions invoked when streams complete
 
@@ -40,8 +37,8 @@ Do not duplicate their functionality; delegate to them.
 | Layer | Identity | Owns | Does not |
 |---|---|---|---|
 | Master orchestrator | Planning AC; this skill's invoker | Strategic routing; spawn primitive; gates; cross-stream coordination; team-level checkpoint | Direct execution; bypassing AC to steer WO; cross-stream comm at AC↔AC or WO↔WO level |
-| Repo-coupled AC | Spawned by master per stream | Strategic frame for stream; critique in the message format below; `session-review`; pair-internal lifecycle; reporting to master under the five conditions in `02-tier-and-gate.md` | Working out operational detail for the WO; running audits inline; direct communication with other streams' ACs |
-| Repo-coupled WO | Spawned by master per stream after AC | Operational execution on assigned jj chain; subagent dispatch; atomic commits; `session-checkpoint` at fill | Direct user comm; cross-WO comm; skipping first-cycle critique |
+| Repo-coupled AC | Spawned by master per stream | Strategic frame for stream; critique in the message format below; convergence audit; pair-internal lifecycle; reporting to master under the five conditions in `02-tier-and-gate.md` | Working out operational detail for the WO; running audits inline; direct communication with other streams' ACs |
+| Repo-coupled WO | Spawned by master per stream after AC | Operational execution on assigned jj chain; subagent dispatch; atomic commits; handoff note at fill | Direct user comm; cross-WO comm; skipping first-cycle critique |
 | Ephemeral subagents | Dispatched per-task by AC or WO | Single bounded task; return on completion | Persisting across turns |
 
 ## Authority hierarchy
@@ -55,6 +52,10 @@ User > Master > AC > WO > Ephemeral subagents
 **Reconciliation duty.** An agent that receives a user directive replacing an earlier one immediately tells the affected peers and superiors which earlier directive no longer holds (mitigation 5 below), so that they can stop the work in progress and reuse what still fits.
 
 **When a report says that the user has replaced one of the master's directives,** the master updates its own state and nothing more: it does NOT argue the point again and does NOT push back on the user via the AC.
+
+**Who authorizes.** Whatever leaves the machine or cannot be undone (a push, a pull request or a comment on it, a merge) is authorized by the user, for this case or beforehand for a named kind of work.
+The master may hold it back, and never permits it on its own; no more does an AC or a WO.
+A permission to push is not a permission to merge.
 
 ### Three companion rules
 
@@ -130,7 +131,7 @@ Execute on invocation, in order.
 ### Step 1: parse input
 
 If a checkpoint payload path was supplied, read and parse it per the schema in the `meta-orchestrator-checkpoint` skill's `01-handoff-payload-schema.md`.
-Restore: mission frame summary, retired-AC enumeration with pointers to per-AC `session-checkpoint` outputs, accumulated design decisions, parameterization-calibration data, master's observation log path, open threads, in-flight work, next-spawn recommendations.
+Restore: mission frame summary, retired-AC enumeration with pointers to per-AC handoff notes, accumulated design decisions, parameterization-calibration data, master's observation log path, open threads, in-flight work, next-spawn recommendations.
 Resume from the appropriate protocol step based on captured state: step 4 (decomposition refinement) if the payload signals open decomposition issues or mission-frame shifts; step 5 (spawn pairs) if decomposition is ratified but pairs are not yet spawned; step 6 (monitor cycle dynamics) if pairs are active mid-execution.
 Default is step 4 when in doubt; the payload's open-threads-and-in-flight-work section is the operative resumption signal.
 
@@ -212,8 +213,6 @@ An exemplar session covering user→master entry, N-stream decomposition with ra
 *Related skills:*
 - `meta-agent-teams` — teammate isolation, issue-to-task-list mirroring, orient/checkpoint lifecycle
 - `meta-orchestrator-checkpoint` — team-level state capture and handoff
-- `session-orient` — session-level orientation each AC and WO runs with a master addendum
-- `session-checkpoint` — session-level checkpoint each AC and WO runs at fill
 - `nix-flake-pr-cycle` — Phase-4 PR cycle for stream completion
 - `preferences-git-version-control` — jj-mode tiered-ceremony for tier transitions
 

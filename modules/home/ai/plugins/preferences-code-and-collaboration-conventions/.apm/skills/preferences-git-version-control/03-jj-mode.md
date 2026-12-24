@@ -123,20 +123,16 @@ The canonical invariants and the `--keep-emptied` routing primitives are normati
 
 Coordination protocol: atomic one-file changes, periodic `jj log` review, prompt routing to keep `@` clean.
 Subagent dispatch prompts specify which files to edit and the target chain context but do not include jj routing commands.
-The subagent edits files in the shared `@` and does NOT run `jj`, `git`, or `bd` commands itself; the orchestrator routes the working-copy diff to the appropriate chain after the subagent returns.
+The subagent edits files in the shared `@` and does NOT run `jj` or `git` commands or change the tracker itself; the orchestrator routes the working-copy diff to the appropriate chain after the subagent returns.
 
-Example prompt fragment: "Edit only modules/.../<file>.nix; do not run jj/git/bd. Your changes will be routed to the nix-pxj-4-deploy-validate bookmark by the orchestrator after you return."
+Example prompt fragment: "Edit only modules/.../<file>.nix; do not run jj/git or change any tracked issue. Your changes will be routed to the proj-4-deploy-validate bookmark by the orchestrator after you return."
 
 See the parallel agent coordination protocol in `jj-version-control` for the full model.
 
 ## Completing issues and epics
 
 When a work item is complete, advance its state in the owning layer: mark the Linear story Done and archive the OpenSpec change.
-In Manual mode, also close the corresponding bead:
-
-```bash
-bd close {issue-ID} --reason "Implemented in $(jj log -r '{epic-ID}-descriptor' --no-graph -T 'commit_id.short(8)')"
-```
+In Manual mode, close the tracked issue instead, naming the commit that implements it: `jj log -r '{epic-ID}-descriptor' --no-graph -T 'commit_id.short(8)'` prints it.
 
 For queue-managed GitHub repositories, return the completed, verified ref and evidence to the orchestrator without publication or landing.
 The publisher follows `git-stacked-pr-integration` §Queue authorization, including its installation hold and upstream overrides.
@@ -161,9 +157,9 @@ jj development joins operate in a single working tree, so the repository root's 
 
 ## Diamond workflow
 
-When epic-scoped work spans multiple parallel streams — a Linear initiative or project, an OpenSpec change group, or (in Manual mode) a beads epic — it uses the diamond workflow's four phases (diverge, develop, converge, serialize) to map the dependency graph onto jj bookmark chain topology.
+When epic-scoped work spans multiple parallel streams — a Linear initiative or project, an OpenSpec change group, or (in Manual mode) a tracked epic — it uses the diamond workflow's four phases (diverge, develop, converge, serialize) to map the dependency graph onto jj bookmark chain topology.
 The mechanical implementation leverages jj's multi-parent working copy; the pattern generalizes conceptually to GitButler's applied-branches model and git-native worktrees.
-For the canonical operational recipe, theoretical foundations, and dependency-graph-to-jj mapping (including the beads-to-jj mapping used in Manual mode), see the `jj-version-control` skill's `diamond-workflow.md`.
+For the canonical operational recipe, theoretical foundations, and dependency-graph-to-jj mapping, see the `jj-version-control` skill's `diamond-workflow.md`.
 
 Return the linearized, verified chain ref for publication under `git-stacked-pr-integration` §Queue authorization.
 The generic `jj-stack-submit` N+1 recipe, where retained for other forges, is outside the queue-managed GitHub route.

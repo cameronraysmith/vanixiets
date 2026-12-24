@@ -91,6 +91,7 @@ A destructive, irreversible, security or money decision still needs the human's 
 An `[x]` counts as those words only when the item text itself states the consequence (for example "deletes the 40 GB originals irreversibly", "spends about $30"); write such items that way from the start, or ask in chat before acting.
 
 A session receiving a code it does not own relays the reply to the owning session over `agent://peers`, omp's messaging between sessions: find the owner among the sessions `agent://peers` lists and write the reply to its `agent://<pid>`.
+Where sessions cannot send each other messages, it tells the person which session the item belongs to and in which queue file it stands, and does nothing else with the reply.
 The owning session acts on a relayed reply as on a mark in its file.
 
 The human and the agents can discuss an item in a thread beneath it.
@@ -394,7 +395,6 @@ A long list stays readable by its order and by one question to an item; an item 
 
 ## Related skills
 
-- `session-checkpoint` writes the handoff narrative a session ends with, which the next session's `session-orient` reads; its template has no place for the queue, so name `logs/todo/<session>.md` in its next-session entry, and the next session resumes from that file.
-- `stigmergic-convention` defines the shared signals agents coordinate through; the queue is the human's view, not a signal table.
+- A session that hands over names `logs/todo/<session>.md` in its handoff note, and the next session resumes from that file.
 - `agentic-planning-development-workflow` owns the work items the queue lists.
 - `preferences-adaptive-planning` holds the queue economics behind cost of delay, the second criterion of the ranking: work in progress as inventory, Little's law, utilization kept at 70–85%, and Weighted Shortest Job First; it does not cover classes of service or Kanban flow metrics.

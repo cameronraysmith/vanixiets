@@ -6,7 +6,7 @@ Except in Manual mode it is never the ledger; `agentic-planning-development-work
 - **With an OpenSpec change or a plan file**, their checkboxes own the steps.
   Keep no parallel task list in beads and copy no steps into it.
   Where a complex task needs a drill-down, map the beads id to the change id or the plan's path, as a reference only.
-- **In Manual mode** there is neither a change nor a plan, so the beads issue graph is the authoritative task ledger, driven from `session-orient` to `session-checkpoint`.
+- **In Manual mode** there is neither a change nor a plan, so the beads issue graph is the authoritative task ledger.
   The link to the Linear issue then lives in a field of the beads issue, because there is no `proposal.md` to hold it.
 
 A beads epic corresponds to a Linear parent issue, and its sub-issues to the technical decomposition.

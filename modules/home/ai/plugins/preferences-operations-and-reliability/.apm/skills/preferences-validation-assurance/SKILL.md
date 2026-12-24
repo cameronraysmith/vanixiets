@@ -18,7 +18,7 @@ description: >
 "Tests pass" and "we have confidence" are not the same thing.
 Tests can pass while being inadequate — they would also pass with a wrong implementation.
 Implementations can be correct while being over-constrained by brittle tests that prevent legitimate evolution.
-The beads issue graph can say "closed" while the codebase is in a partially functional state.
+The issue tracker can say "closed" while the codebase is in a partially functional state.
 
 Three coupled failure modes drive this gap:
 
@@ -174,6 +174,7 @@ Confidence levels form a monotone chain ordered by evidence strength:
 
 Promotion requires fresh, severe evidence at the target level — not just the passage of time or the closing of issues.
 Skipping levels is permitted when evidence directly supports the higher claim; an end-to-end test can promote directly to `validated` without passing through `locally-verified`.
+A claim about assembled parts is no stronger than the weakest claim it rests on, so one `undemonstrated` part holds the whole back.
 
 The chain is monotone in the sense that each level subsumes the evidence requirements of all lower levels.
 `regression-protected` implies `validated` implies `integration-verified`, and so on.

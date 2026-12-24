@@ -304,22 +304,22 @@ When sharing work done, combine both:
 
 Use explicit operation IDs from session start if you noted them, otherwise count backwards from `@`.
 
-## Diamond workflow: beads epic to jj chain topology
+## Diamond workflow: tracked epic to jj chain topology
 
-When `.beads/` exists and an epic is active, the epic's issue dependency graph determines the jj bookmark chain topology.
+When an epic is active in the project's tracker, the epic's issue dependency graph determines the jj bookmark chain topology.
 Independent issues (no dependency path between them) form an antichain of parallel bookmark chains developed concurrently.
 Dependent issues (blocking relations) produce chain stacking where one bookmark branches from another's tip, reflecting the covering relation in the partial order.
 
-The diamond pattern has four phases: diverge (decompose epic into chains from `bd epic status`), develop (work in the development join), converge (validate the integrated development join), and serialize (dissolve the development join and rebase chains sequentially onto main as a linear extension of the dependency partial order).
+The diamond pattern has four phases: diverge (decompose the epic into chains from the list of its tracked issues with their dependencies), develop (work in the development join), converge (validate the integrated development join), and serialize (dissolve the development join and rebase chains sequentially onto main as a linear extension of the dependency partial order).
 The development join is the working-copy entity used in the develop and converge phases — see the "Development join" section below for the entity definition.
 Local serialization always uses sequential rebase linearization, never merge commits; a merge queue may still land tested batch merge commits on main.
 
-For the full theoretical foundations (lattice theory, event structures, VSM mapping), beads-to-jj mapping table, and four-phase mechanical recipe, see `diamond-workflow.md` in this directory.
+For the full theoretical foundations (lattice theory, event structures, VSM mapping), dependency-graph-to-jj mapping table, and four-phase mechanical recipe, see `diamond-workflow.md` in this directory.
 
 ## Development join
 
 This section is the canonical entity-level reference for the development join: the multi-parent `@` structure, conflict semantics, edit-route cycle, route-and-extend pattern, composite-maintenance invariant, and integration strategies at completion.
-For the canonical *process* recipe — the four-phase diamond workflow (diverge, develop, converge, serialize) that connects a beads epic graph to jj chain topology — see `diamond-workflow.md` in this directory.
+For the canonical *process* recipe — the four-phase diamond workflow (diverge, develop, converge, serialize) that connects a tracked epic's dependency graph to jj chain topology — see `diamond-workflow.md` in this directory.
 
 The development join is the canonical entity for parallel multi-chain work in jj mode and the default operating mode for any session with two or more active chains.
 This applies to every set of active parallel parent chains, regardless of where the parallelism originated: cross-mission coordination across sessions, cross-agent coordination within a team, and within-mission decomposition of a single epic or task into N independent streams all converge on the same entity.
@@ -1613,20 +1613,20 @@ Cite upstream `jj-vcs/jj` source by symbol and file rather than by line, followi
 A local clone of `jj-vcs/jj` is rarely at the revision the installed binary was built from, so its line numbers cannot be used to check a citation or to repair one.
 Use it to confirm that a symbol exists, and check behavioral claims against the installed binary instead.
 
-## Beads integration
+## Tracker integration
 
-When `.beads/` exists alongside `.jj/` in a colocated repository, beads issue tracking integrates with jj bookmarks.
-The diamond workflow pattern provides the overarching structure for epic-scoped work, connecting the beads issue dependency graph to jj chain topology through four phases: diverge, develop, converge, serialize.
+When a project tracks its work as issues, whatever the tracker, the issues map onto jj bookmarks.
+The diamond workflow pattern provides the overarching structure for epic-scoped work, connecting the issue dependency graph to jj chain topology through four phases: diverge, develop, converge, serialize.
 See the "Diamond workflow" section above and `diamond-workflow.md` in this directory for the full treatment.
 
-Bookmark naming for bead work follows the same `{ID}-descriptor` pattern used in git branch naming, with dots in bead IDs replaced by dashes.
-For example, beads issue `nix-pxj.4` becomes bookmark `nix-pxj-4-deploy-validate`.
+Bookmark naming for tracked work follows the same `{ID}-descriptor` pattern used in git branch naming, with dots in issue IDs replaced by dashes.
+For example, issue `proj.4` becomes bookmark `proj-4-deploy-validate`.
 
-Beads IDs take precedence over the `exp-N-description` experiment naming convention when working on tracked issues.
-Use experiment naming only for exploratory work not tied to a beads issue.
+Issue IDs take precedence over the `exp-N-description` experiment naming convention when working on tracked issues.
+Use experiment naming only for exploratory work not tied to a tracked issue.
 
-Bookmarks give the branch-like semantics a bead needs without a second tree, and a worktree is warranted only under the triggers in "Worktree interop" above.
-Create a bookmark for bead work:
+Bookmarks give the branch-like semantics an issue needs without a second tree, and a worktree is warranted only under the triggers in "Worktree interop" above.
+Create a bookmark for tracked work:
 
 ```bash
 jj bookmark create {epic-ID}-descriptor
@@ -1665,7 +1665,7 @@ Issue-level completion within a chain:
 
 1. The issue's changes are complete within the epic's bookmark chain.
 2. Advance the epic bookmark to the chain tip if the issue added commits, because a bookmark follows rewrites of its commit but not new commits on top of it: `jj bookmark move {epic-ID}-descriptor --to <chain-tip>`.
-3. Close the bead: `bd close {issue-ID} --reason "Implemented in $(jj log -r '{epic-ID}-descriptor' --no-graph -T 'commit_id.short(8)')"`
+3. Close the tracked issue, naming the commit that implements it: `jj log -r '{epic-ID}-descriptor' --no-graph -T 'commit_id.short(8)'` prints it.
 4. Continue the chain with new changes for the next issue.
 
 Epic-level completion:
@@ -1679,4 +1679,3 @@ Epic-level completion:
    jj git fetch --tracked --remote origin
    ```
 5. Delete any remaining local epic bookmarks not auto-cleaned by the fetch.
-6. Push beads state: `bd dolt push`

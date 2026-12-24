@@ -6,7 +6,7 @@ Load when configuring a new pair's discipline, when calibrating critique posture
 ## Longevity budget heuristic
 
 Target: AC consumes approximately 15-20% of its context window per WO cycle.
-This budget supports 4-5 WO cycles before AC itself requires replacement via `session-checkpoint`.
+This budget supports 4-5 WO cycles before AC itself writes its handoff note and is replaced.
 
 The budget derives from the observation that a single AC cycle includes: reading the WO's report, dispatch of critique-supporting subagents (if any), writing the critique, master coordination on gate transitions.
 A cycle costing more than 25% truncates AC's effective lifespan; a cycle costing less than 10% suggests AC is either working out operational detail for the WO or not engaging at the architectural depth the closing question asks for.
@@ -52,15 +52,14 @@ The prompt-back patterns ARE the AC's calibration loop on its own posture.
 
 Soft guide; defer to task shape.
 
-| Skill | Owner | When |
+| Task | Owner | When |
 |---|---|---|
-| `session-orient` | Both (dual-use) | AC reorients on master directive; AC produces addendum for WO; WO runs with AC addendum |
-| `session-plan` | Situational | If beads-graph-seeding applies; may not apply to all tasks |
-| `session-review` | AC | Convergence audit (System 3-star posture) |
-| `session-checkpoint` | Owning role | Whichever role is checkpointing (master, AC, or WO) |
+| Orientation at session start | Both | AC reorients on master directive; AC produces addendum for WO; WO orients with AC addendum |
+| Convergence audit | AC | Where independent lines of the stream's work merge |
+| Handoff note | Owning role | Whichever role approaches its context fill (AC or WO); the master uses `meta-orchestrator-checkpoint` |
 
 What keeps the roles apart is the critique that every closing question demands, not skill allocation.
-Skill allocation is a soft guide that depends on task shape (beads-seeded epic vs single-unit refactor vs cross-cutting investigation).
+Skill allocation is a soft guide that depends on task shape (epic with tracked issues vs single-unit refactor vs cross-cutting investigation).
 
 ## State-dependent recovery directive
 

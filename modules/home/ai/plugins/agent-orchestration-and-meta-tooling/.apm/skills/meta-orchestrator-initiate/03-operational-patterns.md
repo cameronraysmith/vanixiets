@@ -48,7 +48,7 @@ Two variants of PR safety protocol are recognized; user-opt-out is supported.
 - *Default: title-plus-body-as-comment.* The PR title carries the change-summary load-bearing text (user-reviewed and locked). PR body is left empty at creation; the substantive description is posted as the first comment on the PR. Rationale: a comment can be deleted as a whole, while a description's earlier versions have to be deleted from its edit history one by one.
 - *Opt-out: title-only-no-body.* User directs that no body or comment is to be applied. The title alone carries all change context. Title length may exceed the 70-char convention; user supersession applies.
 
-Both variants require human authorization at the Phase-4 gate (AC routes to user; user authorizes title text and bookmark name before push). The variant choice is recorded in the AC-to-master surface that authorizes the PR cycle.
+Both variants require the user's authorization before the push, for this case or beforehand for a named kind of work: AC routes title text, bookmark name and variant to master, and master puts them to the user. The answer is recorded in master's observation log.
 
 ## Observation-log path convention
 
@@ -59,14 +59,14 @@ Path convention:
 - *Fallback* (no `CLAUDE_JOB_DIR` set or no job context): `~/.claude/jobs/manual-handoff/observations/<role>.md`
 
 Logs are append-only running narrative: friction points, parameterization candidates, calibration data, decisions, unexpected state.
-Logs feed the per-role `session-checkpoint` and the master's `meta-orchestrator-checkpoint` synthesis.
+Logs feed each role's handoff note and the master's `meta-orchestrator-checkpoint` synthesis.
 
 ## Stream-completion plus main-advance handling
 
 Each stream produces an independent jj chain.
-Tier-2 elevations may fire as streams complete, independently of each other.
+Streams may enter tier 2 as they complete, independently of each other, each with the user's authorization.
 
-Default for non-conflicting streams: independent merges as ready.
+Default for non-conflicting streams: independent merges, each as soon as it is ready and the user has authorized it.
 The fast-forward-only merge policy plus jj's auto-rebase handles late streams cleanly — when stream-X merges to main, stream-Y's tier-1 chain auto-rebases onto the advanced main on the next jj operation.
 
 Master sequences when streams conflict.

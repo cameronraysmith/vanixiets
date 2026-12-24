@@ -16,8 +16,7 @@ The handoff act is the router relinquishing step-by-step control to the Workflow
 HIL delegates to the openspec-* and superpowers skills via the superpowers-bridge.
 The router does not drive the spec-first lifecycle itself; it dispatches to the openspec-* and the superpowers bridge skills and routes on their milestones.
 
-Manual is a pass-through to the session-* loop: /session-orient then /session-plan then /session-review then /session-checkpoint.
-The router invokes /session-orient and steps aside; the session-* skills are an in-place Viable System Model state machine the router selects among, not one it duplicates.
+Manual has no surface to dispatch to: the router steps aside, and the agent orients, plans, reviews and checkpoints with the human, by the four steps in references/execution-modes.md.
 
 ## The AFK dispatch target is a bounded open point
 
@@ -40,12 +39,7 @@ They live here, mode-agnostic, while the per-mode criteria live in references/ex
 
 ## The router re-implements none of orient, plan, review, or checkpoint
 
-The router re-implements none of the session-* logic.
-When any mode reaches a delegated phase, the router dispatches to the existing skill rather than re-implementing it:
-
-session-orient is the strategic-horizon orient; the router dispatches to it and does not assemble session context itself.
-session-plan is the tactical-to-operational plan; the router dispatches to it and does not build an execution buffer itself.
-session-review is the operational-to-tactical review; the router dispatches to it and does not verify convergence points itself.
-session-checkpoint is the all-horizons checkpoint; the router dispatches to it and does not capture session state or produce the handoff narrative itself.
+When a mode reaches a phase that another skill or feature owns, the router dispatches to it rather than re-implementing it.
+In Manual mode these phases are the agent's own work, and the router still takes no part in them: it assembles no session context, splits no work into issues, verifies no convergence point and writes no handoff.
 
 This is the binding form of the no-parallel-surface discipline for this skill: the router selects among existing surfaces and adds only the board spine and the execution-mode fork on top of them.

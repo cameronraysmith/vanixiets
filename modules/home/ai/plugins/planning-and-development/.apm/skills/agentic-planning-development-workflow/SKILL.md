@@ -23,7 +23,7 @@ For the collaborator map naming who owns what, see references/collaborators.md.
 Run the workspace safety gate first, before any Linear call.
 Assert both `LINEAR_API_KEY` and `LINEAR_WORKSPACE` are unset, then `linear auth whoami --workspace <slug>` to confirm the reported workspace is the intended personal-versus-work one, and pass an explicit `--workspace <slug>` on every later call including reads; the gate mechanics live in the `linear-project-management` skill's `references/linear-workspace-safety-gate.md`.
 As a one-time act, create or extend the openspec/linear.yaml registry with the teams and projects entries for the chosen team and project; then, per change at the Backlog-to-Todo bind, write `linear_story_*` plus `linear_team` and `linear_project` and initialize the local sync ledger into that change's proposal.md frontmatter only, and seed the Linear issue description from the change's proposal.md business-facing content, referencing the registry's teams and projects entries rather than writing the binding into the registry; the config schema, the one-question setup, and the write-before-read frontmatter binding live in the `openspec-linear-sync` skill's `references/config-and-frontmatter.md`.
-Orient beads for the Manual-mode drill-down via /session-orient, with the command reference in `bd --help`.
+Where Manual mode is to be used, check that beads is initialized in the repository; its command reference is `bd --help`.
 
 ### Quick flow (HIL)
 
@@ -53,7 +53,7 @@ Use the fast-forward for the one-shot lean and the stepped form when a human che
 
 AFK hands the unit off to the Claude Code Workflows feature, which drives to In Review without per-step prompting; see references/execution-modes.md and references/delegation.md.
 AFK is not yet end-to-end drivable: its dispatch target and verify-equivalent firing signal are confirmed at the apply gate, so select AFK expecting that confirmation step, not a turnkey runnable path.
-Manual passes through `/session-orient` then `/session-plan` then `/session-review` then `/session-checkpoint`, with the beads issue status driving the four transitions; see references/execution-modes.md and references/delegation.md.
+In Manual mode the agent itself orients, plans, reviews and checkpoints over the beads issues, whose status drives the four transitions; see references/execution-modes.md and references/delegation.md.
 
 ## The board spine
 
@@ -74,7 +74,7 @@ A mode-agnostic pre-apply alignment sub-gate sits just below the apply gate at t
 In Review internally decomposes into two ordered human-steered sub-gates, roborev (code review) first and documenter (documentation review) second, whose joint approval is the precondition for the archive gate that fires Done.
 A single shared re-queue node receives both sub-gate rejections and a verify.md checked-FAIL, re-queuing into In Progress above the mode fork so a bounced unit re-selects its execution mode.
 A bounded-retries policy escalates to the human PM layer on exhaustion, giving the board a documented counter-backed termination guarantee in the modes whose ledger carries the review-round counter (HIL, and AFK where the plan file backs it).
-In Manual mode the human is the regulator and termination is human-judged at session-checkpoint rather than by the counter.
+In Manual mode the human is the regulator and termination is human-judged at the checkpoint that ends a session rather than by the counter.
 The full state machine, its gates, the sub-gates, the re-queue, the bounded-retries policy, the brainstorm-exists-proposal-pending Backlog window, and a concrete router walkthrough are in references/board-and-gates.md.
 
 ## The execution-mode fork
@@ -85,25 +85,25 @@ The chosen mode fixes the authoritative task ledger for that unit of work for th
 
 AFK hands off to the Claude Code Workflows feature and tracks via its plan checkboxes.
 HIL delegates to the openspec-* and superpowers skills via the superpowers-bridge, where the OpenSpec tasks.md is the authoritative ledger.
-Manual is a pass-through to the session-* loop, where the beads /session-orient to /session-checkpoint cycle is the ledger.
+Manual delegates to no skill: the agent works through the steps in references/execution-modes.md with the human, and the beads issues are the ledger.
 
 A re-queued unit defaults to its original mode unless the human explicitly overrides at the fork, which keeps a single authoritative ledger per unit across re-queues.
 Per-mode entry criteria, the authoritative-ledger rule, the no-parallel-beads-task-list constraint in HIL and AFK, and the re-queue-defaults-to-original-mode rule are in references/execution-modes.md.
 
 ## The delegation map
 
-The router never re-implements orient, plan, review, or checkpoint, and it does not read beads graph metrics or the stigmergic signal table.
+The router never re-implements orient, plan, review, or checkpoint, and it does not read beads graph metrics.
 It dispatches each mode to its execution surface and presents the mode-agnostic In-Review sub-gates downstream of all three modes:
 
 | Mode | Delegation target |
 |---|---|
 | AFK | the Claude Code Workflows feature (handoff act; concrete dispatch target a bounded open point) |
 | HIL | the openspec-* skills plus superpowers via the superpowers-bridge |
-| Manual | /session-orient then /session-plan then /session-review then /session-checkpoint |
+| Manual | the agent itself, by the four steps in references/execution-modes.md |
 
-Manual-mode entry is directly via /session-orient, with no separate routing advisor between the fork and the session-* loop.
+Manual mode begins directly with its first step, with no separate routing advisor after the fork.
 roborev and documenter are mode-agnostic human-steered abstract gates, not built agents.
-The compose-by-delegation contract, the AFK handoff act and its bounded open dispatch point, the abstract gates, and the explicit statement that the router re-implements none of the session-* logic are in references/delegation.md.
+The compose-by-delegation contract, the AFK handoff act and its bounded open dispatch point, the abstract gates, and the explicit statement that the router re-implements none of the phases it delegates are in references/delegation.md.
 
 ## Isolation under jj mode
 
@@ -133,6 +133,6 @@ Defer the full canon to `jj-version-control` invariant (iii-b)/(vi).
 
 ## Boundary assertions
 
-The router does not read beads graph metrics or the stigmergic signal table; in Manual mode it passes through to /session-orient, where that reading happens directly.
+The router does not read beads graph metrics; in Manual mode the agent reads the issues when it orients, after the mode is chosen.
 This boundary preserves the no-parallel-surface discipline: the router selects among existing surfaces and never builds a second routing or task-ledger surface alongside them.
 Mode selection is a per-issue human decision and is never mechanized via a Linear label.

@@ -29,14 +29,6 @@
 
       exceptions =
         lib.genAttrs [
-          "issues-beads-audit"
-          "issues-beads-checkpoint"
-          "issues-beads-evolve"
-          "issues-beads-orient"
-          "issues-beads-prime"
-          "issues-beads-seed"
-        ] (_: "retired; the session-* skills that name it wait for a decision on their own retirement")
-        // lib.genAttrs [
           "big-query"
           "brand-guidelines"
           "frontend-webapp-builder"

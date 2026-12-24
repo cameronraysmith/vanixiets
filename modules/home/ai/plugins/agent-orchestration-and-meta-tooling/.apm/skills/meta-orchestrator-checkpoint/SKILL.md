@@ -15,24 +15,23 @@ Invoke by name: `meta-orchestrator-checkpoint`
 Team-level state capture and handoff for the planning master orchestrator.
 Captures cross-cycle accumulated state across the master, retired ACs and their respective WO cycles, parameterization calibration data, and any in-flight work, producing a handoff payload that a fresh master session can consume via `meta-orchestrator-initiate` to resume the mission.
 
-This skill is the team-level analog of `session-checkpoint`.
-Where `session-checkpoint` captures one session's state for handoff to the same role's replacement, this captures the master's team-level state for handoff to a fresh master session.
+A single session hands over with a short note to the same role's replacement; this skill captures the master's team-level state for handoff to a fresh master session.
 
-## Scope distinction from `session-checkpoint`
+## Scope distinction from a session's handoff note
 
 Two checkpoint scopes exist; do not conflate.
 
-- *`session-checkpoint`* — session-level scope; each AC and WO runs this at cycle end to capture its own session state and produce a handoff payload for its same-role replacement. Invoked when the AC or WO approaches its own context fill. Owned by whichever role is checkpointing.
+- *Handoff note* — session-level scope; each AC and WO writes one at cycle end for its same-role replacement: what was done, what was learned, which decisions stand, and what remains. Written when the AC or WO approaches its own context fill. Owned by whichever role is handing over.
 - *`meta-orchestrator-checkpoint`* — team-level scope; master runs this at mission-level pause points to capture team-level state across the master plus retired ACs and their WO cycles. Invoked when the master approaches its own context fill or at mission natural pause points. Owned by master.
 
-The two compose: master's `meta-orchestrator-checkpoint` payload includes pointers to each retired AC's `session-checkpoint` output rather than duplicating their content.
+The two compose: master's `meta-orchestrator-checkpoint` payload includes pointers to each retired AC's handoff note rather than duplicating their content.
 
 ## When to invoke
 
 Three triggers with response patterns:
 
 - *Master self-detection of context fill (~50%).* Master invokes `meta-orchestrator-checkpoint` immediately; does not spawn new pairs; completes the checkpoint and surfaces handoff narrative to user before context exhaustion.
-- *AC tells master "we should checkpoint and hand off".* Master assesses: is the mission at a natural pause? Is master also near fill? If both yes, checkpoint. If only AC near fill (mission ongoing, master has budget), replace AC instead via the AC's `session-checkpoint` output as orient addendum for a new AC; do not invoke team-level checkpoint.
+- *AC tells master "we should checkpoint and hand off".* Master assesses: is the mission at a natural pause? Is master also near fill? If both yes, checkpoint. If only AC near fill (mission ongoing, master has budget), replace AC instead, with the AC's handoff note as orient addendum for a new AC; do not invoke team-level checkpoint.
 - *User directive to wrap up* ("we need to circle back" / "checkpoint the mission state" / explicit `meta-orchestrator-checkpoint` invocation). Takes priority over any in-flight spawning; master halts new spawns and proceeds to checkpoint.
 
 In all three cases, the invocation can be either handoff variant (mid-mission, mission continues in a fresh master session) or closure variant (mission complete, no further master session needed). Master determines variant from the trigger and state.
@@ -40,7 +39,6 @@ In all three cases, the invocation can be either handoff variant (mid-mission, m
 ## Composed skills
 
 - `meta-orchestrator-initiate` — accepts this skill's output as input (payload path); the new master session resumes from documented state rather than re-deriving from a fresh mission frame
-- `session-checkpoint` — each retired AC runs this; this skill's payload references their outputs by path
 - `meta-agent-teams` — shared task list and teammate lifecycle remain authoritative through the checkpoint and across master handoff
 
 ## Protocol
@@ -56,7 +54,7 @@ For each pair, record:
 - Pair identity (`team_name`, AC name, WO name)
 - Stream name and target repo
 - Current status: active / retired / completed
-- For retired pairs: pointer to the retiring AC's `session-checkpoint` output path
+- For retired pairs: pointer to the retiring AC's handoff note
 - For active pairs: current phase and the state of the most recent report
 
 The enumeration is the scope for steps 2 and 3.
@@ -112,7 +110,7 @@ Payload fields (canonical schema; see sub-file for details):
 
 - Mission frame summary
 - Master observation log path
-- Pair enumeration with retired-pair `session-checkpoint` pointers
+- Pair enumeration with retired-pair handoff-note pointers
 - Per-pair synthesis output (step 2)
 - Cross-pair synthesis (step 3)
 - Open threads and in-flight work (step 4)
@@ -178,7 +176,6 @@ Determination of variant: closure if all streams have integrated to main and no 
 *Related skills:*
 - `meta-orchestrator-initiate` — team-level orchestrator initialization; consumes this skill's output
 - `meta-agent-teams` — teammate isolation, issue-to-task-list mirroring, orient/checkpoint lifecycle
-- `session-checkpoint` — session-level checkpoint each AC and WO runs at cycle end; this skill references their outputs
 
 *Theoretical anchors:*
 - `preferences-adaptive-planning` — when to replan, and how accumulated surprise is weighed

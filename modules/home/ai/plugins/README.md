@@ -5,11 +5,11 @@ created: 2026-08-25
 
 ## First-party agent skill corpus
 
-First-party skills in 18 apm packages, published as an [apm](https://github.com/microsoft/apm) marketplace any project can install independently of the Nix configurations.
+First-party skills in 16 apm packages, published as an [apm](https://github.com/microsoft/apm) marketplace any project can install independently of the Nix configurations.
 Their number is computed, not written here, where it has drifted more than once: `fd --hidden SKILL.md modules/home/ai/plugins/*/.apm/skills` lists one `SKILL.md` per skill.
 Each group directory carries an `apm.yml` beside its `.apm/` tree and no other manifest.
 The marketplace supports apm 0.38 and later only; older apm may install a group yet deploy none of its skills.
-The two marketplace files and the skills CLI's discovery file are generated from the root `../../../../apm.yml` `marketplace:` block and the group `apm.yml` files by `pkgs/by-name/skills-marketplace`: `../../../../.github/plugin/marketplace.json` (apm's Copilot profile, all 22 groups, read by apm), `../../../../.claude-plugin/marketplace.json` (the 18 skill groups, read by Claude) and `../../../../skills.sh.json` (the 18 `.apm/skills` directories, read by `npx skills`).
+The two marketplace files and the skills CLI's discovery file are generated from the root `../../../../apm.yml` `marketplace:` block and the group `apm.yml` files by `pkgs/by-name/skills-marketplace`: `../../../../.github/plugin/marketplace.json` (apm's Copilot profile, all 20 groups, read by apm), `../../../../.claude-plugin/marketplace.json` (the 16 skill groups, read by Claude) and `../../../../skills.sh.json` (the 16 `.apm/skills` directories, read by `npx skills`).
 The three are never edited by hand.
 After editing a group's name, description or the published list, or adding or removing a group, run `just agents marketplace` and commit the three files; the `skills-marketplace-drift` check fails until they match, and the generator fails when a group directory is missing from `marketplace.packages`.
 The docs site also publishes the first-party skills, never the remote ones, as an Agent Skills discovery index at `https://infra.cameronraysmith.net/.well-known/agent-skills/index.json`; `pkgs/by-name/vanixiets-docs-payload` generates it from the `.apm/skills/` directories at build time, so it needs no regeneration step and changes with the next docs deploy from `main`.
@@ -30,7 +30,7 @@ Composition and delivery are two stages with a filter between them, which is why
 
 ```mermaid
 flowchart LR
-  A["18 apm packages<br/>.apm/skills/*"] --> B["apm-skills-compose<br/>+ remote apm deps"]
+  A["16 apm packages<br/>.apm/skills/*"] --> B["apm-skills-compose<br/>+ remote apm deps"]
   B --> C{"delivery<br/>exclusion list"}
   C -->|withheld| D["tdd, writing-for-agents, linear-cli, openspec"]
   C -->|delivered| E["~/.claude/skills<br/>~/.factory/skills<br/>codex, opencode"]
@@ -79,12 +79,12 @@ The marketplace supports the apm version this repository builds with (`modules/n
 Older apm may install a group from it yet deploy none of its skills.
 Installers other than apm read the generated marketplace files, whose entries name only each package's source directory, so they do not resolve `apm.yml` dependencies and install none of the remote skills.
 
-The `apm-marketplace-consumer` check (x86_64-linux) registers the marketplace from a bare repository of the committed files and installs the 17 groups that declare no dependencies, comparing every deployed skill and staged instructions fragment with its source.
-The groups with remote dependencies need the network: `just agents marketplace-remote` registers `cameronraysmith/vanixiets` at `main` from GitHub and installs all 22 groups, comparing the groups apm registers with `marketplace.packages`.
+The `apm-marketplace-consumer` check (x86_64-linux) registers the marketplace from a bare repository of the committed files and installs the 15 groups that declare no dependencies, comparing every deployed skill and staged instructions fragment with its source.
+The groups with remote dependencies need the network: `just agents marketplace-remote` registers `cameronraysmith/vanixiets` at `main` from GitHub and installs all 20 groups, comparing the groups apm registers with `marketplace.packages`.
 
 ## Skills CLI
 
-`npx skills add cameronraysmith/vanixiets` lists and installs the 114 first-party skills one by one (`--list`, `--skill <name>`); it finds them through the root `skills.sh.json`, because its default search stops above `<group>/.apm/skills/<name>`.
+`npx skills add cameronraysmith/vanixiets` lists and installs the 107 first-party skills one by one (`--list`, `--skill <name>`); it finds them through the root `skills.sh.json`, because its default search stops above `<group>/.apm/skills/<name>`.
 A group's tree URL, `npx skills add https://github.com/cameronraysmith/vanixiets/tree/main/modules/home/ai/plugins/<group>`, offers that group's skills.
 Neither route installs remote skills or instructions groups.
 The `skills-cli-discovery` check (x86_64-linux) runs the skills CLI that `llm-agents` pins against a copy of the repository and fails unless it lists exactly the first-party skill directories and installs one with `--skill` unchanged.
@@ -93,7 +93,7 @@ The `skills-cli-discovery` check (x86_64-linux) runs the skills CLI that `llm-ag
 
 In Claude Code, `/plugin marketplace add cameronraysmith/vanixiets` (or `claude plugin marketplace add cameronraysmith/vanixiets`) adds the marketplace, and `/plugin install <group>@vanixiets` installs a group.
 In the Claude desktop app, Customize > Plugins > Add marketplace takes the same `cameronraysmith/vanixiets`.
-Each of the 18 skill groups is one plugin whose entry carries `skills: ["./.apm/skills"]`, `strict: false` and no version, so installs follow the repository's commits.
+Each of the 16 skill groups is one plugin whose entry carries `skills: ["./.apm/skills"]`, `strict: false` and no version, so installs follow the repository's commits.
 
 The plugins carry only first-party skills.
 The 95 remote skills reach users only through apm or this repository's home-manager configuration, and the four `agent-context-*` groups are not offered to Claude.
@@ -164,7 +164,7 @@ No directory listing or harness catalog reveals these clusters, because the skil
 The clusters below are drawn directly from the removed index's existing bullet ordering; grouping boundaries were not invented, only named and mapped to the packages the member skills live in.
 
 - **Conventions and version-control hygiene** — `preferences-style-and-conventions`, `preferences-git-version-control`, `preferences-prose-clarity`, `preferences-essential-complexity`, `preferences-git-history-cleanup`, `preferences-comment-cleanup` (all `preferences-code-and-collaboration-conventions`); `jj-version-control`, `jj-workflow`, `jj-history-cleanup` (`version-control-and-forge`).
-- **Documentation, planning governance, and session/agent orchestration** — `preferences-documentation`, `preferences-change-management` (`preferences-code-and-collaboration-conventions`); `agentic-planning-development-workflow`, `linear-project-management` (`planning-and-development`); `meta-session-resume`, `meta-search-sessions`, `meta-orchestrator-initiate`, `meta-orchestrator-checkpoint` (`agent-orchestration-and-meta-tooling`); `using-superpowers` (remote apm dependency, not one of the 18 first-party packages).
+- **Documentation, planning governance, and session/agent orchestration** — `preferences-documentation`, `preferences-change-management` (`preferences-code-and-collaboration-conventions`); `agentic-planning-development-workflow`, `linear-project-management` (`planning-and-development`); `meta-session-resume`, `meta-search-sessions`, `meta-orchestrator-initiate`, `meta-orchestrator-checkpoint` (`agent-orchestration-and-meta-tooling`); `using-superpowers` (remote apm dependency, not one of the 16 first-party packages).
 - **Domain modeling and event-driven architecture** — `preferences-architectural-patterns`, `preferences-architecture-diagramming`, `preferences-domain-modeling`, `preferences-discovery-process`, `preferences-collaborative-modeling`, `preferences-bounded-context-design` (`preferences-domain-driven-architecture`); `preferences-event-sourcing`, `preferences-event-modeling` (`preferences-event-driven-systems`).
 - **Theoretical foundations and formal refinement** — `preferences-algebraic-data-types`, `preferences-theoretical-foundations` (`preferences-functional-programming-theory`); `spec-anchored-architecture`, `design-model-checking`, `refinement-driven-development`, `preferences-requirements-engineering`, `satisfaction-argument-audit` (`formal-specification-and-refinement`).
 - **Adaptive planning, verification, and reliability engineering** — `preferences-adaptive-planning`, `preferences-validation-assurance`, `preferences-compositional-continuous-verification`, `preferences-observability-engineering`, `preferences-production-readiness`, `preferences-distributed-systems` (`preferences-operations-and-reliability`); `preferences-workflow-orchestration-algebra`, `preferences-scalable-probabilistic-modeling-workflow`, `preferences-scientific-inquiry-methodology` (`preferences-data-and-scientific-computing`); `atdd-outer-loop` (`testing-and-quality`); `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `code-review` (remote apm dependency).
@@ -176,14 +176,11 @@ The clusters below are drawn directly from the removed index's existing bullet o
 
 Three separate, independently-operated mechanisms currently suppress or withhold a skill, and nothing before this section collected them in one place.
 
-1. **`disable-model-invocation: true` frontmatter**, set per skill, prevents that skill from auto-triggering on a description match; the skill is still delivered and still invocable by explicit name or slash command. 15 of the 114 skills in this corpus carry the flag set to `true`, and 2 carry it explicitly set to `false`. Factually, all 15 are operational or command-style skills — meta-tooling commands, the event-modeling session, document-conversion utilities, and git/jj/nix operational commands — and none of them are `preferences-*` conceptual-foundation skills; no `preferences-*` skill in this corpus carries the flag.
+1. **`disable-model-invocation: true` frontmatter**, set per skill, prevents that skill from auto-triggering on a description match; the skill is still delivered and still invocable by explicit name or slash command. 14 of the 107 skills in this corpus carry the flag set to `true`, and 2 carry it explicitly set to `false`. Factually, all 14 are operational or command-style skills — meta-tooling commands, document-conversion utilities, and git/jj/nix operational commands — and none of them are `preferences-*` conceptual-foundation skills; no `preferences-*` skill in this corpus carries the flag.
 2. **The delivery exclusion list** (`excludedUpstreamSkills` in `../skills/default.nix`) removes a skill from every delivered harness target (`~/.claude/skills`, `~/.factory/skills`, codex, opencode) even though the skill still exists in the composed tree. It currently withholds `tdd`, `writing-for-agents`, `linear-cli` and `openspec`, each for a documented reason in that file.
 3. **A named reference with an explicit loading condition**, in `../../tools/agents-md.nix` (this file's sibling), states a skill's name in the generated context text alongside a stated condition for when to load it, rather than inlining the skill's full body via a path-based force-load prefix and bypassing both delivery and description-based discovery. Only one skill carries this treatment; see "Archived skill index" below for the one that used to carry the old `@` force-load prefix instead.
 
-The `issues-beads-*` family (`issues-beads`, `issues-beads-audit`, `issues-beads-checkpoint`, `issues-beads-evolve`, `issues-beads-init`, `issues-beads-orient`, `issues-beads-prime`, `issues-beads-seed`) previously sat behind mechanisms 1 and 2 above; both are now moot for that family because the eight directories were deleted outright on 2026-08-26, since beads no longer owns the work — Linear and OpenSpec now do. Recover any of them from history, once this deletion is committed, with `git log --diff-filter=D -- modules/home/ai/plugins/beads-issue-tracking-and-session-workflow/.apm/skills/`, which finds the deleting commit by path prefix rather than by a hash that does not exist yet.
-
 Issue tracking for this repository runs through Linear and OpenSpec, not a local database: there is no `.beads/` directory in this tree, so a `bd status` invocation has nothing to read.
-The `beads-issue-tracking-and-session-workflow` apm package still exists and still ships its session-workflow skills (`session-orient`, `session-plan`, `session-checkpoint`, `session-review`, `stigmergic-convention`); only the dolt-backed issue database it once also covered is gone.
 
 ### Archived skill index
 

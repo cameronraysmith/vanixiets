@@ -1,7 +1,7 @@
-# Diamond workflow: beads epic to jj chain topology
+# Diamond workflow: tracked epic to jj chain topology
 
 This document is the canonical operational reference for the diamond workflow in this skill tree.
-It describes the diamond workflow pattern that connects beads epic issue graphs to jj multi-parent version control, providing the theoretical foundations, beads-to-jj mapping, and mechanical recipe for epic-scoped work.
+It describes the diamond workflow pattern that connects the issue dependency graph of a tracked epic, whatever the tracker, to jj multi-parent version control, providing the theoretical foundations, dependency-graph-to-jj mapping, and mechanical recipe for epic-scoped work.
 
 The theory it draws on (Winskel event structures, Dilworth's antichain theorem, Lamport's partial order, Beer's VSM) is summarized below and cited under "References"; when the *why* is in question, read those sources.
 The sibling `tiered-ceremony.md` is the policy authority for *when* the diamond workflow applies — it answers "should I be using the diamond at all?" before this document answers "how do I run a diamond?".
@@ -91,9 +91,9 @@ The diamond workflow maps onto the VSM structure referenced in the adaptive plan
 | System 4 | Plan / decide | Epic decomposition, linearization-readiness decision |
 | System 5 | Linearize to main | The repository's authoritative state |
 
-## Beads-to-jj mapping
+## Dependency-graph-to-jj mapping
 
-| Beads concept | jj concept | Lattice theory |
+| Tracker concept | jj concept | Lattice theory |
 |---|---|---|
 | Epic | Linearized chain group on main | Bounded lattice |
 | Issue dependency graph | Chain topology (which bookmarks depend on which) | Partial order |
@@ -116,7 +116,7 @@ Independent chains within the same linearization step can be ordered discretiona
 
 ### Phase 1: diverge (plan)
 
-1. Survey the epic's issue dependency graph: `bd epic status`.
+1. List the epic's tracked issues with their dependencies: which are open, and which one blocks which.
 2. Identify antichains (sets of independent issues) and map each to a bookmark chain.
 3. Create bookmarks from main for each chain:
    ```bash
@@ -196,12 +196,12 @@ After step 4, run the diamond-health diagnostic from the sibling `SKILL.md` as a
 
 ### Phase 3: converge (validate)
 
-The converge phase occurs *at* a planning-DAG convergence point in the sense used by `preferences-adaptive-planning` and `session-review` — the diamond's converge phase and the planning DAG's topological convergence node refer to the same shape of synchronization point in the workflow.
+The converge phase occurs *at* a planning-DAG convergence point in the sense used by `preferences-adaptive-planning` — the diamond's converge phase and the planning DAG's topological convergence node refer to the same shape of synchronization point in the workflow.
 
 7. The development join working copy represents the full integration.
 8. Run tests, manual QA, and integration validation against the development join.
 9. Fix issues by editing in wip and routing fixes to the appropriate chain.
-10. Close beads issues as they pass validation: `bd close {issue-ID} --reason "Implemented in $(jj log -r '{chain-bookmark}' --no-graph -T 'commit_id.short(8)')"`.
+10. Close tracked issues as they pass validation, naming the commit that implements each: `jj log -r '{chain-bookmark}' --no-graph -T 'commit_id.short(8)'` prints it.
 
 The CCV closure operator (see `preferences-compositional-continuous-verification` §"What this means for an agent session") is invariant under the choice of `@`-position in the development join.
 The wip `@` of a development join and the linearized aggregate tip produced by Phase 4 are hash-equal under the content-addressed graph: the same set of file trees, the same set of derivation closures, the same set of check outputs.
@@ -234,10 +234,6 @@ Dissolution-first is canonical: abandoning `[wip]` and `[merge]` removes the mul
 16. Exit local linearization to a single-parent working copy with `jj new <aggregate-bookmark>`.
     This exit does not wait for remote landing.
     During later work, fetch the actual remote result before proposing cleanup; do not assume it equals the original aggregate tip.
-17. Push beads state:
-    ```bash
-    bd dolt push
-    ```
 
 ### Partial Phase 4: subset submission with continued development
 
@@ -332,7 +328,7 @@ It is a single string that every session would rewrite.
 Two sessions describing the join in overlapping operations each rewrite the same commit, and jj merges the concurrent operations by keeping both rewrites, which leaves the join a divergent change (jj `docs/technical/concurrency.md` §"Merging divergent operations"; `docs/guides/divergence.md`).
 Tools that regenerate the description from the parent set overwrite whatever a session added, and tools that parse its `join N=` first line break when it holds anything else.
 Bookmarks on chain heads avoid the shared string, since concurrent moves of different bookmarks merge without conflict, but they record no paths and are one `jj git push` away from publication.
-The `stigmergic-convention` signal tables live on beads issues and an agent-team task list belongs to one harness, so neither records the chains of a join.
+An agent-team task list belongs to one harness, so it does not record the chains of a join.
 No neutral registry for ownership and reservations is sound yet: read the parent set and the chains' diffs from jj, and carry ownership and reservations over whatever channel the sessions share.
 
 ### Landing while another session shares the join
@@ -411,7 +407,7 @@ How should the PR description format be standardized for linearized epic integra
 
 How should cross-chain dependencies be handled during the develop phase when chain stacking creates serial dependencies that may be avoidable?
 
-Should the integration order be encoded in the beads graph or derived at integration time from the dependency structure?
+Should the integration order be encoded in the tracker's dependency graph or derived at integration time from the dependency structure?
 
 What is the optimal planning horizon (number of issues per epic)?
 The adaptive planning skill's MPC framework suggests this depends on requirement volatility and integration cost.
@@ -429,4 +425,4 @@ The adaptive planning skill's MPC framework suggests this depends on requirement
 
 - `tiered-ceremony.md` (sibling) — the policy authority establishing when the diamond workflow applies (tier 3 of the three-tier ceremony model); read this before deciding to run a diamond.
 - `SKILL.md` (sibling) — the operational entity-level reference for the development join (multi-parent `@`, conflict behavior, edit-route cycle, route-and-extend recipe, composite maintenance invariant).
-- `preferences-adaptive-planning` and `session-review` — the planning-DAG convergence-point semantics that align with the diamond's converge phase.
+- `preferences-adaptive-planning` — the planning-DAG convergence-point semantics that align with the diamond's converge phase.

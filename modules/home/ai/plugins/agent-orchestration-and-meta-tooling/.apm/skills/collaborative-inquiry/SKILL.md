@@ -61,7 +61,7 @@ Open-ended does not mean short: a brief is as long as its terrain.
 Check the result with your own checks, not the list the recipient chose, since a recipient's method can run to completion on a wrong reading and report it plainly.
 
 Prescribe steps or format only for what the recipient cannot discover: an external contract, such as an output format that code will parse, or a trap you have already hit.
-Mechanical work whose content is already decided, such as a byte-for-byte write, is the plain case; `session-plan` keys this to the Cynefin domain of the work.
+Mechanical work whose content is already decided, such as a byte-for-byte write, is the plain case.
 
 ## Revising these principles
 

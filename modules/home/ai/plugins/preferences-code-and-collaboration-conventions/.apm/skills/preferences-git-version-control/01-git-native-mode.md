@@ -4,7 +4,7 @@ This file applies only in **git-native mode** (no `.jj/` directory present in re
 For jj mode, see `03-jj-mode.md` and the `jj-version-control` skill's `tiered-ceremony.md`.
 
 Working branch isolation recipes for git-native mode.
-Bead implementation work uses worktrees rooted in `.worktrees/` at the repository root.
+Implementation work on tracked issues uses worktrees rooted in `.worktrees/` at the repository root.
 This directory must be listed in `.gitignore`.
 
 The worktree model has two tiers: epic worktrees for coordination and issue worktrees for implementation.
@@ -13,7 +13,7 @@ The worktree model has two tiers: epic worktrees for coordination and issue work
 
 Each active epic gets its own branch.
 The *focus epic* — the primary epic being actively coordinated — is checked out in the repo root.
-This keeps orientation commands (`bd status`, `bd epic status`) and code-level context aligned with the active work.
+This keeps the code-level context aligned with the epic whose tracked issues are being worked on.
 
 Create a focus epic branch when starting work on an epic:
 
@@ -99,7 +99,7 @@ Epic branches start from `main` (or from another epic's branch when stacking).
 Issue worktrees branch from their parent epic's branch.
 Without a start-point, git branches from whatever happens to be checked out, which may not be the intended base.
 
-Use worktrees for bead-tracked work; use plain branches (`git checkout -b`) for non-bead or quick-fix work.
+Use worktrees for tracked issues; use plain branches (`git checkout -b`) for untracked or quick-fix work.
 
 ## Direnv initialization in worktrees
 

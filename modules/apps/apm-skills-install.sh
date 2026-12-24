@@ -4,7 +4,7 @@
 # producer-path materialization for the vanixiets apm skills marketplace.
 #
 # materializes the marketplace this repo publishes back into the repo it is
-# published from: the 18 packages under modules/home/ai/plugins/ are declared
+# published from: the 16 packages under modules/home/ai/plugins/ are declared
 # as apm.yml `dependencies.apm` entries pointing at
 # cameronraysmith/vanixiets/modules/home/ai/plugins/<group>#main, so a run of
 # this script resolves them from github `main` rather than the local
