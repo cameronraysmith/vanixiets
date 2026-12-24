@@ -663,6 +663,7 @@ nix build .#vmTests.x86_64-linux.fleet-deployer               # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.cluster-from-git             # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.cluster-from-git-cilium      # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.cluster-from-git-stream      # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.cluster-local                # Pyrite, kvm
 ```
 
 NixOS advertises `kvm` in `nix.settings.system-features` unconditionally, and the claim is true only on Pyrite: Cinnabar, Electrum, Galena, Magnetite, and Scheelite are cloud VMs without nested virtualisation.
@@ -934,16 +935,17 @@ What it establishes: the header of `modules/vm-tests/tincr-mesh.nix`.
 Its script ran 47.85 s and 55.96 s on Pyrite on 2026-12-02, most of it the boot, and 267.74 and 269.94 s on 2026-11-18, before it asked tincd to retry once the gateways route.
 `checks.x86_64-linux.tincr-invitation-hooks` runs the invitation hooks cinnabar installs and compares the address each grants with `flake.lib.mesh.addressOf`.
 
-### `cluster-from-git`, `cluster-from-git-cilium` and `cluster-from-git-stream`
+### `cluster-from-git`, `cluster-from-git-cilium`, `cluster-from-git-stream` and `cluster-local`
 
 `cluster-from-git`, a large test on Pyrite (`kvm`), boots three NixOS VMs with k3s, one server and two agents, 5 GB of memory together, and lets Flux take everything after itself from a Git branch.
 What it establishes, and what only stands in for a real cluster: the header of `modules/clusters/from-git/tests/default.nix`; what it is cited for: `openspec/changes/k3s-nixos-vm-tests`.
 Its script ran 536.70 s on Pyrite on 2026-12-24.
 `cluster-from-git-cilium`, also large, is the same cluster with Cilium in the place of k3s's own network and of kube-proxy; commits add and change a network policy that refuses one of two clients. It does not repeat the change of version or the missing path. Its server has 3 GB of memory instead of 2, so its VMs take 6 GB together. Its script ran 524.70 s and 524.39 s on Pyrite on 2026-12-24.
 `cluster-from-git-stream`, also large, is that cluster with a program that holds streams of server-sent events open; a commit replaces its pod, and a client that names the last event it saw when it connects again misses none, while one that does not loses some. The event log is a file on the server node, in the place of a database that both pods can read; its other limits: the header of `modules/clusters/from-git/tests/stream.nix`. Its script ran 529.98 s on Pyrite on 2026-12-24.
+`cluster-local`, also large, is another cluster, `modules/clusters/local/`: a server and one agent with Cilium, the Gateway API, cert-manager, step-ca and GreptimeDB behind a gateway, everything after the network and Flux from Git. Every part passes its Chainsaw test, and a third machine that is no node gets GreptimeDB's page over HTTPS, checked against the root certificate; then a commit updates GreptimeDB on the one agent. Its stand-ins: the header of `modules/clusters/local/tests/default.nix`. Its script ran 511.13 s on Pyrite on 2026-12-24.
 `checks.x86_64-linux.package-cluster-<name>-files` renders every manifest of a cluster on the gate, those of its repository and those that k3s applies itself; it applies none, so whether Kubernetes accepts them only the runtime tests show.
 What healthy means for a part is written as a Chainsaw test in `modules/kubernetes/tests/<part>/`; the runtime tests run them, and `chainsaw test modules/kubernetes/tests` runs the same against the cluster of the current kubeconfig, which it only reads.
-The three also exist as `vmTests.aarch64-darwin.<name>`, whose machines are aarch64-linux and whose driver runs QEMU on the Mac; building one needs an aarch64-linux builder. None has run there, and no check on the gate evaluates them.
+All four also exist as `vmTests.aarch64-darwin.<name>`, whose machines are aarch64-linux and whose driver runs QEMU on the Mac; building one needs an aarch64-linux builder. None has run there, and no check on the gate evaluates them.
 To move nixkube, run `nix run .#regenerate-nixkube -- <commit>`, which writes `nixkube.yaml` and nixkube's entries in `modules/kubernetes/images.json`, each with one hash per processor; without a commit it writes them again from the one they came from. No check and no test compares them with nixkube's source: only a run of that command without a commit that changes neither file shows that they are what the commit gives. A pull request that moves nixkube names the log of such a run.
 
 ## On-demand darwin clone tests

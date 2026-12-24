@@ -1,0 +1,11 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: certificates
+spec:
+  namespace: default
+  steps:
+    - name: certificates
+      try:
+        - assert:
+            file: assert.yaml

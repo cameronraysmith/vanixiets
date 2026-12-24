@@ -1,0 +1,16 @@
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: greptimedb-tls
+  namespace: gateway-system
+status:
+  (length(conditions[?type=='Ready' && status=='True']) > `0`): true
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: test-cert-tls
+  namespace: gateway-system
+status:
+  (length(conditions[?type=='Ready' && status=='True']) > `0`): true

@@ -1,0 +1,11 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: gateway
+spec:
+  namespace: default
+  steps:
+    - name: gateway
+      try:
+        - assert:
+            file: assert.yaml

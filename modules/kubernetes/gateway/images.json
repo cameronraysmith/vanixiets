@@ -1,0 +1,11 @@
+[
+  {
+    "imageName": "quay.io/cilium/cilium-envoy",
+    "imageDigest": "sha256:1e8c95f83ea8b4837790e8277d0cacf585e8dfca29bcb0807967bc1a2c6e8411",
+    "finalImageTag": "v1.39.6-1797429936-be3ad306cce229ce1db92133f22896ce20ebaae8",
+    "hashes": {
+      "x86_64-linux": "sha256-Rgs4pNVSprCXxY6PIf0ZLHGbw1tpXJjOxDKGKsLryos=",
+      "aarch64-linux": "sha256-PKZRnm5ekEF4Ai7g7U2j9Q1e9bYxXmx9G7N7zpzkKyI="
+    }
+  }
+]

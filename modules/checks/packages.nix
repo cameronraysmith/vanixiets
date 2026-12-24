@@ -91,6 +91,10 @@
               class = "medium";
               measured = false;
             };
+            package-cluster-local-files = {
+              class = "medium";
+              measured = false;
+            };
             package-comin.class = "small";
             package-comin-idle-wait.class = "small";
             package-comment-gate.class = "small";
