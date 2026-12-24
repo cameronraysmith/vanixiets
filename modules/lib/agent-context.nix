@@ -78,7 +78,7 @@ let
   # The repository's AGENTS.md, as apm-context-compile composes it from the
   # fragments of the `repository` package alone.
   repository = {
-    budget = 58000;
+    budget = 20000;
   };
 
   withDeclaration =

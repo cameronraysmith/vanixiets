@@ -35,12 +35,13 @@ Order of landing (design D10): group 2 alone; then the mechanism, which moves no
 
 ## 4. The repository tier fits 20,000 bytes
 
-- [ ] 4.1 Rewrite and reorder `agent-context-vanixiets`' fragments as D4 orders them, removing each moved piece and adding the six pointers — verify: `just agents context` composes an `AGENTS.md` of at most 20,000 bytes, and `diff` of the kept sentences against the design's inventory shows no sentence lost that the table does not list
+- [x] 4.1 Rewrite and reorder `agent-context-vanixiets`' fragments as D4 orders them, removing each moved piece and adding the six pointers — verify: `just agents context` composes an `AGENTS.md` of at most 20,000 bytes, and `diff` of the kept sentences against the design's inventory shows no sentence lost that the table does not list
+  The composed file is 19,975 bytes; every sentence that is not kept word for word is in the design's table.
 - [x] 4.2 Add `checks.x86_64-linux.agent-context-budgets` (R3, R4, R5) with D10's first budgets, computed from the fragments at the commit it lands on; head-and-tail pairs come from a declaration that is empty until 5.2 lands; the check is declared `medium` with `measured = false`; 4.1 lowers the budget to 20,000 in the pull request that shortens the tier — verify: it builds; its projection equals the byte count of the `AGENTS.md` composed at the same commit; a fixture fragment that takes the projection past the budget makes it fail with one message that names the text, its size, the budget, and the file and line that declare the budget; over a fixture pair, a list naming a tail without its head fails; `checks.x86_64-linux.test-size-classes` builds
   Verified at 40,567 and 57,067 bytes, budgets 41,000 and 58,000. The projection takes `apm`'s version from the package, since the header names it.
 - [x] 4.2a Make `apm-context-compile` compare the size it wrote with the budget (R7), and setup's marker line carry it (R1a) — verify: with the budget built in as 100, `just agents context` prints a warning naming the size and 100 and exits non-zero with `AGENTS.md` written; the dev shell's hook prints its failure warning; the `claude-sandbox-setup-script` check's row shows the size and budget in the marker
   `--full` is not judged, because the design's non-goals keep it out of any budget; it prints its size.
-- [ ] 4.3 Comment gate on the rewritten fragments — verify: `just comment-gate <change>` passes
+- [x] 4.3 Comment gate on the rewritten fragments — verify: `just comment-gate <change>` passes
 
 ## 5. Surfaces, the `060` split and the size report
 
