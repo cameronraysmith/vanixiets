@@ -1,56 +1,42 @@
-# HIL apply-phase isolation under jj mode
+# Isolation of the HIL apply phase in a jj checkout
 
-The HIL mode delegates to the openspec-* and superpowers skills via the superpowers-bridge.
-The bridge apply node reaches superpowers:using-git-worktrees, which resolves to a raw git worktree add.
-In this jj-mode environment that surface is ask-gated rather than denied, so the router states which mechanism the apply phase should use rather than letting the bridge's default decide.
+At the apply step the bridge calls superpowers:using-git-worktrees, which creates a git worktree for the change.
+In a jj checkout with a development join that is not the default, so choose before that skill does.
 
-This file owns the isolation policy for the HIL apply phase.
-The board states and gates live in references/board-and-gates.md; the per-mode entry criteria live in references/execution-modes.md.
+## The development join is the default
 
-## How git worktree add behaves here
+The unit's work goes onto its own chain inside the one working copy, and no separate tree is created.
+`jj-version-control` has the join, its invariants and the commands.
 
-The repository runs jujutsu in colocated mode.
-The harness ask-gates the worktree-creating surfaces when the target repository is jj-colocated: `git worktree add`, EnterWorktree, and subagent dispatch (tool name `Agent`) with `isolation: "worktree"` each raise an ask, and ExitWorktree is ungated.
-The harness's WorktreeCreate path creates a real git worktree under `<jj-root>/.claude/worktrees/<name>`; with CLAUDE_JJ_WORKSPACE_ISOLATION=1 it creates an in-tree jj workspace instead.
-superpowers:using-git-worktrees already prefers the harness's native worktree tool over raw git worktree add and its step 0 detects existing isolation, so the ask usually surfaces at the harness tool rather than at the shell command.
+Several writers in the shared working copy are no reason for a tree of their own as long as the orchestrator can serialize them: `jj-version-control` §"Coordinating concurrent sessions on one join".
 
-## The jj diamond development join is the default
+## When a separate tree is right
 
-The default for the HIL apply phase is the diamond development join.
-Parallel chains of work share a single working copy: a multi-parent working-copy commit merges the active chains, edits route as new commits onto a chain, and jj auto-rebases the join and the working-copy commit after each routed commit.
-Where the superpowers worktree skill would create an isolated worktree per task, the diamond routes the unit of work onto its chain inside the one working copy.
-For a sequential, orchestrator-routed apply this is the right tool and no separate tree is created.
+Only when the work needs one of its own:
 
-## When a separate tree is warranted instead
+- an external agent framework drives its own process against the repository,
+- a long build must not see edits that go on meanwhile,
+- two states are compared side by side.
 
-Answer the worktree ask affirmatively when a separate filesystem tree is itself the requirement rather than a convenience.
-The qualifying cases are an external agent framework driving its own process against the repository, a long-running build that must not observe ongoing edits, and a side-by-side comparison of two states.
-Multiple writers concurrently touching the shared working copy is not one of them by default: the way to coordinate them is in `jj-version-control` §"Coordinating concurrent sessions on one join", and it applies whenever the writers can be serialized through the orchestrator.
+Whether a change has such a need is a property of the change, so confirm the choice at the apply gate from its Risks and Open Questions.
+Read `jj-version-control` §"Worktree interop" and the page it names before you create or remove a tree: they have the choice between a jj workspace and a git worktree, who owns a branch, how work comes back, and which git commands destroy work in the shared checkout.
 
-In a flake repository the separate tree must be a git worktree, because a jj workspace has no `.git` and flake evaluation there degrades to a `path:` source with no revision.
-CLAUDE_JJ_WORKSPACE_ISOLATION=1 therefore selects the jj-workspace form only for non-flake repositories.
-A worktree and the diamond nest rather than compete: the tree gives an isolated checkout, the diamond integrates chains inside whichever tree holds them.
+## Where the harness asks first
 
-A worktree carries obligations the diamond does not.
-A branch is owned by exactly one working copy; work returns from the worktree by ref rather than by checkout; and the primary's HEAD stays detached throughout.
-Read `jj-version-control` §"Worktree interop" before creating one — it is the authority for the ownership rules, the return path, the forbidden operations against the primary, and the recovery commands.
+A harness can have hooks that ask before `git worktree add`, EnterWorktree, or a subagent with `isolation: "worktree"` in a jj checkout.
+Say yes only in the cases above.
+With permission prompts bypassed the question may not appear, and the choice is still yours to make.
 
-## The apply gate confirms the choice
+Where the harness's WorktreeCreate hook supports `CLAUDE_JJ_WORKSPACE_ISOLATION=1`, that setting makes it create a jj workspace instead of a git worktree.
+In a flake repository use that only if `jj git colocation status` inside the workspace says it is colocated, which jj 0.46.0 and later do by default from a colocated checkout.
+Without `.git`, flake evaluation there copies ignored files into the store and has no revision.
 
-The mechanical default stands: the diamond development join for the common case of a sequential, orchestrator-routed apply, and a separate tree only under the triggers above.
-The apply executor confirms the choice at the apply gate per the change's Risks and Open Questions rather than assuming it, because whether an external process needs its own tree is a property of the change and not of the router.
+## Commits and integration
 
-## Orchestrator-routed commits and no autonomous PR
+The orchestrator routes every commit onto the unit's chain; the bridge's flow of subagents that commit and open a pull request by themselves does not run unattended.
+Content leaves `@` only downward into a chain.
+Never describe or move `@` itself: it is the empty `[wip]` on the join that every session writes into (`jj-version-control` §"Diamond invariants", (iii-b), and §"Routing to a chain: append vs amend").
 
-Commits during the HIL apply phase are orchestrator-routed onto the chain.
-The orchestrator routes each commit as a new commit onto the unit's chain inside the shared working copy, rather than the bridge's subagent-driven auto-commit-and-PR flow running unattended.
-
-Routing is always downward from the shared empty `[wip]` at `@`, never by mutating `@` itself.
-In development-join mode `@` is the empty `[wip]` commit atop the frozen multi-parent merge, and that `[wip]` is the shared coordination surface every editor writes; content leaves it by routing DOWN into the owning chain with `@` left in place and empty.
-Never describe or move `@` itself.
-The invariant is (iii-b) in `jj-version-control` §"Diamond invariants", the commands are in its §"Routing to a chain: append vs amend".
-
-Integration is jj-native and user-gated.
-The bridge's finishing-a-development-branch step would open a PR; under jj the chain is instead linearized onto main by sequential rebase at completion, and that integration is a user-gated decision.
-There is no autonomous PR: the router does not open a pull request as a side effect of the apply phase.
-A PR into the monorepo remains one realization of the terminal artifact when the human elects the PR-when-warranted path, but it is never an automatic consequence of reaching In Review.
+superpowers:finishing-a-development-branch would open a pull request at the end.
+Do not let it: reaching In Review opens none.
+Whether and how the chain is integrated, by rebase onto main or by a pull request, is the person's decision (`jj-version-control` §"Integration strategies at completion").

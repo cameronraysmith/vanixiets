@@ -5,45 +5,62 @@ description: "linear-cli-driven Linear-to-OpenSpec lifecycle sync overlay that b
 
 # OpenSpec-Linear sync overlay
 
-This overlay binds one Linear story per OpenSpec change and keeps the story's state in step with the change's lifecycle phase.
-A single monorepo runs N concurrent changes whose stories span different Linear teams and projects, enumerated by the openspec/linear.yaml registry (workspace, teams, projects, and per-project documents); each change's per-issue binding and sync ledger live in its own proposal.md frontmatter.
-It is a thin link-and-sync policy layer over the OpenSpec change lifecycle: OpenSpec and the superpowers-bridge own the spec-first "how" and the steps of a change, Linear owns the business "what" and the state of the work, and `openspec/specs/` is the single source of truth for requirements.
-The overlay never replaces any OpenSpec skill; layer it around the base `openspec-*` skills for normal artifact generation, task execution, and archive mechanics.
+This overlay binds one Linear issue to one OpenSpec change and keeps the issue's state in step with the change.
+It adds to the `openspec-*` skills and replaces none of them: they write the artifacts, do the tasks and archive.
+Linear owns the business "what" and the state of the work, the repository owns the "how" and the steps, and `openspec/specs/` is the only source of the requirements.
 
-The overlay drives every Linear operation through the linear-cli binary and composes the bundled linear-cli skill for the verbs.
-It recommends against the Linear MCP and gracefully no-ops when linear-cli or its credentials are absent.
-If `openspec/linear.yaml` is missing outside proposal setup, the Linear hook no-ops and normal OpenSpec work continues unblocked.
+Many changes can run at once, bound to issues of different teams and projects.
+`openspec/linear.yaml` is the registry of the workspace, teams and projects; each change's binding and sync ledger stand in the frontmatter of its own `proposal.md`.
 
-## Dependencies and degradation
+## The workspace gate comes first
 
-This overlay depends on the bundled linear-cli skill (the single `linear-cli/` skill directory, a stub that sends agents to `linear skill show`, the guide the installed binary prints) for every Linear verb.
-The linear-cli skill may be delivered only to a subset of users or agents; an agent that loads this overlay without the linear-cli skill present simply no-ops, degrading gracefully as described below.
+Pass the gate in `linear-project-management` `references/linear-workspace-safety-gate.md` before any Linear call.
 
-The overlay recommends against the Linear MCP and never invokes it: every Linear operation goes through linear-cli.
-Every Linear write after setup is non-blocking: a failed or skipped write never blocks local progress, and it is recorded in the attempt log and repeated at the next opportunity (see references/lifecycle.md).
-When linear-cli is not on PATH, or `linear auth whoami --workspace <slug>` cannot confirm the workspace, the overlay logs the condition to the attempt log and continues local OpenSpec work, attempting no mutation.
+- `linear auth whoami --workspace <slug>` must report the workspace the person means, personal or work. Go by what it reports, not by `LINEAR_WORKSPACE`.
+- Every command, reads included, carries `--workspace <slug>`, with the slug from `workspace.slug` in `openspec/linear.yaml`. Without it another workspace can be read or written.
+- Never run a `linear auth` command that changes credentials.
 
-## Setup and selection invariants
+If the workspace cannot be confirmed, or `linear` is not on PATH, change nothing in Linear, note it in the attempt log, and go on with the local work.
+If `openspec/linear.yaml` is missing and no setup is under way, the overlay does nothing.
 
-Setup asks a single question that selects the team and project context and offers an explicit no-label option, never inferring or auto-selecting a team, project, or label from names, ordering, or seemingly obvious matches.
-The team is required but the project is optional: an issue with no Linear project binds team-only, runs the full lifecycle on the team board, and has only the archive-time Project Document mirror skipped (logged in the attempt log), never blocking the lifecycle.
-The overlay never auto-selects a Backlog candidate: a candidate that could be inferred is still deferred to the human.
-Spec content is mirrored to Linear only at archive time; no design.md or tasks.md content is ever copied to Linear.
-A capability listed in openspec/linear.yaml's `defaults.archive_documents.unmirrored` is never mirrored, because its spec exceeds Linear's document size limit: the repository file is its only current copy, and the archive records the skip in the attempt log.
+## Only linear-cli
 
-The Linear workspace safety gate is the hardest constraint and is owned by the linear-project-management hub's `linear-workspace-safety-gate.md`: never propose a mutation until `linear auth whoami --workspace <slug>` confirms the correct personal-versus-work workspace, key the gate on confirmed credentials rather than on LINEAR_WORKSPACE, pass an explicit `--workspace <slug>` on every linear-cli command, reads included, and never run a mutating `linear auth` command.
+Every operation goes through the `linear` command, never through a Linear MCP server.
+The bundled `linear-cli` skill sends you to `linear skill show`, the guide the installed version prints; that and `linear <command> --help` decide every flag.
 
-## Contents
+## A person chooses, nothing is inferred
 
-| Reference | Read it for |
+- Setup asks one question, which selects team and project and offers "no label" as an answer. Never take a team, project or label from names, order or an obvious match.
+- Never select a Backlog candidate yourself, not even the only one.
+- The team is required. A project is optional and is never made up: a change without one runs through all states and only its spec mirror is left out.
+
+## What goes to Linear
+
+- **State**, at the four transitions and on the way back, each with one short comment.
+- **Description**, from the business content of `proposal.md`, and never over words that a person wrote.
+- **Specs**, only at the archive, as one project document per capability. Each document is a mirror that every archive replaces in full.
+- **Never** `design.md`, `tasks.md` or their content.
+
+After setup no Linear write blocks local work.
+One that fails or is skipped goes into the attempt log and into the session's report, and is repeated at the next opportunity.
+
+## The transitions
+
+| Transition | Fires when | Also |
+|---|---|---|
+| Backlog to Todo | `proposal.md` is created | write the binding, seed the description |
+| Todo to In Progress | the first `- [x]` stands in `tasks.md` | |
+| In Progress to In Review | `verify.md` is created | |
+| In Review to Done | `openspec archive` has succeeded | mirror the specs first |
+| In Review to In Progress | `verify.md` is marked FAIL, or a person rejects | count the round |
+
+Nothing else moves an issue to Done: `status`, `validate`, `sync` and `edit` never do, and neither does a merged pull request.
+Read [references/lifecycle.md](references/lifecycle.md) before you write a state: when a person has moved the issue, nothing is written.
+
+## References
+
+| File | Read it when |
 |---|---|
-| references/lifecycle.md | The four forward transitions, the In Review re-queue, the Canceled/Duplicate terminals, the invariants, the per-change sync ledger in proposal.md frontmatter (idempotency, the strictly-behind rule, team-scoped state-by-name resolution, graceful degradation, the bounded-retries counter, the attempt log), and the re-queue resume reconciliation. |
-| references/linear-cli-mapping.md | The per-operation linear-cli verb mapping that replaces every MCP call, registry-populating setup and multi-team/multi-project selection, the archive-time document UPSERT recipe resolved against the change's project, the narrow `linear api` GraphQL fallback, and a full end-to-end worked example tracing one HIL issue Backlog to Done with literal commands. |
-| references/config-and-frontmatter.md | The two-location story-to-change binding (the openspec/linear.yaml monorepo registry of workspace, teams, projects, and per-project documents plus the per-change proposal.md frontmatter binding and sync ledger) with write-before-read ordering, the registry schema, the Manual-mode beads-field binding, the optional beads-id traceability map, and the ownership-boundary doctrine. |
-
-## Phase summary
-
-The overlay binds the change lifecycle of the project's configured schema to Linear's canonical states via four forward transitions, a shared re-queue, and two terminal exits, covering every Linear state with none skipped.
-proposal.md creation drives Backlog to Todo, writes the binding, and seeds the Linear issue description from proposal.md's business-facing content; the first checked tasks.md checkbox drives Todo to In Progress; verify.md creation drives In Progress to In Review; the successful archive step drives In Review to Done and runs the document UPSERT.
-The In Review to In Progress re-queue fires on a verify.md checked-FAIL Overall Decision or a human sub-gate rejection, governed by a bounded-retries policy that escalates to the human PM layer on exhaustion; Canceled and Duplicate are inert terminals reachable from any active state.
-The full transition table, gate firing conditions, ordering, and invariants live in references/lifecycle.md.
+| [references/lifecycle.md](references/lifecycle.md) | a state, comment or description is about to be written, Linear and the files disagree, or a unit comes back |
+| [references/config-and-frontmatter.md](references/config-and-frontmatter.md) | setting up `openspec/linear.yaml`, binding a change, or working without `proposal.md` (AFK, Manual) |
+| [references/linear-cli-mapping.md](references/linear-cli-mapping.md) | you need the command: verbs, description recipe, archive mirror |
