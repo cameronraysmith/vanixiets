@@ -230,7 +230,7 @@ Properties preserved: all 15 (JS failure degrades to CSS-only navigation).
 ## Layer 6: web components
 
 For content that exceeds the DOM's declarative model.
-Start with plain custom elements; the `preferences-hypermedia-development` skill's `05-web-components.md` gives the test for adding a library such as Lit.
+A component around a canvas or a library that draws for itself is a plain custom element; the `preferences-hypermedia-development` skill's `05-web-components.md` has a complete sample, and says when Rocket fits.
 
 Data-driven DOM covers content rendered from data that updates:
 
@@ -249,11 +249,9 @@ Key practices for web components in documents:
 
 - Use Light DOM so the document's cascade layers and classes apply inside the component (see `01-design-system.md`)
 - Communicate via attributes (in) and CustomEvents (out) following "props down, events up"
-- Mark components with `data-ignore-morph` if used alongside Datastar to prevent morphing interference
-- Clean up resources in `disconnectedCallback` (WebGL contexts, animation frames, event listeners)
+- Set up in every `connectedCallback` and clean up in `disconnectedCallback` (GPU devices, animation frames, event listeners), so that a component still works after it was moved
+- With Datastar on the page, write `data-ignore-morph` on a plain element every time it is sent, or new HTML empties it
 - Components are guests in the document and should not take over layout or navigation
-
-For detailed web component patterns, see the `preferences-hypermedia-development` skill's `05-web-components.md`.
 
 ## Layer 7: Datastar (server connectivity)
 

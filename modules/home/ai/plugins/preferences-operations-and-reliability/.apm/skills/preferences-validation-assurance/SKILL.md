@@ -298,7 +298,7 @@ It is a pervasive quality of how the agent engages with its work at every level 
 
 ## Cross-domain applicability
 
-The reflexive severity principle extends the Peircean self-correcting inquiry structure identified in `preferences-adaptive-planning` section "Cross-domain applicability."
+The reflexive severity principle turns the Peircean cycle of self-correcting inquiry (see `preferences-scientific-inquiry-methodology`) on the process itself.
 
 | Domain | Single-loop | Double-loop |
 |---|---|---|
@@ -333,7 +333,7 @@ See `preferences-compositional-continuous-verification` for the full hierarchy, 
 
 ## See also
 
-- `preferences-adaptive-planning` for the MPC/VSM/Cynefin framework this skill extends with evidence-based confidence
+- `preferences-adaptive-planning` for planning depth, validation gates and replanning, to which this skill adds the evidence
 - `preferences-scientific-inquiry-methodology` for the epistemological foundations (Mayo's severity criterion, Peircean pragmatism) that this skill operationalizes for engineering
 - `executable-specification-testing` for property-based testing as the primary mechanism for high-severity, freedom-preserving evidence
 - `preferences-domain-modeling` for type-level constraints as the first rung of the validation ladder

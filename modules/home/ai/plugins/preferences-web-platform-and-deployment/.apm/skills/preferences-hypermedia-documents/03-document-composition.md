@@ -45,14 +45,13 @@ The main stylesheet uses `@import` with layer assignment to compose the cascade:
 @import "blocks.css" layer(blocks);
 ```
 
-JS modules use import maps for bare specifiers, keeping vendor dependencies (here Lit, as an example) resolvable without a bundler:
+JS modules use import maps for bare specifiers, keeping vendor dependencies (here ECharts, as an example) resolvable without a bundler:
 
 ```html
 <script type="importmap">
 {
   "imports": {
-    "lit": "./vendor/lit.js",
-    "lit/": "./vendor/lit/"
+    "echarts": "./vendor/echarts.esm.min.js"
   }
 }
 </script>

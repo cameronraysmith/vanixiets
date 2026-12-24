@@ -33,7 +33,7 @@ The Decider pattern (for example with fmodel-rust) gives the convention its shap
 | [02-sse-patterns.md](02-sse-patterns.md) | SSE protocol fundamentals, event types (PatchElements, PatchSignals), connection lifecycle, reconnection resilience, lag handling, resource cleanup |
 | [03-datastar.md](03-datastar.md) | Datastar framework patterns: signal system, data attributes, backend actions, SDK event types, ReadSignals pattern, real-time updates |
 | [04-css-architecture.md](04-css-architecture.md) | CUBE CSS methodology, composition primitives (Every Layout), design tokens with Open Props, cascade layers, `light-dark()` theming, container queries, PostCSS configuration, Light DOM requirement |
-| [05-web-components.md](05-web-components.md) | Thin wrapper pattern for third-party libraries (charts, editors, maps), plain custom elements vs a component library such as Lit, morph exclusion, event design, memory cleanup |
+| [05-web-components.md](05-web-components.md) | Plain custom elements around charts, canvas and other libraries, with a complete tested sample and three traps (moving, morphing, writing a signal back); when to use Rocket; a note on Lit for projects that have it |
 | [06-templating.md](06-templating.md) | Type-safe server-side templating, lazy vs eager evaluation, ID strategy for morphing, security (escaping, sanitization), testing patterns |
 | [07-event-architecture.md](07-event-architecture.md) | Event sourcing with SSE, CQRS pattern for hypermedia, event log as authority, real-time projections |
 | [08-analytics-data-serving.md](08-analytics-data-serving.md) | Analytics in axum handlers with DataFusion over Lance, or DuckDB via async-duckdb; query result serialization for SSE, predicate pushdown from UI interactions, remote data access, cache strategy |
@@ -62,7 +62,7 @@ When the document is self-contained and does not need server state (experiments,
 
 **CSS architecture:** Open Props (design tokens), optionally a component library whose CSS you copy and own (Open Props UI is one example)
 
-**Web component approaches:** Plain custom elements, or a small component library such as Lit or FAST; [05-web-components.md](05-web-components.md) says when to add one
+**Web component approaches:** Plain custom elements around a canvas or a library that draws for itself; Rocket (beta, from Datastar 1.0.5) for a component with reactive markup of its own; see [05-web-components.md](05-web-components.md)
 
 **Templating (by language):**
 - Rust: hypertext (lazy), maud (eager), askama (file-based)
@@ -90,7 +90,7 @@ It demonstrates the Go-style handler pattern `(Context, Writer) -> None`, declar
 - `preferences-architectural-patterns` - onion/hexagonal architecture, effect boundaries
 - `preferences-domain-modeling` - functional domain modeling, smart constructors
 - `preferences-railway-oriented-programming` - Result-based error handling
-- `preferences-distributed-systems` - event log authority, CQRS, idempotency patterns
+- `preferences-distributed-systems` - who has authority over data, the outbox, idempotency keys
 - `preferences-data-modeling` - table formats and query engines
-- `preferences-rust-development` - Rust-specific patterns (integrates with Datastar-Rust/hypertext)
+- `preferences-rust-development` - Rust conventions and the default application stack
 - `preferences-typescript-nodejs-development` - TypeScript patterns for Node.js backends

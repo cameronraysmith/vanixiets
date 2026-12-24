@@ -56,7 +56,7 @@ For each stream, master spawns the AC↔WO pair using Agent tool with `team_name
 Stream-α (high-novelty path):
 
 1. Master spawns `repo-A-α-ac` via Agent tool
-2. AC bootstraps: `session-orient` with master-supplied addendum; produces three-audience push-back-likelihood note
+2. AC bootstraps: `session-orient` with master-supplied addendum; lists the points it expects to question
 3. AC drafts structural template for WO spawn prompt
 4. Master inlines content into AC's template and spawns `repo-A-α-wo` via Agent tool
 5. WO bootstraps: `session-orient` with AC-supplied addendum; audits target repo state; claims its jj chain
@@ -69,25 +69,25 @@ Stream-β (low-novelty path):
 
 ## Phase 4: parallel cycle dynamics
 
-Each pair iterates independently using the wrapper protocol.
+Each pair iterates independently, using the message format of `SKILL.md`.
 
-Pair-internal cycle: WO surfaces at group boundaries via wrapper (closing question "How would you best advise it?"); AC critiques via dual-axis push-back (execution-precision and architectural); WO incorporates and progresses.
+Pair-internal cycle: WO reports at group boundaries (closing question "How would you best advise it?"); AC questions the report on both axes (execution-precision and architectural); WO incorporates and progresses.
 
-Master holds gating altitude. Master surfaces to a pair only when its five-condition surface-up triggers master action.
+Master leaves the pairs alone and writes to a pair only when a report under the five conditions calls for master action.
 
 In our example, mid-execution:
 
 - Stream-α AC surfaces under condition 1 (WO needs master input): wire-protocol header design has two viable approaches, AC adjudication cost exceeds available signal, escalating to master for tiebreak. Master adjudicates; routes resolution back to AC; AC routes to WO.
 - Stream-β proceeds without master involvement.
 
-Master maintains the cross-stream dependency map as AC surface-ups reveal new dependencies (during stream-α's protocol discussion, master records the deliverable specification for stream-β's awareness).
+Master maintains the cross-stream dependency map as AC reports reveal new dependencies (during stream-α's protocol discussion, master records the deliverable specification for stream-β's awareness).
 
 ## Phase 5: cross-stream coordination
 
 When stream-α completes the wire-protocol header (a dependency map entry), master:
 
 1. Marks the dependency map row `delivered`
-2. Surfaces availability to stream-β's AC via wrapper
+2. Tells stream-β's AC that it is available
 3. Stream-β's AC routes to its WO with the new artifact
 
 AC↔AC direct comm does not occur. WO↔WO direct comm does not occur. Master is the sole cross-stream coordinator.
@@ -99,7 +99,7 @@ If, alternatively, stream-α could not produce the artifact (descope), master su
 Three checkpoint scopes operate at different layers:
 
 - *WO context fill.* WO invokes `session-checkpoint` for its own session. AC requests master replace WO. Master spawns new WO with retired WO's checkpoint as `session-orient` addendum.
-- *AC context fill.* AC invokes `session-checkpoint` for its own session. AC surfaces handoff narrative to master via wrapper. Master spawns new AC with the AC's checkpoint payload as orient addendum. The new AC reorients on the stream and retains accumulated calibration.
+- *AC context fill.* AC invokes `session-checkpoint` for its own session. AC sends its handoff narrative to master. Master spawns new AC with the AC's checkpoint payload as orient addendum. The new AC reorients on the stream and retains accumulated calibration.
 - *Master context fill.* Master invokes `meta-orchestrator-checkpoint` (team-level scope, distinct from session-level checkpoints) and surfaces handoff narrative to user. Fresh master session invokes `meta-orchestrator-initiate` with the checkpoint payload to resume.
 
 Each layer's checkpoint feeds the next-layer-up's reorient at handoff time.
@@ -138,7 +138,7 @@ Master surfaces closure summary to user. Mission closes.
 - *Pair stall.* WO hits an unresolvable blocker (e.g., external service unavailable). AC surfaces under condition 1 of the five-condition protocol. Master rebalances (other streams continue) or escalates to user for unblock.
 - *Stream collision discovered at integration.* File sets that were verified disjoint at decomposition turn out to conflict at integration (e.g., due to a discovered shared dependency). The conflict-detection trigger fires (failed clean rebase onto current main). Master halts the conflicting stream's elevation; surfaces to user for sequencing decision; integrates per user's chosen order.
 - *Wrong-layer routing.* User issues an operational directive directly to master (in the conversation channel) when it should have been routed to a stream's AC. Master applies the wrong-layer routing companion rule: routes to AC with explicit framing ("user-said-X, master-routes-to-stream-α-AC-because-this-is-operational-territory, with bounds Y"). Master acknowledges the routing to the user so they can correct cheaply if they meant master to act directly.
-- *User supersession in N greater than 1.* User changes their mind mid-mission. Master applies precedence rule plus enumerate-affected-streams procedure from `01-discipline-and-cycle-patterns.md`. Master surfaces supersession-marking to each affected pair; unaffected pairs continue; master synchronizes dependency map; master surfaces consolidated state-sync to user.
+- *User supersession in N greater than 1.* User changes their mind mid-mission. Master applies precedence rule plus enumerate-affected-streams procedure from `01-discipline-and-cycle-patterns.md`. Master tells each affected pair which earlier directive no longer holds; unaffected pairs continue; master synchronizes dependency map; master tells the user in plain text what has changed and what continues.
 
 ## Cycle and phase recap
 

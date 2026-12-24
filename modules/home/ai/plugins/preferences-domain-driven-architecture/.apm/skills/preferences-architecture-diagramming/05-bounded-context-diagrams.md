@@ -112,7 +112,7 @@ This operationalizes the DTO boundary principle: events carry all data downstrea
 
 ## See also
 
-- `preferences-domain-modeling` for bounded context theory, autonomous-units-first design, and the type-driven approach to gates
+- `preferences-domain-modeling` for smart constructors, which check data at the gates
 - `preferences-event-modeling` for event model visual patterns (color palette, swimlane structure, GWT specifications)
-- `preferences-bounded-context-design` for context mapping patterns, integration strategies, and ACL design
+- `preferences-bounded-context-design` for where a context boundary goes, which relationship to choose, and ACL design
 - Chapter 01 for how bounded contexts map to C4 levels depending on deployment strategy

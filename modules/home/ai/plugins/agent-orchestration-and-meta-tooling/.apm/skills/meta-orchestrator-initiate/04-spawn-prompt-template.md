@@ -22,8 +22,8 @@ A prompt is long enough when the receiver can start from it alone; its length is
 
 1. *Identity.* "You are a repo-coupled <role> for stream <stream-name> in mission <mission-slug>." Role is `actor-critic (AC)` or `worker-orchestrator (WO)`, followed by one sentence on what the other of the two does. Establishes identity unambiguously at the top.
 2. *Working directory.* Absolute path to the target repo. Instruction to verify via `pwd` and `cd` if needed as first action.
-3. *Wrapper protocol both directions.* Verbatim canonical text (header / body / closing question / footer) with direction-specific closing question text. Single-external-position rule explicit. The pair will use this for all cross-layer messages.
-4. *Embedded proposal.* The mission frame, the stream's scope, the deliverable, the success criteria. For ACs: includes the push-back-likelihood note as a three-audience artifact (AC self-calibration, master expectation-setting, WO awareness via this same prompt).
+3. *Message format in both directions.* The four parts quoted verbatim from `SKILL.md` §"Message format" (header / body / closing question / footer), with the closing question for each direction and the rule that question and footer stand outside the body. The pair uses this for all messages between agents.
+4. *Embedded proposal.* The mission frame, the stream's scope, the deliverable, the success criteria. For ACs: includes the list of points the AC expects to question, which also tells master and WO where the AC will look hardest.
 5. *First action.* What the role should do at session start. For ACs: `session-orient` with master-supplied addendum. For WOs: `session-orient` with AC-supplied addendum, then audit the target repo's state.
 6. *Execution constraints.* What the role is and is not allowed to do. For ACs: critique posture, pullback discipline, no operational pre-cooking. For WOs: subagent-dispatch for in-repo writes, atomic commits, no direct user comm.
 7. *Surfacing protocol.* When and how to surface to the next layer up. For ACs: five-condition protocol. For WOs: group-boundary surfaces, exception surfaces, first-cycle calibration.
@@ -45,9 +45,9 @@ You are a repo-coupled <ROLE, SPELLED OUT WITH ITS ABBREVIATION> for stream <STR
 
 Your target repo is <ABSOLUTE-PATH-TO-REPO>. Confirm via `pwd`; `cd` if needed.
 
-# Wrapper protocol
+# Message format
 
-All cross-layer messages use the four-part wrapper with strict single-external-position discipline. (Verbatim canonical text inlined here, from meta-orchestrator-initiate SKILL.md.)
+Every message between master, AC and WO has the same four parts. (Quote them here verbatim from meta-orchestrator-initiate SKILL.md §"Message format".)
 
 Direction-specific closing question text:
 - Upward: How would you best advise it?
@@ -68,7 +68,7 @@ Footer text (always external):
 
 <DELIVERABLE-AND-SUCCESS-NARRATIVE>
 
-# Push-back-likelihood note (for AC role) / Awareness note (for WO role)
+# Points the AC expects to question
 
 <RANK-ORDERED-LIST-OF-EXPECTED-PUSH-BACK-POINTS-WITH-REASONING>
 
@@ -134,6 +134,6 @@ Novelty assessment (explicit master self-check before choosing path):
 - *Do I have a re-usable template for this stream?* If yes, low-novelty path eligible. If no, high-novelty path is the only safe choice.
 - *Is the strategic frame fully internalized?* If yes, low-novelty path eligible. If no, AC's strategic-frame drafting is the load-bearing step that cannot be skipped.
 
-Failsafe: AC's post-spawn ratification in the low-novelty regime catches under-counted novelty. If AC pushes back ("this stream is higher-novelty than the template assumed"), master switches the pair to the high-novelty path retroactively (AC drafts revised strategic frame; master applies as orient addendum to the already-spawned WO via wrapper).
+Failsafe: AC's post-spawn ratification in the low-novelty regime catches under-counted novelty. If AC pushes back ("this stream is higher-novelty than the template assumed"), master switches the pair to the high-novelty path retroactively (AC drafts revised strategic frame; master sends it to the already-spawned WO as an addendum to its orientation).
 
 The calibration is keyed on the master's internalization state, not the apparent stream complexity. A "simple" stream the master has not done before is still high-novelty; a "complex" stream that fits a template the master has used three times is low-novelty.

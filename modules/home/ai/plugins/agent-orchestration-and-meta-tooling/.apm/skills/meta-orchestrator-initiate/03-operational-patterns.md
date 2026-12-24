@@ -75,7 +75,7 @@ Detection trigger: when a stream's tier-2 elevation candidate fails clean rebase
 Master response on conflict detection:
 
 1. Halt the conflicting stream's elevation
-2. Surface to user with: which streams are involved, what the conflict is about, recommended sequencing (merge order)
+2. Tell the user, in plain text that can be answered alone: which lines of work conflict and what each is for, what the conflict is about, and the merge order you recommend with its reason
 3. On user authorization, merge streams in the user-chosen order; later streams rebase between merges
 
 Streams that completed and merged before conflict detection are not rolled back. Only the conflicting elevation is halted pending sequencing.

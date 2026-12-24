@@ -26,7 +26,7 @@ They capture intent and causation rather than just final state, preserving the "
 The append-only property means events are never updated or deleted (except through explicit compensating events like `OrderCancelled`).
 This immutability provides a complete audit trail and enables temporal queries—reconstructing state at any point in history.
 
-See `preferences-distributed-systems` section "Position 1: Event log as authority" for the theoretical foundations of log-based architectures.
+See `preferences-distributed-systems` section "Who has authority" for when the event log is the right authority.
 The event log is a totally ordered sequence within each aggregate, providing the consistency boundary necessary for distributed systems.
 
 ### State derivation vs state storage
@@ -327,7 +327,7 @@ This preserves causality: if event A caused event B, the SSE stream will deliver
 
 For cross-aggregate projections, use causal consistency: include correlation IDs or causal timestamps to enable clients (or projection services) to detect ordering issues.
 
-See `preferences-distributed-systems` section "Causal consistency" for the theoretical model.
+See `preferences-event-sourcing` section "Order across streams" for the rule.
 
 ### Causal consistency in reconnection
 
@@ -521,6 +521,13 @@ SSE endpoints subscribe to the patch broadcaster, then query the read model for 
 func sseOrderUpdates(w http.ResponseWriter, r *http.Request) {
     orderID := r.URL.Query().Get("orderId")
 
+    // The id comes from the client: check access here and before each event
+    // (02-sse-patterns.md, "Authorization for filtered events")
+    if !mayRead(r, orderID) {
+        http.Error(w, "Not found", http.StatusNotFound)
+        return
+    }
+
     // Set up SSE
     flusher, ok := w.(http.Flusher)
     if !ok {
@@ -675,7 +682,7 @@ If you need to audit what users saw, store snapshots separately (not in the even
 - preferences-theoretical-foundations - its decide-evolve-lens reference for mathematical grounding of events as a free monoid and read-model construction as catamorphism, and its observability-as-theorem reference for projections as monoid homomorphisms
 
 **Distributed systems patterns**:
-- `preferences-distributed-systems` - event log authority, causal consistency, ordering guarantees in distributed event-sourced systems
+- `preferences-distributed-systems` - who has authority over data, the outbox, repeated messages
 
 **Hypermedia context**:
 - `01-architecture.md` - foundational hypermedia principles, server authority, SSE as state delivery mechanism
@@ -683,5 +690,5 @@ If you need to audit what users saw, store snapshots separately (not in the even
 - `03-datastar.md` - Datastar-specific event types (PatchElements, PatchSignals), morphing, and reactivity model
 
 **Application patterns**:
-- `preferences-architectural-patterns` - CQRS, command/query separation, read models as projections
+- `preferences-event-sourcing` - projections and their rebuild, saving against a version, process managers
 - `preferences-domain-modeling` - aggregate boundaries, invariants, command validation patterns

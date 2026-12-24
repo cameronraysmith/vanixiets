@@ -1,536 +1,172 @@
 # Web components for hypermedia applications
 
-## Overview
+A custom element is for what HTML from the server cannot draw: a canvas, WebGPU, or a library that manages its own DOM, such as a chart, an editor or a map.
+Attributes carry data in, events carry it out, and the server's HTML does not touch what is inside.
+Where the server can render the thing itself, or a native element does it, no component is needed.
 
-Web components provide encapsulation for third-party libraries that need to own their DOM subtree while remaining compatible with server-driven hypermedia updates.
-This document covers patterns for integrating charting libraries, rich text editors, drag-and-drop, maps, and other stateful JavaScript libraries into hypermedia applications.
+## Which kind of component
 
-## The fundamental tension
+| The component | Write it as |
+|---|---|
+| Wraps a canvas, WebGPU or a library that draws for itself | **A plain custom element.** It needs the least script and no dependency |
+| Has reactive markup of its own, such as parts that appear, change and react to local state | **Rocket**, Datastar's component interface, from Datastar 1.0.5 on |
+| Stands in a project that already uses Lit | Lit, as the project does it; see the note below |
 
-Hypermedia frameworks use DOM morphing to apply server updates efficiently.
-Morphing algorithms compare incoming HTML with current DOM and apply minimal changes to preserve focus, scroll position, and component state.
-Third-party libraries modify DOM in ways the server doesn't know about, creating internal structure the morphing algorithm will destroy.
+## Three traps
 
-Example tension points:
-- Chart library creates SVG elements, canvas contexts, event listeners
-- Server sends updated chart configuration
-- Morphing replaces entire subtree, destroying library's internal state
-- Library leaks memory from orphaned listeners, loses zoom/pan state
+1. **Set up in `connectedCallback`, every time.**
+   Removal tears the chart down, and moving an element is a removal and an insertion.
+   An element that sets itself up only the first time is dead after a move.
+2. **The server writes `data-ignore-morph` on a plain element, each time it sends it.**
+   Datastar leaves the element alone only when the old and the new one both carry the attribute; otherwise it empties the element when new HTML arrives, and nothing reports an error.
+   The element's other attributes are then left alone too, so new data arrives through signals and `data-attr`, not through attributes in later HTML.
+   HTML that omits the element still removes it.
+3. **Compare before writing a signal back.**
+   When the page sets an attribute, the library often reports that change as if the user had made it.
+   Sent back unchecked, it writes the signal, which sets the attribute, which reports again.
+   At best the signal is written once too often; where nothing else stops the round, the page freezes.
 
-Web components solve this by establishing a morphing boundary with attribute-based communication.
+## A plain element around a chart
 
-## Solution: thin wrapper pattern
+ECharts here; another library differs in the calls, not in the shape.
 
-The thin wrapper pattern treats web components as morphisms between the hypermedia signal world and imperative library APIs.
+```js
+import * as echarts from './vendor/echarts.esm.min.js';
 
-Core principles:
-1. Exclude component element from morphing (`data-ignore-morph` in Datastar, `hx-preserve` in htmx)
-2. Component receives configuration via attributes
-3. Component emits events for user interactions
-4. Component lifecycle manages library instantiation and cleanup
+class ChartView extends HTMLElement {
+  static observedAttributes = ['option', 'range'];
+  #chart;
+  #resize;
 
-Algebraic perspective:
-```
-Signals ──data-attr:*──▶ Web Component ──library API──▶ Library DOM
-                              │
-                              ◀──custom events──
-                              │
-Signals ◀──data-on:*─── Event Dispatch ◀──callbacks──
-```
-
-The web component is a functor between hypermedia signals and imperative library state.
-Pure in the functional sense: same attributes produce same library configuration.
-Side effects are isolated in lifecycle methods with explicit cleanup.
-
-**Theoretical foundation**: Web components are coalgebras (specifically Moore machines) where state determines output and input triggers transitions.
-This coalgebraic structure explains why morphing boundaries work: bisimilar states produce equivalent DOM output and transition behavior.
-See preferences-theoretical-foundations, its decide-evolve-lens reference, for the formal model of web components as coalgebras and for how comonadic signal extraction feeds into coalgebraic observation.
-
-## Vanilla web component pattern
-
-Use vanilla web components (no framework) when the library wrapper is simple and state is owned by the library.
-
-```javascript
-class LibraryWrapper extends HTMLElement {
-  static observedAttributes = ['config', 'data-url'];
-
+  // Runs at every insertion, so an element that was moved gets a new chart.
   connectedCallback() {
-    // Initialize library with current configuration
-    this.instance = Library.create(this, this.getConfig());
-
-    // Forward library events as custom events
-    this.instance.on('select', (value) => {
-      this.dispatchEvent(new CustomEvent('select', {
-        detail: value,
-        bubbles: true,
-        composed: true
-      }));
-    });
+    const box = document.createElement('div');
+    box.style.height = '100%';
+    this.replaceChildren(box);
+    this.#chart = echarts.init(box);
+    this.#chart.on('datazoom', () => this.#report());
+    this.#resize = new ResizeObserver(() => this.#chart.resize());
+    this.#resize.observe(this);
+    this.#draw();
   }
 
   disconnectedCallback() {
-    // Critical: cleanup to prevent memory leaks
-    this.instance?.destroy();
-    this.instance = null;
+    this.#resize.disconnect();
+    this.#chart.dispose();
+    this.#chart = undefined;
   }
 
-  attributeChangedCallback(name, oldValue, newValue) {
-    if (!this.instance || oldValue === newValue) return;
+  // With this method, moveBefore() keeps the chart instead of calling the two above.
+  connectedMoveCallback() {}
 
-    // Update library configuration
-    if (name === 'config') {
-      this.instance.setOption(JSON.parse(newValue));
-    } else if (name === 'data-url') {
-      this.fetchAndUpdate(newValue);
-    }
+  attributeChangedCallback(name, before, now) {
+    if (!this.#chart || before === now) return;
+    if (name === 'option') this.#draw();
+    else this.#zoom();
   }
 
-  getConfig() {
-    const config = this.getAttribute('config');
-    return config ? JSON.parse(config) : {};
+  #draw() {
+    const option = this.getAttribute('option');
+    if (!option) return;
+    this.#chart.setOption(JSON.parse(option), { notMerge: true });
+    this.#zoom();
   }
 
-  async fetchAndUpdate(url) {
-    const response = await fetch(url);
-    const data = await response.json();
-    this.instance.setData(data);
+  #range() {
+    const zoom = this.#chart.getOption().dataZoom?.[0];
+    return zoom && JSON.stringify([Math.round(zoom.start), Math.round(zoom.end)]);
+  }
+
+  #zoom() {
+    const range = this.getAttribute('range');
+    if (!range || range === this.#range()) return;
+    const [start, end] = JSON.parse(range);
+    this.#chart.dispatchAction({ type: 'dataZoom', start, end });
+  }
+
+  // The attribute already has this range when the page itself set it:
+  // sending it back would write the signal again, without end.
+  #report() {
+    const range = this.#range();
+    if (!range || range === this.getAttribute('range')) return;
+    this.dispatchEvent(new CustomEvent('chart-zoom', { detail: JSON.parse(range) }));
   }
 }
 
-customElements.define('library-wrapper', LibraryWrapper);
+customElements.define('chart-view', ChartView);
 ```
 
-Key implementation details:
-- `observedAttributes` declares which attributes trigger `attributeChangedCallback`
-- `connectedCallback` runs when element is added to DOM
-- `disconnectedCallback` is critical for cleanup, always implement
-- Custom events must set `bubbles: true` to work with hypermedia event delegation
-- `composed: true` allows events to cross shadow DOM boundaries (use if shadow DOM present)
-
-## When to add a component library such as Lit
-
-Plain custom elements are enough for most wrappers.
-A small component library adds reactive properties and templating but remains lightweight compared to full frameworks.
-Lit is one option and the example used below; others, such as FAST, fill the same place, and the criteria are the same for each.
-
-Use a library instead of plain custom elements when ALL apply:
-- Complex internal state (animation timers, computed scales, tracked selections)
-- Multiple lifecycle observers (ResizeObserver, MediaQueryList, IntersectionObserver)
-- The library's reactivity is internal to component, not competing with hypermedia signals
-
-Do NOT use a library if:
-- Component is a simple library wrapper with no internal state
-- You need SSR (Lit SSR, for example, exists but adds complexity)
-
-Example with Lit:
-```javascript
-import { LitElement, html, css } from 'lit';
-import { customElement, property, state, query } from 'lit/decorators.js';
-
-@customElement('chart-wrapper')
-export class ChartWrapper extends LitElement {
-  @property({ type: String }) option = '{}';
-  @property({ type: String, attribute: 'data-url' }) dataUrl = '';
-
-  @state() private loading = false;
-  @query('#container') container;
-
-  private chart;
-  private resizeObserver;
-
-  // Light DOM: let the document's classes and cascade layers apply
-  protected createRenderRoot() {
-    return this;
-  }
-
-  connectedCallback() {
-    super.connectedCallback();
-
-    this.resizeObserver = new ResizeObserver(() => {
-      this.chart?.resize();
-    });
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this.resizeObserver?.disconnect();
-    this.chart?.dispose();
-  }
-
-  firstUpdated() {
-    this.chart = Library.init(this.container);
-    this.updateChart();
-  }
-
-  updated(changedProperties) {
-    if (changedProperties.has('option') || changedProperties.has('dataUrl')) {
-      this.updateChart();
-    }
-  }
-
-  async updateChart() {
-    if (this.dataUrl) {
-      this.loading = true;
-      const response = await fetch(this.dataUrl);
-      const data = await response.json();
-      this.chart.setOption({ ...JSON.parse(this.option), data });
-      this.loading = false;
-    } else {
-      this.chart.setOption(JSON.parse(this.option));
-    }
-  }
-
-  render() {
-    return html`
-      <div id="container" style="width: 100%; height: 100%;">
-        ${this.loading ? html`<div class="loading">Loading...</div>` : ''}
-      </div>
-    `;
-  }
-}
-```
-
-Lit-specific considerations:
-- `createRenderRoot() { return this }` enables light DOM (see CSS architecture section)
-- `@property` creates reactive properties from attributes
-- `@state` creates internal reactive state
-- `updated(changedProperties)` runs after any reactive property changes
-- `firstUpdated()` runs once after initial render
-
-## Light DOM requirement
-
-Selectors match within a single tree, so the document's rules and classes do not reach elements inside a shadow root.
-Design tokens do: custom properties defined on `:root`, as in Open Props, inherit into a shadow tree through its host.
-
-Use light DOM when:
-- Component's content is styled by the page's classes, utilities or cascade layers
-- Page layout rules (a flex or grid parent, composition classes) must act on the component's inner elements; the host element itself takes part in page layout either way
-
-A component that needs only tokens and carries its own stylesheet can use either.
-
-Enable light DOM:
-```javascript
-// Vanilla
-class MyComponent extends HTMLElement {
-  constructor() {
-    super();
-    // Don't call this.attachShadow()
-    // Render directly to this
-  }
-}
-
-// Lit
-class MyComponent extends LitElement {
-  protected createRenderRoot() {
-    return this;  // Render to light DOM
-  }
-}
-```
-
-Trade-offs:
-- Light DOM: page classes apply, styles leak in/out
-- Shadow DOM: style encapsulation, tokens still inherit, page classes do not apply
-
-For hypermedia applications styled by shared classes and cascade layers, light DOM is preferred.
-
-## Integration with hypermedia
-
-Datastar integration:
 ```html
-<library-wrapper
+<chart-view
+  id="sales"
   data-ignore-morph
-  data-attr:config="JSON.stringify($chartConfig)"
-  data-attr:data-url="$dataEndpoint"
-  data-on:select="$selection = evt.detail"
-></library-wrapper>
+  data-attr:option="JSON.stringify($option)"
+  data-attr:range="JSON.stringify($range)"
+  data-on:chart-zoom="$range = evt.detail"
+></chart-view>
 ```
 
-htmx integration:
-```html
-<library-wrapper
-  hx-preserve
-  config='{"type": "bar", "data": [1, 2, 3]}'
-  hx-get="/api/data"
-  hx-trigger="load"
-  hx-on:select="htmx.trigger('#results', 'refresh')"
-></library-wrapper>
+```css
+chart-view { display: block; height: 20rem; }
 ```
 
-Key attributes:
-- `data-ignore-morph` (Datastar) or `hx-preserve` (htmx): exclude from morphing
-- `data-attr:*` (Datastar): bind signal to attribute
-- `data-on:*` (Datastar) or `hx-on:*` (htmx): handle custom events
+- Without a height and `display: block`, the chart has no size.
+- The `ResizeObserver` also draws a chart whose parent was hidden when it was inserted.
+- `option` is the whole configuration, so `notMerge` removes what a new one leaves out, and the zoom is applied again.
+- Anything the server put inside the element is a fallback, which the chart replaces.
+- Everything started in `connectedCallback` is stopped in `disconnectedCallback`: the library's instance, observers, listeners on `window`, timers, animation frames, workers, a GPU device.
+- A request started by the element is aborted on removal, and an answer that has been overtaken by a newer request is dropped.
 
-## Memory management and cleanup
+An event is named for the component and what happened, such as `chart-zoom`, so that it does not collide with a native event.
+It needs `bubbles: true` only where an ancestor listens, and `composed: true` only to leave a shadow tree.
 
-Libraries that render to canvas, create event listeners, or spawn workers require explicit cleanup.
+## Rocket
 
-Critical cleanup checklist:
-- Library instance: call `.destroy()`, `.dispose()`, or equivalent
-- Event listeners: call `.off()`, `.removeEventListener()`
-- Observers: call `.disconnect()` on ResizeObserver, IntersectionObserver, MutationObserver
-- Timers: call `clearInterval()`, `clearTimeout()`
-- Workers: call `worker.terminate()`
-- Animations: call `cancelAnimationFrame()`
+Rocket is in beta, and its documentation says that its interface may change, so pin the Datastar version and read the release notes before raising it.
+The [reference](https://data-star.dev/reference/rocket) has the interface; what is easily missed:
 
-Vanilla pattern:
-```javascript
-disconnectedCallback() {
-  this.chart?.dispose();
-  this.resizeObserver?.disconnect();
-  this.mediaQuery?.removeEventListener('change', this.handleMediaChange);
-  clearInterval(this.pollInterval);
-  this.worker?.terminate();
-  cancelAnimationFrame(this.animationFrame);
-}
+- `datastar-rocket.js` contains Datastar and replaces `datastar.js`; do not load both.
+  It is about twice the size, on every page that loads it.
+- Take the file and its `datastar-rocket.d.ts` from the release's `bundles` directory.
+  The npm package is older than Rocket.
+- A component renders into a shadow tree unless it says `mode: 'light'`, which it needs for the page's classes to apply inside.
+- For content that the component owns, set `ignoredByMorph`: `'children'` still accepts new attributes from the server, `true` does not.
+  A Rocket component then needs no `data-ignore-morph`.
+- A boolean property follows HTML: the attribute's presence means true, even as `open="false"`.
+
+## Lit, where a project already has it
+
+Do not add Lit to a new project, and do not rewrite a working component only to be rid of it.
+The three traps apply as they do to a plain element.
+`firstUpdated` runs once in an element's life, so set up there and again when it returns:
+
+```js
+firstUpdated() { this.setUp(); }
+connectedCallback() { super.connectedCallback(); if (this.hasUpdated) this.setUp(); }
+disconnectedCallback() { super.disconnectedCallback(); this.tearDown(); }
 ```
 
-Lit pattern:
-```javascript
-disconnectedCallback() {
-  super.disconnectedCallback();  // Call super first
-  this.chart?.dispose();
-  this.resizeObserver?.disconnect();
-  // ... other cleanup
-}
-```
+Lit renders into a shadow tree; `createRenderRoot() { return this; }` keeps the content in the light DOM.
 
-Testing cleanup:
-- Manually call `element.remove()` and check browser DevTools memory profiler
-- Verify detached DOM nodes count doesn't grow
-- Use weak references where possible to avoid forcing retention
+## Light DOM
 
-## Common use cases
+Selectors match within one tree, so the page's classes, utilities and cascade layers do not reach into a shadow tree.
+Design tokens do, because custom properties are inherited through the host.
+Prefer light DOM where shared classes style the content; a component that needs only tokens and brings its own styles can use either.
 
-Charts and visualization:
-- ECharts, Apache ECharts
-- Vega, Vega-Lite
-- D3.js (for complex custom visualizations)
-- Plotly.js
-- Chart.js
+## htmx and Turbo
 
-Rich text editors:
-- ProseMirror
-- TipTap (ProseMirror wrapper)
-- Quill
-- CodeMirror (code editor)
+- **htmx:** `hx-preserve` on the element, which must have the same `id` in the page and in the response.
+- **Turbo:** `data-turbo-permanent`, also with a stable `id`.
 
-Drag and drop:
-- SortableJS
-- Pragmatic drag and drop (Atlassian)
+## Testing
 
-Maps:
-- Mapbox GL JS
-- Leaflet
-- OpenLayers
+Test in a real browser, for example headless Chromium with Playwright, since the traps show only with real insertion, real morphing and real events:
 
-3D graphics:
-- Three.js
-- Babylon.js
+- A signal changes, and the chart shows it.
+- The user acts on the chart, and the signal has the new value once.
+- The server replaces the surrounding section, and the chart is still the same one.
+- The element is moved with `append()` to another parent, and still reacts to a signal.
+- The element is removed, and the library's instance is gone.
 
-Media:
-- Video.js
-- Plyr
-
-Each library needs:
-- Attribute for configuration object
-- Attribute for data source (URL or inline)
-- Event emission for user interactions
-- Proper cleanup in `disconnectedCallback`
-
-## Attribute design patterns
-
-Attributes are strings, so complex data must be serialized.
-
-JSON for complex configuration:
-```html
-<chart-wrapper
-  config='{"type": "line", "smooth": true, "animation": {"duration": 300}}'
-></chart-wrapper>
-```
-
-Signal binding in Datastar:
-```html
-<chart-wrapper
-  data-attr:config="JSON.stringify($chartOptions)"
-></chart-wrapper>
-```
-
-Multiple simple attributes:
-```html
-<chart-wrapper
-  type="line"
-  smooth="true"
-  duration="300"
-></chart-wrapper>
-```
-
-Prefer single JSON config attribute when:
-- Configuration has nested structure
-- Configuration is computed from signals
-- Library has existing JSON-based API
-
-Prefer multiple simple attributes when:
-- Each attribute is independent
-- Attributes are mostly static
-- SSR templates benefit from separate attributes
-
-## Event design patterns
-
-Custom events carry data from component to hypermedia signals.
-
-Basic event:
-```javascript
-this.dispatchEvent(new CustomEvent('select', {
-  detail: selectedValue,
-  bubbles: true
-}));
-```
-
-Event with multiple values:
-```javascript
-this.dispatchEvent(new CustomEvent('zoom', {
-  detail: { start: startDate, end: endDate, scale: zoomLevel },
-  bubbles: true
-}));
-```
-
-Datastar handler:
-```html
-<chart-wrapper
-  data-on:select="$selection = evt.detail"
-  data-on:zoom="$dateRange = evt.detail; $renderChart()"
-></chart-wrapper>
-```
-
-Event naming:
-- Use present tense verbs: `select`, `change`, `zoom`, `drop`
-- Match library event names when possible
-- Prefix with component name if generic: `chart-select`, `editor-change`
-
-## SSR considerations
-
-Web components with light DOM work with SSR but require hydration strategy.
-
-Declarative shadow DOM (DSD) is not recommended for hypermedia applications:
-- Requires shadow DOM (page classes do not reach the content)
-- Adds complexity for minimal benefit
-- Hypermedia already handles HTML updates
-
-SSR pattern for hypermedia:
-1. Server renders initial HTML inside component tags
-2. Component uses existing content in `connectedCallback`
-3. Library hydrates existing DOM or replaces it
-
-```javascript
-connectedCallback() {
-  const existingContent = this.querySelector('.chart-container');
-
-  if (existingContent) {
-    // Hydrate existing server-rendered content
-    this.chart = Library.init(existingContent, this.getConfig());
-  } else {
-    // Client-only render
-    const container = document.createElement('div');
-    container.className = 'chart-container';
-    this.appendChild(container);
-    this.chart = Library.init(container, this.getConfig());
-  }
-}
-```
-
-Most charting and editor libraries don't support SSR, so progressive enhancement means:
-- Server renders loading state or static fallback
-- Component replaces with interactive version on client
-
-## Testing web components
-
-Unit testing vanilla components:
-```javascript
-import { test } from 'vitest';
-
-test('library wrapper emits select event', async () => {
-  const wrapper = document.createElement('library-wrapper');
-  wrapper.setAttribute('config', '{"data": [1, 2, 3]}');
-
-  const selectPromise = new Promise(resolve => {
-    wrapper.addEventListener('select', (e) => resolve(e.detail));
-  });
-
-  document.body.appendChild(wrapper);
-
-  // Simulate library interaction
-  wrapper.instance.simulateClick(1);
-
-  const selected = await selectPromise;
-  expect(selected).toBe(1);
-
-  wrapper.remove();  // Cleanup
-});
-```
-
-Testing Lit components:
-```javascript
-import { fixture, html } from '@open-wc/testing';
-
-test('chart wrapper updates on config change', async () => {
-  const el = await fixture(html`
-    <chart-wrapper config='{"type": "bar"}'></chart-wrapper>
-  `);
-
-  expect(el.chart.getOption().type).toBe('bar');
-
-  el.setAttribute('config', '{"type": "line"}');
-  await el.updateComplete;  // Wait for Lit to update
-
-  expect(el.chart.getOption().type).toBe('line');
-});
-```
-
-Integration testing with hypermedia:
-- Use Playwright or Cypress for full browser environment
-- Test morphing exclusion: update surrounding HTML, verify component state preserved
-- Test signal binding: update signal, verify attribute changes
-- Test event flow: trigger library interaction, verify signal updates
-
-## Framework-specific notes
-
-Datastar:
-- Use `data-ignore-morph` to exclude from morphing
-- Use `data-attr:*` for reactive attribute binding
-- Use `data-on:*` for event handling
-- Access event data via `evt.detail`
-
-htmx:
-- Use `hx-preserve` to exclude from swapping (htmx 2.x) or `hx-preserve="true"` (htmx 1.x)
-- Use `hx-vals` to include component state in requests
-- Use `hx-on:*` for event handling
-- Trigger htmx requests from custom events: `htmx.trigger(selector, event)`
-
-Turbo (Hotwire):
-- Use `data-turbo-permanent` with matching `id` to preserve across visits
-- Component persists across page navigations if `id` matches
-- Use `turbo:before-render` event to save component state before navigation
-
-## When NOT to use web components
-
-Avoid web components when:
-- Server can fully render the component (use hypermedia fragments instead)
-- No third-party library involved (use plain HTML + CSS)
-- State is simple enough for URL or hidden inputs (use hypermedia state management)
-- Library provides native HTML API (use it directly)
-
-Example of over-engineering:
-```html
-<!-- Bad: wrapping simple select in web component -->
-<select-wrapper options='["a", "b", "c"]'></select-wrapper>
-
-<!-- Good: use native element -->
-<select data-bind:selection>
-  <option>a</option>
-  <option>b</option>
-  <option>c</option>
-</select>
-```
-
-Web components are boundary objects for imperative libraries, not replacements for hypermedia patterns.
+Look at the drawing, not at a status the component reports about itself.

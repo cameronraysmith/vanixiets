@@ -37,7 +37,7 @@ This is the MPC "re-observe actual state" step — without it, the system operat
 This skill operates under the reflexive severity mandate: when patterns suggest the framework itself is producing poor outcomes, the agent's obligation is to pause and surface the observation rather than pressing on.
 See the double-loop learning triggers in `preferences-validation-assurance` and the reflexive severity framework in `preferences-adaptive-planning`.
 
-For the full theoretical derivation including the R_plan(d) formulation, buffer sizing heuristic, and validation gate placement theory, see `preferences-adaptive-planning`.
+For the rules on planning depth, the size of the buffer and the placement of validation gates, see `preferences-adaptive-planning`.
 
 ## Composed skills
 
@@ -269,6 +269,6 @@ After review completes, the worker proceeds to one of:
 - `issues-beads-prime` (retired, pending re-base onto Linear/OpenSpec) -- core beads conventions and command quick reference
 
 *Theoretical foundations:*
-- `preferences-adaptive-planning` for the Viable System Model mapping (System 3* audit context), validation gate placement theory, and surprise threshold derivation
+- `preferences-adaptive-planning` for where validation gates belong and when accumulated surprise calls for replanning
 - `preferences-validation-assurance` for the severity criterion, evidence quality dimensions, and confidence promotion/demotion rules applied during integration verification
 - `preferences-compositional-continuous-verification` for the epic-scale extension of the System 3* audit role — traceability/adequacy/integrity audit of whether the regulator suite closes over every artifact and every declared envelope bin

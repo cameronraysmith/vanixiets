@@ -63,17 +63,17 @@ Mission-level emergent patterns:
 
 (Required in handoff variant; empty or near-empty in closure variant.)
 
-- *Active pairs at checkpoint time*: per-pair current action, in-flight surface-ups, next action
+- *Active pairs at checkpoint time*: per-pair current action, reports not yet answered, next action
 - *Cross-stream dependency map state*: current rows with status (pending / in-flight / delivered); new rows since decomposition
 - *Outstanding gate evaluations*: tier-2 elevation candidates pending; decomposition-ratification revisits pending
-- *User-side open items*: authorizations / clarifications / deferred decisions awaiting user
+- *User-side open items*: authorizations / clarifications / deferred decisions awaiting user, each written so that the user can answer it from its own text: the situation, the choice, what each answer changes, and the recommendation with its reason
 
 #### Calibration data
 
 Parameterization-calibration data from mission execution:
 
 - Mitigations that fired and frequency (of the five turn-ordering mitigations)
-- Heuristic threshold outcomes (longevity budget actual vs target; interim-surface-up threshold; ambiguity threshold)
+- Heuristic threshold outcomes (longevity budget actual vs target; interim-report threshold; ambiguity threshold)
 - Stream-novelty assessments vs actuals (per pair)
 - Six-point gate rubric fires (which criteria halted)
 - AC five-condition surface protocol distribution (which conditions fired)
@@ -98,8 +98,8 @@ Parameterization-calibration data from mission execution:
 
 ## Embed vs reference for ephemeral artifacts
 
-Pointers to artifacts under `${CLAUDE_JOB_DIR}` — per-AC `session-checkpoint` outputs, observation logs, spawn prompts, in-flight surface-up drafts — are best-effort references rather than durable storage, because that directory is ephemeral and silently swept between sessions.
-Canonical content that the next master needs to act on MUST be embedded verbatim in the payload body, not only referenced by path: ratified design decisions, mission-frame summaries and addendum, in-flight surface-up text the resuming master must respond to, and any open-thread artifact whose loss would erase meaning rather than convenience.
+Pointers to artifacts under `${CLAUDE_JOB_DIR}` — per-AC `session-checkpoint` outputs, observation logs, spawn prompts, drafts of reports not yet sent — are best-effort references rather than durable storage, because that directory is ephemeral and silently swept between sessions.
+Canonical content that the next master needs to act on MUST be embedded verbatim in the payload body, not only referenced by path: ratified design decisions, mission-frame summaries and addendum, the text of unanswered reports the resuming master must respond to, and any open-thread artifact whose loss would erase meaning rather than convenience.
 Rule of thumb: if losing the referenced file between checkpoint and resumption would lose meaning the next master needs to reconstruct, embed it; if losing the file would only sacrifice convenience or audit trail, a reference suffices.
 
 ## Worked example (handoff variant, abbreviated)
@@ -150,14 +150,15 @@ Parameterization candidates: spawn-prompt template's WO bootstrap section may wa
 
 ## Open threads and in-flight work
 
-- Active pair: <repo>-analytics-β; current surface-up pending master response on echarts vs vega-lite renderer priority
+- Active pair: <repo>-analytics-β; its last report asks which of the two chart libraries should draw the first chart, which is the open question to the user below; it continues with ECharts meanwhile
 - Dependency map: row "stream-α query API contract finalization" in-flight; expected delivery by 2026-05-14
 - Outstanding gate evaluations: stream-α tier-2 elevation pending after dependency map row delivers
-- User-side open items: renderer priority adjudication (echarts vs vega-lite as primary)
+- User-side open items:
+  - "The dashboard in `<repo>` is to show one chart from real project data, and you asked that it can draw charts with either of two libraries, ECharts and Vega-Lite. Which one should draw that first chart? The other is added afterwards either way. I recommend ECharts, because its part is already half built. With Vega-Lite first, that half waits and the first chart comes later. Until you answer, the work goes on with ECharts. You only need to name the library."
 
 ## Calibration data
 
-- Mitigations fired: master-supersession-marking (1×); accept-and-absorb (2×); AC inbox-recheck (every cycle, AC reports)
+- Mitigations fired: master naming the replaced directive (1×); accept-and-absorb (2×); AC inbox-recheck (every cycle, AC reports)
 - Longevity budget: <repo>-α-ac used ~18% per cycle (within 15-20% target); <repo>-β-ac used ~22% (slightly over)
 - Stream-novelty: <repo>-α correctly assessed high-novelty; <repo>-β initially low-novelty, AC pushed back, switched to high-novelty path
 - Six-point gate: zero fires (no tier-2 elevations completed yet)
@@ -172,7 +173,7 @@ When `meta-orchestrator-initiate` parses a payload at step 1:
 2. Restore mission frame summary, master observation log path, retired-AC enumeration with pointers
 3. Restore accumulated design decisions and insights about the orchestration pattern into master's working memory
 4. Restore parameterization-calibration data (carry forward to inform calibration decisions in the resumed mission)
-5. Read open threads and in-flight work; identify the in-flight surface-up to respond to first
+5. Read open threads and in-flight work; identify the unanswered report to respond to first
 6. Skip to step 4 of `meta-orchestrator-initiate` protocol (decomposition refinement, not fresh decomposition) unless the mission frame itself has shifted (user supersession during checkpoint window)
 
 Writer (checkpoint) and parser (initiate) must agree on the schema; this file is the normative definition.

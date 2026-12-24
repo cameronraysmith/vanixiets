@@ -148,14 +148,12 @@ Two-way binding with `data-bind` updates signals when form inputs change:
 `data-ignore-morph` excludes element and its children from morphing algorithm:
 
 ```html
-<div data-ignore-morph>
-  <!-- Third-party library manages this DOM -->
-  <custom-element id="external-widget"></custom-element>
-</div>
+<chart-view id="sales" data-ignore-morph></chart-view>
 ```
 
-Use this for third-party libraries that maintain their own DOM state.
-See `05-web-components.md` for integration patterns with external components.
+Use this for an element whose content a library or a plain custom element draws.
+The server has to send the attribute every time, because Datastar checks it on the old and on the new element.
+`05-web-components.md` has the whole pattern.
 
 ## Backend action attributes
 

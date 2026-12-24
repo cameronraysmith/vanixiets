@@ -72,7 +72,7 @@ Neither perspective alone is sufficient: diagrams drawn without semantic groundi
 
 ## See also
 
-- `preferences-domain-modeling` for bounded context theory and the autonomous-units-first design principle
+- `preferences-bounded-context-design` for where a context boundary goes, apart from how it is deployed
 - `preferences-event-modeling` for how event models overlay on C4 levels
 - Chapter 02 for the visual conventions applied at each C4 level
 - Chapter 05 for bounded context diagramming patterns

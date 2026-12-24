@@ -204,7 +204,7 @@ Each entry's reference below is normalized to a bare skill name rather than repr
 - code review (two-axis Standards + Spec review of the diff; requesting-code-review author side, receiving-code-review responder side): `code-review`
 - observability engineering (structured events, traces, SLOs, instrumentation, telemetry architecture): `preferences-observability-engineering`
 - production readiness (ODD, progressive delivery, health checks, incident learning, CI/CD observability): `preferences-production-readiness`
-- distributed systems (CAP/PACELC/linearizability, consistency models, CRDTs, idempotency, sagas, dual-write avoidance, deterministic replay): `preferences-distributed-systems`
+- distributed systems (authority over data, the outbox, idempotency keys for repeated messages): `preferences-distributed-systems`
 - scalable probabilistic modeling (Bayesian workflow, simulation-based inference, stochastic dynamical systems): `preferences-scalable-probabilistic-modeling-workflow`
 - scientific inquiry methodology (Peircean pragmatism, effective theories, Mayo severity, iterative model building; hierarchy of mechanistic evidence): `preferences-scientific-inquiry-methodology`
 - smart constructors and validation patterns: see `preferences-domain-modeling`

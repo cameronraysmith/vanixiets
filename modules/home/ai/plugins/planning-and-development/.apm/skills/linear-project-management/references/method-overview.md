@@ -1,48 +1,34 @@
 # Method overview
 
-This reference synthesizes the Linear Method and CCPM principles that govern the hub's conventions.
-It is original prose; it does not copy upstream text, and it does not adopt CCPM's `.claude/prds` plus `.claude/epics` filesystem or its bash scripts.
-OpenSpec changes plus beads already occupy that decomposition niche; the discipline here is to extend those systems, not to stand up a parallel one.
+These conventions draw on the Linear Method and on CCPM.
+CCPM's `.claude/prds` and `.claude/epics` directories and its scripts are not used, because OpenSpec changes already hold the requirements and the steps, and beads the local dependencies.
 
-## The ontology as the spine
+## The levels
 
-The decomposition spine is Initiative greater than Project greater than Milestone greater than Issue.
-An Initiative is cross-project strategy; a Project is a directional document plus an objective; a Milestone is a completion-oriented phase that leaves the system stable and forward-only; an Issue is the unit of both value and behavior.
-This ontology cleanly partitions the design space and matches the ownership spine, which is why the hub adopts it rather than CCPM's PRD-to-Epic-to-Task chain.
-See linear-overview.md for the per-level detail.
+Initiative > Project > Milestone > Issue.
 
-## Projects link to the specs that define correctness
+- An initiative is a strategy across projects.
+- A project is one theme of changes: a directional document and an objective, which links to the OpenSpec change that defines what is correct and never repeats it.
+- A milestone is a phase that ends when its work is complete and the system is stable, not on a date.
+- An issue is the unit of both value and behavior, with a deliverable that fits in one sentence.
 
-A Project links to the specs that define correctness; it does not duplicate them.
-In this workspace that correctness-defining artifact is the OpenSpec change and its requirements document.
-The Project carries the directional "what" and points at the OpenSpec change for the precise "what is correct"; duplicating the spec content into the Project would create drift between two descriptions of the same correctness contract.
-This linking discipline is the synthesis point between the Linear Method (Projects link to PRDs) and this workspace's spec-first lifecycle (OpenSpec owns the requirements document).
+A cycle only schedules when issues are worked on.
+It is not a level: never decompose work into cycles, and leave them out where the team runs no sprints.
 
-## Cycles as an orthogonal overlay
+## Sizing and estimation
 
-Cycles are time-boxed scheduling overlays, not a decomposition layer.
-Decompose into Initiative/Project/Milestone/Issue and use Cycles only to schedule when issues are worked; the two are independent axes.
-Where sprints are not run, the completion-oriented Milestone model suffices on its own.
+An issue has about three to ten distinct work items, one owner, and one to two weeks of work.
+Split a larger one, and fold a smaller one into a sibling.
+Estimate only the parent issue, on the scale 1, 2, 4, 8, 16.
 
-## Issue sizing and estimation
+## Triage versus backlog versus deferral
 
-A right-sized issue is roughly three to ten distinct work items, one owner, about one to two weeks.
-Estimate at the parent-issue level on an exponential scale (1, 2, 4, 8, 16), with a complexity-times-guidance alternative where exponential points do not fit; do not estimate every leaf.
-See linear-conventions.md for the body shape these sized issues carry.
-
-## Triage, backlog, and deferral
-
-Triage is for an item needing a decision before it can be scoped; backlog is for a definite-but-unsequenced item; deferral is a temporary compromise with a recorded return trigger.
-Keeping the three distinct prevents a needs-a-decision item from masquerading as merely unsequenced and prevents a deferred item from being lost when its return trigger goes unrecorded.
+- Triage: a person must decide something before the item can be scoped.
+- Backlog: the item is decided and only not yet scheduled.
+- Deferral: the item was set aside on purpose, with the condition under which it returns written down.
 
 ## SYNC and NOSYNC markers
 
-The issue body is partitioned with `[SYNC]` and `[NOSYNC]` section markers so that only the `[SYNC]` portion crosses to Linear.
-This is the Linear Method's section-marker convention reused here so that the team-visible surface stays minimal while richer local detail remains in the OpenSpec requirements document, beads, or the repo.
-The openspec-linear-sync overlay respects the same boundary and never copies design.md or tasks.md to Linear.
-
-## What is borrowed from CCPM, and what is not
-
-Borrowed: the branch-name-as-binding convention, applied to the beads drill-down case and keyed to beads ids (see beads-overview.md), and CCPM's discipline of an explicit, files-backed decomposition with bounded task counts per epic.
-Not borrowed: the `.claude/prds` plus `.claude/epics` filesystem and the bash-script tooling around it.
-The reason is the extend-not-parallel discipline — OpenSpec changes carry the requirements document and within-change tasks.md, and beads carries the local dependency graph, so a third filesystem-backed decomposition store would be a parallel system competing for the same role.
+Where one text holds both what the team sees and local detail, mark the parts `[SYNC]` and `[NOSYNC]`.
+Only the `[SYNC]` part goes to Linear.
+linear-cli does not know the markers, so take the `[NOSYNC]` part out of the text before it is sent; it stays in the OpenSpec change, in beads or in the repository.

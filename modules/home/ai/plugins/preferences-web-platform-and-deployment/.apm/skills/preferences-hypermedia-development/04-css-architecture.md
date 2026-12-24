@@ -829,27 +829,7 @@ Web components styled by the document's CUBE classes and cascade layers must the
 Design tokens are not the reason: custom properties inherit into a shadow tree through its host, so `var(--size-4)` resolves there too.
 
 Plain custom elements render in Light DOM unless they call `attachShadow()`.
-A library may default to Shadow DOM; in Lit, for example, override `createRenderRoot()`:
-
-```ts
-import { LitElement, html } from 'lit';
-
-class MyCard extends LitElement {
-  createRenderRoot() {
-    return this;
-  }
-
-  render() {
-    return html`
-      <div class="card" style="padding: var(--size-4)">
-        <p>Card content</p>
-      </div>
-    `;
-  }
-}
-```
-
-Without the `createRenderRoot()` override, Lit creates Shadow DOM: `var(--size-4)` still resolves, but the document's `.card` rule no longer applies.
+Rocket uses Shadow DOM unless the component says `mode: 'light'`.
 
 Light DOM trade-offs:
 - Document classes, compositions and cascade layers apply inside the component
@@ -857,7 +837,7 @@ Light DOM trade-offs:
 - Requires unique class names or scoping strategy
 - `<slot>` does not project content, because slots work only in a shadow tree
 
-See `05-web-components.md` for when to use Light DOM and how to enable it.
+See `05-web-components.md` for which kind of component to write.
 
 ## File organization
 

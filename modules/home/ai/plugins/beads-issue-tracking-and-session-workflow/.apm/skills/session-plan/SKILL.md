@@ -31,7 +31,7 @@ The operational buffer is the MPC control horizon — the set of items committed
 This skill operates under the reflexive severity mandate: when patterns suggest the framework itself is producing poor outcomes, the agent's obligation is to pause and surface the observation rather than pressing on.
 See the double-loop learning triggers in `preferences-validation-assurance` and the reflexive severity framework in `preferences-adaptive-planning`.
 
-For the full theoretical derivation including the R_plan(d) formulation, buffer sizing heuristic, and validation gate placement theory, see `preferences-adaptive-planning`.
+For the rules on planning depth, the size of the buffer and the placement of validation gates, see `preferences-adaptive-planning`.
 
 ## Composed skills
 
@@ -342,7 +342,7 @@ When restructuring existing issues (splitting, re-scoping, re-parenting), delega
 
 Cynefin modulates decomposition granularity:
 - *Clear* domain: light decomposition; issues are already obvious from the specification.
-- *Complicated* domain: standard decomposition following the R_plan(d) model.
+- *Complicated* domain: standard decomposition, as deep as keeps the agents supplied.
 - *Complex* domain: iterative decomposition producing probe-based experiments as issues.
 - *Chaotic* domain: minimal decomposition; stabilize first, plan later.
 
@@ -465,7 +465,7 @@ Cynefin classification modulates how deeply this skill executes, not whether the
 | Cynefin domain | Planning behavior |
 |---|---|
 | Clear | Light: issues are already obvious from the specification. Minimal decomposition, direct acceptance criteria. |
-| Complicated | Standard: full R_plan(d) decomposition with buffer sizing, analytical acceptance criteria. |
+| Complicated | Standard: full decomposition with buffer sizing, analytical acceptance criteria. |
 | Complex | Iterative: probe-based experiments as issues. Each probe is time-boxed exploration with sense-making checkpoint. Further decomposition deferred until after probe completion. |
 | Chaotic | Minimal: stabilize first, plan later. Only act-sense-respond issues are created. Long-term planning explicitly deferred. |
 
@@ -491,4 +491,4 @@ After planning completes, the worker proceeds to one of:
 - `issues-beads-prime` (retired, pending re-base onto Linear/OpenSpec) -- core beads conventions and command quick reference
 
 *Theoretical foundations:*
-- `preferences-adaptive-planning` for the R_plan(d) derivation, buffer sizing theory, and planning depth optimization that this skill operationalizes
+- `preferences-adaptive-planning` for planning depth, the size of the buffer and the queue economics that this skill applies

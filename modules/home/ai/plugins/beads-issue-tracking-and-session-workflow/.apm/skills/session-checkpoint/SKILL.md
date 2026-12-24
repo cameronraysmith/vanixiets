@@ -30,7 +30,7 @@ The quality of the handoff directly determines the next session's planning accur
 This skill operates under the reflexive severity mandate: when patterns suggest the framework itself is producing poor outcomes, the agent's obligation is to pause and surface the observation rather than pressing on.
 See the double-loop learning triggers in `preferences-validation-assurance` and the reflexive severity framework in `preferences-adaptive-planning`.
 
-For the full theoretical derivation including the R_plan(d) formulation, buffer sizing heuristic, and validation gate placement theory, see `preferences-adaptive-planning`.
+For the rules on planning depth, the size of the buffer and the placement of validation gates, see `preferences-adaptive-planning`.
 
 ## Composed skills
 
@@ -459,5 +459,5 @@ When replanning was triggered (surprise exceeded theta or documentation was demo
 - `issues-beads-prime` (retired, pending re-base onto Linear/OpenSpec) -- core beads conventions and command quick reference
 
 *Theoretical foundations:*
-- `preferences-adaptive-planning` for the surprise threshold derivation, replanning decision rule, documentation impact theory, and the fan-in normalization refinement
+- `preferences-adaptive-planning` for the rule on when to replan and why its threshold is scaled by the number of dependencies
 - `preferences-validation-assurance` for the confidence promotion rules, evidence quality dimensions, and demotion triggers applied during checkpoint state capture

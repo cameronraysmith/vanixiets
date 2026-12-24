@@ -45,4 +45,4 @@ Pane ids are not durable, so refer to the session by its title after the report.
 Find the session by its title `pr-digest: DATE`.
 While its pane is open, `herdr pane list` shows it, and `herdr pane get <pane>` gives the session path in `agent_session.value`.
 After the pane has closed, run `archive.search("pr-digest: DATE")` in the eval tool and take the hit's session `file`.
-Read that `.jsonl` and compare the digest against `references/inner-prompt.md`: the PR table printed verbatim, themes as numbered bold headings, PR numbers cited inline, dependency bumps on one Misc line, the merged/open/closed counts, and the closing line on what was read beyond titles.
+Read that `.jsonl` and compare the digest against `references/inner-prompt.md`: the PR table printed verbatim, themes as numbered bold headings, one plain sentence per change with its PR numbers after it, dependency bumps on one Misc line, the merged/open/closed counts, and the closing line on what was read beyond titles.
