@@ -236,8 +236,9 @@ From an algebraic perspective, published language appears as shared schema defin
 Each context implements its own adapter between the published language and its internal model, but the schema itself serves as the source of truth for integration contracts.
 
 Schema-first data-contract languages belong in this family: LinkML, for example, can serve as a single published schema from which pydantic, SQL DDL, JSON Schema, protobuf, and TypeScript bindings are generated on demand, and data-contract specs such as ODCS and ODPS publish a context's port and product contracts.
-Whether a table or record schema is generated from such a language or written by hand in the language that owns the writes is chosen per project; this is the schema-factored leg of the *lowering-path bifurcation*, which preferences-data-modeling defines in full.
-See nucleus-platform for an instance built around a Lean specification, and preferences-data-modeling for the contract and interchange techniques.
+Write a data contract for the output of a context once it has two kinds of consumer, or one consumer in another context, and check that it is valid and agrees with the tables behind it.
+Table schemas have one Arrow authority each; whether that schema is generated from such a language or written by hand in the language that owns the writes is chosen per project.
+See preferences-data-modeling for that choice and for the contract and interchange techniques.
 
 Published Language reduces coupling by eliminating direct dependencies on any single context's internal model.
 Contexts communicate through the shared language, translating to and from their internal representations at the boundary.

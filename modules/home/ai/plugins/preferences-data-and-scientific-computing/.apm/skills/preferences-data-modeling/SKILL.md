@@ -111,15 +111,33 @@ Key principles from ADT design:
 
 ### Schema-first binding generation
 
-Types split by how they reach each language, a split worth naming the lowering-path bifurcation.
-Domain-direct types are the sum-rich domain and implementation algebra that the transforms pattern-match on; they are written directly in each language (Rust enums, Python Expression tagged unions) with no intermediate schema language, and are owned by preferences-domain-modeling, whose Lean-to-Rust leg is refinement-driven-development.
-Schema-factored types are the product-oriented columnar, table, and record data-schema types (data we ingest or derive through transformation), and each of these has one schema authority from which every binding is generated or against which it is checked.
-Each project chooses that authority: it can be an Arrow schema written by hand in the language that owns the writes, or a schema-first multi-target generator such as LinkML, where one YAML schema mechanically emits pydantic, SQL DDL, JSON Schema, protobuf, and TypeScript bindings on demand, plus an ontology overlay (SHACL, OWL, and RDF emission, with ontology binding via class_uri, slot_uri, and CURIE-bound enums).
+Domain types and table schemas reach each language by different routes.
+
+**Domain types are written straight from the specification.**
+They are the alternatives that the transforms match on, written directly in each language (Rust enums, Python Expression tagged unions) with no schema language between; preferences-domain-modeling owns them, and refinement-driven-development compares the code with the specification.
+
+**Table schemas have one Arrow authority each.**
+This covers the columnar, table and record types of data we ingest or derive.
+One Arrow schema per table is the authority: every row type and table definition is generated from it or checked against it, and nothing else defines the same table.
+A check fails when a row type, a table definition or a stored table disagrees with that schema.
+Another check shows that the stored values satisfy the constraints a schema cannot express, such as ranges and relations between columns.
+Each project chooses how that Arrow schema comes about: written by hand in the language that owns the writes, or generated from a schema language such as LinkML, where one YAML schema also emits pydantic, SQL DDL, JSON Schema, protobuf, and TypeScript bindings on demand.
+Bindings that such a schema language emits are checked against the Arrow schema like every other row type.
 LinkML belongs to the same codegen-from-one-schema family as sqlc; see preferences-schema-versioning for that toolchain.
-The two arms exist because of a sum-versus-product expressiveness gap: frame-based and relational schemas cannot faithfully carry exhaustiveness-checked discriminated sums (A + B + C), so sums stay domain-direct and only product-oriented schemas go through a schema language.
-Where a project keeps a specification of its types in a language such as Lean 4 (preferences-theoretical-foundations), neither arm is generated from it.
+
+The routes differ because frame-based and relational schemas cannot faithfully carry alternatives (A or B or C) whose handling a compiler checks for completeness; a table is a product of columns, so little is lost by describing it in a schema language.
+Where a domain value with alternatives is stored in a table, say how, for example a column for the alternative and nullable columns for its fields, and test that writing and reading a value returns it.
+
+Where a project keeps a Lean specification of its types (spec-anchored-architecture), neither the domain types nor the table schemas are generated from it.
 The code and the table schemas are written to agree with the specification, and tests or checks compare them with it.
-The spec-anchored instance of this bifurcation, with Lean as the structural source of truth and one Arrow schema authority for each table, is the Nucleus pattern; see nucleus-platform for that instance rather than restating its mechanism here.
+
+### Meaning in outside vocabularies
+
+Structure and meaning are kept apart.
+Which ontology term a column stands for is curated knowledge, and no type or specification implies it.
+A project that needs it keeps it in a layer of its own, joined to the table schema by column name; a project that does not leaves the layer out.
+A test can check the form of that layer; whether a term is the right one is for a curator to judge.
+LinkML is a good tool for it; see [references/linkml-data-model.md](references/linkml-data-model.md).
 
 ## Incremental processing patterns
 
@@ -150,7 +168,7 @@ This applies to job status tracking, data quality checks, and orchestration work
 ## Semantic layer patterns
 
 In this section *semantic layer* means the BI and metrics sense: business logic (metrics, dimensions) separated from physical storage.
-This is a distinct sense from the ontology and CURIE-binding overlay (SHACL, OWL, RDF) that LinkML emits for the schema-factored arm of the lowering-path bifurcation above; both senses are legitimate, and the term should be read from context.
+This is a distinct sense from the layer that binds columns to outside vocabularies (SHACL, OWL, RDF), described in "Meaning in outside vocabularies" above; both senses are legitimate, and the term should be read from context.
 
 ### Logical vs physical separation
 

@@ -28,6 +28,7 @@ They live at opposite ends of the loop and answer opposite questions.
 ## The firewall is optional and severity-gated
 
 The source-code mutation firewall is P8's optional hardening, run after both streams are green, not a routine step on every change.
+It is a campaign of many mutants, and not the single planted fault that a check must be seen to catch, which `preferences-validation-assurance`, "How far to verify a promise", requires.
 Whether a survivor matters, how severe a gap it represents, and whether the suite is adequate are judgments that defer to `preferences-validation-assurance`: severity, evidence quality, the confidence promotion chain, and the test-adequacy criterion.
 A survivor on a trivial or unreachable branch is triaged differently from a survivor on a domain invariant, and that triage is a validation-assurance decision, not a mechanical pass/fail.
 

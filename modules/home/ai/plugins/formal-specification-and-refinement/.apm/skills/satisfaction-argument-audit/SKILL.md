@@ -28,7 +28,7 @@ Proof discharges it: `lake build` for a theorem about a Lean model, `dafny verif
 Tests are the default evidence for a Rust implementation: differential and property tests that compare it with the executable Lean specification.
 An obligation counts as tested only if the comparison was shown able to fail, by a planted fault that it caught, and if the inputs it generated are stated, because the evidence reaches no further; without both it is judged, which is a finding.
 Tested is never reported as proved, and a missing lift is a finding only where the project claims a proof or where the rule in `preferences-validation-assurance`, "How far to verify a promise", asks for one.
-A Lean specification that only type-checks is no evidence about the code and discharges nothing; it is kept for the design, and its absence is a finding of its own.
+A Lean specification that only type-checks is no evidence about the code and discharges nothing; it is kept for the design, as `spec-anchored-architecture` describes, and its absence is a finding of its own.
 `refinement-driven-development` owns the mechanics for Lean and Rust, including the three check tiers and how to choose between them; point there, do not restate.
 One discipline travels with gate one regardless of institution: never verify against a stale generated artifact, because a green check on a proof emitted from an earlier version of the code certifies proofs about code that is no longer the code, so any regeneration step in the toolchain runs before the verifier, every time.
 Runs on every edit that touches a verified artifact, as the innermost loop.
@@ -67,6 +67,7 @@ The no-exit-code-gating rule is absolute: an automated pipeline must never gate 
 
 Enumerate every construct that weakens or bypasses the verification model, per backend, each with its justification or a flag for missing one.
 Lean: `sorry`, `axiom`, `native_decide` — the last of these also adds the compiler to the trusted base and surfaces as a new entry under `#print axioms` for anything depending on it.
+Lean also has promises that are stated and not proved, `def … : Prop`, which none of those three finds; see "Open statements in Lean" below.
 Rust: `unsafe` blocks, and any invariant the surrounding proof assumes rather than derives.
 Dafny: `assume` statements and `{:axiom}`-attributed declarations.
 Verus: `assume`.
@@ -75,6 +76,50 @@ One category generalizes across every one of these institutions and is easy to m
 The set of unmarked units under such a mode is itself part of the trust surface, and the inventory must state what fraction of each file the report actually covers rather than only listing the explicit bypasses.
 
 This inventory is the existing sorry-debt discipline generalized across institutions; `preferences-essential-complexity` owns that discipline in its general form — point there, do not restate it.
+
+### Open statements in Lean
+
+A promise that is not proved yet stands as a definition, `def ReplayLaw : Prop := …`, as `refinement-driven-development` asks in `references/lean-spec-patterns.md`.
+Such a definition uses no axiom and raises no warning, so an inventory without it looks clean while promises are open.
+
+1. Read the project's list of open statements, and report each entry as open. Tests may support it, and it is then tested, not proved. A Lean specification without such a list is a finding if step 2 turns up an open statement.
+2. Find the statements that are not on the list. Save this as `OpenStatements.lean` beside the compiled specification, put the name of its root module in place of `Spec` in both places, and run it with `lake env lean OpenStatements.lean`:
+
+```lean
+import Lean
+import Spec
+open Lean Meta
+
+run_meta do
+  let env ← getEnv
+  let mut statements := #[]
+  let mut theorems := #[]
+  for (name, info) in env.constants.map₁.toList do
+    let some module := env.getModuleIdxFor? name | continue
+    unless env.header.moduleNames[module]!.getRoot == `Spec do continue
+    if info matches .thmInfo _ then theorems := theorems.push (name, info.type)
+    if info matches .defnInfo _ then
+      if ← forallTelescope info.type fun _ target => return target.isProp then
+        statements := statements.push name
+  for statement in statements do
+    let mut proofs := #[]
+    let mut conditional := #[]
+    for (name, type) in theorems do
+      let (concludes, assumes) ← forallTelescope type fun hypotheses conclusion => do
+        let assumed ← hypotheses.anyM fun h => return (← inferType h).getUsedConstants.contains statement
+        return (conclusion.getAppFn.isConstOf statement, assumed)
+      if assumes then conditional := conditional.push name
+      else if concludes then proofs := proofs.push name
+    let state := if proofs.isEmpty then "NO THEOREM" else s!"stated by {proofs}"
+    let note := if conditional.isEmpty then "" else s!"; assumed by {conditional}"
+    logInfo m!"{statement}: {state}{note}"
+```
+
+3. Read every line that says `NO THEOREM`. Some are ordinary predicates, such as "n is even", and promise nothing; some are proved under another form, which you then name. Whatever remains is an open statement and belongs on the list.
+4. Read every line that says `assumed by`. Such a theorem takes the statement as a hypothesis, so it holds only on that condition, and `#print axioms` does not show it. Report the condition with the theorem.
+5. For a line that says `stated by`, `#print axioms` on that theorem still decides whether it is proved, because a theorem closed with `sorry` is listed as well.
+
+The program sees only the modules that the root module imports, and only definitions: read the fields of structures by hand, because a law can stand there as a requirement on whoever builds the structure.
 
 ## The claims status table
 

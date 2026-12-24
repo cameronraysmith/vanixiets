@@ -101,7 +101,7 @@ Hypothesis provides property-based law testing through `@given`, `strategies as 
 The IO manager is the one component *01-dagster-categorical-mapping.md* rates *almost* a store algebra and the one you must write yourself, so it is where the categorical reading earns its keep.
 This worked example is Lance-flavored but generalizes to any content-addressed store: substitute the Lance dataset write and scan for any pure put and get against an address.
 It carries Arrow record batches and never builds a Python object per row; `preferences-python-development` says what that would cost, in `03-arrow-zero-copy-boundary.md`.
-The pinned schema is on the schema side of the *lowering-path bifurcation* (defined in full by `preferences-data-modeling`): take it from the table's one schema authority, whichever the project has chosen.
+Table schemas have one Arrow authority each (`preferences-data-modeling`): take the pinned schema from the table's own.
 
 ### The law, stated precisely
 
@@ -356,6 +356,6 @@ A factory framework therefore owes the same Hypothesis associativity and identit
 - `preferences-python-development` — the basedpyright/beartype/Expression toolchain, decorator-stacking order, and telemetry-at-boundaries discipline.
 - `preferences-compositional-continuous-verification` — the operating-envelope-plus-regulator pair, the existence/traceability/adequacy/integrity hierarchy, the no-leak principle, and the `.#checks` enumerate-and-audit habit.
 - `preferences-event-sourcing` — the fold/replay reconstruction laws that license incremental and partitioned re-materialization.
-- `preferences-data-modeling` — the schema-factored side of the lowering-path bifurcation: the one schema authority each table has, chosen per project, that an IO manager binds to or is checked against.
+- `preferences-data-modeling` — the one Arrow schema that is each table's authority, which an IO manager binds to or is checked against.
 - *01-dagster-categorical-mapping.md* — the categorical mapping whose *almost* gaps this file closes.
 - *02-asset-vs-task-spectrum.md* — the orchestrator spectrum this discipline applies within.

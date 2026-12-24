@@ -41,11 +41,12 @@ The Sannella–Tarlecki structured-specification program (Sannella and Tarlecki,
 
 ## Why this formalizes Rule 7
 
-Rule 7 of this skill states the practitioner move without naming the theory: "keep a type-checkable Lean architecture spec the implementation mirrors, regardless of runtime language."
-"Regardless of runtime language" is exactly the institution-independence claim.
+Rule 7, which `spec-anchored-architecture` states in full, gives the practitioner move without naming the theory: keep one type-checked Lean specification for every codebase, regardless of the implementation language.
+"Regardless of the implementation language" is exactly the institution-independence claim.
 The Lean spec is a theory over Lean's own institution — its signature is the Lean type-and-term vocabulary, its models are the type-theoretic structures Lean's kernel accepts, and satisfaction is type-checking.
 Mirroring that spec in a Python, Rust, or TypeScript implementation asserts a theory interpretation from Lean's institution into whichever institution the implementation's own verification apparatus supplies: Dafny's Hoare-logic institution for a Dafny component, Verus's institution for a Rust component under linear ghost state, or an untyped-but-icontract-checked institution (the design-by-contract rung of executable-specification-testing) for a Python component whose refinement types are only a value-level residue.
-The mirror is trustworthy exactly to the extent that a genuine theory interpretation, and not merely an informal resemblance, holds between the two institutions, and the correspondence check refinement-driven-development performs for the Rust leg is one concrete discharge of that interpretation, mechanical when the Charon/Aeneas round trip is tractable and differential or LLM-compared otherwise.
+The mirror is trustworthy exactly to the extent that a genuine theory interpretation, and not merely an informal resemblance, holds between the two institutions.
+The check refinement-driven-development performs for the Rust leg gathers evidence for that interpretation: by default tests that run both sides on the same cases, and, for a promise that earns it, a proof about the code lifted through Charon and Aeneas.
 
 ## What this buys
 

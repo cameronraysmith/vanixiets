@@ -16,7 +16,9 @@ The single-word recall alias is TD³ (type-driven development × domain-driven d
 
 ## The pipeline as a composition
 
-The whole loop is a composition over the objects in the chain (the Lean spec, Rust, LLBC, and the lifted Lean model), none of which may be elided because each is a real artifact the toolchain produces and consumes — the Rust is what actually compiles and ships in production, LLBC is the borrow-explicit IR Charon emits and Aeneas ingests, and the lifted Lean model is the pure proof artifact checked against the spec.
+The whole chain runs over four objects (the Lean spec, Rust, LLBC, and the lifted Lean model).
+Without a lift, which is the normal case, only the first two exist, and *check* compares them by running both.
+With a lift none of the four may be elided, because each is a real artifact the toolchain produces and consumes — the Rust is what actually compiles and ships in production, LLBC is the borrow-explicit IR Charon emits and Aeneas ingests, and the lifted Lean model is the pure proof artifact checked against the spec.
 
 ```text
 Lean 4  --refine/lower-->  Rust  --Charon-->  LLBC  --Aeneas-->  Lean 4
@@ -24,7 +26,7 @@ Lean 4  --refine/lower-->  Rust  --Charon-->  LLBC  --Aeneas-->  Lean 4
 
 The forward leg *refine/lower* carries the Lean 4 specification down to Rust.
 The reverse leg *lift* is the composite Aeneas ∘ Charon, carrying Rust back up to a Lean 4 model, and it is always kept as two visibly distinct sub-steps because the borrow-explicit IR in the middle is real and consumed by tooling.
-The final correspondence between the lifted model and the original spec is established by *check*.
+The correspondence between the code and the original spec is shown by *check*: by tests as the default, and by proof over the lifted model where a promise earns one.
 
 Written as types, the lift is a composition lift :: Rust ⟶ Lean, factored as lift = Aeneas ∘ Charon, with Charon :: Rust ⟶ LLBC and Aeneas :: LLBC ⟶ Lean.
 The forward direction refine/lower :: Lean ⟶ Rust is human authoring, not an automated generator; nothing in this ecosystem emits Rust from Lean.
@@ -32,7 +34,7 @@ The forward direction refine/lower :: Lean ⟶ Rust is human authoring, not an a
 ## The three steps named precisely
 
 *Refine/lower* is the forward step Lean 4 → Rust.
-It is manual, LLM-assisted authoring: write the executable Lean spec, then hand-write Rust that stays inside the subset Charon and Aeneas can ingest.
+It is manual, LLM-assisted authoring: write the executable Lean spec, then hand-write the Rust, staying inside the subset Charon and Aeneas can ingest only for code that is to be lifted.
 This is the classic model-to-code sense that the verification literature has historically called program extraction, but this skill never uses that word for it (see the hazard below).
 
 *Charon* is the step Rust → LLBC.
@@ -57,8 +59,10 @@ aeneas -backend lean my_crate.llbc -dest proofs -split-files
 Mutable references (`&mut T`) are modeled by *backward functions* — a function returned alongside the borrowed value that propagates the update to the original owner — so the model needs no heap.
 Aeneas is *not* a transpiler; its output is a pure model for proving, not deployable code.
 
-*Check* is the final step: establish a refinement (the ⊑ order) or a functional/observational equivalence (≈, ≅) between the lifted model and the original spec.
-The a-posteriori discipline of producing an artifact and then proving it matches the specification is *translation validation* (Pnueli, Siegel, and Singerman), and that is the recognized name used for the check leg throughout this skill.
+*Check* is the final step: gather evidence that the code agrees with the original spec.
+By default the evidence is a comparison: the executable spec and the Rust run on the same cases, and their outputs are compared (`references/run-both-sides.md`).
+For a promise that earns a proof, check establishes a refinement (the ⊑ order) or a functional/observational equivalence (≈, ≅) between the lifted model and the original spec.
+*Translation validation* (Pnueli, Siegel, and Singerman) is the recognized name for that second form only: producing an artifact and then proving that it matches the specification.
 There is no in-repo operator named ⊑; the order is imported order-theoretic framing, realized operationally as Hoare-triple-style spec theorems over the lifted model.
 
 ## The extraction hazard
@@ -94,13 +98,13 @@ Read the direction column as the arrow within the pipeline composition above.
 
 | Term | Direction | Tool | Meaning |
 |---|---|---|---|
-| refine/lower | Lean → Rust | human (LLM-assisted) | author the Rust realization of the spec within the Aeneas/Charon-safe subset; no automated generator exists |
+| refine/lower | Lean → Rust | human (LLM-assisted) | author the Rust realization of the spec, within the Aeneas/Charon-safe subset only where it is to be lifted; no automated generator exists |
 | Charon | Rust → LLBC | `charon` (`rustc` driver) | translate Rust to the borrow-explicit LLBC IR, emitted as JSON; `charon-ml` reads it |
 | LLBC | (the IR itself) | Charon output | Low-Level Borrow Calculus; structured by default, ULLBC (CFG) under `--ullbc` |
 | Aeneas | LLBC → Lean | `aeneas -backend lean` | functional translation by symbolic execution to a pure model; `&mut` → backward functions; not a transpiler |
 | lift | Rust → Lean | Aeneas ∘ Charon | the composite reverse leg, always shown as its two sub-steps |
-| check | model vs spec | Lean proofs | establish refinement ⊑ or equivalence ≈/≅ between lifted model and original spec |
-| translation validation | model vs spec | (the discipline) | the recognized name for check: produce an artifact, then prove it matches the spec |
+| check | code vs spec | tests by default; Lean proofs over a lifted model | show that the code agrees with the spec: on the cases that ran, or by proving refinement ⊑ or equivalence ≈/≅ |
+| translation validation | lifted model vs spec | Lean proofs | the form of check that proves: produce an artifact, then prove it matches the spec |
 | transpiler (Eurydice) | LLBC → C | `eurydice` | operational-to-operational lowering to runnable C; contrast object, not part of this skill's loop |
 | functional translation (Aeneas) | LLBC → Lean | `aeneas` | operational-to-pure-model translation for verification |
 | extraction | (banned) | — | ambiguous: names both model→code and code→IR; never use the bare word |

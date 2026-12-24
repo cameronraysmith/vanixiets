@@ -7,7 +7,7 @@ The boundary is single-owned here; every other skill in the group states the one
 ## The one-line litmus
 
 A proposition belongs in a BDD scenario when it is a behavioral proposition: something the system does that is observable at its public surface and that a domain stakeholder would recognize and care about.
-If the proposition is instead quantified over all inputs, discharged by a proof or a type check, or a compatibility fact about the environment, it belongs to another modality, and forcing it into Gherkin produces a scenario that either restates its own mechanism or witnesses nothing.
+If the proposition is instead quantified over all inputs or over all orders of events, discharged by a proof or a type check, or a compatibility fact about the environment, it belongs to another modality, and forcing it into Gherkin produces a scenario that either restates its own mechanism or witnesses nothing.
 
 ## The full boundary table
 
@@ -21,7 +21,8 @@ If the proposition is instead quantified over all inputs, discharged by a proof 
 | General / metamorphic / model-based property | A ∀-quantified property, a metamorphic relation between two runs, or a stateful model-based invariant that is not a named algebraic law | Property test | `executable-specification-testing` |
 | Design-by-contract precondition / postcondition / invariant | That a concrete operation's checked pre/post-condition or a class/type invariant holds at runtime | Contract check (runtime assertion) | `executable-specification-testing` |
 | Symbolic edge exploration | Coverage of a symbolic input space beyond example rows | Symbolic (CrossHair/SMT) or property test | `executable-specification-testing` |
-| Proof obligation | A theorem about the model that must hold by construction | Formal proof and round trip | `refinement-driven-development` |
+| Order of events in a design | What may or must happen when steps of several processes interleave, or one crashes between two steps | Checked model of the design before the code, then a test that forces the bad order | `design-model-checking` |
+| Proof obligation | A theorem about the model that must hold by construction | First the question whether the promise itself is right (`preferences-validation-assurance`, "How far to verify a promise"), then formal proof and round trip | `refinement-driven-development` |
 | Static exhaustiveness | That a match or type is total, caught before runtime | Type checker / build gate | its existing gate |
 | Dependency compatibility / import smoke | That a module imports or an upstream API still fits | Regression / smoke test | `references/fix-defect-loop.md` |
 

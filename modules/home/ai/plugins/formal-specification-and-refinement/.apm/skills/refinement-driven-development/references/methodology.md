@@ -1,18 +1,30 @@
-# The refine → lift → check loop
+# The working cycle, and the lift where a proof is wanted
 
 This reference is the operational spine of refinement-driven development.
-It describes the three-step loop that turns a Lean 4 specification into running Rust and then back into a Lean 4 model that can be checked against the original spec.
-The loop is a function composition over the pipeline objects, and the discipline of this skill is to never elide the intermediate objects, because they are exactly what compiles, links, and runs in production.
+The normal cycle is: write the specification, write the Rust, run both on the same cases, and decide what each difference means.
+Only a promise that earns a proof goes further, through the lift of the Rust back into Lean; `references/check-translation-validation.md`, "Choosing a tier", says when.
+For everything else skip Steps 2, 3 and 4.
 
 ## Contents
 
+- [The normal cycle](#the-normal-cycle)
 - [The pipeline as a composition](#the-pipeline-as-a-composition)
 - [Step 1: refine/lower (Lean → Rust), human authoring](#step-1-refinelower-lean--rust-human-authoring)
 - [Step 2: Charon (Rust → LLBC), one CLI call](#step-2-charon-rust--llbc-one-cli-call)
 - [Step 3: Aeneas (LLBC → Lean), one CLI call](#step-3-aeneas-llbc--lean-one-cli-call)
-- [Step 4: check (translation validation), one CLI call](#step-4-check-translation-validation-one-cli-call)
-- [The iteration cycle](#the-iteration-cycle)
+- [Step 4: prove the match (translation validation), one CLI call](#step-4-prove-the-match-translation-validation-one-cli-call)
+- [Iterating with a lift](#iterating-with-a-lift)
 - [Which reference for which sub-task](#which-reference-for-which-sub-task)
+
+## The normal cycle
+
+1. **Specify.** State or revise the rule as Lean that runs, and build it (Step 1).
+2. **Write the Rust** that realizes it, by hand, in whatever style the project uses.
+3. **Compare.** Run both on the same cases, as `references/run-both-sides.md` shows, and see the comparison fail on a deliberate change.
+4. **Decide.** For each difference, someone decides whether the Rust or the specification is wrong, and that side is changed.
+
+The cycle ends when both sides agree on the cases and the comparison runs before every merge.
+That is a complete result, reported as tested and not as proved.
 
 ## The pipeline as a composition
 
@@ -24,23 +36,25 @@ The forward arrow `refine/lower :: Lean 4 → Rust` is human authoring, optional
 The return path is the composite `lift = Aeneas ∘ Charon :: Rust → Lean 4`, and this skill always keeps its two sub-steps visibly distinct.
 `Charon :: Rust → LLBC` produces the borrow-explicit Low-Level Borrow Calculus intermediate representation as a single serialized LLBC file, by default a JSON object (Postcard is the alternative via `--format`).
 `Aeneas :: LLBC → Lean 4` is a semantics-preserving functional translation by symbolic execution that yields a pure functional model in Lean, with backward functions modeling `&mut`.
-The final arrow `check` establishes refinement (the ⊑ order) or functional equivalence between the lifted model and the original Lean 4 spec.
+The final arrow `check` compares the Rust with the original Lean 4 spec by running both, and needs no lift; where the code was lifted for a proof, it establishes refinement (the ⊑ order) or functional equivalence between the lifted model and the spec.
 
-The single deliverable of one full pass is the pair (running Rust, lifted Lean model) together with the check artifact that ties the lifted model to the spec.
+A pass without a lift delivers the running Rust and the comparison that ties it to the spec.
+A pass with a lift delivers the running Rust, the lifted Lean model, and the proofs that tie that model to the spec.
 Rust and LLBC are not scaffolding to be discarded.
 The Rust is what ships; the LLBC is the borrow-explicit witness that makes the lift well-defined.
 
-A note on the three CLI tools and where each runs.
+A note on the three CLI tools of the lift and its proof, and where each runs.
 Charon is invoked from inside the Rust crate, the way `cargo build` is.
 Aeneas consumes the `.llbc` file Charon produced.
-The check is a Lean build that elaborates the spec, the lifted model, and the bridging theorems.
+The proof is checked by a Lean build that elaborates the spec, the lifted model, and the bridging theorems.
 Each of Steps 2, 3, and 4 is exactly one command.
 Step 1 has no command that generates Rust from Lean; it is authored by a person.
 
 ## Step 1: refine/lower (Lean → Rust), human authoring
 
 There is no Lean-to-Rust generator in this pipeline.
-The forward direction is a human writing Rust that realizes a Lean 4 specification, staying inside the subset of Rust that Charon and Aeneas can handle.
+The forward direction is a human writing Rust that realizes a Lean 4 specification.
+Rust that is to be lifted stays inside the subset of Rust that Charon and Aeneas can handle; other Rust has no such limit.
 The realized commands at this step are entirely Lean-side: write the spec, then build it.
 
 ```bash
@@ -54,7 +68,7 @@ Optionally a Lean metaprogram can emit data for a diagram at this step via `lake
 The intent of the loop is one CLI call per step, and that framing applies to Steps 2, 3, and 4.
 Step 1 is the deliberate exception: it is authoring, not generation.
 Do not imply that an automatic refine/lower tool exists.
-The discipline that makes the subsequent steps succeed is keeping the hand-written Rust inside the Charon/Aeneas-safe subset and annotating ownership intent so the lift is faithful; see `references/refine-and-lower.md` for the safe subset and the annotation conventions.
+For code that is to be lifted, keep the hand-written Rust inside the Charon/Aeneas-safe subset and annotate ownership intent, so that the lift succeeds and is faithful; see `references/refine-and-lower.md` for the safe subset and the annotation conventions.
 
 ## Step 2: Charon (Rust → LLBC), one CLI call
 
@@ -105,9 +119,9 @@ With `-split-files`, generated files land as `Types.lean`, `Funs.lean`, and the 
 The Aeneas binary as packaged also carries Charon, so a single package can drive Steps 2 and 3.
 The symbolic-execution mechanics, the backward-function model for `&mut`, the three-constructor `Result` type and seven-constructor `Error`, and the Nix-flake invocation are all covered in `references/lift-charon-aeneas.md`.
 
-## Step 4: check (translation validation), one CLI call
+## Step 4: prove the match (translation validation), one CLI call
 
-The check step establishes that the Aeneas-lifted model matches the hand-authored Lean spec.
+This step proves that the Aeneas-lifted model matches the hand-authored Lean spec, for the promises that were lifted for that purpose.
 Operationally it is a Lean build of the project that imports the Aeneas backend library, the lifted model, and the bridging theorems.
 
 ```bash
@@ -124,19 +138,19 @@ Plain `omega` remains fine in spec-side hand-authored Lean that does not reason 
 Second, the refinement order ⊑ is imported order-theoretic framing, not an operator that exists in the tooling; it is realized operationally as Hoare-triple-style spec theorems.
 The three check tiers (mechanical kernel proof, property-based differential testing, and LLM triage), the distinction between refinement and equivalence, and the principle that a mechanical on-the-nose proof is the ideal rather than a hard requirement are developed in `references/check-translation-validation.md`.
 
-## The iteration cycle
+## Iterating with a lift
 
-The loop is run, not run once.
+For a promise that earns a proof, the normal cycle continues with the lift, and is run more than once.
 Each pass produces a lifted model and a check result, and the divergences surfaced by the check feed the next refinement.
 
-The cycle has four moves.
+Its moves are these.
 First, model: state or revise the executable Lean 4 specification (Step 1, Lean-side authoring and `lake build`).
-Second, refine/lower: write or revise the Rust realization under the safe subset (Step 1, human authoring).
+Second, refine/lower: write or revise the Rust realization under the safe subset (Step 1, human authoring), and compare it with the specification by running both.
 Third, lift: run Charon then Aeneas to obtain the pure Lean model from the Rust (Steps 2 and 3, one CLI call each).
-Fourth, check: build the Lean project to replay the bridging theorems and surface where the lifted model and the spec disagree (Step 4, one CLI call).
+Fourth, prove: build the Lean project to replay the bridging theorems and surface where the lifted model and the spec disagree (Step 4, one CLI call).
 
 The feedback is the point.
-A failed or absent check theorem is not a failure of the loop; it is an open obligation that names a precise place where spec and lifted model diverge.
+A failed or absent bridging theorem is not a failure of the loop; it is an open obligation that names a precise place where the match of spec and lifted model is not shown.
 That obligation is the input to the next iteration: either the Rust is adjusted so the lift matches the spec, or the spec is corrected because the Rust encodes the truer intent, or the bridging theorem is strengthened until it discharges.
 Successive iterations pull the spec and the lifted model toward ≈-identity, in the sense that the set of unproven or divergent obligations shrinks toward empty.
 The order-theoretic and adjunction framing of why this convergence is the right target, and the three honesty notes that keep it from being overstated, are in `references/mathematics.md`; this reference deliberately keeps the mathematics out and stays operational.
@@ -154,7 +168,9 @@ When the sub-task is the forward refine/lower from Lean to Rust, including the C
 
 When the sub-task is the lift itself, the Charon invocation and its LLBC/charon-ml surface, or the Aeneas symbolic execution, backward functions, `Result`/`Error` model, tactics, and Nix-flake invocation, read `references/lift-charon-aeneas.md`.
 
-When the sub-task is the check, the three tiers, the refinement-versus-equivalence distinction, and the ideal-not-requirement principle, read `references/check-translation-validation.md`.
+When the sub-task is comparing the code with the specification by running both, or with a rule in prose, read `references/run-both-sides.md`.
+
+When the sub-task is choosing how far to check, or proving the match over a lifted model, including the three tiers and the refinement-versus-equivalence distinction, read `references/check-translation-validation.md`.
 
 When the sub-task is visualizing the type graph or the pipeline, read `references/diagramming.md`, which specifies the `type-graph.json` schema and the emitters as a specification rather than built tooling.
 
