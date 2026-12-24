@@ -68,9 +68,12 @@ in
       # derivations whose cost is per-build dispatch latency, not CPU: with 4
       # jobs, nixbot build 1301 left stibnite busy ~15% of the time. 16 jobs
       # can oversubscribe memory when colima (48 GiB) runs during several
-      # large builds. apple-virt is real and only here; nixos-test (a Linux
-      # sandbox capability nix lists anyway) and benchmark (laptop timings are
-      # not measurements) are not advertised.
+      # large builds. apple-virt is real and only here. nixos-test is not
+      # advertised, so no dispatcher starts a vmTests.aarch64-darwin test here:
+      # each requires it, and they run only when started on stibnite. Nor is
+      # aarch64-linux offered, which stibnite builds in a VM for itself
+      # (modules/darwin/linux-builder.nix), nor benchmark (laptop timings are
+      # not measurements).
       stibnite.settings = darwinLaptop // {
         maxJobs = 16;
         supportedFeatures = [

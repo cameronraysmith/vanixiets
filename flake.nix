@@ -13,6 +13,12 @@
     # nixpkgs-darwin-stable.url = "https://channels.nixos.org/nixpkgs-26.11-darwin/nixexprs.tar.xz";
     # nixpkgs-linux-stable.url = "https://channels.nixos.org/nixos-26.11/nixexprs.tar.xz";
 
+    # Only the guest of stibnite's Linux builder, a nixpkgs-unstable release
+    # pinned and moved by hand (modules/README.md, "The Linux builder on
+    # stibnite"): no machine here could build a guest cache.nixos.org lacks.
+    nixpkgs-linux-builder.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1144026.1e69be93f906/nixexprs.tar.xz";
+    nixpkgs-linux-builder.flake = false;
+
     flake-parts.url = "github:hercules-ci/flake-parts";
     flake-parts.inputs.nixpkgs-lib.follows = "nixpkgs";
 

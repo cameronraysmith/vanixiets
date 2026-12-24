@@ -308,6 +308,7 @@
     # become one row (design D3).
     process.darwinFleetExecutables = {
       "org.nixos.dnscrypt-proxy" = "dnscrypt-proxy";
+      "org.nixos.linux-builder" = "vzvm";
       "org.nixos.nix-daemon" = "nix";
       "org.nixos.nix-grpc-daemon" = "nix-grpc-daemon";
       "org.nixos.omnigent-host-*" = "python3.14";

@@ -656,6 +656,8 @@ nix build .#vmTests.x86_64-linux.tincr-mesh-partition         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-deployer               # Pyrite, kvm
 ```
 
+`vmTests.aarch64-darwin.*` run on stibnite only, started there by hand ("The Linux builder on stibnite" below).
+
 NixOS advertises `kvm` in `nix.settings.system-features` unconditionally, and the claim is true only on Pyrite: Cinnabar, Electrum, Galena, Magnetite, and Scheelite are cloud VMs without nested virtualisation.
 Every NixOS host therefore imports `system/kvm-declaration.nix` and states `declaredKvm.present` explicitly.
 Evaluation cannot inspect a machine's device nodes, so the option is an operator declaration, and a wrong one is visible at one line per host instead of inherited silently.
@@ -1020,6 +1022,59 @@ Unreachability is therefore ordinary, and nix 2.35 handles it in two ways:
 That second case is intended: vmTests are opt-in and outside PR gating, so an offline laptop costs a manual re-run rather than a red pull request.
 Every builder URI sets `connect-timeout=5`, so a sleeping or off-network laptop is declared unreachable in seconds instead of after the plugin's default 30.
 Once a builder has answered, the plugin rides out a dropped connection for its default `restart-grace` of 120 seconds before failing the build.
+
+### The Linux builder on stibnite
+
+`darwin/linux-builder.nix` gives stibnite an aarch64-linux builder: nixpkgs' `linux-builder-vz`, a NixOS VM on Apple's Virtualization framework.
+It builds what the NixOS tests that run on the Mac itself need, `vmTests.aarch64-darwin.*`, whose guests are aarch64-linux; the tests run under QEMU on macOS, not in the builder.
+
+- When it runs: on demand, neither at boot nor kept alive.
+  Only a small listener runs from boot, a launchd daemon on `127.0.0.1:31022`; the VM boots when a build on stibnite needs aarch64-linux and powers off 5 minutes after the last one.
+- Who can start it: any build on stibnite that needs aarch64-linux, by any account there, so every agent session too.
+- What cannot start it: no schedule, check or dispatcher does, nor starts a test.
+  Magnetite and Pyrite know stibnite for `aarch64-darwin` alone and without `nixos-test`, which every such test requires; `nix-builders-wiring` pins both, and `aarch64-linux` stays out of the registry and of `flake.lib.gatedSystems`.
+  Both servers are trusted to use stibnite's nix-daemon.
+- Start a test: `nix build -L .#vmTests.aarch64-darwin.<name>` on stibnite.
+- Cost: up to 8 GiB of memory and 6 cores while the VM is on, none after.
+  Its disk, `/var/lib/linux-builder/nixos.qcow2`, grows to at most 40 GiB and stays when the VM is off; do not count on macOS getting back what the guest deletes.
+  Beside it lies the guest's system, about 1 GiB.
+  To get the disk back, turn the builder off as below, delete that file and turn it on again, which makes an empty one.
+  The builder's 4 jobs come on top of the 16 that CI may run on stibnite, and share its processors with them while the VM is on.
+  Time Machine does not exclude the directory, so a backup copies the disk.
+  To exclude it, after the first start: `sudo tmutil addexclusion /private/var/lib/linux-builder`.
+- What runs as root: the listener and the VM's monitor `vzvm`, as nix-darwin's module has it.
+- Who can reach it: no other machine; the port is on loopback, and the guest's own network is a NAT inside stibnite, shared only with other VMs there.
+  Logging in needs `/etc/nix/builder_ed25519`, made on stibnite at the first start and readable by root alone.
+  The guest's own host key is public in nixpkgs, so it proves nothing about who answers on the port.
+- What it leaves alone: the store cleanup at 03:15 (`harmonia-gc`) deletes nothing the builder needs and does not wake it; the guest's store is its own.
+- Logs: `/var/log/linux-builder.log` for the daemon, `/usr/bin/log show --last 10m --predicate 'subsystem == "systems.applicative.vzvm"'` for the VM.
+- Turn it off until the next boot: `sudo launchctl bootout system/org.nixos.linux-builder`.
+  On again: `sudo launchctl bootstrap system /Library/LaunchDaemons/org.nixos.linux-builder.plist`.
+- Turn it off for good: remove `linux-builder` from the imports in `machines/darwin/stibnite/default.nix` and activate, which also deletes `/var/lib/linux-builder`.
+  `/etc/nix/builder_ed25519`, its `.pub` and the log stay and can be deleted by hand.
+
+The guest is nixpkgs' published one, unchanged, because no machine of the fleet, nixbot included, can build an aarch64-linux system, and nixbot builds stibnite's configuration.
+It comes from the `nixpkgs-linux-builder` input, one release of `nixpkgs-unstable`, a channel published only once this builder is built, so `cache.nixos.org` has the guest; the fleet's own nixpkgs channel does not wait for it.
+The input is pinned to that release, because every move makes stibnite's next activation fetch about 1 GiB, and it gets no updates, security fixes included, until someone moves it:
+
+```sh
+curl -sIL https://channels.nixos.org/nixpkgs-unstable | grep -i '^location'  # the current release
+# put its URL, followed by /nixexprs.tar.xz, into flake.nix, then:
+nix flake lock
+nix path-info --store https://cache.nixos.org "$(nix eval --raw .#darwinConfigurations.stibnite.config.nix.linux-builder.package.nixosConfig.system.build.toplevel)"
+```
+
+The last command prints the guest's path when it is published and `is not valid` when it is not.
+Move the pin when a weekly nixpkgs update brings a security fix in Nix, the kernel or OpenSSH, and otherwise once a quarter.
+That is enough only while the builder builds nothing but what stibnite itself evaluates from sources we trust: before it is offered to CI, to another person or for a foreign flake, the input returns to the moving channel and its weekly updates.
+An unpublished guest shows on the pull request as a red `nixbot/nix-build`, whose failure in `darwin-stibnite` names an aarch64-linux derivation; take another release then.
+
+Settings on the host's side (cores, memory, disk size, port, idle timeout, `vz.package`, `additionalPaths`) leave the guest as it is; its services, networking and `nix.settings` do not.
+
+macOS gives such a guest the Mac's bridge address as its DNS server, where `mDNSResponder` should answer from the wildcard address on port 53, and that bind fails while dnscrypt-proxy holds `127.0.0.1:53`.
+The guest therefore runs its own dnscrypt-proxy with stibnite's DNS servers, handed over at each boot as systemd credentials on the kernel command line (`systemd-debug-generator(8)`).
+After the first boot, `sudo ssh -o StrictHostKeyChecking=accept-new linux-builder 'cat /etc/resolv.conf; getent hosts cache.nixos.org'` shows whether that DNS works: `nameserver 127.0.0.1` and an address.
+When it does not, the login still works, but a build that downloads something fails because it cannot resolve a name.
 
 `checks.<system>.nix-builders-wiring` pins:
 - the entries, store URIs, daemon TLS and access rules;
