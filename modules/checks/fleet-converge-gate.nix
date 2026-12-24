@@ -874,6 +874,41 @@ in
             judge dropped-from-list "$TMPDIR/dropped-from-list.fixture.json" false needs-push "" ""
             waiting_is dropped-from-list "$M7"
 
+            # waits GATE VALUE...: GATE reads a waiting line of each VALUE, and
+            # of no other. The package states the values to evaluation.
+            waits() {
+              gate=$1
+              shift
+              for value in "$@" other; do
+                jq -c --arg waiting "$value" '.waiting = $waiting' <<<${
+                  lib.escapeShellArg (
+                    builtins.toJSON {
+                      host = "cinnabar";
+                      kind = "waiting";
+                      commit = m1;
+                      ts = "2026-11-30T10:40:00.000Z";
+                    }
+                  )
+                } | cat ${recordOf "waits" baseRecord} - >"$TMPDIR/waits.jsonl"
+                jq --arg record "$TMPDIR/waits.jsonl" '.record = $record' ${fixtureOf "waits" { }} >"$TMPDIR/waits.json"
+                want=true
+                [ "$value" != other ] || want=false
+                [ "$($gate --judge "$TMPDIR/waits.json" | jq .accept)" = "$want" ] || echo "waits: a waiting line of $value is not read as stated"
+              done
+            }
+            stated=(${lib.escapeShellArgs self'.packages.fleet-converge-gate.waitingValues})
+            waits fleet-converge-gate "''${stated[@]}" >"$TMPDIR/waits.log"
+            if [ -s "$TMPDIR/waits.log" ]; then cat "$TMPDIR/waits.log"; failed=1; fi
+            # waits_mutant NAME TO SAYS VALUE...: the judge's test replaced.
+            waits_mutant() {
+              sed "s/line\[\"waiting\"\] not in WAITING/$2/" "$source" >"$TMPDIR/$1.py"
+              cmp -s "$source" "$TMPDIR/$1.py" && { echo "$1: the mutant is the gate itself"; failed=1; }
+              waits "python3 $TMPDIR/$1.py" "''${@:4}" >"$TMPDIR/$1.log"
+              if grep -qF "$3" "$TMPDIR/$1.log"; then echo "waits mutant $1 rejected: $3"; else echo "waits mutant $1 is not told apart"; failed=1; fi
+            }
+            waits_mutant statesMore 'line["waiting"] != "needs-push"' "line of machine-key is not" needs-push machine-key
+            waits_mutant statesLess False "line of other is not" "''${stated[@]}"
+
             # mutant NAME CASE [FROM TO]...: the gate with each FROM replaced
             # by its TO accepts CASE's first judgement, which the gate refuses.
             mutant() {

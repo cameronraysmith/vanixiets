@@ -22,12 +22,16 @@ let
     coreutils
     deploy-record-append.held
   ];
+  # The `waiting` values the gate's judge of the deploy record accepts. It takes
+  # them from here; flake.lib.fleetConvergence reads them during evaluation.
+  waitingValues = [ "needs-push" ];
   # What finishes a confirmed release, shared with fleet-converge-health, and
   # the read of the running rollback watchers, shared with a deploy's wait.
   modules = runCommand "fleet-converge-gate-modules" { } ''
     mkdir $out
     cp ${fleet-converge-health.startUp}/start_up.py $out/
     cp ${../comin-idle-wait/comin_idle_wait.py} $out/comin_idle_wait.py
+    echo ${lib.escapeShellArg "WAITING = ${builtins.toJSON waitingValues}"} >$out/waiting_values.py
   '';
 in
 symlinkJoin {
@@ -41,7 +45,7 @@ symlinkJoin {
       --prefix PYTHONPATH : ${modules} \
       --suffix PATH : ${lib.makeBinPath tools}
   '';
-  passthru = { inherit modules tools; };
+  passthru = { inherit modules tools waitingValues; };
   meta = {
     description = "Decide when a converging host may deploy its pending generation";
     license = lib.licenses.mit;

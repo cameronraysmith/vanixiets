@@ -61,6 +61,7 @@ from datetime import datetime, timezone
 
 from comin_idle_wait import WATCHERS, ending, running_watchers
 from start_up import convergence_line, report_start_up_failure, send_post, set_start_up
+from waiting_values import WAITING
 
 DEFAULT_CONFIG = "/etc/fleet-converge/gate.json"
 # The gate's own unit (NixOS) and launchd job (darwin), as
@@ -114,7 +115,7 @@ def kind_of(line):
     keys = set(line)
     if not required <= keys or not keys <= required | optional:
         return None
-    if kind == "waiting" and line["waiting"] != "needs-push":
+    if kind == "waiting" and line["waiting"] not in WAITING:
         return None
     return kind
 

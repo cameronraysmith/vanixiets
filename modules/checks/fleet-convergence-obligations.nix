@@ -211,6 +211,11 @@ in
         {
           isEnrolled ? true,
           signers ? hostSigners,
+          isObserveOnly ? false,
+          gateWaits ? [
+            "needs-push"
+            "machine-key"
+          ],
           edit ? facts: facts,
           comin ? null,
         }:
@@ -227,6 +232,8 @@ in
                 gate
                 health
                 signersRestart
+                isObserveOnly
+                gateWaits
                 ;
               inherit (hostsFacts.${name}) wave;
               facts =
@@ -492,6 +499,11 @@ in
           comin = setComin { gateScheduled = false; };
         };
         no-signer = signedBy [ ];
+        gate-without-machine-key-wait = hostCase "pyrite" "pyrite" { gateWaits = [ "needs-push" ]; };
+        observed-gate-without-machine-key-wait = hostCase "pyrite" null {
+          isObserveOnly = true;
+          gateWaits = [ "needs-push" ];
+        };
         push-path-missing = hostCase "pyrite" "pyrite" {
           edit =
             f:
@@ -558,6 +570,8 @@ in
               gate = lib.getExe packages.fleet-converge-gate;
               health = lib.getExe packages.fleet-converge-health;
               signersRestart = lib.getExe packages.fleet-converge-health.signers;
+              isObserveOnly = lib.elem name d.observeOnly;
+              gateWaits = packages.fleet-converge-gate.waitingValues;
             };
           inherit expected;
         };

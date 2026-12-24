@@ -215,6 +215,10 @@ let
   #     evalLock            whether the host evaluation lock is enabled (NixOS)
   #     gateScheduled       whether the gate's timer or launchd job is declared
   #   pushOnly              { listed; declared; } for a host in `hosts`, else null
+  #
+  # `gateWaits` are the `waiting` values the host's gate accepts in the deploy
+  # record. A gate that does not know one reads a record that holds it as
+  # unreadable and refuses every release.
   hostProblems =
     {
       name,
@@ -225,6 +229,8 @@ let
       gate,
       health,
       signersRestart,
+      isObserveOnly,
+      gateWaits,
     }:
     let
       c = facts.comin;
@@ -313,7 +319,10 @@ let
         ++ lib.optional (!nixos && c.nix != "stock") "${name}'s comin runs ${c.nix}, not flake.lib.fleetNix"
         ++ lib.optional (nixos && c.memoryMax == null) "${name}'s comin unit has no MemoryMax"
         ++ lib.optional (nixos && !c.evalLock) "${name} runs comin without the host evaluation lock"
-        ++ lib.optional (!c.gateScheduled) "${name} does not schedule fleet-converge-gate";
+        ++ lib.optional (!c.gateScheduled) "${name} does not schedule fleet-converge-gate"
+        ++
+          lib.optional (!isObserveOnly && !lib.elem "machine-key" gateWaits)
+            "${name} converges with a fleet-converge-gate that does not know the wait for a machine key, so it would read a deploy record that holds one as unreadable";
       pushProblems = lib.optionals (facts.pushOnly != null) (
         let
           missing = lib.subtractLists facts.pushOnly.listed facts.pushOnly.declared;
@@ -481,6 +490,8 @@ let
       gate = lib.getExe packages.fleet-converge-gate;
       health = lib.getExe packages.fleet-converge-health;
       signersRestart = lib.getExe packages.fleet-converge-health.signers;
+      isObserveOnly = lib.elem name observeOnly;
+      gateWaits = packages.fleet-converge-gate.waitingValues;
     };
 
   # The system the host ran and what had failed (the NixOS units or the darwin
