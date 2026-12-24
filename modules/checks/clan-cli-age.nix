@@ -1,14 +1,13 @@
-# checks.x86_64-linux.clan-cli-age: the clan CLI carries this flake's
-# nixpkgs' age, not the older one clan-core bundles from its own nixpkgs, and
-# every consumer takes it. Evaluation holds the CLI's wrapper to exactly the
-# age derivation of `pkgs`, and clan-update-ask's and the terranix wrapper's
-# scripts to exactly the clan-cli package's derivation. It also holds the age
-# of clan-core's own nixpkgs to an older version than `pkgs.age`, so that the
-# override in pkgs/by-name/clan-cli is re-examined once clan-core catches up.
+# checks.x86_64-linux.clan-cli-age: the clan CLI bundles an age that makes
+# post-quantum keys by default and writes mlkem768p256tagv2 stanzas, 1.4.0 or
+# later, and every consumer takes the clan-cli package. Evaluation reads the
+# age from the CLI's wrapper, and holds clan-update-ask's and the terranix
+# wrapper's scripts to exactly the clan-cli package's derivation.
 # The dev shell, fleet-deployer and the nix-builders dispatcher are held only
 # by a scan of lib/, modules/ and pkgs/ for an uncommented line naming
-# clan-core's packages outside pkgs/by-name/clan-cli; the scan matches text,
-# so a spelling such as `inherit (inputs.clan-core) packages;` escapes it.
+# clan-core's packages outside pkgs/by-name/clan-cli and this file; the scan
+# matches text, so a spelling such as `inherit (inputs.clan-core) packages;`
+# escapes it.
 {
   inputs,
   self,
@@ -17,7 +16,10 @@
 }:
 let
   root = ../..;
-  allowed = [ "pkgs/by-name/clan-cli/package.nix" ];
+  allowed = [
+    "modules/checks/clan-cli-age.nix"
+    "pkgs/by-name/clan-cli/package.nix"
+  ];
   relative = file: lib.removePrefix "${toString root}/" (toString file);
   takesClanCorePackages =
     line:
@@ -52,18 +54,16 @@ let
     lib.filter (path: builtins.match ".*/[a-z0-9]{32}-${pattern}\\.drv" path != null) (
       builtins.attrNames (builtins.getContext (toString value))
     );
+  minimumAge = "1.4.0";
   ageProblems =
-    { cli, age }:
+    cli:
     let
       found = derivationsNamed "age-[0-9][^/]*" cli.drvAttrs.makeWrapperArgs;
+      version = drv: builtins.head (builtins.match ".*/[a-z0-9]{32}-age-(.*)\\.drv" drv);
     in
     lib.optional (
-      found != [ age.drvPath ]
-    ) "clan-cli's wrapper takes ${builtins.toJSON found}, not nixpkgs' age ${age.drvPath}";
-  versionProblems =
-    { clanCoreAge, age }:
-    lib.optional (!lib.versionOlder clanCoreAge.version age.version)
-      "clan-core's nixpkgs has caught up: its age ${clanCoreAge.version} is not older than nixpkgs' age ${age.version}; re-examine the override in pkgs/by-name/clan-cli, this check and that package's README.md";
+      builtins.length found != 1 || lib.any (drv: lib.versionOlder (version drv) minimumAge) found
+    ) "clan-cli's wrapper takes ${builtins.toJSON found}, not one age of ${minimumAge} or later";
   consumerProblems =
     {
       name,
@@ -87,7 +87,12 @@ in
     }:
     let
       cli = config.packages.clan-cli;
-      mutantCli = cli.override { age = pkgs.age.overrideAttrs { clanCliAgeMutant = true; }; };
+      mutantCli = inputs.clan-core.packages.${system}.default.override {
+        age = pkgs.age.overrideAttrs {
+          version = "1.3.2";
+          __intentionallyOverridingVersion = true;
+        };
+      };
       terraformWrapper = config.terranix.terranixConfigurations.terraform.result.terraformWrapper;
       consumer = name: script: {
         judge = case: consumerProblems case.args;
@@ -98,36 +103,14 @@ in
       testSizes.checks.clan-cli-age.class = "small";
       checks.clan-cli-age = self.lib.mkJudgeCheck pkgs {
         name = "clan-cli-age";
-        judge = case: ageProblems case.args;
+        judge = case: ageProblems case.cli;
         cases = {
-          nixpkgsAge = {
-            args = {
-              inherit cli;
-              inherit (pkgs) age;
-            };
+          bundledAge = {
+            inherit cli;
             problems = 0;
           };
-          otherAge = {
-            args = {
-              cli = mutantCli;
-              inherit (pkgs) age;
-            };
-            problems = 1;
-          };
-          clanCoreAgeOlder = {
-            judge = case: versionProblems case.args;
-            args = {
-              clanCoreAge = inputs.clan-core.inputs.nixpkgs.legacyPackages.${system}.age;
-              inherit (pkgs) age;
-            };
-            problems = 0;
-          };
-          clanCoreAgeCaughtUp = {
-            judge = case: versionProblems case.args;
-            args = {
-              clanCoreAge = pkgs.age;
-              inherit (pkgs) age;
-            };
+          olderAge = {
+            cli = mutantCli;
             problems = 1;
           };
           clanUpdateAsk = consumer "clan-update-ask" config.packages.clan-update-ask // {
