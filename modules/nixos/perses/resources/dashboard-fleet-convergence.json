@@ -1,0 +1,453 @@
+{
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "fleet-convergence",
+    "project": "fleet"
+  },
+  "spec": {
+    "display": {
+      "name": "Fleet convergence",
+      "description": "Which release each server runs, which it should run, and if they differ, why. All but the rejected releases show the present, whatever the range."
+    },
+    "duration": "30d",
+    "refreshInterval": "5m",
+    "variables": [],
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Now",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/servers"
+              }
+            },
+            {
+              "x": 0,
+              "y": 7,
+              "width": 24,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/release"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "If a server is late",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/comin"
+              }
+            },
+            {
+              "x": 0,
+              "y": 7,
+              "width": 24,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/rejections"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "panels": {
+      "servers": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Servers",
+            "description": "Which release each server runs, which it should run, and if they differ, why. 'yes' is the newest release, 'newer' a build of main later than it, deployed by hand, and 'unknown' a release no build of which is on record for the server. A hold or a wait is listed even on a server that is up to date. 'Builds behind' counts the built commits of main after the system the server runs; builds are read for 30 days, so an older system reads 'unknown'."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "comfortable",
+              "columnSettings": [
+                {
+                  "name": "server",
+                  "header": "Server"
+                },
+                {
+                  "name": "on_newest",
+                  "header": "On the newest release",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "yes"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#2e7d32"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "newer"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#1565c0"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "no"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#c62828"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#616161"
+                    }
+                  ]
+                },
+                {
+                  "name": "runs",
+                  "header": "Runs"
+                },
+                {
+                  "name": "should_run",
+                  "header": "Should run"
+                },
+                {
+                  "name": "why",
+                  "header": "Why",
+                  "width": 480
+                },
+                {
+                  "name": "main_commit",
+                  "header": "First built from main"
+                },
+                {
+                  "name": "builds_behind",
+                  "header": "Builds behind"
+                },
+                {
+                  "name": "since",
+                  "header": "Running since"
+                },
+                {
+                  "name": "generation",
+                  "header": "Generation"
+                },
+                {
+                  "name": "system",
+                  "header": "System"
+                },
+                {
+                  "name": "value",
+                  "hide": true
+                },
+                {
+                  "name": "timestamp",
+                  "hide": true
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT z.\"host\" AS \"server\",\n       CASE WHEN z.\"newest\" IS NULL THEN 'no release yet' WHEN NOT z.\"current\" AND z.\"unbuilt\" THEN 'unknown' WHEN NOT z.\"current\" THEN 'no' WHEN z.\"runs\" IS NULL OR z.\"runs\" < z.\"newest\" THEN 'newer' ELSE 'yes' END AS \"on_newest\",\n       CASE WHEN z.\"runs\" IS NOT NULL THEN concat('release ', CAST(z.\"runs\" AS STRING), ', main ', substr(z.\"runs_commit\", 1, 12))\n            WHEN z.\"build_commit\" IS NOT NULL THEN concat('no release, main ', substr(z.\"build_commit\", 1, 12))\n            ELSE 'a system no recorded build of main made' END AS \"runs\",\n       CASE WHEN z.\"newest\" IS NULL THEN 'none yet' ELSE concat('release ', CAST(z.\"newest\" AS STRING), ', main ', substr(z.\"newest_commit\", 1, 12)) END AS \"should_run\",\n       concat_ws('; ', nullif(z.\"state\", ''), z.\"held\", z.\"waits\",\n         CASE WHEN NOT z.\"current\" THEN z.\"rejected\" END,\n         CASE WHEN NOT z.\"current\" AND z.\"unbuilt\" THEN 'no build of that release for this server is on record, so it may run it already' END,\n         CASE WHEN NOT z.\"current\" AND NOT z.\"unbuilt\" AND z.\"state\" = '' AND z.\"held\" IS NULL AND z.\"waits\" IS NULL AND z.\"rejected\" IS NULL THEN\n           CASE WHEN z.\"laptop\" THEN concat('released ', CAST(z.\"age_h\" AS STRING), ' h ago; a laptop takes it on mains power while nobody uses it, and is late after ', CAST(z.\"hours\" AS STRING), ' h switched on')\n                WHEN z.\"age_h\" < z.\"hours\" THEN concat('released ', CAST(z.\"age_h\" AS STRING), ' h ago; its turn comes within ', CAST(z.\"hours\" AS STRING), ' h')\n                ELSE concat('late: released ', CAST(z.\"age_h\" AS STRING), ' h ago, due within ', CAST(z.\"hours\" AS STRING), ' h, and nothing recorded explains it') END END) AS \"why\",\n       coalesce(substr(z.\"build_commit\", 1, 12), 'unknown') AS \"main_commit\",\n       CASE WHEN z.\"build_commit\" IS NULL THEN 'unknown' ELSE CAST(z.\"behind\" AS STRING) END AS \"builds_behind\",\n       coalesce(to_char(z.\"since\", '%Y-%m-%d %H:%M UTC'), 'unknown') AS \"since\",\n       coalesce(CAST(z.\"generation\" AS STRING), 'unknown') AS \"generation\",\n       coalesce(z.\"closure\", 'none recorded') AS \"system\",\n       0 AS \"value\",\n       to_timestamp_millis($__to) AS \"ts\"\nFROM (SELECT h.\"host\", h.\"hours\", h.\"laptop\", h.\"state\", r.\"closure\", r.\"generation\", r.\"since\",\n             n.\"position\" AS \"newest\", n.\"commit\" AS \"newest_commit\",\n             round((to_unixtime(now()) - to_unixtime(n.\"ts\")) / 3600.0, 1) AS \"age_h\",\n             m.\"commit\" AS \"build_commit\", m.\"behind\" AS \"behind\",\n             p.\"position\" AS \"runs\", p.\"commit\" AS \"runs_commit\",\n             coalesce(m.\"matched\" >= m.\"target_built\", false) OR coalesce(c.\"position\" >= n.\"position\", false) AS \"current\",\n             n.\"position\" IS NOT NULL AND m.\"target_built\" IS NULL AS \"unbuilt\",\n             k.\"why\" AS \"held\", w.\"why\" AS \"waits\", j.\"why\" AS \"rejected\"\n      FROM (VALUES ('pyrite', 24, true, 'does not follow releases yet'), ('cinnabar', 4, false, 'does not follow releases yet'), ('magnetite', 8, false, 'does not follow releases yet')) AS h (\"host\", \"hours\", \"laptop\", \"state\")\n      CROSS JOIN (SELECT max(CASE WHEN o.\"rn\" = 1 THEN o.\"commit\" END) AS \"commit\", max(o.\"position\") AS \"position\", max(CASE WHEN o.\"rn\" = 1 THEN o.\"ts\" END) AS \"ts\"\n   FROM (SELECT \"commit\", \"position\", \"ts\", row_number() OVER (ORDER BY \"position\" DESC) AS \"rn\" FROM \"devloop\".\"release\") AS o) AS n\n      LEFT JOIN (SELECT w.\"host\", w.\"closure\", w.\"generation\", w.\"since\"\n   FROM (SELECT CAST(\"host\" AS STRING) AS \"host\", \"closure\", \"generation\",\n                max(CASE WHEN coalesce(\"kind\", 'activation') = 'activation' THEN \"ts\" END) OVER (PARTITION BY CAST(\"host\" AS STRING)) AS \"since\",\n                row_number() OVER (PARTITION BY CAST(\"host\" AS STRING) ORDER BY \"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"deploy_record\"\n         WHERE \"closure\" IS NOT NULL AND coalesce(\"kind\", 'activation') IN ('activation', 'converged')) AS w\n   WHERE w.\"rn\" = 1) AS r ON r.\"host\" = h.\"host\"\n      LEFT JOIN (SELECT x.\"host\", max(x.\"matched\") AS \"matched\",\n          max(CASE WHEN x.\"same\" AND x.\"rn\" = 1 THEN x.\"commit_sha\" END) AS \"commit\",\n          count(DISTINCT CASE WHEN x.\"finished_at\" > x.\"matched\" THEN x.\"commit_sha\" END) AS \"behind\",\n          min(CASE WHEN x.\"position\" = x.\"newest\" THEN x.\"finished_at\" END) AS \"target_built\",\n          max(CASE WHEN x.\"same\" THEN x.\"position\" END) AS \"position\"\n   FROM (SELECT y.\"host\", y.\"commit_sha\", y.\"finished_at\", y.\"same\", y.\"position\", y.\"newest\",\n                max(CASE WHEN y.\"same\" THEN y.\"finished_at\" END) OVER (PARTITION BY y.\"host\") AS \"matched\",\n                row_number() OVER (PARTITION BY y.\"host\", y.\"same\" ORDER BY y.\"finished_at\") AS \"rn\"\n         FROM (SELECT b.\"host\", b.\"commit_sha\", b.\"finished_at\", b.\"outputs_out\" = r.\"closure\" AS \"same\", p.\"position\", n.\"position\" AS \"newest\"\n               FROM (SELECT regexp_replace(CAST(a.\"attr\" AS STRING), '^checks[.][^.]+[.](nixos|darwin)-', '') AS \"host\", a.\"commit_sha\", a.\"outputs_out\", a.\"finished_at\"\n         FROM \"devloop\".\"ci_attribute\" AS a\n         JOIN \"devloop\".\"ci_build\" AS l ON l.\"build_id\" = a.\"build_id\"\n         WHERE a.\"attr\" IN ('checks.x86_64-linux.nixos-pyrite', 'checks.x86_64-linux.nixos-cinnabar', 'checks.x86_64-linux.nixos-magnetite')\n           AND a.\"outputs_out\" IS NOT NULL AND a.\"finished_at\" >= now() - INTERVAL '30 days'\n           AND l.\"project\" = 'cameronraysmith/vanixiets' AND (l.\"branch\" = 'main' OR l.\"branch\" LIKE 'gitea-mq/batch/%')\n           AND l.\"pr_number\" IS NULL AND l.\"status\" = 'succeeded' AND l.\"finished_at\" >= now() - INTERVAL '30 days') AS b\n               JOIN (SELECT w.\"host\", w.\"closure\", w.\"generation\", w.\"since\"\n   FROM (SELECT CAST(\"host\" AS STRING) AS \"host\", \"closure\", \"generation\",\n                max(CASE WHEN coalesce(\"kind\", 'activation') = 'activation' THEN \"ts\" END) OVER (PARTITION BY CAST(\"host\" AS STRING)) AS \"since\",\n                row_number() OVER (PARTITION BY CAST(\"host\" AS STRING) ORDER BY \"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"deploy_record\"\n         WHERE \"closure\" IS NOT NULL AND coalesce(\"kind\", 'activation') IN ('activation', 'converged')) AS w\n   WHERE w.\"rn\" = 1) AS r ON r.\"host\" = b.\"host\"\n               LEFT JOIN \"devloop\".\"release\" AS p ON p.\"commit\" = b.\"commit_sha\"\n               CROSS JOIN (SELECT max(\"position\") AS \"position\" FROM \"devloop\".\"release\") AS n) AS y) AS x\n   GROUP BY x.\"host\") AS m ON m.\"host\" = h.\"host\"\n      LEFT JOIN (SELECT r.\"host\", max(p.\"position\") AS \"position\"\n   FROM (SELECT w.\"host\", w.\"closure\", w.\"generation\", w.\"since\"\n   FROM (SELECT CAST(\"host\" AS STRING) AS \"host\", \"closure\", \"generation\",\n                max(CASE WHEN coalesce(\"kind\", 'activation') = 'activation' THEN \"ts\" END) OVER (PARTITION BY CAST(\"host\" AS STRING)) AS \"since\",\n                row_number() OVER (PARTITION BY CAST(\"host\" AS STRING) ORDER BY \"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"deploy_record\"\n         WHERE \"closure\" IS NOT NULL AND coalesce(\"kind\", 'activation') IN ('activation', 'converged')) AS w\n   WHERE w.\"rn\" = 1) AS r\n   JOIN \"devloop\".\"deploy_record\" AS v ON CAST(v.\"host\" AS STRING) = r.\"host\" AND v.\"kind\" = 'converged' AND v.\"closure\" = r.\"closure\"\n   JOIN \"devloop\".\"release\" AS p ON p.\"commit\" = v.\"commit\"\n   GROUP BY r.\"host\") AS c ON c.\"host\" = h.\"host\"\n      LEFT JOIN \"devloop\".\"release\" AS p ON p.\"position\" = greatest(m.\"position\", c.\"position\")\n      LEFT JOIN (SELECT o.\"host\", concat('held by ', o.\"by\", ' at main ', substr(o.\"commit\", 1, 12), ' until ', to_char(o.\"until\", '%Y-%m-%d %H:%M UTC')) AS \"why\"\n   FROM (SELECT CAST(d.\"host\" AS STRING) AS \"host\", d.\"by\", d.\"commit\", d.\"until\",\n                row_number() OVER (PARTITION BY CAST(d.\"host\" AS STRING) ORDER BY d.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"deploy_record\" AS d\n         LEFT JOIN (SELECT DISTINCT CAST(\"host\" AS STRING) AS \"host\", \"release\" FROM \"devloop\".\"deploy_record\" WHERE \"kind\" = 'release') AS e\n           ON e.\"host\" = CAST(d.\"host\" AS STRING) AND e.\"release\" = d.\"hold\"\n         WHERE d.\"kind\" = 'hold' AND d.\"until\" > now() AND e.\"host\" IS NULL) AS o\n   WHERE o.\"rn\" = 1) AS k ON k.\"host\" = h.\"host\"\n      LEFT JOIN (SELECT w.\"host\", concat(CASE WHEN w.\"waiting\" = 'machine-key' THEN 'waits for its machine key, named by main ' ELSE 'waits for a push deploy of main ' END, substr(w.\"commit\", 1, 12)) AS \"why\"\n   FROM (SELECT CAST(\"host\" AS STRING) AS \"host\", \"commit\", \"waiting\", \"ts\",\n                row_number() OVER (PARTITION BY CAST(\"host\" AS STRING) ORDER BY \"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"deploy_record\" WHERE \"kind\" = 'waiting') AS w\n   LEFT JOIN (SELECT CAST(\"host\" AS STRING) AS \"host\", max(\"ts\") AS \"ts\" FROM \"devloop\".\"deploy_record\" WHERE \"kind\" = 'converged' GROUP BY CAST(\"host\" AS STRING)) AS v\n     ON v.\"host\" = w.\"host\" AND v.\"ts\" > w.\"ts\"\n   LEFT JOIN (SELECT CAST(d.\"host\" AS STRING) AS \"host\", max(d.\"ts\") AS \"ts\"\n              FROM \"devloop\".\"deploy_record\" AS d\n              JOIN \"devloop\".\"deploy_record\" AS a ON a.\"host\" = d.\"host\" AND coalesce(a.\"kind\", 'activation') = 'activation' AND a.\"ts\" > d.\"ts\" AND a.\"closure\" = d.\"closure\"\n              WHERE d.\"kind\" = 'hold' GROUP BY CAST(d.\"host\" AS STRING)) AS q\n     ON q.\"host\" = w.\"host\" AND q.\"ts\" > w.\"ts\" AND w.\"waiting\" = 'needs-push'\n   WHERE w.\"rn\" = 1 AND v.\"host\" IS NULL AND q.\"host\" IS NULL) AS w ON w.\"host\" = h.\"host\"\n      LEFT JOIN (SELECT j.\"host\", concat('rejected it: ', coalesce(j.\"reason\", 'no reason recorded')) AS \"why\"\n   FROM (SELECT CAST(d.\"host\" AS STRING) AS \"host\", d.\"reason\", row_number() OVER (PARTITION BY CAST(d.\"host\" AS STRING) ORDER BY d.\"ts\" DESC) AS \"rn\"\n         FROM \"devloop\".\"deploy_record\" AS d JOIN (SELECT max(CASE WHEN o.\"rn\" = 1 THEN o.\"commit\" END) AS \"commit\", max(o.\"position\") AS \"position\", max(CASE WHEN o.\"rn\" = 1 THEN o.\"ts\" END) AS \"ts\"\n   FROM (SELECT \"commit\", \"position\", \"ts\", row_number() OVER (ORDER BY \"position\" DESC) AS \"rn\" FROM \"devloop\".\"release\") AS o) AS n ON n.\"commit\" = d.\"commit\"\n         WHERE d.\"kind\" = 'rejected') AS j\n   WHERE j.\"rn\" = 1) AS j ON j.\"host\" = h.\"host\") AS z\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "release": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Newest release",
+            "description": "The newest release you signed, the merges to main it does not contain, and whether the newest commit on the branch deploy, read every 15 minutes, is a release you signed."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "comfortable",
+              "columnSettings": [
+                {
+                  "name": "newest_release",
+                  "header": "Newest release"
+                },
+                {
+                  "name": "signed",
+                  "header": "Signed"
+                },
+                {
+                  "name": "merges_waiting",
+                  "header": "Merges not released"
+                },
+                {
+                  "name": "deploy_head",
+                  "header": "Newest commit on deploy"
+                },
+                {
+                  "name": "read",
+                  "header": "Last read"
+                },
+                {
+                  "name": "value",
+                  "hide": true
+                },
+                {
+                  "name": "timestamp",
+                  "hide": true
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT CASE WHEN n.\"commit\" IS NULL THEN 'none yet' ELSE concat('release ', CAST(n.\"position\" AS STRING), ', main ', substr(n.\"commit\", 1, 12)) END AS \"newest_release\",\n       coalesce(to_char(n.\"ts\", '%Y-%m-%d %H:%M UTC'), '-') AS \"signed\",\n       CASE WHEN d.\"unreleased\" IS NULL THEN 'unknown' WHEN d.\"unreleased\" = 0 THEN 'none' ELSE concat(CAST(d.\"unreleased\" AS STRING), ', the oldest merged ', to_char(d.\"unreleased_since\", '%Y-%m-%d %H:%M UTC')) END AS \"merges_waiting\",\n       CASE WHEN d.\"head\" IS NULL THEN 'no branch read yet' WHEN s.\"release\" IS NULL THEN concat('NOT a release you signed: ', substr(d.\"head\", 1, 12)) ELSE 'a release you signed' END AS \"deploy_head\",\n       coalesce(to_char(d.\"ts\", '%Y-%m-%d %H:%M UTC'), 'never') AS \"read\",\n       0 AS \"value\",\n       to_timestamp_millis($__to) AS \"ts\"\nFROM (SELECT max(CASE WHEN o.\"rn\" = 1 THEN o.\"commit\" END) AS \"commit\", max(o.\"position\") AS \"position\", max(CASE WHEN o.\"rn\" = 1 THEN o.\"ts\" END) AS \"ts\"\n   FROM (SELECT \"commit\", \"position\", \"ts\", row_number() OVER (ORDER BY \"position\" DESC) AS \"rn\" FROM \"devloop\".\"release\") AS o) AS n\nCROSS JOIN (SELECT max(CASE WHEN o.\"rn\" = 1 THEN o.\"head\" END) AS \"head\", max(CASE WHEN o.\"rn\" = 1 THEN o.\"unreleased\" END) AS \"unreleased\",\n                   max(CASE WHEN o.\"rn\" = 1 THEN o.\"unreleased_since\" END) AS \"unreleased_since\", max(o.\"ts\") AS \"ts\"\n            FROM (SELECT CAST(\"head\" AS STRING) AS \"head\", \"unreleased\", \"unreleased_since\", \"ts\", row_number() OVER (ORDER BY \"ts\" DESC) AS \"rn\"\n                  FROM \"devloop\".\"deploy_head\" WHERE \"ts\" >= now() - INTERVAL '30 days') AS o) AS d\nLEFT JOIN (SELECT CAST(\"release\" AS STRING) AS \"release\" FROM \"devloop\".\"release\") AS s ON s.\"release\" = d.\"head\""
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "comin": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Last steps of comin",
+            "description": "comin is the program that fetches, evaluates, builds and activates releases on a server. The result of each last step since comin started; 'answers' is failed while its metrics do not. No data until a server follows releases."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal"
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "0",
+                    "result": {
+                      "value": "ok",
+                      "color": "#2e7d32"
+                    }
+                  }
+                },
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "1",
+                    "result": {
+                      "value": "failed",
+                      "color": "#c62828"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "1 - max by (host_name) (up{job=\"comin\"})",
+                    "seriesNameFormat": "{{host_name}}: answers"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "max by (host_name) (comin_last_fetch_failed)",
+                    "seriesNameFormat": "{{host_name}}: fetch"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "max by (host_name) (comin_last_eval_failed)",
+                    "seriesNameFormat": "{{host_name}}: evaluation"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "max by (host_name) (comin_last_build_failed)",
+                    "seriesNameFormat": "{{host_name}}: build"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "max by (host_name) (comin_last_deployment_failed)",
+                    "seriesNameFormat": "{{host_name}}: deployment"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rejections": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Rejected releases",
+            "description": "Releases a server took and went back from, because its health check failed, in the range, newest first, at most 50."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "comfortable",
+              "columnSettings": [
+                {
+                  "name": "rejected_at",
+                  "header": "When"
+                },
+                {
+                  "name": "server",
+                  "header": "Server"
+                },
+                {
+                  "name": "release",
+                  "header": "Release"
+                },
+                {
+                  "name": "main_commit",
+                  "header": "Main commit"
+                },
+                {
+                  "name": "reason",
+                  "header": "Reason"
+                },
+                {
+                  "name": "value",
+                  "hide": true
+                },
+                {
+                  "name": "timestamp",
+                  "hide": true
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_char(d.\"ts\", '%Y-%m-%d %H:%M UTC') AS \"rejected_at\",\n       CAST(d.\"host\" AS STRING) AS \"server\",\n       CASE WHEN p.\"position\" IS NULL THEN 'unknown' ELSE concat('release ', CAST(p.\"position\" AS STRING)) END AS \"release\",\n       substr(d.\"commit\", 1, 12) AS \"main_commit\",\n       coalesce(d.\"reason\", 'no reason recorded') AS \"reason\",\n       0 AS \"value\",\n       d.\"ts\" AS \"ts\"\nFROM \"devloop\".\"deploy_record\" AS d\nLEFT JOIN \"devloop\".\"release\" AS p ON p.\"commit\" = d.\"commit\"\nWHERE d.\"kind\" = 'rejected' AND d.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nORDER BY d.\"ts\" DESC\nLIMIT 50"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

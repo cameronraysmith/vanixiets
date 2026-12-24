@@ -230,9 +230,65 @@ let
         memMax != null && memHigh != null && memMax <= 268435456 && memHigh < memMax
       ) "MemoryMax must be at most 256M and MemoryHigh below it")
     ];
+
+  # The hosts of the fleet-convergence view's servers table, as the two
+  # fragments its query must hold: a VALUES row per host with the hours within
+  # which it takes a release (ConvergenceBehind's holding time), whether it is
+  # a laptop and what keeps it from following releases, and the machine checks
+  # the builds are read for. A Mac is shown once it is enrolled.
+  persesConvergenceHosts =
+    {
+      waves,
+      enrolled,
+      observeOnly,
+      laptops,
+      machineSystems,
+      ...
+    }:
+    let
+      shown = name: !(lib.hasSuffix "-darwin" machineSystems.${name}) || lib.elem name enrolled;
+      state =
+        name:
+        if !(lib.elem name enrolled) then
+          "does not follow releases yet"
+        else if lib.elem name observeOnly then
+          "watches releases and takes none"
+        else
+          "";
+      rows = lib.concatLists (
+        lib.imap1 (
+          wave: names:
+          map (name: {
+            values = "('${name}', ${
+              toString (if lib.elem name laptops then 24 else 2 * wave)
+            }, ${lib.boolToString (lib.elem name laptops)}, '${state name}')";
+            attr =
+              let
+                class = if lib.hasSuffix "-darwin" machineSystems.${name} then "darwin" else "nixos";
+              in
+              "'checks.${machineSystems.${name}}.${class}-${name}'";
+          }) (lib.filter shown names)
+        ) waves
+      );
+    in
+    {
+      values = "(VALUES ${lib.concatMapStringsSep ", " (r: r.values) rows}) AS h";
+      attrs = "IN (${lib.concatMapStringsSep ", " (r: r.attr) rows})";
+    };
+  # The fragments above the view's servers query does not hold.
+  persesConvergenceFailures =
+    plan: dashboard:
+    let
+      query = (lib.head dashboard.spec.panels.servers.spec.queries).spec.plugin.spec.query;
+    in
+    lib.filter (fragment: !(lib.hasInfix fragment query)) (
+      lib.attrValues (persesConvergenceHosts plan)
+    );
 in
 {
-  flake.lib.persesServingFailures = persesServingFailures;
+  flake.lib = {
+    inherit persesServingFailures persesConvergenceHosts persesConvergenceFailures;
+  };
 
   flake.modules.nixos.perses =
     {

@@ -28,7 +28,9 @@
 # greptimedb-sql-open sent directly (the negative control), so allowHeaders
 # is what protects the store from a caller that bypasses nginx and the
 # strip works on its own; /metrics is 404 through nginx and 200 directly;
-# /api/config serves the module's frontend.information, the home page text.
+# /api/config serves the module's frontend.information, the home page text;
+# the fleet-convergence view's servers table reads as expected for a host per
+# case, before the first release too, and the change-flow view links to it.
 #
 # What it does not establish: Kanidm's refusal and admission, TLS and ACME,
 # R2 storage, OOM behaviour (a container shares the host's kernel), or that
@@ -80,6 +82,7 @@
             # test writes.
             queryChecked = [
               "change-flow"
+              "fleet-convergence"
               "fleet-hosts"
               "omnigraph"
             ];
@@ -109,6 +112,39 @@
             );
             unexpected = lib.subtractLists (lib.attrNames changeFlowExpected) changeFlowQueries;
             unqueried = lib.subtractLists changeFlowQueries (lib.attrNames changeFlowExpected);
+            # The servers table's hosts, as committed and over a plan whose
+            # hosts each show one case of the fixture.
+            convergencePlan = self.lib.fleetConvergence // {
+              inherit (self.lib) machineSystems;
+            };
+            convergenceFixture = rec {
+              waves = [
+                [ "cv-laptop" ]
+                [
+                  "cv-tip"
+                  "cv-now"
+                  "cv-same"
+                  "cv-line"
+                  "cv-late"
+                  "cv-stray"
+                  "cv-held"
+                  "cv-push"
+                  "cv-key"
+                  "cv-rejected"
+                  "cv-apart"
+                ]
+                [ "cv-watch" ]
+                [ "cv-turn" ]
+              ];
+              enrolled = lib.remove "cv-apart" (lib.concatLists waves);
+              observeOnly = [ "cv-watch" ];
+              laptops = [ "cv-laptop" ];
+              machineSystems = lib.genAttrs (lib.concatLists waves) (_: "x86_64-linux");
+            };
+            convergenceHosts = {
+              committed = self.lib.persesConvergenceHosts convergencePlan;
+              fixture = self.lib.persesConvergenceHosts convergenceFixture;
+            };
             committedSql = readJSON resourcesDir "globaldatasource-sql.json";
             openSql = readJSON ./perses-greptimedb "globaldatasource-sql-open.json";
             # Kanidm is absent, so its client is copied from magnetite for the
@@ -272,6 +308,8 @@
               DOMAIN = "${domain}"
               PROMOTE = "${lib.concatStringsSep ";" schema.promotedResourceAttributes}"
               DASHBOARDS = json.loads(${builtins.toJSON (builtins.toJSON dashboards)})
+              CV_FRAGMENTS = json.loads(${builtins.toJSON (builtins.toJSON convergenceHosts)})
+              CV_HOSTS = json.loads(${builtins.toJSON (builtins.toJSON (lib.concatLists convergenceFixture.waves))})
               CHANGE_FLOW_EXPECTED = json.loads(${builtins.toJSON (builtins.toJSON changeFlowExpected)})
               # Every fleet dashboard the module provisions, from its resource files.
               PROVISIONED = json.loads(${builtins.toJSON (builtins.toJSON fleetNames)})
@@ -568,6 +606,11 @@
                   )
                   post({"resourceMetrics": [resource({}, omnigraph_metrics)]})
                   post({"resourceMetrics": [resource({}, zfs_metrics)]})
+                  # comin's exporter, which no host of this test runs.
+                  comin_metrics = [
+                      metric(f"comin_last_{step}_failed", series(lambda i: 0)) for step in ("fetch", "eval", "build", "deployment")
+                  ] + [metric("up", series(lambda i: 1, {"job": "comin"}))]
+                  post({"resourceMetrics": [resource({}, comin_metrics)]})
                   # nix-grpc-daemon's in-flight calls, which the remote builds
                   # panel reads by kind.
                   post(
@@ -588,6 +631,9 @@
 
 
               ${builtins.readFile ./perses-greptimedb-fixture/change_flow.py}
+
+
+              ${builtins.readFile ./perses-greptimedb-fixture/fleet_convergence.py}
 
 
               # The UTC midnight three days back, set by emit_devloop; the
@@ -830,7 +876,93 @@
                       assert not rows_equal(got, expected[key]), f"mutant {name} accepted: {key} returns {got}"
                       print(f"mutant {name} rejected: {key} returns {got}")
 
-              with subtest("17: the dev-loop view's old address redirects to the change-flow view"):
+              with subtest("17: the fleet-convergence view says which release each server runs, which it should, and why"):
+                  now = int(machine.succeed("date +%s"))
+                  view = {
+                      name: panel["spec"]["queries"][0]["spec"]["plugin"]["spec"]["query"]
+                      for name, panel in DASHBOARDS["fleet-convergence"]["spec"]["panels"].items()
+                  }
+                  servers = view["servers"]
+                  for part in ("values", "attrs"):
+                      assert CV_FRAGMENTS["committed"][part] in servers, part
+                      servers = servers.replace(CV_FRAGMENTS["committed"][part], CV_FRAGMENTS["fixture"][part])
+
+                  def view_rows(text):
+                      """The answer's rows by column, as the table can draw them.
+
+                      The panel takes the first timestamp column as the time
+                      and drops a row whose value is no number; every other
+                      column is shown as the store wrote it.
+                      """
+                      text = text.replace("$__from", str((now - 30 * DAY) * 1000)).replace("$__to", str(now * 1000))
+                      status, body = sql(text)
+                      assert status == 200, (status, body[:600])
+                      records = json.loads(body)["output"][0]["records"]
+                      columns = records["schema"]["column_schemas"]
+                      assert [c["name"] for c in columns if c["data_type"].startswith("Timestamp")] == ["ts"], columns
+                      assert [c["name"] for c in columns if c["data_type"] not in ("String",) and c["name"] != "ts"] == ["value"], columns
+                      return [dict(zip([c["name"] for c in columns], row)) for row in records["rows"]]
+
+                  def by_host(text):
+                      rows = {row["server"]: row for row in view_rows(text)}
+                      return {host: tuple(row[c] for c in ("on_newest", "runs", "why", "main_commit", "builds_behind")) for host, row in rows.items()}
+
+                  unreleased = view_rows(view["release"])
+                  assert len(unreleased) == 1 and unreleased[0]["newest_release"] == "none yet", unreleased
+                  assert {row["should_run"] for row in view_rows(view["servers"])} == {"none yet"}
+                  ok("before the first release both tables answer, and no server has a release to run")
+                  for statement in fleet_convergence_fixture(now):
+                      store_sql(statement, "devloop", netrc="collector")
+                  # The first release is signed by a clock two hours ahead of the second's.
+                  store_sql(cv_release(now, 1, 1, 3), "devloop", netrc="collector")
+                  store_sql(cv_release(now, 2, 3, 5), "devloop", netrc="collector")
+                  expected_hosts = fleet_convergence_expected(now)
+                  got_hosts = by_host(servers)
+                  differing_hosts = {h: (got_hosts.get(h), want) for h, want in expected_hosts.items() if got_hosts.get(h) != want}
+                  assert differing_hosts == {} and got_hosts.keys() == expected_hosts.keys(), json.dumps(differing_hosts, indent=1)
+                  cv_rows = {row["server"]: row for row in view_rows(servers)}
+                  assert {row["should_run"] for row in cv_rows.values()} == {f"release 2, main {CV_COMMITS[3][:12]}"}, cv_rows
+                  seen_now = tuple(cv_rows["cv-now"][c] for c in ("since", "generation", "system"))
+                  assert seen_now == (cv_minute(now, 3), "43", cv_store("cv-now", "s3")), seen_now
+                  for row in cv_rows.values():
+                      print(f"{row['server']}: {row['on_newest']}; runs {row['runs']}; {row['why']}; behind {row['builds_behind']}")
+                  for name, (old, new, host_changed) in FLEET_CONVERGENCE_MUTANTS.items():
+                      assert old in servers, f"mutant {name} finds nothing to replace"
+                      changed = by_host(servers.replace(old, new)).get(host_changed)
+                      assert changed != expected_hosts[host_changed], f"mutant {name} accepted: {changed}"
+                      print(f"mutant {name} rejected: {host_changed} reads {changed}")
+                  by_clock = view_rows(view["release"].replace('ORDER BY "position" DESC', 'ORDER BY "ts" DESC'))
+                  for head, minutes, count, shown in (("r2", 20, 3, "a release you signed"), ("ee" * 20, 5, 0, f"NOT a release you signed: {'ee' * 6}")):
+                      store_sql(
+                          'INSERT INTO "deploy_head" ("head", "unreleased", "unreleased_since", "ts") VALUES '
+                          f"('{head}', {count}, {'to_timestamp(' + str(now - DAY) + ')' if count else 'NULL'}, to_timestamp({now - 60 * minutes}))",
+                          "devloop",
+                          netrc="collector",
+                      )
+                      (state,) = view_rows(view["release"])
+                      waiting = f"{count}, the oldest merged {cv_minute(now, 24)}" if count else "none"
+                      assert state["newest_release"] == f"release 2, main {CV_COMMITS[3][:12]}", state
+                      assert (state["signed"], state["merges_waiting"], state["deploy_head"]) == (cv_minute(now, 5), waiting, shown), state
+                      print(f"release: {state}")
+                  assert by_clock[0]["newest_release"] != state["newest_release"], "mutant newestByClock accepted"
+                  print("mutant newestByClock rejected")
+                  rejected = [row for row in view_rows(view["rejections"]) if row["server"].startswith("cv-")]
+                  assert [(r["server"], r["release"], r["reason"]) for r in rejected] == [
+                      ("cv-rejected", "release 2", "unit demo failed"),
+                      ("cv-late", "release 1", "an older one"),
+                  ], rejected
+                  # A release whose commit no stored build carries.
+                  store_sql(cv_release(now, 3, 5, 1), "devloop", netrc="collector")
+                  unknown = by_host(servers)["cv-now"]
+                  assert unknown[:3] == (
+                      "unknown", f"release 2, main {CV_COMMITS[3][:12]}",
+                      "no build of that release for this server is on record, so it may run it already",
+                  ), unknown
+                  links = DASHBOARDS["change-flow"]["spec"]["panels"]["deploys"]["spec"].get("links", [])
+                  assert [link["url"] for link in links] == ["/projects/fleet/dashboards/fleet-convergence"], links
+                  ok(f"{len(expected_hosts)} servers read as expected, and the change-flow view's deploys panel links to the view")
+
+              with subtest("18: the dev-loop view's old address redirects to the change-flow view"):
                   answer = machine.succeed(
                       f"curl -sS -o /dev/null -w '%{{http_code}} %{{redirect_url}}' -H 'Host: {DOMAIN}' "
                       f"'{NGINX}/projects/fleet/dashboards/devloop?start=7d'"
