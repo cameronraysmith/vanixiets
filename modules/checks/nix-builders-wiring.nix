@@ -326,6 +326,8 @@
           "uid-range"
         ];
       };
+      # Neither aarch64-linux nor nixos-test, so that no dispatcher starts
+      # stibnite's VM or a vmTests.aarch64-darwin test.
       toStibnite = expectedDispatch {
         builder = "stibnite";
         systems = [ "aarch64-darwin" ];
@@ -337,9 +339,26 @@
         ];
       };
 
+      # stibnite's own VM. kvm and nixos-test stay out: it runs no test.
+      toLinuxBuilder = {
+        name = "linux-builder";
+        value = {
+          hostName = "linux-builder";
+          protocol = "ssh-ng";
+          sshUser = "builder";
+          sshKey = "/etc/nix/builder_ed25519";
+          systems = [ "aarch64-linux" ];
+          maxJobs = 4;
+          speedFactor = 1;
+          supportedFeatures = [ "big-parallel" ];
+          mandatoryFeatures = [ ];
+        };
+      };
+
       stibniteDispatch = [
         toMagnetite
         toPyrite
+        toLinuxBuilder
       ];
       magnetiteDispatch = [ toStibnite ];
       pyriteDispatch = [

@@ -23,6 +23,7 @@ in
         darwin-workstation
         casks
         colima
+        linux-builder
         shared-reference-tree
       ];
 
@@ -104,6 +105,9 @@ in
       # dispatches native x86_64-linux work to magnetite and x86_64-linux kvm
       # work to pyrite, the fleet's only /dev/kvm, and serves aarch64-darwin
       # builds to magnetite and pyrite through nix-grpc-daemon, on battery or AC.
+      # aarch64-linux work goes to a VM on this Mac, booted per build
+      # (modules/darwin/linux-builder.nix); neither magnetite nor pyrite is
+      # offered that system.
 
       # Colima for OCI container management
       services.colima = {
