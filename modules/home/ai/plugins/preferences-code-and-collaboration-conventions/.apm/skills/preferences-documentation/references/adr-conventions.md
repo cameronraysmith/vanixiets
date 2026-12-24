@@ -1,96 +1,57 @@
 # ADR authoring conventions
 
-Architecture Decision Records capture the reasoning behind architecturally significant choices.
-These conventions govern the structure, lifecycle, and authoring discipline for ADRs stored in `docs/development/architecture/adrs/`.
-Source material: Richards/Ford, *Fundamentals of Software Architecture* ch 21.
-
-## Section structure
-
-Every ADR contains seven sections in this order.
-Maintain this structure consistently across all ADRs to enable comparison and review.
-
-1. *Title* — a sequential number and short descriptive phrase that removes ambiguity about the nature and context of the decision. Write `ADR-NNNN: Descriptive Phrase` in the form the documentation system uses for titles, a first-level heading or a frontmatter `title:` (markdown formatting conventions in SKILL.md). Example: `ADR-0042: Use of Asynchronous Messaging Between Order and Payment Services`.
-
-2. *Status* — one of: Proposed, Accepted, or Superseded. Include the date. Optionally include Scope (the area the decision covers) and Related (links to the ADRs it builds on or affects) as list fields beside the status, for example `- **Scope**: Data storage`.
-
-3. *Context* — the forces and constraints driving the decision. Describe the situation creating the decision pressure, the area of architecture being decided upon, and the alternatives under consideration. Concise but sufficient for a reader encountering this decision for the first time.
-
-4. *Decision* — the decision itself, stated in affirmative commanding voice ("We will use..." not "I think..."). Include both technical and business justification. Understanding *why* the decision was made matters more than describing *how* to implement it. Business justifications typically fall into four categories: cost, time to market, user satisfaction, and strategic positioning. If a business justification cannot be articulated, reconsider whether the decision should be made.
-
-5. *Consequences* — trade-off analysis covering positive, negative, and neutral impacts. Organize using labeled subsections (Positive, Negative, Neutral). This section forces evaluation of whether negative impacts outweigh benefits.
-
-6. *Compliance* — how the decision will be measured and governed. Specify whether compliance is verified through manual review or automated checks. In a Nix infrastructure context, automated compliance maps to `nix flake check`, NixOS module system assertions, CI workflow validations, or property-based tests rather than traditional software fitness functions like ArchUnit.
-
-7. *Notes* — metadata: original author, approval date, approved by, superseded date, last modified date, modified by, last modification description.
-
-## File naming and storage
-
-Store ADRs in `docs/development/architecture/adrs/` with zero-padded four-digit numbers and descriptive kebab-case slugs: `0042-asynchronous-messaging.md`.
-Maintain an `index.md` in the same directory as a categorized navigation hub.
-For decisions that span multiple repositories, store the ADR in the repository that owns the primary implementation and cross-reference from affected repositories.
-
-## Status lifecycle
-
-ADRs progress through a defined lifecycle.
-
-*RFC* is an optional pre-stage used when a decision benefits from structured feedback before formal proposal.
-Set a deadline for the RFC period.
-After the deadline, analyze comments, adjust the decision, and advance to Proposed or Accepted.
-
-*Proposed* indicates the decision awaits approval from the relevant governance or review process.
-
-*Accepted* means the decision is ratified and ready for implementation.
-
-*Superseded* marks a decision that has been replaced by a subsequent ADR.
-When superseding, update both records: mark the old ADR "Superseded by ADR-NNNN" and the new ADR "Accepted, supersedes ADR-NNNN."
-This bidirectional link prevents re-litigating previously-rejected alternatives.
-Only Accepted ADRs can be superseded; Proposed ADRs are modified in place rather than superseded.
-
-## Commanding voice
-
-State decisions in affirmative commanding voice throughout the Decision section.
-Write "We will use asynchronous messaging between services" rather than "I think asynchronous messaging would be the best choice."
-The commanding voice makes clear that a decision has been made, by whom, and what it entails.
-This convention applies to the Decision section specifically; the Context section naturally uses descriptive rather than commanding language.
+For architecture decision records in `docs/development/architecture/adrs/`.
+The structure follows Richards and Ford, *Fundamentals of Software Architecture*, chapter 21.
 
 ## What constitutes an architecturally significant decision
 
-Not every technical choice warrants an ADR.
-In an infrastructure-as-code context, architecturally significant decisions include changes to deployment topology, module composition patterns, secrets management strategy, network configuration, and platform selection.
-Individual package additions, routine configuration adjustments, and implementation details within an established pattern do not qualify.
+In infrastructure as code: deployment topology, how modules are composed, how secrets are managed, network configuration, choice of platform.
+Not: adding a package, a routine setting, a detail within an established pattern.
+If you cannot give both a technical and a business reason, the decision may not need a record, or the proposed standard may not need to exist.
 
-The qualification test from Richards/Ford applies: if the decision cannot be justified with both a technical and business rationale in the Decision section, it may not be architecturally significant enough to warrant an ADR.
-Use ADRs to qualify whether a proposed standard should exist. If the architect cannot articulate the justification, reconsider the standard.
+## Section structure
+
+Seven sections, always in this order, so that records can be compared.
+
+1. *Title*: `ADR-NNNN: Descriptive phrase`, which leaves no doubt what is decided, for example `ADR-0042: Asynchronous messaging between order and payment services`. A first-level heading or a frontmatter `title:`, as `SKILL.md` §"Markdown formatting conventions" says.
+2. *Status*: Proposed, Accepted or Superseded, with the date. Optional list fields beside it: `- **Scope**: Data storage`, and `Related` with links to the records it builds on or affects.
+3. *Context*: the situation that forces a decision, the area it concerns, and the alternatives considered, enough for a reader who meets the question for the first time.
+4. *Decision*: what is decided, and why. The why matters more than how it is implemented. Give the technical and the business reason; the business reason is usually cost, time to market, user satisfaction or strategic position. If there is none, reconsider the decision.
+5. *Consequences*: subsections Positive, Negative and Neutral, so that it becomes visible whether the benefits outweigh the costs.
+6. *Compliance*: how it is checked that the decision is kept, by review or automatically. In a Nix repository that is `nix flake check`, a module assertion, a CI check or a property-based test.
+7. *Notes*: original author, approval date, approved by, superseded date, last modified date, modified by, what the last modification was.
+
+## Commanding voice
+
+The Decision section commands: "We will use asynchronous messaging between services", not "I think asynchronous messaging would be the best choice".
+The Context section describes.
+
+## File naming and storage
+
+- A four-digit number with leading zeros and a kebab-case name: `0042-asynchronous-messaging.md`.
+- `index.md` in the same directory lists the records by category.
+- A decision that spans repositories is stored in the one that holds the main implementation, and the others refer to it.
+
+## Status lifecycle
+
+- *RFC*, optional, before a proposal that needs structured feedback: set a deadline, then evaluate the comments, adjust, and move on to Proposed or Accepted.
+- *Proposed*: awaits approval by a person, in the repository's review process where it has one; an agent never marks a record accepted on its own. It is changed in place, never superseded.
+- *Accepted*: approved and ready to implement. Only an accepted record can be superseded.
+- *Superseded*: update both records, the old one to "Superseded by ADR-NNNN" and the new one to "Accepted, supersedes ADR-NNNN". The link in both directions keeps rejected alternatives from being argued again.
 
 ## Antipatterns
 
-Three antipatterns undermine effective architectural decision-making.
-
-*Covering Your Assets* occurs when decisions are avoided or deferred out of fear of being wrong.
-The countermeasure is deciding at the last responsible moment: the point where the cost of deferring exceeds the risk of deciding with incomplete information.
-When presenting architectural options, identify where on the cost-risk curve the decision currently sits.
-If sufficient information exists, recommend a decision.
-If not, identify what information would reduce risk and propose how to gather it.
-
-*Groundhog Day* occurs when people endlessly re-discuss a decision because they do not understand why it was made.
-The root cause is insufficient justification, particularly missing business justification.
-This is the primary reason every Decision section must include business rationale, and the primary value of maintaining ADRs at all.
-
-*Email-Driven Architecture* occurs when decisions are communicated via email or chat rather than linked from a single system of record.
-This creates multiple inconsistent copies and makes updates unreliable.
-When communicating decisions, reference the ADR location (file path in the repository) rather than inlining the full decision content.
-Notify only directly impacted stakeholders.
+- *A decision put off for fear of being wrong.* Decide at the last responsible moment, when waiting costs more than deciding with incomplete information. When you present options, say whether that point is reached: if so, recommend one; if not, say what information is missing and how to get it.
+- *A decision discussed again and again*, because nobody knows why it was made. The missing part is usually the business reason.
+- *A decision spread by mail or chat.* Copies diverge. Point to the record's path instead of repeating its content, and notify only those directly affected.
 
 ## Reconciling existing ADR collections
 
-A repository can hold ADR collections with divergent conventions, for example formal ADRs in `docs/development/architecture/adrs/` and working-note ADRs with a simpler structure and different naming under `docs/notes/`.
-These conventions prescribe the formal structure.
-Working-note ADRs follow the `docs/notes/` lifecycle described in SKILL.md: they should eventually be migrated to the formal structure or discarded when no longer relevant.
+A repository can hold formal records and simpler ones among the working notes.
+These conventions are for the formal ones.
+Records in `docs/notes/` follow the lifecycle in `SKILL.md` §"Working notes": they are moved into the formal structure or deleted.
 
 ## Relationship to architecture diagrams
 
-ADRs and architecture diagrams are complementary perspectives on the same architectural artifact.
-Diagrams visualize the structure and relationships; ADRs document the reasoning behind those structures.
-When an ADR describes a decision that affects system topology, deployment architecture, or component relationships, cross-reference the relevant architecture diagrams.
-When architecture diagrams depict structures resulting from deliberate decisions, reference the governing ADR.
-For diagramming conventions, see `preferences-architecture-diagramming` when available.
+A record of a decision that affects topology, deployment or the relations between components links the diagrams that show it, and those diagrams name the record.
+Diagram conventions are in `preferences-architecture-diagramming`.

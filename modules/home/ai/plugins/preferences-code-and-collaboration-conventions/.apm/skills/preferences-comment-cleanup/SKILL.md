@@ -83,4 +83,4 @@ Copy it to the target repository root as `.uncomment.toml` and treat it as a tar
 ## Cross-links
 
 The owning policy this skill enforces is `preferences-style-and-conventions` §"Code comments".
-For the sibling cleanup workflow see `preferences-git-history-cleanup`; for severity grading and adversarial verification of proposed cuts see `preferences-validation-assurance`; for the classification fan-out see `dispatching-parallel-agents` and `preferences-workflow-orchestration-algebra`; and the tool itself is upstream's [uncomment](https://github.com/polylint/uncomment).
+For the sibling cleanup workflow see `preferences-git-history-cleanup`; for severity grading and adversarial verification of proposed cuts see `preferences-validation-assurance`; for the classification fan-out see `dispatching-parallel-agents`; and the tool itself is upstream's [uncomment](https://github.com/polylint/uncomment).
