@@ -24,6 +24,10 @@
           key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINdO9rInDa9HvdtZZxmkgeEdAlTupCy3BgA/sqSGyUH+";
           validBefore = "20261114195233Z";
         }
+        {
+          key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKd5hNEaVt211IdzB5EVWBlciuRoB2yWwPcj7E1p3RXl";
+          validBefore = "20261224160906Z";
+        }
       ];
     };
     aggregates =
