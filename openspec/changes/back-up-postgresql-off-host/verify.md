@@ -57,3 +57,83 @@ The `config.tf.json` derivation of `packages.x86_64-linux.terraform` has `cloudf
   - the snapshot paths are `alpha.sql`, `beta.sql` and `globals.sql`;
   - both `backup.prom` and the published `postgresql-backup.prom` hold `1795113857`, after the test's start.
 - `vmTests.x86_64-linux.postgresql-backup-restore.prepareStartsNoDumps` builds. The mutant's own run failed with `AssertionError: sentinel missing: the snapshot holds a dump older than the backup run`, with restored `alpha` at 500 rows against 501 recorded.
+
+## 1.1, 1.5 and 5.3 On main
+
+Read on `main` at `4a6f8205a80e` on 2026-12-24:
+- 1.1: `flake.lib.postgresqlBackup` and `flake.lib.postgresqlBackupObligations` are in `modules/nixos/postgresql-backup.nix`; 1.2, 1.3 and 1.6 above show the judge's behaviour.
+- 1.5: magnetite's `notifiedUnits` holds the eight backup units, and the two dataset oneshots reach it through `flake.lib.zfsBootInvariants.magnetite`. The merge queue requires `nixos-magnetite`, `fleet-alert` and `otel-envelope` to build.
+- 5.3: the module's header and the runbook both name `vmTests.x86_64-linux.postgresql-backup-restore` as the test to rerun.
+
+## 7.4 Off-host drill
+
+Run by the operator on stibnite on 2026-12-23 at 23:19 America/New_York (2026-12-24 04:17 UTC): passed, 26 of 26 judgements, 103 s.
+The transcript follows; only the temporary directory and the log's own path are shortened.
+The script was the one now at `scripts/postgresql-restore-drill/`, which differs only in where it keeps its comparison values and logs, in how `expected.sh` takes its directory, and in comments.
+Against the real bucket it has not yet run in this form.
+
+```text
+== Preparing (no key needed yet)
+comparison values: night of 2026-12-23 (UTC), the only thing here that came from magnetite
+scratch volume: encrypted, not indexed, not backed up: $TMPDIR/pgdrill.YyCgoS/v
+repository: https://github.com/cameronraysmith/vanixiets at 4a6f8205a80e
+from the repository's nixpkgs: postgres (PostgreSQL) 16.16, restic 0.20.0, sops 3.13.3
+scratch server: private socket only, listen_addresses is ''
+   (9 s)
+
+== Unlocking and fetching from the bucket
+NOW: type the PIN when asked, then touch the key when it blinks. This happens for two values,
+     so 2 touches; the PIN once, or twice if it is asked again. Nothing on screen asks for the touch.
+both values opened (14 s). You are done; the rest runs alone.
+snapshot 07bd9c14 of 2026-12-23T02:40:21, one of 11
+restic check, reading every byte: no errors were found (17 s)
+restored 677 MB (6 s)
+information: the bucket holds 98 objects, 1074576210 bytes
+information: asked for the bucket's expiry rules with this key: HTTP 403
+credentials forgotten: the process that held them has ended; they were never written to disk, an environment or a command line
+   (39 s)
+
+== Loading into the scratch server
+pass  the snapshot of 2026-12-23 is present and lists all seven files
+pass  restic check --read-data
+pass  roles load with no error but the expected 'role "postgres" already exists' (0 others)
+pass  gitea loads without an error (1 s)
+pass  gitea-mq loads without an error (0 s)
+pass  matrix-synapse loads without an error (0 s)
+pass  niks3 loads without an error (13 s)
+pass  nixbot loads without an error (26 s)
+pass  omnigent loads without an error (0 s)
+   (40 s)
+
+== Comparing with magnetite's dump files of 2026-12-23
+pass  gitea.sql: SHA-256 equals magnetite's file
+pass  gitea-mq.sql: SHA-256 equals magnetite's file
+pass  matrix-synapse.sql: SHA-256 equals magnetite's file
+pass  niks3.sql: SHA-256 equals magnetite's file
+pass  nixbot.sql: SHA-256 equals magnetite's file
+pass  omnigent.sql: SHA-256 equals magnetite's file
+pass  globals.sql: SHA-256 equals magnetite's file
+pass  roles: 9 restored, 9 expected
+pass  no unexpected database
+pass  gitea: 117 tables, 795 rows; 0 tables with a wrong count or checksum
+pass  gitea-mq: 5 tables, 1393 rows; 0 tables with a wrong count or checksum
+pass  matrix-synapse: 177 tables, 1484 rows; 0 tables with a wrong count or checksum
+pass  niks3: 10 tables, 899914 rows; 0 tables with a wrong count or checksum
+pass  nixbot: 15 tables, 1312319 rows; 0 tables with a wrong count or checksum
+pass  omnigent: 27 tables, 2654 rows; 0 tables with a wrong count or checksum
+   (3 s)
+
+== Gitea itself reads its restored database
+pass  gitea doctor opens the database, accepts its schema version and finishes its consistency check
+pass  gitea lists 3 accounts, the database holds 3
+   (1 s)
+
+== Clean-up
+nothing left: no scratch server, no mounted volume, no attached image, no directory $TMPDIR/pgdrill.YyCgoS
+
+RESULT: PASSED: all six databases and the roles came back from the off-host copy of 2026-12-23 (103 s in all)
+```
+
+What it leaves open:
+- 7.3: the backup key may not read the bucket's expiry rules (HTTP 403), so their absence is still to be read in the dashboard. The bucket held 98 objects, 1,074,576,210 bytes, at that time.
+- The drill used the backup job's own bucket key, which may also write. The script only reads: restic runs with `--no-lock`.

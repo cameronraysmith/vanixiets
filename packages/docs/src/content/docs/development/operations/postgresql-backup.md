@@ -145,38 +145,86 @@ After a reinstall, the services' modules create their databases empty at Postgre
 4. For each database: `sudo -u postgres dropdb '<db>'`, then load its dump as in "Restoring one database in place".
 5. Reindex where `PostgresqlCollationDrift` names a database, start the services, and remove `/tmp/r`.
 
-## The off-host drill
+## Restoring without magnetite
 
-This proves that a checkout and the operator's identity are enough to read the backups without magnetite (task 7.4).
-Run it on a workstation with magnetite untouched. Nothing secret is written to disk or placed on a command line: the key comes from process substitution, the password from a command restic runs.
+A checkout, a root key (a YubiKey with its PIN) and the bucket are enough to read the backups on a workstation.
+Each of the two values takes one touch of the key, and nothing on screen asks for it: the key blinks.
 
 ```bash
 cd vanixiets   # a checkout of main
-set -a; source <(clan vars get magnetite postgresql-backup-r2/env); set +a
-export RESTIC_PASSWORD_COMMAND="clan vars get magnetite postgresql-backup-restic/password"
+vars=vars/per-machine/magnetite
+export RESTIC_PASSWORD="$(with-root-key --alone sops decrypt $vars/postgresql-backup-restic/password/secret)"
+set -a; source <(with-root-key --alone sops decrypt $vars/postgresql-backup-r2/env/secret); set +a
 export RESTIC_REPOSITORY=s3:https://1ece4a9a8f092f8cbdd679d22b9ecb1f.r2.cloudflarestorage.com/sciexp-postgresql-backup/magnetite
-restic() { nix shell nixpkgs#restic -c restic -o s3.bucket-lookup=path -o s3.region=auto "$@"; }
+restic() { nix run nixpkgs#restic -- -o s3.bucket-lookup=path -o s3.region=auto "$@"; }
 restic snapshots
-restic restore latest --target /tmp/drill \
-  --include /var/backup/postgresql-nightly/globals.sql \
-  --include /var/backup/postgresql-nightly/omnigent.sql
+restic restore latest --target /tmp/r
+unset RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 ```
 
-Load it into a throwaway PostgreSQL of the same major (16 on magnetite) and count the rows of one table:
+Then load the files as in "Restoring everything onto a rebuilt host", and remove `/tmp/r`, which holds private data in plain text.
+
+## The off-host drill
+
+The drill restores all six databases and the roles from the bucket into a scratch PostgreSQL on a Mac, compares them with magnetite's own dump files of the same night, and deletes everything again.
+The script is `scripts/postgresql-restore-drill/drill.sh`.
+
+### When to run it
+
+Twice a year, in June and in December, and also after:
+- a new PostgreSQL major version;
+- a change of the backup tool, or of how the job uses it;
+- new keys for the bucket or the repository.
+
+### Running it
+
+It needs a Mac with a root key plugged in, `with-root-key` on the `PATH`, 15 GB of free disk, and SSH to magnetite for the comparison values.
+See first how many PIN tries the key has left; `PIN tries remaining` is normally `3/3`:
 
 ```bash
-nix shell nixpkgs#postgresql_16 -c bash -euc '
-  initdb -U postgres -D /tmp/drill/pg >/dev/null
-  pg_ctl -D /tmp/drill/pg -o "-k /tmp/drill -c listen_addresses=" -l /tmp/drill/pg.log start
-  psql -X -h /tmp/drill -U postgres -d postgres -f /tmp/drill/var/backup/postgresql-nightly/globals.sql
-  psql -X -h /tmp/drill -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/drill/var/backup/postgresql-nightly/omnigent.sql
-  psql -X -h /tmp/drill -U postgres -d omnigent -c "SELECT count(*) FROM <table>"
-  pg_ctl -D /tmp/drill/pg stop'
-rm -rf /tmp/drill
-unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY RESTIC_PASSWORD_COMMAND
+ykman piv info
 ```
 
-Compare the count with the same query on magnetite at the snapshot's time, and record the transcript in the change's `verify.md`.
+Then run the script from a fresh clone, so that it is the version on `main` and not a checkout's edited copy.
+The command works in bash and in fish:
+
+```bash
+git clone --depth 1 https://github.com/cameronraysmith/vanixiets /tmp/restore-drill && /tmp/restore-drill/scripts/postgresql-restore-drill/drill.sh
+```
+
+1. The script reads the comparison values of the last night from magnetite, read-only, unless it has some that are at most 5 days old.
+2. When it says `NOW`, type the PIN if asked and touch the key when it blinks. Two values are opened, so there are two touches; the PIN is asked once or twice. If no PIN prompt appears within about 15 seconds and the key is not blinking, press Ctrl-C and type nothing.
+3. After `You are done` it runs alone. The last line is the result. A run takes about two minutes.
+
+It refuses to start between 02:20 and 02:55 UTC, while the nightly backup runs.
+Afterwards remove the clone with `rm -rf /tmp/restore-drill`.
+The logs, which hold names, counts and checksums but no row and no secret, stay in `~/.local/state/postgresql-restore-drill/runs`.
+
+### What it proves
+
+`PASSED` means that all of this held for the night compared:
+- the public repository, a root key, the bucket and nixpkgs were enough to restore; magnetite supplied only the values to compare with;
+- the snapshot holds all seven files, and `restic check --read-data` read every byte without an error;
+- the roles load with one error, `role "postgres" already exists`, and the six databases with none;
+- every file's SHA-256, and every table's row count and checksum, equal those of magnetite's dump files of that night;
+- Gitea opens its restored database, accepts its schema version and lists as many accounts as the database holds.
+
+A pass holds for the script at the commit its log names on the line `repository:`, which is the script that ran when it was started from a fresh clone as above.
+
+### What it does not prove
+
+- That the services run again. What "What is and is not backed up" lists as not backed up is still missing.
+- That a rebuilt host takes the data. The scratch server runs on macOS, whose text collation differs from the host's.
+- That any other night in the repository loads. `restic check` covers all of them, the load only one.
+- That the bucket has no expiry rule. The backup key may not read the bucket's settings (HTTP 403); look in the Cloudflare dashboard, under the bucket's Settings, Object lifecycle rules.
+
+### After a failure
+
+- `FAILED`: the copy came back but is incomplete or different; the `FAIL` lines name the database and the table. Keep magnetite's own dump files until the cause is known. If only tables with a time column fail, and only on their checksum, suspect the time zone: the drill reads times in UTC, as magnetite's server writes them.
+- `NOT COMPLETED`: nothing was shown either way, and the log names the step. A refused bucket key or a wrong repository password would also stop a real restore, so fix it at once.
+
+The script forgets the credentials before it loads anything, keeps the data only on an encrypted disk image, and deletes the image at the end, also after an error or Ctrl-C.
+A killed script or a crash skips the clean-up; then run `drill.sh --clean-up`.
 
 ## Never regenerate postgresql-backup-restic
 
