@@ -3,13 +3,15 @@
 # agent-session collector would send to the store and to Langfuse. The
 # collector runs in the sandbox with its real settings but file exporters.
 # The mutant lacks `private-key-body` and the deletion of wrongly typed
-# values, and must leak every case that needs either.
+# values, and must leak every case that needs either. carly-sessions-copy,
+# which runs the same rules, must mask every case as the collector does.
 { self, ... }:
 {
   perSystem =
     {
       pkgs,
       lib,
+      self',
       system,
       ...
     }:
@@ -88,15 +90,23 @@
                 pkgs.openssh
                 pkgs.openssl
                 pkgs.opentelemetry-collector-contrib
-                pkgs.python3
+                (pkgs.python3.withPackages (p: [ p.google-re2 ]))
               ];
+              rules =
+                assert lib.assertMsg (
+                  lib.length settings.processors."transform/agent-session-mask".log_statements == 2
+                ) "agent-session-mask: the collector applies a mask carly-sessions-copy does not know";
+                json.generate "agent-session-mask-rules.json" {
+                  inherit (session) credentialPatterns encodedBlobPattern;
+                };
+              copyModule = self'.packages.carly-sessions-copy.module;
               masked = json.generate "agent-session-mask.json" sandboxed;
               mutant = json.generate "agent-session-mask-mutant.json" weakened;
               # Ordinary source text with long identifiers.
               sourceText = ../lib/agent-session-collector.nix;
             }
             ''
-              python3 ${./agent-session-mask/run.py} "$masked" "$mutant" "$sourceText"
+              python3 ${./agent-session-mask/run.py} "$masked" "$mutant" "$sourceText" "$rules" "$copyModule"
               touch $out
             '';
       };
