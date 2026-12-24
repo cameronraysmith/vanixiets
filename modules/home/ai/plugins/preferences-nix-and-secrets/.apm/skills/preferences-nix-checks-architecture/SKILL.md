@@ -89,10 +89,10 @@ Local development uses `nix flake check` as the primary validation command, so f
 The tradeoff is that `nix flake check` evaluates all checks sequentially on a single machine, so expensive checks slow the entire pipeline.
 
 `fan-out` means the derivation is exposed as a separate attribute for parallel execution.
-Tools like nix-fast-build and buildbot-nix can distribute fan-out checks across workers, evaluating and building each independently.
+Tools like nix-fast-build and nixbot can distribute fan-out checks across builders, evaluating and building each independently.
 Fan-out checks still appear under `checks.<system>` but are designed for granular scheduling rather than monolithic evaluation.
-nix-fast-build evaluates derivations in parallel and distributes builds across remote builders, making it the natural choice for CI pipelines with multiple workers.
-buildbot-nix goes further by evaluating the flake once, then scheduling individual derivation builds as independent buildbot steps with their own status reporting and retry logic.
+nix-fast-build evaluates derivations in parallel and distributes builds across remote builders from one command, which suits a developer's machine and a CI runner that only executes commands.
+nixbot, a CI service, goes further by evaluating the flake once, then building each attribute through the nix daemon and its remote builders, with a separate log, failure status and restart for each.
 
 `effect` means the operation has side effects: deploying, publishing, pushing artifacts, or mutating external state.
 Effect operations never belong in `nix flake check` because they are not hermetic and their success depends on external state.
@@ -102,7 +102,7 @@ They run in CI pipelines as post-check steps gated by the success of pure checks
 `flake-check-native` and `fan-out` compose naturally.
 A check can be both: it runs under `nix flake check` locally and fans out in CI.
 `effect` is mutually exclusive with both because side effects break the purity contract.
-The composition table is straightforward: a derivation that is both flake-check-native and fan-out runs locally via `nix flake check` and in CI via nix-fast-build or buildbot-nix.
+The composition table is straightforward: a derivation that is both flake-check-native and fan-out runs locally via `nix flake check` and in CI via nixbot, or via nix-fast-build where a workflow runner does the building.
 A derivation that is fan-out only (not flake-check-native) is too expensive for local runs but still distributes in CI.
 This is appropriate for NixOS VM tests and Playwright e2e tests that require specialized hardware or take minutes to complete.
 
@@ -372,7 +372,7 @@ Nspawn passes a class of regressions that fail under full QEMU because a contain
 Conversely, the heavier regulators do not subsume the lighter ones in terms of where they live in the development loop: process-compose's developer-host portability is valuable precisely because it runs on Darwin where the heavier regulators cannot.
 The right composition is concentric envelopes with different cadences, not a single chosen regulator.
 
-The PR cycle in `nix-flake-pr-cycle` exercises the closure operator over whichever regulators the project has wired into `checks.<system>`; buildbot's flake-check matrix runs them as fanout, so adding a heavier regulator costs build minutes but not orchestration effort.
+The PR cycle in `nix-flake-pr-cycle` exercises the closure operator over whichever regulators the project has wired into `checks.<system>`; a CI service such as nixbot builds them as fanout, so adding a heavier regulator costs build minutes but not orchestration effort.
 The decision to escalate is therefore principally about whether the additional confidence is worth the build cost, not about whether the CI infrastructure can accommodate it.
 
 See `references/process-compose-checks.md` for the full treatment of the application-composition regulator, `references/nixos-vm-tests.md` for the nspawn and full-QEMU regulators, and `preferences-compositional-continuous-verification` for the operating-envelope-plus-regulator framing.
@@ -499,7 +499,7 @@ The following skills provide complementary context:
 
 - `preferences-nix-development` covers flake conventions, module structure, and derivation best practices that underpin check derivation design, the import-from-derivation prohibition that keeps evaluation free of builds, and the mechanism for instantiating one nixpkgs per system that "One package set per system" depends on.
 - `preferences-validation-assurance` provides the theoretical foundations for test design: the severity criterion (would this test fail under plausible incorrect implementations?) and the confidence promotion chain (how evidence accumulates across check categories). The 8 check categories in this skill map to confidence levels in the validation assurance framework: format and lint provide low confidence (style correctness), type-check and unit-test provide medium confidence (behavioral correctness), integration/e2e and nix-infrastructure provide high confidence (system-level correctness), and build/eval provides baseline confidence (the code compiles). "Operationalizing integrity" and `references/check-vacuity.md` apply the severity criterion to the checks themselves.
-- `preferences-nix-ci-cd-integration` covers nix-eval-jobs, nix-fast-build, and buildbot-nix, the pipeline in which the evaluation cost described in "Evaluation cost as a design constraint" is paid per worker; `references/evaluation-cost.md` gives the protocol for measuring it.
+- `preferences-nix-ci-cd-integration` covers nix-eval-jobs, nix-fast-build, and nixbot, the pipeline in which the evaluation cost described in "Evaluation cost as a design constraint" is paid per worker; `references/evaluation-cost.md` gives the protocol for measuring it.
 - `preferences-algebraic-laws` covers property-based testing approaches for generating high-severity evidence, relevant when designing checks that go beyond example-based assertion. Property-based tests can be wrapped as nix check derivations using the same patterns described in `references/derivation-patterns.md`.
 - `preferences-production-readiness` covers CI/CD pipeline integration, progressive delivery, and how checks gate deployment. The composition rules in this skill (flake-check-native, fan-out, effect) align with the production readiness stages: local development uses flake-check-native, CI uses fan-out, and deployment uses effects gated by check success.
 - `preferences-compositional-continuous-verification` — theoretical anchor for the meta-property hierarchy and the closure-operator framing

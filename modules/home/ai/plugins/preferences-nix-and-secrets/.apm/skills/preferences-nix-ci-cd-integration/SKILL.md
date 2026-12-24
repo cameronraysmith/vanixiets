@@ -2,14 +2,14 @@
 name: preferences-nix-ci-cd-integration
 description: >
   Integrate nix flake checks into CI/CD pipelines via nix-eval-jobs, nix-fast-build,
-  and buildbot-nix. Use when designing CI pipelines for nix-based repositories,
+  and nixbot. Use when designing CI pipelines for nix-based repositories,
   migrating from hand-crafted CI matrices to nix-native check fanout, configuring
-  buildbot-nix project registration, or planning binary cache strategy. Also load
+  nixbot for a repository, or planning binary cache strategy. Also load
   when sizing nix-eval-jobs evaluation workers and memory budgets (stock or an
   alternative evaluator such as iets), when reading
   nix-eval/nix-build statuses or cached attributes
   before merging, when working with the merge queue, or when the two-phase
-  migration pattern (GHA+nix-fast-build to buildbot-nix delegation) or the effect
+  migration pattern (GHA+nix-fast-build to nixbot delegation) or the effect
   execution strategy decision (platform-native vs nix-native effects) is relevant.
 ---
 
@@ -22,7 +22,7 @@ This skill covers where and how to run those checks: the tools, the migration pa
 The content is organized around the lifecycle of a CI pipeline for a nix-based repository.
 The nix-native CI principle establishes the architectural foundation.
 nix-eval-jobs and nix-fast-build provide the execution machinery.
-buildbot-nix provides the self-hosted runner.
+nixbot provides the self-hosted runner.
 The two-phase migration pattern provides the transition path from existing CI to the nix-native model.
 The effect execution strategies cover continuous delivery.
 The binary cache strategy covers build artifact management.
@@ -35,12 +35,12 @@ The merge-confidence feedback loop covers how those signals are read to decide t
 The foundational insight is that `nix flake check` defines the entire validation surface of a repository as a set of pure derivations.
 Once checks are expressed as flake attributes, the question of *where* they run becomes a deployment-time decision independent of the check definitions themselves.
 
-The same checks run under `nix flake check` on a developer's laptop, under nix-fast-build in a GitHub Actions workflow, and under buildbot-nix on a self-hosted server.
+The same checks run under `nix flake check` on a developer's laptop, under nix-fast-build in a CI workflow, and under nixbot on a self-hosted server.
 No check logic lives in CI workflow YAML.
 No build matrix duplicates what the flake already declares.
 The CI runner is a thin shell that invokes nix tooling against the flake's check surface.
 
-This decoupling means runner selection (GitHub Actions, buildbot-nix, Hercules CI, Garnix) does not affect check design.
+This decoupling means runner selection (nixbot, GitHub Actions, Hercules CI, Garnix) does not affect check design.
 A repository can migrate from one runner to another without modifying any nix code.
 The migration affects only the CI configuration layer, not the validation layer.
 
@@ -141,48 +141,30 @@ The `ci-build-category.sh` script must be updated whenever the flake's output st
 nix-fast-build discovers the output structure dynamically from the flake, so structural changes require no CI workflow updates.
 
 
-## buildbot-nix integration
+## nixbot integration
 
-buildbot-nix is a NixOS module that runs a Buildbot instance configured specifically for nix flake evaluation and building.
-It discovers repositories via forge integration (GitHub, Gitea, or both in dual-forge mode) and evaluates their flake outputs on push and pull request events.
+[nixbot](https://github.com/Mic92/nixbot) is a CI service for flakes, shipped as one NixOS service: it receives forge webhooks, evaluates with nix-eval-jobs, builds through the host's nix daemon and its remote builders, posts statuses, and runs effects.
+It works with GitHub, Gitea and GitLab, and evaluates a repository's checks when its default branch is pushed, when a pull request changes, and when a merge queue pushes a batch branch.
+It is a rewrite of buildbot-nix, which an existing installation may still run; set up nixbot for anything new.
 
-`buildbot-nix.toml` is the per-repo configuration file that lives in the repository root.
-The `attribute` field scopes which flake outputs nix-eval-jobs evaluates.
-It defaults to `"checks"`, which restricts nix-eval-jobs to the `checks` flake output.
-Setting `attribute = "checks.x86_64-linux"` further restricts evaluation to linux checks, avoiding cross-system eval failures on repos that define outputs for systems the buildbot workers cannot build.
-To evaluate additional outputs like packages, set `attribute` explicitly (e.g. a custom path covering the desired output tree).
+`nixbot.toml` is the per-repo configuration file that lives in the repository root, and a repository that is content with the defaults needs none.
+The `attribute` field is the flake attribute path that is evaluated and built.
+It defaults to `"checks"`, for every system that the instance is configured to evaluate and build.
+Setting `attribute = "checks.x86_64-linux"` restricts the repository to one system's checks.
+To build other outputs, such as packages, re-export them under `checks`.
 
-Project registration uses the `build-with-buildbot` GitHub topic (or Gitea topic) as the discovery mechanism.
-Adding this topic to a repository causes buildbot-nix to pick it up on its next scan and begin evaluating pushes.
-No manual registration or API call is required.
-Removing the topic deregisters the project.
-This topic-based discovery allows repository owners to opt in and opt out of buildbot-nix CI without requiring access to the buildbot server configuration.
+A repository is built once the forge App is installed on it, the instance's allowlists do not exclude it, and an admin has enabled it in the web UI or with nixbot's command line, `nbo repo enable`.
 
-In dual-forge mode, buildbot-nix monitors both a GitHub organization and a Gitea instance simultaneously.
-A repository can exist on both forges (mirrored) or exclusively on one.
-The `herculesCI` context provides repository metadata (branch, ref, tag, rev, remoteHttpUrl) that effects can use for forge-specific behavior (e.g., posting status to GitHub but not Gitea, or vice versa).
+Evaluation and building report separately, as `nixbot/nix-eval` and `nixbot/nix-build`, and `nixbot/effects` reports the effects of a flake that defines any.
+An evaluation that fails as a whole (a syntax error, a missing input, an evaluator out of memory) fails `nixbot/nix-eval` without waiting for builds.
+An error in one attribute does not stop the others: that attribute counts as failed in `nixbot/nix-build` and gets a failed status of its own.
 
-The dual-scheduler architecture separates evaluation from building, which is one of buildbot-nix's most practically important design decisions.
-The first scheduler runs nix-eval-jobs to evaluate the flake.
-On evaluation success, it triggers per-attribute build schedulers.
-This separation produces distinct status checks: `buildbot/nix-eval` reports whether the flake evaluates cleanly, and `buildbot/nix-build` reports individual build results.
-Evaluation failures (syntax errors, infinite recursion, missing inputs) are immediately visible without waiting for builds.
-
-The practical consequence is faster feedback on common errors.
-A typo in a nix expression, a missing input, or an infinite recursion in module evaluation are all caught during the evaluation phase, which typically completes in seconds.
-Without the dual-scheduler separation, these errors would only surface after the build scheduler attempts (and fails) to build the derivation, which can take minutes to reach depending on scheduling latency.
-
-`fullyPrivate` mode adds oauth2-proxy in front of the buildbot web UI, requiring OAuth2 authentication for all web access.
-It forces `authBackend` to `httpbasicauth`, which makes `github.enable` default to `false`.
-To retain GitHub commit status posting under `fullyPrivate`, set `github.enable = true` explicitly.
-
-Mergify or similar merge automation gates on the buildbot status checks.
-The typical configuration requires both `buildbot/nix-eval` and `buildbot/nix-build` to succeed, along with any remaining GitHub Actions checks (fast-forward verification, bootstrap checks) before allowing a merge.
-This gating ensures that no PR merges with broken nix evaluation or failing builds, regardless of which runner performs the validation.
+Require these statuses before a merge, along with any remaining GitHub Actions checks.
+Require `nixbot/effects` only where the flake defines effects, because without them it is never posted.
 
 See the "Unified PR check log retrieval" section in the `ci-log-verification` skill for retrieving the logs of a build referenced from a PR check row.
 
-Cross-reference `references/buildbot-nix-configuration.md` for the full `buildbot-nix.toml` schema, GitHub App permissions, worker configuration, and effect pipeline details.
+Cross-reference `references/nixbot-configuration.md` for the full `nixbot.toml` schema, the server's options, GitHub App permissions, builders, effect secrets, merge gating, and moving an existing buildbot-nix installation.
 
 
 ## The two-phase migration pattern
@@ -197,15 +179,15 @@ The deliverable is runner-agnostic validation: the nix layer is complete, and th
 
 Phase 1 is independently valuable even if phase 2 never happens.
 The repository benefits from simplified CI maintenance, per-check failure isolation, JUnit reporting, and the elimination of duplicated builds.
-Projects that do not have access to a self-hosted buildbot-nix instance can remain in phase 1 indefinitely.
+Projects that do not have access to a self-hosted nixbot instance can remain in phase 1 indefinitely.
 
-Phase 2 delegates nix check execution to a self-hosted buildbot-nix instance.
-The repository adds a `buildbot-nix.toml` configuration, registers as a buildbot project via the `build-with-buildbot` topic, and configures merge gating on buildbot status checks.
-GitHub Actions nix-check jobs are either converted to passthrough (forwarding to buildbot results) or removed entirely.
+Phase 2 delegates nix check execution to a self-hosted nixbot instance.
+The repository is enabled in nixbot, adds a `nixbot.toml` where the defaults do not suit it, and gates merges on the nixbot statuses.
+GitHub Actions nix-check jobs are removed once those statuses gate merges.
 Only CD workflows (deploy, release, publish) and platform-specific checks remain in GitHub Actions.
 
-The readiness gate for phase 2 is that the repository must be registered as a buildbot-nix project, confirmed by its appearance in the buildbot project list and successful evaluation of a test push.
-Phase 2 adds value beyond phase 1 in three ways: it moves nix builds off GitHub-hosted runners (which have limited nix store persistence and time limits), it provides a persistent binary cache warm from prior builds (the buildbot worker's nix store is persistent), and it enables nix-native effects (which require the buildbot-nix effect runner).
+The readiness gate for phase 2 is that nixbot has built a test pull request and posted `nixbot/nix-eval` and `nixbot/nix-build` on it.
+Phase 2 adds value beyond phase 1 in three ways: it moves nix builds off GitHub-hosted runners (which have limited nix store persistence and time limits), it keeps the results of earlier builds in the CI host's persistent nix store, and it enables nix-native effects, which nixbot runs.
 
 The boundary between phase 1 and phase 2 is a natural checkpoint for validating the migration.
 Before proceeding to phase 2, verify that the phase 1 CI runs produce identical validation results to the pre-migration CI.
@@ -235,7 +217,7 @@ Migrating a platform-native effect from GitHub Actions to Gitea Actions requires
 ### Nix-native effects
 
 Nix-native effects are defined as derivations with `isEffect = true` in a `herculesCI` or `effects` flake output.
-buildbot-nix discovers effects after all checks pass, following a sequential pipeline: evaluate the flake, build all checks, discover effects, run effects.
+nixbot runs effects after all checks pass, following a sequential pipeline: evaluate the flake, build all checks, discover effects, run effects.
 Effects execute in a bubblewrap sandbox with network access and nix daemon access, mimicking the hercules-ci-agent execution environment.
 The sequential ordering is deliberate: effects should not run if checks fail, because a deployment of broken code is worse than no deployment.
 
@@ -243,12 +225,12 @@ The `runIf` gating pattern is the key design feature that distinguishes nix-nati
 `runIf condition effect` behaves as follows: when the condition is true, the effect executes normally.
 When the condition is false, the effect's `inputDerivation` is still exposed with `isEffect = false` and `buildDependenciesOnly = true`.
 This means all build dependencies of the effect are built and cached, verifying that the deployment *would* succeed, without actually executing the side-effecting operation.
-A deployment gated on `branch == "main"` still has its closure built on every pull request, catching build failures before merge.
+nixbot gives the same property without `runIf`: on a pull request it builds the dependencies of every effect and runs none, unless the repository allows effects there.
 This property is not achievable with platform-native effects, where the deployment either runs or does not, with no intermediate "build but do not execute" state.
 
 The `onSchedule` interface enables recurring effects.
-A `flakeUpdate` effect scheduled via `onSchedule` with `when = { hour = [ 4 ]; dayOfWeek = [ "Mon" ]; }` produces a Buildbot Nightly scheduler that evaluates the flake on the specified schedule, builds any effects, and runs them.
-Changing the schedule in the flake and pushing to the default branch triggers a buildbot reconfig that updates the Nightly scheduler's timing without manual intervention.
+A `flakeUpdate` effect scheduled via `onSchedule` with `when = { hour = [ 4 ]; dayOfWeek = [ "Mon" ]; }` runs every Monday in the hour from 04:00 UTC.
+Changing the schedule in the flake and pushing to the default branch updates the timing without manual intervention, because nixbot reads the schedules again when it builds that branch.
 
 Nix-native effects are appropriate for system deployments (`runNixOS`, `runNixDarwin` over SSH), scheduled operations (flake.lock updates, cache garbage collection), and any effect whose build dependencies benefit from the "verify even when gated off" property.
 
@@ -260,10 +242,10 @@ Use nix-native effects when the build dependencies are substantial and verifying
 NixOS deployments, Darwin deployments, and any operation that builds a system closure are strong candidates.
 The system closure for a NixOS configuration is typically hundreds of megabytes and takes minutes to build.
 Discovering that it fails to build *after* merging to main is substantially more disruptive than discovering it on the PR.
-The `runIf` pattern provides this pre-merge verification automatically.
+nixbot's effect checks, or the `runIf` pattern, provide this pre-merge verification automatically.
 
-Scheduled operations that should produce buildbot-visible results (flake.lock update PRs, cache GC reports) also benefit from the nix-native model.
-The `onSchedule` interface provides cron-like timing with full buildbot visibility: each scheduled run appears in the buildbot UI with build logs, status, and duration.
+Scheduled operations whose results should be visible in CI (flake.lock update PRs, cache GC reports) also benefit from the nix-native model.
+The `onSchedule` interface provides cron-like timing, and each scheduled run appears in nixbot's web UI with its log, status, and duration.
 
 Use platform-native effects when the CI platform itself is the target.
 GitHub release creation, npm publishing, Docker Hub push, and GitHub Pages deployment via platform APIs are naturally expressed as workflow steps.
@@ -287,7 +269,7 @@ It is populated by every `nix build` and `nix flake check` invocation.
 Cache hits are instant (no network) but limited to the machine that performed the build.
 On CI, the nix store's persistence depends on the runner infrastructure.
 GitHub-hosted runners have ephemeral storage, so the nix store is empty at the start of each job.
-Self-hosted runners (including buildbot-nix workers) have persistent storage, so the nix store accumulates builds across jobs and acts as a warm local cache.
+Self-hosted runners (the nixbot host and its remote builders included) have persistent storage, so the nix store accumulates builds across jobs and acts as a warm local cache.
 This persistence difference is one of the practical motivations for phase 2 of the migration pattern.
 
 The *binary cache* is the second tier.
@@ -349,30 +331,31 @@ The justfile recipe is the single source of truth for how a validation or build 
 
 ## Pipeline architecture for multi-system repositories
 
-Repositories that target multiple systems (e.g., `x86_64-linux` and `aarch64-darwin` for a cross-platform tool) face a challenge: a single buildbot worker typically supports only one system.
+Repositories that target multiple systems (e.g., `x86_64-linux` and `aarch64-darwin` for a cross-platform tool) face a challenge: one build host natively supports only one system.
 Three approaches address this.
 
-The *split-attribute* approach uses separate `buildbot-nix.toml` attribute scoping per forge.
-A GitHub-hosted runner evaluates `checks.aarch64-darwin` via nix-fast-build in a GHA workflow, while the buildbot worker evaluates `checks.x86_64-linux`.
-This hybrid retains GHA for systems that buildbot cannot build while delegating the primary system to buildbot.
+The *remote-builder* approach gives the CI host a nix remote builder for each target system.
+nixbot then builds every system in its `buildSystems` from one evaluation, and the repository leaves `attribute` at `checks`.
+An `aarch64-linux` builder on an ARM server and the `x86_64-linux` CI host together cover both linux architectures.
+Darwin systems require a macOS builder, such as a Mac Mini that the CI host can reach.
 
-The *multi-worker* approach provisions buildbot workers for each target system.
-An `aarch64-linux` worker on a Hetzner ARM server and an `x86_64-linux` worker on a standard server together cover both linux architectures.
-Darwin systems require a macOS worker, which is feasible with persistent macOS CI runners (e.g., a Mac Mini connected to the buildbot master).
+The *split-attribute* approach divides the systems between two runners.
+A macOS runner evaluates `checks.aarch64-darwin` via nix-fast-build in a workflow, while nixbot is restricted to `checks.x86_64-linux`.
+This hybrid suits a system for which the CI host has no builder.
 
-Worker-capability heterogeneity is a further fan-out constraint orthogonal to system coverage: VM-based integration checks (`nixosTest`) and nspawn-container checks require the `kvm` and `nixos-test` sandbox features enabled on the nix daemon of any worker tasked to evaluate or build them, and workers lacking those features fail at evaluation or build time rather than producing a clean skip.
-Process-compose checks wired as eval-gates (the runner package built but not executed) require no such features and can be assigned to any worker covering the target system.
-Fan-out planning must therefore pair the check-set's regulator-kind composition (see `preferences-nix-checks-architecture` §"Choosing among integration regulators") with each worker's declared sandbox features, not system alone.
+Builder capabilities are a further fan-out constraint orthogonal to system coverage: VM-based integration checks (`nixosTest`) require the `kvm` and `nixos-test` system features on the builder that takes them, and nspawn-container checks `uid-range` and `nixos-test`; without such a builder they fail rather than producing a clean skip.
+Process-compose checks wired as eval-gates (the runner package built but not executed) require no such features and can be assigned to any builder covering the target system.
+Fan-out planning must therefore pair the check-set's regulator-kind composition (see `preferences-nix-checks-architecture` §"Choosing among integration regulators") with each builder's declared features, not system alone.
 
-The *cross-compilation* approach builds non-native system outputs via cross-compilation on the available worker.
+The *cross-compilation* approach builds non-native system outputs via cross-compilation on the available builder.
 This works for simple derivations but fails for checks that require native execution (test suites, linters, type checkers).
 Cross-compilation is appropriate for package builds but not for the full check surface.
 
 The choice depends on the repository's system coverage and available infrastructure.
 Most repositories target a single primary system and do not need multi-system CI.
-Repositories that do should prefer the split-attribute approach initially and consider multi-worker as their infrastructure matures.
+Repositories that do should prefer remote builders, and split the attribute only where CI can reach no builder for one of the systems.
 
-Where CI can reach no darwin builder, the split-attribute approach keeps darwin checks local on the developer's machine and delegates linux checks to a buildbot-nix worker.
+Where CI can reach no darwin builder and no macOS runner, darwin checks stay local on the developer's machine and nixbot builds the linux checks.
 
 
 ## Pipeline observability
@@ -391,7 +374,7 @@ nix-fast-build's output includes cache lookup results for each derivation, makin
 
 JUnit output from nix-fast-build (`--result-format junit`) provides per-check visibility in CI dashboards.
 Each check appears as a test case with pass/fail status, duration, and output.
-CI platforms (GitHub Actions, Gitea Actions, buildbot's web UI) render JUnit XML natively, so no additional tooling is needed to surface per-check results.
+nixbot needs no JUnit file, because it reports each failed attribute itself; elsewhere, CI platforms read JUnit XML natively or through a report action.
 The JUnit format also enables trend analysis across runs: a check that takes 30 seconds in one run and 5 minutes in the next is immediately visible in the CI platform's test duration charts.
 
 Build time tracking per check category identifies performance regressions.
@@ -401,10 +384,10 @@ A build time increase accompanied by a cache hit rate decrease points to a cachi
 A build time increase with stable cache hit rates points to genuine complexity growth or a dependency update that increased build time.
 
 The dogfooding loop is a particularly valuable observability signal for infrastructure repositories.
-When buildbot-nix builds the repository that defines the buildbot-nix configuration (the configuration repository building itself), the pipeline validates itself end-to-end.
-A failing build on the buildbot-nix configuration repo means the next deployment of that configuration would break CI for all registered projects.
+When the CI service builds the repository that defines its own configuration, the pipeline validates itself end-to-end.
+A failing build of that repository means the next deployment of the configuration would break CI for all enabled projects.
 This self-referential validation closes the loop between infrastructure changes and their operational impact.
-It also provides early warning for upstream breakage: when a nixpkgs update breaks the buildbot-nix configuration, the dogfooding build fails before the broken configuration is deployed.
+It also provides early warning for upstream breakage: when a nixpkgs update breaks the CI service's configuration, the dogfooding build fails before the broken configuration is deployed.
 
 The bridge to continuous validation (CV) from `preferences-production-readiness` is through the effect system.
 Nix-native effects can implement CV checks: scheduled health probes, deployment verification tests, and post-deploy smoke tests.
@@ -423,7 +406,8 @@ The loop is only as trustworthy as the reading of its signals, so this section s
 
 Every pull request gets one evaluation of the flake's check scope followed by per-attribute builds; for example, nixbot reports them as separate `nixbot/nix-eval` and `nixbot/nix-build` statuses alongside `nixbot/effects`.
 The split is deliberate.
-An evaluation error means the flake cannot even describe the derivation, which no builder could have caused and no retry will fix; a build failure means a described derivation failed to realize, which can be a regression, a flaky builder, or an absent one.
+A failed evaluation means the flake cannot even describe its derivations, which no builder could have caused; a build failure means a described derivation failed to realize, which can be a regression, a flaky builder, or an absent one.
+An attribute that alone fails to evaluate is reported with the build failures, in `nixbot/nix-build`, with its evaluation error as the reason.
 Collapsing the two into one status would force a reader to open logs to learn which kind of failure they are looking at.
 
 An attribute reported as cached is not evidence that this run verified it.
@@ -437,7 +421,7 @@ Leave the flag off, and keep a check that fails when a darwin check carries it.
 A darwin check that fails, or that no Mac could build, fails the build, and with no Mac reachable nothing lands.
 Never use `ignoreFailure` to make a red status go away.
 When the builder for one system is unavailable, narrow CI's scope to the systems it can build instead of ignoring failures.
-A darwin evaluation error fails `nix-eval` whatever the builders do, which is correct for an error no builder could have caused.
+A darwin check that does not evaluate fails `nixbot/nix-build` whatever the builders do and even with `ignoreFailure`, which is correct for an error no builder could have caused.
 
 When every required status is green, a merge queue (for example gitea-mq, requiring `nixbot/nix-eval`, `nixbot/nix-build` and `nixbot/effects`) lands the pull request.
 A batching queue evaluates a batch of pull requests once rather than each pull request separately, then fast-forwards the target to the exact tested batch commit.
@@ -460,7 +444,7 @@ The §"Choosing among integration regulators" three-way framing (process-compose
 Its §"Evaluation cost as a design constraint" and `references/evaluation-cost.md` explain the per-worker fixed cost that drives `--eval-workers` sizing and that the merge-confidence loop must keep observable, and its §"Operationalizing integrity" and `references/check-vacuity.md` explain why a green or cached check is only evidence if the check could have failed.
 
 `preferences-nix-development` covers flake conventions, module structure, and derivation best practices that underpin both check derivation design and the flake outputs that CI tools consume.
-The `perSystem` convention from flake-parts determines the attribute paths that `buildbot-nix.toml`'s `attribute` field references.
+The `perSystem` convention from flake-parts determines the attribute paths that `nixbot.toml`'s `attribute` field references.
 
 `preferences-production-readiness` defines the CI/CD/CV trichotomy, pipeline observability foundations, and progressive delivery patterns.
 The effect execution strategies in this skill implement the CD layer of that trichotomy.
@@ -470,11 +454,11 @@ The pipeline observability section bridges to the CV layer through scheduled eff
 When build pipeline telemetry is integrated with application observability, the full deployment lifecycle is visible from commit through build through deploy through production health.
 
 `preferences-secrets` covers CI key strategies, sops-nix integration, and secret rotation patterns relevant to both platform-native and nix-native effect secret management.
-The `secretsMap` pattern in nix-native effects and the `perRepoSecretFiles` configuration in buildbot-nix are the CI-specific instantiations of the general secrets management patterns.
+The `secretsMap` pattern in nix-native effects and the `effects.perRepoSecretFiles` option in nixbot are the CI-specific instantiations of the general secrets management patterns.
 
 `preferences-web-application-deployment` covers deployment patterns that may be implemented as either platform-native or nix-native effects, depending on the decision guidance in this skill's effect execution strategies section.
 
 `preferences-compositional-continuous-verification` is the theoretical anchor for the broader compositional verification discipline and disambiguates from the narrow Continuous Validation sense used in this skill's pipeline observability section.
-The closure operator that CCV defines is exactly what a CI runner such as buildbot-nix executes, so the operational machinery documented here is one realization of that theoretical commitment.
+The closure operator that CCV defines is exactly what a CI service such as nixbot executes, so the operational machinery documented here is one realization of that theoretical commitment.
 
 `nix-flake-pr-cycle` is the operational workflow that exercises the closure operator — the `nix flake check` invocation that CI runs — and ties the local-validation-then-PR habit to the CI gating described in this skill.

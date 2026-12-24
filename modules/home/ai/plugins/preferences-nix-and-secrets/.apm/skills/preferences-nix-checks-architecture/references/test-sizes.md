@@ -68,7 +68,7 @@ An attribute whose output was already in nixbot's store has status `skipped_loca
 Filter by project: nixbot builds other repositories whose checks can share a name (`treefmt`, `gitleaks`), and without the filter their runs count into this one's.
 
 For a check built locally, `nix build --rebuild .#checks.<system>.<name>` rebuilds only the top-level derivation once its output exists, so timing it measures the check's own run without its dependencies.
-Capture the run with `tee` into `logs/` as for any long-running command.
+Capture the run with `tee` into `logs/<category>/` as for any long-running command.
 
 For a NixOS VM or container test, the driver prints `test script finished in <seconds>`, and every driver line carries `[<seconds>s]` counted from the driver's start.
 A test script that prints a marker at the start of each case, such as `print("=== case <name>", flush=True)`, can be split by case from its log: a case's duration is the timestamp before the next case's marker minus the timestamp before its own.

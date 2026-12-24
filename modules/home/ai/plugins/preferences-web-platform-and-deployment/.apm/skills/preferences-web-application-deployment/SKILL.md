@@ -1070,7 +1070,8 @@ wrangler dev --x-remote-bindings
 }
 ```
 
-Access metrics, logs, and traces in Cloudflare dashboard under Workers & Pages > [Your Worker] > Metrics.
+This keeps a Worker's logs and traces in Cloudflare, which shows them with its metrics in the dashboard under Workers & Pages > [Your Worker] > Metrics.
+Where the project has an OpenTelemetry store of its own, such as GreptimeDB with Perses for dashboards, also export the logs and traces there: define an OpenTelemetry destination in the Cloudflare dashboard and name it in the `destinations` list of `observability.logs` and `observability.traces`.
 
 ### Logging patterns
 
@@ -1158,8 +1159,8 @@ env.ANALYTICS.writeDataPoint({
 - **Type generation first** - run `cf-typegen` after wrangler.jsonc changes
 - **Test locally** with `wrangler dev --remote` for production parity
 - **Use environments** for staging deployments before production
-- **Automate deployments** via CI/CD with wrangler GitHub Actions
-- **Monitor observability** dashboard for errors and performance
+- **Automate deployments** by running `wrangler deploy` from CI: as an effect of the project's Nix CI service where it has one (see `preferences-nix-ci-cd-integration`), otherwise from its workflow runner
+- **Monitor** errors and performance in the project's own dashboards where telemetry is exported to them, otherwise in the Cloudflare dashboard
 
 ## Integration with other preferences
 

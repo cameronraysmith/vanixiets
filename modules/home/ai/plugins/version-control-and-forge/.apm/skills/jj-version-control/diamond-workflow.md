@@ -206,7 +206,7 @@ The converge phase occurs *at* a planning-DAG convergence point in the sense use
 The CCV closure operator (see `preferences-compositional-continuous-verification` §"What this means for an agent session") is invariant under the choice of `@`-position in the development join.
 The wip `@` of a development join and the linearized aggregate tip produced by Phase 4 are hash-equal under the content-addressed graph: the same set of file trees, the same set of derivation closures, the same set of check outputs.
 Running the flake's checks locally before or after linearization provides equivalent local feedback when the relevant inputs match.
-CI supplies feedback on published changes; queue-managed authorization follows `git-stacked-pr-integration` §Queue authorization rather than an all-buildbot-checks integration gate.
+CI supplies feedback on published changes; queue-managed authorization follows `git-stacked-pr-integration` §Queue authorization rather than an all-CI-checks integration gate.
 
 ### Phase 4: serialize (integrate)
 

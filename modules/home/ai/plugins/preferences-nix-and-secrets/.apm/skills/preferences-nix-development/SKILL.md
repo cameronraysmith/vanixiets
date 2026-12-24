@@ -75,7 +75,7 @@ An exception requires an argument in review showing that none of the patterns ab
 ## Best practices
 - Follow nixpkgs naming conventions and style
 - Do not add `inputs.<x>.inputs.nixpkgs.follows = "nixpkgs"` to upstream flakes; see "Never unify upstream inputs' nixpkgs"
-- Place system-level config in modules/darwin/ or modules/nixos/
+- Place system-level config in modules/darwin/ or modules/nixos/, written as flake-parts modules that define the NixOS or nix-darwin module, because import-tree loads every file there as one (see "Flake module structure")
 - Use home-manager.sharedModules for platform-specific home configuration
 
 ## Shell scripts and writeShellApplication
@@ -253,6 +253,6 @@ See `preferences-nix-checks-architecture` for the full check derivation taxonomy
 ## Cross-references
 
 The check derivation taxonomy, NixOS VM test patterns, nix-unit invariant testing, and the evaluation cost and vacuity of checks are covered in `preferences-nix-checks-architecture`.
-CI pipeline integration with `nix-fast-build`, buildbot-nix, and GitHub Actions, including evaluation memory limits such as nix-eval-jobs `--max-memory-size`, is documented in `preferences-nix-ci-cd-integration`.
+CI pipeline integration with `nix-fast-build` and nixbot, including evaluation memory limits such as nix-eval-jobs `--max-memory-size`, is documented in `preferences-nix-ci-cd-integration`.
 Property-based testing of nix expressions and algebraic law verification are covered in `preferences-algebraic-laws`.
 The no-IFD rule in "No import-from-derivation" and the instance-sharing rule in "Nixpkgs instantiation" both treat evaluation as a costed resource; "Never unify upstream inputs' nixpkgs" bounds the second.
