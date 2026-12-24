@@ -1,25 +1,37 @@
 # Evaluation cost: measurement and refactoring oracle
 
-This reference is the procedure behind "Evaluation cost as a design constraint" in the parent skill.
-It is written so that an agent with no prior context can measure what an attribute costs to evaluate, find where the cost comes from, decide whether a candidate change is an improvement, and prove that a refactor did not change any output.
-The figures quoted are measurements from one repository, not targets.
+How to measure what an attribute costs to evaluate, find where the cost comes from, decide whether a change is an improvement, and prove that it changed no output.
+
+- [Recording a measurement](#recording-a-measurement)
+- [Cost of one attribute](#cost-of-one-attribute)
+- [Cost of the key set alone](#cost-of-the-key-set-alone)
+- [Attributing cost within an evaluation](#attributing-cost-within-an-evaluation)
+- [Fleet-wide cost](#fleet-wide-cost)
+- [A/B/A/B benchmark discipline](#abab-benchmark-discipline)
+- [drvPath-identity oracle](#drvpath-identity-oracle)
 
 ## Recording a measurement
 
-More than one evaluator can answer to the same command name: an alternative implementation such as [iets](https://github.com/numtide/iets) can be installed as `nix-eval-jobs`, or as a `nix` wrapper that evaluates some subcommands itself and hands the rest to the real Nix, with the stock tool kept beside it under another name.
-The same attribute set can take several times longer under one evaluator than under another, and their memory behaviour differs, so a figure without its conditions cannot be compared with anything.
-Every recorded figure names the evaluator and its version, the host and its memory, the worker count and per-worker memory limit, the attribute scope, and whether another evaluation was running on the host at the time.
-Find the evaluator from the binary the command resolves to (`command -v`, then `readlink -f`) rather than from its name.
-A comparison with a historical figure uses the evaluator that produced that figure; a change of evaluator starts a new baseline.
+Every recorded figure names:
 
-Choose where to measure before measuring.
-Make no evaluation-cost measurement on a host that runs CI or other shared services such as a binary cache or telemetry; make it on a host whose evaluator bound leaves headroom for it, inside a scope whose memory is limited, so that a measurement that grows past its estimate is stopped rather than taking the host's services with it.
-Where a host wraps its evaluator names to take a host evaluation lock, run a many-attribute evaluation, nix-eval-jobs or iets over a check set or a host set, only through the names the host's PATH resolves to: those names take the lock and queue behind CI's evaluation, while an evaluator called by its store path, or one built from a flake, takes no lock and runs beside it.
-In one repository a ~300-attribute evaluation needed 14 to 18 GiB, so two at once reset its 30 GiB host.
+- the evaluator and its version, found from the binary the command resolves to (`command -v`, then `readlink -f`), because an alternative such as [iets](https://github.com/numtide/iets) can be installed as `nix-eval-jobs` or behind `nix`;
+- the host and its memory;
+- the worker count and the memory limit per worker;
+- the attributes evaluated;
+- whether another evaluation was running on the host.
+
+Compare only figures of the same evaluator; a change of evaluator starts a new baseline.
+
+Where to measure:
+
+- Never on a host that runs CI or other shared services.
+  Use one with memory to spare, inside a scope with a memory limit, so that a run past its estimate is stopped before it takes the host's services with it.
+- Where a host wraps its evaluator names to take a host-wide lock, run every many-attribute evaluation through the names on `PATH`.
+  An evaluator called by its store path, or built from a flake, takes no lock and runs beside CI's evaluation; so does a plain `nix-fast-build`, which puts its own stock nix-eval-jobs first on its `PATH`.
+  Give it the host's with `--nix-eval-jobs "$(command -v nix-eval-jobs)"`.
+  Evaluating about 300 attributes has needed 14 to 18 GiB, so two at once can take down a 30 GiB host.
 
 ## Cost of one attribute
-
-Evaluate the attribute's `drvPath` with the evaluator's statistics enabled:
 
 ```bash
 NIX_SHOW_STATS=1 NIX_SHOW_STATS_PATH=/tmp/x.json \
@@ -27,35 +39,28 @@ NIX_SHOW_STATS=1 NIX_SHOW_STATS_PATH=/tmp/x.json \
 jaq '{bytes: .gc.totalBytes, cpu: .cpuTime}' /tmp/x.json
 ```
 
-`drvPath` is the right target because it forces the whole derivation expression, including every input's derivation, without building anything.
-`NIX_SHOW_STATS` is Nix's own instrument, so where `nix` may be a wrapper around another evaluator, call the real Nix binary for this measurement.
-`gc.totalBytes` is the total allocation during the evaluation and `cpuTime` is the evaluator's CPU time in seconds; together they are the cost an evaluator worker pays for this attribute from a cold start.
-The `.#.` prefix makes the attribute path absolute.
-Without the leading dot, `nix eval '.#checks...'` first probes default prefixes such as `packages.<system>.` and `legacyPackages.<system>.`, and those probes can force unrelated outputs and contaminate the measurement.
-
-A cold single-attribute figure includes the flake load and everything strict on the path to the attribute.
-For example, in one repository a trivial structural check measured about 934 MiB and 3 s before a key-set fix in an unrelated check module, and 89 MiB and 0.27 s after it, with no change to the check itself.
-That gap is the signature of cost that does not belong to the attribute being measured.
+- `drvPath` forces the whole derivation expression and builds nothing.
+- `gc.totalBytes` is the total allocation and `cpuTime` the CPU seconds, both from a cold start, so they include loading the flake and everything strict on the way to the attribute.
+- The dot in `.#.` makes the path absolute.
+  Without it, `nix eval` first probes `packages.<system>` and `legacyPackages.<system>`, which can force unrelated outputs.
+- `NIX_SHOW_STATS` is Nix's own, so where `nix` may be a wrapper around another evaluator, call the real binary.
 
 ## Cost of the key set alone
-
-Measure the names of the enclosing attribute set with the same statistics:
 
 ```bash
 NIX_SHOW_STATS=1 NIX_SHOW_STATS_PATH=/tmp/keys.json \
   nix eval --json '.#.checks.x86_64-linux' --apply builtins.attrNames
 ```
 
-This forces every expression that the attribute names depend on and nothing that only the values depend on.
-If the key-set figure is close to the single-attribute figure, the cost is in the key set, which every attribute and every worker pays; the fix is to make the offending module's names depend only on static data, as described in "Key-set strictness".
-If the key-set figure is small and the single-attribute figure is large, the cost is in that attribute's value, which only that attribute pays, and the question becomes whether the value is worth it.
-The difference between the two measurements localizes strictness without reading any code.
+- Close to the figure for one attribute: the cost is in the names, which every attribute and worker pays.
+  Fix the module whose names depend on more than static data (`SKILL.md`, "Key-set strictness").
+- Much smaller: the cost is in that attribute's value, and the question is whether the value is worth it.
 
-To find which module contributes to the key set, bisect: temporarily remove check modules from the import tree in a scratch checkout and re-measure, or evaluate `builtins.attrNames` of each module's contribution where it is reachable on its own.
+To find the module, remove check modules from the import tree one half at a time in a scratch checkout, and measure again.
 
 ## Attributing cost within an evaluation
 
-When the key-set or value cost is known to be large but its source is not, use the evaluation profiler (available in Nix 2.30 and later):
+Nix 2.30 and later have a profiler:
 
 ```bash
 nix eval --raw '.#.checks.x86_64-linux.<name>.drvPath' \
@@ -63,43 +68,33 @@ nix eval --raw '.#.checks.x86_64-linux.<name>.drvPath' \
   --option eval-profile-file /tmp/eval.folded
 ```
 
-The output is in collapsed-stack format, one line per call stack with a sample count.
-Render it with `inferno-flamegraph` or `flamegraph.pl`, or read it directly by summing counts per frame prefix to get inclusive cost.
-Read the widest frames below the flake root first: a `nixosSystem` or `evalModules` frame, a nixpkgs `import`, or a module file path under `modules/checks/` that should not be on the path to the measured attribute is the usual finding.
-A nixpkgs instantiation appears as a wide frame rooted in `pkgs/top-level`; more such frames than there are systems indicates a configuration that re-imports nixpkgs instead of receiving `nixpkgs.pkgs`.
+Render the collapsed stacks with `inferno-flamegraph` or `flamegraph.pl`, and read the widest frames below the flake root first.
+The usual finding is a `nixosSystem` or `evalModules` frame, a nixpkgs `import`, or a check module that should not be on the way to this attribute.
+More frames rooted in `pkgs/top-level` than there are systems mean that a configuration imports nixpkgs again instead of receiving `nixpkgs.pkgs`.
 
 ## Fleet-wide cost
 
-nix-eval-jobs reports per-attribute statistics in its JSON output, including `stats.allocBytes` and `stats.wallMs`.
-Summing them over a run gives total evaluation cost; sorting them gives the most expensive attributes.
+nix-eval-jobs prints `stats.allocBytes` and `stats.wallMs` for each attribute; sum them for the total and sort them for the costly ones.
 
-These per-attribute figures overstate what removing a given check would save.
-Each fresh worker, whether at start-up or after a restart triggered by `--max-memory-size`, evaluates the flake and every strict prefix before its first attribute, and that shared cost is charged to whichever attribute the worker happens to evaluate first.
-An attribute that appears expensive may simply have been first in a fresh worker.
-Before deleting or restructuring a check because of its nix-eval-jobs figure, confirm with the single-attribute and key-set measurements above, and count worker restarts in the run, since the shared prefix is paid once per restart.
-An evaluator that never restarts its workers, such as iets on macOS, where it ignores `--max-memory-size`, pays the prefix once per worker instead, and its workers grow with everything they evaluate.
+They overstate what removing one check saves: the flake and every strict prefix are charged to whichever attribute a fresh worker evaluates first.
+Before removing or restructuring a check for its figure, confirm it with the two measurements above, and count the worker restarts, since the prefix is paid at each.
+An evaluator that never restarts its workers, as iets on macOS, pays it once per worker.
 
 ## A/B/A/B benchmark discipline
 
-A candidate change to evaluation is accepted on measurement, and the measurement is interleaved.
-Run baseline, candidate, baseline, candidate, at minimum, on the same host with the same evaluator and the same flags.
-A single baseline/candidate pair is confounded by store and evaluation cache state, by page cache, and by whatever else the host is doing; interleaving makes those effects show up as variance within each arm rather than as a difference between arms.
+Run baseline, candidate, baseline, candidate at least, on one host with the same evaluator and flags.
+One pair cannot tell the change from the state of the caches or from whatever else the host is doing.
 
-For each run record wall time, total allocation (summed `stats.allocBytes` or the process-level figure), the number of worker restarts, and the conditions listed under "Recording a measurement".
-Report every run, not the best one.
-A result is credible when the two candidate runs agree with each other, the two baseline runs agree with each other, and the arms separate.
-
-The discipline exists because allocation and wall time do not move together.
-In one repository an earlier candidate reduced total allocation by 7% and reproducibly took 7 to 9% longer, and only the interleaved benchmark caught it; a single pair, or a decision based on allocation alone, would have merged a regression.
+For each run record wall time, total allocation, worker restarts and the conditions above, and report every run, not the best.
+A result holds when the runs of each arm agree with each other and the arms are apart.
+Judge by both time and allocation: a change that allocated 7% less has taken 7 to 9% longer.
 
 ## drvPath-identity oracle
 
-A refactor whose purpose is to make evaluation cheaper must not change what is built.
-The acceptance criterion is byte-identical derivation paths before and after.
+A refactor meant only to make evaluation cheaper leaves every derivation path byte-identical.
 How many configurations another kind of change has to compare is in `nix-flake-pr-cycle`, "Choosing the derivation comparison".
 
-Record the check derivations for every system the flake declares.
-Ask the flake rather than hardcoding a list, because the set is a property of the `systems` input and changes when a platform is added or retired.
+Record the checks of every system the flake declares, asking the flake for the list:
 
 ```bash
 for sys in $(nix eval --json '.#.checks' --apply builtins.attrNames | jaq -r '.[]'); do
@@ -108,7 +103,7 @@ for sys in $(nix eval --json '.#.checks' --apply builtins.attrNames | jaq -r '.[
 done
 ```
 
-Record the configuration toplevels as well, since a change to how nixpkgs is instantiated or passed in affects machines and homes directly rather than through a check:
+Record the configurations too, because how nixpkgs is instantiated affects them directly:
 
 ```bash
 nix eval --json '.#.nixosConfigurations' \
@@ -119,16 +114,15 @@ nix eval --json '.#.homeConfigurations' \
   --apply 'cs: builtins.mapAttrs (_: c: c.activationPackage.drvPath) cs' > "/tmp/home.$label.json"
 ```
 
-Adjust the system list and output names to what the flake actually exposes; the point is that every output a user deploys is covered.
-Run the set with `label=before` on the base revision and `label=after` on the candidate, then `diff` each pair.
+Adjust the output names so that everything a user deploys is covered.
+Run it with `label=before` on the base revision and `label=after` on the candidate, and `diff` each pair.
 
-Identical output is the pass condition.
-Any difference must be intended and named in the change description: an attribute deliberately removed because it duplicated another system's identical derivation, or a check moved to one system by gating.
-An unexplained difference in a toplevel means the refactor changed a deployed system and is not a pure evaluation refactor, whatever its intent.
+Every difference must be intended and named in the change description, such as a check removed because it repeated another system's derivation.
+An unexplained difference in a toplevel means that the change altered a deployed system.
 
 ### Between two evaluators
 
-The same oracle decides whether an alternative evaluator may stand in for the stock one.
-Run both over the same commit and attribute set and compare, per attribute, drvPath, system, outputs, and whether evaluation failed.
-Repeat it on every version bump of the alternative evaluator and on every change to which evaluator a host or pipeline selects.
-A difference is a finding about the evaluator: report the attribute and both drvPaths, and do not exclude the attribute, pin around it, or rewrite the expression until the two agree.
+The same oracle decides whether another evaluator may stand in for the stock one.
+Over one commit and attribute set, compare for each attribute the drvPath, system, outputs and whether evaluation failed.
+Repeat it on every version bump of that evaluator, and whenever a host or pipeline changes which one it uses.
+A difference is a finding: report the attribute and both paths, and do not exclude it, pin around it or rewrite the expression until the two agree.

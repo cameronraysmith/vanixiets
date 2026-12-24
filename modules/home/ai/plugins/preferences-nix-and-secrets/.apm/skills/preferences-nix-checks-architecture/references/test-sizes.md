@@ -1,52 +1,47 @@
 # Test sizes: assigning, measuring, and outgrowing a class
 
-This reference is the procedure behind "Test sizes" in the parent skill.
-The four classes and the five-minute notice are rules that apply to every check in a repository; this file says how a check or test gets its class, how one run is measured, and what to do when a check outgrows its class.
-The figures quoted are measurements from one repository, not targets.
+- [The classes](#the-classes)
+- [Assigning a class](#assigning-a-class)
+- [Measuring one run](#measuring-one-run)
+- [When a check outgrows its class](#when-a-check-outgrows-its-class)
+- [Enforcing a class](#enforcing-a-class)
 
 ## The classes
-
-A class says two things about a test: what it may touch or wait on, and how long one run may take.
-Google's test sizes are defined the same way, by a table of features (network, database, file system, threads, sleep statements, system properties, external systems) of which the time limit is one row of eight, so that a size is a name for measurable criteria a test can be policed on ([Test Sizes](https://testing.googleblog.com/2010/12/test-sizes.html), 2010).
-Adapted to a Nix repository, where every check builds in the sandbox and every runtime test runs in its own VMs or containers:
 
 | | small | medium | large | enormous |
 |---|---|---|---|---|
 | one run takes at most | 1 minute | 5 minutes | 15 minutes | 60 minutes |
-| may wait on the passage of time (a sleep, a scrape, export, flush or retry interval) | no | yes, within its limit | yes, within its limit | yes, within its limit |
+| may wait on the passage of time (a sleep, a scrape, export, flush or retry interval) | no | within its limit | within its limit | within its limit |
 | reaches anything outside its sandbox or its own VMs and containers | no | no | no | no |
 | where it runs | the pull-request gate | the pull-request gate | the gate only with a recorded reason, otherwise on demand | never the gate; a schedule, or on demand |
 
-The limits are the timeouts Bazel implies for its test sizes: short 60 s, moderate 300 s, long 900 s and eternal 3600 s ([test encyclopedia](https://bazel.build/reference/test-encyclopedia)).
-Bazel keeps a test's size and its timeout as separate attributes and advises setting the timeout as tight as it can be without incurring flakiness; a test whose time varies with its own timers is fixed in the test, not given a looser timeout or a larger class.
-Before any run expected to exceed 5 minutes, that is any large or enormous run, the person or agent starting it states its expected duration, what it proves that a cheaper run cannot, and what waits on its result.
+The idea is Google's [test sizes](https://testing.googleblog.com/2010/12/test-sizes.html), and the limits are the timeouts [Bazel](https://bazel.build/reference/test-encyclopedia) implies for them.
 
-A class constrains three properties, and each has its own regulator.
-What a test may wait on is deterministic and is held structurally: a small test waits on no passage of time, and behaviour whose point is the passage of time (an outage window, a queue filling at its real rate, a crash loop) lives in the tests kept for it, by which cases each test contains.
-The time of one run is held by a timeout on that run.
-Growth over many runs, and a spread wider than the margin under the limit, are statistical and are held on recorded runs, never on one run.
+- Set a timeout as tight as it can be without flakiness.
+- Before starting a run expected to exceed 5 minutes, state its expected duration, what it proves that a cheaper run cannot, and what waits on its result.
+- A tool's own timeout of a few seconds that shows something does not happen, such as a refused connection, is not a wait on time: there is no event to wait for, and the bound is the proof.
 
 ## Assigning a class
 
-A class is a measured property of one cold run on the runner that executes it, not an estimate from the test's design.
-A cold run is one in which the check's own output is in no store or cache the runner consults; dependencies built only for this check count toward it, because a pull request that changes them pays for them as well.
-A check built by CI takes the class of the median of its recent uncached runs there, with the slowest run reported with it, because concurrent builds on a shared builder lengthen individual runs.
-A run is a build that happened: a record that took under a second built nothing, whatever its status says, and is not counted.
-The median is over the last 30 days when there are at least three runs, otherwise over every recorded run when there are at least three, noted with their number and dates; with fewer, the check has no measured class yet.
-One run is not a class: it may fall on a day when the builder is busy, or on the day a large dependency was rebuilt.
-Checks that share a dependency rebuild it together in one build, each waiting on it, so each one's duration holds the whole shared build, which is what a cold build of either alone would take; judge each on its own runs, and treat a pair that crosses a limit together as one cost to cut in the shared dependency.
-Where runs straddle the limit whose higher class would take a check off the pull-request gate, the lower class is declared and marked as a boundary until fresh runs decide it, because removing a regulator is the costlier error.
-A NixOS VM or container test takes the class of its test script, the driver's `test script finished in`, which is what its timeout enforces; its driver and node builds are build cost, which depends on what the store holds, and are not part of its class.
-A test that has never run has no class yet, and its first run is announced if it may exceed 5 minutes.
+What the test asserts says which class it should fit.
+An assertion about configuration, filtering, routing or a pure function is small or medium.
+Only behaviour whose point is the passage of time, such as an outage window, backoff or a crash loop, justifies a large or enormous case; a medium test may wait on an interval as a means.
 
-The class a test needs follows from what it asserts.
-An assertion about configuration, filtering, routing, or a pure function is small or medium.
-Only behaviour whose point is the passage of time, such as an outage window, retries with backoff or a crash loop, justifies a large or enormous case; a medium test may still wait on a scrape or export interval as a means, within its limit.
-A small test waits on no passage of time; a tool's own timeout of a few seconds that shows something does not happen, such as a resolver that does not answer or a connection that is refused, is not such a wait, because no event exists to wait for and the bound is the proof, and the case's time is recorded with each run.
+What it measures says which class it has:
+
+- A check's class is the median of its uncached CI runs; report the slowest beside it.
+  Count only runs of at least 1 s, because a shorter one built nothing.
+- Use the last 30 days when they hold at least three runs, otherwise all recorded runs when there are three, noting their number and dates.
+  With fewer, the check is declared medium and marked unmeasured until it has three.
+- An uncached run includes the dependencies built only for this check, because a pull request that changes them pays for them.
+  Checks that share a costly dependency each show its whole build; where a pair crosses a limit together, cut the shared dependency.
+- Where the runs straddle the limit that would take a check off the gate, declare the lower class and mark it as a boundary until fresh runs decide: removing a check is the costlier error.
+- A VM or container test takes the class of its test script, the driver's `test script finished in`.
+  Building its driver and nodes is build cost and counts toward no class.
 
 ## Measuring one run
 
-For a check built by nixbot, query its PostgreSQL database for the attribute's uncached successful runs:
+For a check built by [nixbot](https://github.com/Mic92/nixbot), query its PostgreSQL database:
 
 ```sql
 SELECT ba.system, count(*) AS runs,
@@ -63,52 +58,45 @@ WHERE p.owner = '<owner>' AND p.name = '<repository>'
 GROUP BY ba.system;
 ```
 
-nixbot sets `started_at` after the attribute acquires a builder slot, so the duration excludes queue wait and includes the dependencies built for the attribute and the upload that follows.
-An attribute whose output was already in nixbot's store has status `skipped_local` and no duration.
-Filter by project: nixbot builds other repositories whose checks can share a name (`treefmt`, `gitleaks`), and without the filter their runs count into this one's.
+- The duration starts when the attribute gets a builder slot, so it leaves out the queue and includes dependencies and the upload.
+- An attribute already in nixbot's store has status `skipped_local` and no duration.
+- Filter by project, because other repositories have checks of the same name.
 
-For a check built locally, `nix build --rebuild .#checks.<system>.<name>` rebuilds only the top-level derivation once its output exists, so timing it measures the check's own run without its dependencies.
-Capture the run with `tee` into `logs/<category>/` as for any long-running command.
+Locally, `nix build --rebuild .#checks.<system>.<name>` rebuilds only the check itself once its output exists.
 
-For a NixOS VM or container test, the driver prints `test script finished in <seconds>`, and every driver line carries `[<seconds>s]` counted from the driver's start.
-A test script that prints a marker at the start of each case, such as `print("=== case <name>", flush=True)`, can be split by case from its log: a case's duration is the timestamp before the next case's marker minus the timestamp before its own.
-Record each case's time beside earlier runs: a case whose time differs between runs by about one interval of a scrape, export or flush is waiting on its phase against that interval, which is a defect in the test (see below).
-Time the whole `nix build` as well, so that a slow cold build is visible, although build cost is not part of a runtime test's class.
-Run a runtime test on the host whose measurement you want, `ssh <host> nix build --builders '' '<source>#vmTests.x86_64-linux.<name>'`, against a source already on that host (a checkout there, or the store path `nix flake archive --to ssh-ng://<host>` prints), so that the measurement is that host's.
-`nix build --store ssh-ng://<host> --builders ''` from another host does not keep the build on that host: the flag does not reach the remote daemon, which can hand the build to another of its builders.
+For a VM or container test:
+
+- Run it on the host whose measurement you want: `ssh <host> nix build --builders '' '<source>#vmTests.x86_64-linux.<name>'`, with the source already there (a checkout, or the store path that `nix flake archive --to ssh-ng://<host>` prints).
+  Without `--builders ''` the host's daemon may hand the build to another builder.
+  `nix build --store ssh-ng://<host> --builders ''` from elsewhere does not prevent that, because the flag does not reach the remote daemon.
+- Print a marker at the start of each case, such as `print("=== case <name>", flush=True)`; every driver line carries `[<seconds>s]`, so the log gives the time of each case.
+- Keep the times per case.
+  One that differs between runs by about one scrape, export or flush interval is waiting on its phase, which is a defect in the test.
 
 ## When a check outgrows its class
 
-A check whose measured run exceeds its class, or exceeds what its purpose needs, is a defect to report with the measurement (median, slowest, source, and date) and a proposal.
-The proposal takes one of three forms.
-Split the check into cases that each fit the class their purpose needs, as separate attributes so that each builds, caches, and fails on its own.
-Move the slow part, the cases that wait out real time, into a case of the larger class that runs on that class's cadence.
-Remove time the purpose does not need: replace a fixed sleep with polling for the condition, shorten an interval in the test's own configuration, start the thing a case observes before the event that samples it rather than waiting for the next sample, or batch many driver round trips into one command.
-A case whose time varies with its phase against its own timers is fixed this way before anything else; the timeout is not loosened and the class not raised to absorb the variation.
-Raising the class instead is a decision recorded beside the check's definition with its reason, the same record a large check on the pull-request gate needs.
+Report it as a defect, with median, slowest run, source and date, and propose one of these:
 
-For example, take a container test of a telemetry ingestion pipeline whose script runs for more than half an hour.
-The cases that exercise outage and recovery take most of that time, in fixed sleeps and waits on the collectors' intervals, and scans that issue one SQL query per column, each several driver commands, take minutes more.
-Split it into two attributes built from one container definition.
-The first keeps the cases that assert filtering, routing and refusal, a medium run, and runs each scan as one command inside the container; the driver checks the scan's column count against its own, so a scan that skips columns fails.
-The second takes the outage, recovery and exporter-timer cases, an enormous run.
-If the first still comes near its timeout in some runs, its per-case times show why: a case that takes 10 s or 66 s, by where its process lands against a 60 s process scrape, is fixed by starting the process before the collectors restart, so that their first scrape sees it.
+- Split it into cases that each fit their class, as separate attributes.
+- Move the cases that must wait out real time into a test of the larger class.
+- Remove time the purpose does not need: poll for a condition instead of sleeping, shorten intervals in the test's configuration, start what a case observes before the event that samples it, or batch many driver calls into one command.
 
-Where one case takes nearly all of a test's time and waiting is what it proves, such as a reconciliation that waits out a receiver's polls, move that case whole, with its readiness precondition, into its own attribute of the larger class.
+A case whose time varies with its phase against its own timers is fixed first; neither a looser timeout nor a larger class absorbs it.
+Raising the class is a decision recorded beside the definition, with its reason.
+
+For example, a container test of a telemetry pipeline runs for more than half an hour, most of it in outage cases and in scans that send one query per column.
+Split it into two attributes built from one container definition: filtering, routing and refusal, with each scan as one command inside the container, become a medium test, and the outage and timer cases an enormous one.
+Have the driver check how many columns each scan covered, so that a scan that skips some fails.
+If a remaining case takes 10 s or 66 s, by where its process lands against a 60 s scrape, start the process before the collectors restart.
 
 ## Enforcing a class
 
-Declare each check's and each runtime test's class beside its definition, with the reason for a large one.
-Put the measurement behind a class (median, slowest run, run count and where they were read) in the commit message that sets it, not in a comment beside the entry, where it goes stale while the entry still reads as measured.
-Set each runtime test driver's `globalTimeout` to its class limit, so a test script that outlasts its class fails the build.
-A gate check fails on a check or test with no entry, an entry naming no attribute, an enormous check, or a large check with no reason.
-It reads key sets and the literal entries only, so it forces no check's derivation.
-A test that no run has measured is declared medium and flagged as unmeasured: a wrong guess fails at 5 minutes, and that run is its measurement.
-
-Judge cost drift and staleness on recorded runs, never on one run; the one exception is an absolute cap, a run over an hour.
-A check's cost rule flags a check whose median over at least three uncached runs of at least 1 s in 30 days exceeds its class limit, any run over an hour, and a check flagged unmeasured once it has three such runs, reporting the class they give.
-A runtime test's drift rule flags a test whose newest 3 runs' median exceeds the older runs' by more than a tenth of its class limit, or whose margin under the limit is smaller than its range.
-A staleness rule flags an enormous test with no passing or already-built result within one schedule period plus a margin (8 days for a weekly run), or with none at all.
-
-The timeout covers the test script only, not the driver and node builds, so a test whose script fits its class can still take longer as a whole cold run; that time is build cost, and no class limit judges it.
-A regulator that reads CI's records sees only the builds CI recorded, after they finish: no local build, no runtime test run outside CI, and never one run while it is still going.
+- Declare the class beside the check's or test's definition, with a reason for a large one.
+- Put the measurement behind it in the commit message, not in a comment, where it goes stale.
+- Set each runtime test's `globalTimeout` to its class limit.
+  It covers the script only.
+- A gate check fails on a check without an entry, an entry that names no check, an enormous check, and a large one without a reason.
+  It reads names and literal entries only, so it forces no check's derivation.
+- Judge drift and staleness on recorded runs, never on one, except for the absolute cap of an hour.
+  Flag a check whose median over at least three runs in 30 days exceeds its limit; an unmeasured one that now has three runs; a runtime test whose newest three runs' median exceeds the older ones' by more than a tenth of its limit, or whose range is wider than its margin; and an enormous test with no passing or already-built result within its schedule period plus a margin.
+- CI's records hold only finished CI builds: no local build, and no runtime test run outside CI.
