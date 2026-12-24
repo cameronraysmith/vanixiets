@@ -1,12 +1,12 @@
 ---
 name: event-modeling-greenfield
-description: Start 7-step Event Modeling from scratch with Qlerify for new domain discovery.
+description: Start 7-step Event Modeling from scratch for new domain discovery.
 argument-hint: <domain-description>
 disable-model-invocation: true
 ---
-Guide a greenfield Event Modeling session using the 7-step methodology with Qlerify.
+Guide a greenfield Event Modeling session using the 7-step methodology.
 
-Before starting, load the skills for the parts the session needs: `preferences-event-modeling` (Qlerify 7-step methodology, and what the model puts into the Lean specification), `spec-anchored-architecture` (how that specification is kept), `preferences-domain-modeling` (DDD aggregates, Decider pattern), `preferences-bounded-context-design` (context mapping), `preferences-event-sourcing` (CQRS, state reconstruction), `preferences-railway-oriented-programming` (Result types, validation workflows), and `preferences-algebraic-laws` (property-based testing).
+Before starting, load the skills for the parts the session needs: `preferences-event-modeling` (the 7 steps, and what the model puts into the Lean specification), `spec-anchored-architecture` (how that specification is kept), `preferences-domain-modeling` (DDD aggregates, Decider pattern), `preferences-bounded-context-design` (context mapping), `preferences-event-sourcing` (CQRS, state reconstruction), `preferences-railway-oriented-programming` (Result types, validation workflows), and `executable-specification-testing` (property-based testing).
 
 ## Workflow
 
@@ -22,17 +22,7 @@ If $ARGUMENTS provided, use that as the domain description.
 
 ### Phase 2: Step 1 Brainstorming
 
-Generate a Qlerify AI prompt for the user based on their domain description.
-The prompt should enumerate key events in chronological order and identify actors.
-
-Example format:
-```
-Model the [domain] workflow. Include the following events:
-1. [Event in past tense]
-2. [Event in past tense]
-...
-Actors involved: [Actor1], [Actor2], Automation
-```
+List the key events in chronological order and in the past tense, name the actors, automation included, and have the user correct both.
 
 ### Phase 3: Steps 2-7 Guidance
 
@@ -46,7 +36,7 @@ After Step 1 generation, guide the user through:
 
 ### Phase 4: Artifacts
 
-Produce the event model as a Lean specification that type-checks, written by hand from the Qlerify export where Qlerify was used:
+Produce the event model as a Lean specification that type-checks:
 - Actors, commands, events, refusals and read models as types and functions, with a namespace or module for each bounded context
 - The workflows as named lists of steps, saying who gives which command
 - The GWT scenarios as checked examples

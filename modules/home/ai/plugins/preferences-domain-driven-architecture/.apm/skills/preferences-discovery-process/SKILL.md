@@ -27,8 +27,6 @@ After completing discovery, consult these documents for detailed guidance on sub
 
 `preferences-collaborative-modeling` offers detailed facilitation guidance for EventStorming, Domain Storytelling, and Example Mapping sessions referenced in step 2.
 
-`preferences-strategic-domain-analysis` provides deeper analysis techniques for the Core/Supporting/Generic classification introduced in step 4.
-
 `preferences-bounded-context-design` expands on context mapping and Bounded Context Canvas usage from steps 5 and 6.
 
 The discovery process generates artifacts that these documents assume as inputs, creating a coherent workflow from collaborative exploration to formal implementation.
@@ -490,7 +488,7 @@ This integration is optional enrichment, not a prerequisite.
 Direct algebraic translation applies when teams prefer to move immediately from informal artifacts to type specifications without intermediate tooling.
 Domain events become sum type constructors, commands become validated functions, aggregates become Decider modules, and policies become event handlers.
 
-See `preferences-event-modeling` for the complete 7-step methodology and Qlerify tooling guidance.
+See `preferences-event-modeling` for the complete 7-step methodology.
 See `preferences-domain-modeling` for direct translation patterns from discovery artifacts to algebraic types.
 
 ## Adaptation patterns
@@ -630,8 +628,6 @@ Use spike implementations for validation without committing to production use.
 `preferences-architectural-patterns` for application structure organizing the bounded contexts and sub-domains discovered through decomposition.
 
 `preferences-bounded-context-design` for expanded guidance on context mapping patterns and Bounded Context Canvas usage from steps 5 and 6.
-
-`preferences-strategic-domain-analysis` for deeper analysis of core domain identification and investment prioritization from step 4.
 
 `preferences-railway-oriented-programming` for validation and error handling patterns that implement the command validation discovered in EventStorming.
 

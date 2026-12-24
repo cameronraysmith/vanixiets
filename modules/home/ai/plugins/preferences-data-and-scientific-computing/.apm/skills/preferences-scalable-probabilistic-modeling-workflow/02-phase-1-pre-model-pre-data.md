@@ -1,7 +1,7 @@
 # Phase I: pre-model, pre-data
 
 This phase establishes the conceptual and observational foundations before any model is specified or data is examined.
-It corresponds to Stages 1-3 of the general iterative methodology in `preferences-scientific-inquiry-methodology` section 03.
+It corresponds to Stages 1-3 in `preferences-scientific-inquiry-methodology` §"The iterative methodology".
 
 ## Step 1: conceptual analysis
 

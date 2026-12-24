@@ -52,8 +52,8 @@ Composing a pipeline composes the effect bounds by the monoid and the usage boun
 
 ## Where this sits relative to siblings
 
-The grade index is an algebraic structure, and the laws that the chosen monoid, semiring, monad, and comonad must satisfy — together with how to property-test them at the value level — belong to preferences-algebraic-laws; this file states which structures grade which face, not how to test the laws.
-The underlying monad and comonad shapes, and the monad/comonad duality this file invokes, are treated for the reactive case in preferences-functional-reactive-programming.
+The grade index is an algebraic structure whose monoid, semiring, monad, or comonad laws must hold; this file states which structures grade which face, not how to test the laws, for which see executable-specification-testing.
+The monad/comonad duality this file invokes is treated for the reactive case in the decide-evolve-lens reference of this skill.
 The effect grade is the type-system face of effect handling; the capability interface that effects discharge against, and the finally-tagless versus free-coproduct presentations of that interface, are covered in this skill's effects-handlers reference.
 The frontier question — whether a single calculus could carry the effect grade, the coeffect grade, dependency, and modality all at once, and why that calculus does not yet exist as one typed language — is the internal-language reference's concern; the effect/coeffect distributive law is part of that conjectural synthesis, not a theorem of any one fragment.
 

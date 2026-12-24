@@ -123,7 +123,7 @@ When this skill needs an operational API it defers to `dagster-expert` by refere
 ## Cross-references
 
 - `preferences-theoretical-foundations` — free structures, functors, natural transformations, and the categorical vocabulary the mapping table draws on
-- `preferences-algebraic-laws` — functor/monad/monoid laws and Hypothesis property tests that verify the combine/fold obligations in 03
+- `executable-specification-testing` — the Hypothesis property tests that verify the combine/fold obligations in 03
 - `preferences-compositional-continuous-verification` — the operating-envelope-plus-regulator closure operator that 03 wires onto each Dagster definition
 - `preferences-domain-modeling` — smart constructors, parse-don't-validate, and making illegal states unrepresentable, applied at op/asset boundaries
 - `preferences-railway-oriented-programming` — `Result`/`AsyncResult` composition for the typed-failure-track rule

@@ -48,7 +48,7 @@ Reach for it when reasoning about abstractions, functors, optics, or type-level 
 Reach for it when choosing or justifying an effect system, when weighing a transformer stack against a capability interface, when drawing event-sourcing or CQRS boundaries, when making a read model a verifiable projection, when modeling a domain's effects and coeffects, when making a component's decide/evolve structure explicit, when composing verified and unverified components into one product-level theorem, or when stating a specification's obligations independent of the proving logic.
 
 Do not reach for it to write or change the Lean map of a codebase, in any implementation language: that is spec-anchored-architecture.
-Do not reach for it for the operational mechanics a sibling owns: aggregate boundary sizing and smart constructors belong to preferences-domain-modeling, the laws-as-property-tests machinery to preferences-algebraic-laws, the snapshot/replay/upcasting details to preferences-event-sourcing, and the Lean-to-Rust verification round trip to refinement-driven-development.
+Do not reach for it for the operational mechanics a sibling owns: aggregate boundary sizing and smart constructors belong to preferences-domain-modeling, the property-testing machinery to executable-specification-testing, the snapshot/replay/upcasting details to preferences-event-sourcing, and the Lean-to-Rust verification round trip to refinement-driven-development.
 Do not reach for it to settle a question that is purely about style, tooling, or a single language's idioms; the language-specific preference skills own those.
 
 ## Practitioner rules
@@ -57,9 +57,9 @@ These are the checkable design rules that fall out of the foundations, in compac
 
 Rule 1 — model state as a Decider (`decide`, `evolve`) and make illegal states unrepresentable in the spec first; reconstructing state must be nothing but folding `evolve` over the event history (decide-evolve-lens.md; aggregate design in preferences-domain-modeling, type construction in preferences-algebraic-data-types).
 
-Rule 2 — prefer a capability interface discharged by handlers over a transformer tower; keep interface and handler separable, and if a stack is unavoidable, document the effect-ordering commitment it bakes in (effects-handlers.md; the laws a lawful handler preserves in preferences-algebraic-laws).
+Rule 2 — prefer a capability interface discharged by handlers over a transformer tower; keep interface and handler separable, and if a stack is unavoidable, document the effect-ordering commitment it bakes in (effects-handlers.md).
 
-Rule 3 — treat the committed event log as the source of truth and assert the projection homomorphism law `project (xs ++ ys) == project xs <> project ys` as a test; the CQRS split is exactly this homomorphism promoted to an architectural boundary (observability-as-theorem.md; operational mechanics in preferences-event-sourcing, the read-side stream in preferences-functional-reactive-programming).
+Rule 3 — treat the committed event log as the source of truth and assert the projection homomorphism law `project (xs ++ ys) == project xs <> project ys` as a test; the CQRS split is exactly this homomorphism promoted to an architectural boundary (observability-as-theorem.md; operational mechanics in preferences-event-sourcing).
 
 Rule 4 — aggregate only over an exact monoid; IEEE-754 float addition is not associative, so float-summing read models are not true homomorphisms and resharded rollups can disagree (observability-as-theorem.md).
 
@@ -95,9 +95,8 @@ Reach for spec-anchored-architecture for the Lean map of a codebase: how to writ
 Reach for refinement-driven-development for making Rust and its Lean specification agree: by default by running both on the same cases, and by lifting the code via Charon and Aeneas and proving it for a promise that earns a proof; this skill is the foundations it leans on.
 Reach for preferences-domain-modeling for DDD aggregate design, smart constructors, and making illegal states unrepresentable, the source discipline for the Decider's spec.
 Reach for preferences-algebraic-data-types for the sum and product patterns that make the command, event, and state types exclude the bad cases by construction.
-Reach for preferences-algebraic-laws for the functor, monad, and monoid laws, and the property-based testing strategies, that turn these structures into checkable obligations.
+Reach for executable-specification-testing for the property-based tests that turn the laws of these structures into checkable obligations.
 Reach for preferences-event-sourcing for the operational event-sourcing patterns the Decider and the projection homomorphism illustrate.
-Reach for preferences-functional-reactive-programming for the reactive-stream and FRP foundations on the read side.
 Reach for preferences-validation-assurance for the check-tier and confidence-promotion calibration that governs how strongly any of these claims may be asserted, and how much assurance a non-mechanical correspondence warrants.
 Reach for preferences-architecture-diagramming for diagram format selection when these structures need to be drawn.
 Reach for preferences-compositional-continuous-verification for the system-level realization of the assume-guarantee contract algebra as operating-envelope-plus-regulator pairs composing into a single closure operator; this skill states the contract theory, that skill states the realization.
@@ -117,7 +116,7 @@ For architectural patterns, see preferences-architectural-patterns: effect signa
 
 For distributed systems, see preferences-distributed-systems: the event log as authority is the free monoid of events, deterministic replay is state reconstruction as a catamorphism (Rule 1), the CQRS split is the projection homomorphism promoted to a boundary (Rule 3), and idempotency rests on the monoid identity law.
 
-For reactive and hypermedia read-side delivery, see preferences-functional-reactive-programming and preferences-hypermedia-development: an SSE projection channel is a functor from the event log to a stream, temporal consistency is an ordered monoid preserving causality, a signal system is comonadic context consumption, and a thin web-component wrapper is a coalgebra or Moore machine.
+For reactive and hypermedia read-side delivery, see preferences-hypermedia-development: an SSE projection channel is a functor from the event log to a stream, temporal consistency is an ordered monoid preserving causality, a signal system is comonadic context consumption, and a thin web-component wrapper is a coalgebra or Moore machine.
 
 For data modeling, see preferences-data-modeling: read models as derived views stand in a Galois connection with the event log, query caching is memoization with naturality-based invalidation, temporal versioning (time travel in a versioned table format) is indexing by version, and views as quotients are equivalent event sequences under projection.
 Domain types are written straight from the specification, and table schemas have one Arrow authority each; preferences-data-modeling has both rules in full.

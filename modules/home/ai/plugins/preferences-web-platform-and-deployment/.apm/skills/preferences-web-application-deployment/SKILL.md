@@ -374,8 +374,6 @@ env.MY_VAR    // Type: string
 
 Cloudflare Workers integrate with platform resources via bindings configured in wrangler.jsonc.
 
-See `preferences-cloudflare-wrangler-reference` for comprehensive binding configuration.
-
 ### D1 databases (serverless SQL)
 
 ```jsonc
@@ -1170,4 +1168,3 @@ See related preference files for complementary patterns:
 - `preferences-typescript-nodejs-development` - Hono backend patterns
 - `preferences-schema-versioning` - Database migration workflows
 - `preferences-railway-oriented-programming` - Error handling in server functions
-- `preferences-cloudflare-wrangler-reference` - Comprehensive wrangler configuration

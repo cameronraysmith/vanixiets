@@ -36,7 +36,7 @@ Mermaid's layout control is limited, making it unsuitable for diagrams where pre
 Use Mermaid for quick-reference diagrams in README files or inline documentation where the diagram is ancillary to prose.
 
 An event model's picture is drawn in either of the two.
-Its conventions (the six-color sticky note palette, actor swimlane pattern, per-step output) remain in `preferences-event-modeling` as domain-specific extensions of the general conventions here.
+Its conventions (the six-color sticky note palette, actor swimlane pattern) remain in `preferences-event-modeling` as domain-specific extensions of the general conventions here.
 
 ## Other formats
 

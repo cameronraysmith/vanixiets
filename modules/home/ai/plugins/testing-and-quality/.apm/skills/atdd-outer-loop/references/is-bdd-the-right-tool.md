@@ -17,7 +17,7 @@ If the proposition is instead quantified over all inputs or over all orders of e
 | Invariant rejection | The system refusing an illegal command at its surface, with the reason observable | BDD scenario | `bdd-gherkin-formulation` |
 | Observable effect / coeffect | That a concrete operation incurs a specific observable effect grade or demands a specific input | BDD scenario | `bdd-gherkin-formulation` |
 | Observable runtime computation | A computed observation (an area uses π; a runtime type is rejected at a boundary) | BDD scenario | `bdd-gherkin-formulation` |
-| Universal / algebraic law | A monoid, semiring, or homomorphism law, a functor or monad law | Property / law test | `preferences-algebraic-laws` |
+| Universal / algebraic law | A monoid, semiring, or homomorphism law, a functor or monad law | Property / law test | `executable-specification-testing` |
 | General / metamorphic / model-based property | A ∀-quantified property, a metamorphic relation between two runs, or a stateful model-based invariant that is not a named algebraic law | Property test | `executable-specification-testing` |
 | Design-by-contract precondition / postcondition / invariant | That a concrete operation's checked pre/post-condition or a class/type invariant holds at runtime | Contract check (runtime assertion) | `executable-specification-testing` |
 | Symbolic edge exploration | Coverage of a symbolic input space beyond example rows | Symbolic (CrossHair/SMT) or property test | `executable-specification-testing` |

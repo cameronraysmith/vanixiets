@@ -82,7 +82,7 @@ cata :: (ListF a b -> b) -> List a -> b
 ```
 
 The practical consequence is that every recursive data type carries a canonical fold expressing all of its structural recursion, and that fold is unique because initiality guarantees uniqueness.
-This is the universal-property reading; the *laws* a catamorphism obeys belong to preferences-algebraic-laws, and the cross-language mechanics of declaring the underlying sum and product types belong to preferences-algebraic-data-types.
+This is the universal-property reading; the cross-language mechanics of declaring the underlying sum and product types belong to preferences-algebraic-data-types.
 The mechanics of an `F`-algebra and its catamorphism as they appear in event-sourcing state reconstruction — `evolve` as the algebra, the fold as replay — are developed in decide-evolve-lens.md.
 
 Products and coproducts are the dual universal properties one altitude down.

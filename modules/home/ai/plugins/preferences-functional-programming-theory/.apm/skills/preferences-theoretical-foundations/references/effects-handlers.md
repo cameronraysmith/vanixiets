@@ -75,7 +75,7 @@ class Applicative m => Monad m where
 A functor lets you map a function over a wrapped value; an applicative lets you combine independent wrapped values in parallel; a monad lets you chain operations where each step depends on the previous result.
 The practical reading: use `fmap` to transform a success without touching the error channel, use applicative to validate independent fields in parallel and collect every error, and use bind to chain dependent computations that short-circuit on the first failure.
 
-The laws that make these interfaces well-behaved — the functor laws, the applicative homomorphism law, and the monad laws that make Kleisli composition a genuine category — are owned by preferences-algebraic-laws, which also covers how to property-test them.
+What makes these interfaces well-behaved is their laws: the functor laws, the applicative homomorphism law, and the monad laws that make Kleisli composition a genuine category; executable-specification-testing covers how to property-test them.
 This file uses the hierarchy only as the universal-property framing for effects; it does not re-teach the laws.
 
 ## Capability interfaces: the same pattern as finally-tagless

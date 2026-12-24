@@ -9,7 +9,6 @@ This document provides a unified reference for event sourcing as the natural per
 Scott Wlaschin identifies event sourcing as "the most compatible" approach with functional domain modeling, while declaring detailed coverage outside his book's scope.
 Kevin Hoffman's "Real World Event Sourcing" provides the complementary operational detail.
 This document synthesizes both perspectives into a cohesive framework grounded in algebraic foundations.
-For the categorical derivation showing why event sourcing is the natural persistence model for interactive systems, see `preferences-functional-reactive-programming`.
 
 Event sourcing stores all state changes as an immutable append-only log of domain events.
 Current state is derived by replaying (folding over) events from the beginning.
@@ -32,7 +31,6 @@ In algebraic terms, aggregates and events form a duality:
 - Commands are functions that validate against current state and emit new events
 
 This duality is not an arbitrary design choice but follows from the categorical structure of interactive systems.
-See `preferences-functional-reactive-programming` §"The core insight: privileging change over state" for how this structure emerges from treating time as user-controlled.
 
 ```haskell
 -- The fundamental types
@@ -353,7 +351,41 @@ The pair is best read as Moore-machine shaped (`evolve` the update, `decide` the
 
 See `preferences-domain-modeling` Pattern 5 for aggregate design principles that complement the Decider pattern.
 
-See `preferences-algebraic-laws` for the monoid laws and fold laws that underpin monoidal event composition.
+### Laws for replay
+
+Write `replay s es` for `foldl evolve s es`.
+
+1. **Replay follows concatenation.**
+   `replay s [] == s`, and `replay s (xs ++ ys) == replay (replay s xs) ys`.
+   Folding is thus a homomorphism from the free monoid of events to state changes under composition, and it is one for every pure, total `evolve`, whatever the state is.
+   Combining states that were folded separately needs more: `replay mempty (xs ++ ys) == replay mempty xs <> replay mempty ys` holds when state is a monoid and `evolve s e == s <> convert e`.
+2. **A snapshot equals the replay of its prefix.**
+   A snapshot at version `n`, once stored and loaded again, must equal `replay initialState (take n events)` under the `evolve` that will continue from it.
+   Discard the stored snapshots when `evolve` or the state type changes, because they hold the result of the old rules.
+3. **Two streams may be merged in any order when their events commute.**
+   For every event `a` of one stream and `b` of the other, `evolve (evolve s a) b == evolve (evolve s b) a` must hold in every state `s`.
+   Each stream keeps its own order, so events of the same stream need not commute.
+   A monoid is not enough for this: last-write-wins is associative, but the result depends on which write came last.
+
+Splitting a list in memory and folding both parts passes for any pure `evolve`, so a test of the first law alone cannot fail.
+Test it through the real storage format of the snapshot, which can lose or change a field:
+
+```rust
+proptest! {
+    #[test]
+    fn replay_from_a_stored_snapshot_equals_full_replay(
+        events in prop::collection::vec(any::<OrderEvent>(), 0..50),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        let (before, after) = events.split_at(cut.index(events.len() + 1));
+        let stored = encode_snapshot(&replay(initial_state(), before));
+        let resumed = replay(decode_snapshot(&stored), after);
+        prop_assert_eq!(resumed, replay(initial_state(), &events));
+    }
+}
+```
+
+See `executable-specification-testing` for designing the generator.
 
 
 ## Contrasting with CRUD persistence

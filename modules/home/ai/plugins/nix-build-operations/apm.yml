@@ -1,3 +1,3 @@
 name: nix-build-operations
 version: 0.0.0
-description: Nix build-operations skills — flake PR cycle, broken-package handling, process-compose init, worktree-sparsity eval, CI log verification.
+description: Nix build-operations skills — flake PR cycle, process-compose init, worktree-sparsity eval, CI log verification.

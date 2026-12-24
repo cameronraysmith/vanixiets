@@ -26,7 +26,7 @@ Model problem domains using types that:
 - **Application structure**: See `preferences-architectural-patterns` for how to organize domain logic in a larger system
 - **Theoretical foundations**: See preferences-theoretical-foundations (and its references/) for the categorical and type-theoretic underpinnings, including why a capability interface discharged by handlers, not a transformer stack, is the primitive
 - **Persistent data schemas**: The patterns here model the domain in memory, with types written straight from the specification. Persistent columnar, table, and record schemas are a separate concern owned by preferences-data-modeling: each table has one Arrow schema as its authority, which a project writes by hand in the language that owns the writes or generates from a schema language, LinkML being one option, and none is generated from a Lean specification (`spec-anchored-architecture` says which source is authoritative in a repository built around one)
-- **Language-specific examples**: See `preferences-python-development`, `preferences-typescript-nodejs-development`, `preferences-rust-development` for concrete implementations
+- **Language-specific conventions**: See `preferences-python-development`, `preferences-typescript-nodejs-development`, `preferences-rust-development` for how the patterns look in each language
 
 ## Pre-implementation discovery
 
@@ -82,11 +82,9 @@ The workflow directly traces to EventStorming artifacts, maintaining traceabilit
 
 ### See also
 
-`preferences-discovery-process` for the complete discovery workflow including EventStorming facilitation, context mapping, and strategic domain analysis.
+`preferences-discovery-process` for the complete discovery workflow including EventStorming facilitation, context mapping, and strategic domain analysis, whose Core/Supporting/Generic classification determines the type sophistication applied to each domain.
 
 `preferences-collaborative-modeling` for detailed guidance on EventStorming, Domain Storytelling, and Example Mapping techniques that produce the events, commands, aggregates, and policies this document's patterns implement as algebraic types, smart constructors, and workflows.
-
-`preferences-strategic-domain-analysis` for Core/Supporting/Generic classification that determines the type sophistication applied to each domain.
 
 ## Universal patterns
 
@@ -268,8 +266,6 @@ mod tests {
 These laws form the algebra of the module.
 When all functions preserve the laws, users can reason algebraically about code: if input satisfies laws, output will too.
 This is why "making illegal states unrepresentable" works—the type system enforces the algebraic structure.
-
-**See also**: `preferences-algebraic-laws` for formal treatment of algebraic laws and their categorical interpretation.
 
 **See also**: `preferences-algebraic-data-types` §"Newtype pattern" for constrained value types
 
@@ -640,7 +636,7 @@ This algebraic view connects aggregate design to event sourcing patterns and col
 The Decider pattern formalizes the aggregate's decision-making and state evolution functions as a pure algebraic structure.
 A Decider separates command validation from state evolution, making both functions independently testable and composable.
 This separation is not merely a design preference but is mathematically forced by the algebra-coalgebra duality in functional reactive systems.
-See `preferences-functional-reactive-programming` §"The Decider as forced structure" for the categorical derivation.
+See preferences-theoretical-foundations, its decide-evolve-lens reference, for the algebraic reading.
 
 ```rust
 pub struct Decider<'a, C, S, E, Refusal> {
@@ -1530,7 +1526,7 @@ def test_calibration_fails_low_quality():
 
 ## Language-specific implementations
 
-For concrete code examples in each language:
+For the libraries and conventions of each language:
 
 - **Python**: See `preferences-python-development` §"Functional domain modeling in Python"
   - Pydantic for smart constructors and validation

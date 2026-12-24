@@ -21,7 +21,7 @@ Type-safe code generation enforces contracts between application and database.
 Cross-database compatibility is achieved through dialect-aware transpilation.
 Schema evolution must be explicit, versioned, and reversible.
 
-See `preferences-data-modeling` for broader principles on type safety, immutability, and functional patterns.
+See `preferences-data-modeling` for the authority of each table's schema and for how stored data is checked and changed.
 This document focuses on the practical toolchain for schema versioning and code generation.
 
 ## Toolchain roles
@@ -587,9 +587,7 @@ pytest tests/
 This workflow aligns with principles from other preference skills:
 
 **From `preferences-data-modeling`:**
-- Type safety through code generation
-- Schema evolution as transactional changes
-- Immutability of migration files
+- One Arrow schema per table, against which generated types and table definitions are checked
 
 **From `preferences-algebraic-data-types`:**
 - Sum types as ENUMs (order_status), or as a VARCHAR with a CHECK constraint (the user role under "Schema evolution")

@@ -49,7 +49,7 @@ cata :: (ListF a b -> b) -> List a -> b
 Every recursive data type therefore has a canonical fold that expresses all structural recursion, and initiality guarantees that fold is the *unique* homomorphism from the initial algebra to any other algebra structure.
 This uniqueness is the entire reason the Decider is replayable: there is exactly one way to interpret an event sequence as state.
 
-For functor/monoid *laws* and property-based testing of folds, see preferences-algebraic-laws.
+For the laws of replay and a property test of them, see preferences-event-sourcing.
 For concrete sum/product type encodings across languages, see preferences-algebraic-data-types.
 
 ## State machines as coalgebras
@@ -232,7 +232,7 @@ evolve s e == evolve s e
 ```
 
 If `evolve` violates these, state reconstruction becomes non-deterministic and the catamorphism property is lost.
-Property-test these laws with the techniques in preferences-algebraic-laws.
+See preferences-event-sourcing, "Laws for replay", for how to test replay so that the test can fail.
 
 ## The algebra lives in evolve, not decide
 
@@ -372,7 +372,7 @@ evolve state event = state <> eventToState event
 This eliminates complex case analysis in `evolve`, reducing bugs and cognitive load.
 It works when fields are independent, append semantics match the domain, and conflicts resolve monoidally; it does not work when there are cross-field invariants, non-commutative updates beyond what the monoid captures, or transitions that must examine multiple fields together.
 When every field is a *commutative* monoid, the aggregate state is structurally a CRDT, enabling eventual consistency in distributed scenarios.
-For the monoid laws and how to property-test them, see preferences-algebraic-laws.
+For how to property-test the monoid laws, see executable-specification-testing.
 
 ## Event sourcing as algebraic duality
 
@@ -466,15 +466,13 @@ The monad/comonad duality explains an architectural split that recurs in event-s
 A web component, observed as a Moore machine `S -> (Output, Input -> S)`, is the coalgebraic readout end of that pipeline — the same Moore/coalgebra shape this file uses for the Decider, here pointed the other way.
 
 Keep this at the level of the connection only.
-For the foundational FRP treatment — why signals are comonadic, why event sourcing is monadic, reactive-stream and backpressure semantics — see preferences-functional-reactive-programming.
 For the cofree-comonad-of-the-log gloss specifically (the observation-annotated event stream whose `extract` reads the current folded state and whose `duplicate` yields every replay point), see the observability-as-theorem reference file in this skill, which owns it under the explicit linear-stream-functor reading it requires.
 
 ## Where to go next
 
 The foundations files in this skill are optional depth for everything above: the adjunction framing of abstraction, the conjectural unifying internal language, and the graded-effects/coeffects axis live there and are not needed to apply the Decider.
 For the read-model homomorphism law and the cofree gloss, go to observability-as-theorem in this skill.
-For laws and property tests, see preferences-algebraic-laws.
+For property tests of laws, see executable-specification-testing.
 For aggregate and domain design, see preferences-domain-modeling.
 For operational event sourcing, see preferences-event-sourcing.
-For FRP and reactive streams, see preferences-functional-reactive-programming.
 For checking an implementation against these specifications, by default with tests that run both on the same cases and with a proof about lifted Rust only where a promise earns one, see refinement-driven-development, which owns all verification process.

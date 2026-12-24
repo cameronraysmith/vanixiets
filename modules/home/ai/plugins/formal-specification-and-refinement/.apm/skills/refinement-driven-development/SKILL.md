@@ -114,7 +114,7 @@ This skill's obligation is *P* ⇒ *S*, the refinement leg; its companion, *W* �
 - `preferences-domain-modeling` — DDD aggregate design, smart constructors, and making illegal states unrepresentable, the source discipline for the Lean spec leg.
 - `preferences-theoretical-foundations` — category and type theory and the home of the adjunction framing this skill leans on.
 - `preferences-requirements-engineering` — owns the WRSPM pentad and its companion obligation `W ∧ S ⇒ R`, the satisfaction argument the specification discharges against the requirement in the presence of the world, while this skill owns `P ⇒ S`, the refinement leg the two share.
-- `preferences-algebraic-laws` — functor/monad laws and property-based testing, for laws tested alongside the comparison.
+- `executable-specification-testing` — property-based testing, for laws tested alongside the comparison.
 - `preferences-validation-assurance` — severity, evidence quality, and the confidence promotion chain that calibrates which check tier suffices.
 - `preferences-architecture-diagramming` — format selection and diagram compendium conventions that the type-system diagramming leg specializes.
 - `preferences-rust-development` — the Rust conventions the code follows, within the Aeneas/Charon-safe subset where it is to be lifted.

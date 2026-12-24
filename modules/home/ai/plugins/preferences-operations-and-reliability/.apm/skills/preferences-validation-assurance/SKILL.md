@@ -44,7 +44,7 @@ Consider three engineering examples.
 A property-based test that generates 1000 random inputs and verifies an algebraic law has high severity because it would fail under most incorrect implementations.
 An integration test that exercises the specific interface contract between two subsystems has high severity for that contract.
 
-Property-based tests, as described in `preferences-algebraic-laws`, are the primary mechanism for high-severity evidence because they test universal properties across generated inputs rather than specific examples.
+Property-based tests, as described in `executable-specification-testing`, are the primary mechanism for high-severity evidence because they test universal properties across generated inputs rather than specific examples.
 The severity of a property test scales with the diversity of generated inputs and the discriminating power of the property being tested.
 
 When assessing whether to invest in a new test, the severity question should be primary.
@@ -63,14 +63,14 @@ Stating either obligation is a different act from grading the evidence that disc
 
 Tests should constrain exactly what the specification requires, no more and no less.
 Property-based tests preserve more freedom than example-based tests because properties express "what must hold for all inputs" without specifying "what the output looks like for this specific input."
-Algebraic laws from `preferences-algebraic-laws` are the ideal test form: they express structural properties that any correct implementation must satisfy while permitting arbitrary implementation strategies.
+Algebraic laws are the ideal test form: they express structural properties that any correct implementation must satisfy while permitting arbitrary implementation strategies.
 
 The validation ladder orders testing approaches from least constraining to most constraining:
 
 | Rung | Mechanism | Freedom preserved |
 |---|---|---|
 | Type-level constraints | Illegal states unrepresentable (from `preferences-domain-modeling`) | Maximum — the type system enforces invariants without runtime tests |
-| Algebraic law tests | Structural properties (from `preferences-algebraic-laws`) | High — any implementation satisfying the laws is valid |
+| Algebraic law tests | Structural properties | High — any implementation satisfying the laws is valid |
 | Property-based tests | Behavioral properties across generated inputs | High — specifies what, not how |
 | Contract tests | Interface conformance between components | Moderate — constrains interaction shape |
 | Integration tests | Assembled subsystem behavior | Moderate — constrains end-to-end paths |
@@ -335,7 +335,7 @@ See `preferences-compositional-continuous-verification` for the full hierarchy, 
 
 - `preferences-adaptive-planning` for the MPC/VSM/Cynefin framework this skill extends with evidence-based confidence
 - `preferences-scientific-inquiry-methodology` for the epistemological foundations (Mayo's severity criterion, Peircean pragmatism) that this skill operationalizes for engineering
-- `preferences-algebraic-laws` for property-based testing as the primary mechanism for high-severity, freedom-preserving evidence
+- `executable-specification-testing` for property-based testing as the primary mechanism for high-severity, freedom-preserving evidence
 - `preferences-domain-modeling` for type-level constraints as the first rung of the validation ladder
 - `design-model-checking` for how to write and check a model of a design, and what a pass does not say
 - `preferences-compositional-continuous-verification` for the systems-level four-property hierarchy (existence → traceability → adequacy → integrity) that operationalizes severity, refinement, and the confidence promotion chain at the regulator-suite scale

@@ -88,7 +88,7 @@ assert effect == EffectGrade.of(EffectAtom.Read, EffectAtom.Append)
 
 Here `@graded` is a decorator that records on `handle` which effects it performs, and nothing checks that record at runtime.
 `EffectGrade.of(Read, Append)` is the identical constructor the decorator stored, so the `Then` compares the value against the very thing that was put there; on an unenforced grade this is `x == x`.
-Route: this is a claim about an algebra, not an observable behavior — move it to a property or law test (preferences-algebraic-laws), or make the grade enforced so that violating it becomes observable.
+Route: this is a claim about an algebra, not an observable behavior — move it to a property or law test (executable-specification-testing), or make the grade enforced so that violating it becomes observable.
 
 The private-state inspection reaches behind the `EventStore` protocol.
 

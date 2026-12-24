@@ -51,7 +51,6 @@ Second, if a transformer stack is genuinely unavoidable, document the effect-ord
 The defect list around transformer stacks (leaky abstraction, ordering commitment, absence of fusion, quadratic lift-chaining) is engineering experience about one carrier family, not a theorem and not a universal property of capability interpreters; some entries are fixed by particular libraries.
 
 See effects-handlers.md for the capability-interface-and-handler treatment and the initial-vs-final duality between an inspectable free encoding and an opaque tagless-final term.
-For the functor and monad laws a lawful handler must preserve, see preferences-algebraic-laws.
 
 ## Rule 3 — event log is the source of truth; assert the projection homomorphism law
 
@@ -71,7 +70,7 @@ The CQRS split — write model on the algebra side, read models on the coalgebra
 Keep any richer categorical phrasing (the read model as a "lax-monoidal projection 2-cell") as a suggestive slogan only; the structure actually proven is a strict monoid homomorphism, and the worked example constructs no 2-cell.
 
 See observability-as-theorem.md for the homomorphism proof and the CQRS algebra/coalgebra split.
-For operational event-sourcing mechanics — snapshots, replay, upcasting — see preferences-event-sourcing; for how the read-side stream reaches a client, see preferences-functional-reactive-programming.
+For operational event-sourcing mechanics — snapshots, replay, upcasting — see preferences-event-sourcing; for how the read-side stream reaches a client, see preferences-hypermedia-development.
 
 ## Rule 4 — aggregate only over an exact monoid
 

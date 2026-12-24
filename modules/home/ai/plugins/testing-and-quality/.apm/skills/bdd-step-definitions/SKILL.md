@@ -88,5 +88,5 @@ These pointers all run upward, out of the runner layer.
 - `test-driven-development` and `subagent-driven-development` are the inner red-green-refactor loop each step body drives and the fresh-agent dispatch that runs it.
 - `preferences-validation-assurance` calibrates severity and test adequacy — whether a scenario's oracle is severe enough to fail under a plausible wrong implementation.
 - `preferences-domain-modeling` supplies the ubiquitous language and the algebraic-data-type literals the step bodies assert against.
-- `refinement-driven-development` and `preferences-algebraic-laws` are where an internal invariant or a universal law belongs when the when-BDD gate routes it away from Gherkin.
+- `refinement-driven-development` and `executable-specification-testing` are where an internal invariant or a universal law belongs when the when-BDD gate routes it away from Gherkin.
 - `preferences-collaborative-modeling` runs the Discovery and Example Mapping that produce the examples before any formulation.

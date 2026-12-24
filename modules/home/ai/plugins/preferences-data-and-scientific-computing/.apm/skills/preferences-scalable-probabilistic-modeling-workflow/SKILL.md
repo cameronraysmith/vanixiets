@@ -17,7 +17,7 @@ The workflow applies to any domain where a forward simulator defines the generat
 
 ## Relationship to scientific inquiry methodology
 
-This skill is the operational instantiation of the general iterative methodology described in `preferences-scientific-inquiry-methodology` section 03.
+This skill is the operational instantiation of `preferences-scientific-inquiry-methodology` §"The iterative methodology".
 Where that skill provides the epistemological framework (Peircean pragmatism, Mayo's severity criterion, the effective theory tradition), this skill provides the concrete workflow steps for a specific methodological niche: simulator-based models with neural posterior approximation.
 
 The scientific inquiry methodology's 7-stage pipeline maps to the three phases here.

@@ -88,7 +88,7 @@ If you encounter a file with multiple distinct logical changes already present:
   In git-native mode: `git add [file]`.
   In GitButler mode: use `--changes <id>` on `but commit` to select specific files by CLI ID.
 - In git-native mode, never use `git add .`, `git add -A`, or interactive staging (`git add -p`, `git add -i`, `git add -e`) — interactive commands hang in AI tool execution (the human may run `git add -p` when delegated; see "Handling pre-existing mixed changes").
-  In GitButler mode, this concern does not apply — `but commit` requires explicit `--changes` selection by design.
+  In GitButler mode, never run `but commit` or `but absorb` bare: without `--changes` a commit takes every uncommitted change.
   In jj mode, there is no staging area — all working copy changes are the commit.
   Use `jj split <paths> -m "msg"` to separate concerns within a single change when multiple logical edits accumulate in `@`.
 

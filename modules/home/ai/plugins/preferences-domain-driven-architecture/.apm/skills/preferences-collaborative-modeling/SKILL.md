@@ -28,7 +28,7 @@ After completing collaborative modeling sessions, consult these documents for su
 
 `preferences-discovery-process` provides the eight-step DDD workflow where collaborative modeling appears as step 2, establishing context and showing how modeling artifacts feed into decomposition, strategy, and specification phases.
 
-`preferences-strategic-domain-analysis` helps classify the sub-domains discovered through collaborative modeling as core, supporting, or generic, determining appropriate investment levels in modeling rigor.
+The sub-domains discovered through collaborative modeling are then classified as core, supporting, or generic (step 4 of `preferences-discovery-process`), which determines how much modeling rigor each one gets.
 
 `preferences-bounded-context-design` documents the context boundaries that often emerge from collaborative modeling sessions, particularly when different groups of domain experts use the same terms with different meanings.
 
@@ -882,8 +882,6 @@ The patterns become visible retrospectively rather than imposed prospectively.
 ## See also
 
 `preferences-discovery-process` provides the overall DDD workflow where collaborative modeling appears as step 2, showing how modeling feeds into decomposition, strategy, context mapping, and specification phases.
-
-`preferences-strategic-domain-analysis` classifies the sub-domains discovered through collaborative modeling as core, supporting, or generic to determine appropriate investment in modeling rigor and type sophistication.
 
 `preferences-bounded-context-design` documents the context boundaries and integration patterns that emerge from collaborative modeling, particularly when terminology shifts indicate separate bounded contexts.
 

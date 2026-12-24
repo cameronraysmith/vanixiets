@@ -756,7 +756,7 @@ See preferences-data-modeling for both in full, and spec-anchored-architecture f
 ## Strategic architecture
 
 Architectural decisions should align with the strategic importance of different domains rather than applying uniform approaches across the entire system.
-The Core/Supporting/Generic domain classification described in preferences-strategic-domain-analysis directly influences architectural choices about integration patterns, deployment topology, and team boundaries.
+The Core/Supporting/Generic domain classification directly influences architectural choices about integration patterns, deployment topology, and team boundaries.
 
 ### Domain classification shapes architecture
 
@@ -799,7 +799,7 @@ Facilitating implies enabling teams help stream-aligned teams design their own c
 
 ### See also
 
-See preferences-strategic-domain-analysis for detailed Core/Supporting/Generic classification frameworks and investment prioritization.
+See preferences-discovery-process, step 4, for how domains are classified as core, supporting or generic.
 
 See preferences-bounded-context-design for context relationship patterns, the Bounded Context Canvas, and the algebraic interpretation of Anti-Corruption Layers as functors between type algebras.
 

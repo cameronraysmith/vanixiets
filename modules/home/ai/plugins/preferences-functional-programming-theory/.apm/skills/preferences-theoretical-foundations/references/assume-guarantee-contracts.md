@@ -49,7 +49,7 @@ Composition `⊗` is the corresponding move for assembling several such interfac
 `preferences-compositional-continuous-verification` owns the system-level realization of this algebra: its operating-envelope-plus-regulator pairs compose into a single closure operator, and the operating envelope is precisely the assumption half `A` of a contract, checked by an automated regulator rather than by a proof.
 This file states the composition theory; that skill states the realization, and is not restated here.
 
-The word "contract" carries other senses this file does not use: `preferences-bounded-context-design` owns the data-contract and published-language dialects that govern schema and semantics crossing a context boundary, and `preferences-algebraic-laws` owns the "laws are contracts" sense of ∀-quantified equational obligations verified by property tests.
+The word "contract" carries other senses this file does not use: `preferences-bounded-context-design` owns the data-contract and published-language dialects that govern schema and semantics crossing a context boundary, and "laws are contracts" is the sense of ∀-quantified equational obligations verified by property tests.
 Neither is restated here; the Benveniste sense above is a further, distinct sense, disambiguated alongside the others in `executable-specification-testing`'s design-by-contract section.
 
 ## Scope and citation
