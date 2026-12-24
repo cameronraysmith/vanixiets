@@ -9,8 +9,9 @@
 # the install script, and runs it unmodified against stubs and fixtures,
 # failing on any row whose status, log line or file differs; the dev shell
 # warm-up's rows source its sidecar against a fixture clone and a stub nix,
-# and the session notice's rows source its sidecar against fixture logs and
-# Claude Code settings files.
+# the session notice's rows source its sidecar against fixture logs and
+# Claude Code settings files, and the repository context's rows run the
+# flake's own composer, or a stub, in a fixture clone.
 #
 # - the bootstrap is at most 200 columns per line, a tab counting 8, since the
 #   platform refuses a wider setup-script line (A187);
@@ -124,7 +125,15 @@ let
     lib.splitString "\n\n" (builtins.readFile ../../Makefile)
   );
 
-  sidecar = "modules/apps/sandbox-setup.sh";
+  # The repository context step, in sandbox-setup only, between the activation
+  # and the marker.
+  contextStep = ''
+
+    t3=$(date +%s)
+    [ "$repository_context" = false ] || compose_repository_context "$ar" "''${SANDBOX_CLONE:-.}"
+    marker='';
+
+  sidecar = "modules/apps/sandbox-setup-finish.sh";
   assignments = [
     "C=${lib.escapeShellArg fleetCache}"
     "S=(${lib.escapeShellArgs substituters})"
@@ -280,6 +289,12 @@ in
           assert lib.assertMsg
             (lib.all (package: lib.hasInfix setupTail package.text) (lib.attrValues packages))
             "each setup app must write or remove the session notice after its marker, then start the dev shell warm-up just before `exit 0`:${setupTail}";
+          assert lib.assertMsg
+            (
+              lib.hasInfix contextStep packages.sandbox-setup.text
+              && !lib.hasInfix "repository_context" packages.claude-sandbox-setup.text
+            )
+            "sandbox-setup alone must compose the repository's context, after the activation and before its marker:${contextStep}";
           pkgs.runCommand "claude-sandbox-setup-script" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
             ${lib.concatMapStrings (package: "test -x ${lib.getExe package}\n") (lib.attrValues packages)}
             shellcheck ${installScript}
@@ -516,6 +531,99 @@ in
             echo 'terminal: nix, just and sd from the profiles, gh from the platform'
             ! terminal "$P/devbox.orig" || fail 'terminal-unrewritten: the assertion passed without the rewrite' "$P/devbox.orig"
             echo 'terminal-unrewritten: fails as expected'
+
+            # The repository's context: compose_repository_context sourced
+            # from sandbox-setup-select.sh, with a fixture clone under the
+            # repository's .gitignore and a fixture home whose profile holds
+            # the flake's composer or a stub, and a timeout stub that records
+            # its limits and allows 20 s, or 1 s while $X/hangs exists.
+            # While $foreign is set, git takes the clone for another account's.
+            X=$PWD/context
+            composer=${config.packages.apm-context-compile}
+            mkdir -p "$X"/home/.claude "$X"/bin "$X"/state "$X"/stub/bin "$X"/fragment "$X"/outside
+            touch "$X"/home/.claude/CLAUDE.md
+            printf -- '---\ndescription: fixture\napplyTo: "**"\n---\n\n## Fixture fragment\n' >"$X"/fragment/10-fixture.instructions.md
+            stub "$X"/bin/timeout "echo \"\$1 \$2 \$3\" >>$X/limits; shift 3; limit=20; [ ! -e $X/hangs ] || limit=1; exec ${pkgs.coreutils}/bin/timeout \$limit \"\$@\""
+            git=${pkgs.git}/bin/git foreign=
+            # Runs the step after an activation whose result is $2, in a fresh
+            # clone whose apm.yml is named $3, with the profile $4, in
+            # directory $5 (default: one inside the clone).
+            context() {
+              row=$1
+              rm -rf "$X"/clone "$X"/state "$X"/limits "$X"/home/.nix-profile
+              mkdir -p "$X"/clone/modules/home/ai/plugins/agent-context-vanixiets/.apm "$X"/clone/sub "$X"/state
+              cp -r "$X"/fragment "$X"/clone/modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions
+              cp ${../../.gitignore} "$X"/clone/.gitignore
+              printf 'name: %s\nversion: 0.0.0\nmarketplace:\n  packages:\n    - name: fixture\ncompilation:\n  source_attribution: true\n' "$3" >"$X"/clone/apm.yml
+              "$git" -C "$X"/clone init -q
+              "$git" -C "$X"/clone add -A
+              "$git" -C "$X"/clone -c user.name=t -c user.email=t@t commit -q -m t
+              (cd "$X"/clone && find .git -type f ! -name index -exec cksum {} + | sort) >"$X"/git.before
+              ln -s "$4" "$X"/home/.nix-profile
+              (H=$X/home U=t L=$X/state PATH=$X/bin:${
+                lib.makeBinPath [
+                  pkgs.coreutils
+                  pkgs.gawk
+                  pkgs.git
+                ]
+              }
+                . ${selectScript}
+                [ -z "$foreign" ] || export GIT_TEST_ASSUME_DIFFERENT_OWNER=1
+                compose_repository_context "$2" "''${5:-$X/clone/sub}") >"$X/out" 2>&1 || fail "$row: the step returned non-zero" "$X/out"
+              [ -z "$("$git" -C "$X"/clone status --porcelain)" ] || fail "$row: git sees a change in the clone" "$X"/state/run.log
+              (cd "$X"/clone && find .git -type f ! -name index -exec cksum {} + | sort) >"$X"/git.after
+              same "$X"/git.after "$X"/git.before
+            }
+            written() { "$git" -C "$X"/clone status --porcelain --ignored --untracked-files=all | sort; }
+            logged() {
+              [ "$(wc -l <"$X"/state/setup.log)" = 1 ] &&
+                grep -qE "^[0-9TZ:-]+ repository-context=$1/[0-9]+s agents-md=$2 clone=$X/clone$" "$X"/state/setup.log ||
+                fail "$row: unexpected line in setup.log" "$X"/state/setup.log
+            }
+            skipped() {
+              [ "$(ls -A "$X"/state)" = setup.log ] && [ -z "$(written)" ] || fail "$row: the step ran" "$X/out"
+              [ "$(cut -d' ' -f2- "$X"/state/setup.log)" = "repository-context=skipped reason=$1" ] || fail "$row: unexpected line in setup.log" "$X"/state/setup.log
+              echo "$row: nothing composed, and setup.log says why"
+            }
+
+            context context-composed 0 vanixiets "$composer"
+            [ -e "$X"/clone/AGENTS.md ] || fail "$row: no AGENTS.md" "$X"/state/run.log
+            logged 0 "$(wc -c <"$X"/clone/AGENTS.md)"
+            has "$X"/clone/AGENTS.md '## Fixture fragment'
+            written >"$X"/written
+            printf '!! %s\n' .agents/.context-compile-key .agents/.context-inputs-sha256 AGENTS.md CLAUDE.md >"$X"/written.want
+            same "$X"/written "$X"/written.want
+            has "$X"/limits '-k 5 30'
+            # The key the dev shell's hook compares: its composer and the tier.
+            echo "${lib.getExe config.packages.apm-context-compile} default" >"$X"/key.want
+            same "$X"/clone/.agents/.context-compile-key "$X"/key.want
+            (cd "$X"/clone && stat -c %u . AGENTS.md CLAUDE.md .agents/.context-compile-key .agents/.context-inputs-sha256 | sort -u) >"$X"/owners
+            [ "$(cat "$X"/owners)" = "$(id -u)" ] || fail "$row: the files and the clone do not all belong to the account that ran the step" "$X"/owners
+            echo "$row: the four ignored files written, owned like the clone by the account that ran the step (uid $(id -u)), under the key the dev shell's hook compares"
+
+            stub "$X"/stub/bin/apm-context-compile 'exit 3'
+            context context-failing current vanixiets "$X"/stub
+            logged 3 none
+            echo "$row: setup went on, the composer's failure only in its line"
+
+            stub "$X"/stub/bin/apm-context-compile 'exec ${pkgs.coreutils}/bin/sleep 31'
+            touch "$X"/hangs
+            context context-hanging 0 vanixiets "$X"/stub
+            rm "$X"/hangs
+            logged 124 none
+            has "$X"/limits '-k 5 30'
+            echo "$row: stopped at the limit, the timeout only in its line"
+
+            context context-not-activated 1 vanixiets "$X"/stub
+            skipped 'no successful activation (activate=1)'
+            context context-other-repository 0 other "$X"/stub
+            skipped "another repository at $X/clone (apm.yml name: other)"
+            context context-no-checkout 0 vanixiets "$X"/stub "$X"/outside
+            skipped "no checkout git accepts at $X/outside (fatal: not a git repository (or any of the parent directories): .git)"
+            foreign=1
+            context context-other-owner 0 vanixiets "$X"/stub
+            foreign=
+            skipped "no checkout git accepts at $X/clone/sub (fatal: detected dubious ownership in repository at '$X/clone')"
 
             # The dev shell warm-up: warm_dev_shells sourced from $script, the
             # sidecar or a mutant of it, with a fixture home whose profile

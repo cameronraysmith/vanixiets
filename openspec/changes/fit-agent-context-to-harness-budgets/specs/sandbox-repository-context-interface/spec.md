@@ -2,7 +2,7 @@
 
 ### Requirement: Setup composes the repository's context before it exits
 
-(R1) For a profile whose `flake.lib.sandboxSetupProfiles` entry sets `repositoryContext`, `sandbox-setup` SHALL, after a successful activation and before it exits or starts any step in the background, run the activated home's `apm-context-compile --auto --if-stale` as the profile's user, with `HOME` set to its home, in the git top level of its working directory when that holds an `apm.yml` named `vanixiets`.
+(R1) For a profile whose `flake.lib.sandboxSetupProfiles` entry sets `repositoryContext`, `sandbox-setup` SHALL, after a successful activation and before it exits or starts any step in the background, run the activated home's `apm-context-compile --auto --if-stale` as the profile's user, with `HOME` set to its home, in the git top level of the directory `SANDBOX_CLONE` names, or of its working directory when that is unset, when that holds an `apm.yml` named `vanixiets`.
 
 **Discharged by**: `sandbox-setup-select.sh`, which only `sandbox-setup` includes; `repositoryContext` in the profile table; `apm-context-compile` in the `antigravity` home's packages.
 
@@ -18,6 +18,7 @@
 ### Requirement: The composition is bounded and logged
 
 (R1a) The step of R1 SHALL be stopped after 30 seconds, and SHALL append one line to `setup.log` naming the step, its exit status, its seconds, and the composed `AGENTS.md`'s size and budget.
+For a profile that sets `repositoryContext`, setup SHALL instead append one line saying why the step did not run, when the activation did not succeed, git finds no checkout it accepts, or the checkout is another repository.
 
 **Discharged by**: `sandbox-setup-select.sh`.
 
@@ -25,6 +26,11 @@
 
 - **WHEN** `apm-context-compile` has not exited 30 seconds after the step started
 - **THEN** it is stopped, `setup.log` records the step with the timeout's status and about 30 seconds, and setup continues
+
+#### Scenario: The checkout belongs to another account
+
+- **WHEN** git refuses the checkout because another account owns it
+- **THEN** `setup.log` holds the line `repository-context=skipped` with git's reason, and setup continues
 
 ### Requirement: Setup writes only the composed files and their stamp into the checkout
 

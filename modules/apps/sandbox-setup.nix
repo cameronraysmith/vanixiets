@@ -1,6 +1,6 @@
-# Builds two apps from the sandbox-setup.sh sidecar: `claude-sandbox-setup`
-# sets up the claude-sandbox profile as root in a Claude Code cloud
-# environment, and `sandbox-setup` sets up the profile of
+# Builds two apps from the sandbox-setup.sh and sandbox-setup-finish.sh
+# sidecars: `claude-sandbox-setup` sets up the claude-sandbox profile as root
+# in a Claude Code cloud environment, and `sandbox-setup` sets up the profile of
 # `flake.lib.sandboxSetupProfiles` that SANDBOX_PROFILE names, else antigravity
 # in an Antigravity environment, else the one named as the invoking user,
 # doing nothing when none is named. Every command the apps call comes from
@@ -38,6 +38,7 @@ let
         [ "  ${lib.escapeShellArg profile})" ]
         ++ map (l: "    ${l}") (
           assignments profile p
+          ++ [ "repository_context=${lib.boolToString p.repositoryContext}" ]
           ++ lib.optional (
             p.platformPathFiles != [ ]
           ) "put_profiles_on_paths ${lib.escapeShellArgs p.platformPathFiles}"
@@ -54,6 +55,12 @@ let
       "echo \"sandbox-setup: setting up profile $profile as $U\""
     ]
   );
+
+  # Runs before the marker, which must stay the last line a run appends to
+  # setup.log, and before the warm-up, whose hook run then finds the files.
+  composeRepositoryContext = ''
+    [ "$repository_context" = false ] || compose_repository_context "$ar" "''${SANDBOX_CLONE:-.}"
+  '';
 in
 {
   # Each profile the setup step can activate: its activating user and home,
@@ -62,9 +69,11 @@ in
   # `claude-sandbox-setup-script` check holds all three to the profile), the
   # files its platform takes PATH from, whose PATH= line sandbox-setup
   # rewrites to name the profile, the dev shells setup warms in the clone the
-  # install step names, and the Claude Code settings file whose SessionStart
+  # install step names, the Claude Code settings file whose SessionStart
   # hook setup points at its notice when it activates nothing, null where the
-  # install step tells the session instead.
+  # install step tells the session instead, and whether setup composes the
+  # checkout's AGENTS.md before it returns, false where the session's own hook
+  # does.
   flake.lib.sandboxSetupProfiles = {
     claude-sandbox = {
       user = "root";
@@ -73,6 +82,7 @@ in
       platformPathFiles = [ ];
       devShells = [ ];
       sessionStartSettings = "/root/.claude/settings.json";
+      repositoryContext = false;
     };
     antigravity = {
       user = "antigravity";
@@ -87,6 +97,7 @@ in
       ];
       devShells = [ "default" ];
       sessionStartSettings = null;
+      repositoryContext = true;
     };
   };
 
@@ -109,7 +120,7 @@ in
     }:
     let
       setup =
-        name: selection:
+        name: selection: afterActivation:
         pkgs.writeShellApplication {
           inherit name;
           runtimeInputs = [
@@ -127,7 +138,7 @@ in
             C=${lib.escapeShellArg (lib.head (lib.filter (lib.hasPrefix "https://${lib.head hosts}") substituters))}
             S=(${lib.escapeShellArgs substituters})
             K=(${lib.escapeShellArgs publicKeys})
-            ${selection}${builtins.readFile ./sandbox-setup-warm.sh}${builtins.readFile ./sandbox-setup-notice.sh}${builtins.readFile ./sandbox-setup.sh}
+            ${selection}${builtins.readFile ./sandbox-setup-warm.sh}${builtins.readFile ./sandbox-setup-notice.sh}${builtins.readFile ./sandbox-setup.sh}${afterActivation}${builtins.readFile ./sandbox-setup-finish.sh}
           '';
 
           # Build locally; never ask a remote cache for this path (see
@@ -140,10 +151,10 @@ in
         };
     in
     {
-      packages.claude-sandbox-setup = setup "claude-sandbox-setup" (
-        lib.concatLines (assignments "claude-sandbox" profiles.claude-sandbox)
-      );
-      packages.sandbox-setup = setup "sandbox-setup" select;
+      packages.claude-sandbox-setup = setup "claude-sandbox-setup" (lib.concatLines (
+        assignments "claude-sandbox" profiles.claude-sandbox
+      )) "";
+      packages.sandbox-setup = setup "sandbox-setup" select composeRepositoryContext;
 
       apps.claude-sandbox-setup = {
         type = "app";

@@ -12,11 +12,14 @@ Order of landing (design D10): group 2 alone; then the mechanism, which moves no
 
 ## 2. Setup composes the repository's context (lands alone)
 
-- [ ] 2.1 Add `repositoryContext` to `flake.lib.sandboxSetupProfiles`, true for `antigravity` and false for `claude-sandbox` — verify: `nix eval --json .#lib.sandboxSetupProfiles` shows both; the `claude-sandbox-setup-script` check builds
-- [ ] 2.2 Add the flake's `apm-context-compile` to the `antigravity` home — verify: `nix path-info -r` of `homeConfigurations."antigravity@x86_64-linux".activationPackage` lists `apm-context-compile` and `apm-0.39.4`, and its closure grows by the 8 paths of the design (D6); `claude-sandbox`'s drvPath is unchanged
-- [ ] 2.3 Add the composition step to `sandbox-setup-select.sh` (R1 to R3) — verify: the `claude-sandbox-setup-script` check's new rows run the step against a fixture clone and show the four files written, `git status --porcelain` empty, a `setup.log` line with status and seconds, a failing stub composer leaving setup's status at 0, and a 31-second stub killed at 30 s; the generated `claude-sandbox-setup` text is byte-identical to `main`'s
-- [ ] 2.4 Restate the checkout rule beside R7b in `publish-sandbox-closure-pointer`'s design D9, naming this change — verify: that file's D9 names the four files; `openspec validate publish-sandbox-closure-pointer --strict` passes
-- [ ] 2.5 Size class for any check this group adds or changes — verify: `checks.x86_64-linux.test-size-classes` builds
+- [x] 2.1 Add `repositoryContext` to `flake.lib.sandboxSetupProfiles`, true for `antigravity` and false for `claude-sandbox` — verify: `nix eval --json .#lib.sandboxSetupProfiles` shows both; the `claude-sandbox-setup-script` check builds
+- [x] 2.2 Add the flake's `apm-context-compile` to the `antigravity` home — verify: `nix path-info -r` of `homeConfigurations."antigravity@x86_64-linux".activationPackage` lists `apm-context-compile` and `apm-0.39.4`, and its closure grows by the 8 paths of the design (D6); `claude-sandbox`'s drvPath is unchanged
+  Verified on 2026-12-23 with a difference: the closure grows by 9 paths, not 8, and lists `apm-1.0.0`, because `apm` moved from 0.39.4 after the design was measured.
+- [x] 2.3 Add the composition step to `sandbox-setup-select.sh` (R1 to R3) — verify: the `claude-sandbox-setup-script` check's new rows run the step against a fixture clone and show the four files written, `git status --porcelain` empty, a `setup.log` line with status and seconds, a failing stub composer leaving setup's status at 0, and a 31-second stub killed at 30 s; the generated `claude-sandbox-setup` text is byte-identical to `main`'s
+  Verified with three differences. The step's line precedes the run's marker, because the session notice and the staleness hook read `setup.log`'s last line. The composer runs by its store path, because it records the path it ran as and the dev shell's hook compares that. The check shortens the limit to 1 s for the 31-second stub and asserts the `-k 5 30` the step passes. The composed row runs the real composer in the build sandbox, without a network. `SANDBOX_CLONE` names the checkout where the install step sets it, the working directory otherwise. The step runs as `antigravity`: in the recorded run of 2026-12-07 `setup.log` and `run.log`, which setup writes, and the clone belong to it (`logs/agy-devshell-warmup-acceptance-pane-t1.txt`). It logs why it did not run, and the composed row checks who owns the files.
+- [x] 2.4 Restate the checkout rule beside R7b in `publish-sandbox-closure-pointer`'s design D9, naming this change — verify: that file's D9 names the four files; `openspec validate publish-sandbox-closure-pointer --strict` passes
+- [x] 2.5 Size class for any check this group adds or changes — verify: `checks.x86_64-linux.test-size-classes` builds
+  No check was added; `claude-sandbox-setup-script` stays `small`.
 
 ## 3. Moved text reaches its destinations
 
