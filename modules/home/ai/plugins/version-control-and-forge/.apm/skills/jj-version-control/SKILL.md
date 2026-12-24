@@ -7,7 +7,7 @@ description: Conventions for committing and organizing changes with jj, covering
 
 **IMPORTANT for AI agents**: Commands like `jj describe` and `jj split <paths>` require `-m "message"` flag for non-interactive execution. See `jj-workflow` §"Non-interactive command execution" for comprehensive guidance.
 
-**Development-join invariant (multi-chain mode)**: when a development join is present, `@` is ALWAYS the empty `[wip]` commit directly atop the frozen multi-parent `[merge]`. Route all content DOWNWARD into a chain (`jj squash --from @ … --keep-emptied`, `jj absorb`, `jj split`) — NEVER `jj describe @` into content and NEVER relocate `@` via the positional rebase forms `jj rebase -r @ --insert-before/--insert-after <target>` or `jj rebase --revisions @ --insert-before/--insert-after <target>`, which drift `@` off `[wip]`. In every splice/relocation recipe the relocated `<commit>`/`<X>`/`<range>` is a SEPARATE, already-sealed non-wip commit, never `@`. Two `jj rebase` forms may move `@`: the destination form that re-anchors `[wip]` onto a rebuilt join, with a destination derived from the join's current parents and the trunk and never an explicit parent list (§"Adding and removing chains"), and the catch-up `jj rebase -b @ -d 'trunk()'` after every fetch that moves the trunk (§"Diamond integration on remote advance"). See Diamond invariants (iii-b) below, the composite maintenance invariant, and the edit-route cycle.
+**Development-join invariant (multi-chain mode)**: when a development join is present, `@` is ALWAYS the empty `[wip]` commit directly atop the frozen multi-parent `[merge]`. Route all content DOWNWARD into a chain (`jj squash --from @ … --keep-emptied`, `jj absorb`, `jj split --insert-after <chain-tip>`) — NEVER `jj describe @` into content and NEVER relocate `@` via the positional rebase forms `jj rebase -r @ --insert-before/--insert-after <target>` or `jj rebase --revisions @ --insert-before/--insert-after <target>`, which drift `@` off `[wip]`. In every splice/relocation recipe the relocated `<commit>`/`<X>`/`<range>` is a SEPARATE, already-sealed non-wip commit, never `@`. Two `jj rebase` forms may move `@`: the destination form that re-anchors `[wip]` onto a rebuilt join, with a destination derived from the join's current parents and the trunk and never an explicit parent list (§"Adding and removing chains"), and the catch-up `jj rebase -b @ -d 'trunk()'` after every fetch that moves the trunk (§"Diamond integration on remote advance"). See Diamond invariants (iii-b) below, the composite maintenance invariant, and the edit-route cycle.
 
 ## Core philosophy
 
@@ -348,7 +348,7 @@ At completion, `diamond-workflow.md` §Phase 4 linearizes chains and returns a v
 
 Not to use for: workspace isolation needs.
 The development join is the tier-3 mechanism for parallelizing related chains in one working copy.
-For genuine filesystem isolation (e.g., concurrent unrelated experiments), `jj workspace add` is the explicit-request-only mechanism — see "Workspaces are not a tier" in `tiered-ceremony.md`.
+For genuine filesystem isolation (e.g., concurrent unrelated experiments), `jj workspace add` is the explicit-request-only mechanism — see "Separate working copies are not a tier" in `tiered-ceremony.md`.
 
 Cross-references:
 - `tiered-ceremony.md` — when to enter tier 3 (the trigger for using a development join at all)
@@ -379,7 +379,7 @@ A join with an unbookmarked parent renders as `join N=3: bookmark-a, bookmark-b,
 The history of join modifications (extensions, parent removals) is preserved in `jj op log`; the description records the current state, not the event that produced it.
 This makes the convention robust against `[merge]` orphan abandonment and verifiable as an invariant against `jj log -r @- -T 'parents...'`.
 After creating `[merge]`, immediately create `[wip]` on top with `jj new @ -m "wip"` (or any ephemeral description); this becomes `@` where all edits land.
-The `[merge]` commit is FROZEN once created — it is never described, edited, or routed into.
+The `[merge]` commit is FROZEN once created: it is never edited in place and chain content is never routed into it, with two exceptions, its description, which is rewritten when its parent set changes, and the resolution of a conflict between chains (§"Conflict behavior in composite `@`").
 The `[wip]` commit's description is ephemeral and does not need to be recovered after routing operations.
 
 Squashing from `@` into chain elements with `--keep-emptied` auto-rebases both `[merge]` and `[wip]` while preserving the two-commit structure.
@@ -394,7 +394,7 @@ They are stated as a numbered list so individual invariants can be referenced un
 A bookmark whose tip is not in `parents([merge])` is an orphaned chain: its content is invisible to `[wip]` and absent from any integrated validation run on the development join.
 
 (ii) join parents = current bookmark targets — there is no staleness between `[merge]`'s parent revisions and the current targets of the chain bookmarks named in `[merge]`'s description.
-Auto-rebase normally maintains this invariant in place; when `jj rebase -r <merge>` is used deliberately (e.g., the chain-creation-mid-diamond recipe), the required successor `jj rebase -s <wip> -d <merge>` keeps `[wip]` attached — see "Re-attaching `[wip]` after `jj rebase -r <merge>`" below.
+Auto-rebase normally maintains this invariant in place; when `jj rebase -r <merge>` is used deliberately, the required successor `jj rebase -s <wip> -d <merge>` keeps `[wip]` attached — see "Re-attaching `[wip]` after `jj rebase -r <merge>`" below.
 
 (iii) `@` atop the join — `@` is at `[wip]` whose sole parent is `[merge]`, or `@` IS `[merge]` during construction.
 This is the maintenance invariant historically named in this section; the other four invariants are now peer to it.
@@ -402,7 +402,7 @@ This is the maintenance invariant historically named in this section; the other 
 (iii-b) `@` is never drifted off `[wip]` by an `@`-mutating verb.
 In development-join mode `@` is ALWAYS the empty `[wip]` commit directly atop the frozen multi-parent `[merge]`, and every editor — human or LLM agent — edits THAT SAME shared `[wip]`, then routes each change DOWNWARD into the correct chain.
 The shared `[wip]` is the stable coordination point that makes N concurrent editors safe by construction.
-If `@` drifts (e.g. is relocated below the join), the shared editing surface other actors are concurrently writing vanishes; in this repo it also DRAGS the pushed `wip` deploy bookmark (machines rebuild from it) and breaks the one-child join invariant (vi).
+If `@` drifts (e.g. is relocated below the join), the shared editing surface other actors are concurrently writing vanishes, any bookmark that points at `@` moves along with it, and the one-child join invariant (vi) breaks.
 
 Two `@`-mutating verbs are therefore PROHIBITED while a development join is present:
 
@@ -415,7 +415,7 @@ All content leaves `@` by routing DOWNWARD with `@` left in place and empty, via
 - `jj squash --from @ --into <chain-tip> --keep-emptied` (amend-route; omit `-m` to preserve the tip description);
 - `jj squash --from @ --insert-after <chain-tip> -m "msg" --keep-emptied [-- <paths>]` (append-route; advance the bookmark to the printed `Created new commit <id>`);
 - `jj squash --from @ --insert-before 'children(fork_point(parents(<join>))) & ::<join>' -m "msg" --keep-emptied -- <paths>` (splice-below-join from live `@`);
-- `jj split` keeping the wip remainder.
+- `jj split --insert-after <chain-tip> -m "msg" <paths>` keeping the wip remainder (then `jj bookmark move <chain> --to <id>`, with the id from the printed `Selected changes` line; without `--insert-after` the new commit lands between the join and `@`).
 
 Two `jj rebase` forms may move `@`, and both keep it a direct child of the join with its changes, so neither drifts it.
 The DESTINATION form re-anchors `[wip]` onto a rebuilt multi-parent join when adding or removing a chain, with a destination derived from the join's current parents and the trunk — `jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk() | <new-chain>)'` (add) / `jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk() ~ <leaving-chain>) | trunk())'` (remove), never an explicit parent list (see §"Adding and removing chains").
@@ -440,7 +440,7 @@ jj squash --from @ --into <chain-tip> --keep-emptied [-- <paths>]
 Append-route (land a NEW atomic commit on a chain; advance the bookmark to the printed `Created new commit` id):
 
 ```bash
-SQUASH_OUT=$(jj squash --from @ --insert-after <chain-tip> -m "feat(scope): description" --keep-emptied -- <paths>)
+SQUASH_OUT=$(jj squash --from @ --insert-after <chain-tip> -m "feat(scope): description" --keep-emptied -- <paths> 2>&1)   # jj prints the id on stderr
 NEW_ID=$(echo "$SQUASH_OUT" | sed -n 's/^Created new commit \([a-z][a-z0-9]*\) .*/\1/p')
 jj bookmark move <chain> --to "$NEW_ID"
 ```
@@ -461,10 +461,11 @@ Absorb-route (auto-distribute `@`'s diff to blame-closest ancestors; preserves `
 PAGER=cat jj absorb [<path>]
 ```
 
-Split keeping the wip (extract a subset into a new commit, leaving an empty `[wip]` remainder at `@`; pass explicit paths + `-m` to avoid the interactive TUI hang; do NOT pre-stage by describing `@` in a join):
+Split keeping the wip (extract a subset into a new commit on a chain, leaving the remainder at `@`; pass explicit paths + `-m` to avoid the interactive TUI hang; do NOT pre-stage by describing `@` in a join):
 
 ```bash
-jj split -r <chain-commit> -- <paths> -m "msg"
+jj split --insert-after <chain-tip> -m "msg" <paths>
+jj bookmark move <chain> --to <id>   # id from the "Selected changes" line jj prints
 ```
 
 By-relocation (ONLY for a SEPARATE, already-sealed NON-wip commit that already exists above the join; `<commit>` MUST NOT be `@`/`[wip]`; never `jj describe @` then relocate):
@@ -519,21 +520,22 @@ Subagent prompts must specify whether they operate in `[wip]` (edit files, let o
 #### Idle vs mid-operation states
 
 The invariants above describe the diamond's *idle* state — when `@` is empty `[wip]` directly above the join and no chain extension or splice authoring is in progress.
-During mid-operation states the strict invariants are transiently relaxed:
+A session can know that nobody shares a checkout only of a workspace it created itself; every other checkout counts as shared.
+During mid-operation states, in a checkout that no other session or agent shares, the strict invariants are transiently relaxed:
 
 - *In-chain editing* (via `jj new --insert-after <chain-tip>` for the route-and-extend single- or multi-commit-range form, or via `jj edit <chain-commit>` for in-place amendment of an earlier chain commit at any depth): `@` sits anywhere in the mutable diamond interior — any mutable ancestor of the join excluding the join itself, covering chain tips, mid-chain commits, chain roots, and splice-region commits.
 The chain bookmark has not yet been advanced (in the append case) or the chain's history is mid-rewrite (in the edit case), so the join's parent set briefly disagrees with the bookmark set declared in the join's description.
-- *Splice-below-join by-construction* (via `jj new --insert-before 'children(fork_point(parents(<join>))) & ::<join>'`): `@` sits in a linear non-merge stack above the join during authoring.
-- *Stack above the join awaiting splice or route* (an intermediate state in which docs commits are stacked linearly above the join before the splice or route-and-extend is executed): same topology as splice-by-construction.
+- *Splice-below-join by-construction* (via `jj new --insert-before 'children(fork_point(parents(<join>))) & ::<join>'`): `@` is the new splice commit below the chain roots, a mutable ancestor of the join, during authoring.
+- *Stack above the join awaiting splice or route* (an intermediate state in which docs commits are stacked linearly above the join before the splice or route-and-extend is executed): `@` sits in a linear non-merge stack above the join.
 
-The `verify-diamond-before-edit` PreToolUse hook recognizes four valid `@` positions corresponding to these states:
+Where a repository guards these invariants with a pre-edit hook, the hook recognizes four valid `@` positions corresponding to these states:
 
 | Case | Position | Workflow state |
 |---|---|---|
 | (A) | `@` IS the join | construction-time, before adding `[wip]` |
 | (B) | `@` is a direct child of the join | idle wip |
-| (C) | `@` is in a linear non-merge stack above the join | splice-by-construction in-progress; stack-above-join awaiting splice/route |
-| (D) | `@` is anywhere in the mutable diamond interior — any chain commit at any depth (tip, mid-chain, root) or any splice-region commit | Covers: route-and-extend in-progress (case D was previously narrowly defined); `jj edit <chain-commit>` for in-place edits at any depth; `jj edit <splice-region-commit>` for splice-region fixups. |
+| (C) | `@` is in a linear non-merge stack above the join | stack-above-join awaiting splice/route |
+| (D) | `@` is anywhere in the mutable diamond interior — any chain commit at any depth (tip, mid-chain, root) or any splice-region commit | Covers: route-and-extend in-progress (case D was previously narrowly defined); splice-by-construction in-progress; `jj edit <chain-commit>` for in-place edits at any depth; `jj edit <splice-region-commit>` for splice-region fixups. |
 
 The unified case (D) formulation supersedes a previous narrower definition restricted to descendants of a chain tip.
 The earlier definition missed two important sub-scenarios: mid-chain or chain-root editing via `jj edit <chain-commit>` (to amend an earlier chain commit in place rather than appending a new one), and splice-region editing via `jj edit <splice-region-commit>` (to fix up a commit inside an in-progress splice-below-join stack).
@@ -543,9 +545,8 @@ Checks (i)/(ii) — bookmark-vs-parent consistency — run only in cases (A) and
 
 The hook fires `ask` (never `deny`) when `@` is in none of these four positions — typically when work has been routed onto an unrelated branch, when an unintended merge has been introduced, or when the working copy has drifted off the diamond entirely.
 The recovery hint depends on intent: return to idle via `jj new <join-change-id> -m "wip"`, or resume in-chain work via `jj edit <chain-tip-change-id>`.
-In particular, `@` relocated BELOW the join is outside all four cases and is exactly the drift that `jj describe @` + a positional `jj rebase --revisions @ --insert-before/--insert-after` produces — see invariant (iii-b).
+A `[wip]` relocated BELOW the join by `jj describe @` + a positional `jj rebase --revisions @ --insert-before/--insert-after` also ends up in a case (D) position, so a check of positions does not catch that drift — see invariant (iii-b).
 Recover via `jj op restore <pre-op>` rather than trying to re-derive position.
-See `modules/home/tools/hooks/verify-diamond-before-edit.sh` for the enforcement implementation.
 
 ### Diamond-health diagnostic
 
@@ -606,7 +607,7 @@ Cross-chain file-collision reconnaissance is the operational check that this mer
 
 When known concurrent agent activity exists on a development join — the user has flagged another session as in-progress, or `jj op log` shows recent ops from an unfamiliar source — verify chain state IMMEDIATELY before each chain-touching dispatch (not just at design time) and serialize ordering with the other agent explicitly. The pre-edit recon above catches different-FILE collisions across chains; this catches concurrent-AGENT mutations against the same chain, where two agents independently issue `jj squash --insert-after <tip>` in overlapping windows and produce divergent `@` and `[merge]` change IDs.
 
-Recovery is mechanical: `jj abandon <superseded-commit-hash>` to drop the losing side of the divergence, then `jj bookmark set wip -r <keeper-commit-hash>` to point the deploy bookmark at the surviving one, using commit hashes throughout to disambiguate across the divergence.
+Recovery is mechanical: `jj abandon <superseded-commit-hash>` to drop the losing side of the divergence, then, where a bookmark is kept on `@`, `jj bookmark set <bookmark> -r <keeper-commit-hash>` to point it at the surviving one, using commit hashes throughout to disambiguate across the divergence.
 Neither verb moves `@`, so the shared editing surface the other agents are concurrently writing survives the repair.
 Do not recover with `jj edit <survivor>`: retargeting `@` is exactly what invariant (iii-b) prohibits, and under concurrency it deletes the surface the repair is meant to preserve.
 Pause-and-serialize prevents the failure altogether, by running every mutating or snapshotting jj command as `flock <lock> jj …` on one lock file for the checkout (`hazards.md` §"Concurrent jj commands fork the join and `@`").
@@ -627,7 +628,7 @@ Conflating the two collapses per-issue history and overwrites descriptions silen
 Append-route (default for atomic landing):
 
 ```bash
-SQUASH_OUT=$(jj squash --from @ --insert-after <chain-tip> -m "msg" --keep-emptied -- <paths>)
+SQUASH_OUT=$(jj squash --from @ --insert-after <chain-tip> -m "msg" --keep-emptied -- <paths> 2>&1)   # jj prints the id on stderr
 echo "$SQUASH_OUT"
 NEW_ID=$(echo "$SQUASH_OUT" | sed -n 's/^Created new commit \([a-z][a-z0-9]*\) .*/\1/p')
 jj bookmark move <chain> --to "$NEW_ID"
@@ -779,7 +780,7 @@ A non-empty result names the broken chain, so fix it where it lives.
 
 jj's printed advice does not compose with this model.
 On a conflict jj emits "start by creating a commit on top of the conflicted commit", then `jj resolve`, then `jj squash`.
-Here `@` already is that commit, so following it literally gives the join a second child and strands the pushed `wip` bookmark on the sibling `@` left behind.
+Here `@` already is that commit, so following it literally gives the join a second child and leaves the old `@` behind as its sibling.
 Two routes are safe, neither of which moves `@`: resolve at the join by naming its revision, or edit the resolution in `[wip]` and route it down with `jj squash --into <join> --use-destination-message --keep-emptied`.
 The squash route is the default for a hand resolution.
 
@@ -795,7 +796,7 @@ Four trials varying construction order established this, and reversing construct
 Treat this as reference rather than recommendation and prefer the squash route above for a hand resolution.
 
 Stored order is the trap, because it is visible only through a commit template.
-The `parents(<join>)` revset returns a canonical order that is byte-identical however the join was built, and on this repository's live join it is the exact reverse of stored order, so an operator checking side #1 with the obvious command gets the answer backwards.
+The `parents(<join>)` revset returns a canonical order that is byte-identical however the join was built, and it can be the exact reverse of stored order, so an operator checking side #1 with the obvious command can get the answer backwards.
 Read stored order with:
 
 ```bash
@@ -812,7 +813,7 @@ Stored order is therefore not a property of how the join was first built — it 
 Re-read it after any join surgery, and never rely on a reading taken before one, though after surgery the operator already knows the answer, having just specified it.
 
 The join's description must not be read as a view of stored order.
-`jj-linearize-join.sh` generates the description alphabetically while stored order is construction order, so the two agree only by coincidence: measured with an aggregate bookmark sorting alphabetically first they agree, and with one sorting last they diverge.
+The `join N=` convention lists the bookmarks alphabetically while stored order is construction order, so the two agree only by coincidence.
 The documented alphabetical convention guarantees divergence whenever construction order is not alphabetical.
 The template above is the only reliable read.
 
@@ -844,7 +845,7 @@ Conflicts between concurrent edits are detected immediately as first-class jj co
 
 All agents route via `jj squash --from @ --into <chain-tip> --keep-emptied -- <path>` (or the route-and-extend recipe to extend a chain).
 `--keep-emptied` preserves `[wip]` after the squash, maintaining the canonical two-commit structure across concurrent routing operations.
-Because `@`=`[wip]` is the shared coordination point, NO agent may `jj describe @`, positionally `jj rebase -r @`/`jj rebase --revisions @`, or otherwise relocate `@` below the join: doing so deletes the surface every other agent is concurrently writing and (in this repo) drags the pushed `wip` deploy bookmark.
+Because `@`=`[wip]` is the shared coordination point, NO agent may `jj describe @`, positionally `jj rebase -r @`/`jj rebase --revisions @`, or otherwise relocate `@` below the join: doing so deletes the surface every other agent is concurrently writing.
 Content only ever leaves `@` by downward routing with `--keep-emptied` (see invariant (iii-b)).
 
 Coordination protocol for parallel agents:
@@ -948,7 +949,7 @@ It is distinct from, and must not be confused with, the prohibited positional fo
 Never name the parent set explicitly (`-d <chain-a> -d <chain-b> -d <new-chain>`).
 The list is complete only for the chains you know about, and every chain another session added since you last looked is dropped from the join without a warning; its commits stay in the graph, so nothing looks wrong until that session's work is missing from the working copy.
 `-o`/`--onto` is the canonical spelling of the destination flag as of jj 0.43.0, with `-d`/`--destination` retained as an alias.
-The `all:` revset modifier that earlier revisions of this skill placed on these destinations was removed in jj 0.38.0 and now fails to parse; a multi-commit destination needs no modifier.
+The `all:` revset modifier was removed in jj 0.38.0 and now fails to parse; a multi-commit destination needs no modifier.
 
 A description of the form `join N=<k>: <chains>` records the parent set for tools that read it.
 When the join is shared, rewriting it is an announced operation (§"Coordinating concurrent sessions on one join", rule 6), because the session that maintains it loses whatever it wrote.
@@ -964,7 +965,7 @@ jj new @ -m "wip"
 
 The two guards are what make it safe there: dissolution abandons the old `[merge]`+`[wip]` pair *first*, and it requires `@` to be empty as a precondition.
 Without both, the rebuild strands whatever content is live in `@` and leaves two `join N=` markers in the graph.
-The `jj-linearize-join` tool takes exactly this dissolution path (see §"Integration strategies at completion"), so it must not be cited as evidence that the rebuild form is a general add/remove procedure.
+Linearization at completion takes exactly this dissolution path (see §"Integration strategies at completion"), so it must not be cited as evidence that the rebuild form is a general add/remove procedure.
 
 #### A conflicted join is a normal state
 
@@ -1002,7 +1003,7 @@ Repeated splice-below-join operations therefore always insert at the top of the 
 
 **Precondition: relocation file-disjointness.**
 Before invoking the by-relocation arm, verify the relocation set's modified files are disjoint from any chain's modified files.
-Skill files, configuration aggregators, and other shared-edit targets — the "aggregator files" called out in §"Pre-edit cross-chain file-collision reconnaissance" — frequently violate this precondition.
+Skill files, configuration aggregators, and other files that many changes touch frequently violate this precondition.
 Probe:
 
 ```bash
@@ -1027,19 +1028,21 @@ Loses the "main-bound independent advance" property but is conflict-free and req
 The by-construction arm bypasses this precondition mechanically — the commit doesn't exist until after the position is chosen — but the author should still check whether the intended files are touched by any chain.
 If so, prefer route-and-extend or new-chain-creation over by-construction.
 
-**By-construction arm** — when authoring a new `<base>`-bound commit:
+**By-construction arm** — when authoring a new `<base>`-bound commit in a checkout that no other session or agent shares, because it moves `@` off the join while you edit (in a shared checkout, use the by-route-from-wip arm below):
 
 ```bash
 jj new --insert-before 'children(fork_point(parents(<join>))) & ::<join>' -m "fix(scope): description"
 # @ is now splice-positioned, at the top of the splice region; edit files (auto-snapshotted into the splice commit)
-jj new  # return @ to [wip] atop the diamond, or remain in the splice commit to extend it
+# When done, return @ to [wip] atop the join:
+jj edit <wip-change-id>
+# If [wip] was empty and undescribed, jj abandoned it when @ moved; recreate it instead: jj new <merge-change-id> -m "wip"
 ```
 
 **By-relocation arm** — when a `<base>`-bound commit already exists above the join (commonly because `@` was the working position when the commit was sealed):
 
 Precondition — `<commit>` MUST be a separate, already-sealed non-wip commit stacked above the join; NEVER `@`/`[wip]` itself.
 The by-relocation arm uses `jj rebase --revisions <commit>`, which MOVES the named commit.
-If `<commit>` were `@`, this drifts `@` off `[wip]`, opens a window with NO `[wip]` on the join (catastrophic under concurrent editors), and drags the pushed `wip` deploy bookmark (machines rebuild from it).
+If `<commit>` were `@`, this drifts `@` off `[wip]` and opens a window with NO `[wip]` on the join (catastrophic under concurrent editors).
 If the base-bound change is still in `@` (authored in `[wip]`, not yet routed), DO NOT seal-then-relocate (`jj describe @` then `jj rebase --revisions @ …` is the prohibited drift) — use the by-route-from-wip arm below instead.
 
 ```bash
@@ -1089,7 +1092,7 @@ It generalizes across diamond cardinality (2-way, N-way), is invariant under rem
   Wrong topology.
 
 **Invariants preserved**.
-Every chain bookmark resolves to the same chain tip (commit ids unchanged in by-construction arm; chain roots and descendants rewritten in by-relocation arm via standard auto-rebase).
+Every chain bookmark stays on the same chain tip (same change ids; every arm inserts below the chain roots, so auto-rebase rewrites the commit ids of the chain roots and their descendants).
 `<join>` retains its N-parent shape.
 `@` retains its `[wip]` empty status.
 The base bookmark is not advanced — fast-forwarding `<base>` to incorporate the splice region is a separate, deliberate step (see `§Diamond integration on remote advance` for the related operation when the remote has moved).
@@ -1099,8 +1102,8 @@ The base bookmark is not advanced — fast-forwarding `<base>` to incorporate th
 `jj rebase -r <merge>` and `jj rebase -s <merge's former direct child> -d <merge>` form a required tool-pair.
 The first reparents `[merge]`'s parent set in place; because the `-r` form's semantics are to reparent the named commit's parents while structurally reparenting its descendants away from it, the second is needed to bring `[wip]` back onto the rebuilt `[merge]`.
 Whenever the first verb is issued, the second is its required successor, immediately, in the same operation sequence — this is the canonical pairing, not an exception.
-The pair is the canonical procedure for adding a chain to a join and for removing one.
-It preserves `@`'s change ID, description, emptiness and single-child position, preserves the join's own change ID and any in-flight content in `@`, and leaves exactly one `join N=` marker.
+Adding or removing a chain does not need the pair: §"Adding and removing chains" does it in one step with `jj rebase -s <join>`, which carries `[wip]` along.
+The pair preserves `@`'s change ID, description, emptiness and single-child position, preserves the join's own change ID and any in-flight content in `@`, and leaves exactly one `join N=` marker.
 
 The second half takes `-s`, not `-r`.
 `-s` moves the named commit together with its descendants, so any commits stacked above `[wip]` return to the rebuilt `[merge]` with it.
@@ -1110,7 +1113,7 @@ Name the commit that was `[merge]`'s direct child before the first half ran; in 
 
 The route-and-extend recipe (`SKILL.md` §"Extending a chain with a new commit (route-and-extend pattern)") does not use this verb at all: it composes `jj new -A <chain-tip> --no-edit` with `jj squash --from @ --into <new-id> --keep-emptied`, and jj's auto-rebase updates `[merge]` and re-attaches `[wip]` cleanly without operator intervention.
 Neither half of the pair is needed there.
-The chain-creation-mid-diamond recipe (`diamond-workflow.md` §"Chain creation mid-diamond") deliberately uses `jj rebase -r <merge>` to grow the parent set in place, so both halves of the pair are mandatory and both appear in that recipe.
+The chain-creation-mid-diamond recipe (`diamond-workflow.md` §"Chain creation mid-diamond") does not need it either: it grows the parent set with `jj rebase -s <merge>`, which carries `[wip]` along.
 
 If only the first half ran, `@` is left as a two-parent merge at the old parent set with the rebuilt join orphaned: the diamond-health diagnostic surfaces this as `@` shown with multiple direct parent connectors instead of a single line into `[wip]`.
 Running the first half alone is what produces that state; the pair executed in full does not, and this failure has previously been misattributed to the rebase itself.
@@ -1119,7 +1122,7 @@ When the broken-half was the immediately-preceding operation, `jj op restore <id
 
 That prior misattribution carries a methodological rule.
 Evidence that a given verb is destructive must come from a controlled fixture, never from a live session where a confound cannot be excluded: in a live session the half-run pair and the verb itself leave the same visible damage, so a single observation cannot distinguish them and will indict whichever verb was typed last.
-The `jj-linearize-join test` subcommand is the fixture available here, and running the sequence under it on jj 0.43.0 is what settled this case.
+A scratch repository with a small join is fixture enough: run the sequence there and read the graph with `jj log`.
 Reach for the fixture before writing down any claim about jj's behavior, and treat a live-session observation as a hypothesis that still needs one.
 
 ### Folding a foreign commit that forked the join
@@ -1161,10 +1164,10 @@ This recipe opens with `jj edit <wip>`, a verb invariant (iii-b) otherwise prohi
 The prohibition is on drifting `@` *off* `[wip]`; here a foreign process has already drifted it, and `jj edit <wip>` is the verb that puts it back.
 It is the restoration the composite maintenance invariant already requires after any `@`-moving operation, differing only in that `[wip]` still exists and must be preserved rather than recreated with `jj new <merge-change-id> -m "wip"`.
 Folding requires being on `[wip]`, so no `@`-preserving alternative exists.
-Outside this repair the prohibition stands unqualified, and the presence of this exception is not a precedent for reaching for `jj edit` elsewhere in a development join.
+Outside this repair the prohibition stands in every checkout that another session or agent shares; where none does, `jj edit` in a development join is only for the mid-operation states described in §"Idle vs mid-operation states" and for returning to `[wip]` after them.
 
 Preserve the foreign tool's commit message rather than rewriting it into conventional-commit form.
-Seventeen prior `inventory.json: update install time of <machine>` commits exist in this repository and none was reworded; rewriting one breaks the uniformity that marks the series as machine-generated.
+Rewriting one breaks the uniformity that marks the series as machine-generated.
 
 ### Teardown
 
@@ -1237,8 +1240,8 @@ This moves every other chain root and its descendants, the join and `@` included
 ### Session persistence
 
 The development join `@` state persists across sessions.
-When a new session detects an existing multi-parent `@` (visible via `jj log -r @` showing multiple parents), it should resume the development join workflow rather than starting fresh.
-Run `jj log -r '@-+' -s` to identify the active chains and their bookmarks.
+When a new session finds an existing join (`jj log -r '@-'` shows a multi-parent commit described `join N=…`, or `@` itself has multiple parents), it should resume the development join workflow rather than starting fresh.
+Run `jj log -r 'parents(<join>)' -s` to identify the active chains and their bookmarks.
 Check `jj status` and `jj log -r 'mutable() ~ @ ~ ::main'` to understand in-progress work before making changes.
 
 ### Integration strategies at completion
@@ -1288,13 +1291,11 @@ jj rebase -b chain-c -d chain-b
 jj bookmark create <aggregate-bookmark> -r chain-c
 ```
 
-The `jj-linearize-join` sibling tool performs the dissolution and sequential rebase steps with `--dry-run`, real-run, and embedded `test` subcommand modes.
-
 For a single chain, return its existing verified tip; no local default-branch advance is needed for publication.
 For multiple chains, return the linearized tip and its validation evidence.
 Workers do not publish or land; the orchestrator publishes delegated refs through the policy owner's upstream overrides and hands off through `git-stacked-pr-integration` §Queue authorization.
 
-After local linearization, the `jj-linearize-join` tool exits to a single-parent working copy with `jj new <aggregate-bookmark>`.
+After local linearization, exit to a single-parent working copy with `jj new <aggregate-bookmark>`.
 Here the aggregate bookmark names the local result; it does not require an extra aggregate PR or select a separate merge gate.
 Authoring can continue without waiting for landing.
 Once remote completion is observed during later work, fetch and inspect before proposing bookmark cleanup under §Post-session cleanup.
@@ -1473,7 +1474,7 @@ jj rewrites git `HEAD` on essentially every operation — the reflog fills with 
 `gc.reflogExpireUnreachable` defaults to 30 days, so recent debris survives no matter how aggressively refs are pruned.
 
 Measure before remedying.
-Reasoning about reachability from refs instead of measuring it is the expensive mistake here: on the observed incident it produced two successive remediation proposals, each defensible and each reclaiming almost nothing.
+Reasoning about reachability from refs instead of measuring it is the expensive mistake here: it yields remedies that each look defensible and each reclaim almost nothing.
 Run the diagnostic first, and let its result select the remedy:
 
 ```bash
@@ -1495,9 +1496,9 @@ git gc --prune=now
 `jj util gc` does not substitute for this sequence.
 It shells out to `git gc --prune=@<timestamp> +0000` (`fn run_git_gc` in `lib/src/git_backend.rs`, invoked from the `Backend::gc` implementation for `GitBackend` in the same file), and `git gc` prunes reflogs using the `gc.reflogExpire` and `gc.reflogExpireUnreachable` defaults of 90 and 30 days.
 The `--prune` cutoff governs loose-object age, not reflog reachability, so reflog-rooted objects survive and an apparently-successful `jj util gc` can consolidate debris instead of removing it.
-On the observed incident the jj half did work — the offending commit vanished and `refs/jj/keep` fell from 801 refs to 107 — while `.git` moved only from 5.65 GB to 5.27 GB against a working tree of roughly 6 MB.
-A subsequent bare `git gc --prune=now` changed nothing at all.
-Only after `git reflog expire --expire=now --expire-unreachable=now --all` did `git gc --prune=now` take `.git` to 21 MB, dropping exactly the object count `git fsck` had flagged.
+After the jj half alone, the offending commit is gone and `refs/jj/keep` holds fewer refs, while `.git` keeps almost all of its size.
+A bare `git gc --prune=now` changes nothing at that point, because the reflog still pins the objects.
+Only after `git reflog expire --expire=now --expire-unreachable=now --all` does `git gc --prune=now` drop the objects that `git fsck` flagged.
 
 Avoid the upstream cause outright: never download into a jj working copy.
 `snapshot.max-new-file-size` gates *new* files only, so a downloader that creates a file while it is still tiny gets it tracked, and every later snapshot then ingests it whole regardless of size.
@@ -1595,7 +1596,6 @@ That is correct behavior: creating a further worktree from inside one still conc
 The diamond invariants, the bookmark conventions, and the tiered ceremony model do not apply inside a worktree.
 
 No authorization mechanism or allowlist backs these gates, and none is needed.
-The apparent need for one was manufactured entirely by a resolver defect since fixed: the gate keyed on the session's working directory rather than the target repository, so a session rooted in a jj repository was denied `git worktree add` in unrelated pure-git repositories, and an allowlist looked like the way to carve those back out.
 With the target resolved per command segment through `-C`, `--git-dir`, or a preceding `cd`, pure-git tools such as worktrunk short-circuit the gate on their own, because the jj-mode branch never fires for them.
 This is recorded as a negative design decision so its absence is read as deliberate rather than as an oversight to correct by building the allowlist.
 The gate is an ask and not a security boundary; Claude Code's documentation directs a hard allow or deny to the permission system rather than to a hook.
@@ -1609,8 +1609,7 @@ Frameworks that sync a fleet of repositories commonly run `git fetch --prune`, `
 
 Cite upstream `jj-vcs/jj` source by symbol and file rather than by line, following `preferences-documentation` §"Citing source files".
 
-The local clone of `jj-vcs/jj` is shallow at `v0.44.0-12-g8f29cac` while the installed binary is 0.43.0.
-Its line numbers are wrong in both directions against either reference, so it cannot be used to check a citation or to repair one.
+A local clone of `jj-vcs/jj` is rarely at the revision the installed binary was built from, so its line numbers cannot be used to check a citation or to repair one.
 Use it to confirm that a symbol exists, and check behavioral claims against the installed binary instead.
 
 ## Beads integration
@@ -1646,7 +1645,7 @@ jj new {epic-a}-descriptor {epic-b}-descriptor -m "join N=2: {epic-a}-descriptor
 # 2. Create the ephemeral [wip] layer on top; @ is now empty [wip] atop [merge]
 jj new @ -m "wip"
 # edit a file in @ ([wip]), then route it atomically to a chain, preserving [wip]:
-SQUASH_OUT=$(jj squash --from @ --insert-after {epic-b}-descriptor -m "feat: description" --keep-emptied -- path/to/file)
+SQUASH_OUT=$(jj squash --from @ --insert-after {epic-b}-descriptor -m "feat: description" --keep-emptied -- path/to/file 2>&1)
 jj bookmark move {epic-b}-descriptor --to "$(echo "$SQUASH_OUT" | sed -n 's/^Created new commit \([a-z][a-z0-9]*\) .*/\1/p')"
 # or auto-route multiple files by blame ancestry (auto-preserves [wip]):
 PAGER=cat jj absorb
@@ -1664,8 +1663,8 @@ See the parallel agent coordination protocol in the "Development join" section a
 Issue-level completion within a chain:
 
 1. The issue's changes are complete within the epic's bookmark chain.
-2. Close the bead: `bd close {issue-ID} --reason "Implemented in $(jj log -r '{epic-ID}-descriptor' --no-graph -T 'commit_id.short(8)')"`
-3. The epic bookmark already points to the chain tip (bookmarks follow rewrites automatically).
+2. Advance the epic bookmark to the chain tip if the issue added commits, because a bookmark follows rewrites of its commit but not new commits on top of it: `jj bookmark move {epic-ID}-descriptor --to <chain-tip>`.
+3. Close the bead: `bd close {issue-ID} --reason "Implemented in $(jj log -r '{epic-ID}-descriptor' --no-graph -T 'commit_id.short(8)')"`
 4. Continue the chain with new changes for the next issue.
 
 Epic-level completion:
@@ -1673,7 +1672,7 @@ Epic-level completion:
 1. All issues within the epic are closed.
 2. Return the verified single-chain tip, or use `diamond-workflow.md` §Phase 4 to linearize multiple chains and return that ref with evidence.
 3. For queue-managed GitHub repositories, the publisher follows `git-stacked-pr-integration` §Queue authorization and its upstream overrides, without direct-main or N+1 aggregate landing.
-   The `jj-linearize-join` tool supplies local linearization only; the queue owns asynchronous landing.
+   Local linearization only prepares the ref; the queue owns asynchronous landing.
 4. After main reflects the epic's integrated state, fetch to auto-delete merged remote bookmarks:
    ```bash
    jj git fetch --tracked --remote origin

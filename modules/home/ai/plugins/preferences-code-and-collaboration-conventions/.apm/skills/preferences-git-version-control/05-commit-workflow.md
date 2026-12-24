@@ -16,7 +16,7 @@ In git-native mode, run `git status --short [file]` and `git diff [file]`.
 In GitButler mode, `but status -fv` provides richer state including branch assignment and CLI IDs for each changed file.
 In jj mode, `jj status` and `jj diff` show working copy state. There is no staging area — all tracked file changes are the commit.
 In development-join mode the expected state is an empty `@` (the `[wip]` commit) directly atop the multi-parent join; any content `jj diff` shows for `@` is unrouted work to send DOWNWARD into a chain (via `jj absorb` or `jj squash --from @ ... --keep-emptied`), not committed by describing `@`.
-Describing or rebasing `@` drifts it off `[wip]`, vanishing the shared editing surface other actors depend on and (in this repo) dragging the pushed `wip` deploy bookmark below the join.
+Describing or rebasing `@` drifts it off `[wip]`, vanishing the shared editing surface other actors depend on.
 The "commit them first" rule above therefore means route-downward, not `jj describe @`, when a development join is present.
 
 ## Atomic commit workflow
@@ -42,7 +42,7 @@ If multiple files were edited before freezing, use `jj split <path> -m "msg"` to
 In jj development join mode (multi-parent composite): edit one file, then route it to the correct chain.
 In this mode `@` is always the empty `[wip]` commit sitting directly on the multi-parent development join; every editor edits that same shared `[wip]` and routes each change DOWNWARD into a chain, leaving `@` empty in place.
 Never `jj describe @` into content and never relocate `@` via the positional rebase forms `jj rebase -r @ --insert-before/--insert-after <target>` (nor `jj rebase --revisions @ --insert-before/--insert-after <target>`).
-Doing so drifts `@` off `[wip]`, destroys the shared editing surface concurrent actors are writing, and — in this repo — drags the pushed `wip` deploy bookmark below the join and breaks the join's single-`[wip]`-child invariant; recover any drift with `jj op restore`.
+Doing so drifts `@` off `[wip]`, destroys the shared editing surface concurrent actors are writing, and breaks the join's single-`[wip]`-child invariant; recover any drift with `jj op restore`.
 Two sanctioned `jj rebase` forms move `@`, and neither drifts it: the destination add/remove-chain form `jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk() | <new-chain>)'`, derived from the join's parents rather than an explicit `-d` list, which re-parents the join and carries `@` with it, and the catch-up `jj rebase -b @ -d 'trunk()'` after every fetch that moves the trunk, which moves every chain root onto the trunk.
 See `jj-version-control` §"Development join" for the canonical invariant, splice/by-relocation recipes, and the full concurrency rationale — this section is a routing summary, not the source of truth.
 Two routing patterns exist:
@@ -56,9 +56,9 @@ Two routing patterns exist:
 - *Auto-route by blame:* `jj absorb` distributes changes to appropriate ancestors automatically.
 
 Routing in development-join mode NEVER describes `@`.
-`@` is always the empty `[wip]` directly on the join; every routing verb (`jj squash --from @ --insert-after/--into <target> --keep-emptied [-- <paths>]`, `jj absorb`, or `jj split` keeping the wip) moves content DOWNWARD into a chain commit while leaving `@` in place and empty.
+`@` is always the empty `[wip]` directly on the join; every routing verb (`jj squash --from @ --insert-after/--into <target> --keep-emptied [-- <paths>]`, `jj absorb`, or `jj split --insert-after <chain-tip>` keeping the wip) moves content DOWNWARD into a chain commit while leaving `@` in place and empty.
 `[wip]`'s description is ephemeral and is never maintained, so there is nothing to clear after a route.
-This is the whole point: the shared `[wip]` is the stable coordination surface that makes N concurrent editors safe by construction, and in this repo `@`/wip also backs the pushed `wip` deploy bookmark (machines rebuild from it) and is the join's required single child.
+This is the whole point: the shared `[wip]` is the stable coordination surface that makes N concurrent editors safe by construction, and it is the join's required single child.
 If `@` somehow acquired a description or drifted off the join, treat it as an error to recover via `jj op restore`, not a routine cleanup.
 
 Do not use `jj new` (without `-A`) in development join mode — it creates a new change descending from the development join `@` rather than routing to a chain.
@@ -75,7 +75,7 @@ If you encounter a file with multiple distinct logical changes already present:
 ## Commit formatting
 
 - Succinct conventional commit messages for semantic versioning
-- The subject names the kind of change and its object and stays short; the body says why, for a reader who has only the commit and the repository (see the outward-facing writing rule in `agent-context-core`).
+- The subject names the kind of change and its object and stays short; the body says why, for a reader who has only the commit and the repository (see `preferences-style-and-conventions` §Terms the reader can resolve).
   When a change touches many named things, the subject gives their category and count (`move six vendored and registry packages to pin.json`) and the body lists them.
   A commit that is one of a series is titled by what it alone changes, never by its position (`stage 2 wave 3`); when order matters, the body names the commit it builds on by what that commit does, or by its hash once it is on `main`.
   A commit made while applying an OpenSpec change describes what it changes, not the `tasks.md` number it ticks; a Linear key goes in the body (`Part of <KEY>-<n>.`), not the subject.

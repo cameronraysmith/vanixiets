@@ -178,21 +178,21 @@ git rebase --abort
 
 ## complete example
 
-Clean up 5 commits: reorder, squash 2 & 3, drop 4, reword 5
+Clean up 5 commits: fold 3 into 2 (`fixup` keeps 2's message and opens no editor), drop 4, reword 5, move 1 last
 
 ```bash
 # Step 1: Create reorder script
 cat > /tmp/rebase-edit.sh << 'EOF'
 #!/bin/bash
 awk '{lines[NR]=$0} END {
-  print lines[1]
-  gsub(/^pick/, "squash", lines[3])
+  print lines[2]
+  gsub(/^pick/, "fixup", lines[3])
   print lines[3]
   gsub(/^pick/, "drop", lines[4])
   print lines[4]
   gsub(/^pick/, "reword", lines[5])
   print lines[5]
-  print lines[2]
+  print lines[1]
 }' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
 EOF
 chmod +x /tmp/rebase-edit.sh
@@ -220,7 +220,7 @@ git revise is faster than git rebase (in-memory, doesn't touch working directory
 
 - No `drop` command: all commits must be accounted for (use fixup to absorb unwanted commits)
 - Todo format: `<action> <hash> <message>` (simpler than rebase)
-- Single-commit reword: `git revise -m <target> -m "new message"` (no editor needed)
+- Single-commit reword: `git revise <target> -m "new message"` (no editor needed)
 - Undo with `git reset @{1}` (single reflog entry)
 
 ### non-interactive patterns
@@ -248,7 +248,7 @@ GIT_SEQUENCE_EDITOR="/tmp/revise-editor.sh" git revise -i --no-gpg-sign <base>^
 Complex rewrites are safer as separate operations:
 
 1. **Structure pass**: reorder and fixup/squash related commits
-2. **Message pass**: reword each commit with `git revise -m <hash> -m "message"`
+2. **Message pass**: reword each commit with `git revise <hash> -m "message"`
 3. **Verify pass**: `git log --oneline`, `git show --stat <hash>` for each commit
 
 ### gpg signing

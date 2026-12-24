@@ -16,13 +16,12 @@
 #           (A) @ IS the join (construction-time)
 #           (B) @ is a direct child of the join (idle wip)
 #           (C) @ is in a linear non-merge stack above the join
-#               (splice-below-join authoring in-progress, or docs stack
-#                awaiting splice/route)
+#               (for example a docs stack awaiting splice/route)
 #           (D) @ is anywhere in the mutable diamond interior — any mutable
 #               ancestor of the join, excluding the join itself. Covers any
 #               chain commit at any depth (tip, mid-chain, root) and any
-#               splice-region commit (route-and-extend in-progress, in-chain
-#               editing via jj edit, splice-region editing via jj edit).
+#               splice-region commit (by-construction splice, route-and-extend
+#               in-progress, in-chain or splice-region editing via jj edit).
 #   (iv)  the join has exactly one child (the wip commit). A sibling of wip
 #         strands a pushed wip bookmark on the child @ is not on. The usual
 #         cause is following jj's printed conflict advice ("create a commit on
@@ -121,7 +120,7 @@ AT_CHANGE=$(jj log -r '@' --no-graph -T 'change_id' 2>/dev/null)
 # --- Refined check (iii): classify @ into one of four valid positions ---
 # (A) @ IS the join                                       — construction-time
 # (B) @ is a direct child of the join                     — idle wip
-# (C) @ is in a linear non-merge stack above the join     — splice-by-construction in-progress
+# (C) @ is in a linear non-merge stack above the join     — stack awaiting splice/route
 # (D) @ is anywhere in the mutable diamond interior
 #     (any mutable ancestor of the join, excluding the join itself).
 #     Covers: jj edit on any chain commit (tip, mid-chain, root) AND on any
@@ -161,7 +160,7 @@ fi
 
 if [ -z "$CASE" ]; then
   cat << EOF
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"Diamond integrity violation (iii): @ is not in any of the four valid positions for tier-3 work. Valid positions: (A) @ is the join itself, (B) @ is a direct child of the join (idle wip state), (C) @ is in a linear non-merge stack above the join (splice-below-join by-construction in-progress), or (D) @ is anywhere in the mutable diamond interior — any mutable ancestor of the join, including any chain commit at any depth (tip, mid-chain, root) or any splice-region commit (in-chain editing, splice-region editing, route-and-extend in-progress). Recovery depends on intent: jj new $JOIN_CHANGE -m 'wip' to return @ to the idle position, or jj edit <chain-tip-change-id> to resume in-chain work. See ~/.claude/skills/jj-version-control/SKILL.md (composite maintenance invariant)."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"Diamond integrity violation (iii): @ is not in any of the four valid positions for tier-3 work. Valid positions: (A) @ is the join itself, (B) @ is a direct child of the join (idle wip state), (C) @ is in a linear non-merge stack above the join (a stack awaiting splice or route), or (D) @ is anywhere in the mutable diamond interior — any mutable ancestor of the join, including any chain commit at any depth (tip, mid-chain, root) or any splice-region commit (by-construction splice, in-chain editing, splice-region editing, route-and-extend in-progress). Recovery depends on intent: jj new $JOIN_CHANGE -m 'wip' to return @ to the idle position, or jj edit <chain-tip-change-id> to resume in-chain work. See ~/.claude/skills/jj-version-control/SKILL.md (composite maintenance invariant)."}}
 EOF
   exit 0
 fi

@@ -27,7 +27,8 @@ Maintained repositories live under `~/projects/<repo>/` (copies may sit deeper; 
    Name collisions are common with single-token repo names, so this step is required, not optional, before treating a candidate as authoritative.
 4. On hit: treat the local path as the source of truth, dispatch research subagents to it, and use that path in prompts and writeups.
    If step 1 did not list the verified path, register it with `zoxide add <path>` so the next lookup finds it there; agent shells set their working directory without `cd`, so zoxide never learns these paths otherwise.
-5. On miss: surface the failure to the user and ask them to clone it to `~/projects/<repo>/` (or provide the path if it lives elsewhere) before proceeding; propose the exact command — `git clone <url> ~/projects/<repo>/` for reference-only work, or `gh repo fork <org>/<repo> --clone --remote -- ~/projects/<repo>/` when contribution back upstream is anticipated.
+5. On miss: surface the failure to the user and ask them to clone it to `~/projects/<repo>/` (or provide the path if it lives elsewhere) before proceeding; propose the exact command — `git clone <url> ~/projects/<repo>/` where you can push to the repository, or `gh repo fork <org>/<repo> --clone --remote -- ~/projects/<repo>/` when you contribute to it through a fork.
+   A repository needed only for reading is a reference repo: acquire it yourself as "Reference-repo lookup" below describes.
    Do not silently fall back to web tools for substantive research when a local copy would be more authoritative; web tools remain appropriate only for genuinely web-native content (release notes, issue discussions, blog posts).
    Pause the work thread until the clone is in place or the user provides an alternative path.
 
@@ -192,4 +193,4 @@ On a gap, fall back to `https://pypi.org/pypi/<pkg>/json` `.info.project_urls` (
 Once the source is local, review the whole tree with `rg`, `fd`, and file reads rather than fetching individual files through the GitHub API.
 Record nothing extra: `ghq list` is the catalog, so there is no manifest to maintain.
 
-This skill is the canonical home for both lookup categories; the global context file's session protocol and the style skill both defer to it.
+This skill is the canonical home for both lookup categories; `preferences-style-and-conventions` defers to it.

@@ -79,8 +79,10 @@ jj squash --from <commit> --into <ancestor>
 # Interactive squash (select hunks)
 jj squash -i -r <commit>
 
-# Squash all WIP commits into their parents
-jj squash -r 'description(glob:"WIP:*")'
+# Squash all WIP commits into their parents, one at a time: `jj squash -r` takes a single commit
+for c in $(jj log -r 'description(glob:"WIP:*") & main..@' --no-graph -T 'change_id ++ "\n"'); do
+  jj squash -r $c -u   # -u keeps the parent's description; change ids stay valid as commits are rewritten
+done
 ```
 
 Source commit is emptied after squash and becomes hidden.
@@ -143,7 +145,7 @@ Modify the actual changes in a commit:
 jj edit <commit>
 # Make changes to files
 # Changes automatically amend the commit
-jj new @-  # Return to previous location
+jj new <chain-tip>  # Return to the top of the chain
 
 # Approach 2: Edit without checkout
 jj diffedit -r <commit>
@@ -154,7 +156,7 @@ jj edit <commit>
 # Make partial changes
 jj commit <files>  # Move some changes to new child
 # Remaining changes stay in edited commit
-jj new @-  # Return to original location
+jj new <chain-tip>  # Return to the top of the chain
 ```
 
 ### Split commits
@@ -181,7 +183,7 @@ jj split <paths> -m "description"
 **CRITICAL**: `jj split` requires `-m "message"` even when providing paths. Without `-m`, it hangs waiting for editor input after file selection.
 
 First commit gets selected changes with description, second commit gets remainder.
-Both commits end up in series with same parent.
+The two commits end up in series: the first takes the original commit's parent, and the second is its child.
 
 ### Combine multiple operations
 
@@ -189,12 +191,16 @@ Chain operations using revsets:
 
 ```bash
 # Squash all WIP commits, then abandon empty commits
-jj squash -r 'description(glob:"WIP:*")'
+for c in $(jj log -r 'description(glob:"WIP:*") & main..@' --no-graph -T 'change_id ++ "\n"'); do
+  jj squash -r $c -u
+done
 jj abandon 'empty()'
 
 # Reword all commits by author before squashing
 jj describe -r 'author("alice")' -m "Alice's changes"
-jj squash -r 'author("alice")'
+for c in $(jj log -r 'author("alice") & main..@' --no-graph -T 'change_id ++ "\n"'); do
+  jj squash -r $c -u
+done
 
 # Move all unfinished commits to separate branch
 jj rebase -s 'description(glob:"TODO:*")' -d <elsewhere>
@@ -211,8 +217,9 @@ Unlike git's all-or-nothing rebase, clean up history incrementally:
 jj log -r 'main..@'
 
 # Phase 2: Squash obvious fixups (commits with "fixup", "oops", etc)
-jj squash -r 'description(glob:"fixup*")'
-jj squash -r 'description(glob:"oops*")'
+for c in $(jj log -r '(description(glob:"fixup*") | description(glob:"oops*")) & main..@' --no-graph -T 'change_id ++ "\n"'); do
+  jj squash -r $c -u
+done
 
 # Phase 3: Reorder if needed
 jj log -r 'main..@'  # Identify order issues
@@ -220,7 +227,9 @@ jj rebase -r <commit> -A <after> -B <before>
 
 # Phase 4: Abandon or squash temporary commits
 jj abandon 'empty()'
-jj squash -r 'description(glob:"WIP:*")'
+for c in $(jj log -r 'description(glob:"WIP:*") & main..@' --no-graph -T 'change_id ++ "\n"'); do
+  jj squash -r $c -u
+done
 
 # Phase 5: Reword remaining commits
 jj log -r 'main..@'
@@ -293,26 +302,32 @@ Resolve when convenient or undo and reorganize.
 
 The per-commit test loops below repeatedly move `@` with `jj new $commit` and assume a single linear chain.
 If a development join (composite working copy) is active, do NOT run them as written — for the duration of the loop the join would have no `[wip]` child sitting on it, vanishing the shared editing surface that concurrent editors rely on (and, if `@`/wip is bookmarked for deploy, dragging that bookmark).
-Instead test each commit from a throwaway side change you abandon after, never moving the join's `[wip]`:
+Instead test each commit in a throwaway workspace, which has a working copy of its own, so the join's `[wip]` stays where it is:
 
 ```bash
-orig=$(jj log -r @ --no-graph -T 'commit_id')   # the [wip] on the join
-for commit in $(jj log -r 'main..@ ~ @' --no-graph -T 'commit_id ++ "\n"'); do
-  jj new $commit         # side change for testing only
-  cargo build && cargo test || echo "failed: $commit"
-  jj abandon @           # discard the side change
-done
-jj edit $orig            # return to the original [wip]
-# confirm: jj log -r @ shows an empty change whose parent is the merge
+verify=$(mktemp -d)/verify
+jj workspace add --name verify -r main "$verify"
+(
+  cd "$verify" || exit 1
+  # default@ is the shared checkout's [wip]; use its name from `jj workspace list` if it differs
+  for commit in $(jj log -r 'main..default@ ~ default@' --no-graph -T 'commit_id ++ "\n"'); do
+    jj new $commit         # moves only this workspace's @
+    cargo build && cargo test || echo "failed: $commit"
+    jj abandon @           # discard anything the build wrote into the working copy
+  done
+)
+jj workspace forget verify
+rm -rf "$verify"
 ```
 
-Note that `jj new @-` does NOT restore the join — after the loop `@-` is the last-tested commit, not the join.
+If a loop below was run in the join's own checkout by mistake, `jj new @-` does NOT restore the join, because `@-` is then the last-tested commit.
 Restore explicitly with `jj edit <original-@>` or `jj op restore <pre-loop-op>`.
 
 Test each commit independently:
 
 ```bash
-# Build/test each commit in range
+# Note the original location, then build/test each commit in range
+orig=$(jj log -r @ --no-graph -T 'commit_id')
 for commit in $(jj log -r 'main..@' --no-graph --template 'commit_id ++ "\n"'); do
   echo "Testing $commit"
   jj new $commit
@@ -320,10 +335,11 @@ for commit in $(jj log -r 'main..@' --no-graph --template 'commit_id ++ "\n"'); 
   cargo build || echo "Build failed in $commit"
   # Run tests
   cargo test || echo "Tests failed in $commit"
+  jj abandon @   # discard anything the build wrote into the working copy
 done
 
 # Return to original location
-jj new @-
+jj edit $orig
 ```
 
 Or use external script:
@@ -331,14 +347,19 @@ Or use external script:
 ```bash
 # test-range.sh
 #!/bin/bash
+orig=$(jj log -r @ --no-graph -T 'commit_id')
 for commit in $(jj log -r "$1" --no-graph --template 'commit_id ++ "\n"'); do
-  jj new $commit --no-edit
+  jj new $commit
   if ! cargo build; then
     echo "Build failed: $commit"
     jj log -r $commit
+    jj abandon @
+    jj edit $orig
     exit 1
   fi
+  jj abandon @   # discard anything the build wrote into the working copy
 done
+jj edit $orig
 
 # Usage
 ./test-range.sh 'main..@'
@@ -392,19 +413,19 @@ Goal: 2 clean commits: one for feature X, one for feature Y
 # - Potentially reorder or combine X and Y features
 
 # Step 2: Squash feature X fixup
-jj squash --from zzz999 --into abc123
+jj squash --from zzz999 --into abc123 -u
 
 # Step 3: Drop temporary debug commit
 jj abandon yyy888
 
 # Step 4: Combine feature X commits
-jj squash -r xxx777  # Squash into abc123
+jj squash --from xxx777 --into abc123 -u
 # Now abc123 contains all feature X work
 
 # Step 5: Combine all feature Y commits
-jj squash -r def456  # Into ghi789
-jj squash -r jkl012  # Into ghi789
-jj squash -r mno345  # Into current @
+jj squash --from def456 --into ghi789 -u
+jj squash -r jkl012 -u  # Into ghi789
+jj squash -r mno345 -u  # Into ghi789
 # Now ghi789 contains all feature Y work
 
 # Step 6: Reword both commits
@@ -440,11 +461,13 @@ jj diff -r main..@
 # Should show same total changes as before cleanup
 
 # Check each commit builds
+orig=$(jj log -r @ --no-graph -T 'commit_id')
 for commit in $(jj log -r 'main..@' --no-graph --template 'commit_id ++ "\n"'); do
-  jj new $commit --no-edit
+  jj new $commit
   cargo build || echo "FAIL: $commit"
+  jj abandon @   # discard anything the build wrote into the working copy
 done
-jj new @-
+jj edit $orig
 
 # Verify descriptions follow conventions
 jj log -r 'main..@' --template 'description ++ "\n"'
@@ -465,15 +488,15 @@ This is safe — jj handles it automatically.
 However, if cleanup involves abandoning changes that are parents of `@`, exit the development join first by removing that chain from it: `jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk() ~ <leaving-chain>) | trunk())'`.
 Re-add after cleanup is complete.
 
-Inside a development join `@` is always the empty `[wip]` commit sitting directly on the multi-parent join, and that shared `[wip]` is the coordination point that makes N concurrent editors safe by construction (in this repo it also backs the pushed `wip` deploy bookmark machines rebuild from).
+Inside a development join `@` is always the empty `[wip]` commit sitting directly on the multi-parent join, and that shared `[wip]` is the coordination point that makes N concurrent editors safe by construction.
 Auto-rebase of `@` triggered by editing its ancestors is safe and jj-managed, and re-parenting the join with the derived destination form `jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk() | <new-chain>)'` (never an explicit `-d` list) is the sanctioned apply/unapply primitive that keeps `@` a working copy on the join.
 What you must never do is make `@` itself a content commit or relocate it off the join: do not `jj describe @` (consumes the wip into a content commit) and do not relocate it via the positional forms `jj rebase -r @ --insert-before/--insert-after <target>` or `jj rebase --revisions @ --insert-before/--insert-after <target>` (drops the wip into a chain interval).
 Either removes the shared editing surface other actors are concurrently writing and breaks the diamond invariants.
-To route a change down a chain while leaving `@` empty, use `jj absorb` (above) — the preferred routing-down verb in a development join, which distributes the working-copy diff into the commits that last touched each path while leaving `@` in place and empty — or `jj squash --from @ --into <chain-tip> --keep-emptied [-- <paths>]` (amend, `-m` omitted to preserve the tip description) and `jj squash --from @ --insert-after/--insert-before <target> -m "msg" --keep-emptied [-- <paths>]` (append/splice), each carrying explicit `-m` for non-interactive safety.
+To route a change down a chain while leaving `@` empty, use `jj absorb` (above) — the preferred routing-down verb in a development join, which distributes the working-copy diff into the commits that last touched each path while leaving `@` in place and empty — or `jj squash --from @ --into <chain-tip> --keep-emptied [-- <paths>]` (amend, `-m` omitted to preserve the tip description; no editor opens, because the empty wip has no description to merge) and `jj squash --from @ --insert-after/--insert-before <target> -m "msg" --keep-emptied [-- <paths>]` (append/splice, where the explicit `-m` keeps the editor from opening).
 The six diamond invariants and the never-rewrite-`@` discipline are canonical in the `jj-version-control` skill's `SKILL.md` and `diamond-workflow.md`; defer to them for the join-safe routing and splice recipes before applying any cleanup idiom from this skill.
 
 The linear-chain idioms throughout this skill assume a single chain rooted at `main` with `@` at its tip, and several of them move or reuse `@` (the per-commit `jj new $commit` test loop under "Verify atomicity", `jj bookmark set ... -r @`, `jj squash -r <c>  # into current @`).
-In a multi-parent development join `@` is the shared empty `[wip]` sitting on the join: never `jj describe @` and never positional `jj rebase -r @`/`--revisions @ --insert-before/--insert-after`, since either drifts the wip off the join, breaks concurrent editing, and drags the pushed `wip` deploy bookmark below the join.
+In a multi-parent development join `@` is the shared empty `[wip]` sitting on the join: never `jj describe @` and never positional `jj rebase -r @`/`--revisions @ --insert-before/--insert-after`, since either drifts the wip off the join and breaks concurrent editing.
 Route changes downward with `jj squash --from @ ... --keep-emptied` or `jj absorb`, and consult `jj-version-control/diamond-workflow.md` before applying any cleanup idiom here.
 
 ### `jj tidy` safety
@@ -568,8 +591,8 @@ jj abandon 'empty() & main..@'
 
 # Squash all fixup-style commits
 for commit in $(jj log -r 'description(glob:"fixup:*") & main..@' \
-                --no-graph --template 'commit_id ++ "\n"'); do
-  jj squash -r $commit
+                --no-graph --template 'change_id ++ "\n"'); do
+  jj squash -r $commit -u
 done
 ```
 
@@ -609,8 +632,9 @@ jj log -r 'description(glob:"WIP*") & main..@'
 
 # 3. Clean in phases
 jj abandon 'empty() & main..@'
-jj squash -r 'description(glob:"WIP*") & main..@'
-jj squash -r 'description(glob:"fixup*") & main..@'
+for c in $(jj log -r '(description(glob:"WIP*") | description(glob:"fixup*")) & main..@' --no-graph -T 'change_id ++ "\n"'); do
+  jj squash -r $c -u
+done
 
 # 4. Reorder if needed
 jj log -r 'main..@'

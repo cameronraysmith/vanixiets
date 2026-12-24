@@ -22,7 +22,7 @@ Route changes from the development join `@` to the appropriate chain:
 
 ```bash
 # Manual: squash specific changes into a named chain element
-jj squash --into <parent-bookmark> -u -- <path>
+jj squash --from @ --into <parent-bookmark> -u --keep-emptied -- <path>
 
 # Automatic: distribute changes based on blame ancestry
 jj absorb
@@ -47,9 +47,9 @@ jj rebase -s <merge-change-id> -d 'heads((parents(<merge-change-id>) ~ ::trunk()
 ```
 
 Derive the destination from the join's current parents and the trunk, never from an explicit `-d` list: a list drops every chain you did not name, including chains another session added.
-The `all:` revset modifier that earlier revisions of this file placed on these destinations was removed in jj 0.38.0 and now fails to parse.
+The `all:` revset modifier was removed in jj 0.38.0 and now fails to parse; these destinations need no modifier.
 
-Do NOT make the empty `[wip]` the subject of a positional rebase — `jj rebase -r @ --insert-before <target>` / `--insert-after <target>` (and the `jj rebase --revisions @ --insert-before/--insert-after <target>` aliases) relocate `@` below or into the join, dropping the shared editing surface concurrent actors are writing and dragging the pushed `wip` deploy bookmark (the catastrophic concurrency failure).
+Do NOT make the empty `[wip]` the subject of a positional rebase — `jj rebase -r @ --insert-before <target>` / `--insert-after <target>` (and the `jj rebase --revisions @ --insert-before/--insert-after <target>` aliases) relocate `@` below or into the join, dropping the shared editing surface concurrent actors are writing (the catastrophic concurrency failure).
 In the simpler single-commit join — where `@` IS the join with no separate `[wip]` — the sanctioned destination form `jj rebase -r @ -d 'heads((parents(@) ~ ::trunk()) | trunk() | <new-chain>)'` (or `~ <leaving-chain>` to remove one) re-parents `@` in place, so it stays the join with its changes; the two-commit `[merge]`+`[wip]` pair above is canonical for diamond work.
 This destination form and the catch-up `jj rebase -b @ -d 'trunk()'`, run after every fetch that moves the trunk, are the only `jj rebase` forms that may name `@`; both are distinct from the prohibited positional `--insert-before/--insert-after` forms.
 See `jj-version-control` invariant (iii), §"Adding and removing chains" and §"Diamond integration on remote advance" for the full canon.
@@ -98,26 +98,26 @@ Route changes from the development join `@` to the appropriate chain:
 jj absorb
 
 # Manual: route specific changes to a named epic chain
-jj squash --into {epic-b}-descriptor -u -- <path>
+jj squash --from @ --into {epic-b}-descriptor -u --keep-emptied -- <path>
 ```
 
 ## Subagent dispatch in jj mode
 
 In jj mode, subagents do not create bookmarks, and dispatch omits the `isolation` parameter by default.
 All agents — including parallel agents — edit files directly in the shared `@` working copy.
-The orchestrator routes changes to the correct chain via `jj absorb` or `jj squash --into <target> -u -- <path>` after each subagent completes.
+The orchestrator routes changes to the correct chain via `jj absorb` or `jj squash --from @ --into <target> -u --keep-emptied -- <path>` after each subagent completes.
 Requesting `isolation: "worktree"` raises an ask rather than a denial; answer it affirmatively only when the subagent genuinely needs its own filesystem tree, and follow the discipline in `jj-version-control` §"Worktree interop" when it does.
 
 When working in the development join, use a join + wip structure (two-commit pattern).
 The development join integrates all parent bookmarks and has a description to prevent auto-abandonment.
 The wip commit (`@`) sits on top for active edits.
-`jj absorb` and `jj squash --into <target> -u -- <path>` route changes from wip to chains without disrupting the development join.
+`jj absorb` and `jj squash --from @ --into <target> -u --keep-emptied -- <path>` route changes from wip to chains without disrupting the development join.
 
 Invariant: `@` is ALWAYS the empty `[wip]` commit directly on the development join.
 Every editor — human or agent — edits this same shared `[wip]`, then routes each change DOWNWARD into the correct chain, returning `[wip]` to empty between routings.
-The shared `[wip]` is the stable coordination point that makes N concurrent editors safe by construction, and in this repo it additionally anchors the pushed `wip` deploy bookmark.
-Never `jj describe @` into a content commit (that consumes the empty wip), and never make `@` the subject of `jj rebase` as a routing move — `jj rebase -r @` / `jj rebase --revisions @` with the positional `--insert-before/--insert-after` forms drifts `@` off the join, removes the shared editing surface concurrent agents write to, and drags the pushed `wip` deploy bookmark.
-Routing verbs leave `@` in place and empty: `jj absorb` (auto-distribute by blame; scoped `jj absorb <path>` under concurrency), `jj squash --from @ --into <chain-tip> --keep-emptied [-- <paths>]` (amend-route), `jj squash --from @ --insert-after <chain-tip> -m "msg" --keep-emptied -- <paths>` (append-route), and `jj split` keeping the wip remainder.
+The shared `[wip]` is the stable coordination point that makes N concurrent editors safe by construction.
+Never `jj describe @` into a content commit (that consumes the empty wip), and never make `@` the subject of `jj rebase` as a routing move — `jj rebase -r @` / `jj rebase --revisions @` with the positional `--insert-before/--insert-after` forms drifts `@` off the join and removes the shared editing surface concurrent agents write to.
+Routing verbs leave `@` in place and empty: `jj absorb` (auto-distribute by blame; scoped `jj absorb <path>` under concurrency), `jj squash --from @ --into <chain-tip> --keep-emptied [-- <paths>]` (amend-route), `jj squash --from @ --insert-after <chain-tip> -m "msg" --keep-emptied -- <paths>` (append-route), and `jj split --insert-after <chain-tip> -m "msg" <paths>` keeping the wip remainder.
 To place a change BELOW the join, route it down from the live `@` with `jj squash --from @ --insert-before <target> -m "msg" --keep-emptied -- <paths>`; any by-relocation `<target>`/`<commit>` is a SEPARATE already-sealed non-wip commit, never `@` itself.
 The canonical invariants and the `--keep-emptied` routing primitives are normative in `jj-version-control` invariant (iii).
 
@@ -153,7 +153,7 @@ jj development joins operate in a single working tree, so the repository root's 
 |---|---|
 | Applied branches | Chains in development join `@` |
 | `gitbutler/workspace` commit | Development join `@` commit |
-| `but commit --changes` | `jj squash --into <target> -u -- <path>` or `jj absorb` |
+| `but commit --changes` | `jj squash --from @ --into <target> -u --keep-emptied -- <path>` or `jj absorb` |
 | `but unapply` | Remove chain: `jj rebase -s <merge> -d 'heads((parents(<merge>) ~ ::trunk() ~ <leaving-chain>) \| trunk())'` (single-commit join: `-r @` with `parents(@)`) |
 | `but apply` | Add chain: `jj rebase -s <merge> -d 'heads((parents(<merge>) ~ ::trunk()) \| trunk() \| <new-chain>)'` (single-commit join: `-r @` with `parents(@)`) |
 | Branch stacks | Bookmark chains (linear descendant sequences) |
@@ -165,8 +165,7 @@ When epic-scoped work spans multiple parallel streams — a Linear initiative or
 The mechanical implementation leverages jj's multi-parent working copy; the pattern generalizes conceptually to GitButler's applied-branches model and git-native worktrees.
 For the canonical operational recipe, theoretical foundations, and dependency-graph-to-jj mapping (including the beads-to-jj mapping used in Manual mode), see the `jj-version-control` skill's `diamond-workflow.md`.
 
-`jj-linearize-join` supplies the local diamond-to-linearized-chain transformation.
-Return that verified chain ref for publication under `git-stacked-pr-integration` §Queue authorization.
+Return the linearized, verified chain ref for publication under `git-stacked-pr-integration` §Queue authorization.
 The generic `jj-stack-submit` N+1 recipe, where retained for other forges, is outside the queue-managed GitHub route.
 See `jj-version-control/diamond-workflow.md` §Phase 4 for local mechanics and the external handoff.
 

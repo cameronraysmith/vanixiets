@@ -95,7 +95,7 @@ jj new @ -m "wip"
 Describe `[merge]` once with the state-based convention `join N=<cardinality>: <alphabetical, comma-separated parent chain bookmarks>` (unbookmarked parents render as backtick-wrapped short change_ids), per the join + wip structure documented in `SKILL.md`; do not re-describe `[merge]` after creation, and rewrite the description in full whenever parents change so it always declares the current state.
 
 Operations to dissolve and linearize remain in `diamond-workflow.md` §Phase 4.
-`jj-linearize-join` performs the local transformation; return its verified result for publication under `git-stacked-pr-integration` §Queue authorization.
+Return the verified result for publication under `git-stacked-pr-integration` §Queue authorization.
 After local dissolution, work can resume in a single-parent chain without waiting for landing.
 Cleanup of submitted bookmarks requires later remote-completion evidence and the existing user approval.
 

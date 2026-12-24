@@ -139,7 +139,7 @@ Independent chains within the same linearization step can be ordered discretiona
 6. Before any file edit in wip, run the pre-edit cross-chain file-collision reconnaissance documented at `SKILL.md` §"Pre-edit cross-chain file-collision reconnaissance" to identify which chain (if any) already owns touchpoints on the file under edit, constraining chain selection so the route does not produce a structural conflict at `[merge]` during Phase 4 serialize.
    Develop in wip, routing changes to chains via the edit-route cycle.
    Throughout the develop phase `@` stays the single empty `[wip]` directly atop `[merge]` (invariant (iii)/(vi)); this shared `[wip]` is the stable coordination point that lets multiple concurrent editors write the same integrated surface safely.
-   Route every change DOWN from `@` using only `@`-preserving verbs — `jj squash --from @ … --keep-emptied`, `jj absorb`, or `jj split` keeping the wip — and never `jj describe @` into content nor make `@` the subject of `jj rebase -r` / `--revisions @` as a routing move, which drifts `@` off `[wip]`, removes the surface other actors are concurrently writing, and (in this repo) drags the pushed `wip` deploy bookmark that machines rebuild from.
+   Route every change DOWN from `@` using only `@`-preserving verbs — `jj squash --from @ … --keep-emptied`, `jj absorb`, or `jj split --insert-after <chain-tip>` keeping the wip — and never `jj describe @` into content nor make `@` the subject of `jj rebase -r` / `--revisions @` as a routing move, which drifts `@` off `[wip]` and removes the surface other actors are concurrently writing.
    Two sanctioned `jj rebase` forms touch `@`, and both keep it a child of the join with its changes: the destination add/remove-chain form, whose destination is derived from the join's current parents and the trunk (`jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk() | <new-chain>)'`), and the catch-up `jj rebase -b @ -d 'trunk()'` after every fetch that moves the trunk (`SKILL.md` §"Diamond integration on remote advance"); the positional `--insert-before` / `--insert-after` (and the `-A` / `-B` aliases) forms are the prohibited ones.
    See the sibling `SKILL.md` invariant (iii-b) for the canonical statement.
    Each route from `[wip]` to a chain is either an append-route (default: land a new atomic commit on the chain) or an amend-route (fixups against the existing tip).
@@ -185,7 +185,7 @@ jj new --no-edit 'trunk()' -m "<type>(<scope>): <subject>"
 jj bookmark create <name> -r <seed-change-id>
 
 # 3. Add the new chain to [merge]'s parents; -s carries [wip] and anything above it
-jj rebase -s <merge-change-id> -d '(parents(<merge-change-id>) ~ ::trunk()) | <name>'
+jj rebase -s <merge-change-id> -d 'heads((parents(<merge-change-id>) ~ ::trunk()) | trunk() | <name>)'
 
 # 4. Rewrite [merge]'s description with the new full set (announce it first when the join is shared)
 jj describe <merge-change-id> -m "join N=k+1: <alphabetical bookmarks including <name>>"
@@ -232,7 +232,7 @@ Dissolution-first is canonical: abandoning `[wip]` and `[merge]` removes the mul
     The local aggregate bookmark does not require an extra aggregate PR or define a second merge gate.
 15. Hand landing to the queue asynchronously under the owner; do not wait or push the default branch.
 16. Exit local linearization to a single-parent working copy with `jj new <aggregate-bookmark>`.
-    The `jj-linearize-join` tool performs that local exit automatically, without waiting for remote landing.
+    This exit does not wait for remote landing.
     During later work, fetch the actual remote result before proposing cleanup; do not assume it equals the original aggregate tip.
 17. Push beads state:
     ```bash
@@ -244,7 +244,7 @@ Dissolution-first is canonical: abandoning `[wip]` and `[merge]` removes the mul
 When an epic produces an integration-ready subset of chains while others are still in active development, the diamond can submit the ready subset and keep the rest as a smaller diamond above the linearized aggregate.
 This is useful when forge review cycles for the ready subset are long enough that holding the entire epic-join until every chain is ready would stall the unsubmitted chains.
 
-The `jj-linearize-join --keep-remaining` flag implements this partial Phase 4.
+Partial Phase 4 linearizes the ready subset with steps 11–13 and then rebuilds the join over what remains.
 After the subset is linearized and the aggregate bookmark is created, each remaining chain is rebased onto the aggregate tip (`jj rebase -b <chain> -d <aggregate>`), then a new `[merge]` is constructed with parents `{aggregate, remaining_chains...}` and a fresh `[wip]` is created on top.
 The reconstructed join's description follows the same `join N=k: <alphabetical bookmarks>` convention; the aggregate participates as a parent bookmark.
 
@@ -258,19 +258,24 @@ The remaining chains continue developing above the local linearized tip while th
 When later work observes remote completion, fetch the actual target and reconcile under `SKILL.md` §Diamond integration on remote advance.
 The queue can land a batch SHA different from the submitted tip, so do not advance `main` to the local aggregate as a post-landing shortcut.
 
-Recipe:
+Recipe, for a ready subset `c1`, `c2` and remaining chains `c3`, `c4`, run with `@` empty:
 
 ```bash
-jj-linearize-join --order c1,c2 --aggregate-bookmark agg-subset --keep-remaining
-# auto-derives remaining = parents(@-) \ {main, c1, c2}
-# OR
-jj-linearize-join --order c1,c2 --aggregate-bookmark agg-subset --keep-remaining c3,c4
-# explicit remaining set
+jj abandon <join-change-id> <wip-change-id>
+# linearize the ready subset in dependency order
+jj rebase -b c1 -d main
+jj rebase -b c2 -d c1
+jj bookmark create agg-subset -r c2
+# move each remaining chain onto the aggregate tip
+jj rebase -b c3 -d agg-subset
+jj rebase -b c4 -d agg-subset
+# rebuild the join and the wip
+jj new agg-subset c3 c4 -m "join N=3: agg-subset, c3, c4"
+jj new -m "wip"
 ```
 
 After returning the subset ref for publication through `git-stacked-pr-integration` §Queue authorization, continue developing in the reconstructed `[wip]`.
 
-The `jj-linearize-join` sibling tool performs steps 11–13 (the diamond-workflow → linearized-chain transformation) with `--dry-run`, real-run, and embedded `test` subcommand modes.
 External stack publication for queue-managed GitHub repositories follows the policy owner instead of `jj-stack-submit`.
 The generic N+1 aggregate recipe and Mergify Stack-Aware Base feature (`mergify-docs/src/content/docs/merge-queue/stacks.mdx` §Stack-Aware Base) belong outside this protocol.
 They do not replace the registered-stack handoff in `git-stacked-pr-integration` §Queue authorization.
@@ -279,15 +284,15 @@ They do not replace the registered-stack handoff in `git-stacked-pr-integration`
 
 Two related operations arise during the develop phase when work surfaces that does not belong to any chain.
 
-Invariant for every operation in this section: `@` is and stays the empty `[wip]` directly above the join.
+Invariant for every operation in this section except the by-construction arm of the splice: `@` is and stays the empty `[wip]` directly above the join.
 Never `jj describe @` into a content commit and never make `@` the subject of `jj rebase -r` / `--revisions @` (nor the positional `--insert-before` / `--insert-after` / `-A` / `-B` forms); the by-relocation arm below relocates a SEPARATE, already-sealed non-wip commit, and `<X>` is never `@`/`[wip]`.
-Drifting `@` below the join removes the shared `[wip]` that concurrent editors write to — the stable coordination point that makes N concurrent editors safe by construction — and, in this repo, drags the pushed `wip` deploy bookmark below the join, from which machines rebuild.
+Drifting `@` below the join removes the shared `[wip]` that concurrent editors write to — the stable coordination point that makes N concurrent editors safe by construction.
 Route content that is still live in `@` DOWN with `jj squash --from @ … --keep-emptied`, which leaves `@` empty atop the join; only relocate already-sealed separate commits.
 See the sibling `SKILL.md` invariant (iii-b) for the canonical statement.
 
 **Splice-below-join** handles `<base>`-bound commits — hotfixes, formatting, config tweaks, dependency bumps — that should land on `<base>` before the diamond's chains.
-Two arms: *by-construction* (author the commit directly in the splice position with `jj new --insert-before 'children(fork_point(parents(<join>))) & ::<join>'`) and *by-relocation* (move an EXISTING, SEPARATE, already-sealed NON-wip commit `<X>` — `<X>` MUST NOT be `@`/`[wip]` — from above the join into the splice region with `jj rebase --revisions <X> --insert-before 'children(fork_point(parents(<join>))) & ::<join>'`).
-Never `jj describe @` then `jj rebase --revisions @ --insert-before <splice-target>`: that drifts `@` off `[wip]`, opens a transient window with NO `[wip]` on the join (catastrophic under concurrency), and (in this repo) drags the pushed `wip` deploy bookmark below the join.
+Two arms: *by-construction* (author the commit directly in the splice position with `jj new --insert-before 'children(fork_point(parents(<join>))) & ::<join>'`; this moves `@` off the join, so use it only in a checkout that no other session or agent shares) and *by-relocation* (move an EXISTING, SEPARATE, already-sealed NON-wip commit `<X>` — `<X>` MUST NOT be `@`/`[wip]` — from above the join into the splice region with `jj rebase --revisions <X> --insert-before 'children(fork_point(parents(<join>))) & ::<join>'`).
+Never `jj describe @` then `jj rebase --revisions @ --insert-before <splice-target>`: that drifts `@` off `[wip]` and opens a transient window with NO `[wip]` on the join (catastrophic under concurrency).
 When the change is still live in `@`, route it down with `jj squash --from @ --insert-before 'children(fork_point(parents(<join>))) & ::<join>' -m "fix(scope): description" --keep-emptied -- <paths>` instead, which leaves `@` empty atop the join.
 The accumulated splice region can be submitted independently of the diamond's chains through `git-stacked-pr-integration` §Queue authorization for queue-managed repositories.
 See the sibling `SKILL.md` §"Splice-below-join" for the full recipe, anti-patterns (naked `--insert-after <base>`, single-target `--insert-before <one-root>`, `jj rebase -r <X> -d <base>` destination form), and verification.

@@ -13,7 +13,7 @@ Read specific sections of `jj-workflow/SKILL.md` when:
 - **First time with jj**: Read "Core philosophy" and "Foundation" sections
 - **Starting parallel experiments**: Read "Parallel experimentation with bookmarks"
 - **Multiple parallel work streams**: Read `jj-version-control/tiered-ceremony.md` for the three-tier model and `jj-version-control/SKILL.md` for development-join mechanics
-- **User explicitly requests workspace isolation**: Read `jj-version-control/tiered-ceremony.md` "Workspaces are not a tier" and `jj-workflow/SKILL.md` "Graduating to workspaces"
+- **User explicitly requests workspace isolation**: Read `jj-version-control/tiered-ceremony.md` "Separate working copies are not a tier" and `jj-workflow/SKILL.md` "Workspace creation"
 - **Managing multiple experiments**: Read "Experiment lifecycle management"
 - **Cleaning up history**: Read "History refinement"
 - **Integration strategies**: Read "Advanced patterns"
@@ -47,7 +47,7 @@ For quick questions about commands or concepts, this summary may suffice.
 |---------|-----------------|------------------------|
 | `jj describe` | Opens editor | `jj describe -m "message"` |
 | `jj describe -r <c>` | Opens editor | `jj describe -r <c> -m "message"` |
-| `jj split <paths>` | Opens editor twice (extracted + remainder) | `jj describe -m "<remainder>"` first, then `jj split <paths> -m "<extracted>"` — see `jj-workflow` "Common gotchas" for the multi-boundary rule |
+| `jj split <paths>` | Opens editor for the description of the extracted commit | `jj split <paths> -m "<extracted>"` — the remainder keeps the description it had, if any |
 | `jj split` (no paths) | Opens diff editor (TUI) | **Cannot be non-interactive** |
 | `jj squash --into <dest>` | Opens description merge editor | `jj squash --into <dest> -u` (keep dest description), `-m "msg"`, or `-k`/`--keep-emptied` (source not abandoned, so there are no descriptions to merge) |
 | `jj squash --from @ --insert-after <tip>` / `--insert-before <revset>` (create mode) | Opens editor for the new commit's description when neither `-m` nor `-u` is supplied | always pass `-m "msg"` (and `--keep-emptied` so `@` returns to empty `[wip]`) |
@@ -94,7 +94,7 @@ For untrusted call sites or in-flight hang recovery, see `jj-workflow` "Escape h
 **Revsets:**
 - Query language for selecting commits (like SQL for commits)
 - Examples: `main..@`, `mine() & ~bookmarks()`, `description(glob:"WIP*")`
-- Operate on multiple commits: `jj squash -r 'empty() & main..@'`
+- Operate on multiple commits: `jj abandon 'empty() & main..@'` (`jj squash -r` takes a single commit)
 
 ## Quick command reference
 
@@ -129,7 +129,7 @@ jj workspace update-stale      # Update stale workspace
 # Note: the `jj describe @` + `jj new` cycle above is for SINGLE-CHAIN (tier 1) work, where `@` becomes content.
 # In a development join (tier 3), `@` is the shared empty [wip] directly atop the join — do NOT `jj describe @`
 # into content and do NOT `jj rebase -r @` positionally; route DOWN via `jj squash --from @ ... --keep-emptied`,
-# `jj absorb`, or `jj split` (keeping the wip), which leave `@` in place and empty.
+# `jj absorb`, or `jj split --insert-after <chain-tip>` (keeping the wip), which leave `@` in place.
 # Multi-parent development join (composite working copy)
 jj new bm-a bm-b bm-c         # Join multiple chains into one working tree
 jj describe -m "join: bm-a + bm-b + bm-c"  # Describe the development join
@@ -153,8 +153,9 @@ jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk() ~ <leaving-chain>) | 
 jj rebase -b @ -d 'trunk()'                                                                         # Catch every chain up after a fetch moves the trunk
 
 # Splice-below-join: insert a <base>-bound commit between <base> and chain roots
-# By-construction: author a new splice commit in position
-jj new --insert-before 'children(fork_point(parents(<join>))) & ::<join>' -m "msg"
+# By-construction: author a new splice commit in position; --no-edit keeps @ on [wip]
+jj new --no-edit --insert-before 'children(fork_point(parents(<join>))) & ::<join>' -m "msg"
+# then fill it: jj squash --from @ --into <new-id> --keep-emptied -- <paths>
 # To route content currently in @/[wip] below the join, use the @-PRESERVING form (never moves @):
 jj squash --from @ --insert-before 'children(fork_point(parents(<join>))) & ::<join>' \
   -m "fix(scope): description" --keep-emptied -- <paths>
@@ -171,7 +172,7 @@ jj rebase --source 'roots(<base>@origin..@)' --destination '<base>@origin'
 jj bookmark set <base> -r '<base>@origin'
 # See `jj-version-control` §"Diamond integration on remote advance"
 
-# Diamond-health diagnostic (surfaces all five diamond invariants in one view)
+# Diamond-health diagnostic (surfaces all six diamond invariants in one view)
 jj log -r 'present(@) | ancestors(immutable_heads().., 2) | trunk()'
 
 # Recovery
@@ -187,52 +188,52 @@ jj git push --bookmark <name>  # Push bookmark
 
 ## Section index with triggers
 
-**Section: Core philosophy** (lines 1-16 of `jj-workflow/SKILL.md`)
+**Section: Core philosophy** (this and the sections below are in `jj-workflow/SKILL.md`)
 - Read when: First time using jj, need paradigm explanation
 - Covers: Fundamental differences from git, mental model shifts
 - Key concepts: Auto-snapshotting, operation log, no special modes
 
-**Section: Automatic snapshotting preferences** (lines 18-34)
+**Section: Automatic snapshotting preferences**
 - Read when: Configuring commit behavior, understanding preferences
 - Covers: When to commit automatically, escape hatches
 - Key concepts: Trust operation log, no staging area
 
-**Section: Foundation - Atomic commit workflow** (lines 36-110)
+**Section: Foundation: Atomic commit workflow**
 - Read when: Learning basic jj workflow, single-workspace development
 - Covers: Working copy commit behavior, bookmarks, operation log, conflicts
 - Key concepts: `@` rewriting, bookmark management, undo/restore patterns
 
-**Section: Parallel experimentation with bookmarks** (lines 112-176)
+**Section: Parallel experimentation with bookmarks**
 - Read when: Starting multiple experiments, comparing approaches
 - Covers: Bookmark-based experiments, revset queries, checkpointing
 - Key concepts: Single workspace with multiple bookmarks, exp-N naming
 
-**Section: Graduating to workspaces** (lines 178-243)
+**Section: Workspace creation**
 - Read when: Need simultaneous file access, parallel builds/tests
 - Covers: When to create workspaces, workspace lifecycle, stale handling
 - Key concepts: workspace@, stale detection, cross-workspace operations
 
-**Section: Experiment lifecycle management** (lines 245-372)
+**Section: Experiment lifecycle management**
 - Read when: Managing arbitrary N experiments, scaling patterns
 - Covers: Naming conventions, revset aliases, registry, state transitions
 - Key concepts: exp-N-description, docs/experiments.md, cleanup workflow
 
-**Section: History refinement** (lines 374-557)
+**Section: History refinement**
 - Read when: Cleaning up commit history for review/PR
 - Covers: Incremental cleanup, reorder/squash/split/reword/abandon
 - Key concepts: No backup branches needed, jj undo at any step
 
-**Section: Advanced patterns** (lines 559-643)
+**Section: Advanced patterns**
 - Read when: Integrating experiments, handling dependencies
 - Covers: Integration strategies (rebase/squash), sequential linearization, sub-experiments
 - Key concepts: Stacking experiments, feature flags, session patterns
 
-**Section: Git colocated mode** (lines 645-713)
+**Section: Git colocated mode**
 - Read when: Working with existing git repos, git interop questions
 - Covers: Initialization, remote sync, reverting to git-only
 - Key concepts: .git and .jj coexist, automatic import/export
 
-**Section: Reference** (lines 715-1045)
+**Section: Reference**
 - Read when: Looking up revset syntax, command patterns
 - Covers: Essential revset patterns, common commands, session summaries
 - Key concepts: Comprehensive command reference, revset operators
@@ -250,7 +251,7 @@ jj bookmark set exp-1 -r @-    # Checkpoint (point to frozen commit)
 jj git push --bookmark exp-1   # Share
 ```
 
-**Create workspace for serious work:**
+**Create a workspace when the work needs a filesystem tree of its own:**
 ```bash
 jj workspace add ../repo-exp-1 -r exp-1
 cd ../repo-exp-1
@@ -260,7 +261,8 @@ cd ../repo-exp-1
 **Clean up history incrementally:**
 ```bash
 jj log -r 'main..@'                    # Review
-jj squash -r 'description(glob:"WIP*")' # Remove WIP
+# Squash WIP commits into their parents, one at a time: `jj squash -r` takes a single commit
+for c in $(jj log -r 'description(glob:"WIP*") & main..@' --no-graph -T 'change_id ++ "\n"'); do jj squash -r $c -u; done
 jj abandon 'empty()'                    # Remove empty
 jj rebase -r <commit> -d <parent>      # Reorder
 jj describe -r <commit> -m "proper"    # Reword
@@ -290,7 +292,7 @@ jj bookmark set main -r feature-b
 
 **Development join (simultaneous multi-bookmark editing):**
 
-In a development join, `@` is the shared empty `[wip]` directly atop the join and the SHARED editing surface for all concurrent editors; do NOT `jj describe @` into content and do NOT `jj rebase -r @`, route DOWN via `jj squash --from @ ... --keep-emptied`, `jj absorb`, or `jj split` (keeping the wip). The describe+new cycle taught earlier is for SINGLE-CHAIN (tier 1) work only.
+In a development join, `@` is the shared empty `[wip]` directly atop the join and the SHARED editing surface for all concurrent editors; do NOT `jj describe @` into content and do NOT `jj rebase -r @`, route DOWN via `jj squash --from @ ... --keep-emptied`, `jj absorb`, or `jj split --insert-after <chain-tip>` (keeping the wip). The describe+new cycle taught earlier is for SINGLE-CHAIN (tier 1) work only.
 
 ```bash
 # Join multiple chains into one working tree
@@ -298,7 +300,7 @@ jj new feature-a feature-b feature-c
 jj describe -m "join: feature-a + feature-b + feature-c"
 jj new                            # Create wip commit on top of the join
 # Work in wip, then route changes to the appropriate chain:
-jj squash --into feature-a -u -- <path>  # Manual routing (keeps dest description)
+jj squash --into feature-a -u --keep-emptied -- <path>  # Manual routing (keeps dest description and the empty [wip])
 jj absorb                         # Auto-route by blame
 # IMPORTANT: `jj squash --into` AMENDS the existing chain tip.
 # To CREATE a new commit extending the chain (route-and-extend), `@`/[wip] stays the empty wip throughout —
@@ -328,7 +330,8 @@ PAGER=cat jj log -r 'fork_point(@--)..@- & files("<path>")' \
 jj new chain-a chain-b chain-c
 jj describe -m "join N=3: chain-a, chain-b, chain-c"
 jj new                                                   # wip on top
-jj squash --from @ --into <chain> -m "feat: desc"        # route changes
+jj squash --from @ --insert-after <chain-tip> -m "feat: desc" --keep-emptied  # route changes as a new commit
+jj bookmark move <chain> --to <new-commit-id>            # id from the "Created new commit" line
 ```
 
 ## Revset examples for experiments
@@ -367,7 +370,7 @@ jj log -r 'mine() & ~bookmarks()'
 - **No backup branches**: Use `jj op log` and `jj op restore` instead
 - **Bookmarks stay put**: Explicitly move with `jj bookmark set`, don't assume movement
 - **@ is ephemeral**: Working copy commit constantly rewritten, bookmark @ parent not @
-- **@ stays empty `[wip]` in a development join**: when a multi-parent join exists, `@` is the empty `[wip]` directly atop `[merge]` and the SHARED editing surface for all concurrent editors. Never `jj describe @` into a content commit and never `jj rebase -r @` / `jj rebase --revisions @` — both drift `@` off `[wip]`, vanish the shared coordination point, break the join's one-child invariant (vi), and (in this repo) drag the pushed `wip` deploy bookmark. Route DOWN into the owning chain via `jj squash --from @ … --keep-emptied`, `jj absorb`, or `jj split` (keeping the wip). Canon: `jj-version-control` §development join / invariants (iii-b)/(vi), and `diamond-workflow.md`.
+- **@ stays empty `[wip]` in a development join**: when a multi-parent join exists, `@` is the empty `[wip]` directly atop `[merge]` and the SHARED editing surface for all concurrent editors. Never `jj describe @` into a content commit and never `jj rebase -r @` / `jj rebase --revisions @` — both drift `@` off `[wip]`, vanish the shared coordination point, and break the join's one-child invariant (vi). Route DOWN into the owning chain via `jj squash --from @ … --keep-emptied`, `jj absorb`, or `jj split --insert-after <chain-tip>` (keeping the wip). Canon: `jj-version-control` §development join / invariants (iii-b)/(vi), and `diamond-workflow.md`.
 - **Conflicts are first-class**: Committed and resolved when convenient, never blocking
 - **Detached HEAD is normal**: In a jj-colocated repo, detached HEAD is the expected state. Do not attempt to reattach HEAD or "fix" this.
 
@@ -377,7 +380,7 @@ jj log -r 'mine() & ~bookmarks()'
 
 1. Single-chain work with low verification severity (atomic local changes safe to land on the trunk, covered adequately by running the checks locally)?
    → Tier 1: anonymous chain on `@`.
-   No bookmark beyond trunk, no PR. Where the repository permits a direct push to the trunk, advance and push via `jj bookmark move main --to @-` then `jj git push --bookmark main`; where a merge queue or a required check guards the trunk, publish the chain as a PR instead.
+   No bookmark beyond trunk, no PR. Where the repository permits a direct push to the trunk and the person has explicitly confirmed it (or the repository's README states a standing confirmation whose conditions are met), advance and push via `jj bookmark move main --to @-` then `jj git push --bookmark main`; otherwise, and always where a merge queue or a required check guards the trunk, publish the chain as a PR instead.
 
 2. Need PR/CI validation via CI flake checks (multi-platform fleet matrix, large change benefiting from unified PR review, or fleet-wide gate before trunk)?
    → Tier 2: single named bookmark created retroactively on the chain.
@@ -385,7 +388,7 @@ jj log -r 'mine() & ~bookmarks()'
 
 3. Multiple independent work streams in flight (multiple beads issues within an epic, parallel agent dispatch, parallel experiments to compose)?
    → Tier 3: diamond workflow via development join over the chains' bookmarks.
-   `jj new <existing-bookmark> <new-bookmark> -m "join N=2: <alphabetical bookmarks, comma-separated>"`; route edits via `jj squash --from @ --into <tip> -u` plus `jj bookmark move <name> --to <tip>`, and rewrite the `[merge]` description in full whenever the parent set changes so it always reflects the current `join N=<cardinality>: <alphabetical bookmarks>` state.
+   `jj new <existing-bookmark> <new-bookmark> -m "join N=2: <alphabetical bookmarks, comma-separated>"`; route edits via `jj squash --from @ --into <tip> -u --keep-emptied` plus `jj bookmark move <name> --to <tip>`, and rewrite the `[merge]` description in full whenever the parent set changes so it always reflects the current `join N=<cardinality>: <alphabetical bookmarks>` state.
    - Mid-diamond commit belongs on `<base>` below all chains → splice-below-join (see `jj-version-control` §"Splice-below-join")
    - Remote `<base>` advanced during diamond work → diamond integration on remote advance (see `jj-version-control` §"Diamond integration on remote advance")
 
@@ -398,7 +401,7 @@ jj log -r 'mine() & ~bookmarks()'
 **Should I read `jj-workflow/SKILL.md`?**
 1. Never used jj? → Read "Core philosophy" and "Foundation"
 2. Need parallel experiments? → Read "Parallel experimentation" and `jj-version-control/tiered-ceremony.md` tier 3
-3. A separate filesystem tree is warranted? → Read "Workspace creation" there, and `jj-version-control/SKILL.md` §"Worktree interop" for the git-worktree form a flake repository requires
+3. A separate filesystem tree is warranted? → Read "Workspace creation" there, and `jj-version-control/SKILL.md` §"Worktree interop" for the choice between a colocated jj workspace and a git worktree
 4. Working on 2+ independent chains? → Tier 3 development join over per-chain bookmarks; see `jj-version-control` for mechanics and `jj-version-control/tiered-ceremony.md` for the policy.
 5. Cleaning history? → Read "History refinement"
 6. Integrating work? → Read "Advanced patterns"

@@ -1,7 +1,6 @@
 # jj working-copy hazards
 
-Full catalog of working-copy hazards for jj development joins, folded from the global context file.
-The global context keeps the headline rules; this file holds the detail and recovery procedures.
+Full catalog of working-copy hazards for jj development joins, with the detail and recovery procedures.
 See `SKILL.md` for the development-join invariant this catalog protects.
 
 ## Splice impossibility below the join
@@ -16,10 +15,11 @@ Refuse such an instruction and ask.
 jj imports the HEAD move and mints a working-copy commit on top, so the join gains a second child and the change exists twice, in jj's wip snapshot and in clan's commit.
 Verify `jj diff --from <clan-commit> --to <wip>` is empty before folding.
 
-## `wip` bookmark slide on exhausted `@`
+## A bookmark on `@` slides when `@` is exhausted
 
-A `--from @` squash that empties `@` slides the pushed `wip` bookmark down onto the join, and a path-scoped squash whose paths exhaust `@` does the same.
-Machines rebuild from that bookmark, so restore it with `jj bookmark set wip -r @`.
+This applies where a repository keeps a bookmark on `@`, called `wip` here.
+A `--from @` squash that empties `@` slides the `wip` bookmark down onto the join, and a path-scoped squash whose paths exhaust `@` does the same.
+Whatever reads that bookmark then sees the join instead of the working copy, so restore it with `jj bookmark set wip -r @`.
 The bookmark can instead be left conflicted: in a working copy shared by two sessions, a path-scoped `jj squash --from @ --into <change>` without `--keep-emptied` that exhausts `@` makes jj abandon it and create a new working-copy change, and `wip` can be left as `wip??` with several targets until `jj bookmark set wip -r @ --allow-backwards` sets it back onto `@`.
 
 ## Snapshot size gating is new-files-only
@@ -45,7 +45,7 @@ A subagent is the sole editor of one chain, never of the working copy.
 jj does not serialize operations: each command commits against the operation it started from, and the next command merges concurrent operations, keeping both rewrites of a commit as a divergent change (jj `docs/technical/concurrency.md` §"Merging divergent operations").
 Several agents in one working copy that each run `jj rebase -s <join> -d …` at the same moment to add a chain to the join leave divergent copies of the join and of `@`, shown as `(divergent)` in `jj log`.
 Recover by abandoning the empty duplicates with `jj abandon <commit-id>`, naming commit ids because the copies share a change id; recovery for the destructive class is top-level `jj undo`.
-Then confirm that `@` and the join are each a single non-divergent change and that the `wip` bookmark is on `@`.
+Then confirm that `@` and the join are each a single non-divergent change and that any bookmark kept on `@` is still there.
 Prevent it by running every jj command that mutates the repository or snapshots the working copy as `flock <lock> jj …` against one lock file for the checkout, such as `/tmp/<repo>-jj.lock`.
 Once the lock was in place, no further fork occurred.
 

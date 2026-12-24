@@ -60,9 +60,9 @@ Use `.jjignore` or `.gitignore` to prevent tracking unwanted files.
 |---------|---------------------|------------------------|-------|
 | `jj describe` | Opens editor for description | `jj describe -m "message"` | **Required** |
 | `jj describe -r <c>` | Opens editor for description | `jj describe -r <c> -m "message"` | **Required** |
-| `jj split <paths>` | Opens editor twice: once for the extracted commit, once for the remainder at `@` | Pre-stage `@`'s description first: `jj describe -m "<remainder>"` then `jj split <paths> -m "<extracted>"` | **Two commit boundaries** — a single `-m` covers only the extracted commit; the remainder still opens an editor without pre-staging. See "Common gotchas". |
+| `jj split <paths>` | Opens editor for the description of the extracted commit | `jj split <paths> -m "<extracted>"` | **Required** — the remainder keeps the description it had, if any, and opens no editor. See "Common gotchas". |
 | `jj split` (no paths) | Opens diff editor (TUI) | **Cannot be non-interactive** | Avoid in automation |
-| `jj squash -r <c>` | Usually safe, may prompt | `jj squash -r <c>` | Generally OK without `-m` |
+| `jj squash -r <c>` | Opens an editor when both the commit and its parent have descriptions | `jj squash -r <c> -u` (keeps the parent's description) or `-m "msg"` | **Required** when both have descriptions |
 | `jj squash --into <dest>` | Opens description merge editor when both source and destination have non-empty descriptions | `jj squash --into <dest> -u -- <paths>` (keeps dest description) or `jj squash --into <dest> -m "msg" -- <paths>` (sets description) | `-u` preserves existing description; `-m` replaces it. `-u` is preferred when routing into commits that already have descriptions. |
 | `jj new` | No editor (safe) | `jj new` or `jj new -m "msg"` | Safe as-is |
 | `jj resolve` | Launches an external merge tool once per conflicted file, and defaults to `-r @`, which under a development join is the empty `[wip]` rather than the `[merge]` where the conflict materializes | `jj resolve --list -r <merge>` to inspect; to resolve, edit the conflict markers in the file directly and route the result down with `jj squash --into <merge> --use-destination-message --keep-emptied -- <paths>` | **Two-part hazard** — wrong default target and a tool launch, each sufficient on its own. `--tool <NAME>` selects the merge tool. Only conflicts resolvable by 3-way merge are supported at all. See "Resolving a conflict under a development join" below. |
@@ -71,7 +71,7 @@ Use `.jjignore` or `.gitignore` to prevent tracking unwanted files.
 
 The advice jj prints when it reports conflicts assumes a shape the two-commit model does not have.
 It reads "To resolve the conflicts, start by creating a commit on top of the conflicted commit" and then offers a `jj new <change-id>` line, emitted by `report_repo_conflicts` in `cli/src/cli_util.rs`.
-Under a development join `@` already is a commit on top of the conflicted one, so following the hint literally gives the join a second child and strands the pushed `wip` bookmark.
+Under a development join `@` already is a commit on top of the conflicted one, so following the hint literally gives the join a second child.
 
 Two routes avoid this, neither of which moves `@`: resolve at the join by naming its revision explicitly, or edit the resolution in `[wip]` and route it down with `jj squash --into <merge> --use-destination-message --keep-emptied`.
 Prefer the squash route for a hand-crafted resolution.
@@ -115,22 +115,11 @@ jj split
 jj split <specific-paths> -m "description"
 ```
 
-**The multi-boundary mental model:**
+**Which description `jj split` sets:**
 
-Every commit boundary needs explicit message handling.
-One `-m` flag covers exactly one boundary.
-Most jj subcommands create a single boundary, but `jj split` is the notable exception: it creates two boundaries (the extracted commit and the remainder at `@`).
-Pre-stage the remainder's description via `jj describe -m "<remainder>"` *before* `jj split <paths> -m "<extracted>"`, otherwise the post-split editor invocation for `@` still hangs the shell.
-This rule generalizes: when a subcommand mutates more than one commit's description, every boundary needs its message provided in advance.
-
-```bash
-# WRONG - extracted commit gets the message, remainder still opens editor
-jj split file.txt -m "refactor: extract file.txt changes"
-
-# CORRECT - pre-stage @'s description, then split
-jj describe -m "wip: remaining changes"
-jj split file.txt -m "refactor: extract file.txt changes"
-```
+`-m` sets the description of the extracted commit, and no editor opens.
+The other commit keeps the description the revision had before the split, if any, so nothing has to be described in advance.
+In a single chain, describe the remainder afterwards with `jj describe -m "<remainder>"`.
 
 **`jj describe` without `-m` always opens editor:**
 ```bash
@@ -152,7 +141,6 @@ jj describe -r <commit> -m "updated description"
 When using the multi-parent development join (composite working copy) + wip pattern, the development join must have a description to prevent auto-abandonment.
 Always work in the wip commit (`@`), never directly in the development join.
 The shared empty `[wip]` at `@` is the stable coordination point that makes N concurrent editors safe by construction: every editor — human or LLM agent — edits that same `[wip]`, whose working tree reflects the integrated union of all chain contents, then routes each completed change downward into the owning chain.
-In this repo `@`/`[wip]` is additionally tracked by the pushed `wip` deploy bookmark, and machines rebuild from it, so `@` must never drift off `[wip]`.
 
 Operations that drift `@` away from wip, and are therefore forbidden while a development join is present:
 - `jj new <single-parent>` and `jj edit <other>` move `@` away from the join (record the join's change ID before such operations and restore with `jj new <join-change-id>` afterward).
@@ -168,9 +156,9 @@ All content leaves `@` by routing downward with `@` left in place and empty, via
 - `jj squash --from @ --into <chain-tip> --keep-emptied [-- <paths>]` (amend-route; omit `-m` to preserve the tip description — the empty wip carries no description, so the description-merge editor never fires).
 - `jj squash --from @ --insert-after <chain-tip> -m "feat(scope): description" --keep-emptied [-- <paths>]` (append-route; then advance the bookmark to the `Created new commit <id>` line jj prints, via `jj bookmark move <chain> --to <id>`).
 - `jj squash --from @ --insert-before <target> -m "fix(scope): description" --keep-emptied -- <paths>` (splice-below-join from live `@`; this is the correct mechanic for routing a base-bound fix into the splice region — it never moves `@`).
-- `jj split` keeping the wip remainder (do not pre-stage by describing `@` in a join — that consumes the wip; pass explicit paths and `-m` per the split guidance above).
+- `jj split --insert-after <chain-tip> -m "feat(scope): description" <paths>` keeping the wip remainder (then `jj bookmark move <chain> --to <id>`, with the id from the printed `Selected changes` line; without `--insert-after` the extracted commit lands between the join and `@`, and describing `@` first would consume the wip).
 
-The splice-below-join must use the `--keep-emptied` squash form, never `jj describe @` followed by `jj rebase --revisions @ --insert-before <target>`: that two-step opens a transient window with no `[wip]` on the join, which is catastrophic under concurrency, and in this repo drags the pushed `wip` deploy bookmark below the join.
+The splice-below-join must use the `--keep-emptied` squash form, never `jj describe @` followed by `jj rebase --revisions @ --insert-before <target>`: that two-step opens a transient window with no `[wip]` on the join, which is catastrophic under concurrency.
 In every splice/relocation recipe the relocated `<commit>`/`<X>`/`<range>` is a separate, already-sealed non-wip commit, never `@`/`[wip]` itself.
 For the canonical invariant statement (iii-b), command templates, and rationale, see `jj-version-control` §"Development join".
 
@@ -183,10 +171,10 @@ For the canonical invariant statement (iii-b), command templates, and rationale,
 - From git's perspective, `@` appears as uncommitted working directory changes
 - This breaks git-based tooling, CI/CD, and collaboration workflows
 
-**Pushing to `main`:** push `main` directly only in a repository that permits it.
+**Pushing to `main`:** push `main` directly only in a repository that permits it, and only with the person's explicit confirmation or a standing one that the repository's README states with its conditions.
 Where a merge queue, a required check or review guards the default branch, push a task bookmark and open a PR instead, and leave the local `main` bookmark where it is.
 `jj git push --all` and `--tracked` also push `main` when it has moved, so the same condition applies to them.
-The examples below that push `main` assume a repository that permits it.
+The examples below that push `main` assume that both hold.
 
 **The solution - atomic commit pattern with immediate git export:**
 ```bash
@@ -578,7 +566,8 @@ jj log -r 'exp_shared(exp1@, exp2@)'        # Shared between experiments
 
 ### Experiment registry
 
-Maintain `docs/experiments.md` in repository:
+In a project that tracks work in an issue tracker such as Linear, an experiment's status belongs in its issue and is not copied into a file.
+In a project without one, `docs/experiments.md` in the repository can hold it:
 
 ```markdown
 # Experiments Registry
@@ -647,7 +636,7 @@ jj git push --bookmark main
 
 # Review → Archived
 jj bookmark rename exp-N archive/exp-N
-# Edit docs/experiments.md
+# Update the experiment's issue, or docs/experiments.md where that is the registry
 
 # Archived → Deleted (preserved in operation log)
 jj bookmark delete archive/exp-N
@@ -690,7 +679,7 @@ jj describe -m "[exp-2] feat: builds on exp-1"
 jj bookmark create exp-2 -r @
 
 # If exp-1 gets rebased, exp-2 follows automatically
-jj rebase -r exp-1 -d main
+jj rebase -s exp-1 -d main
 # exp-2 rebases automatically (descendant relationship)
 ```
 
@@ -742,13 +731,16 @@ Principles:
 # Phase 1: Review what needs cleaning
 jj log -r 'main..@'
 
-# Phase 2: Squash fixups
-jj squash -r 'description(glob:"fixup*") & main..@'
-jj squash -r 'description(glob:"oops*") & main..@'
+# Phase 2: Squash fixups, one at a time: `jj squash -r` takes a single commit
+for c in $(jj log -r '(description(glob:"fixup*") | description(glob:"oops*")) & main..@' --no-graph -T 'change_id ++ "\n"'); do
+  jj squash -r $c -u   # -u keeps the parent's description
+done
 
 # Phase 3: Abandon empty and temporary commits
 jj abandon 'empty() & main..@'
-jj squash -r 'description(glob:"WIP:*") & main..@'
+for c in $(jj log -r 'description(glob:"WIP:*") & main..@' --no-graph -T 'change_id ++ "\n"'); do
+  jj squash -r $c -u
+done
 
 # Phase 4: Reorder if needed
 jj log -r 'main..@'  # Identify order issues
@@ -769,7 +761,7 @@ Each step executes immediately. Use `jj undo` to back out of any step.
 ### Core operations
 
 These rebase-by-revision recipes assume `<commit>` is a stacked, non-wip commit in a single chain.
-When a multi-parent development join is present (see "Composite working copy maintenance" above and §"Diamond workflow"), never pass `@` (the empty `[wip]`) as the rebased revision: relocating `@` below the join destroys the shared editing surface concurrent actors write to and drags the pushed `wip` deploy bookmark.
+When a multi-parent development join is present (see "Composite working copy maintenance" above and §"Diamond workflow"), never pass `@` (the empty `[wip]`) as the rebased revision: relocating `@` below the join destroys the shared editing surface concurrent actors write to.
 To splice a fix below the join from the working copy, use `jj squash --from @ --insert-before <target> -m "msg" --keep-emptied -- <paths>`, which leaves `@` in place and empty; see the splice-below-join recipe in `jj-version-control` §"Development join".
 
 Reorder commits:
@@ -825,8 +817,10 @@ jj squash --from <commit> --into <ancestor>
 # Interactive squash (select hunks)
 jj squash -i -r <commit>
 
-# Squash multiple by pattern
-jj squash -r 'description(glob:"WIP:*") & main..@'
+# Squash multiple by pattern, one at a time: `jj squash -r` takes a single commit
+for c in $(jj log -r 'description(glob:"WIP:*") & main..@' --no-graph -T 'change_id ++ "\n"'); do
+  jj squash -r $c -u   # -u keeps the parent's description
+done
 ```
 
 Drop commits:
@@ -958,11 +952,13 @@ jj log -r 'main..@'
 jj diff -r 'main..@'
 
 # Test each commit builds
+orig=$(jj log -r @ --no-graph -T 'commit_id')
 for commit in $(jj log -r 'main..@' --no-graph --template 'commit_id ++ "\n"'); do
-  jj new $commit --no-edit
+  jj new $commit
   nix build .# || echo "Build failed: $commit"
+  jj abandon @   # discard anything the build wrote into the working copy
 done
-jj new @-
+jj edit $orig
 
 # Check for conflicts
 jj log -r 'conflicts() & main..@'
@@ -991,14 +987,14 @@ Goal: 2 clean commits (one per feature)
 
 ```bash
 # Squash feature X commits
-jj squash --from zzz999 --into abc123
+jj squash --from zzz999 --into abc123 -u
 jj abandon yyy888
-jj squash -r xxx777  # Into abc123
+jj squash --from xxx777 --into abc123 -u
 
 # Squash feature Y commits
-jj squash -r def456  # Into ghi789
-jj squash -r jkl012  # Into ghi789
-jj squash -r mno345  # Into ghi789
+jj squash --from def456 --into ghi789 -u
+jj squash -r jkl012 -u  # Into ghi789
+jj squash -r mno345 -u  # Into ghi789
 
 # Reword both
 jj describe -r abc123 -m "feat: implement feature X with tests"
@@ -1122,13 +1118,13 @@ jj new <base>  # Or work on existing @
 
 # During work
 jj describe -m "message"  # When purpose clear
-jj split                   # When changes diverge
+jj split <paths> -m "message"  # When changes diverge
 jj squash                  # When changes belong together
 jj undo                    # On mistakes
 
 # Preparing to push
 jj log -r 'main..@'
-jj describe -r <commits>  # Clean up descriptions
+jj describe -r <commit> -m "message"  # Clean up descriptions
 # Squash/split as needed
 jj bookmark set <name> -r @
 jj git push --bookmark <name>
@@ -1340,7 +1336,7 @@ jj absorb                      # Auto-distribute @ to ancestors
 # Rewrite history
 # In a multi-parent development join, NEVER target @ with rebase or describe:
 #   jj rebase -r @ / --revisions @ relocates the shared [wip] off the join (drains its working copy under
-#   concurrency, drags the pushed wip deploy bookmark, breaks the one-child invariant); jj describe @ consumes
+#   concurrency, breaks the one-child invariant); jj describe @ consumes
 #   the wip into content. Route down instead via jj absorb or
 #   jj squash --from @ --into/--insert-after <target> --keep-emptied.
 #   See "Composite working copy maintenance" and `jj-version-control` §"Development join".
@@ -1410,7 +1406,7 @@ Use explicit operation IDs from session start for precise ranges.
 - Operation log is history (commits are snapshots, operations are timeline)
 - Bookmarks don't move automatically (only on commit rewrites)
 - Working copy commit `@` is ephemeral in solo work (constantly rewritten); in a multi-parent development join it is held STABLE as the empty `[wip]` coordination point — do not treat it as freely rewritable (see "Composite working copy maintenance")
-- `@` is the stable `[wip]` in a development join: when a multi-parent join is active, `@` is the empty `[wip]` shared by all concurrent editors and tracked by the pushed `wip` deploy bookmark (machines rebuild from it); route changes DOWN with `jj absorb` or `jj squash --from @ --insert-before/--insert-after <target> -m "msg" --keep-emptied [-- <paths>]`, and never `jj describe @` into content nor `jj rebase -r @` / `jj rebase --revisions @` — either drifts `@` off the join, destroys the shared editing surface, and drags the deploy bookmark (see `jj-version-control` §"Development join")
+- `@` is the stable `[wip]` in a development join: when a multi-parent join is active, `@` is the empty `[wip]` shared by all concurrent editors; route changes DOWN with `jj absorb` or `jj squash --from @ --insert-before/--insert-after <target> -m "msg" --keep-emptied [-- <paths>]`, and never `jj describe @` into content nor `jj rebase -r @` / `jj rebase --revisions @` — either drifts `@` off the join and destroys the shared editing surface (see `jj-version-control` §"Development join")
 - Change IDs provide stability (commit IDs change, change IDs don't)
 - No staging area (working copy state is commit state)
 - Conflicts are first-class (committed, resolved when convenient)
