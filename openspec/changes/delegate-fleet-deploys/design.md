@@ -37,7 +37,7 @@ The operator decided Q1-Q8 and, after Gate 1 was approved (Q33), Q30-Q32 on 2026
 
 **Goals:**
 - A session that holds its user's request credential can deploy one host it may reach, at a commit on `main`, unattended. It receives the log and one outcome covering both the deploy and its health check.
-- The deployer reads no secret and uploads none: it activates what the build service built, on a target that already holds its machine key. No session, agent host or request credential can read any machine key. Until 2026-12-21 this goal was that only the deployer could read the machine keys it uploaded.
+- The deployer reads no secret and uploads none: it activates what the build service built, on a target that already holds its machine key. This path gives no session, agent host or request credential a machine key to read. Until 2026-12-21 this goal was that only the deployer could read the machine keys it uploaded.
 - Every request is attributed to a requester, recorded on the deployer and announced, whether it is refused, fails or succeeds.
 - Deploys of the same host never overlap. A sleeping host fails fast. A host that stops answering after activation returns to its previous system by itself.
 - Requests cannot widen what the merge gates admitted: no unmerged commit, no flake reference chosen by the requester, no host outside the requester's reach, no disabled or excluded host.

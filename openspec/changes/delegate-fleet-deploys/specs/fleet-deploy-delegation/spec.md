@@ -15,7 +15,7 @@ A requester's agent session SHALL be able, without the operator present and with
 - **THEN** the requester receives an outcome stating the host is deployed but unhealthy, naming the failed service, and the host keeps the deployed configuration
 
 #### Scenario: a session holds no machine key
-- **WHEN** any file readable by a requester's agent session is tried as a reader of any host's machine key
+- **WHEN** any file readable by a requester's agent session under the requester's worker account is tried as a reader of any host's machine key
 - **THEN** no machine key is recovered
 
 ### Requirement: Only merged commits are deployed

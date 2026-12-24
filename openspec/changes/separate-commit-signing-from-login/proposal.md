@@ -67,7 +67,7 @@ Login authorization, the login key, Radicle's identity and the signer principal 
 
 ### New Capabilities
 
-- `commit-signing-key` [behavioral]: every commit by a person or by an agent acting for them is signed, without interaction, by that person's signing key, which admits no login on any host and opens no secret; agents hold no key that admits a login; a forge marks every commit verified throughout the migration; and commits signed before the cutover keep verifying.
+- `commit-signing-key` [behavioral]: every commit by a person or by an agent acting for them is signed, without interaction, by that person's signing key, which admits no login on any host and opens no secret; no account that only agents work under holds a key that admits a login; a forge marks every commit verified throughout the migration; and commits signed before the cutover keep verifying.
 - `commit-signing-key-interface` [interface]: the profile's `signingKey` and `retiredSigningKeys`, the `vcs-signing` home module and its agent-free program, the rendered `allowed_signers`, the worker's declared signing key, the `commitSigningObligations` cases over every login-authorization source and every home, and the `commit-signing-key` check.
 
 Trust boundary of `commit-signing-key-interface`: its properties hold of evaluated NixOS, nix-darwin and home-manager configurations, of the files activation delivers from them, of the public halves recorded in profiles, and of the sops recipients recorded in this repository.
