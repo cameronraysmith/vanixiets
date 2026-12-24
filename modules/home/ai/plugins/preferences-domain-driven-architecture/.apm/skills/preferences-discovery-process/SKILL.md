@@ -469,6 +469,7 @@ Team Topologies map to dependency directions in the type system: stream-aligned 
 
 Purpose is to produce implementation-ready specifications with field-level schemas, behavioral scenarios, and bounded context assignments.
 Two primary approaches apply depending on team context and prior work.
+Either way the result is written into the project's type-checked Lean specification, and the code of step 8 is written from it; `spec-anchored-architecture` says how that specification is kept.
 
 Formalizing produces more than field-level schemas and
 scenarios: the specification's adequacy is the claim that it
@@ -481,7 +482,7 @@ process begins in step 1.
 Event Modeling produces complete specifications through Adam Dymitruk's 7-step methodology.
 The process includes brainstorming (discovering events through AI-assisted generation or collaborative input), organizing temporal flow, designing UI mockups via command fields, identifying commands and read models, assigning bounded contexts, and elaborating Given-When-Then scenarios.
 Event Modeling is a self-contained methodology that does not require prior EventStorming.
-Teams can start from natural language prompts describing workflows and generate complete specifications suitable for code generation and EventCatalog documentation.
+Teams can start from natural language prompts describing workflows, and end with the flows, commands, events and read models as Lean types and functions and the scenarios as checked examples.
 
 If teams have previously run EventStorming sessions, those artifacts can optionally enrich Event Modeling's brainstorming phase.
 This integration is optional enrichment, not a prerequisite.
@@ -539,7 +540,7 @@ Event metadata captured on sticky notes (timestamp, user, correlation ID) become
 
 Commands become functions that validate business rules and produce events or validation errors.
 A blue sticky note "Place Order" with attached business rules becomes a function `placeOrder : ValidatedOrderRequest -> Validation (NonEmpty OrderEvent)`.
-The validation monad captures the potential for rule violations, while NonEmpty ensures that successful commands produce at least one event.
+The validation monad captures the potential for rule violations, while `NonEmpty` says that this command always produces an event when it succeeds; a command that may change nothing returns a plain list.
 Business rules written in natural language on sticky notes become predicates in the validation logic or refinement types constraining input.
 
 Policies become event handlers that produce commands in response to events.
@@ -577,7 +578,7 @@ This table maps discovery artifacts to their algebraic interpretations, providin
 | Business Model Canvas | Universe of discourse defining types; business rules become type-level invariants |
 | Wardley Map | Informs type sophistication by capability maturity; commodity = simple types, custom = rich types |
 | Domain events (orange) | Sum type variants in event algebra; free monoid structure (append-only, associative) |
-| Commands (blue) | Functions `ValidatedInput -> Validation (NonEmpty Event)` producing validated events |
+| Commands (blue) | Functions `ValidatedInput -> Validation [Event]` producing validated events |
 | Policies (purple) | Event handlers `Event -> List Command` enabling choreography through composition |
 | Aggregates (yellow) | Consistency boundary modules; functors or monads encapsulating state transitions |
 | Sub-domains | Module boundaries; signatures (public API) + algebras (implementations) + interpreters |

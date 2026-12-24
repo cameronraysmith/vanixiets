@@ -51,8 +51,8 @@ Shows type definitions, function signatures, Nix module option interfaces, or fi
 This diagram adds value when documenting complex type hierarchies, module option dependencies (including `mkIf` condition chains in Nix), or algebraic data type relationships.
 Skip for modules with self-documenting interfaces where the code itself serves as adequate documentation.
 
-Use a view of the architecture model where the modules are already elements in it; otherwise prefer D2 for structural views showing module relationships and dependencies.
-Prefer TikZ when mathematical type-theory notation is needed to express type-level relationships precisely.
+Use a view of the architecture model where the modules are already elements in it; otherwise prefer Mermaid for structural views showing module relationships and dependencies.
+Prefer Typst when mathematical type-theory notation is needed to express type-level relationships precisely.
 
 ## Deployment topology diagram
 
@@ -89,7 +89,7 @@ This diagram adds value when documenting domain workflows, when validating data 
 The trust boundary gates (input validation/ACL, output information filtering) make explicit what enters and leaves the bounded context.
 Skip when workflows are simple enough to describe in prose.
 
-Use a view of the architecture model where the workflow and its gates are elements in it; otherwise prefer D2, coordinating with event modeling conventions from `preferences-event-modeling` for the internal flow patterns.
+Use a view of the architecture model where the workflow and its gates are elements in it; otherwise prefer Mermaid, or Typst for a designed figure, coordinating with event modeling conventions from `preferences-event-modeling` for the internal flow patterns.
 See chapter 05 for the relationship between workflow pipes and bounded context boundaries.
 
 ## Event model diagram
@@ -97,7 +97,7 @@ See chapter 05 for the relationship between workflow pipes and bounded context b
 Operates across C4 levels 2-3.
 Shows the full event modeling timeline with actor swimlanes, commands, events, read models, and automation patterns.
 
-This category is fully specified by `preferences-event-modeling` and its D2 conventions.
+This category is fully specified by `preferences-event-modeling` and its color and swimlane conventions; the model itself stands in the Lean specification, and the diagram is drawn from it.
 The compendium provides the cross-reference rather than duplicating the specification.
 Event model diagrams add value during system specification, when documenting event-driven architectures, or when tracing data provenance through the system.
 
@@ -110,7 +110,7 @@ This diagram adds value when documenting complex multi-step protocols, API call 
 Skip when the interaction is simple enough to describe with a single edge label or a brief prose description.
 
 Draw an interaction between elements of the architecture model as a dynamic view of it.
-Prefer PlantUML instead for complex sequence semantics where its extensive message type vocabulary (synchronous, asynchronous, return, create, destroy) provides precision, and D2 for a simple sequence outside the model.
+Prefer PlantUML instead for complex sequence semantics where its extensive message type vocabulary (synchronous, asynchronous, return, create, destroy) provides precision, and Mermaid for a simple sequence outside the model.
 
 ## Data flow diagram
 
@@ -120,7 +120,7 @@ Shows how data moves through the system, including transformation points and sto
 This diagram adds value when documenting ETL pipelines, secrets propagation (e.g., sops-nix key distribution across a machine fleet), or configuration data flow through Nix module evaluation.
 Skip when data flow follows obvious structural paths that the container or component diagram already makes clear.
 
-Draw it as a view of the architecture model where data moves between modeled elements; otherwise prefer D2.
+Draw it as a view of the architecture model where data moves between modeled elements; otherwise prefer Mermaid, or Typst for a designed figure.
 Data flow diagrams benefit from directional arrows showing the flow direction and labels on each edge describing the data being transferred and any transformation applied.
 
 ## Project context guidance

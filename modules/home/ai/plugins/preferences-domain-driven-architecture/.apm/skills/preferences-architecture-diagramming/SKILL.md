@@ -36,7 +36,7 @@ When a diagram contains quantitative data overlays (latency heatmaps, throughput
 |------|----------|
 | [01-c4-zoom-hierarchy.md](01-c4-zoom-hierarchy.md) | Four-level zoom hierarchy, bounded context placement, representational consistency, C4 level-4 "module" naming |
 | [02-visual-conventions.md](02-visual-conventions.md) | Line, color, label, key conventions from Richards/Ford; shapes vocabulary; semantic layers; stencil libraries |
-| [03-format-selection.md](03-format-selection.md) | Format selection decision tree: one typed model with many views for architecture, D2 for other one-off diagrams, Mermaid for small inline flows, TikZ/PlantUML/Graphviz selection criteria, escalation paths |
+| [03-format-selection.md](03-format-selection.md) | Format selection decision tree: one typed model with many views for architecture, Typst for designed and mathematical figures, Mermaid for quick ones, D2/TikZ/PlantUML/Graphviz selection criteria, escalation paths |
 | [04-diagram-compendium.md](04-diagram-compendium.md) | Normative-but-flexible compendium of diagram categories anchored on C4 levels, project context guidance |
 | [05-bounded-context-diagrams.md](05-bounded-context-diagrams.md) | Trust boundaries, context maps, workflow pipes, event-based decoupling, DTO boundaries, onion architecture |
 | [06-infrastructure-adaptations.md](06-infrastructure-adaptations.md) | IaC adaptations of C4, event modeling for infrastructure processes, automation/translation boundary, ADR scope thresholds |
@@ -75,7 +75,7 @@ Architecture diagrams are views of one typed model by default; the decision tree
 
 - `text-to-visual-iteration` -- mechanical compilation and refinement layer
 - `scientific-visualization` -- perceptual quality and colormap guidance for quantitative overlays
-- `preferences-event-modeling` -- D2 event modeling conventions (domain-specific extensions of the general D2 conventions here)
+- `preferences-event-modeling` -- event modeling color and swimlane conventions (domain-specific extensions of the general conventions here)
 - `preferences-documentation/references/adr-conventions.md` -- ADR authoring conventions that complement architecture diagrams (when available)
 - `preferences-domain-modeling` -- bounded context theory and functional domain patterns
 - `preferences-bounded-context-design` -- context mapping patterns and integration strategies

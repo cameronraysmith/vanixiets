@@ -37,7 +37,7 @@ Sequential and diverging colormaps from that skill are perceptually optimized in
 ## Color convention boundary
 
 General color conventions for architecture diagrams belong in this skill, whichever tool draws them.
-Event-modeling-specific D2 color conventions (commands blue, events orange, read models green, aggregates yellow, external systems purple, hotspots red) and the actor swimlane pattern remain in `preferences-event-modeling` as domain-specific extensions.
+Event-modeling-specific color conventions (commands blue, events orange, read models green, aggregates yellow, external systems purple, hotspots red) and the actor swimlane pattern remain in `preferences-event-modeling` as domain-specific extensions.
 
 When producing architecture diagrams that are not event models, use color for semantic grouping appropriate to the diagram's purpose (bounded contexts, deployment zones, trust levels) rather than the event modeling palette.
 When producing event model diagrams, follow the `preferences-event-modeling` color conventions.
@@ -100,7 +100,7 @@ Use low-fidelity artifacts early in the design process.
 Invest in polished diagrams only after the team has iterated sufficiently on the design.
 Low-fidelity artifacts are cheap to discard, enabling experimentation and collaborative revision.
 
-For AI agents generating diagrams, produce text-based or minimal diagram-as-code artifacts as the low-fidelity starting point: a few model elements and one view for architecture, D2 or Mermaid for a throwaway sketch.
+For AI agents generating diagrams, produce text-based or minimal diagram-as-code artifacts as the low-fidelity starting point: a few model elements and one view for architecture, Mermaid for a throwaway sketch.
 Reserve polished rendering for validated designs.
 This guards against *irrational artifact attachment*, the proportional relationship between time invested in producing an artifact and irrational attachment to that artifact.
 A four-hour polished diagram creates more attachment than a two-hour version, independent of its correctness.
@@ -111,5 +111,5 @@ The countermeasure is deliberately keeping early artifacts rough and disposable.
 ## See also
 
 - `scientific-visualization/checklist.md` sections 4, 5, 6 for color-specific perceptual guidance when quantitative data appears
-- `preferences-event-modeling` for the event modeling D2 color palette and swimlane pattern
+- `preferences-event-modeling` for the event modeling color palette and swimlane pattern
 - Chapter 03 for format selection criteria that determine which tool produces these visual conventions

@@ -6,21 +6,22 @@ disable-model-invocation: true
 ---
 Guide an interactive Event Modeling session with Qlerify open in the browser.
 
-Before starting, load the skills for the parts the session needs: `preferences-event-modeling` (Qlerify 7-step methodology), `preferences-domain-modeling` (DDD aggregates), `preferences-bounded-context-design`, `preferences-event-sourcing` (CQRS), and `preferences-event-catalog-qlerify` (EventCatalog transformation).
+Before starting, load the skills for the parts the session needs: `preferences-event-modeling` (Qlerify 7-step methodology, and what the model puts into the Lean specification), `spec-anchored-architecture` (how that specification is kept), `preferences-domain-modeling` (DDD aggregates), `preferences-bounded-context-design`, and `preferences-event-sourcing` (CQRS).
 
-This command assumes the user has Qlerify open in Chrome and claude-in-chrome MCP is available for browser interaction.
+This command assumes the user has Qlerify open in a browser that you can control.
+Without such control, ask the user for screenshots and tell them what to change.
 
 ## Prerequisites
 
-1. Qlerify workflow open in Chrome browser tab
-2. Claude-in-chrome extension connected
+1. Qlerify workflow open in a browser tab
+2. A tool that controls the user's own, logged-in browser
 3. User logged into Qlerify with appropriate workspace access
 
 ## Workflow
 
 ### Initial Context
 
-Use `mcp__claude-in-chrome__tabs_context_mcp` to find the Qlerify tab.
+Find the Qlerify tab among the user's open tabs.
 Take a screenshot to understand current workflow state.
 Identify which step of the 7-step process the user is currently on.
 
@@ -69,6 +70,10 @@ Use browser automation to:
 - Navigate between workflow views (User Story Map, Domain Model, Entities)
 - Take screenshots at each step for documentation
 - Read current state from accessibility tree
+
+### After the session
+
+Write the model into the project's Lean specification by hand from the Qlerify export, and type-check it.
 
 ## User Input
 

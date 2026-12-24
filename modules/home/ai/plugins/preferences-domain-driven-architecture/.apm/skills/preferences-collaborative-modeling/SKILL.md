@@ -239,7 +239,7 @@ A command "Open Account" with business rules about minimum deposit and account h
 ```haskell
 openAccount :: ValidatedAccountRequest -> Validation (NonEmpty AccountEvent)
 ```
-The function signature documents that commands take validated input (enforcing smart constructors), return validation results (errors are explicit), and produce at least one event on success (NonEmpty ensures commands are effectful).
+The function signature documents that commands take validated input (enforcing smart constructors) and return validation results (errors are explicit), and `NonEmpty` says that this command always produces an event when it succeeds; a command that may change nothing returns a plain list.
 Business rules written in natural language on or near command stickies become predicates in the validation logic or refinement types constraining the input type.
 Commands map to the input to the `decide` function in the Decider pattern: `Command → State → List<Event>`.
 
@@ -595,7 +595,7 @@ def test_discounts_compose_correctly(amount, is_premium, has_promo):
 Red question cards become test scenarios pending clarification.
 A question "What if customer tier changes during checkout?" becomes:
 ```python
-@pytest.mark.skip(reason="Business rule unclear, see Example Mapping question #3")
+@pytest.mark.skip(reason="Business rule unclear: which tier's discount applies when the tier changes during checkout?")
 def test_tier_change_during_checkout():
     ...
 ```
@@ -811,16 +811,17 @@ Creating issues or stories from hotspots ensures that uncertainty gets addressed
 Each pink hotspot sticky becomes a backlog item for clarification through Example Mapping, prototyping, or expert consultation.
 Link the issue back to the EventStorming artifact showing where the hotspot appeared.
 
-Generating type stubs from events and commands scaffolds implementation.
-After EventStorming, generate skeleton code with types for events, commands, and aggregates even before business logic.
-The skeleton makes the domain model concrete and invites developer feedback on feasibility.
+Writing the events and commands into the Lean specification comes before any code.
+After EventStorming, write the types for events, commands, refusals and aggregates there, and leave a rule that is still open as a signature (`spec-anchored-architecture`).
+The types make the domain model concrete and invite developer feedback on feasibility.
 
 Writing property tests from Example Mapping examples embeds domain rules in automated verification.
 As shown in the Example Mapping section, translate concrete examples to property-based tests before implementation.
 
 Maintaining traceability from artifact to code enables impact analysis.
 When a domain expert explains that a business rule changed, traceability helps find which events, commands, types, and tests need updating.
-Commit messages or documentation linking code to specific EventStorming sessions or Domain Storytelling diagrams provide the connection; code comments do not carry workshop history.
+The words of the workshop provide the connection: events, commands and types carry the same names in the artifacts, the specification and the code, and the documentation of the model links to the artifacts.
+Commit messages and code comments say what changed or what the code needs, not which workshop it came from.
 
 ## Anti-patterns
 
