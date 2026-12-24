@@ -33,18 +33,13 @@ let
   # checks read a host's.
   builtConfigs = {
     pyrite =
-      (inputs.nixpkgs.lib.nixosSystem {
-        modules = [
-          self.modules.nixos.fleet-convergence
-          self.modules.nixos.nix-eval-lock
-          enrolledFixture
-          {
-            nixpkgs.pkgs = withSystem "x86_64-linux" ({ fleetPkgs, ... }: fleetPkgs);
-            boot.isContainer = true;
-            system.stateVersion = "25.11";
-            networking.hostName = "pyrite";
-          }
-        ];
+      (import ./_converging-host.nix {
+        inherit
+          self
+          inputs
+          withSystem
+          signers
+          ;
       }).config;
     argentum =
       (inputs.nix-darwin.lib.darwinSystem {
@@ -125,6 +120,7 @@ in
               url = d.remote;
               credential = false;
               branch = d.branchOf wave;
+              operation = if class == "nixos" then "test" else "switch";
               testing = "";
             }
           ];
@@ -470,6 +466,9 @@ in
         };
         wrong-branch = hostCase "rosegold" "rosegold" {
           comin = c: c // { remotes = map (r: r // { branch = "deploy"; }) c.remotes; };
+        };
+        operation-switch = hostCase "pyrite" "pyrite" {
+          comin = c: c // { remotes = map (r: r // { operation = "switch"; }) c.remotes; };
         };
         testing-branch = hostCase "pyrite" "pyrite" {
           comin = c: c // { remotes = map (r: r // { testing = "testing-pyrite"; }) c.remotes; };

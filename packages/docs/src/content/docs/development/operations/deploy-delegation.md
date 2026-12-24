@@ -23,26 +23,47 @@ ssh fleet-deployer release <host> --session <id>   # end this session's hold on 
 `fleet-deploy` is `ssh fleet-deployer deploy …`. The SSH alias names `cinnabar.vanixiets.internal`, the account `fleet-deployer` and the worker's request key, with no agent.
 Nothing else can be run through it: any other command is refused.
 
-Before it activates, a deploy appends a hold line to the host's deploy record, 24 h long unless `--hold <hours>` asks for 1 to 72, and then waits until no rollback watcher of an earlier deploy or convergence runs on the host and comin there has no evaluation, build or deployment in progress (a host without comin counts as idle).
-While the hold is active, comin's gate converges nothing on the host, so the session can keep working on what it deployed.
+Before it activates, a deploy appends a hold line to the host's deploy record, 24 h long unless `--hold <hours>` asks for 1 to 72, and reads the record after it.
+When an older deploy of the host has not finished, meaning its hold is active and its system was not activated since, the new one releases its own hold, activates nothing and ends busy, naming the older hold.
+Otherwise it waits until no rollback watcher of an earlier deploy or convergence runs on the host and comin there has no evaluation, build or deployment in progress (a host without comin counts as idle).
+It activates only while its own hold is active and its own rollback watcher runs on the host, so a deploy whose hold someone released, or whose host restarted in between, ends failed with nothing activated.
+While any hold on the host is active, comin's gate converges nothing there, so the session can keep working on what it deployed.
 A hold ends only when it expires or is released; a merge to `main` does not end it.
-`release <host>` ends the newest active hold on the host. It is allowed to the session that set that hold (the same requester and the same `--session`) and to the person steering through their steering key, which releases holds and deploys nothing. While a deploy of the host holds its lock, a release ends busy.
+`release <host>` ends every active hold on the host that its caller may release: for a session the holds it set (the same requester and the same `--session`), for the person steering, through their steering key, which releases holds and deploys nothing, all of them.
+Neither ends the hold of a hand deploy that has not finished; it ends with that deploy or expires, 2 h after it was set.
+While a deploy of the host holds its lock, a release ends busy.
 A deploy that ends without activating (busy, or failed before or during the activation while the host is read running another system) releases its own hold, and says so; one whose host runs the new system, or cannot be read, after a failed activation keeps it.
-A person's own `just host update-ask <host>` holds the host the same way, for 24 h, with the session `hand`, before it activates; only a person with a steering key can set that hold, and only an account holding a root key can run the update, because it uploads the host's stored machine key, which only the root keys and the recovery key open; the fleet deployer opens no machine key and uploads nothing. It runs `with-root-key --alone clan machines update <host>` from a clean clone of `main` as it has just fetched it from `origin`, for cinnabar, magnetite, pyrite, argentum and rosegold, and asks for the key's PIN and one touch; it stops before building anything where no root identity is available, as in an agent's session elsewhere, and where the fetch fails, since the local `origin/main` may be older and hold an earlier machine key; it refuses a `main` that does not descend from the floor in `modules/lib/secret-rotation/_activation-floor.nix`, the one `vanixiets-activate --rev` has, and refuses to update when the clone is no longer the fetched commit unchanged. The recipe also runs the program of the `main` it fetches: the local `origin/main` selects only the program that fetches it, and one from before that option refuses it. A checkout whose working tree predates `--from-main` still has the old recipe, which runs the program of its local `origin/main` directly; when that `origin/main` predates the fetch too, the deploy gets neither the fetch nor the floor and nothing says so. The protection starts at the first checkout whose working tree has the recipe with `--from-main`. The fetches leave the checkout's refs as they are. A failed update releases that hold unless the host runs the new system anyway or cannot be read.
+
+On a NixOS host the new system becomes the one the host starts from only as the last step, after the host confirmed the deploy and the health check passed.
+Until then a restart returns the host to the system it started from before, and the message of a deploy that ends earlier says so.
+The step gives way when another deploy's hold followed this one's, or when the host runs another system by then: the deploy ends failed, saying that a later deploy took over.
+When a rollback watcher on the host had ended failed, the first line of the log names it, because a return to an earlier system may not have completed.
+
+A person's own `just host update-ask <host>` holds the host too, with the session `hand`, only while it runs: it releases the hold when its update ends, activated or not, and the hold expires after 2 h if the run dies or the host no longer answers.
+It gives way to an older unfinished deploy as well, and then prints how to tell whether that deploy is dead and, for a deploy through the fleet deployer, the command that releases its hold as root on the host and what follows from running it.
+Only an account holding a root key can run the update, because it uploads the host's stored machine key, which only the root keys and the recovery key open; the fleet deployer opens no machine key and uploads nothing.
+It runs `with-root-key --alone clan machines update <host>` from a clean clone of `main` as it has just fetched it from `origin`, for cinnabar, magnetite, pyrite, argentum and rosegold, and asks for the key's PIN and one touch.
+It stops before building anything where no root identity is available, as in an agent's session elsewhere, and where the fetch fails, since the local `origin/main` may be older and hold an earlier machine key.
+It refuses a `main` that does not descend from the floor in `modules/lib/secret-rotation/_activation-floor.nix`, the one `vanixiets-activate --rev` has, and refuses to update when the clone is no longer the fetched commit unchanged.
+The recipe also runs the program of the `main` it fetches: the local `origin/main` selects only the program that fetches it, and one from before that option refuses it.
+A checkout whose working tree predates `--from-main` still has the old recipe, which runs the program of its local `origin/main` directly; when that `origin/main` predates the fetch too, the deploy gets neither the fetch nor the floor and nothing says so.
+The protection starts at the first checkout whose working tree has the recipe with `--from-main`.
+The fetches leave the checkout's refs as they are.
 A Mac whose configuration has a `launchd.user.agents` entry activates only while its primary user is logged in at its desktop, because nix-darwin loads those agents in that user's desktop session and otherwise aborts the activation partway; `update-ask` refuses such a Mac before building or holding it, and nix-darwin PR [#1759](https://github.com/nix-darwin/nix-darwin/pull/1759) would remove the condition.
 A Mac's activation restarts its tincr daemon whenever its mesh host files change, and clan runs that activation in the foreground of the ssh session, so a remote deploy of a Mac whose change touches its mesh host files goes over a path outside the mesh, the Mac's LAN address set as its `HostName` in `~/.ssh/custom_config`, with ssh keep-alives (`ServerAliveInterval`).
-`hand` is a reserved session name that no request may use. While a hand hold is active, `fleet-deploy` refuses to deploy the host, and of the requests only the person's steering key releases it; otherwise it expires.
+`hand` is a reserved session name that no request may use.
 
 | Exit | Outcome | Meaning |
 |---|---|---|
-| 0 | deployed | the host runs the commit's configuration, answers, and reports no failed unit or job |
-| 0 | released | the hold is released |
-| 3 | refused | malformed request, host outside the requester's reach, commit not on `main`, NixOS closure not built by CI, a failed `clan vars check`, a hold over 72 h, the reserved session `hand`, a deploy while a hand hold is active, or a release of a hold that is not active or was set by another session; nothing was contacted for a deploy |
-| 4 | busy | another deploy of the host held its lock for 10 minutes, or a rollback watcher or comin on the host kept it busy for an hour (the deploy's hold is released; for a watcher the reason names the command that ends it); for a release, a deploy of the host holds its lock |
+| 0 | deployed | the host runs the commit's configuration, answers, and reports no failed unit or job, and a NixOS host starts from it |
+| 0 | released | the holds the reason names are released |
+| 3 | refused | malformed request, host outside the requester's reach, commit not on `main`, NixOS closure not built by CI, a failed `clan vars check`, a hold over 72 h, the reserved session `hand`, or a release when no hold is active or none of the active ones is the caller's to release; nothing was contacted for a deploy |
+| 4 | busy | another deploy of the host held its lock for 10 minutes, an older deploy of it has not finished, or a rollback watcher or comin on the host kept it busy for an hour, or another activation was running on it when this one was to start (the deploy's hold is released; for a watcher the reason names the command that ends it); for a release, a deploy of the host holds its lock |
 | 5 | unreachable | the host did not answer within 10 s (asleep or away); nothing was queued |
-| 6 | failed | the activation failed and the host's watcher was stopped; the deploy's hold is released only when the host was read running another system, and stays when it runs the new one or could not be read |
-| 7 | unhealthy | deployed and answering, but a unit or job failed, or the newest deploy record line with a closure names another closure; the host keeps the configuration |
-| 8 | rolled back | the host stopped answering after activation, so it returns to its previous system within 5 minutes by itself |
+| 6 | failed | the reason says which: nothing was activated; the activation failed and the host's watcher was stopped, the deploy's hold being released only when the host was read running another system; or the host runs the commit's configuration, confirmed and healthy, but the step that makes it the start-up system failed, gave way to a later deploy, or did not end within its 2 minutes and was stopped, which leaves unknown what the host starts from |
+| 7 | unhealthy | deployed and answering, but a unit or job failed, or the newest activation line of the deploy record names another closure; the host keeps the configuration, and a NixOS host restarts into its earlier one |
+| 8 | rolled back | the host was not confirmed after activation, usually because it stopped answering, and was read back on its previous system |
+| 9 | unconfirmed | the host was not confirmed after activation and was not read back on its previous system |
 
 Every request is appended to `/var/lib/fleet-deployer/requests.jsonl` on cinnabar and posted to the ntfy topic `fleet-deploy`, with refusals, unhealthy deploys and rollbacks at high priority.
 The host's own deploy record (`/var/log/deploy-record.jsonl`) is the second witness, and carries the hold and release lines.

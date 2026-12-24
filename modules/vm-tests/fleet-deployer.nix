@@ -9,7 +9,8 @@
 # `vars-broken`, and cacheCheckCommand reads the stand-in cache. The deploy
 # step is the request command's own, with no stand-in: it compares the
 # target's machine key with the commit's sops/machines/<machine>/key.json,
-# then sets the system profile and switches over SSH. `target` imports the
+# then switches over SSH and, once the target is confirmed and healthy, makes
+# the system the one it starts from. `target` imports the
 # deploy record, the rollback watcher and sops-nix with a throwaway machine
 # key; its specialisations are the configurations deployed: `next` (a unit
 # that reads a sops secret), `slow` (an activation that takes 3 s before its
@@ -25,10 +26,13 @@
 # activated (3); an unmerged commit and a host outside the requester's reach
 # refused before any connection to the target (3), an uncached closure and
 # a failed vars check refused (3), a held host lock (4), a stopped sshd (5,
-# within 15 s, no host lock taken), two concurrent requests serialised, a
-# half activation (7), a failed unit (7, kept), a deploy that cuts SSH
-# rolled back by the target itself and read back on its previous closure
-# (8), one notice per request, high priority for 3, 7 and 8, the key check
+# within 15 s, no host lock taken), a target restarted between the arming and
+# the activation (6, not activated), two concurrent requests serialised, a
+# half activation (7), a failed unit (7, kept, not the start-up system), a
+# deploy that cuts SSH rolled back by the target itself and read back on its
+# previous closure, which is not its start-up system either (8), the system
+# profile and GRUB's default after each of these, one notice per request, high
+# priority for 3, 7 and 8, the key check
 # failing on a widened key file, the deployer's classical and post-quantum
 # age identities, the key check over the registry's recipient against each
 # set of identities on disk, a deploy of the deployer itself, reached over
@@ -112,7 +116,7 @@
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.vmTests.fleet-deployer = {
         class = "medium";
-        reason = "two VM boots, nine deploys each activating a specialisation, and a rollback that waits out the target's confirmation window";
+        reason = "two VM boots and a restart, eleven deploys each activating a specialisation, and a rollback that waits out the target's confirmation window";
       };
       vmTests.fleet-deployer = pkgs.testers.runNixOSTest (
         { nodes, ... }:
@@ -121,6 +125,26 @@
           # The resolved store path, which activation records as $systemConfig.
           spec = name: "${nodes.target.specialisation.${name}.configuration.system.build.toplevel}";
           switched = "${nodes.deployer.specialisation.switched.configuration.system.build.toplevel}";
+          # The deployer's configuration with an SSH that stops before the
+          # activating command until the test lets it go on.
+          pausedConfig = pkgs.writeText "fleet-deploy-paused.json" (
+            builtins.toJSON (
+              nodes.deployer.services.fleet-deployer.requestConfig
+              // {
+                agePackage = "${nodePkgs.age}";
+                sshCommand = pkgs.writeShellScript "paused-ssh" ''
+                  case $2 in
+                    *"switch-to-configuration test"*)
+                      touch /tmp/paused/arrived
+                      until [ -e /tmp/paused/go ]; do sleep 0.2; done
+                      ;;
+                  esac
+                  exec ssh -i /var/lib/fleet-deployer/keys/id_rsa -o IdentitiesOnly=yes -o BatchMode=yes \
+                    -o ConnectTimeout=5 "$1" "$2"
+                '';
+              }
+            )
+          );
         in
         {
           name = "fleet-deployer";
@@ -299,7 +323,7 @@
             };
 
           testScript = ''
-            import calendar, json, shlex, time
+            import calendar, json, os, re, shlex, time
 
             start_all()
             target.wait_for_unit("sshd.service")
@@ -324,6 +348,9 @@
             # Each host's machine key, installed as clan's upload leaves it.
             for machine in (target, deployer):
                 machine.succeed("install -d -m 700 /var/lib/sops-nix && install -m 600 ${machineKeys}/key.txt /var/lib/sops-nix/key.txt")
+            # Each host's system profile, which an installed host has.
+            target.succeed("nix-env -p /nix/var/nix/profiles/system --set ${base}")
+            deployer.succeed("nix-env -p /nix/var/nix/profiles/system --set ${nodes.deployer.system.build.toplevel}")
 
             # The forge: main carries `next`; a branch carries `broken` unmerged.
             # Every commit names the installed key for both machines unless
@@ -336,9 +363,9 @@
                 )
                 for path, text in files.items():
                     script += f" && printf %s {shlex.quote(text)} > {path}"
-                script += f" && git add -A && git commit -q -m {name} && git push -q -f origin {branch}"
-                deployer.succeed(script)
-                return deployer.succeed("git -C /srv/work rev-parse HEAD").strip()
+                script += f" && git add -A && git commit -q --allow-empty -m {name} && git push -q -f origin {branch}"
+                deployer.succeed(script, timeout=30)
+                return deployer.succeed("git -C /srv/work rev-parse HEAD", timeout=30).strip()
 
             deployer.succeed(
                 "git init -q --bare /srv/forge.git"
@@ -358,11 +385,21 @@
                 return out
 
             def records():
-                text = deployer.succeed("cat /var/lib/fleet-deployer/requests.jsonl")
+                text = deployer.succeed("cat /var/lib/fleet-deployer/requests.jsonl", timeout=30)
                 return [json.loads(line) for line in text.splitlines()]
 
             def current():
-                return target.succeed("readlink -f /run/current-system").strip()
+                return target.succeed("readlink -f /run/current-system", timeout=30).strip()
+
+            def starts_from(machine=target):
+                """The system `machine` starts from: its system profile, which
+                GRUB's default entry names too."""
+                profile = machine.succeed("readlink -f /nix/var/nix/profiles/system", timeout=30).strip()
+                menu = machine.succeed("cat /boot/grub/grub.cfg", timeout=30)
+                first = re.search(r"^menuentry .*?\binit=(\S+)/init\b", menu, re.DOTALL | re.MULTILINE)
+                assert first and re.search(r"^\s*set default=0$", menu, re.MULTILINE), menu
+                assert first.group(1) == profile, (first.group(1), profile)
+                return profile
 
             def machine_key():
                 """The target's key file: its digest, modification time, inode and mode."""
@@ -394,7 +431,7 @@
                 last = json.loads(target.succeed("tail -n1 /var/log/deploy-record.jsonl"))
                 assert last["closure"] == "${spec "next"}", last
                 assert records()[-1]["outcome"] == "deployed" and records()[-1]["commit"] == c1
-                assert target.succeed("readlink -f /nix/var/nix/profiles/system").strip() == "${spec "next"}"
+                assert starts_from() == "${spec "next"}"
                 # sops-nix installed the secret with the key already on the
                 # target, and the unit reading it runs on the new system.
                 target.succeed("systemctl is-active reads-secret.service")
@@ -487,6 +524,43 @@
                 deployer.succeed("systemctl stop lock-holder.service")
                 deployer.wait_until_succeeds(f"flock -n {lock} true", timeout=10)
 
+            with subtest("a target restarted between the arming and the activation is not activated"):
+                commit("restarted", {"closure": "${spec "slow"}"})
+                assert current() == starts_from() == "${spec "next"}"
+                deployer.succeed("install -d -o fleet-deployer /tmp/paused", timeout=30)
+                # The redirection must cover the whole background job: succeed
+                # returns only once nothing holds its stdout. The driver sets
+                # -e, which would end the job at the request's status.
+                deployer.succeed(
+                    "(set +e; SSH_ORIGINAL_COMMAND='deploy target' FLEET_DEPLOY_CONFIG=${pausedConfig}"
+                    " runuser -m -u fleet-deployer -- ${nodePkgs.fleet-deploy-request}/bin/fleet-deploy-request op"
+                    " > /tmp/paused.out 2>&1; echo $? > /tmp/paused.status) >/dev/null 2>&1 &",
+                    timeout=30,
+                )
+                deployer.wait_for_file("/tmp/paused/arrived", timeout=60)
+                target.succeed("systemctl list-units --no-legend --state=active 'fleet-deploy-watch-*' | grep -q .", timeout=30)
+                # A power cut, and a start of the system GRUB starts by
+                # default: QEMU loads the kernel itself, and the initrd
+                # follows the last init= it is given.
+                system = starts_from()
+                target.succeed("sync", timeout=30)
+                target.crash()
+                os.environ["QEMU_KERNEL_PARAMS"] = f"init={system}/init"
+                target.start()
+                target.wait_for_unit("multi-user.target", timeout=90)
+                target.wait_for_unit("sshd.service", timeout=30)
+                deployer.succeed("touch /tmp/paused/go", timeout=30)
+                deployer.wait_for_file("/tmp/paused.status", timeout=60)
+                out = deployer.succeed("cat /tmp/paused.out", timeout=30)
+                print(out)
+                assert deployer.succeed("cat /tmp/paused.status", timeout=30).strip() == "6", out
+                failed = records()[-1]
+                assert f"fleet-deploy-watch-{failed['id']} no longer runs on root@target" in failed["reason"], failed
+                target.succeed(f"grep -q '\"release\":\"{failed['hold']}\"' /var/log/deploy-record.jsonl", timeout=30)
+                target.fail(f"journalctl --no-pager | grep -q 'fleet-deploy-switch-{failed['id']}'", timeout=30)
+                target.fail("grep '\"kind\":\"activation\"' /var/log/deploy-record.jsonl | grep -q '\"closure\":\"${spec "slow"}\"'", timeout=30)
+                assert current() == starts_from() == "${spec "next"}"
+
             with subtest("two concurrent requests are serialised"):
                 commit("slow", {"closure": "${spec "slow"}"})
                 mark = int(target.succeed("wc -l < /var/log/deploy-record.jsonl").strip())
@@ -505,6 +579,7 @@
                 first_finished = calendar.timegm(time.strptime(first["finished"], "%Y-%m-%dT%H:%M:%SZ"))
                 second_began = float(deployer.succeed("cat /tmp/req2.began").strip())
                 assert second_began < first_finished, ("the second request began after the first ended", second_began, first)
+                assert starts_from() == "${spec "slow"}"
 
             with subtest("a stopped sshd ends the request as unreachable within 15 s"):
                 target.succeed("systemctl stop sshd.service sshd.socket || systemctl stop sshd.service")
@@ -538,6 +613,8 @@
                     timeout=30,
                 )
                 assert current() == "${spec "broken"}", "an unhealthy deploy was rolled back"
+                assert "a restart returns root@target to ${spec "slow"}" in out, out
+                assert starts_from() == "${spec "slow"}"
 
             with subtest("a deploy that cuts SSH is rolled back by the target"):
                 commit("isolated", {"closure": "${spec "isolated"}"})
@@ -546,6 +623,10 @@
                 target.wait_until_succeeds("test \"$(readlink -f /run/current-system)\" = ${spec "broken"}", timeout=60)
                 last = json.loads(target.succeed("tail -n1 /var/log/deploy-record.jsonl"))
                 assert last["closure"] == "${spec "broken"}" and last["previous_closure"] == "${spec "isolated"}", last
+                assert "the deployer did not make it the start-up system" in out, out
+                # The watcher returns each to what it was: the target ran
+                # `broken` and started from `slow`.
+                assert starts_from() == "${spec "slow"}"
 
             with subtest("every request is announced once, refusals and failures at high priority"):
                 n = len(records())
@@ -653,6 +734,7 @@
                 assert deployer.succeed("readlink -f /run/current-system/sw/bin/fleet-deploy-request").strip() != request_before, "the request command did not change"
                 last = json.loads(deployer.succeed("tail -n1 /var/log/deploy-record.jsonl"))
                 assert last["closure"] == "${switched}", last
+                assert starts_from(deployer) == "${switched}"
                 assert records()[-1]["outcome"] == "deployed" and records()[-1]["machine"] == "deployer", records()[-1]
 
             with subtest("the deployer logs in with the RSA key alone"):

@@ -5,13 +5,17 @@
 # deployer's signed cache; the deployer's requests hold and release it,
 # logging in with the RSA key fleet-deployer-keys generates while the target
 # authorizes the Ed25519 key beside it. The target also restarts, into the
-# system GRUB would start by default, and takes and refuses heads signed by a
+# system GRUB would start by default, once before a release was confirmed,
+# loses the health check between the start-up step and the convergence line,
+# has a confirmation refused after the watcher's window ended, goes back one
+# release by hand, and takes and refuses heads signed by a
 # key that releases, a rollback and a push deploy add to and remove from its
 # allowed-signers file, with nothing in the script restarting comin. One
 # release carries a secret the target cannot decrypt.
 # Only the remote, poller period, signer, windows, settle, probes and the
 # recording ntfy-send are the test's; the gate's timer is off, so every
-# judgement comes from comin's post-build command or a case starting it.
+# judgement comes from comin's post-build command or a case starting it. Two
+# cases hold one call of a program back by a bind mount over it.
 { self, ... }:
 {
   perSystem =
@@ -172,12 +176,12 @@
           '';
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # Large: eighteen in-guest flake evaluations of a NixOS system, which is
+      # Large: twenty-one in-guest flake evaluations of a NixOS system, which is
       # what comin does on a host; split in two, each half would sit at
       # medium's limit and repeat the boot and the first evaluation.
       testSizes.vmTests.fleet-convergence = {
         class = "large";
-        reason = "eighteen in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and two restarts";
+        reason = "twenty-one in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and three restarts";
       };
       vmTests.fleet-convergence = pkgs.testers.runNixOSTest (
         { nodes, ... }:
@@ -330,7 +334,10 @@
                   name = "origin";
                   url = "git://deployer/forge.git";
                   branches = {
-                    main.name = "deploy";
+                    main = {
+                      name = "deploy";
+                      inherit (fleetConvergence) operation;
+                    };
                     testing.name = "";
                   };
                   poller.period = 1;
@@ -341,7 +348,9 @@
                   fleetConvergence.gateConfigOf "target"
                   // {
                     activationWait = 120;
-                    confirmWindow = 60;
+                    # The health check's verdict comes about 10 s after the
+                    # activation; one case waits this window out.
+                    confirmWindow = 30;
                   }
                 )
               );
@@ -534,6 +543,36 @@
             def current():
                 return target.succeed("readlink -f /run/current-system").strip()
 
+            def starts_from():
+                """The system the profile names, which GRUB starts by default too."""
+                system = target.succeed("readlink -f /nix/var/nix/profiles/system").strip()
+                default = grub_default()
+                assert system == default, (system, default)
+                return system
+
+            def is_generation(system):
+                return system in target.succeed("readlink -f /nix/var/nix/profiles/system-*-link").split()
+
+            def generation():
+                """The number of the system profile's current generation."""
+                return target.succeed("readlink /nix/var/nix/profiles/system").strip().split("-")[-2]
+
+            def hold_back(program, when):
+                """Until let_through, the calls of the package's program that the
+                shell condition `when` matches wait for the file /run/through.
+                The mount is over the store path every unit runs."""
+                target.succeed(
+                    f"path=$(readlink -f /run/current-system/sw/bin/{program})"
+                    f" && cp $path /var/lib/held-back-{program}"
+                    f" && printf '%s\n' '#!${pkgs.runtimeShell}' {shlex.quote(when + ' && { touch /run/held-back; while [ ! -e /run/through ]; do sleep 0.2; done; }')}"
+                    f" 'exec /var/lib/held-back-{program} \"$@\"' > /var/lib/hold-back-{program}"
+                    f" && chmod +x /var/lib/hold-back-{program} && rm -f /run/held-back /run/through"
+                    f" && mount --bind /var/lib/hold-back-{program} $path"
+                )
+
+            def let_through(program):
+                target.succeed(f"touch /run/through && umount -l $(readlink -f /run/current-system/sw/bin/{program})")
+
             def await_current(path, timeout=150):
                 target.wait_until_succeeds(f"test \"$(readlink -f /run/current-system)\" = {path}", timeout=timeout)
 
@@ -588,13 +627,23 @@
             def await_watcher_end():
                 target.wait_until_succeeds("! systemctl list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep -q .", timeout=60)
 
-            def stop_target():
-                """Shut the target down; the system GRUB starts by default."""
+            def grub_default():
+                """The system GRUB starts by default."""
                 menu = target.succeed("cat /boot/grub/grub.cfg")
                 first = re.search(r"^menuentry .*?\binit=(\S+)/init\b", menu, re.DOTALL | re.MULTILINE)
                 assert first and re.search(r"^\s*set default=0$", menu, re.MULTILINE), menu
-                target.shutdown()
                 return first.group(1)
+
+            def stop_target(crash=False):
+                """Shut the target down, or cut its power; the system GRUB
+                starts by default."""
+                default = grub_default()
+                if crash:
+                    target.succeed("sync")
+                    target.crash()
+                else:
+                    target.shutdown()
+                return default
 
             def start_target(system):
                 """Start the target into `system`: QEMU loads the kernel itself,
@@ -631,26 +680,27 @@
                 await_current(v1["out"])
                 line = await_converged(m1)
                 assert line["converged"] == d1 and line["closure"] == v1["out"], line
-                # The convergence line names the generation comin set.
-                link = target.succeed("readlink ${self.lib.fleetConvergence.cominProfile}").strip()
-                assert line.get("generation") == link.split("-")[-2], (line, link)
+                # Confirmed, it is the system the host starts from, and the
+                # line names its generation; comin sets no profile.
+                assert starts_from() == v1["out"] and line.get("generation") == generation(), (line, generation())
+                target.fail("test -e /nix/var/nix/profiles/system-profiles/comin")
                 generations = [g for g in comin_status()["store"]["generations"] if g.get("out_path") == v1["out"]]
                 # The target evaluated the drvPath the host did.
                 assert generations and all(g.get("drv_path") == v1["drv"] for g in generations), (generations, v1["drv"])
                 # The host's store shows through the mount, so comin takes the
-                # variant as already built (it stats the path) and the deploy's
-                # profile switch substitutes it; comin's own build call is
+                # variant as already built (it stats the path) and the
+                # start-up step's profile change substitutes it; comin's own
+                # build call is
                 # left to the first enrolled host. This fails, and says so,
                 # if comin's check ever becomes the path's validity.
                 assert all(g.get("build_reason") == "already built" for g in generations), generations
                 # Substituted from the test cache, not built: it carries the
-                # cache's signature, it is not `ultimate`, its drv has no
-                # build log, and comin's journal names the cache.
+                # cache's signature, it is not `ultimate`, and its drv has no
+                # build log.
                 info = json.loads(target.succeed(f"nix path-info --json {v1['out']}"))
                 info = info[v1["out"]] if isinstance(info, dict) else info[0]
                 assert not info.get("ultimate") and any(s.startswith("cache.example.com-1:") for s in info.get("signatures", [])), info
                 target.fail(f"nix-store --read-log {v1['drv']}")
-                target.succeed(f"journalctl -u comin --no-pager | grep -F \"copying path '{v1['out']}' from '${cacheUrl}'\"")
                 # The gate's own unit, started by comin's post-build command,
                 # accepted it; the timer is off.
                 target.succeed(f"journalctl -u fleet-converge-gate --no-pager | grep -q 'main {m1[:12]}) accepted'")
@@ -764,7 +814,13 @@
                     f"jq -e -s 'any(.[]; .closure == \"{broken['out']}\" and (.kind // \"activation\") == \"activation\")' /var/log/deploy-record.jsonl",
                     timeout=150,
                 )
+                # The activation writes its line before it relinks the running
+                # system, so the return shows only after the change.
+                await_current(broken["out"], timeout=30)
                 await_current(HELD, timeout=120)
+                # It never became a system generation, and the return left the
+                # system the host starts from alone.
+                assert starts_from() == HELD and not is_generation(broken["out"])
                 rejected = [l for l in kind("rejected") if l["commit"] == mf]
                 assert len(rejected) == 1 and rejected[0]["rejected"] == df, kind("rejected")
                 assert "failed unit broken.service" in rejected[0]["reason"], rejected
@@ -816,7 +872,7 @@
                 assert logins and set(logins) == {offered}, (logins, offered)
 
             with subtest("a restarted machine runs the released system and comin deploys nothing again"):
-                skipped = f"out path {restart['out']} with operation switch has already been deployed"
+                skipped = f"out path {restart['out']} with operation ${fleetConvergence.operation} has already been deployed"
                 await_comin_logged(skipped)
                 converged = kind("converged")
                 boot = target.succeed("cat /proc/sys/kernel/random/boot_id")
@@ -831,17 +887,48 @@
                 assert kind("converged") == converged, kind("converged")
                 assert current() == restart["out"]
 
-            with subtest("a rollback of the system profile goes to the system before the last push"):
-                # What `nixos-rebuild switch --rollback` runs; comin's own
-                # profile holds the release, the system profile the last push.
+            with subtest("a health check stopped after the start-up step leaves the line to the gate's next run"):
+                second = systems["v3"]
+                hold_back("deploy-record-append", "[[ $* == *'\"kind\": \"converged\"'* ]]")
+                mi = main_commit("line-lost", second)
+                di = advance(mi)
+                target.wait_until_succeeds("test -e /run/held-back", timeout=150)
+                assert current() == second["out"] and starts_from() == second["out"]
+                target.succeed("systemctl restart comin.service")
+                let_through("deploy-record-append")
+                target.wait_until_succeeds("comin status --json >/dev/null", timeout=60)
+                await_watcher_end()
+                assert not any(l["commit"] == mi for l in kind("converged"))
+                numbered = generation()
+                judge()
+                lines = [l for l in kind("converged") if l["commit"] == mi]
+                assert len(lines) == 1, kind("converged")
+                assert lines[0]["converged"] == di and lines[0]["closure"] == second["out"] and lines[0].get("generation") == numbered, lines
+                judge()
+                assert [l for l in kind("converged") if l["commit"] == mi] == lines and generation() == numbered
+                assert starts_from() == second["out"]
+
+            with subtest("the start-up step's time over a hundred generations"):
+                # GRUB's menu holds at most 100; each is a link to a system.
                 profile = "/nix/var/nix/profiles/system"
+                step = f"{second['out']}/bin/switch-to-configuration boot"
+                few = target.succeed(f"ls -d {profile}-*-link | wc -l").strip()
+                timed = "s=$(date +%s%N); {} >/dev/null 2>&1 || exit 1; echo $(( ($(date +%s%N) - s) / 1000000 ))"
+                short = target.succeed(timed.format(step)).strip()
+                target.succeed(f"for i in $(seq 9001 9100); do ln -s {second['out']} {profile}-$i-link; done")
+                long = target.succeed(timed.format(step)).strip()
+                target.succeed(f"rm {profile}-9???-link && {step}")
+                print(f"switch-to-configuration boot took {short} ms over {few} generations and {long} ms over 100 more")
+                assert int(long) < 1000 * ${toString (fleetConvergence.gateConfigOf "target").startUpTimeout} / 2, long
+                assert starts_from() == second["out"]
+
+            with subtest("a rollback by hand goes back one release"):
+                # What `nixos-rebuild switch --rollback` runs.
                 generations = target.succeed(f"nix-env -p {profile} --list-generations")
-                pushed = target.succeed(f"readlink -f {profile}").strip()
-                assert pushed == HELD, (pushed, generations)
                 target.succeed(f"nix-env -p {profile} --rollback && {profile}/bin/switch-to-configuration switch")
                 landed = current()
-                print(f"system profile before the rollback:\n{generations}released {restart['out']}, last push {pushed}, rolled back to {landed}")
-                assert landed == INSTALLED, landed
+                print(f"system profile before the rollback:\n{generations}released {restart['out']}, then {second['out']}; rolled back to {landed}")
+                assert landed == restart["out"] and starts_from() == restart["out"], landed
 
             with subtest("a release that locks every SSH login out still takes the next one, which restores them"):
                 assert login()[0] == 0
@@ -862,6 +949,42 @@
                 assert current() == restored["out"]
                 assert accepted_logins() == accepted, accepted_logins()
                 assert login()[0] == 0
+
+            with subtest("a restart before the verdict starts the last confirmed system"):
+                unproven = systems["v2"]
+                # An earlier case released v2, so an old generation names it.
+                numbered = generation()
+                mz = main_commit("unproven", unproven)
+                advance(mz)
+                await_current(unproven["out"])
+                default = stop_target(crash=True)
+                assert default == restored["out"], (default, restored["out"])
+                start_target(default)
+                assert current() == restored["out"] and starts_from() == restored["out"]
+                await_comin_logged(f"out path {unproven['out']} with operation ${fleetConvergence.operation} has already been deployed")
+                judge()
+                assert comin_logged("deployer: deploying generation") == 0
+                assert not any(l["commit"] == mz for l in kind("converged") + kind("rejected")), record()
+                assert current() == restored["out"] and generation() == numbered
+
+            with subtest("a confirmation refused after the window ended leaves the start-up system alone"):
+                late = systems["v3"]
+                numbered = generation()
+                hold_back("fleet-deploy-watch", "[[ $1 == --confirm ]]")
+                mw = main_commit("confirmed-late", late)
+                advance(mw)
+                # The health check passed and is about to confirm.
+                target.wait_until_succeeds("test -e /run/held-back", timeout=150)
+                assert current() == late["out"]
+                await_current(restored["out"], timeout=90)
+                let_through("fleet-deploy-watch")
+                target.wait_until_succeeds("comin status --json | jq -e '.deployer.is_deploying | not'", timeout=60)
+                await_watcher_end()
+                judge()
+                assert current() == restored["out"] and starts_from() == restored["out"] and generation() == numbered
+                assert not any(l["commit"] == mw for l in kind("converged")), kind("converged")
+                rejected = [l for l in kind("rejected") if l["commit"] == mw]
+                assert len(rejected) == 1 and rejected[0]["reason"].startswith("not confirmed within"), rejected
 
             with subtest("a host down across two releases takes the next one signed by a key it already accepts"):
                 default = stop_target()
@@ -913,6 +1036,7 @@
                 # No unit failed: comin's verdict alone rejects it.
                 assert "failed unit" not in reason and failed_before == "", (reason, failed_before)
                 assert not any(l["commit"] == mu for l in kind("converged"))
+                assert starts_from() == restored["out"]
 
             with subtest("a signer only the rejected release added is refused"):
                 await_watcher_end()

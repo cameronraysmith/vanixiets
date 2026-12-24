@@ -1,7 +1,16 @@
 # clan-update-ask
 
 `just host update-ask <host>` deploys origin's `main`, as fetched when the command runs, to one host by hand under a root key, and uploads the host's stored machine key.
-[Deploy delegation](../../../packages/docs/src/content/docs/development/operations/deploy-delegation.md) describes the hold it writes and what it refuses.
+[Deploy delegation](../../../packages/docs/src/content/docs/development/operations/deploy-delegation.md) describes the hold it writes.
+
+The hold lasts while the command runs: it is written before the wait below and released when the update ends, whether that activated or not.
+Its expiry, 2 h after it was written, bounds a run that dies or can no longer reach the host.
+
+When an older deploy of the host has not finished, the command releases its own hold, activates nothing and exits 4.
+It then prints how to tell whether that deploy is dead, the command that releases its hold, and that hold alone, as root on the host, and what follows from running it.
+For another hand deploy it prints no command: that hold ends when its run ends, or at its expiry, and no `release` through the fleet deployer ends it earlier.
+
+Just before `clan machines update` it reads whether its own hold still stands, and stops when someone released it; a release after that read goes unseen, because clan evaluates and asks for the key before it activates.
 
 Before it activates, the command waits, at most an hour, until no rollback watcher (`fleet-deploy-watch`) runs on the host and its comin has nothing in progress; past that it releases its hold, activates nothing and exits 4.
 A watcher whose deployer died can run for up to 7,500 s, longer than that wait.

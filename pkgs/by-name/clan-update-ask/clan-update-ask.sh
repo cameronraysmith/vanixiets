@@ -28,7 +28,15 @@ repo=$(git rev-parse --show-toplevel)
 # clan takes vars/ and sops/ from the flake it is given, so the secrets it
 # uploads are that commit's, never the checkout's.
 clone=$(mktemp -d)
-trap 'rm -rf "$clone"' EXIT
+# Set while this run's hold may stand on the host.
+held=
+on_exit() {
+  rm -rf "$clone"
+  if [[ -n $held ]]; then
+    echo "clan-update-ask: this run ended without releasing hold $hold on $host, which stays until $expires" >&2
+  fi
+}
+trap on_exit EXIT
 git clone -q --shared --no-checkout "$repo" "$clone"
 # $rev is main as origin has it now. The repository's own origin/main can be
 # days old, and its commit would upload an earlier machine key over the
@@ -64,16 +72,10 @@ probe=$(jq -r .probeTimeout <<<"$bounds")
 echo "clan-update-ask: $host from ${rev:0:12}, origin's main as just fetched"
 
 # The hold names the person, as the registry's personOf maps this account
-# (crs58 -> cameron). Only a person with a steering key, the one way a hand
-# hold is released early, may set one.
+# (crs58 -> cameron).
 account=$(id -un)
-person=
-if [[ $account =~ ^[a-z_][a-z0-9_-]*$ ]] && person=$(nix eval --raw "$clone#lib.personOf" --apply "f: f \"$account\"") \
-  && [[ $(nix eval "$clone#lib.fleetDeployer.requesters" --apply "r: r ? \"$person\" && r.\"$person\".steeringKeys != [ ]") != true ]]; then
-  person=
-fi
-if [[ -z $person ]]; then
-  echo "clan-update-ask: $account is no person with a steering key, so nobody could release its hold before it expires; $host not activated" >&2
+if [[ ! $account =~ ^[a-z_][a-z0-9_-]*$ ]] || ! person=$(nix eval --raw "$clone#lib.personOf" --apply "f: f \"$account\""); then
+  echo "clan-update-ask: $account is no person of the fleet (flake.lib.personOf), whom the hold on $host would name; $host not activated" >&2
   exit 1
 fi
 
@@ -148,12 +150,14 @@ if [[ $answer != [yY] ]]; then
   exit 0
 fi
 
-# The hold keeps a converging host's gate from taking it back to the deploy
-# branch: the line fleet-deploy-request writes, with the session `hand`,
-# which the deployer reserves for a person's own deploys and releases only
-# through the steering key. It is appended as root through the record's
-# helper. A host whose system predates the helper runs no gate, so it is
-# activated without a hold.
+# The hold keeps a converging host's gate from accepting a release while this
+# runs, and its commit and closure are what attribute the deployed commit to
+# the host afterwards. It is the line fleet-deploy-request writes, with the
+# session `hand`, which the deployer reserves for a person's own deploys. It
+# lasts until the update ends; `until` bounds a run that dies before that, and
+# covers the wait for comin and the update. It is appended as root through the
+# record's helper. A host whose system predates the helper runs no gate, so it
+# is activated without a hold.
 append=/run/current-system/sw/bin/deploy-record-append
 # record <line>: append one line to the target's deploy record as root.
 record() {
@@ -161,31 +165,93 @@ record() {
   # shellcheck disable=SC2029
   ssh "$target" "$sudo$append '${1//\'/\'\\\'\'}'"
 }
+# release <why>: say why, and release this run's hold when it has one.
+release() {
+  if [[ -z $held ]]; then
+    echo "clan-update-ask: $1" >&2
+  elif record "$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$person" '{$host, kind: "release", release: $hold, $by}')"; then
+    echo "clan-update-ask: $1; hold $hold is released" >&2
+  else
+    echo "clan-update-ask: $1; hold $hold could not be released and stays until $expires" >&2
+  fi
+  held=
+}
+# stop <status> <why>: end without an update.
+stop() {
+  release "$2"
+  echo "clan-update-ask: $host not activated" >&2
+  exit "$1"
+}
+# judge <jq filter>: the filter over the target's deploy record, where $at is
+# this run's hold line, active($i) says whether the hold at $i is neither
+# released nor expired, and finished($i) whether its closure was activated
+# after it.
+judge() {
+  ssh "$target" "grep -E '\"(hold|release|closure)\":' /var/log/deploy-record.jsonl" | jq -Rnr --arg own "$hold" '
+    def seconds: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
+    [inputs | fromjson? | objects] as $lines
+    | def active($i): $lines[$i] as $h
+        | (try ($h.until | seconds) catch 0) > now and (any($lines[]; .kind == "release" and .release == $h.hold) | not);
+      def finished($i): $lines[$i] as $h
+        | $h.closure != null and any($lines[$i + 1:][]; (.kind // "activation") == "activation" and .closure == $h.closure);
+      ([$lines | to_entries[] | select(.value.kind == "hold" and .value.hold == $own).key][0]
+        // error("the deploy record does not show this hold")) as $at
+    | '"$1"
+}
 hold=
 if ssh "$target" test -x "$append"; then
   hold=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
-  expires=$(date -u -d '+24 hours' +%Y-%m-%dT%H:%M:%S.%3NZ)
+  expires=$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%S.%3NZ)
+  # The line can be there though the answer was lost.
+  held=1
   if ! record "$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$person" --arg commit "$rev" \
     --arg closure "$new" --arg until "$expires" \
     '{$host, kind: "hold", $hold, $by, session: "hand", $commit, $closure, $until}')"; then
-    echo "clan-update-ask: could not append a hold to $host's deploy record; $host not activated" >&2
-    exit 1
+    stop 1 "could not append a hold to $host's deploy record"
   fi
-  echo "clan-update-ask: hold $hold on $host until $expires"
+  echo "clan-update-ask: hold $hold on $host until $expires, released when the update ends"
 elif (($? == 1)); then
   echo "clan-update-ask: $host has no deploy-record-append, so no gate reads a hold there; activating without one" >&2
 else
   echo "clan-update-ask: could not reach $target to hold $host; $host not activated" >&2
   exit 1
 fi
-# release <why>: release this run's hold, saying why and whether it was.
-release() {
-  if record "$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$person" '{$host, kind: "release", release: $hold, $by}')"; then
-    echo "clan-update-ask: $1; hold $hold is released" >&2
-  else
-    echo "clan-update-ask: $1; hold $hold could not be released and stays until it expires" >&2
+# The record is read after the hold was appended: appends take the record's
+# lock, so of two deploys that start together the later one finds the other's
+# hold and gives way to it.
+if [[ -n $hold ]]; then
+  # The .ts of both lines is the host's clock, so their distance is the age.
+  # shellcheck disable=SC2016
+  older=$(judge 'range($at) as $i | $lines[$i]
+    | select(.kind == "hold" and active($i) and (finished($i) | not))
+    | ((($lines[$at].ts | seconds) - (.ts | seconds)) / 60 | floor) as $minutes
+    | [.hold, .by, .session // "none", .until, "\($minutes / 60 | floor) h \($minutes % 60) min"] | @tsv') \
+    || stop 1 "could not read $host's deploy record"
+  if [[ -n $older ]]; then
+    why='' command=''
+    while IFS=$'\t' read -r id by session until age; do
+      why+="${why:+ and }hold $id, set by $by (session $session), until $until"
+    done <<<"$older"
+    release "an older deploy of $host has not finished: $why"
+    while IFS=$'\t' read -r id by session until age; do
+      # Two people deploying by hand settle it between them.
+      if [[ $session == hand ]]; then
+        echo "clan-update-ask: whether the deploy of hold $id is dead: the hold is $age old, and a hand deploy runs no rollback watcher, so ask $by whether that run goes on; the hold ends with it, or at $until"
+        continue
+      fi
+      see="systemctl is-active fleet-deploy-watch-$id"
+      [[ $class != darwin ]] || see="cat /var/run/fleet-deploy/watching (it prints $id while the watcher runs)"
+      echo "clan-update-ask: whether the deploy of hold $id is dead: the hold is $age old; see on $host whether the rollback watcher fleet-deploy-watch-$id runs: $see; a deploy under way can wait $(jq -r '.cominWait / 60 | ceil' <<<"$bounds") min or more before it starts its watcher"
+      echo "clan-update-ask: if it is dead, release hold $id with this command, as root on $host, or with a steering key:"
+      echo "$append '$(jq -cn --arg host "$host" --arg hold "$id" '{$host, kind: "release", release: $hold, by: "root on \($host)"}')'"
+      command=1
+    done <<<"$older" >&2
+    if [[ -n $command ]]; then
+      echo "clan-update-ask: after that command a deploy still under way is no longer kept apart from this one: it stops when it finds its hold released before it activates, and goes on beside this one when it is past that; then run just host update-ask $host again" >&2
+    fi
+    stop 4 "gave way to the older deploy"
   fi
-}
+fi
 # With the hold written comin's gate accepts nothing new, so the update waits
 # only for what comin already started, as the deployer does and through the
 # same read; a host without comin is idle.
@@ -193,47 +259,32 @@ root=()
 [[ $user == root ]] || root=(--sudo)
 status=0
 busy=$(comin-idle-wait "${root[@]}" --prefix "clan-update-ask: " "$host" "$(jq -r .cominWait <<<"$bounds")" "$probe" ssh "$target") || status=$?
-if ((status != 0)); then
-  [[ -n $busy ]] || busy="comin-idle-wait exited $status"
-  if [[ -n $hold ]]; then
-    release "$busy"
-  else
-    echo "clan-update-ask: $busy" >&2
-  fi
-  echo "clan-update-ask: $host not activated" >&2
-  exit "$status"
-fi
+((status == 0)) || stop "$status" "${busy:-comin-idle-wait exited $status}"
 # A touch deploys only the fetched commit: the clone is still at it, with
 # nothing changed or added.
 if [[ $(git -C "$clone" rev-parse HEAD) != "$rev" || -n $(git -C "$clone" status --porcelain --untracked-files=all) ]]; then
-  why="the clone is no longer the fetched ${rev:0:12} unchanged"
-  if [[ -n $hold ]]; then
-    release "$why"
-  else
-    echo "clan-update-ask: $why" >&2
+  stop 1 "the clone is no longer the fetched ${rev:0:12} unchanged"
+fi
+# Someone who took this run for dead may have released its hold and deployed.
+if [[ -n $hold ]]; then
+  # shellcheck disable=SC2016
+  still=$(judge 'active($at)') || stop 1 "could not read $host's deploy record"
+  if [[ $still != true ]]; then
+    held=
+    stop 1 "hold $hold was released or expired on $host while this run waited"
   fi
-  echo "clan-update-ask: $host not activated" >&2
-  exit 1
 fi
 cmd=(with-root-key --alone clan machines update "$host" --flake "$clone" "${update[@]}")
 echo "clan-update-ask: updating $host to $rev, origin's main as fetched, with the root key: ${cmd[*]}"
 echo "clan-update-ask: expect one PIN prompt and one touch, to open $host's stored machine key for the upload, since only the two YubiKey root keys and the recovery key open it; a second request is a reason to stop with Ctrl-C, not to touch"
 echo "clan-update-ask: this installs the machine key ${rev:0:12} stores for $host over the one $host holds; do not run it for a host whose replaced key is not on main yet"
 "${cmd[@]}" || status=$?
-# A failed update releases its hold unless the host runs the held closure
-# anyway, since clan can fail after activating, as fleet-deploy-request does.
+# The hold ends with the update, whether that activated or not.
 if ((status != 0)); then
-  if [[ -n $hold ]]; then
-    if ! running=$(timeout $((probe + 5)) ssh -o ConnectTimeout="$probe" "$target" readlink -f /run/current-system); then
-      echo "clan-update-ask: clan machines update failed, and whether $host runs $new cannot be read; hold $hold stays until a steering key releases it or it expires" >&2
-    elif [[ $running == "$new" ]]; then
-      echo "clan-update-ask: clan machines update failed, but $host runs $new; hold $hold stays" >&2
-    else
-      release "clan machines update failed"
-    fi
-  fi
+  [[ -z $hold ]] || release "clan machines update failed"
   exit "$status"
 fi
+[[ -z $hold ]] || release "clan machines update ended"
 if [[ -n $(git -C "$clone" status --porcelain) ]]; then
   echo "clan-update-ask: warning: the update changed the clone of ${rev:0:12}:" >&2
   git -C "$clone" status --porcelain >&2

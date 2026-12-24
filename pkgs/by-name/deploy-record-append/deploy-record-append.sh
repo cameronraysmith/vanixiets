@@ -9,7 +9,8 @@
 # when the clock is not later (two lines in one millisecond, a clock that
 # stepped back). A last line without a readable `ts` imposes no bound.
 # fleet-converge-gate holds the same lock from its read of the record to
-# comin's acceptance, so a line appended meanwhile waits for it.
+# comin's acceptance, and while it finishes an interrupted confirmation, so a
+# line appended meanwhile waits for it; a wait is said once on stderr.
 # Exit 2 on a malformed call, nothing appended.
 file=/var/log/deploy-record.jsonl
 if [ "$#" -ge 2 ] && [ "$1" = --file ]; then
@@ -32,8 +33,13 @@ if [ ! -e "$file" ]; then
   touch "$file"
   chmod 0644 "$file"
 fi
+# package.nix cuts this block out for the caller that holds the lock itself.
 exec 9>>"$file.lock"
-flock -x 9
+if ! flock -n -x 9; then
+  echo "deploy-record-append: waiting for $file.lock, which another writer or fleet-converge-gate holds" >&2
+  flock -x 9
+fi
+# end of the lock block
 
 now=$(date -u +%s%3N)
 stamp=$now

@@ -1,13 +1,18 @@
 # fleet-converge-health: comin's post-deployment command on a converging
 # host (modules/system/fleet-convergence.nix). Its configuration is rendered
 # from flake.lib.fleetConvergence.healthConfigOf. comin, fleet-deploy-watch,
-# deploy-record-append, systemctl and launchctl come from the PATH of comin's
-# unit or job. passthru.signers is fleet-converge-signers, the module's unit
+# deploy-record-append, nix-env, systemctl and launchctl come from the PATH of
+# comin's unit or job. passthru.startUp is the directory of start_up.py, the
+# module that finishes a confirmed release, which fleet-converge-gate imports
+# too. passthru.signers is fleet-converge-signers, the module's unit
 # or job that restarts comin when its allowed-signers list changed; comin,
 # systemctl and launchctl come from its PATH likewise.
 {
   lib,
   writers,
+  makeWrapper,
+  runCommand,
+  symlinkJoin,
   writeShellApplication,
   coreutils,
   flock,
@@ -15,11 +20,29 @@
   gnused,
   jq,
 }:
-(writers.writePython3Bin "fleet-converge-health" {
+let
   flakeIgnore = [ "E501" ];
-} (builtins.readFile ./fleet_converge_health.py)).overrideAttrs
-  {
-    passthru.signers = writeShellApplication {
+  startUp = runCommand "fleet-converge-start-up-module" { } ''
+    mkdir $out
+    cp ${
+      writers.writePython3 "start_up.py" { inherit flakeIgnore; } (builtins.readFile ./start_up.py)
+    } $out/start_up.py
+  '';
+in
+symlinkJoin {
+  name = "fleet-converge-health";
+  paths = [
+    (writers.writePython3Bin "fleet-converge-health" { inherit flakeIgnore; } (
+      builtins.readFile ./fleet_converge_health.py
+    ))
+  ];
+  nativeBuildInputs = [ makeWrapper ];
+  postBuild = ''
+    wrapProgram $out/bin/fleet-converge-health --prefix PYTHONPATH : ${startUp}
+  '';
+  passthru = {
+    inherit startUp;
+    signers = writeShellApplication {
       name = "fleet-converge-signers";
       runtimeInputs = [
         coreutils
@@ -35,9 +58,10 @@
         mainProgram = "fleet-converge-signers";
       };
     };
-    meta = {
-      description = "Confirm or reject a converging host's new generation by the fleet deployer's health check";
-      license = lib.licenses.mit;
-      mainProgram = "fleet-converge-health";
-    };
-  }
+  };
+  meta = {
+    description = "Confirm or reject a converging host's new generation by the fleet deployer's health check";
+    license = lib.licenses.mit;
+    mainProgram = "fleet-converge-health";
+  };
+}

@@ -9,19 +9,24 @@ own steering key, with the requested command in SSH_ORIGINAL_COMMAND:
     release <machine> [--session <id>]
 
 A deploy first appends a hold line to the target's deploy record through
-deploy-record-append (24 h, or --hold 1-72 h), then waits until comin on the
-target reports no evaluation, build or deployment in progress (a target
-without comin is idle), then activates.
-A deploy that ends before it activates releases its own hold. A release
-appends a release line naming the newest active hold on the target, under
-the host's deploy lock; it is allowed to the session that set that hold
-(same requester and same --session) and to the steering key of a requester
-who reaches the target. A steering key releases only; it never deploys.
+deploy-record-append (24 h, or --hold 1-72 h) and reads the record after it.
+When an older hold is unfinished, neither released nor expired and with no
+activation of its closure after it, the deploy ends busy. Otherwise it waits
+until no rollback watcher runs on the target and comin there reports no
+evaluation, build or deployment in progress (a target without comin is
+idle), then activates.
+A deploy that ends before it activates releases its own hold. It arms its
+watcher and activates only while its hold is active, so one whose hold a
+person released stops. A release appends one release line for each active
+hold on the target its caller may release, under the host's deploy lock: for
+a session the holds it set (same requester and same --session), for the
+steering key of a requester who reaches the target all but the hold of a
+hand deploy that has not finished. A steering key releases only; it never
+deploys. A hold is active until it is released or expires, whatever holds
+follow it.
 The session name `hand` is reserved: a person's clan-update-ask writes it on
-the hold of a deploy from their own workstation, no request may name it, a
-deploy is refused while such a hold is the newest active one, and of the
-requests only a steering key releases it.
-Nothing else ends a hold but its `until`.
+the hold of a deploy from their own workstation, which that program releases
+when it ends, and no request may name it.
 
 Every request ends in exactly one exit status, recorded in requests.jsonl and
 posted to the fleet-deploy topic by fleet-deploy-notify on the deployer host:
@@ -32,6 +37,14 @@ posted to the fleet-deploy topic by fleet-deploy-notify on the deployer host:
 rolled-back is reported only after the target is read running the closure it
 ran before the deploy; a target the deployer cannot confirm that is not read
 back on it is unconfirmed.
+
+On NixOS the activation is `switch-to-configuration test`, which leaves the
+system the target starts from alone. The deployed system becomes that one
+last, after the watcher accepted the confirmation and the health check
+passed, and only while no later deploy's hold follows the request's. A
+deploy that ends without that step says so, and a restart undoes it; when
+the step fails or gives way to a later deploy the request ends failed, with
+the deployed system running.
 
 The configuration (FLEET_DEPLOY_CONFIG, JSON) is rendered from
 flake.lib.fleetDeployer.requestConfig. Five steps can be replaced by commands
@@ -48,10 +61,11 @@ the deployer reads no secret and holds no age identity for it, and the
 target's /var/lib/sops-nix stays as it is. Before activating, it compares the
 public keys of the target's /var/lib/sops-nix/key.txt with
 sops/machines/<machine>/key.json at the commit and refuses when none matches.
-A NixOS target substitutes the system CI built and activates it as clan's
-_nixos_activate does; a darwin target receives the commit's source by
-`nix copy` and runs `darwin-rebuild switch` on it, as clan's
-upload_sources and _update_darwin do.
+A NixOS target substitutes the system CI built and activates it in a unit of
+its own, as clan's _nixos_activate does; a darwin target receives the
+commit's source by `nix copy` and runs `darwin-rebuild switch` on it, as
+clan's upload_sources and _update_darwin do, which also makes it the system
+the Mac starts from.
 """
 
 from __future__ import annotations
@@ -93,12 +107,40 @@ HAND = "hand"
 USAGE = ("the commands are: deploy <machine> [<commit>] [--hold <hours>] [--session <id>] "
          "and release <machine> [--session <id>]")
 
+# The system a target runs and, on NixOS, the one it starts from.
+SYSTEM = "/run/current-system"
+PROFILE = "/nix/var/nix/profiles/system"
 # Absolute paths in the system profile, which carries the helper on every
 # target.
 RECORD = "/var/log/deploy-record.jsonl"
-APPEND = "/run/current-system/sw/bin/deploy-record-append"
-# comin-idle-wait's status when comin was still busy after the wait.
+APPEND = f"{SYSTEM}/sw/bin/deploy-record-append"
+WATCHER = "fleet-deploy-watch"
+# The rollback watcher units that ended failed, one per line, name first.
+FAILED_WATCHERS = f"systemctl list-units --plain --no-legend --state=failed '{WATCHER}-*'"
+# comin-idle-wait's status when the target was still busy after the wait.
 COMIN_BUSY = 4
+
+# Why a command on the target did nothing, or how far it came, as its exit
+# status: apart from ssh's 255 and what a shell or systemd-run gives.
+UNLOCKED = 110
+NO_SYSTEM = 111
+NO_WATCHER = 112
+HOLD_ENDED = 113
+OTHER_SYSTEM = 114
+LATER_HOLD = 115
+NO_PROFILE = 116
+NO_BOOT_ENTRY = 117
+SWITCHING = 118
+NOT_ENDED = 119
+
+# switch-to-configuration holds this for its whole run, whatever its action,
+# and one started meanwhile dies at once. The activation line is written while
+# it is held, so a hold can read as finished before its switch ended. A shell
+# command that ends the script while another activation runs; no file, no
+# activation since the start. Trying the lock takes it for a moment, in which
+# an activation that starts would die, so it comes last and drops it at once.
+SWITCH_LOCK = "/run/nixos/switch-to-configuration.lock"
+NO_SWITCH = f"[ ! -e {SWITCH_LOCK} ] || flock -s -n -E {SWITCHING} {SWITCH_LOCK} true || exit $?"
 
 
 class Outcome(Exception):
@@ -108,9 +150,41 @@ class Outcome(Exception):
         self.reason = reason
 
 
-class Activated(Outcome):
-    """An outcome after the target already runs the deployed closure, whose
-    hold therefore stays."""
+class KeepsHold(Outcome):
+    """An outcome that releases no hold: the target runs the deployed closure
+    or may, or the hold has already ended."""
+
+
+def active_holds(lines: list[dict]) -> list[int]:
+    """Where the holds stand that are neither released nor expired, oldest
+    first."""
+    now = datetime.now(timezone.utc)
+
+    def ahead(line: dict) -> bool:
+        try:
+            return datetime.fromisoformat(line["until"]) > now
+        except (KeyError, TypeError, ValueError):
+            return False
+
+    released = {line.get("release") for line in lines if line.get("kind") == "release"}
+    return [i for i, line in enumerate(lines)
+            if line.get("kind") == "hold" and line.get("hold") not in released and ahead(line)]
+
+
+def activated(line: dict) -> str | None:
+    """The closure an activation line names. A line without `kind` is one; a
+    hold line's closure is only about to be activated."""
+    return line.get("closure") if line.get("kind", "activation") == "activation" else None
+
+
+def finished(lines: list[dict], at: int) -> bool:
+    """Whether the closure of the hold at `at` was activated after it."""
+    closure = lines[at].get("closure")
+    return closure is not None and any(activated(line) == closure for line in lines[at + 1:])
+
+
+def named(hold: dict) -> str:
+    return f"hold {hold.get('hold')}, set by {hold.get('by')} (session {hold.get('session') or 'none'})"
 
 
 def parse(command: str, requester: str, config: dict, record: dict | None = None,
@@ -207,6 +281,11 @@ class Deployer:
         self.ssh_key = self.state / "keys" / "id_rsa"
         self.mirror = self.state / "mirror.git"
         self.id = uuid.uuid4().hex[:12]
+        self.watcher = f"{WATCHER}-{self.id}"
+        # When this request's hold expires, in seconds since the epoch.
+        self.until = 0
+        # The system whose watcher this request armed, while it is armed.
+        self.armed: str | None = None
 
     # -- records ---------------------------------------------------------
     def record(self, entry: dict) -> None:
@@ -224,13 +303,18 @@ class Deployer:
 
     def hold(self, machine: str, target: str, request: dict, commit: str, closure: str) -> None:
         until = datetime.now(timezone.utc) + timedelta(hours=request["hours"])
+        self.until = int(until.timestamp())
         line = {"host": machine, "kind": "hold", "hold": self.id, "by": self.requester}
         if request["session"] is not None:
             line["session"] = request["session"]
         line["commit"] = commit
         line["closure"] = closure
         line["until"] = until.strftime("%Y-%m-%dT%H:%M:%S.") + f"{until.microsecond // 1000:03d}Z"
-        self.append(machine, target, line)
+        try:
+            self.append(machine, target, line)
+        except Outcome as o:
+            # The line can be there though the answer was lost.
+            raise self.release_own(machine, target, o)
         say(f"hold {self.id} on {machine} until {line['until']}")
 
     def release_own(self, machine: str, target: str, outcome: Outcome) -> Outcome:
@@ -244,10 +328,9 @@ class Deployer:
             note = f"hold {self.id} could not be released and stays until it expires"
         return Outcome(outcome.outcome, f"{outcome.reason}; {note}")
 
-    def active_hold(self, target: str) -> dict | None:
-        """The newest hold line on the target, when its until lies ahead and
-        no release names it: the hold fleet-converge-gate reads."""
-        found = self.ssh(target, f"grep -E '\"kind\":\"(hold|release)\"' {RECORD}", capture_output=True, text=True)
+    def read_record(self, target: str) -> list[dict]:
+        """The hold, release and activation lines of the target's deploy record."""
+        found = self.ssh(target, f"grep -E '\"(hold|release|closure)\":' {RECORD}", capture_output=True, text=True)
         if found.returncode not in (0, 1):
             raise Outcome("failed", f"could not read the deploy record of {target}")
         lines = []
@@ -258,19 +341,24 @@ class Deployer:
                 continue
             if isinstance(line, dict):
                 lines.append(line)
-        holds = [line for line in lines if line.get("kind") == "hold"]
-        if not holds:
-            return None
-        newest = holds[-1]
-        if any(line.get("kind") == "release" and line.get("release") == newest.get("hold") for line in lines):
-            return None
-        try:
-            until = datetime.fromisoformat(newest["until"])
-            if until <= datetime.now(timezone.utc):
-                return None
-        except (KeyError, TypeError, ValueError):
-            return None
-        return newest
+        return lines
+
+    def give_way(self, machine: str, target: str) -> None:
+        """End busy when an older hold is unfinished. Read after this request's
+        own hold was appended: appends take the record's lock, so of two
+        deploys that start together the later one finds the other's hold."""
+        lines = self.read_record(target)
+        own = next((i for i, line in enumerate(lines) if line.get("kind") == "hold" and line.get("hold") == self.id), None)
+        if own is None:
+            raise Outcome("failed", f"the deploy record of {target} does not show hold {self.id}")
+        older = [lines[i] for i in active_holds(lines) if i < own and not finished(lines, i)]
+        if older:
+            def ends(h: dict) -> str:
+                if h.get("session") == HAND:
+                    return "it ends with that hand deploy, or when it expires"
+                return "that session or a steering key releases it"
+            holds = " and ".join(f"{named(h)}, until {h['until']}; {ends(h)}" for h in older)
+            raise Outcome("busy", f"an older deploy of {machine} has not finished: {holds}")
 
     def await_comin(self, machine: str, target: str) -> None:
         """Wait through comin-idle-wait, the read clan-update-ask shares, until
@@ -299,27 +387,46 @@ class Deployer:
         if host_lock is None:
             raise Outcome("busy", f"a deploy of {machine} held the lock for {self.config['lockWait']} s")
         with host_lock:
-            hold = self.active_hold(target)
-            if hold is None:
+            lines = self.read_record(target)
+            at = active_holds(lines)
+            if not at:
                 raise Outcome("refused", f"{machine} has no active hold")
-            entry["hold"] = hold.get("hold")
-            holder = f"{hold.get('by')} (session {hold.get('session') or 'none'})"
-            if not self.steering and hold.get("session") == HAND:
-                raise Outcome("refused", f"hold {hold.get('hold')} on {machine} is a hand hold, set by "
-                                         f"{hold.get('by')}'s own deploy; only a steering key releases it, "
-                                         "or it expires")
-            if not self.steering and (hold.get("by"), hold.get("session")) != (self.requester, request["session"]):
-                raise Outcome("refused", f"hold {hold.get('hold')} on {machine} was set by {holder}; only that session "
-                                         "or a steering key releases it")
-            line = {"host": machine, "kind": "release", "release": hold["hold"], "by": self.requester}
-            if self.steering:
-                line["steering"] = True
-            self.append(machine, target, line)
-        return "released", f"hold {hold['hold']} on {machine}, set by {holder}, is released"
+            entry["hold"] = lines[at[-1]]["hold"]
+            own = (self.requester, request["session"])
+            mine, stay = [], []
+            for i in at:
+                h = lines[i]
+                if h.get("session") == HAND and not finished(lines, i):
+                    stay.append(f"{named(h)}, holds {machine} for a hand deploy that has not finished; no release ends it, "
+                                f"and it expires at {h['until']}")
+                elif self.steering or (h.get("by"), h.get("session")) == own:
+                    mine.append(h)
+                elif h.get("session") == HAND:
+                    stay.append(f"{named(h)}, holds {machine}; only a steering key releases it, or it expires")
+                else:
+                    stay.append(f"{named(h)}, holds {machine}; only that session or a steering key releases it")
+            if not mine:
+                raise Outcome("refused", "; ".join(stay))
+            entry["hold"] = ",".join(h["hold"] for h in mine)
+            done = []
+            for h in mine:
+                line = {"host": machine, "kind": "release", "release": h["hold"], "by": self.requester}
+                if self.steering:
+                    line["steering"] = True
+                try:
+                    self.append(machine, target, line)
+                except Outcome as o:
+                    raise Outcome(o.outcome, "; ".join([*done, f"{o.reason} for {named(h)}"]))
+                done.append(f"{named(h)}, is released on {machine}")
+        return "released", "; ".join(done + stay)
 
     # -- ssh to a target ---------------------------------------------------
     def ssh_argv(self, target: str) -> list[str]:
-        """The command that runs one shell command, its last argument, on the target."""
+        """The command that runs one shell command, its last argument, on the
+        target. Most calls have no time limit of their own, since one can take
+        long, so ssh asks a silent target for an answer: one that lost its
+        power closes no connection, and the call would hold the host's lock
+        for as long as the kernel keeps the connection, about two hours."""
         custom = self.config.get("sshCommand")
         return [custom, target] if custom else [
             "ssh",
@@ -327,6 +434,8 @@ class Deployer:
             "-o", "IdentitiesOnly=yes",
             "-o", "BatchMode=yes",
             "-o", f"ConnectTimeout={self.config['probeTimeout']}",
+            "-o", f"ServerAliveInterval={self.config['probeTimeout']}",
+            "-o", "ServerAliveCountMax=6",
             "-o", "ForwardAgent=no",
             target,
         ]
@@ -420,6 +529,23 @@ class Deployer:
     def on_target(self, machine: str, target: str, command: str, **kwargs) -> subprocess.CompletedProcess:
         return self.ssh(target, self.root(machine, command), **kwargs)
 
+    def script(self, machine: str, target: str, commands: str, **kwargs) -> subprocess.CompletedProcess:
+        """Run a shell script on the target as root, as one command."""
+        return self.on_target(machine, target, f"sh -c {shlex.quote(commands)}", **kwargs)
+
+    def locked(self, commands: str) -> str:
+        """The commands under the deploy record's lock, which
+        deploy-record-append and fleet-converge-gate take too."""
+        return f"exec 9>>{RECORD}.lock && flock -x -w {self.config['lockWait']} 9 || exit {UNLOCKED}; {commands}"
+
+    def still_held(self) -> str:
+        """A shell condition: this request's hold is in the record, not
+        released and not expired. It matches text, so it depends on the
+        compact JSON deploy-record-append writes (`jq -c`): a space after a
+        colon would hide the hold, and its release too."""
+        return (f"{{ grep -q '\"hold\":\"{self.id}\"' {RECORD} && ! grep -q '\"release\":\"{self.id}\"' {RECORD} "
+                f"&& [ \"$(date +%s)\" -lt {self.until} ]; }}")
+
     def expected_keys(self, tree: str, machine: str) -> set[str]:
         path = Path(tree) / "sops" / "machines" / machine / "key.json"
         try:
@@ -498,31 +624,55 @@ class Deployer:
         if self.config["targets"][machine]["class"] == "nixos":
             return self.activate_nixos(machine, target, closure)
         # clan's _update_darwin with the target as its own build host, as root.
-        command = ("/run/current-system/sw/bin/darwin-rebuild switch --show-trace --option keep-going true "
-                   "--option accept-flake-config true -L --flake " + shlex.quote(f"{source}#{machine}"))
-        return self.on_target(machine, target, command).returncode == 0
+        # The watcher is this request's when its job is loaded and names it.
+        # The record's lock is not taken: it could not be kept past the check,
+        # since the activation appends its own line.
+        watch = "/etc/fleet-deploy-watch"
+        status = self.script(machine, target, (
+            f"launchctl print \"$(cat {watch}/domain)/$(cat {watch}/label)\" >/dev/null 2>&1 "
+            f"&& grep -q '^{self.id} ' /var/run/fleet-deploy/request || exit {NO_WATCHER}; "
+            f"{self.still_held()} || exit {HOLD_ENDED}; "
+            f"exec {SYSTEM}/sw/bin/darwin-rebuild switch --show-trace --option keep-going true "
+            f"--option accept-flake-config true -L --flake {shlex.quote(f'{source}#{machine}')}")).returncode
+        self.refused(status, target, closure)
+        return status == 0
+
+    def refused(self, status: int, target: str, closure: str) -> None:
+        """Raise for an arming or activating command that found it must not
+        go on."""
+        if status == UNLOCKED:
+            raise Outcome("failed", f"the deploy record's lock on {target} stayed taken, so nothing was activated")
+        if status == NO_SYSTEM:
+            raise Outcome("failed", f"{closure} is not a NixOS system (no nixos-version), so nothing was activated")
+        if status == NO_WATCHER:
+            raise Outcome("failed", f"the request's rollback watcher {self.watcher} no longer runs on {target}, "
+                                    "as after a restart, so nothing was activated")
+        if status == SWITCHING:
+            raise Outcome("busy", f"another activation is running on {target} (it holds {SWITCH_LOCK}), so nothing was activated")
+        if status == HOLD_ENDED:
+            raise KeepsHold("failed", f"the request's hold {self.id} was released or expired on {target} "
+                                      "before the activation, so nothing was activated")
+
+    def unit(self, name: str, options: str, command: str) -> str:
+        return (f"systemd-run {options} --quiet --no-ask-password --service-type=exec --unit={name} "
+                f"-E LOCALE_ARCHIVE -E NIXOS_INSTALL_BOOTLOADER=0 -- {command}")
 
     def activate_nixos(self, machine: str, target: str, closure: str) -> bool:
-        """clan's _nixos_activate: set the system profile, register the boot
-        entry, then switch. The switch runs in a unit of its own, polled, so
-        a switch that cuts this connection or restarts sshd keeps running."""
-        if self.on_target(machine, target, f"test -e {closure}/nixos-version").returncode != 0:
-            say(f"{closure} is not a NixOS system (no nixos-version)")
-            return False
-        if self.on_target(machine, target, f"nix-env -p /nix/var/nix/profiles/system --set {closure}").returncode != 0:
-            return False
-
-        def unit(action: str, wait: bool) -> str:
-            options = "--pipe --wait --collect" if wait else "-p RemainAfterExit=yes"
-            return (f"systemd-run {options} --quiet --no-ask-password --service-type=exec "
-                    f"--unit=fleet-deploy-{action}-{self.id} -E LOCALE_ARCHIVE -E NIXOS_INSTALL_BOOTLOADER=0 "
-                    f"-- {closure}/bin/switch-to-configuration {action}")
-
-        if self.on_target(machine, target, unit("boot", True)).returncode != 0:
-            say("switch-to-configuration boot failed")
-            return False
+        """Switch without making the closure the system the target starts from.
+        The switch runs in a unit of its own, polled, so a switch that cuts
+        this connection or restarts sshd keeps running. The command that
+        starts the unit also finds this request's watcher running, its hold
+        active and no other activation running, and drops the record's lock once the unit started, since the
+        activation appends its own line."""
         name = f"fleet-deploy-switch-{self.id}"
-        if self.on_target(machine, target, unit("switch", False)).returncode != 0:
+        start = self.unit(name, "-p RemainAfterExit=yes", f"{closure}/bin/switch-to-configuration test")
+        status = self.script(machine, target, self.locked(
+            f"test -e {closure}/nixos-version || exit {NO_SYSTEM}; "
+            f"systemctl is-active --quiet {self.watcher} || exit {NO_WATCHER}; "
+            f"{self.still_held()} || exit {HOLD_ENDED}; {NO_SWITCH}; {start}")).returncode
+        self.refused(status, target, closure)
+        # 255 is ssh's own: the connection went, perhaps after the start.
+        if status not in (0, 255):
             return False
         timeout = self.config["probeTimeout"]
         deadline = time.monotonic() + self.config["activationWait"]
@@ -546,7 +696,7 @@ class Deployer:
                 silent_since = silent_since or asked
                 if time.monotonic() - silent_since >= timeout:
                     say(f"{target} stopped answering during the switch")
-                    return True
+                    return status == 0
             if time.monotonic() >= deadline:
                 say(f"the switch was still running after {self.config['activationWait']} s")
                 return False
@@ -557,16 +707,38 @@ class Deployer:
             return True
         # As clan concludes after a failed switch: the target is switched when
         # it runs the closure; failed units are the health check's to report.
-        say("switch-to-configuration switch failed")
+        say("switch-to-configuration test failed")
         return self.running(target) == closure
 
-    def arm(self, machine: str, target: str) -> None:
+    def failed_watchers(self, machine: str, target: str) -> list[str]:
+        if self.config["targets"][machine]["class"] != "nixos":
+            return []
+        listed = self.on_target(machine, target, FAILED_WATCHERS, capture_output=True, text=True)
+        return [line.split()[0] for line in listed.stdout.splitlines() if line.strip()]
+
+    def warn_failed_watcher(self, target: str, unit: str) -> None:
+        say(f"the rollback watcher {unit} on {target} ended failed, so a return to an earlier system that it was making "
+            "may not have completed")
+
+    def arm(self, machine: str, target: str, closure: str, warned: list[str]) -> tuple[str, str]:
+        """Start the watcher with the system the target runs and the one it
+        starts from, and return both. They are read by the command that
+        starts it, since the target can change between two commands; they
+        travel as environment variables, which an older watcher ignores. The
+        same command finds this request's hold active: once it is released,
+        fleet-converge-gate can accept a release and arm a watcher of its own.
+        On NixOS it finds no other activation running too: a watcher armed
+        beside one would return the target from that one's system. The unit is not collected, so one that fails stays to be found."""
         c = self.config
-        watch = "/run/current-system/sw/bin/fleet-deploy-watch"
+        nixos = c["targets"][machine]["class"] == "nixos"
+        watch = f"{SYSTEM}/sw/bin/{WATCHER}"
         args = f"{self.id} {c['activationWait']} {c['confirmWindow']}"
-        if c["targets"][machine]["class"] == "nixos":
-            command = (f"systemctl stop 'fleet-deploy-watch-*' ; "
-                       f"systemd-run --quiet --collect --unit fleet-deploy-watch-{self.id} {watch} {args}")
+        systems = 'FLEET_DEPLOY_WATCH_RUNNING="$running" {}FLEET_DEPLOY_WATCH_STARTUP="$startup"'
+        if nixos:
+            free = f"{NO_SWITCH}; "
+            clear = (f"for unit in $({FAILED_WATCHERS} | cut -d ' ' -f 1); do "
+                     'systemctl reset-failed "$unit" && echo "cleared $unit"; done; ')
+            start = f"systemd-run --quiet --unit {self.watcher} -E {systems.format('-E ')} {watch} {args}"
         else:
             # The target's own job, declared in its configuration, bootstrapped
             # into launchd's system domain as root. A Mac still on a
@@ -575,21 +747,115 @@ class Deployer:
             if self.ssh(target, "test -r /etc/fleet-deploy-watch/job.plist").returncode != 0:
                 raise Outcome("failed", f"{target} declares no rollback watcher job (/etc/fleet-deploy-watch); "
                                         "deploy it once by hand")
-            command = f"sudo {watch} --arm {args}"
-        if self.ssh(target, command).returncode != 0:
+            free = clear = ""
+            start = f"{systems.format('')} {watch} --arm {args} >&2"
+        commands = (f"{self.still_held()} || exit {HOLD_ENDED}; "
+                    f"{free}{clear}running=$(readlink -f {SYSTEM}) && startup=$(readlink -f {PROFILE}) || exit 1; "
+                    'for system in "$running" "$startup"; do case $system in /nix/store/*) ;; *) exit 1 ;; esac; done; '
+                    f'{start} || exit 1; echo "running $running"; echo "startup $startup"')
+        # macOS has no flock command, so a Mac's check and arming are not under
+        # the lock; it ships lockf, which is to take it once Macs are deployed.
+        armed = self.script(machine, target, self.locked(commands) if nixos else commands,
+                            stdout=subprocess.PIPE, text=True)
+        self.refused(armed.returncode, target, closure)
+        words = [line.split() for line in armed.stdout.splitlines()]
+        for unit in [w[1] for w in words if w[:1] == ["cleared"]]:
+            if unit not in warned:
+                self.warn_failed_watcher(target, unit)
+            say(f"cleared the failed unit {unit}")
+        said = {w[0]: w[1] for w in words if len(w) == 2}
+        if armed.returncode != 0 or "running" not in said or "startup" not in said:
+            if nixos:
+                # It can run though the answer was lost, and would keep every
+                # deploy waiting; on darwin the job could be another's.
+                self.stop_watcher(machine, target)
             raise Outcome("failed", "could not arm the rollback watcher on the target")
+        self.armed = said["running"]
+        return said["running"], said["startup"]
+
+    def stop_watcher(self, machine: str, target: str) -> None:
+        command = (f"systemctl stop {self.watcher}" if self.config["targets"][machine]["class"] == "nixos"
+                   else f"{SYSTEM}/sw/bin/{WATCHER} --disarm")
+        self.on_target(machine, target, command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def disarm(self, machine: str, target: str) -> None:
-        command = (f"systemctl stop fleet-deploy-watch-{self.id}"
-                   if self.config["targets"][machine]["class"] == "nixos"
-                   else "/run/current-system/sw/bin/fleet-deploy-watch --disarm")
-        self.ssh(target, self.root(machine, command), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if self.armed is not None:
+            self.armed = None
+            self.stop_watcher(machine, target)
 
     def confirm(self, machine: str, target: str) -> bool:
-        cls = self.config["targets"][machine]["class"]
-        directory = "/run/fleet-deploy" if cls == "nixos" else "/var/run/fleet-deploy"
-        command = self.root(machine, f"touch {directory}/{self.id}.confirmed")
-        return self.ssh(target, command).returncode == 0
+        """Whether the watcher took the confirmation: it refuses one after its
+        window ended or another verdict. Given through the program of the
+        system that armed it, since the deployed system can carry another
+        version."""
+        return self.on_target(machine, target, f"{self.armed}/sw/bin/{WATCHER} --confirm {self.id}").returncode == 0
+
+    def start_from(self, machine: str, target: str, closure: str, startup: str) -> None:
+        """Make the deployed system the one the target starts from, in one
+        command under the deploy record's lock, unless the target runs another
+        system or any hold line follows this request's own: a later deploy can
+        have finished and released its hold already.
+
+        Every hold and activation line waits while the lock is held, so the
+        step is a unit that systemd stops after startUpTimeout and kills
+        startUpGrace later, with every process it started. It does not inherit
+        the lock, and systemd-run returns even when a process blocked on the
+        disk outlives the kill, one more startUpGrace later. The connection
+        ends after all of that has passed."""
+        limit, grace = self.config["startUpTimeout"], self.config["startUpGrace"]
+        step = shlex.quote(f"{SYSTEM}/sw/bin/nix-env -p {PROFILE} --set {closure} || exit {NO_PROFILE}; "
+                           f"{closure}/bin/switch-to-configuration boot || exit {NO_BOOT_ENTRY}")
+        start = self.unit(f"fleet-deploy-boot-{self.id}",
+                          f"--pipe --wait --collect -p RuntimeMaxSec={limit} -p TimeoutStopSec={grace}", f"/bin/sh -c {step}")
+        commands = self.locked(
+            f"running=$(readlink -f {SYSTEM}); [ \"$running\" = {closure} ] || {{ echo \"$running\"; exit {OTHER_SYSTEM}; }}; "
+            f"last=$(grep '\"kind\":\"hold\"' {RECORD} | tail -n 1); "
+            f"case $last in *'\"hold\":\"{self.id}\"'*) ;; *) echo \"$last\"; exit {LATER_HOLD} ;; esac; "
+            f"begin=$(date +%s); {start} >&2 || {{ status=$?; "
+            # systemd-run reports a unit that ran out of time as 1.
+            f"case $status in {NO_PROFILE}|{NO_BOOT_ENTRY}) ;; "
+            f"*) [ $(($(date +%s) - begin)) -lt {limit} ] || status={NOT_ENDED} ;; esac; exit $status; }}")
+        answer = self.config["lockWait"] + limit + 2 * grace + 2 * self.config["probeTimeout"]
+        healthy = f"{target} runs {closure}, confirmed and healthy, but"
+        unknown = f"so whether {target} starts from it is unknown"
+        try:
+            done = self.script(machine, target, commands, stdout=subprocess.PIPE, text=True, timeout=answer)
+        except subprocess.TimeoutExpired:
+            raise KeepsHold("failed", f"{healthy} the step that makes it the start-up system gave no answer within "
+                                      f"{answer} s, {unknown}")
+        status, said = done.returncode, done.stdout.strip()
+        if status == 0:
+            return
+        if status == NOT_ENDED:
+            raise KeepsHold("failed", f"{healthy} the step that makes it the start-up system did not end within "
+                                      f"{limit} s and was stopped, {unknown}")
+        if status == OTHER_SYSTEM:
+            raise KeepsHold("failed", f"{closure} was confirmed and healthy on {target}, but is not its start-up system, "
+                                      f"because a later deploy took over: {target} runs {said or '(unreadable)'}")
+        if status == LATER_HOLD:
+            try:
+                later = named(json.loads(said))
+            except (ValueError, AttributeError):
+                later = "a hold that could not be read"
+            raise KeepsHold("failed", f"{healthy} it is not the start-up system, because a later deploy took over: "
+                                      f"{later}, follows this request's; when that deploy did not activate, "
+                                      "ask for this one again")
+        if status == NO_BOOT_ENTRY:
+            raise KeepsHold("failed", f"{healthy} switch-to-configuration boot failed: the system profile names it and "
+                                      "the boot entry may still name another system")
+        reason = {UNLOCKED: "the deploy record's lock stayed taken", NO_PROFILE: "nix-env --set failed"}.get(status)
+        if reason is None:
+            raise KeepsHold("failed", f"{healthy} the step that makes it the start-up system ended with status {status}, {unknown}")
+        raise KeepsHold("failed", f"{healthy} {reason}" + self.not_start_up(machine, target, closure, startup))
+
+    def not_start_up(self, machine: str, target: str, closure: str, startup: str) -> str:
+        """What a restart does to a deployed system that keeps running without
+        the start-up step. Empty for darwin, whose activation includes it."""
+        if self.config["targets"][machine]["class"] != "nixos":
+            return ""
+        if startup == closure:
+            return f"; {closure} already was the start-up system"
+        return f"; {closure} is not the start-up system: a restart returns {target} to {startup}"
 
     def running(self, target: str) -> str | None:
         """The target's /run/current-system, or None when it cannot be read."""
@@ -602,15 +868,17 @@ class Deployer:
             return None
         return current.stdout.strip() or None
 
-    def await_rollback(self, target: str, previous: str, closure: str) -> Outcome:
+    def await_rollback(self, machine: str, target: str, previous: str, closure: str) -> Outcome:
         """Read the target until it runs `previous` again or the watcher's
         window and rollbackGrace have passed; only the first is rolled-back."""
         c = self.config
         deadline = time.monotonic() + c["confirmWindow"] + c["rollbackGrace"]
+        unset = ("; the deployer did not make it the start-up system"
+                 if c["targets"][machine]["class"] == "nixos" else "")
         while True:
             running = self.running(target)
             if previous != closure and running == previous:
-                return Outcome("rolled-back", f"{target} was not confirmed and returned to {previous}")
+                return Outcome("rolled-back", f"{target} was not confirmed on {closure} and returned to {previous}{unset}")
             if time.monotonic() >= deadline:
                 break
             time.sleep(5)
@@ -620,7 +888,7 @@ class Deployer:
             state = "could not be read"
         else:
             state = f"runs {running}"
-        return Outcome("unconfirmed", f"{target} was not confirmed and {state}, not the previous {previous}")
+        return Outcome("unconfirmed", f"{target} was not confirmed on {closure} and {state}, not the previous {previous}{unset}")
 
     def health(self, machine: str, target: str, closure: str) -> list[str]:
         problems = []
@@ -631,15 +899,14 @@ class Deployer:
         running = self.running(target)
         if running != closure:
             problems.append(f"the running system is {running or '(unreadable)'}, not the deployed {closure}")
-        # The newest line carrying a closure: hold, release and other lines
-        # without one may follow the activation's.
-        last = self.ssh(target, "grep '\"closure\"' /var/log/deploy-record.jsonl | tail -n 1",
-                        capture_output=True, text=True)
         try:
-            if json.loads(last.stdout)["closure"] != closure:
-                problems.append("the newest deploy record with a closure names another closure")
-        except (ValueError, KeyError, TypeError):
-            problems.append("no readable deploy record with a closure")
+            closures = [c for c in map(activated, self.read_record(target)) if c is not None]
+        except Outcome:
+            closures = []
+        if not closures:
+            problems.append("no readable activation line in the deploy record")
+        elif closures[-1] != closure:
+            problems.append("the newest activation line in the deploy record names another closure")
         if cls == "nixos":
             failed = self.ssh(target, "systemctl --failed --no-legend --plain", capture_output=True, text=True)
             units = [line.split()[0] for line in failed.stdout.splitlines() if line.strip()]
@@ -665,12 +932,16 @@ class Deployer:
                                      f"Deploy it by hand: just host update-ask {machine}")
         commit = self.gate(request["commit"])
         entry["commit"] = commit
-        say(f"{machine} at {commit}")
         # A host that is asleep or off the network fails here, before the
         # commit is evaluated, at the address flake.lib.hosts declares.
         declared = self.config["targets"][machine]["targetHost"]
         if not self.reachable(declared):
             raise Outcome("unreachable", f"{declared} did not answer within {self.config['probeTimeout']} s")
+        # Before any other message, so the requester's log opens with it.
+        warned = self.failed_watchers(machine, declared)
+        for unit in warned:
+            self.warn_failed_watcher(declared, unit)
+        say(f"{machine} at {commit}")
 
         tree = tempfile.mkdtemp(prefix="deploy-", dir=self.state / "trees")
         run(["git", "-C", str(self.mirror), "worktree", "add", "--quiet", "--detach", tree, commit], check=True)
@@ -698,27 +969,19 @@ class Deployer:
             host_lock = self.lock(self.run_dir / "lock" / machine, self.config["lockWait"])
             if host_lock is None:
                 raise Outcome("busy", f"another deploy of {machine} held the lock for {self.config['lockWait']} s")
-            # A session's own hold would supersede a person's hand hold, as
-            # the gate reads only the newest hold.
-            held = self.active_hold(target)
-            if held is not None and held.get("session") == HAND:
-                raise Outcome("refused", f"{machine} is held by {held.get('by')}'s own deploy until {held.get('until')}; "
-                                         "a steering key releases it, or it expires")
             # The hold comes first, so comin's gate accepts nothing new while
             # the deployer waits for what comin already started.
             self.hold(machine, target, request, commit, closure)
             entry["hold"] = self.id
             try:
+                self.give_way(machine, target)
                 self.await_comin(machine, target)
                 slot = self.slot(self.config["lockWait"])
                 if slot is None:
                     raise Outcome("busy", "every deploy slot stayed taken")
-                previous = self.running(target)
-                if previous is None:
-                    raise Outcome("failed", f"could not read the running system of {target}")
-                entry["previous"] = previous
                 source = self.prepare(ref, tree, machine, target, closure)
-                self.arm(machine, target)
+                previous, startup = self.arm(machine, target, closure, warned)
+                entry["previous"] = previous
                 if not self.deploy(ref, machine, target, closure, source):
                     self.disarm(machine, target)
                     # A switch can fail after the activation relinked the
@@ -726,28 +989,35 @@ class Deployer:
                     # comin revert it.
                     running = self.running(target)
                     if running == closure:
-                        raise Activated("failed", f"the deploy command failed, but {target} runs {closure}; "
-                                                  f"hold {self.id} stays; health not checked")
+                        restart = self.not_start_up(machine, target, closure, startup)
+                        raise KeepsHold("failed", f"the deploy command failed, but {target} runs {closure}; "
+                                                  f"hold {self.id} stays; health not checked{restart}")
                     if running is None:
-                        raise Activated("failed", f"the deploy command failed, and the running system of {target} "
+                        raise KeepsHold("failed", f"the deploy command failed, and the running system of {target} "
                                                   f"could not be read; hold {self.id} stays; health not checked")
                     raise Outcome("failed", "the deploy command failed")
-            except Activated:
-                raise
-            except Outcome as o:
-                raise self.release_own(machine, target, o)
             except Exception as e:  # noqa: BLE001 - the hold is released whatever ended the request
-                raise self.release_own(machine, target, Outcome("failed", f"{type(e).__name__}: {e}"))
+                self.disarm(machine, target)
+                if isinstance(e, KeepsHold):
+                    raise
+                raise self.release_own(machine, target, e if isinstance(e, Outcome)
+                                       else Outcome("failed", f"{type(e).__name__}: {e}"))
             slot.close()
             say(f"activated; settling {self.config['settle']} s")
             time.sleep(self.config["settle"])
             if not (self.reachable(target) and self.confirm(machine, target)):
                 say("the target is not confirmed; reading whether its watcher returns it")
-                raise self.await_rollback(target, previous, closure)
+                raise self.await_rollback(machine, target, previous, closure)
             problems = self.health(machine, target, closure)
             if problems:
-                raise Outcome("unhealthy", "; ".join(problems))
-            return "deployed", f"{machine} runs {closure}"
+                # Neither released nor disarmed, on purpose: the system keeps
+                # running for the session to repair, so its hold must keep
+                # comin away, and the confirmation ended the watcher.
+                raise Outcome("unhealthy", "; ".join(problems) + self.not_start_up(machine, target, closure, startup))
+            if self.config["targets"][machine]["class"] == "darwin":
+                return "deployed", f"{machine} runs {closure}"
+            self.start_from(machine, target, closure, startup)
+            return "deployed", f"{machine} runs {closure} and starts from it"
         finally:
             run(["git", "-C", str(self.mirror), "worktree", "remove", "--force", tree],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
