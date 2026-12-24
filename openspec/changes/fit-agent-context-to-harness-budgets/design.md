@@ -60,8 +60,8 @@ The rest of the facts this design uses come from the two changes it builds on: t
 | surface | cap that binds it | budget | margin under the cap | text under this design |
 |---|---|---|---|---|
 | `gemini` | Antigravity, 24,000 bytes per file | 21,600 | 2,400 (10%) | 21,517 (workstations), 11,963 (the `antigravity` profile) |
-| `claude`, `codex`, `droid`, `omp`, `crush`, `opencode`, `pi` | none found | 37,000 | — | 35,987 |
-| `hermes` | 20,000 characters, or 6% of the window (A687) | 37,000 | 11,000 under the 48,000 a 200,000-token window gives | 35,987 |
+| `claude`, `codex`, `droid`, `omp`, `crush`, `opencode`, `pi` | none found | 36,000 | — | 34,712 |
+| `hermes` | 20,000 characters, or 6% of the window (A687) | 36,000 | 12,000 under the 48,000 a 200,000-token window gives | 34,712 |
 | repository `AGENTS.md` | Antigravity's 24,000 bytes; Hermes' 20,000-character floor | 20,000 | 4,000 (16.7%) under Antigravity; none under Hermes' floor, where one byte over loses about 2,000 characters from the file's middle (A683) | 19,975 (D4) |
 
 - **Choice**: as tabled. A budget with no cap behind it is today's size rounded up, so the text cannot grow without a fragment leaving it or a budget being raised in review. The repository budget is 20,000 whatever Hermes' window turns out to be.
@@ -123,7 +123,7 @@ The rest of the facts this design uses come from the two changes it builds on: t
 - **Choice**: the first landing gives every surface the whole list of fragments and a budget just above its size at the commit it lands on, rounded up to the next 1,000 bytes with at least 400 to spare (41,000 for each user-level surface and 58,000 for the repository's `AGENTS.md` by today's measurement), together with the check, the composer's warning and the size report. The budgets of D2, the `gemini` lists, the split of `060` and the shortened repository tier land after it, once the person has seen whether agents still have the text they need (task 1.5).
 - **Rationale**: the mechanism is safe to land by itself, because no harness receives a different text, and it stops the growth that made this design's figures old within weeks. Moving text is the part that can take a rule away from an agent, so it waits for evidence.
 - **Raising a budget**: the commit that raises one says what was added and why every session must load it, rather than a README or a skill holding it. Two pull requests that each fit can exceed a budget together; the second then fails in the queue, which is correct, and the check's message names the place to look.
-- **Measured on 2026-12-23** at main's `bb7c22f65ffc`, the lines on secrets and on stopping processes included (fragments after frontmatter): the user-level text is 40,568 bytes, 2,777 more than on 2026-12-06, in `030`, `050`, `060`, `100`, `110` and `120`; the repository's fragments are 55,912 bytes, 4,311 more, in `10`, `15`, `16` and `60`, and the composed file is 57,067. The 38,000 bytes D2 then gave the uncapped surfaces were therefore already exceeded, and their budget stayed 41,000 until text left them; at 35,960 bytes it is 37,000, by the same rounding. The `gemini` list of D3 comes to about 21,120 bytes, still under 21,600, and to about 11,570 for the `antigravity` profile. The inventory below is taken from the same fragments, which had not changed when the text moved (task 1.6).
+- **Measured on 2026-12-23** at main's `bb7c22f65ffc`, the lines on secrets and on stopping processes included (fragments after frontmatter): the user-level text is 40,568 bytes, 2,777 more than on 2026-12-06, in `030`, `050`, `060`, `100`, `110` and `120`; the repository's fragments are 55,912 bytes, 4,311 more, in `10`, `15`, `16` and `60`, and the composed file is 57,067. The 38,000 bytes D2 then gave the uncapped surfaces were therefore already exceeded, and their budget stayed 41,000 until text left them; at 34,712 bytes it is 36,000, by the same rounding. The `gemini` list of D3 comes to about 21,120 bytes, still under 21,600, and to about 11,570 for the `antigravity` profile. The inventory below is taken from the same fragments, which had not changed when the text moved (task 1.6).
 - **Alternatives considered**: landing the mechanism with D2's budgets (it could not land before the text moves, so the texts would grow unseen until then).
 
 ### D11: omp's subagents get the repository's text through `CLAUDE.md`, by a declared choice
@@ -152,7 +152,7 @@ Bytes are as composed, each fragment followed by the newline that joins it to th
 | `core/050-operating-principles` | 3,928 | 3,611 | yes | yes | yes |
 | `core/060-communication-head` | 443 | 443 | yes | yes | yes |
 | `core/060-communication-tail` | 5,454 | 5,048 | yes | — | — |
-| `core/070-compositional-architecture-and-type-discipline` | 2,006 | 2,006 | yes | — | — |
+| `core/070-compositional-architecture-and-type-discipline` | 2,006 | 731 | yes | — | — |
 | `core/080-code-comments` | 1,943 | 1,279 | yes | — | — |
 | `core/090-scope-discipline` | 616 | 616 | yes | yes | yes |
 | `core/100-orchestrator-mode` | 1,363 | 1,363 | yes | — | — |
@@ -166,11 +166,11 @@ Bytes are as composed, each fragment followed by the newline that joins it to th
 | `jj/020-making-changes-in-jj-managed-or-colocated-repos` | 6,157 | 6,157 | yes | yes | — |
 | `jj/030-working-copy-hazards` | 648 | 648 | yes | yes | — |
 | `jj/040-worktree-interop-and-external-frameworks` | 2,362 | 2,362 | yes | yes | — |
-| total | 40,568 | | 35,987 | 21,517 | 11,963 |
+| total | 40,568 | | 34,712 | 21,517 | 11,963 |
 
 ### What leaves the user-level text
 
-4,608 bytes leave, about a ninth of the text.
+5,856 bytes leave, about a seventh of the text.
 No line that protects shared work, secrets or other people's processes is among them, and no line that omp's subagents are given.
 
 | fragment | sentences | where they stand now | how |
@@ -184,6 +184,10 @@ No line that protects shared work, secrets or other people's processes is among 
 | `060` | This governs chat and written output; … | skill `preferences-prose-clarity` | that it covers chat and artifacts; the pointer to a rewriting skill is dropped |
 | `060` | The questions are printed in the response. | — | dropped |
 | `060` | The fault is the curse of knowledge … | skill `preferences-prose-clarity` | in other words, but for the clause on when a reference code passes, which is dropped |
+| `070` | … without losing sight of the fact that the ideal … | skill `preferences-theoretical-foundations` | word for word |
+| `070` | That ideal is approached asymptotically …, by keeping a type-checkable Lean specification beside the implementation … | skill `preferences-theoretical-foundations` word for word; skill `spec-anchored-architecture` holds the rule | an agent now meets this rule only when it opens one of them |
+| `070` | Closing that gap leaves open whether the specification was the right one … | skills `preferences-requirements-engineering`, `satisfaction-argument-audit` | in other words; "Never claim a guarantee end to end" stays and names a gap between specification and intent |
+| `070` | That ideal governs direction of travel … | skill `preferences-theoretical-foundations` | word for word |
 | `080` | If our own code needs a comment to explain surprising behaviour …; This holds for docstrings … | skill `preferences-style-and-conventions` §Code comments | in other words |
 | `080` | Beyond that, only licence headers … | skills `preferences-documentation`, `preferences-comment-cleanup` | in other words |
 | `080` | Its git hook judges a git commit's staged comments … | `pkgs/by-name/comment-gate/README.md` | in other words |
@@ -343,7 +347,7 @@ The term match cannot see a sentence that carries an obligation in plain words, 
 - [Risk] The repository file is 25 bytes under its budget and the budget has no margin under Hermes' floor → Mitigation: D9 reports the real size at every composition; Open Questions holds the 19,500 choice.
 - [Risk] Moving text to READMEs makes an agent miss a fact it would have used → accepted, on the evidence of task 1.5; a passage that real work turns out to miss goes back, and the cuts nearest to shared state are listed above.
 - [Limit] `050`'s `inquiry-case:` sentence sends a top-level session's cases to `$XDG_STATE_HOME/agent-logs/inquiry-cases.md`, which on a sandbox home is on a machine nobody collects from, and an Antigravity environment lives for one conversation; cases recorded there are lost unless a subagent's report carries them to a session whose log is kept.
-- [Trade-off] The 37,000-byte budgets on uncapped surfaces block any net growth of the fleet text → raising one is a reviewed one-line change.
+- [Trade-off] The 36,000-byte budgets on uncapped surfaces block any net growth of the fleet text → raising one is a reviewed one-line change.
 - [Risk] Setup's composition adds seconds before the install returns → about 2.6 s measured with warm caches (report, item D), bounded by the 30 s timeout; the first apm run in a fresh home adds an unmeasured part of the 1.9 s the report attributes to first runs.
 
 ## Migration Plan
