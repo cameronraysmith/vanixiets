@@ -1,22 +1,11 @@
 # Pages for decisions
 
-A page is one HTML file that presents a decision the queue line cannot: several questions, a comparison, an order of work, evidence to inspect.
-The session that owns the item writes it at `logs/todo/<session>/<code>.html`, and the human reads it in a browser.
-The page holds no mark and saves nothing.
-The line in the queue stays the item every agent and the inbox read, and the only place a mark is made.
-
-## When an item gets a page
-
-Write a page when any of these holds:
-
-- the item asks more than one question, so one checkbox cannot carry the answer;
-- it cannot be answered from its own text in about 150 words;
-- it compares three or more options on two or more properties, which is a table;
-- it depends on an order or a structure that a picture shows faster than a sentence;
-- the human must inspect evidence to decide, such as figures, the results of a test or an excerpt, and not merely know that it exists.
-
-A sign while writing the line: you are about to write "mark each".
+The skill's section "Pages" says when an item gets a page; needing more than about 150 words to be answerable is a further reason.
+You are about to write "mark each" on the line: that is the sign.
 An item with one question, two options and a recommendation stays a line, however much thread has gathered under it.
+
+The session that owns the item writes the page, and the human reads it in a browser.
+The line stays the item that every agent and the inbox read, and the only place a mark is made.
 
 ## What the line keeps
 
