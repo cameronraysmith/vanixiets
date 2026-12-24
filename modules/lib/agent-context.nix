@@ -34,23 +34,23 @@ let
   # The user-level files programs.agents-md writes, and pi's `context`.
   surfaces = {
     claude = {
-      budget = 41000;
+      budget = 37000;
       inherit fragments;
     };
     codex = {
-      budget = 41000;
+      budget = 37000;
       inherit fragments;
     };
     crush = {
-      budget = 41000;
+      budget = 37000;
       inherit fragments;
     };
     droid = {
-      budget = 41000;
+      budget = 37000;
       inherit fragments;
     };
     gemini = {
-      budget = 41000;
+      budget = 37000;
       # https://antigravity.google/docs/rules/
       cap = {
         harness = "Antigravity";
@@ -59,19 +59,19 @@ let
       inherit fragments;
     };
     hermes = {
-      budget = 41000;
+      budget = 37000;
       inherit fragments;
     };
     omp = {
-      budget = 41000;
+      budget = 37000;
       inherit fragments;
     };
     opencode = {
-      budget = 41000;
+      budget = 37000;
       inherit fragments;
     };
     pi = {
-      budget = 41000;
+      budget = 37000;
       inherit fragments;
     };
   };

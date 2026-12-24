@@ -22,7 +22,3 @@ The signal to switch is conflict volume in the orchestrator's integration step, 
 Repository-mode detection therefore selects local authoring and working-copy mechanics only.
 In every local mode, consult `git-stacked-pr-integration` §Queue authorization for external handoff and `mergify-stack` for upstream publication mechanics under that owner's overrides.
 In a repository containing a `.jj/` directory, the development-join, shared working-copy, hazard, recovery, and worktree-interop rules remain authoritative for local operations.
-
-A note on the two context tiers, because it constrains what a project-level file may contain.
-On a machine whose user profile already supplies the fleet and repository-class tiers, a project-level context file must not repeat them: harnesses that load both levels concatenate them without de-duplicating, so a project file that is a superset of the user-level one injects the shared prose twice.
-Where no user-level context exists, as in an ephemeral clone, composing every tier into the project file is correct and is what the full composition mode is for.
