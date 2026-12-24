@@ -1404,6 +1404,10 @@ services.greptimedb.tableTtls = {
 The envelope then requires that table to carry exactly that TTL; a declared table that does not exist yet is not judged.
 The declaration does not set the TTL: the change that creates the table sets it, and S7 does so for the `fleet` logs table.
 
+## Reading nixbot's logs
+
+`nixbot-logs` (`modules/home/tools/commands/dev/nixbot-logs.nix`, in the `tools` home module) reads nixbot's builds and their attribute and effect logs over its HTTP API, anonymously for this public repository; `nixbot-logs failures` prints every failed attribute's and effect's log of the latest build.
+
 ## Not covered yet
 
 - S2 left for later slices: `devloop-reconcile` checks magnetite's deploy records alone, although stibnite's are collected since S5; and attributing a `dependency_failed` attribute to the derivation that failed under it, which would need error text or dependency edges that S2 does not store; the dashboards over `devloop` landed with S6 as the `devloop` view.

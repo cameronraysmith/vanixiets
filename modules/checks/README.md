@@ -28,6 +28,9 @@ Before adding a setting and a check for "every host", read the option's default:
 - **A size class** in `testSizes.checks`, beside the check's definition; `checks/test-size-classes.nix` fails on a check without one. An unmeasured check is `class = "medium"; measured = false;`.
 - **A negative control in the same comparison.** A structural check built with `flake.lib.mkStructuralCheck` carries a phantom entry whose `expected` value is the one a correct comparison gives it, so the equality passes only if the comparison really tells the phantom apart (`checks/validation.nix`, `home-module-exports`). A judge over fixtures carries a case that must fail, with its expected count of failures. A check that compares a value with itself, both sides drawn from one source, judges nothing and is deleted.
 - **A source no wider than it reads**, so an unrelated change does not rebuild it.
+- **A description, where one exists.** Many, particularly those built through `mkStructuralCheck` in `validation.nix`, carry a `passthru.meta.description` naming what they validate, but this is not universal — files such as `package-tests.nix`, `aeneas-toolchain.nix`, and `home.nix` define checks without that field, so consult the file directly rather than assuming the annotation is present.
+
+`checks.gitleaks` (`security.nix`) scans the whole flake source tree with `gitleaks detect --no-git`, so it covers any newly committed file, not only staged diffs.
 
 ## Commands
 

@@ -5,10 +5,12 @@ created: 2026-08-25
 
 ## First-party agent skill corpus
 
-115 skills across 18 apm packages, published as a marketplace any project can install independently of the Nix configurations.
-These counts are computed rather than maintained here: `fd --hidden SKILL.md modules/home/ai/plugins/*/.apm/skills` lists one `SKILL.md` per skill.
+First-party skills in 18 apm packages, published as an [apm](https://github.com/microsoft/apm) marketplace any project can install independently of the Nix configurations.
+Their number is computed, not written here, where it has drifted more than once: `fd --hidden SKILL.md modules/home/ai/plugins/*/.apm/skills` lists one `SKILL.md` per skill.
 Each group directory carries an `apm.yml` beside its `.apm/` tree and no other manifest.
+The marketplace supports apm 0.38 and later only; older apm may install a group yet deploy none of its skills.
 The two marketplace files and the skills CLI's discovery file are generated from the root `../../../../apm.yml` `marketplace:` block and the group `apm.yml` files by `pkgs/by-name/skills-marketplace`: `../../../../.github/plugin/marketplace.json` (apm's Copilot profile, all 22 groups, read by apm), `../../../../.claude-plugin/marketplace.json` (the 18 skill groups, read by Claude) and `../../../../skills.sh.json` (the 18 `.apm/skills` directories, read by `npx skills`).
+The three are never edited by hand.
 After editing a group's name, description or the published list, or adding or removing a group, run `just agents marketplace` and commit the three files; the `skills-marketplace-drift` check fails until they match, and the generator fails when a group directory is missing from `marketplace.packages`.
 The docs site also publishes the first-party skills, never the remote ones, as an Agent Skills discovery index at `https://infra.cameronraysmith.net/.well-known/agent-skills/index.json`; `pkgs/by-name/vanixiets-docs-payload` generates it from the `.apm/skills/` directories at build time, so it needs no regeneration step and changes with the next docs deploy from `main`.
 The routes consumers install by, and what each delivers, are tabulated in the docs guide `packages/docs/src/content/docs/guides/consuming-marketplace-plugins.md`.
@@ -120,6 +122,35 @@ Within `version-control-and-forge`, `mergify-stack` is an unedited upstream mech
 
 Groups are named for their subject: `preferences-*` packages hold conceptual foundations loaded on topic, and the remaining groups hold operational workflows.
 
+## Agent context composition
+
+The `agent-context-*` packages ship only `.apm/instructions/*.instructions.md` fragments and carry no `.apm/skills/` directory.
+apm discovers and renders these into a compiled `AGENTS.md` independently of the skills pipeline above.
+
+The repository-root `AGENTS.md` and `CLAUDE.md`, along with `GEMINI.md`, `SOUL.md`, and `CRUSH.md` if they appear, are generated artifacts.
+The committed `.gitignore` covers all five through unanchored rules naming the family of agent context filenames, so none of them ever enters git history from this checkout.
+
+The generated file carries a source comment above each section identifying the exact fragment that section came from, so the correction always belongs in that fragment, not in the generated output.
+
+Two recipes of the `agents` module drive the two consumers of these same fragments.
+`just agents context` composes the instruction fragments into the repository-root `AGENTS.md` (and the `CLAUDE.md` pointer alongside it).
+You rarely need to run it: entering the devshell (direnv or `nix develop`) recomposes both files whenever `AGENTS.md` or `CLAUDE.md` is missing or the composition inputs changed since the last run, so a fresh clone or jj workspace gets them on first entry and a fragment edit reaches them on the next.
+The inputs are this tier's fragments, the `compilation:` block of the root `apm.yml`, and the compiler's own store path, recorded as a content hash in the git-ignored `.agents/.context-inputs-sha256`; an unchanged entry runs only shell builtins, and a failed compile prints a warning instead of failing the shell.
+`just agents install` materializes this repository's own apm skill packages from the committed `apm.lock.yaml` into a git-ignored `.agents/skills/` tree, for clones on machines without the home-manager profile.
+Where home-manager already delivers the skills, it refuses unless given `--shadow-user-skills`, because agents prefer the repo-local tree: a tree installed from a 19-day-old lock once shadowed the current Nix-delivered skills and agents followed an outdated `jj-version-control`.
+
+The same fragments are also composed a second way, by Nix, into the eight user-level harness surfaces (`~/.claude/CLAUDE.md` and its counterparts for the other agent tools); that composition is unrelated to this repository's own `AGENTS.md` and is configured in `../../../lib/agent-context.nix` and `../../tools/agents-md.nix`.
+omp's subagents receive none of those surfaces, so the same composition writes them `~/.omp/agent/RULES.md` from the fragment lines listed under `ompSubagentRules` in the fragments' frontmatter (`modules/home/ai/README.md`).
+
+`.agents/` holds generated state: the composition stamp `.agents/.context-inputs-sha256` and its compile key, and, only where `just agents install` ran, a `.agents/skills/` tree materialized from `apm.yml` and `apm.lock.yaml`.
+
+Neither `.claude/` nor `.factory/` (droid's equivalent) is present in a fresh checkout of this repository, and neither is covered by any rule in the committed `.gitignore`.
+`.git/info/exclude` is also empty in this checkout, so nothing — not `.claude/settings.local.json`, not any other per-checkout file — is currently excluded through it either.
+If either directory is created and gains content that should stay machine-local, add an ignore rule at that point rather than assuming one already exists.
+
+On a machine whose user profile already supplies the fleet and repository-class tiers, a project-level context file must not repeat them: harnesses that load both levels concatenate them without de-duplicating, so a project file that is a superset of the user-level one injects the shared prose twice.
+Where no user-level context exists, as in an ephemeral clone, composing every tier into the project file is correct and is what the full composition mode is for.
+
 ## Corpus orientation
 
 `../../tools/agents-md.nix` used to carry a hand-maintained, alphabetically-flat index of proactively-read skills, roughly 76 bullets long.
@@ -150,6 +181,9 @@ Three separate, independently-operated mechanisms currently suppress or withhold
 3. **A named reference with an explicit loading condition**, in `../../tools/agents-md.nix` (this file's sibling), states a skill's name in the generated context text alongside a stated condition for when to load it, rather than inlining the skill's full body via a path-based force-load prefix and bypassing both delivery and description-based discovery. Only one skill carries this treatment; see "Archived skill index" below for the one that used to carry the old `@` force-load prefix instead.
 
 The `issues-beads-*` family (`issues-beads`, `issues-beads-audit`, `issues-beads-checkpoint`, `issues-beads-evolve`, `issues-beads-init`, `issues-beads-orient`, `issues-beads-prime`, `issues-beads-seed`) previously sat behind mechanisms 1 and 2 above; both are now moot for that family because the eight directories were deleted outright on 2026-08-26, since beads no longer owns the work — Linear and OpenSpec now do. Recover any of them from history, once this deletion is committed, with `git log --diff-filter=D -- modules/home/ai/plugins/beads-issue-tracking-and-session-workflow/.apm/skills/`, which finds the deleting commit by path prefix rather than by a hash that does not exist yet.
+
+Issue tracking for this repository runs through Linear and OpenSpec, not a local database: there is no `.beads/` directory in this tree, so a `bd status` invocation has nothing to read.
+The `beads-issue-tracking-and-session-workflow` apm package still exists and still ships its session-workflow skills (`session-orient`, `session-plan`, `session-checkpoint`, `session-review`, `stigmergic-convention`); only the dolt-backed issue database it once also covered is gone.
 
 ### Archived skill index
 

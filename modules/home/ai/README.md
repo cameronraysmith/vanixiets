@@ -52,3 +52,9 @@ The lighter human `agents` aggregate does not import it.
 Harness-specific modules, each configuring one agent's settings, hooks, MCP servers, and wrappers: `atomic/`, `claude-code/`, `codex/`, `omp/`, `opencode/`, `pi/`.
 
 Supporting tools these harnesses invoke: `moshi/` (session multiplexing), `tuicr/` (interactive diff review), `worktrunk/` (worktree management).
+
+## Review, cloud sessions and past sessions
+
+Diff review uses tuicr (`modules/home/ai/tuicr/` and the `tuicr` skill); hunk and its `hunk-review` skill were removed, and jj diffs page through delta.
+Claude Code cloud sessions are created and steered with `nix run .#claude-cloud-session` and the `sandbox-claude-cloud` skill; `modules/home/users/claude-sandbox/README.md` covers this repository's environments and setup step, and why transcript publishing is disabled (the repository is public).
+Past agent sessions are queryable read-only: `nix run .#obs-query` for SQL and full-text search over the `agent` database on magnetite, and `nix run .#langfuse-query` for trace trees, sessions and cost in Langfuse Cloud; "Querying agent sessions" in `packages/docs/src/content/docs/development/operations/fleet-observability.md` says which to use.

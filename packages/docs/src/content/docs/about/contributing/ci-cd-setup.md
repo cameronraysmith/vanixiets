@@ -47,6 +47,8 @@ For each onPush effect gated off on that ref, nixbot builds the effect's depende
 A required `nixbot/effects` context is therefore satisfied without running anything that reads a secret.
 
 The required contexts are `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`.
+Two active default-branch rulesets gate it: ours requires `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`; the App's requires `gitea-mq`, which it posts only after enqueue.
+`checks.x86_64-linux.nixbot-wiring` keeps them required (`modules/README.md` §Gated checks that need no runtime host).
 
 ### Rehearsals
 
@@ -81,6 +83,8 @@ A held pull request is approved with its check run's button.
 ## Landing
 
 gitea-mq tests batches of queued pull requests and lands a batch by fast-forwarding `main` to the exact tested commit.
+Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, installed on this repository with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).
+`gh-queue-open-prs` evaluates every open PR against the ruleset-derived required set and enqueues the green ones in bulk; `gh-queue-open-prs -n` reports without acting.
 The resulting push to `main` reuses the batch's build, and nixbot then runs the effects for that commit.
 
 A batch forms once the queue has settled: 15 seconds with no new enqueue (`GITEA_MQ_BATCH_SETTLE`, a local patch in `modules/nixos/gitea-mq-batch-settle.patch`), at once when 20 pull requests are queued (`batchMax`), and at most 2 minutes after the oldest queued pull request (`GITEA_MQ_BATCH_SETTLE_MAX`).

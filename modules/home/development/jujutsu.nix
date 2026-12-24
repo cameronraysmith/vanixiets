@@ -10,6 +10,9 @@ let
       ...
     }:
     let
+      # `trunk()` is the newest of these bookmarks on any of these remotes, or
+      # `root()`: a clone that also has an `upstream` or `rad` remote can resolve
+      # it there instead of to `main@origin`.
       trunk =
         lib.pipe
           {
