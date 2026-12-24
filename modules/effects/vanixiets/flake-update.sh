@@ -1,6 +1,6 @@
 # Body of the flake-update program (./flake-update.nix), which prepends
-# `nixbot_flake_update`, the command running nixbot's vendored flake-update
-# script with this repository's configuration, the commit identity, and
+# `nixbot_flake_update`, a function running nixbot's vendored flake-update
+# script with this repository's configurations, the commit identity, and
 # ./github-app-token.sh.
 #
 # Run in nixbot's checkout of the default branch by the registry's schedule
@@ -43,5 +43,5 @@ printf '%s' "$token" | jq -Rc '{token: {data: {token: .}}}' >"$private/secrets.j
 export HERCULES_CI_SECRETS_JSON="$private/secrets.json"
 
 status=0
-"${nixbot_flake_update[@]}" || status=$?
+nixbot_flake_update || status=$?
 exit "$status"

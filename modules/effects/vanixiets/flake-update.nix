@@ -9,9 +9,10 @@
 # vanixiets-flake-updater App and runs nixbot's vendored flakeUpdate script
 # (inputs.nixbot, herculesCI/nixbot-flake-update.py) with it: one branch
 # `update-<input>` and pull request per moved root input of its selection,
-# no auto-merge, commits by the App's bot user. flake-update takes every root
-# input of flake.lock but playwright-web-flake and nixpkgs, read from the
-# lock at each run; flake-update-nixpkgs takes nixpkgs alone.
+# auto-merge switched on for all but the nixbot input's, commits by the App's
+# bot user. flake-update takes every root input of flake.lock but
+# playwright-web-flake and nixpkgs, read from the lock at each run;
+# flake-update-nixpkgs takes nixpkgs alone.
 #
 # The rehearsal, after nixbot's checks/effects-lib-flake-update.nix: a bare
 # repository behind git's smart HTTP and a fake GitHub API on 127.0.0.1
@@ -20,14 +21,15 @@
 # build, and a stand-in nix that rewrites flake.lock and commits as
 # `nix flake update <input> --commit-lock-file` does, deterministically, so a
 # second run sees no input move.
-#   case 1: two rounds over a lock with nixpkgs, playwright-web-flake,
+#   case 1: two rounds over a lock with nixbot, nixpkgs, playwright-web-flake,
 #     systems and utils, each running flake-update and then
 #     flake-update-nixpkgs. Each run signs a JWT the forge verifies against
 #     the test key and App id, logs the installation it found, mints a token
 #     restricted to the repository and two permissions, makes every later API
 #     and git request with it and revokes it at exit. After flake-update in
-#     the first round, update-systems and update-utils are one bot-authored
-#     commit ahead of main and have pull requests, and no update-nixpkgs or
+#     the first round, update-nixbot, update-systems and update-utils are one
+#     bot-authored commit ahead of main and have pull requests, auto-merge is
+#     requested for the last two alone, and no update-nixpkgs or
 #     update-playwright-web-flake exists; flake-update-nixpkgs then adds
 #     update-nixpkgs the same way and touches no other branch. The second
 #     round changes no branch head.
@@ -49,20 +51,48 @@ let
   identity = config.flake.lib.flakeUpdaterIdentity;
   selections = config.flake.lib.flakeUpdateSelections;
 
+  # Green pull requests merge by themselves through gitea-mq, except those of
+  # these inputs, whose change a person reads first: the nixbot input holds the
+  # script the next run executes with this App's token, before any deploy.
+  # A name that is no root input would hold nothing, so it fails evaluation.
+  readFirst =
+    let
+      names = [ "nixbot" ];
+      unknown = lib.filter (name: !inputs ? ${name}) names;
+    in
+    assert lib.assertMsg (
+      unknown == [ ]
+    ) "flake-update: readFirst names ${toString unknown}, no root input of the flake";
+    names;
+
   mkFlakeUpdate =
     pkgs: nix: name:
     let
-      update = (inputs.nixbot.lib.effects { inherit pkgs; }).flakeUpdate (
-        {
-          perInput = true;
-          updateBranch = "update";
-          forgeType = "github";
-          createPullRequest = true;
-          autoMergeMethod = null;
-          inherit nix;
-        }
-        // selections.${name}
-      );
+      selection = selections.${name};
+      update =
+        args:
+        (inputs.nixbot.lib.effects { inherit pkgs; }).flakeUpdate (
+          {
+            perInput = true;
+            updateBranch = "update";
+            forgeType = "github";
+            createPullRequest = true;
+            autoMergeMethod = "rebase";
+            inherit nix;
+          }
+          // args
+        );
+      updates =
+        if selection ? excludeInputs then
+          [
+            (update { excludeInputs = selection.excludeInputs ++ readFirst; })
+            (update {
+              inputs = readFirst;
+              autoMergeMethod = null;
+            })
+          ]
+        else
+          [ (update selection) ];
     in
     pkgs.writeShellApplication {
       inherit name;
@@ -74,7 +104,11 @@ let
         pkgs.coreutils
       ];
       text = ''
-        nixbot_flake_update=(${update.effectScript})
+        nixbot_flake_update() {
+          local status=0
+          ${lib.concatMapStringsSep "\n" (u: "${u.effectScript} || status=1") updates}
+          return "$status"
+        }
         export GIT_AUTHOR_NAME=${lib.escapeShellArg identity.name}
         export GIT_AUTHOR_EMAIL=${lib.escapeShellArg identity.email}
         export GIT_COMMITTER_NAME=${lib.escapeShellArg identity.name}
@@ -135,11 +169,13 @@ let
       seedLock = builtins.toJSON {
         nodes = {
           root.inputs = {
+            nixbot = "nixbot";
             nixpkgs = "nixpkgs";
             playwright-web-flake = "playwright-web-flake";
             systems = "systems";
             utils = "utils";
           };
+          nixbot.locked.rev = "base";
           nixpkgs.locked.rev = "base";
           playwright-web-flake.locked.rev = "base";
           systems.locked.rev = "base";
@@ -160,6 +196,27 @@ let
           title = "Update ${input}";
         };
       };
+      # nixbot's script asks for auto-merge on every run, looking the pull
+      # request up when it is open already.
+      autoMerge =
+        again: input:
+        lib.optional again {
+          method = "GET";
+          path = "/api/v3/repos/acme/widget/pulls?state=open&head=acme%3Aupdate-${input}";
+          auth = "minted";
+          body = null;
+        }
+        ++ [
+          {
+            method = "POST";
+            path = "/api/graphql";
+            auth = "minted";
+            body.enablePullRequestAutoMerge = {
+              id = "PR_update-${input}";
+              method = "REBASE";
+            };
+          }
+        ];
       lookup = {
         method = "GET";
         path = "/api/v3/repos/acme/widget/installation";
@@ -174,7 +231,7 @@ let
         repositories = [ "widget" ];
       };
       run =
-        moved:
+        again: moved:
         [
           lookup
           {
@@ -184,7 +241,9 @@ let
             body = mintRequest;
           }
         ]
-        ++ map pull moved
+        ++ lib.concatMap (
+          input: [ (pull input) ] ++ lib.optionals (input != "nixbot") (autoMerge again input)
+        ) moved
         ++ [
           {
             method = "DELETE";
@@ -194,11 +253,13 @@ let
           }
         ];
       round =
-        run [
+        again:
+        run again [
           "systems"
           "utils"
+          "nixbot"
         ]
-        ++ run [ "nixpkgs" ];
+        ++ run again [ "nixpkgs" ];
       requestLines =
         entries: pkgs.writeText "requests" (lib.concatMapStrings (e: builtins.toJSON e + "\n") entries);
 
@@ -387,12 +448,12 @@ let
           [ "$mint" = ${lib.escapeShellArg (builtins.toJSON mintRequest)} ] ||
             fail "case 1 run 1: the mint request is not restricted to the repository and two permissions: $mint"
           grep -q '"request":"POST git-receive-pack?"' git-requests || fail "case 1 run 1: nothing was pushed"
-          check_moved "case 1 run 1" systems utils
-          [ "$(grep -c . nix-calls)" = 2 ] || fail "case 1 run 1: expected one update per input: $(cat nix-calls)"
+          check_moved "case 1 run 1" nixbot systems utils
+          [ "$(grep -c . nix-calls)" = 3 ] || fail "case 1 run 1: expected one update per input: $(cat nix-calls)"
 
           run_program "case 1 run 1 nixpkgs" ${programs.flake-update-nixpkgs}
           check_run "case 1 run 1 nixpkgs"
-          check_moved "case 1 run 1 nixpkgs" nixpkgs systems utils
+          check_moved "case 1 run 1 nixpkgs" nixbot nixpkgs systems utils
           [ "$(grep -c . nix-calls)" = 1 ] && grep -q ' flake update nixpkgs ' nix-calls ||
             fail "case 1 run 1 nixpkgs: expected an update of nixpkgs alone: $(cat nix-calls)"
 
@@ -404,7 +465,9 @@ let
           [ "$(heads)" = "$before" ] || fail "case 1 run 2: a branch head changed with no input moved"
 
           stop_forge
-          diff -u ${requestLines (round ++ round)} requests || fail "case 1: unexpected API requests"
+          diff -u ${
+            requestLines (round false ++ round true)
+          } requests || fail "case 1: unexpected API requests"
         }
 
         case_2() {

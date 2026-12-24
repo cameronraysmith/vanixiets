@@ -242,13 +242,13 @@ Each run rebuilds its `update-<input>` branches from the current `main` and forc
 Each run signs a JWT with the App's key, looks up the App's installation on the repository and mints a one-hour installation token restricted to it with `contents` and `pull_requests` write, then runs nixbot's `flakeUpdate` script with `perInput = true` and that token, and revokes the token on exit.
 For each input it takes it rebuilds `update-<input>` from `main`, runs `nix flake update <input> --commit-lock-file`, pushes when the result differs from the branch on GitHub, and opens the pull request `Update <input>`; commits carry the author and committer `vanixiets-flake-updater[bot]`.
 `flake-update` takes every root input of `main`'s `flake.lock` except `playwright-web-flake` and `nixpkgs`; `flake-update-nixpkgs` takes `nixpkgs` alone, since a `nixpkgs` update can change stdenv and rebuild everything the hosts build.
-Pull requests are not auto-merged; a person enqueues them into gitea-mq.
+Green pull requests merge by themselves through gitea-mq, except the `nixbot` input's, which a person enqueues; see [Which updates merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
 nixbot posts no forge status for a scheduled run; a failed run shows in its effect log.
 Run one now with `nbo schedule run flake-update flake-update -f` or `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`; see [CI/CD Setup](/about/contributing/ci-cd-setup/#flake-update) for the credential handling and these effects' trust boundary.
 
 ## Dependency updates
 
-Renovate runs on magnetite every hour at 17 minutes past, as the GitHub App `vanixiets-renovate`, and opens pull requests that nixbot builds like any other; see [CI/CD Setup](/about/contributing/ci-cd-setup/#dependency-updates) for its task chains and flake-input split.
+Renovate runs on magnetite every hour at 17 minutes past, as the GitHub App `vanixiets-renovate`, and opens pull requests that nixbot builds like any other; see [CI/CD Setup](/about/contributing/ci-cd-setup/#dependency-updates) for its task chains and flake-input split, and [which of them merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
 The flake inputs that track a branch are refreshed instead by the scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update).
 
 Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request per package, on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.

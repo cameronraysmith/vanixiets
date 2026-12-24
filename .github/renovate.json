@@ -6,6 +6,9 @@
     "enabled": false
   },
   "labels": ["dependencies"],
+  "automerge": true,
+  "automergeStrategy": "rebase",
+  "rebaseWhen": "conflicted",
   "customManagers": [
     {
       "description": "Track the tag/ref of every version-pinned github flake input. The nix manager only advances flake.lock along the ref an input already tracks; it never rewrites the ref string in flake.nix, so a tag-pinned input reports nothing at all. Before this manager existed only playwright-web-flake was matched, and cilium-src, argocd-src, argocd-helm-src, gateway-api-src and sops-secrets-operator-src had never once been bumped since the commits that introduced them. The first pattern requires the ref to be an optional v followed by a dotted numeric version, which is what keeps this honest: it declines to match refs with no version (github:owner/repo, deliberate trunk tracking), branch refs (main, master, dev, writeShellApplication, future-26.11) and 40-hex revision pins (zen-browser, niri-flake), whose exactness modules/checks/pyrite-desktop.nix asserts on. dms-src is deliberately a release-tag pin and is matched here: pyrite-desktop.nix asserts that its tag equals the packaged dms-shell version, so a tag PR passes exactly when nixpkgs ships that release. The nix manager opens no digest PRs for it, because a ref-only input carries no original.rev and is left to lock-file maintenance, which is not enabled. Anchoring on .url also keeps .inputs.<x>.follows lines out. The second pattern is narrow on purpose: argo-helm publishes one tag series per chart, so its ref carries an argo-cd- prefix that no general version pattern can accept without also accepting branch names, and the packageRule below gives that one dependency a matching versioning scheme.",
@@ -66,10 +69,7 @@
     {
       "description": "argo-helm tags every chart in one repository, so the argo-cd chart's tags read argo-cd-9.3.4 rather than 9.3.4. Under the default semver versioning that string is not a version at all, so the dependency would be extracted and then silently skipped. This regex versioning makes the whole tag the version: non-argo-cd tags in the same repository fail to parse and are discarded, and getNewValue returns the datasource's tag verbatim (lib/modules/versioning/generic.ts), so the prefix is preserved when the ref is rewritten.",
       "matchPackageNames": ["argoproj/argo-helm"],
-      "versioning": "regex:^argo-cd-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
-      "automerge": true,
-      "automergeStrategy": "rebase",
-      "rebaseWhen": "conflicted"
+      "versioning": "regex:^argo-cd-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     },
     {
       "description": "One non-major PR for the JavaScript dependencies of the bun-managed workspace; bun itself is excluded, because its packageManager entry is disabled and follows nixpkgs (see the packageManager rule below). Every update of a dependency declared in package.json or packages/*/package.json regenerates the shared bun.lock (and, through the bun post-upgrade task below, bun.nix), so separate PRs conflict pairwise and land one per CI cycle. Matching the lock file rather than package names tracks the unit of conflict as dependencies come and go: the bun manager attaches the root bun.lock to every workspace member (lib/modules/manager/bun/extract.ts), and matchFileNames tests lock files as well as package files (lib/util/package-rules/files.ts). The astro group below overrides this one because later packageRules win, so an astro, Cloudflare adapter, plugin or cf update that breaks does not hold back routine ones; majors stay separate everywhere but in that group. npm playwright is not updated by the bun manager at all (see the playwright rules at the end).",
@@ -82,7 +82,8 @@
       "description": "The rust nightly channel is a derived constraint (aeneas -> charon pin -> required nightly), not a free-floating dependency; surface drift on the dependency dashboard but never open a PR automatically",
       "matchManagers": ["rust-toolchain"],
       "matchFileNames": ["modules/nixpkgs/overlays/rust-toolchain"],
-      "dependencyDashboardApproval": true
+      "dependencyDashboardApproval": true,
+      "automerge": false
     },
     {
       "description": "The docs build and deploy toolchain is pinned exactly, the root override of @cloudflare/vite-plugin included: under a range, regenerating bun.lock for any other update re-resolves them, and an unrelated PR inherits a new plugin's or CLI's behaviour. wrangler stays pinned for packages/evidence-worker, which deploys with it. The astro rule below groups the plugin and cf with @astrojs/cloudflare.",
@@ -156,6 +157,7 @@
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["cameronraysmith/playwright-web-flake", "pietdevries94/playwright-web-flake"],
       "groupName": "playwright",
+      "automerge": false,
       "postUpgradeTasks": {
         "commands": [
           "nix flake lock",
@@ -215,19 +217,38 @@
       "description": "Pins that run as stateful services on fleet hosts are upgraded only after operator approval (openspec automate-package-version-bumps design D7, permanent): greptimedb-bin is services.greptimedb.package on magnetite, and a new version may change its storage format, so data it writes may not be readable after a downgrade. Before approving, read the upstream release notes for storage-format and compatibility changes, run the VM tests that exercise the store (greptimedb-pipeline, fleet-ingress, devloop-ingest), and plan magnetite's deploy with a rollback that accounts for that downgrade incompatibility. perses-bin is services.perses.package on magnetite, whose database holds the dashboards; before approving, read its release notes for database and plugin compatibility changes and run the perses-greptimedb VM test. omnigraph is services.omnigraph.package on magnetite, a graph database whose releases can change the storage format new graphs are created in (0.16 creates graphs that 0.15 cannot open), so before approving, read its release notes for storage-format and cluster changes and plan magnetite's deploy with a rollback that accounts for them.",
       "matchManagers": ["custom.jsonata"],
       "matchDepNames": ["greptimedb-bin", "perses-bin", "omnigraph"],
-      "dependencyDashboardApproval": true
+      "dependencyDashboardApproval": true,
+      "automerge": false
     },
     {
       "description": "tlx is held for operator approval: it releases every few days, each release costs about 7.5 minutes of build on each gated system, and its source diff is read before its verdicts are relied on (pkgs/by-name/tlx/README.md).",
       "matchManagers": ["custom.jsonata"],
       "matchDepNames": ["tlx"],
-      "dependencyDashboardApproval": true
+      "dependencyDashboardApproval": true,
+      "automerge": false
     },
     {
       "description": "atomic is held for operator approval (openspec automate-package-version-bumps design D10): since 0.10.4 the @bastani/atomic npm tarball ships no npm-shrinkwrap.json, so realize-pin cannot pin its dependency tree and a realization fails at npm ci. The hold stays until upstream ships a lockfile again or atomic is built from the upstream monorepo at its release tag.",
       "matchManagers": ["custom.jsonata"],
       "matchDepNames": ["atomic"],
-      "dependencyDashboardApproval": true
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Green updates merge by themselves (automerge above), but a person enqueues every update that writes bun.lock: the site's deploy and the package releases run from it on each push to main, with the Cloudflare and GitHub tokens. The playwright rule above holds its own.",
+      "matchFileNames": ["bun.lock"],
+      "automerge": false
+    },
+    {
+      "description": "A person enqueues every pinned action: the test-cluster workflow runs them with the key that opens the repository's secrets.",
+      "matchManagers": ["github-actions"],
+      "automerge": false
+    },
+    {
+      "description": "The pinned packages of the developer shell run from a checkout of main as soon as it is entered, before any activation, so an update waits until its release is three days old: until then Renovate opens no pull request, and leaves an open one before the step that switches merging on. checks.<system>.renovate-config holds this list equal to the pins in the shell.",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": ["d2", "likec4", "linear-cli", "mergify-cli-bin", "nix-fast-build", "uncomment-bin"],
+      "minimumReleaseAge": "3 days"
     }
   ]
 }

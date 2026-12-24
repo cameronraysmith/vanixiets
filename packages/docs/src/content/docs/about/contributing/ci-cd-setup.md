@@ -255,8 +255,8 @@ The programs (`modules/effects/vanixiets/flake-update.{nix,sh}`) run nixbot's ow
 `flake-update` takes every root input of `main`'s `flake.lock` except `playwright-web-flake` and `nixpkgs`; `flake-update-nixpkgs` takes `nixpkgs` alone, because a `nixpkgs` update can change stdenv and rebuild everything the hosts build, so it runs once a week, on Saturday an hour after the nightly run, which puts the nightly run's shorter builds ahead of the `nixpkgs` rebuild in nixbot's queue; an earlier update is run by hand with `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`.
 The selections are `flake.lib.flakeUpdateSelections`.
 When `main` already has an input's update, the branch is deleted; one failing input does not stop the others, and the run fails naming them.
-Pull requests are not auto-merged: a person enqueues them into gitea-mq, as Renovate's.
 nixbot reads the schedules in UTC with no time zone, so the nightly run starts at 03:00 New York time in winter and 04:00 in summer and the `nixpkgs` run at 04:00 and 05:00, before the working day; nixbot does not apply `lock` to scheduled effects, so a run that overruns the hour overlaps the next. magnetite's store collection (`harmonia-gc`) runs hourly, and builds go on while it deletes.
+Each run switches GitHub's auto-merge on for its pull requests, except the `nixbot` input's; [Which updates merge by themselves](#which-updates-merge-by-themselves) says what follows.
 
 Both write as the GitHub App `vanixiets-flake-updater`, whose commits carry the author and committer `vanixiets-flake-updater[bot] <246545483+vanixiets-flake-updater[bot]@users.noreply.github.com>`.
 Each run reads the App id and key (`FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY`), signs a nine-minute JWT with `gh-token`, looks up the App's installation on the repository named by the checkout's `origin`, and mints a one-hour installation token restricted to that repository with `contents` and `pull_requests` write.
@@ -278,7 +278,28 @@ To replace the key, generate a new one on the App's settings page, store it with
 
 The timer starts a run every hour at 17 minutes past, plus up to ten minutes of random delay, and systemd starts no second run while one is active.
 To run it now, `systemctl start renovate.service` on magnetite; `journalctl -u renovate.service` shows the run.
-Renovate pull requests go through nixbot like any other and are not enqueued automatically: a person enqueues each one into gitea-mq.
+Renovate pull requests go through nixbot like any other.
+
+### Which updates merge by themselves
+
+Renovate and the flake-update effects switch GitHub's auto-merge on for the pull requests they open, and gitea-mq takes one up once all its required checks are green; nobody presses anything.
+A merge changes no host: servers take a release a person signs, and a Mac takes its next activation.
+A red pull request never enters the queue, and one that fails inside a batch is put out of it with its auto-merge switched off.
+The queue stays the only way in, although Renovate also tries to merge a green pull request itself: the rulesets refuse it while the required `gitea-mq` check is missing, and gitea-mq posts that check on an ordinary pull request only after it has moved `main` to the tested batch, which already contains the pull request's commits.
+Auto-merge follows the branch, not one commit: a new head merges too once it is green, unless it arrives while the old one is queued, when gitea-mq switches auto-merge off.
+The updater switches auto-merge on again at its next run, and Renovate with its next commit to the branch; to put a pull request back sooner, once its failure is understood, run `gh pr merge <PR> --auto --rebase`.
+
+A person enqueues these:
+
+| Update | Why |
+|--------|-----|
+| Anything that writes `bun.lock`, the `playwright-web-flake` tag included | The site's deploy and the package releases run from it on each push to `main`, with the Cloudflare and GitHub tokens |
+| Pinned GitHub Actions | The test-cluster workflow runs them with the key that opens the repository's secrets |
+| The `nixbot` flake input | It holds the script that the next run executes with the updater's token; its source diff is read before it is enqueued |
+| Updates that wait for approval on the Dependency Dashboard | Approval opens the pull request; the review it asks for comes before enqueueing |
+
+The pinned packages of the developer shell run from a checkout of `main` as soon as it is entered, before any activation, so Renovate proposes their releases only when they are three days old, and never one without a date.
+`checks.<system>.renovate-config` holds that list equal to the pins the shell lists.
 
 Every commit Renovate pushes is complete, so nixbot passes it without a fix-up commit: post-upgrade tasks in `.github/renovate.json` run in the same branch before the commit.
 
@@ -315,7 +336,7 @@ Two limits hold that bound: the instance's `prCommitsPerRunLimit = 4` with one r
 The number of pin pull requests open at once is not limited (`prConcurrentLimit` and `branchConcurrentLimit` are 0).
 Since pin branches have no schedule, they can open and rebase during the flake-update effects' bursts, every day at 08:00 UTC and, for `nixpkgs`, on Saturday at 09:00 UTC.
 realize-pin's prefetches and hash builds run on magnetite inside the Renovate unit, under its `Nice = 10`, `CPUWeight = 20`, `MemoryHigh = 4G` and `MemoryMax = 8G`.
-Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to go green, and none is merged automatically: a person enqueues each into gitea-mq.
+Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to go green; [Which updates merge by themselves](#which-updates-merge-by-themselves) says which then merge.
 The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at most 2 pull requests per hour and 6 open, was superseded on 2026-11-25 by the hourly cadence above (design D7 of the `automate-package-version-bumps` change).
 
 greptimedb-bin, which runs as `services.greptimedb.package` on magnetite, gets no branch until its update is approved on Renovate's Dependency Dashboard; the review it needs before approval and before enqueueing is in [Bumping a package](/development/operations/bump-procedure/#2-realize-a-version).
