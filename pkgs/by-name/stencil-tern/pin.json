@@ -1,7 +1,7 @@
 {
   "name": "stencil-tern",
-  "version": "1.0.1",
-  "realizedVersion": "1.0.1",
+  "version": "1.0.3",
+  "realizedVersion": "1.0.3",
   "source": {
     "vendorJson": {
       "url": "https://build.stencil.so/api/products/tern/latest/linux-x86_64",
@@ -13,14 +13,14 @@
       "fileValue": {
         "urlTemplate": "https://build.stencil.so/api/products/tern/versions/{version}/linux-x86_64",
         "regex": "[\\s\\S]*\"build\":\\{\"id\":\"([0-9]{8}-[0-9]{6}-[0-9a-f]+)\"[\\s\\S]*",
-        "value": "20261220-234644-5803524"
+        "value": "20261223-151650-8055aad"
       }
     },
     "sha256": {
       "fileValue": {
         "urlTemplate": "https://build.stencil.so/api/products/tern/versions/{version}/linux-x86_64",
         "regex": "[\\s\\S]*\"file\":\\{\"name\":\"Tern-[^\"]*-linux-x86_64\\.tar\\.gz\"[^{}]*\"sha256\":\"([0-9a-f]{64})\"[\\s\\S]*",
-        "value": "a9f4557a71b31d804125197492a7bf7c884b9b7b59ec417e95fae371815fdb71"
+        "value": "77304866b7adb9f7d01d32a61ab379934a70df38916190c36eefcf6e53a7049d"
       }
     }
   },
