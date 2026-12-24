@@ -18,6 +18,8 @@ A surface that lists a missing fragment or has no budget fails evaluation.
 The commit that raises a budget says what was added and why every session must load it, rather than a README or a skill holding it.
 `just agents context-sizes` prints every fragment's bytes and each total against its budget.
 A list that omits `core/010-context-composition` gets one line at its head saying that the file is generated, and `flake.lib.agentContext.profiles.<profile>.<surface>` replaces a surface's list in the homes that set `programs.agents-md.profile`.
+On workstations the `gemini` list leaves out `core/110-long-running-commands` for lack of room, a known loss: a Gemini session there is not told to capture a long command's output or to announce a long run.
+That list is a few bytes under its budget, so `agent-context-budgets` also stops an ordinary edit that lengthens one of its fragments: shorten the same fragment by as much, and leave the removal of a rule to its owner.
 
 omp gives its subagents no `AGENTS.md`, only `~/.omp/agent/RULES.md` and a project's `CLAUDE.md`.
 The same generator writes that `RULES.md` from the fragment lines whose beginnings a fragment's frontmatter lists under `ompSubagentRules`; mark a rule there when a subagent breaking it would harm work others share, destroy something or reach outside the machine.
@@ -52,3 +54,9 @@ The lighter human `agents` aggregate does not import it.
 Harness-specific modules, each configuring one agent's settings, hooks, MCP servers, and wrappers: `atomic/`, `claude-code/`, `codex/`, `omp/`, `opencode/`, `pi/`.
 
 Supporting tools these harnesses invoke: `moshi/` (session multiplexing), `tuicr/` (interactive diff review), `worktrunk/` (worktree management).
+
+## Review, cloud sessions and past sessions
+
+Diff review uses tuicr (`modules/home/ai/tuicr/` and the `tuicr` skill); hunk and its `hunk-review` skill were removed, and jj diffs page through delta.
+Claude Code cloud sessions are created and steered with `nix run .#claude-cloud-session` and the `sandbox-claude-cloud` skill; `modules/home/users/claude-sandbox/README.md` covers this repository's environments and setup step, and why transcript publishing is disabled (the repository is public).
+Past agent sessions are queryable read-only: `nix run .#obs-query` for SQL and full-text search over the `agent` database on magnetite, and `nix run .#langfuse-query` for trace trees, sessions and cost in Langfuse Cloud; "Querying agent sessions" in `packages/docs/src/content/docs/development/operations/fleet-observability.md` says which to use.
