@@ -24,10 +24,10 @@ let
       inherit signers;
     };
   };
-  # The pushOnly facts need the host's clan vars, which the minimal
-  # configuration has none of; the other cases judge that list.
+  # The activation files need the host's clan vars, which the minimal
+  # configuration has none of; other cases judge them.
   builtFacts =
-    name: hostConfig: self.lib.fleetConvergence.factsOf name hostConfig // { pushOnly = null; };
+    name: hostConfig: self.lib.fleetConvergence.factsOf name hostConfig // { activationFiles = [ ]; };
   # Minimal converging hosts built from flake.modules.<class>.fleet-convergence,
   # enrolled with the fixture signers; their facts are read as the machine
   # checks read a host's.
@@ -102,7 +102,6 @@ in
         waves = d.plan;
         enrolled = [ ];
         observeOnly = hosts;
-        pushOnlyHosts = hosts;
         inherit signers;
         steeringKeys = signers;
       };
@@ -161,17 +160,6 @@ in
               evalLock = false;
             }
         );
-      # Paths spelt without clan's layout: the judge compares lists only.
-      pushOnly = name: {
-        listed = [
-          "fixture/${name}/zfs/key"
-          "sops/machines/${name}"
-        ];
-        declared = [
-          "fixture/${name}/zfs/key"
-          "sops/machines/${name}"
-        ];
-      };
       hostsFacts = {
         magnetite = {
           class = "nixos";
@@ -194,7 +182,7 @@ in
         inherit (hostsFacts.${name}) class;
         configurationRevision = null;
         comin = cominOf hostsFacts.${name}.class hostsFacts.${name}.wave;
-        pushOnly = pushOnly name;
+        activationFiles = [ ];
       };
       hostSigners = signers;
       # A pyrite whose declared signers and allowed-signers file are both
@@ -211,6 +199,11 @@ in
         {
           isEnrolled ? true,
           signers ? hostSigners,
+          isObserveOnly ? false,
+          gateWaits ? [
+            "needs-push"
+            "machine-key"
+          ],
           edit ? facts: facts,
           comin ? null,
         }:
@@ -227,6 +220,8 @@ in
                 gate
                 health
                 signersRestart
+                isObserveOnly
+                gateWaits
                 ;
               inherit (hostsFacts.${name}) wave;
               facts =
@@ -237,33 +232,33 @@ in
             };
         };
       setComin = attrs: c: c // attrs;
-      # Pyrite with its machine key alone listed, and as declared what the
-      # push-only derivation reads from one generator whose secret file is
-      # needed for `phase`.
+      # Pyrite, not enrolled, with one generator whose secret file is needed for
+      # `phase`, read by `filesFrom`.
       phaseCase =
-        names: phase:
+        names: phase: filesFrom:
         hostCase "pyrite" names {
+          isEnrolled = false;
           edit =
             f:
             f
             // {
-              pushOnly = {
-                listed = [
-                  "sops/machines/pyrite"
-                  "sops/secrets/pyrite-age.key"
-                ];
-                declared = d.pushOnlyPathsFrom "pyrite" {
-                  disk = {
-                    share = false;
-                    files.passphrase = {
-                      secret = true;
-                      neededFor = phase;
-                    };
+              comin = null;
+              activationFiles = filesFrom "pyrite" {
+                disk = {
+                  share = false;
+                  files.passphrase = {
+                    secret = true;
+                    neededFor = phase;
                   };
                 };
               };
             };
         };
+      activationCase = phaseCase (self.lib.vars.relPath {
+        generator = "disk";
+        file = "passphrase";
+        machine = "pyrite";
+      }) "activation";
 
       cases = {
         plan-accepted = planCase null { };
@@ -492,37 +487,13 @@ in
           comin = setComin { gateScheduled = false; };
         };
         no-signer = signedBy [ ];
-        push-path-missing = hostCase "pyrite" "pyrite" {
-          edit =
-            f:
-            f
-            // {
-              pushOnly = f.pushOnly // {
-                listed = [ "sops/machines/pyrite" ];
-              };
-            };
+        gate-without-machine-key-wait = hostCase "pyrite" "pyrite" { gateWaits = [ "needs-push" ]; };
+        observed-gate-without-machine-key-wait = hostCase "pyrite" null {
+          isObserveOnly = true;
+          gateWaits = [ "needs-push" ];
         };
-        push-path-undeclared = hostCase "cinnabar" "cinnabar" {
-          isEnrolled = false;
-          edit =
-            f:
-            f
-            // {
-              comin = null;
-              pushOnly = f.pushOnly // {
-                listed = f.pushOnly.listed ++ [ "fixture/cinnabar/retired/key" ];
-              };
-            };
-        };
-
-        push-partitioning-file-accepted = phaseCase null "partitioning";
-        # The same file counted, as a derivation that counted
-        # partitioning-phase files would count the one above.
-        push-activation-file-counted = phaseCase (self.lib.vars.relPath {
-          generator = "disk";
-          file = "passphrase";
-          machine = "pyrite";
-        }) "activation";
+        activation-file = activationCase d.activationFilesFrom;
+        partitioning-file-accepted = phaseCase null "partitioning" d.activationFilesFrom;
 
         # What the fleet itself declares.
         declared-signers = {
@@ -558,6 +529,8 @@ in
               gate = lib.getExe packages.fleet-converge-gate;
               health = lib.getExe packages.fleet-converge-health;
               signersRestart = lib.getExe packages.fleet-converge-health.signers;
+              isObserveOnly = lib.elem name d.observeOnly;
+              gateWaits = packages.fleet-converge-gate.waitingValues;
             };
           inherit expected;
         };
@@ -578,7 +551,29 @@ in
           ++ lib.mapAttrsToList (case: c: {
             assertion = c.judge null == c.expected;
             message = "${case}: the judge gave ${builtins.toJSON (c.judge null)}, not ${builtins.toJSON c.expected}";
-          }) (lib.filterAttrs (_: c: c ? expected) cases);
+          }) (lib.filterAttrs (_: c: c ? expected) cases)
+          ++ [
+            {
+              assertion = (activationCase (_: _: [ ])).judge null == [ ];
+              message = "activation-file: a judge that reads no file finds the problem too";
+            }
+            {
+              assertion =
+                (builtins.fromJSON builtConfigs.pyrite.environment.etc.${d.gateConfigEtc}.text).keyFile
+                == "/fixture/key.txt";
+              message = "the gate's key file is not the one the host's configuration gives sops-nix";
+            }
+          ]
+          ++ map (
+            name:
+            let
+              inherit (d.gateConfigOf name "") keyJson;
+            in
+            {
+              assertion = builtins.pathExists (self + "/${keyJson}");
+              message = "the gate reads ${name}'s machine keys in ${keyJson}, which the repository lacks";
+            }
+          ) d.hosts;
       };
     };
 }

@@ -37,6 +37,8 @@
 # released by none.
 # A target that answers no SSH ends unreachable (5) before the commit is
 # evaluated: none of the resolve, cache and vars stand-ins may run (F83).
+# Machine key: a commit is deployed only to a target holding a key it names,
+# by the rows of _machine-key-rule.nix, which the gate's check runs too.
 # With deploysDarwin false, a deploy of the darwin target is refused (3)
 # naming the hand deploy, with no hold line appended and nothing run on it.
 # The deploy path itself is exercised by vmTests.x86_64-linux.fleet-deployer.
@@ -160,6 +162,17 @@
           deployingHost
           append
           ;
+      };
+      machineKeyRule = import ./_machine-key-rule.nix { inherit pkgs lib; };
+      # How the program words each refusal of the rule.
+      keyRefusals = {
+        noneInCommon = "not a key sops/machines/alpha/key.json names";
+        noKeyFile = "root@alpha holds no readable key in ";
+        unparsedKeyFile = "root@alpha holds no readable key in ";
+        noIdentity = "root@alpha holds no readable key in ";
+        emptyKeyJson = "sops/machines/alpha/key.json names no key";
+        noKeyJson = "the commit names no readable machine key for alpha";
+        keyJsonNotJson = "the commit names no readable machine key for alpha";
       };
       previousClosure = fixtureTarget.system "previous";
       deployedClosure = fixtureTarget.system "deployed";
@@ -952,6 +965,7 @@
           ln -s ${previousClosure} "$t/profile"
           ln -s ${deployedClosure} "$t/deploys"
           echo ${previousClosure} >"$t/boot"
+          cp ${machineKeyRule.files}/held/key.txt "$t/key.txt"
           printf '%s\n' ${
             lib.escapeShellArgs (
               [ ''{"host":"${host}","closure":"${previousClosure}","ts":"2026-11-29T12:00:00Z"}'' ] ++ seed
@@ -1674,7 +1688,7 @@
             git init --quiet -b main "$TMPDIR/forge"
             for machine in alpha beta; do
               mkdir -p "$TMPDIR/forge/sops/machines/$machine"
-              echo '[{"publickey":"${fixtureTarget.key}"}]' >"$TMPDIR/forge/sops/machines/$machine/key.json"
+              cp ${machineKeyRule.files}/held/key.json "$TMPDIR/forge/sops/machines/$machine/key.json"
             done
             git -C "$TMPDIR/forge" add sops
             git -C "$TMPDIR/forge" -c user.name=fixture -c user.email=fixture@localhost \
@@ -1710,6 +1724,60 @@
               wait "''${deploys[$i]}" || failed=1
               cat "$TMPDIR/deploys/$i.log"
             done
+
+            # key_row <program> <row> <taken> <reason>: a deploy of a commit
+            # with the row's key.json to a target with its key file. Prints
+            # what differs from the row.
+            mkdir "$TMPDIR/keys"
+            key_row() (
+              c=$(mktemp -d "$TMPDIR/keys/$2-XXXXXX")
+              t=$c/state/target
+              mkdir -p "$t"
+              ${target { host = "alpha"; }}
+              rm "$t/key.txt"
+              [ ! -e "${machineKeyRule.files}/$2/key.txt" ] || cp "${machineKeyRule.files}/$2/key.txt" "$t/key.txt"
+              git clone --quiet "$TMPDIR/forge" "$c/forge"
+              git -C "$c/forge" rm --quiet --cached sops/machines/alpha/key.json
+              rm "$c/forge/sops/machines/alpha/key.json"
+              if [ -e "${machineKeyRule.files}/$2/key.json" ]; then
+                cp "${machineKeyRule.files}/$2/key.json" "$c/forge/sops/machines/alpha/key.json"
+                git -C "$c/forge" add sops
+              fi
+              git -C "$c/forge" -c user.name=fixture -c user.email=fixture@localhost commit --quiet --allow-empty -m "$2"
+              jq --arg c "$c" '.stateDir = $c + "/state" | .runDir = $c + "/run" | .forge = $c + "/forge"' \
+                "$TMPDIR/deploy-config.json" >"$c/config.json"
+              status=0
+              FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="deploy alpha" "$1" op >"$c/out" 2>&1 || status=$?
+              line=$(tail -n 1 "$c/state/requests.jsonl")
+              activated=$(grep -cx DEPLOY "$t/commands" || true)
+              if [ "$3" = true ]; then
+                [ "$status $activated $(jq -r .outcome <<<"$line")" = "0 1 deployed" ]
+              else
+                [ "$status $activated $(jq -r .outcome <<<"$line")" = "3 0 refused" ] && [[ $(jq -r .reason <<<"$line") == *"$4"* ]]
+              fi || echo "machine key, $2: not as the row says (taken: $3): status $status, activated $activated, record $line, output: $(cat "$c/out")"
+              ! grep -r AGE-SECRET-KEY "$c/out" "$c/state/requests.jsonl" "$t/record" || echo "machine key, $2: an identity was written"
+            )
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: row: ''
+                key_row ${program} ${name} ${lib.boolToString row.taken} ${
+                  lib.escapeShellArg (if row.taken then "" else keyRefusals.${name})
+                } >"$TMPDIR/keys/${name}.log" 2>&1 &
+              '') machineKeyRule.rows
+            )}
+            # A program that reads the first identity alone fails the row whose
+            # second one is named.
+            cp ${program} "$TMPDIR/keys/program"
+            chmod +w "$TMPDIR/keys/program"
+            substituteInPlace "$TMPDIR/keys/program" --replace-fail 'set(held.stdout.split())' 'set(held.stdout.split()[:1])'
+            key_row "$TMPDIR/keys/program" secondNamed true "" >"$TMPDIR/keys/mutant" 2>&1 &
+            wait
+            for row in ${toString (lib.attrNames machineKeyRule.rows)}; do
+              if [ -s "$TMPDIR/keys/$row.log" ]; then cat "$TMPDIR/keys/$row.log"; failed=1; fi
+            done
+            grep -q '^machine key, secondNamed: not as the row says.*"outcome": *"refused"' "$TMPDIR/keys/mutant" || {
+              echo "a program that reads the first identity alone passes: $(cat "$TMPDIR/keys/mutant")"
+              failed=1
+            }
 
             ${together "program" null 1}
             ${together "reads-first" readsFirst 2}

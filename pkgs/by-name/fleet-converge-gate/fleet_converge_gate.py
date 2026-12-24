@@ -31,7 +31,8 @@ Modes:
   fleet-converge-gate --judge F    decide over the fixture F (JSON: config,
                                    facts, generation, now, record path, and
                                    optionally a git repository standing in
-                                   for comin's), append the decision's lines
+                                   for comin's, with which the key file is
+                                   read too), append the decision's lines
                                    to that record and print the decision as
                                    JSON; and, as the gate does, keep the
                                    refusal file and post, when the fixture's
@@ -61,6 +62,7 @@ from datetime import datetime, timezone
 
 from comin_idle_wait import WATCHERS, ending, running_watchers
 from start_up import convergence_line, report_start_up_failure, send_post, set_start_up
+from waiting_values import WAITING
 
 DEFAULT_CONFIG = "/etc/fleet-converge/gate.json"
 # The gate's own unit (NixOS) and launchd job (darwin), as
@@ -74,10 +76,6 @@ SUBMIT_POLL = 0.5
 # The longest a comin call made under the record's lock may take.
 COMIN_TIMEOUT = 5
 COMIN_FAILURES = (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError, AttributeError)
-# The push-only path list, read from the pending Main: commit's tree, as
-# advance-deploy reads it.
-PUSH_PATHS = "modules/lib/fleet-convergence-push-paths.json"
-
 # The keys each deploy record line kind carries: (required, optional).
 KINDS = {
     "activation": ({"host", "closure", "ts"}, {"kind", "previous_closure", "generation"}),
@@ -114,7 +112,7 @@ def kind_of(line):
     keys = set(line)
     if not required <= keys or not keys <= required | optional:
         return None
-    if kind == "waiting" and line["waiting"] != "needs-push":
+    if kind == "waiting" and line["waiting"] not in WAITING:
         return None
     return kind
 
@@ -196,44 +194,40 @@ def attributed_commit(entries):
     return None
 
 
-def pushed_since(entries, moment):
-    """Whether an activation newer than `moment` is a push deploy: its closure
-    is named by no convergence line."""
-    converged = {line["closure"] for kind, line, _ in entries if kind == "converged"}
-    return any(
-        kind == "activation" and ts > moment and line["closure"] not in converged
-        for kind, line, ts in entries
-    )
-
-
 def decide(config, facts, generation, entries_or_error, now):
     """The gate's decision.
 
-    config      host, laptop, observeOnly, nixbotMetrics, idleSeconds
+    config      host, laptop, observeOnly, nixbotMetrics, idleSeconds,
+                keyFile and keyJson
     facts       deploying (bool), watchers (the rollback watchers that run,
                 other than this generation's own, or None when they cannot be
                 read), watchersUnread (why not), activating (whether a system
                 is being activated), idleSeconds (number or None), onAC (bool
                 or None), queueDepth (number or None), headMain (sha or None),
                 descends ({sha: bool}: whether the generation's Main: commit
-                descends from or equals sha), needsPush ({sha: [host]}: the
-                hosts with a push-only path changed between sha and the Main:
-                commit),
-                mainTime (UTC string), and, after an evaluation on darwin,
-                pressureLevel and swapouts
+                descends from or equals sha), heldKeys (the public halves of
+                the identities in the host's key file, or None when they cannot
+                be derived), namedKeys (the machine keys the Main: commit names
+                for the host, or None when its file cannot be shown), and,
+                after an evaluation on darwin, pressureLevel and swapouts
     generation  {uuid, deploy, message} or None when nothing is pending
     entries     read_record's result, or an Unreadable
 
     Returns {accept, refusals: [[code, text]], append: [line], log: [text],
     watchers: [name], those that caused a refusal}.
-    The first refusal is the reason reported; `append` holds at most the
-    needs-push waiting line, written the first time a commit waits. With
+    The first refusal is the reason reported; `append` holds a waiting line
+    for each thing only a person can give the host that the commit waits for,
+    written the first time the commit waits for it. With
     nothing pending the decision logs nothing, since the timer runs the gate
     every 5 minutes.
     """
     host = config["host"]
     result = {"accept": False, "refusals": [], "append": [], "log": [], "watchers": []}
     refuse = lambda code, text: result["refusals"].append([code, text])  # noqa: E731
+
+    def wait(value):
+        if not any(kind == "waiting" and line["waiting"] == value and line["commit"] == main for kind, line, _ in entries):
+            result["append"].append({"host": host, "kind": "waiting", "waiting": value, "commit": main})
 
     if generation is None:
         return result
@@ -279,21 +273,31 @@ def decide(config, facts, generation, entries_or_error, now):
                 refuse("backward", f"no commit is attributed to the host and main {main[:12]} is not the deploy head's")
         elif facts.get("descends", {}).get(attributed) is not True:
             refuse("backward", f"main {main[:12]} does not descend from {attributed[:12]}, the host's newest attributed commit")
-        # A head's Needs-Push: names only what changed since the head before
-        # it, so the gate reads no trailer. A host with no attributed commit
-        # has no base for comin's ancestry check or the backward rule (a
-        # reinstall empties both), so it waits until a push attributes one;
-        # a push activation alone, which a reinstall also writes, ends no
-        # such wait.
-        pushed = [host] if attributed is None else facts.get("needsPush", {}).get(attributed)
-        if pushed is None:
-            refuse("needs-push-unknown", f"comin's repository cannot tell which push-only paths of {host} main {main[:12]} changes")
-        elif host in pushed:
-            main_time = facts.get("mainTime")
-            if attributed is None or main_time is None or not pushed_since(entries, parse_ts(main_time)):
-                refuse("needs-push", f"main {main[:12]} needs a push deploy to {host}")
-                if not any(kind == "waiting" and line["commit"] == main for kind, line, _ in entries):
-                    result["append"].append({"host": host, "kind": "waiting", "waiting": "needs-push", "commit": main})
+        # A host with no attributed commit has no base for comin's ancestry check
+        # or the backward rule (a reinstall empties both), so it waits until a
+        # push attributes one; an activation alone, which a reinstall also
+        # writes, ends no such wait.
+        # This wait is recorded before the machine key's on purpose: the alert
+        # rules read a host's newest waiting line, and a push ends this one only.
+        if attributed is None:
+            refuse("needs-push", f"no commit is attributed to {host}, which only a push deploy to it does")
+            wait("needs-push")
+        # The commit's secrets open with the machine key it names. Any identity
+        # counts: a replaced key stands before the earlier one, and either may
+        # be the one a head names. fleet-deploy-request refuses by the same
+        # rule, so a push does not end this wait, and no record line does.
+        # That the secrets at a commit are encrypted to the keys its key.json
+        # names is held by checks.x86_64-linux.sops-correspondence; without that
+        # check the file is only a claim.
+        held, named = facts.get("heldKeys"), facts.get("namedKeys")
+        if held is None:
+            refuse("machine-key-unknown", f"the public halves of the identities in {config['keyFile']} could not be derived")
+        elif named is None:
+            refuse("machine-key-unknown", f"comin's repository cannot show the keys {config['keyJson']} names at main {main[:12]}")
+        elif not set(held) & set(named):
+            short = lambda keys: ", ".join(k[:16] + "…" for k in keys) or "none"  # noqa: E731
+            refuse("machine-key", f"main {main[:12]} names the machine key {short(named)} for {host}, which holds {short(held)}")
+            wait("machine-key")
         if config.get("laptop"):
             idle, on_ac = facts.get("idleSeconds"), facts.get("onAC")
             if idle is None or idle < config["idleSeconds"]:
@@ -409,59 +413,36 @@ def pending_generation(state):
     return {"uuid": uuid, "deploy": "", "message": ""}
 
 
-def push_lists(git, commits):
-    """The push-only lists in the trees of `commits`, merged: host -> every
-    path any of them lists; None when one cannot be read."""
-    merged = {}
-    for commit in commits:
-        shown = git("show", f"{commit}:{PUSH_PATHS}")
-        if shown.returncode != 0:
-            return None
-        try:
-            listed = json.loads(shown.stdout)
-        except ValueError:
-            return None
-        for host, paths in listed.items():
-            merged.setdefault(host, set()).update(paths)
-    return merged
-
-
-def push_hosts(git, attributed, main):
-    """The hosts with a path, listed at `attributed` or at `main`, that
-    `git diff --no-renames attributed main` reports changed, matched as
-    advance-deploy matches (the listed path itself or a file under it), so a
-    file deleted from or moved out of a listed path counts; None when the
-    repository cannot tell."""
-    lists = push_lists(git, (attributed, main))
-    changed = git("diff", "--name-only", "-z", "--no-renames", attributed, main)
-    if lists is None or changed.returncode != 0:
-        return None
-    files = [f for f in changed.stdout.split("\0") if f]
-    return sorted(
-        host
-        for host, paths in lists.items()
-        if any(f == p or f.startswith(p.rstrip("/") + "/") for p in paths for f in files)
-    )
-
-
-def repository_facts(repo, main, entries):
-    """What the git repository `repo` tells about the Main: commit `main`:
-    its time, whether it descends from the host's attributed commit, and
-    whose push-only paths changed since that commit."""
+def repository_facts(repo, main, entries, key_json):
+    """What the git repository `repo` tells about the Main: commit `main`: the
+    machine keys its file `key_json` names, None when that cannot be shown, and
+    whether it descends from the host's attributed commit."""
     git = lambda *a: run("git", "-C", repo, *a, check=False)  # noqa: E731
-    facts = {}
-    shown = git("show", "-s", "--format=%cI", main)
-    if shown.returncode == 0:
-        facts["mainTime"] = format_ts(parse_ts(shown.stdout.strip()))
+    shown = git("show", f"{main}:{key_json}")
+    try:
+        named = sorted({entry["publickey"] for entry in json.loads(shown.stdout)}) if shown.returncode == 0 else None
+    except (ValueError, KeyError, TypeError):
+        named = None
+    facts = {"namedKeys": named}
     if isinstance(entries, Unreadable):
         return facts
     attributed = attributed_commit(entries)
     if attributed:
         facts["descends"] = {attributed: git("merge-base", "--is-ancestor", attributed, main).returncode == 0}
-        hosts = push_hosts(git, attributed, main)
-        if hosts is not None:
-            facts["needsPush"] = {attributed: hosts}
     return facts
+
+
+def held_keys(key_file):
+    """The public halves of the identities in the host's key file: none when
+    there is no file, None when they cannot be derived. What age-keygen says of
+    a file it cannot parse may quote an identity, so it is never written."""
+    try:
+        os.stat(key_file)
+        return run("age-keygen", "-y", key_file, timeout=COMIN_TIMEOUT).stdout.split()
+    except FileNotFoundError as e:
+        return [] if e.filename == key_file else None
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        return None
 
 
 def watch_id_of(uuid):
@@ -525,7 +506,8 @@ def host_facts(config, state, generation, entries, measured):
         facts["watchers"] = [w for w in watchers if w != own]
     main = main_of(generation.get("message"))
     if main and repo:
-        facts.update(repository_facts(repo, main, entries))
+        facts.update(repository_facts(repo, main, entries, config["keyJson"]))
+    facts["heldKeys"] = held_keys(config["keyFile"])
     # The newest head of the followed branch comin fetched, from its one remote.
     status = (state.get("fetcher") or {}).get("git_repository_status") or {}
     remotes = status.get("remotes") or []
@@ -574,7 +556,8 @@ def judge_fixture(path):
     facts = fixture["facts"]
     main = main_of((fixture.get("generation") or {}).get("message"))
     if main and fixture.get("repository"):
-        facts = {**facts, **repository_facts(fixture["repository"], main, entries)}
+        config = fixture["config"]
+        facts = {**facts, **repository_facts(fixture["repository"], main, entries, config["keyJson"]), "heldKeys": held_keys(config["keyFile"])}
     result = decide(fixture["config"], facts, fixture.get("generation"), entries, now)
     with open(record, "a") as f:
         for line in result["append"]:
@@ -588,8 +571,11 @@ def judge_fixture(path):
 REFUSAL_HINTS = {
     "hold": "It converges once the hold expires or the session that set it runs `ssh fleet-deployer release {host}`.",
     "watcher": "It converges once no rollback watcher runs.",
-    "needs-push": "Push-deploy it (just host update-ask {host}) to send its secrets; it then converges.",
     "activating": "It converges once that activation has ended.",
+    "needs-push": "Push-deploy it (just host update-ask {host}), which attributes a commit to it; it then converges.",
+    "machine-key": "If its key was replaced on purpose, `just host update-ask {host}` with a root key installs the one main names; "
+                   "otherwise find who changed {key_json}. A deploy by the fleet deployer refuses it too.",
+    "machine-key-unknown": "Run `age-keygen -y {key_file} >/dev/null` as root on {host}, and read {key_json} on main.",
     "nixbot-busy": "It converges once nixbot has no build pending or running.",
 }
 
@@ -623,7 +609,8 @@ def refusal_step(config, held, generation, result, now):
     host = config["host"]
     code, text = result["refusals"][0]
     main = (held["main"] or "?")[:12]
-    hint = REFUSAL_HINTS.get(code, "Read `comin status` on {host}.").format(host=host)
+    hint = REFUSAL_HINTS.get(code, "Read `comin status` on {host}.").format(
+        host=host, key_file=config["keyFile"], key_json=config["keyJson"])
     if code == "watcher" and result["watchers"]:
         hint += f" A watcher ends by itself; {ending(host, result['watchers'])}."
     message = (

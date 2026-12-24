@@ -118,7 +118,9 @@ let
         };
 
         environment.etc = {
-          ${fleetConvergence.gateConfigEtc}.text = builtins.toJSON (fleetConvergence.gateConfigOf name);
+          ${fleetConvergence.gateConfigEtc}.text = builtins.toJSON (
+            fleetConvergence.gateConfigOf name config.sops.age.keyFile
+          );
           ${fleetConvergence.healthConfigEtc}.text = builtins.toJSON (
             fleetConvergence.healthConfigOf name (
               if pkgs.stdenv.hostPlatform.isDarwin then "darwin" else "nixos"

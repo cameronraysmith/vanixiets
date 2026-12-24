@@ -1,15 +1,18 @@
 # checks.x86_64-linux.fleet-converge-gate: the gate's decision
 # (pkgs/by-name/fleet-converge-gate), run as built with `--judge` over
 # fixtures. The accepting fixture is a server host with no hold, a forward
-# commit, no push-only path changed since its attributed commit and no
-# rejection; each other case changes one input of it and must be refused
-# with that rule's reason, or, for the inputs a rule must not refuse (an
-# expired or released hold, another host's push-only change, each known line
-# kind), accepted. A hold is the base of the backward rule only once an
-# activation of its closure follows it.
-# Needs-push is also judged against a git repository standing in for
-# comin's, with deploy heads a host can sleep through, a host with no
-# attributed commit, and a path dropped from the push-only list.
+# commit, a key file holding the machine key the commit names and no
+# rejection; each other case changes one input of it and must be refused with
+# that rule's reason, or, for the inputs a rule must not refuse (an expired or
+# released hold, each known line kind), accepted. A hold is the base of the
+# backward rule only once an activation of its closure follows it.
+# The waits only a person ends are judged over real key files and a git
+# repository standing in for comin's: a machine key the commit names and the
+# host lacks, which ends when the key is there and not at a push; a replaced
+# key beside the earlier one; files re-encrypted without a change of key; a
+# key file or key.json that cannot be read; a host with no attributed commit.
+# The rows of _machine-key-rule.nix are the deployer's check's too.
+# No output may hold an identity. keyMutants names the mutant of each rule.
 # Then the gate runs whole, on the PATH of its unit and no other program,
 # against stand-ins for comin and systemd, with the
 # real deploy-record-append: a hold whose append holds the record's lock when
@@ -68,7 +71,6 @@ in
       c1 = "/nix/store/11111111111111111111111111111111-nixos-system-cinnabar";
       c2 = "/nix/store/22222222222222222222222222222222-nixos-system-cinnabar";
       now = "2026-11-30T12:00:00.000Z";
-      mainTime = "2026-11-30T09:00:00.000Z";
 
       message = extra: ''
         deploy: main ${m2}
@@ -139,13 +141,15 @@ in
           observeOnly = false;
           nixbotMetrics = null;
           idleSeconds = 1800;
+          keyFile = "/var/lib/sops-nix/key.txt";
+          keyJson = "sops/machines/cinnabar/key.json";
         };
         facts = {
           deploying = false;
           headMain = m2;
           descends.${m1} = true;
-          needsPush.${m1} = [ ];
-          inherit mainTime;
+          heldKeys = [ "age1fixture" ];
+          namedKeys = [ "age1fixture" ];
           watchers = [ ];
         };
         generation = {
@@ -272,19 +276,6 @@ in
           ];
           code = "rejected";
         };
-        needs-push-other-host = {
-          set.facts.needsPush.${m1} = [ "pyrite" ];
-          accept = true;
-        };
-        # The repository cannot tell what changed since the attributed m0.
-        needs-push-unknown = {
-          record = [
-            (activation c1 "2026-11-29T07:59:00Z")
-            (converged // { commit = m0; })
-          ];
-          set.facts.descends.${m0} = true;
-          code = "needs-push-unknown";
-        };
         # No attributed commit and a push activation after the commit: a
         # reinstall writes one too, so only an attributed commit ends the wait.
         unattributed-after-push = {
@@ -409,6 +400,13 @@ in
             }
             {
               host = "cinnabar";
+              kind = "waiting";
+              waiting = "machine-key";
+              commit = m1;
+              ts = "2026-11-30T10:45:00.000Z";
+            }
+            {
+              host = "cinnabar";
               kind = "rejected";
               rejected = deploy;
               commit = m0;
@@ -458,16 +456,15 @@ in
           || { echo "${name}: the record gained a line"; failed=1; }
       '';
 
-      needsPush = {
-        set.facts.needsPush.${m1} = [
-          "cinnabar"
-          "magnetite"
-        ];
+      # A file needed for partitioning, which only an install sends.
+      zfsKey = self.lib.vars.relPath {
+        generator = "zfs";
+        file = "key";
+        machine = "pyrite";
       };
       # The base fixture for the cases judged against a repository, whose
       # commits the check makes, so it sets their shas with jq.
       repositoryFixture = fixtureOf "repository" { };
-      pushLine = activation c2 "2026-11-30T09:30:00.000Z";
 
       # The gate run whole: comin's state with generation u-1 pending, which
       # the check copies to $TMPDIR/comin-state.json naming a repository at
@@ -560,6 +557,7 @@ in
             activationWait = 60;
             confirmWindow = 30;
             cominCommand = cominStub;
+            keyFile = "LIVE/key.txt";
             currentSystem = "LIVE/running";
             profile = "LIVE/profile";
             verdicts = "LIVE/verdicts";
@@ -568,7 +566,7 @@ in
         )
       );
       # The refusal file and post settings as a host renders them.
-      rendered = self.lib.fleetConvergence.gateConfigOf "cinnabar";
+      rendered = self.lib.fleetConvergence.gateConfigOf "cinnabar" "/var/lib/sops-nix/key.txt";
       heldRecord = recordOf "refusal-held" (baseRecord ++ [ (deployHold "2099-01-01T00:00:00.000Z" m1) ]);
       clearRecord = recordOf "refusal-clear" baseRecord;
       # Records each post as JSON with its exit status, which
@@ -682,6 +680,108 @@ in
           says = "overtaken: the hold landed before the pass ended";
         };
       };
+      machineKeyRule = import ./_machine-key-rule.nix { inherit pkgs lib; };
+      # How the gate judges each row of the rule.
+      keyVerdicts =
+        lib.mapAttrs (_: _: "accepted") (lib.filterAttrs (_: row: row.taken) machineKeyRule.rows)
+        // {
+          noneInCommon = "machine-key";
+          noKeyFile = "machine-key";
+          emptyKeyJson = "machine-key";
+          unparsedKeyFile = "machine-key-unknown";
+          noIdentity = "machine-key-unknown";
+          noKeyJson = "machine-key-unknown";
+          keyJsonNotJson = "machine-key-unknown";
+        };
+      # name -> { the texts replaced; their replacements; the key case that
+      # fails; what it says }.
+      keyMutants =
+        let
+          unattributed = "if attributed is None:\n            refuse(\"needs-push\"";
+          compared = "elif not set(held) & set(named):";
+        in
+        {
+          firstIdentity = {
+            from = [ "timeout=COMIN_TIMEOUT).stdout.split()\n    except FileNotFoundError" ];
+            to = [ "timeout=COMIN_TIMEOUT).stdout.split()[:1]\n    except FileNotFoundError" ];
+            case = "replaced";
+            says = "replaced: machine-key, not accepted";
+          };
+          pushEnds = {
+            from = [ compared ];
+            to = [
+              "elif not set(held) & set(named) and not any(k == \"activation\" and i and entries[i - 1][0] == \"hold\" for i, (k, _, _) in enumerate(entries)):"
+            ];
+            case = "pushed";
+            says = "pushed: accepted, not machine-key";
+          };
+          # What a gate reading the key.json of its own build would compare
+          # with: the one of the commit the host runs.
+          ownBuild = {
+            from = [ ''f"{main}:{key_json}"'' ];
+            to = [ ''f"{attributed_commit(entries)}:{key_json}"'' ];
+            case = "notHeld";
+            says = "notHeld: accepted, not machine-key";
+          };
+          pathDiff = {
+            from = [
+              unattributed
+              ''facts = {"namedKeys": named}''
+            ];
+            to = [
+              "if attributed is None or facts.get(\"changed\"):\n            refuse(\"needs-push\""
+              ''facts = {"namedKeys": named, "changed": bool(git("diff", "--name-only", attributed_commit(entries), main, "--", "sops/secrets").stdout)}''
+            ];
+            case = "otherFiles";
+            says = "otherFiles: needs-push, not accepted";
+          };
+          trailerRead = {
+            from = [ unattributed ];
+            to = [
+              "if host in str(trailers(generation[\"message\"]).get(\"needs-push\")):\n            refuse(\"needs-push\""
+            ];
+            case = "unattributed";
+            says = "unattributed: accepted, not needs-push";
+          };
+          identityWritten = {
+            from = [ "which holds {short(held)}\")" ];
+            to = [ "which holds {open(config['keyFile']).read()}\")" ];
+            case = "notHeld";
+            says = "notHeld: an identity was written";
+          };
+          parseErrorWritten = {
+            from = [ "could not be derived\")" ];
+            to = [ "could not be derived: {open(config['keyFile']).read()}\")" ];
+            case = "rule";
+            says = "unparsedKeyFile: an identity was written";
+          };
+          emptyListTaken = {
+            from = [ compared ];
+            to = [ "elif named and not set(held) & set(named):" ];
+            case = "rule";
+            says = "emptyKeyJson: accepted, not machine-key";
+          };
+          # The gate itself, whose package lacks age.
+          withoutAge = {
+            from = [ ];
+            to = [ ];
+            without = [ pkgs.age ];
+            case = "notHeld";
+            says = "notHeld: machine-key-unknown, not accepted";
+          };
+          waitsTwice = {
+            from = [ "if not any(kind == \"waiting\" and" ];
+            to = [ "if not any(False and" ];
+            case = "notHeld";
+            says = "notHeld: waiting lines";
+          };
+          oneWaitPerCommit = {
+            from = [ ''line["waiting"] == value and '' ];
+            to = [ "" ];
+            case = "unattributedNotHeld";
+            says = "unattributedNotHeld: waiting lines";
+          };
+        };
       refusalMutants = {
         noPost = {
           from = [ "if post is not None:" ];
@@ -734,6 +834,7 @@ in
               self'.packages.fleet-converge-gate
               self'.packages.deploy-record-append
               self'.packages.deploy-record-append.held
+              pkgs.age
               pkgs.flock
               pkgs.git
               pkgs.jq
@@ -759,71 +860,81 @@ in
             }
             ${lib.concatStrings (lib.mapAttrsToList run cases)}
 
-            # needs-push: refused twice with one waiting line, then accepted
-            # once a push deploy's activation follows the commit.
-            record=$TMPDIR/needs-push.jsonl
-            cp ${recordOf "needs-push" baseRecord} "$record"
-            chmod u+w "$record"
-            judge needs-push ${fixtureOf "needs-push" needsPush} false needs-push "" ""
-            judge needs-push ${fixtureOf "needs-push" needsPush} false needs-push "" ""
-            waiting=$(jq -c 'select(.kind == "waiting")' "$record")
-            [ "$waiting" = '{"host":"cinnabar","kind":"waiting","waiting":"needs-push","commit":"${m2}","ts":"${now}"}' ] \
-              || { echo "needs-push: waiting lines after two refusals: $waiting"; failed=1; }
-            echo ${lib.escapeShellArg (builtins.toJSON pushLine)} >>"$record"
-            judge needs-push ${fixtureOf "needs-push" needsPush} true "" "" ""
-            [ "$(jq -c 'select(.kind == "waiting")' "$record" | wc -l)" = 1 ] \
-              || { echo "needs-push: the accepting run appended a line"; failed=1; }
+            # Programs run from here on with the PATH of the gate's unit, on
+            # which systemd is a stand-in; its arming is slowed to widen the
+            # window between the record's read and comin's acceptance.
+            mkdir "$TMPDIR/bin"
+            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemctl-calls"\n[ "$1" = --failed ] && echo "old.service loaded failed failed Old"\n[ "$1" = list-units ] && [ -e "$TMPDIR/bus-down" ] && { cat "$TMPDIR/bus-down" >&2; exit 1; }\n[ "$1" = list-units ] && cat "$TMPDIR/watchers" 2>/dev/null\n[ "$1" = stop ] && rm -f "$TMPDIR/watchers"\nexit 0\n' >"$TMPDIR/bin/systemctl"
+            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemd-run-calls"\nsleep 1\n' >"$TMPDIR/bin/systemd-run"
+            chmod +x "$TMPDIR/bin/systemctl" "$TMPDIR/bin/systemd-run"
+            export PATH=$TMPDIR/bin:$PATH
+            export BUILDER_PATH=$PATH
+            ${host.unitPath}
+            unit_path "$TMPDIR/unit" ${host.pathOf "fleet-converge-gate"}
+            unit=$TMPDIR/unit
+            packaged=$(command -v fleet-converge-gate)
+            # on_unit <command>...: run with the PATH of the gate's unit alone.
+            on_unit() { PATH=$unit timeout 60 "$@"; }
+            for program in comin fleet-deploy-watch; do
+              [ -e "$unit/$program" ] || { echo "the gate's unit has no $program"; failed=1; }
+            done
 
-            # Against a repository standing in for comin's: main A, M3 that
-            # changes a push-only file of cinnabar, M5 that changes nothing
-            # listed, M6 that moves that file out of the list and M7 that drops
-            # sops/machines/cinnabar from the list and changes a file under it,
-            # and deploy heads D1 (A), D3 (M3, naming cinnabar), D5 (M5), D6
-            # and D7, all of a time after the base record.
+            # Main commits A; B, which names another machine key for cinnabar; C,
+            # which re-encrypts pyrite's stored key and changes a file only an
+            # install sends; one per row of _machine-key-rule.nix, with its
+            # key.json for cinnabar; and a deploy head of each. C's head carries
+            # a trailer the gate does not read.
             export HOME=$TMPDIR GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
             export GIT_AUTHOR_DATE=2026-11-30T09:00:00Z GIT_COMMITTER_DATE=2026-11-30T09:00:00Z
+            mkdir "$TMPDIR/keys"
+            age-keygen -pq=false -o "$TMPDIR/keys/old" 2>/dev/null
+            age-keygen -pq -o "$TMPDIR/keys/new" 2>/dev/null
             work=$TMPDIR/work
-            list=$work/modules/lib/fleet-convergence-push-paths.json
             git init -q -b main "$work"
-            mkdir -p "$work/modules/lib" "$work/sops/machines/cinnabar"
-            cp ${../lib/fleet-convergence-push-paths.json} "$list"
-            chmod u+w "$list"
-            echo 1 >"$work/sops/machines/cinnabar/key.json"
-            echo 1 >"$work/sops/machines/cinnabar/other.json"
-            echo 1 >"$work/README"
-            commit() { git -C "$work" add -A && git -C "$work" commit -q -m "$1" && git -C "$work" rev-parse HEAD; }
+            # name_key TREE FILE KEY: FILE in TREE names KEY's public half.
+            name_key() {
+              mkdir -p "$1/$(dirname "$2")"
+              jq -n --arg key "$(age-keygen -y "$TMPDIR/keys/$3")" '[{publickey: $key, type: "age"}]' >"$1/$2"
+            }
+            for host in cinnabar pyrite galena; do name_key "$work" "sops/machines/$host/key.json" old; done
+            mkdir -p "$work/sops/secrets" "$work/${zfsKey}"
+            echo 1 | tee "$work/sops/secrets/pyrite-age.key" >"$work/${zfsKey}/secret"
+            commit() { git -C "$work" add -A && git -C "$work" commit -q --allow-empty -m "$1" && git -C "$work" rev-parse HEAD; }
             # deploy_head MAIN [PARENT [TRAILER]]: a deploy commit of MAIN's tree.
             deploy_head() {
               git -C "$work" commit-tree "$1^{tree}" $([ -n "$2" ] && echo -p "$2") -p "$1" \
                 -m "deploy: main $1" -m "Main: $1$([ -n "$3" ] && printf '\n%s' "$3")"
             }
             A=$(commit A)
-            echo 2 >"$work/sops/machines/cinnabar/key.json"
-            M3=$(commit M3)
-            echo 2 >"$work/README"
-            M5=$(commit M5)
-            mkdir "$work/attic"
-            git -C "$work" mv sops/machines/cinnabar/key.json attic/key.json
-            M6=$(commit M6)
-            jq '.cinnabar -= ["sops/machines/cinnabar"]' "$list" >"$list.new"
-            mv "$list.new" "$list"
-            echo 2 >"$work/sops/machines/cinnabar/other.json"
-            M7=$(commit M7)
-            D1=$(deploy_head "$A")
-            D3=$(deploy_head "$M3" "$D1" "Needs-Push: cinnabar")
-            D5=$(deploy_head "$M5" "$D3")
-            D6=$(deploy_head "$M6" "$D5" "Needs-Push: cinnabar")
-            D7=$(deploy_head "$M7" "$D6" "Needs-Push: cinnabar")
-            git -C "$work" update-ref refs/heads/deploy "$D7"
+            name_key "$work" sops/machines/cinnabar/key.json new
+            B=$(commit B)
+            echo 2 | tee "$work/sops/secrets/pyrite-age.key" >"$work/${zfsKey}/secret"
+            C=$(commit C)
+            headA=$(deploy_head "$A")
+            headB=$(deploy_head "$B" "$headA")
+            headC=$(deploy_head "$C" "$headB" "Needs-Push: pyrite cinnabar")
+            declare -A mains heads
+            head=$headC
+            for row in ${toString (lib.attrNames machineKeyRule.rows)}; do
+              rm -f "$work/sops/machines/cinnabar/key.json"
+              [ ! -e "${machineKeyRule.files}/$row/key.json" ] || cat "${machineKeyRule.files}/$row/key.json" >"$work/sops/machines/cinnabar/key.json"
+              mains[$row]=$(commit "$row")
+              head=$(deploy_head "''${mains[$row]}" "$head")
+              heads[$row]=$head
+            done
+            git -C "$work" update-ref refs/heads/deploy "$head"
             git clone -q --bare "$work" "$TMPDIR/comin.git"
+
             # repo_case NAME HOST ATTRIBUTED HEAD: the fixture and record of
             # HOST pending deploy head HEAD, attributed to ATTRIBUTED by a
-            # convergence line, or to nothing when it is empty.
+            # convergence line, or to nothing when it is empty. Its key file is
+            # $TMPDIR/NAME.key.
             repo_case() {
-              jq --arg repo "$TMPDIR/comin.git" --arg host "$2" --arg deploy "$4" \
-                --arg message "$(git -C "$work" log -1 --format=%B "$4")" \
+              jq --arg repo "$TMPDIR/comin.git" --arg host "$2" --arg deploy "$4" --arg record "$TMPDIR/$1.jsonl" \
+                --arg key "$TMPDIR/$1.key" --arg message "$(git -C "$work" log -1 --format=%B "$4")" \
                 --arg head "$(git -C "$work" log -1 --format=%B "$4" | sed -n 's/^Main: //p')" '
-                  .repository = $repo | .config.host = $host | .facts.headMain = $head
+                  .repository = $repo | .config.host = $host | .facts.headMain = $head | .record = $record
+                  | .config.keyFile = $key | .config.keyJson = "sops/machines/" + $host + "/key.json"
                   | .generation.deploy = $deploy | .generation.message = $message
                 ' ${repositoryFixture} >"$TMPDIR/$1.fixture.json"
               jq -c --arg host "$2" '.host = $host' \
@@ -834,45 +945,169 @@ in
               fi
               cp "$TMPDIR/$1.jsonl" "$TMPDIR/$1.start.jsonl"
             }
-            # waiting_is NAME MAIN [HOST]: the record holds exactly one waiting
-            # line, HOST's (cinnabar's) for MAIN, in the format of the fixture runs.
-            waiting_is() {
-              waiting=$(jq -c 'select(.kind == "waiting")' "$TMPDIR/$1.jsonl")
-              [ "$waiting" = '{"host":"'"''${3:-cinnabar}"'","kind":"waiting","waiting":"needs-push","commit":"'"$2"'","ts":"${now}"}' ] \
-                || { echo "$1: waiting lines: $waiting"; failed=1; }
+            # verdict NAME WANT: $GATE judges the case NAME as WANT, `accepted`
+            # or every refusal's code, and writes no identity.
+            verdict() {
+              said=$(on_unit $GATE --judge "$TMPDIR/$1.fixture.json" 2>&1) || echo "$1: the gate failed: $said"
+              got=$(jq -r 'if .accept then "accepted" else [.refusals[][0]] | join(",") end' <<<"$said")
+              [ "$got" = "$2" ] || echo "$1: $got, not $2"
+              ! grep -q AGE-SECRET-KEY <<<"$said$(cat "$TMPDIR/$1.jsonl")" || echo "$1: an identity was written"
             }
+            # waiting_for NAME MAIN VALUE...: the record gained one waiting line
+            # of each VALUE for MAIN, and none else.
+            waiting_for() {
+              got=$(jq -r 'select(.kind == "waiting") | .host + " " + .waiting + " " + .commit + " " + .ts' "$TMPDIR/$1.jsonl")
+              want=$(for value in "''${@:3}"; do echo "$(jq -r .config.host "$TMPDIR/$1.fixture.json") $value $2 ${now}"; done)
+              [ "$got" = "$want" ] || echo "$1: waiting lines: $got"
+            }
+            unchanged() { cmp -s "$TMPDIR/$1.jsonl" "$TMPDIR/$1.start.jsonl" || echo "$1: the record changed: $(tail -n 1 "$TMPDIR/$1.jsonl")"; }
 
-            # cinnabar converged to A, slept through D3, which names it, and
-            # is pending D5, which does not: refused twice, one waiting line.
-            repo_case skipped-head cinnabar "$A" "$D5"
-            judge skipped-head "$TMPDIR/skipped-head.fixture.json" false needs-push "needs a push deploy to cinnabar" ""
-            judge skipped-head "$TMPDIR/skipped-head.fixture.json" false needs-push "" ""
-            waiting_is skipped-head "$M5"
+            # Refused twice, then accepted once the key is there, with no
+            # deploy in between.
+            notHeld() {
+              cat "$TMPDIR/keys/old" >"$TMPDIR/notHeld.key"
+              repo_case notHeld cinnabar "$A" "$headB"
+              verdict notHeld machine-key
+              verdict notHeld machine-key
+              waiting_for notHeld "$B" machine-key
+              for key in old new; do
+                [[ $said == *"$(age-keygen -y "$TMPDIR/keys/$key" | cut -c1-16)"* ]] || echo "notHeld: the refusal does not name the $key key: $said"
+              done
+              cat "$TMPDIR/keys/new" >>"$TMPDIR/notHeld.key"
+              verdict notHeld accepted
+              waiting_for notHeld "$B" machine-key
+            }
+            # A push deploy after the waiting line.
+            pushed() {
+              cat "$TMPDIR/keys/old" >"$TMPDIR/pushed.key"
+              repo_case pushed cinnabar "$A" "$headB"
+              verdict pushed machine-key
+              jq -c --arg commit "$A" 'if .kind == "hold" then .commit = $commit else . end' ${
+                recordOf "pushed" [
+                  (deployHold "2026-11-30T13:00:00.000Z" m1 // { ts = "2026-11-30T12:01:00.000Z"; })
+                  (activation c2 "2026-11-30T12:02:00.000Z")
+                  (release // { ts = "2026-11-30T12:03:00.000Z"; })
+                ]
+              } >>"$TMPDIR/pushed.jsonl"
+              verdict pushed machine-key
+              waiting_for pushed "$B" machine-key
+            }
+            replaced() {
+              cat "$TMPDIR/keys/new" "$TMPDIR/keys/old" >"$TMPDIR/replaced.key"
+              for head in "$headA" "$headB"; do
+                repo_case replaced cinnabar "$A" "$head"
+                verdict replaced accepted
+                unchanged replaced
+              done
+            }
+            otherFiles() {
+              cat "$TMPDIR/keys/old" >"$TMPDIR/otherFiles.key"
+              repo_case otherFiles pyrite "$A" "$headC"
+              verdict otherFiles accepted
+              unchanged otherFiles
+            }
+            # One waiting line for a missing key, and none where the keys cannot
+            # be compared.
+            rule() {
+              while read -r row want; do
+                rm -f "$TMPDIR/$row.key"
+                [ ! -e "${machineKeyRule.files}/$row/key.txt" ] || cat "${machineKeyRule.files}/$row/key.txt" >"$TMPDIR/$row.key"
+                repo_case "$row" cinnabar "$A" "''${heads[$row]}"
+                verdict "$row" "$want"
+                if [ "$want" = machine-key ]; then waiting_for "$row" "''${mains[$row]}" machine-key; else unchanged "$row"; fi
+              done <<<${
+                lib.escapeShellArg (
+                  lib.concatStringsSep "\n" (
+                    lib.mapAttrsToList (row: _: "${row} ${keyVerdicts.${row}}") machineKeyRule.rows
+                  )
+                )
+              }
+            }
+            unattributed() {
+              cat "$TMPDIR/keys/old" >"$TMPDIR/unattributed.key"
+              for host in cinnabar galena; do
+                repo_case unattributed "$host" "" "$headA"
+                verdict unattributed needs-push
+                verdict unattributed needs-push
+                waiting_for unattributed "$A" needs-push
+              done
+            }
+            # The commit already waits for a push when the key is found missing.
+            unattributedNotHeld() {
+              cat "$TMPDIR/keys/new" >"$TMPDIR/unattributedNotHeld.key"
+              repo_case unattributedNotHeld cinnabar "" "$headB"
+              verdict unattributedNotHeld needs-push
+              cat "$TMPDIR/keys/old" >"$TMPDIR/unattributedNotHeld.key"
+              verdict unattributedNotHeld needs-push,machine-key
+              verdict unattributedNotHeld needs-push,machine-key
+              waiting_for unattributedNotHeld "$B" needs-push machine-key
+            }
+            GATE=$packaged
+            for case in rule notHeld pushed replaced otherFiles unattributed unattributedNotHeld; do
+              "$case" >"$TMPDIR/key.log" 2>&1
+              if [ -s "$TMPDIR/key.log" ]; then
+                cat "$TMPDIR/key.log"
+                failed=1
+              fi
+            done
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: m: ''
+                cp "$source" "$TMPDIR/key-${name}.py"
+                chmod +w "$TMPDIR/key-${name}.py"
+                ${lib.concatStrings (
+                  lib.zipListsWith (f: t: ''
+                    substituteInPlace "$TMPDIR/key-${name}.py" --replace-fail ${lib.escapeShellArg f} ${lib.escapeShellArg t}
+                  '') m.from m.to
+                )}
+                GATE="${lib.getExe pkgs.python3} $TMPDIR/key-${name}.py"
+                unit=$TMPDIR/unit:${
+                  lib.makeBinPath (lib.subtractLists (m.without or [ ]) self'.packages.fleet-converge-gate.tools)
+                }
+                ${m.case} >"$TMPDIR/key.log" 2>&1
+                if grep -qF ${lib.escapeShellArg m.says} "$TMPDIR/key.log"; then
+                  echo ${lib.escapeShellArg "key mutant ${name} rejected: ${m.says}"}
+                else
+                  echo "key mutant ${name} is not told apart on ${m.case}: $(cat "$TMPDIR/key.log")"
+                  failed=1
+                fi
+              '') keyMutants
+            )}
+            unit=$TMPDIR/unit
 
-            # pyrite at A pending D5: none of its push-only paths changed.
-            repo_case not-named pyrite "$A" "$D5"
-            judge not-named "$TMPDIR/not-named.fixture.json" true "" "" ""
-            cmp -s "$TMPDIR/not-named.jsonl" "$TMPDIR/not-named.start.jsonl" || { echo "not-named: the record changed"; failed=1; }
-
-            # No attributed commit: cinnabar and galena, which the list gives
-            # no path, both wait for a push at D5, whose trailer names nobody.
-            repo_case unattributed cinnabar "" "$D5"
-            judge unattributed "$TMPDIR/unattributed.fixture.json" false needs-push "" ""
-            waiting_is unattributed "$M5"
-            repo_case unattributed-unlisted galena "" "$D5"
-            judge unattributed-unlisted "$TMPDIR/unattributed-unlisted.fixture.json" false needs-push "" ""
-            waiting_is unattributed-unlisted "$M5" galena
-
-            # cinnabar at M5 pending D6, which moves its push-only file out.
-            repo_case renamed-out cinnabar "$M5" "$D6"
-            judge renamed-out "$TMPDIR/renamed-out.fixture.json" false needs-push "" ""
-            waiting_is renamed-out "$M6"
-
-            # cinnabar at M6 pending D7, which drops the path from the list in
-            # the commit that changes the file under it.
-            repo_case dropped-from-list cinnabar "$M6" "$D7"
-            judge dropped-from-list "$TMPDIR/dropped-from-list.fixture.json" false needs-push "" ""
-            waiting_is dropped-from-list "$M7"
+            # waits GATE VALUE...: GATE reads a waiting line of each VALUE, and
+            # of no other. The package states the values to evaluation.
+            waits() {
+              gate=$1
+              shift
+              for value in "$@" other; do
+                jq -c --arg waiting "$value" '.waiting = $waiting' <<<${
+                  lib.escapeShellArg (
+                    builtins.toJSON {
+                      host = "cinnabar";
+                      kind = "waiting";
+                      commit = m1;
+                      ts = "2026-11-30T10:40:00.000Z";
+                    }
+                  )
+                } | cat ${recordOf "waits" baseRecord} - >"$TMPDIR/waits.jsonl"
+                jq --arg record "$TMPDIR/waits.jsonl" '.record = $record' ${fixtureOf "waits" { }} >"$TMPDIR/waits.json"
+                want=true
+                [ "$value" != other ] || want=false
+                [ "$($gate --judge "$TMPDIR/waits.json" | jq .accept)" = "$want" ] || echo "waits: a waiting line of $value is not read as stated"
+              done
+            }
+            stated=(${lib.escapeShellArgs self'.packages.fleet-converge-gate.waitingValues})
+            waits fleet-converge-gate "''${stated[@]}" >"$TMPDIR/waits.log"
+            if [ -s "$TMPDIR/waits.log" ]; then cat "$TMPDIR/waits.log"; failed=1; fi
+            # waits_mutant NAME TO SAYS VALUE...: the judge's test replaced.
+            waits_mutant() {
+              sed "s/line\[\"waiting\"\] not in WAITING/$2/" "$source" >"$TMPDIR/$1.py"
+              cmp -s "$source" "$TMPDIR/$1.py" && { echo "$1: the mutant is the gate itself"; failed=1; }
+              waits "python3 $TMPDIR/$1.py" "''${@:4}" >"$TMPDIR/$1.log"
+              if grep -qF "$3" "$TMPDIR/$1.log"; then echo "waits mutant $1 rejected: $3"; else echo "waits mutant $1 is not told apart"; failed=1; fi
+            }
+            waits_mutant statesMore 'line["waiting"] != "needs-push"' "line of machine-key is not" needs-push machine-key
+            waits_mutant statesLess False "line of other is not" "''${stated[@]}"
 
             # mutant NAME CASE [FROM TO]...: the gate with each FROM replaced
             # by its TO accepts CASE's first judgement, which the gate refuses.
@@ -892,19 +1127,6 @@ in
               python3 "$TMPDIR/$name.py" --judge "$TMPDIR/$name.json" | jq -e '.accept' >/dev/null \
                 || { echo "$name: the mutant is not told apart on $case"; failed=1; }
             }
-            pushed='[host] if attributed is None else facts.get("needsPush", {}).get(attributed)'
-            trust='[h for v in trailers(generation["message"]).get("needs-push", []) for h in v.split()]'
-            mutant trailer-only skipped-head "$pushed" "$trust"
-            mutant unattributed-trailer unattributed '[host] if attributed is None' "$trust if attributed is None"
-            # The split by push-only paths: an unattributed host waits only
-            # when the Main: commit's list gives it a path.
-            mutant unattributed-split unattributed-unlisted \
-              '[host] if attributed is None' 'facts.get("needsPush", {}).get("") if attributed is None' \
-              'attributed is None or main_time' 'main_time' \
-              $'            facts["needsPush"] = {attributed: hosts}\n' \
-              $'            facts["needsPush"] = {attributed: hosts}\n    else:\n        lists = push_lists(git, (main,)) or {}\n        facts["needsPush"] = {"": sorted(h for h, p in lists.items() if p)}\n'
-            mutant pending-tree-only dropped-from-list 'push_lists(git, (attributed, main))' 'push_lists(git, (main,))'
-            mutant renames-followed renamed-out '"--no-renames", ' ""
             # An older hold that stands, and another watcher.
             cp ${fixtureOf "older-hold" { }} "$TMPDIR/older-hold.fixture.json"
             cat ${recordOf "older-hold" olderHoldRecord} >"$TMPDIR/older-hold.start.jsonl"
@@ -991,16 +1213,26 @@ in
             }
             refusal_sequence fleet-converge-gate ${rendered.refusal} >"$TMPDIR/refusal.log"
             if [ -s "$TMPDIR/refusal.log" ]; then cat "$TMPDIR/refusal.log"; failed=1; fi
-            # A lasting refusal for another's watcher posts the command that
-            # ends it.
-            jq '.facts.watchers = ["fleet-deploy-watch-0123456789ab"]' "$REFUSAL_ROOT/fixture.json" >"$REFUSAL_ROOT/watched.json"
-            rm -f "$REFUSAL_ROOT$REFUSAL" "$REFUSAL_ROOT/posts"
-            for at in 2026-11-30T21:00:00.000Z 2026-11-30T22:00:01.000Z; do
-              jq --arg now "$at" '.now = $now' "$REFUSAL_ROOT/watched.json" >"$REFUSAL_ROOT/fixture.json"
-              fleet-converge-gate --judge "$REFUSAL_ROOT/fixture.json" >/dev/null
-            done
-            jq -se 'length == 1 and (.[0].message | contains("to end the watcher on purpose, run as root on cinnabar: systemctl stop fleet-deploy-watch-0123456789ab;"))' \
-              "$REFUSAL_ROOT/posts" >/dev/null || { echo "refusal: the watcher post: $(cat "$REFUSAL_ROOT/posts" 2>/dev/null)"; failed=1; }
+            # advises FILTER TEXT...: the post of a lasting refusal, of the
+            # fixture changed by FILTER, contains each TEXT, what to do about it.
+            cp "$REFUSAL_ROOT/fixture.json" "$REFUSAL_ROOT/idle.json"
+            advises() {
+              rm -f "$REFUSAL_ROOT$REFUSAL" "$REFUSAL_ROOT/posts"
+              cp ${clearRecord} "$REFUSAL_ROOT/advised.jsonl"
+              chmod +w "$REFUSAL_ROOT/advised.jsonl"
+              for at in 2026-11-30T21:00:00.000Z 2026-11-30T22:00:01.000Z; do
+                jq --arg now "$at" --arg record "$REFUSAL_ROOT/advised.jsonl" ".now = \$now | .record = \$record | .config.laptop = false | $1" \
+                  "$REFUSAL_ROOT/idle.json" >"$REFUSAL_ROOT/fixture.json"
+                fleet-converge-gate --judge "$REFUSAL_ROOT/fixture.json" >/dev/null
+              done
+              for text in "''${@:2}"; do
+                jq -se --arg text "$text" 'length == 1 and (.[0].message | contains($text))' "$REFUSAL_ROOT/posts" >/dev/null \
+                  || { echo "refusal: the post does not say $text: $(cat "$REFUSAL_ROOT/posts" 2>/dev/null)"; failed=1; }
+              done
+            }
+            advises '.facts.watchers = ["fleet-deploy-watch-0123456789ab"]' \
+              "to end the watcher on purpose, run as root on cinnabar: systemctl stop fleet-deploy-watch-0123456789ab;"
+            advises '.facts.heldKeys = []' "just host update-ask cinnabar" "with a root key" "sops/machines/cinnabar/key.json"
             # A refusal file under /run, which a restart empties.
             refusal_sequence fleet-converge-gate /run/fleet-converge/refusal.json >"$TMPDIR/refusal-run.log"
             if grep -q 'refusal: the refusal file did not survive a restart' "$TMPDIR/refusal-run.log"; then
@@ -1033,26 +1265,9 @@ in
               '') refusalMutants
             )}
 
-            # The gate run whole, with systemd's arming slowed to widen the
-            # window between the record's read and comin's acceptance.
-            mkdir "$TMPDIR/bin"
-            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemctl-calls"\n[ "$1" = --failed ] && echo "old.service loaded failed failed Old"\n[ "$1" = list-units ] && [ -e "$TMPDIR/bus-down" ] && { cat "$TMPDIR/bus-down" >&2; exit 1; }\n[ "$1" = list-units ] && cat "$TMPDIR/watchers" 2>/dev/null\n[ "$1" = stop ] && rm -f "$TMPDIR/watchers"\nexit 0\n' >"$TMPDIR/bin/systemctl"
-            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemd-run-calls"\nsleep 1\n' >"$TMPDIR/bin/systemd-run"
-            chmod +x "$TMPDIR/bin/systemctl" "$TMPDIR/bin/systemd-run"
-            export PATH=$TMPDIR/bin:$PATH
-            export BUILDER_PATH=$PATH
-            ${host.unitPath}
-            unit_path "$TMPDIR/unit" ${host.pathOf "fleet-converge-gate"}
-            unit=$TMPDIR/unit
-            packaged=$(command -v fleet-converge-gate)
-            # on_unit <command>...: run with the PATH of the gate's unit alone.
-            on_unit() { PATH=$unit timeout 60 "$@"; }
-            for program in comin fleet-deploy-watch; do
-              [ -e "$unit/$program" ] || { echo "the gate's unit has no $program"; failed=1; }
-            done
+            # The gate run whole.
             git init -q -b main "$TMPDIR/live-repo"
-            mkdir -p "$TMPDIR/live-repo/modules/lib"
-            echo '{"pyrite": ["sops/machines/pyrite"]}' >"$TMPDIR/live-repo/modules/lib/fleet-convergence-push-paths.json"
+            name_key "$TMPDIR/live-repo" sops/machines/cinnabar/key.json old
             git -C "$TMPDIR/live-repo" add -A
             git -C "$TMPDIR/live-repo" commit -q -m live
             live_main=$(git -C "$TMPDIR/live-repo" rev-parse HEAD)
@@ -1067,6 +1282,7 @@ in
             mkdir -p "$TMPDIR/live/verdicts" "$TMPDIR/live/running-system" "$TMPDIR/live/start-up-system"
             ln -s running-system "$TMPDIR/live/running"
             ln -s start-up-system "$TMPDIR/live/profile"
+            cp "$TMPDIR/keys/old" "$TMPDIR/live/key.txt"
             live() {
               rm -f "$TMPDIR/watchers" "$TMPDIR/systemd-run-calls" "$TMPDIR/systemctl-calls"
               rm -f "$TMPDIR/events" "$TMPDIR/status-reads" "$TMPDIR/race" "$TMPDIR/append-on-accept" "$TMPDIR/starts-after" "$TMPDIR/hang-recheck" "$TMPDIR/submit-after" "$TMPDIR/after-build.json" "$TMPDIR/arm/failed.json"

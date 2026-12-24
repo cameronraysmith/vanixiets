@@ -12,6 +12,7 @@
 #   failed-services          what `systemctl --failed` lists
 #   scenario                 what the watcher does with the confirmation:
 #                            `confirmed`, `rolls-back` or `stays`
+#   key.txt                  the machine key file
 #   switch.lock              switch-to-configuration's own lock
 #   fail                     the step that fails: `arm`, `before`, `after` or
 #                            `unreadable` of the activation, `profile`, `boot`,
@@ -91,9 +92,6 @@ let
       *) exit 2 ;;
     esac
   '';
-  # The machine key, on the target and in the commit.
-  key = "age1fixture";
-  age = pkgs.writeShellScriptBin "age-keygen" "echo ${key}";
   # A NixOS or darwin system, as far as a deploy uses one.
   system =
     name:
@@ -113,7 +111,7 @@ let
         ln -sfn "$(readlink -f "$STATE/deploys")" "$STATE/profile"
         exec ${activate} "$(readlink -f "$STATE/deploys")"
       ''} $out/sw/bin/darwin-rebuild
-      ln -s ${pkgs.writeShellScript "fixture-target-nix" "echo ${age}"} $out/sw/bin/nix
+      ln -s ${pkgs.writeShellScript "fixture-target-nix" "echo ${pkgs.age}"} $out/sw/bin/nix
     ''}";
   programs = pkgs.symlinkJoin {
     name = "fixture-target-programs";
@@ -189,8 +187,8 @@ let
   };
 in
 {
-  inherit system key;
-  agePackage = "${age}";
+  inherit system;
+  agePackage = "${pkgs.age}";
   # The deployer's own `nix`, for a darwin target's source.
   nix = pkgs.writeShellScriptBin "nix" ''
     case $1 in
@@ -231,6 +229,7 @@ in
     command=''${command//\/run\/current-system/$STATE/current}
     command=''${command//\/nix\/var\/nix\/profiles\/system/$STATE/profile}
     command=''${command//\/var\/log\/deploy-record.jsonl/$STATE/record}
+    command=''${command//\/var\/lib\/sops-nix\/key.txt/$STATE/key.txt}
     command=''${command//\/etc\/fleet-deploy-watch/$STATE/etc}
     command=''${command//\/run\/nixos\/switch-to-configuration.lock/$STATE/switch.lock}
     command=''${command//\/var\/run\/fleet-deploy/$STATE/watch}

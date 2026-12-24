@@ -11,7 +11,8 @@
 # release by hand, and takes and refuses heads signed by a
 # key that releases, a rollback and a push deploy add to and remove from its
 # allowed-signers file, with nothing in the script restarting comin. One
-# release carries a secret the target cannot decrypt.
+# release names a machine key the target gets only later, and one carries a
+# secret the target cannot decrypt although it holds the key the release names.
 # Only the remote, poller period, signer, windows, settle, probes and the
 # recording ntfy-send are the test's; the gate's timer is off, so every
 # judgement comes from comin's post-build command or a case starting it. Two
@@ -157,7 +158,7 @@
             }) (lib.attrValues (e.i.inputs or { }));
         }
       );
-      # Two throwaway age keys and a secret encrypted to the first alone.
+      # Two throwaway age keys, the key.json naming each and a secret encrypted to the first alone.
       machineKeys =
         pkgs.runCommand "fleet-convergence-test-machine-keys"
           {
@@ -171,6 +172,9 @@
             mkdir $out
             age-keygen -o $out/key.txt 2>/dev/null
             age-keygen -o $out/other.txt 2>/dev/null
+            for name in key other; do
+              printf '[{"publickey":"%s","type":"age"}]' "$(age-keygen -y $out/$name.txt)" >$out/$name.json
+            done
             printf 'fixture: secret-value\n' >plain.yaml
             sops --config /dev/null encrypt --age "$(age-keygen -y $out/key.txt)" plain.yaml >$out/secret.yaml
           '';
@@ -321,6 +325,7 @@
                 self.modules.nixos.deploy-record
                 self.modules.nixos.nix-eval-lock
                 self.modules.nixos.fleet-convergence
+                self.inputs.sops-nix.nixosModules.sops
                 offline
               ];
               vanixiets.fleetConvergence = {
@@ -345,7 +350,7 @@
               ];
               environment.etc.${fleetConvergence.gateConfigEtc}.text = lib.mkForce (
                 builtins.toJSON (
-                  fleetConvergence.gateConfigOf "target"
+                  fleetConvergence.gateConfigOf "target" config.sops.age.keyFile
                   // {
                     activationWait = 120;
                     # The health check's verdict comes about 10 s after the
@@ -376,6 +381,11 @@
                 serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
               };
               services.openssh.enable = true;
+              sops = {
+                age.keyFile = "/var/lib/sops-nix/key.txt";
+                age.sshKeyPaths = [ ];
+                gnupg.sshKeyPaths = [ ];
+              };
               environment.systemPackages = [
                 pkgs.fleet-deploy-watch
                 pkgs.jq
@@ -430,15 +440,11 @@
                 # it accepts a second signer, which changes comin's own unit,
                 # and installs a secret, which fails with the other key.
                 addsSigner.configuration = {
-                  imports = [ self.inputs.sops-nix.nixosModules.sops ];
                   environment.etc.${fleetConvergence.allowedSignersEtc}.text = lib.mkForce (signersFile [
                     signer
                     addedSigner
                   ]);
                   sops = {
-                    age.keyFile = "/var/lib/sops-nix/key.txt";
-                    age.sshKeyPaths = [ ];
-                    gnupg.sshKeyPaths = [ ];
                     # The secret file is a build output; validating it would
                     # read it during evaluation.
                     validateSopsFiles = false;
@@ -487,23 +493,22 @@
                 " && git init -q -b main /srv/work && cd /srv/work && git config user.email t@t && git config user.name t"
                 " && git remote add origin /srv/forge.git"
                 " && cp ${fixtureFlake} flake.nix && cp ${fixtureLock} flake.lock && chmod u+w flake.nix flake.lock"
-                " && mkdir -p modules/lib && echo '{}' > modules/lib/fleet-convergence-push-paths.json"
+                " && mkdir -p sops/machines/target && cp ${machineKeys}/key.json sops/machines/target/key.json"
             )
             target.succeed("install -d -m 700 /var/lib/sops-nix && install -m 600 ${machineKeys}/key.txt /var/lib/sops-nix/key.txt")
             # The first system in the profile, as an installer leaves it.
             INSTALLED = target.succeed("readlink -f /run/current-system").strip()
             target.succeed(f"nix-env -p /nix/var/nix/profiles/system --set {INSTALLED}")
 
-            def main_commit(name, system, push=False):
+            def main_commit(name, system, key=None):
                 """A commit of main naming `system`: system.json for the
                 fixture flake, closure for the deployer's stand-ins, and with
-                `push` a push-only path for the target, listed and written."""
+                `key` another machine key for the target from here on."""
                 spec = {"spec": system["spec"], "mark": system["mark"]}
-                listed = "printf %s '{\"target\": [\"push/target\"]}' > modules/lib/fleet-convergence-push-paths.json"
                 deployer.succeed(
                     f"cd /srv/work && printf %s {shlex.quote(json.dumps(spec))} > system.json"
                     f" && printf %s {system['out']} > closure"
-                    + (f" && {listed} && mkdir -p push/target && printf %s {name} > push/target/key" if push else "")
+                    + (f" && cp ${machineKeys}/{key}.json sops/machines/target/key.json" if key else "")
                     + f" && git add -A && git commit -q -m {name} && git push -q origin HEAD:main"
                 )
                 return deployer.succeed("git -C /srv/work rev-parse HEAD").strip()
@@ -761,25 +766,29 @@
                 await_refused(m2, "backward")
                 assert current() == HELD
 
-            with subtest("a head that needs a push waits with one waiting line"):
-                # mp changes the target's push-only path and its head names no
-                # host: the gate's diff from the attributed mb refuses it.
-                mp = main_commit("needs-push", v1, push=True)
-                advance(mp)
-                await_refused(mp, "needs-push")
+            with subtest("a head naming a machine key the host lacks waits until the key is there"):
+                mk = main_commit("other-key", v1, key="other")
+                dk = advance(mk)
+                await_refused(mk, "machine-key:")
                 judge()
-                assert refusals(mp, "needs-push") == 2
-                waiting = [l for l in kind("waiting") if l["commit"] == mp]
-                assert len(waiting) == 1 and waiting[0]["waiting"] == "needs-push", kind("waiting")
+                assert refusals(mk, "machine-key:") == 2
+                waiting = [l for l in kind("waiting") if l["commit"] == mk]
+                assert len(waiting) == 1 and waiting[0]["waiting"] == "machine-key", kind("waiting")
                 assert current() == HELD
-                # A push deploy of a commit after mp is attributed, so the
-                # next head has no push-only change since it.
-                main_commit("pushed", HELD_SYSTEM)
-                request("deploy target --session a", 0)
-                request("release target --session a", 0)
+                # As a replacement leaves the file: the new key first, then the
+                # earlier one, which later heads name again and which opens the
+                # secret one of them carries.
+                target.succeed("cat ${machineKeys}/other.txt ${machineKeys}/key.txt > /run/keys.txt && install -m 600 /run/keys.txt /var/lib/sops-nix/key.txt")
+                judge()
+                await_current(v1["out"])
+                assert await_converged(mk)["converged"] == dk
+                assert len([l for l in kind("waiting") if l["commit"] == mk]) == 1
+                target.fail("grep -r AGE-SECRET-KEY /var/log/fleet-converge-gate.log /var/log/deploy-record.jsonl")
+                target.fail("journalctl --no-pager | grep -F AGE-SECRET-KEY")
+                await_watcher_end()
 
             with subtest("a request during a convergence waits for comin to go idle"):
-                mc = main_commit("v2-again", v2)
+                mc = main_commit("v2-again", v2, key="key")
                 advance(mc)
                 target.wait_until_succeeds("comin status --json | jq -e '.deployer.is_deploying == true'", timeout=120)
                 main_commit("held-mid", HELD_SYSTEM)
@@ -919,7 +928,7 @@
                 long = target.succeed(timed.format(step)).strip()
                 target.succeed(f"rm {profile}-9???-link && {step}")
                 print(f"switch-to-configuration boot took {short} ms over {few} generations and {long} ms over 100 more")
-                assert int(long) < 1000 * ${toString (fleetConvergence.gateConfigOf "target").startUpTimeout} / 2, long
+                assert int(long) < 1000 * ${toString (fleetConvergence.gateConfigOf "target" "").startUpTimeout} / 2, long
                 assert starts_from() == second["out"]
 
             with subtest("a rollback by hand goes back one release"):
@@ -1022,7 +1031,7 @@
             with subtest("a release whose secrets the host cannot decrypt is rejected and rolled back"):
                 target.succeed("install -m 600 ${machineKeys}/other.txt /var/lib/sops-nix/key.txt")
                 failed_before = target.succeed("systemctl --failed --no-legend --plain")
-                mu = main_commit("undecryptable", adds_signer)
+                mu = main_commit("undecryptable", adds_signer, key="other")
                 du = advance(mu)
                 target.wait_until_succeeds(
                     f"jq -e -s 'any(.[]; .kind == \"rejected\" and .commit == \"{mu}\")' /var/log/deploy-record.jsonl",
@@ -1041,7 +1050,7 @@
             with subtest("a signer only the rejected release added is refused"):
                 await_watcher_end()
                 await_signers_read()
-                unlisted = advance(main_commit("signed-by-rejected-signer", systems["v2"]), key="/root/added-key")
+                unlisted = advance(main_commit("signed-by-rejected-signer", systems["v2"], key="key"), key="/root/added-key")
                 await_unsigned(unlisted)
                 assert current() == restored["out"]
 
