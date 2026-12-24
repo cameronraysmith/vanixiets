@@ -13,6 +13,7 @@
   nix,
   coreutils,
   comin-idle-wait,
+  advance-deploy,
 }:
 let
   unwrapped = writers.writePython3Bin "fleet-deploy-request" {
@@ -26,6 +27,7 @@ symlinkJoin {
   postBuild = ''
     install -Dm444 ${./notice.jq} $out/share/fleet-deploy-request/notice.jq
     wrapProgram $out/bin/fleet-deploy-request \
+      --prefix PYTHONPATH : ${advance-deploy.branchModule} \
       --prefix PATH : ${
         lib.makeBinPath [
           git

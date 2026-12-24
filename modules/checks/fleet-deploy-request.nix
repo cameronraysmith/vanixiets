@@ -35,6 +35,12 @@
 # their caller may release, and only while no deploy holds the host's lock; an
 # unfinished hand deploy's hold (session `hand`, which no request may name) is
 # released by none.
+# A source that refuses an anonymous read and holds the flake in a directory
+# deploys that directory's system, by its key file; programs that ignore the
+# credential or, for either, the directory fail.
+# With requireRelease a deploy takes only what the newest release contains,
+# signed by a signer of the configuration; releaseCases names what it refuses
+# and what it deploys, and gateMutants the case each must fail.
 # A target that answers no SSH ends unreachable (5) before the commit is
 # evaluated: none of the resolve, cache and vars stand-ins may run (F83).
 # Machine key: a commit is deployed only to a target holding a key it names,
@@ -42,7 +48,15 @@
 # With deploysDarwin false, a deploy of the darwin target is refused (3)
 # naming the hand deploy, with no hold line appended and nothing run on it.
 # The deploy path itself is exercised by vmTests.x86_64-linux.fleet-deployer.
-{ lib, ... }:
+{
+  config,
+  lib,
+  withSystem,
+  ...
+}:
+let
+  flakeConfig = config;
+in
 {
   perSystem =
     {
@@ -179,6 +193,134 @@
       # What a deploy other than the request's activates.
       laterClosure = fixtureTarget.system "later";
       program = "${self'.packages.fleet-deploy-request}/bin/.fleet-deploy-request-wrapped";
+      token = "fixture-token";
+      privateForge = import ./_private-forge.nix { inherit pkgs; };
+      movedSource = import ./_moved-source.nix {
+        config = flakeConfig;
+        inherit lib withSystem;
+        credential = "${pkgs.writeText "fixture-token" token}";
+      };
+      # The closure the flake a reference names has: the file beside it.
+      resolveInTree = pkgs.writeShellScript "resolve-in-tree" ''
+        tree=''${1#git+file://}
+        directory=.
+        case $tree in *"&dir="*) directory=''${tree##*&dir=} ;; esac
+        echo "{\"closure\": \"$(cat "''${tree%%\?*}/$directory/closure")\", \"targetHost\": \"root@alpha\"}"
+      '';
+      # name -> { the text replaced; its replacement; the outcome it ends in }.
+      sourceMutants = {
+        withoutCredential = {
+          from = '', **self.config["source"]["environment"]}'';
+          to = "}";
+          ends = ''.outcome == "failed" and (.reason | contains("fetch")) and .closure == null'';
+        };
+        evaluatesTop = {
+          from = ''f"&dir={directory}"'';
+          to = ''""'';
+          ends = ''.closure == "${laterClosure}"'';
+        };
+        keyFromTop = {
+          from = ''posixpath.join(self.config["source"]["directory"], "sops/machines"'';
+          to = ''posixpath.join("sops/machines"'';
+          ends = ''.outcome == "refused" and (.reason | contains("not a key sops/machines/alpha/key.json names"))'';
+        };
+      };
+      # name -> { the forge's branch `deploy`; the commit requested, "" for
+      # none; what the record must say }. m1, m2 and m3 are main's commits, and
+      # $release the head of `deploy`.
+      refusedFor = said: ''.outcome == "refused" and .closure == null and (.reason | contains(${said}))'';
+      deployedAt = commit: ''.outcome == "deployed" and .commit == $'' + commit;
+      releaseCases = {
+        unnamed = {
+          deploy = "release $m1 signer";
+          ends = deployedAt "m1";
+        };
+        older = {
+          deploy = "release $m2 signer";
+          request = "$m1";
+          ends = deployedAt "m1";
+        };
+        newer = {
+          deploy = "release $m1 signer";
+          request = "$m2";
+          ends = refusedFor "$release[:12]";
+        };
+        unmerged = {
+          deploy = "release $side signer";
+          ends = refusedFor ''"not merged into main"'';
+        };
+        unsigned = {
+          deploy = "release $m3";
+          ends = refusedFor ''" of deploy is not a signed release"'';
+        };
+        # Signed by a key that main's own tree lists.
+        offered = {
+          deploy = "release $m3 other";
+          request = "$m3";
+          ends = refusedFor ''" of deploy is not a signed release"'';
+        };
+        nameless = {
+          deploy = "nameless";
+          ends = refusedFor ''"the deploy head"'';
+        };
+        missing = {
+          deploy = "true";
+          request = "$m1";
+          ends = refusedFor ''"no branch deploy"'';
+        };
+        off = {
+          deploy = "true";
+          require = false;
+          ends = deployedAt "m3";
+        };
+      };
+      gateMutants = {
+        signersOffered = {
+          from = ''self.config["allowedSigners"], f"'';
+          to = ''(Path(self.state / "offered").write_text(output(["git", "show", "refs/heads/main:allowed-signers"])), str(self.state / "offered"))[1], f"'';
+          case = "offered";
+        };
+        unverified = {
+          from = "            require_verified(head";
+          to = "            (lambda *_: None)(head";
+          case = "unsigned";
+        };
+        missingUnchecked = {
+          from = ''if self.config["requireRelease"] else None'';
+          to = ''if self.config["requireRelease"] and deploy else None'';
+          case = "missing";
+        };
+        headOfMain = {
+          from = "commit = release or head";
+          to = "commit = head";
+          case = "unnamed";
+        };
+        newerTaken = {
+          from = "if release and run(";
+          to = "if False and run(";
+          case = "newer";
+        };
+        settingIgnored = {
+          from = ''if self.config["requireRelease"] else None'';
+          to = "";
+          case = "off";
+        };
+      };
+      releaseCase =
+        name:
+        {
+          deploy,
+          request ? "",
+          require ? true,
+          ends,
+        }:
+        ''
+          releaseCase_${name}() {
+            gate_case "$1" "$2" ${lib.boolToString require} "deploy alpha ${request}" ${deploy}
+            jq -e --arg release "$release" --arg m1 "$m1" --arg m3 "$m3" ${lib.escapeShellArg ends} <<<"$line" >/dev/null \
+              && { [ "$(jq -r .outcome <<<"$line")" = deployed ] || [ ! -e "$c/contacted" ]; }
+          }
+        '';
       # The hold the request wrote: exactly one line naming it, its fields,
       # and its length (until less ts, within the time the request took to
       # append it).
@@ -1665,7 +1807,7 @@
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        fleet-deploy-request.class = "small";
+        fleet-deploy-request.class = "medium";
       };
       checks.fleet-deploy-request =
         pkgs.runCommand "fleet-deploy-request"
@@ -1677,7 +1819,9 @@
               pkgs.git
               pkgs.flock
               pkgs.jq
+              pkgs.openssh
             ];
+            PYTHONPATH = self'.packages.advance-deploy.branchModule;
             FLEET_DEPLOY_CONFIG = config;
           }
           ''
@@ -1696,14 +1840,14 @@
             head=$(git -C "$TMPDIR/forge" rev-parse HEAD)
             mkdir "$TMPDIR/state"
             jq --arg tmp "$TMPDIR" \
-              '.stateDir = $tmp + "/state" | .runDir = $tmp + "/run" | .forge = $tmp + "/forge"' \
+              '.stateDir = $tmp + "/state" | .runDir = $tmp + "/run" | .requireRelease = false | .source = {address: ($tmp + "/forge"), directory: ".", environment: {}}' \
               ${recordConfig} >"$TMPDIR/record-config.json"
             export FLEET_DEPLOY_CONFIG=$TMPDIR/record-config.json
             ${lib.concatMapStrings record records}
 
             mkdir "$TMPDIR/deploy-state"
             jq --arg tmp "$TMPDIR" \
-              '.stateDir = $tmp + "/deploy-state" | .runDir = $tmp + "/deploy-run" | .forge = $tmp + "/forge"' \
+              '.stateDir = $tmp + "/deploy-state" | .runDir = $tmp + "/deploy-run" | .requireRelease = false | .source = {address: ($tmp + "/forge"), directory: ".", environment: {}}' \
               ${deployConfig} >"$TMPDIR/deploy-config.json"
             export FLEET_DEPLOY_CONFIG=$TMPDIR/deploy-config.json
             mkdir "$TMPDIR/deploys"
@@ -1744,7 +1888,7 @@
                 git -C "$c/forge" add sops
               fi
               git -C "$c/forge" -c user.name=fixture -c user.email=fixture@localhost commit --quiet --allow-empty -m "$2"
-              jq --arg c "$c" '.stateDir = $c + "/state" | .runDir = $c + "/run" | .forge = $c + "/forge"' \
+              jq --arg c "$c" '.stateDir = $c + "/state" | .runDir = $c + "/run" | .source.address = $c + "/forge"' \
                 "$TMPDIR/deploy-config.json" >"$c/config.json"
               status=0
               FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="deploy alpha" "$1" op >"$c/out" 2>&1 || status=$?
@@ -1779,6 +1923,125 @@
               failed=1
             }
 
+            # The source setting's other shape: the top holds another system
+            # and names another key than the flake's directory.
+            work=$TMPDIR/private-work
+            in=$work/${movedSource.source.directory}
+            git init --quiet -b main "$work"
+            mkdir -p "$work/sops/machines/alpha" "$in/sops/machines/alpha" "$TMPDIR/private"
+            echo ${laterClosure} >"$work/closure"
+            echo ${deployedClosure} >"$in/closure"
+            echo '[{"publickey": "age1other", "type": "age"}]' >"$work/sops/machines/alpha/key.json"
+            cp ${machineKeyRule.files}/held/key.json "$in/sops/machines/alpha/key.json"
+            git -C "$work" add .
+            git -C "$work" -c user.name=fixture -c user.email=fixture@localhost commit --quiet -m fixture
+            git clone --quiet --bare "$work" "$TMPDIR/private/forge.git"
+            ${lib.getExe privateForge} 8177 "$TMPDIR/private" ${token} 2>/dev/null &
+            private=$!
+            # from_source <name> <program>: a deploy from it; $line is its record.
+            from_source() {
+              c=$TMPDIR/source-$1
+              t=$c/state/target
+              mkdir -p "$t"
+              ${target { host = "alpha"; }}
+              jq --arg c "$c" --argjson source ${lib.escapeShellArg (builtins.toJSON movedSource.deployer.requestConfig.source)} '
+                .stateDir = $c + "/state" | .runDir = $c + "/run" | .source = $source | .resolveCommand = "${resolveInTree}"
+              ' "$TMPDIR/deploy-config.json" >"$c/config.json"
+              FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="deploy alpha" "$2" op >"$c/out" 2>&1 || true
+              line=$(tail -n 1 "$c/state/requests.jsonl")
+            }
+            from_source program ${program}
+            jq -e '.outcome == "deployed" and .closure == "${deployedClosure}"' <<<"$line" >/dev/null || {
+              echo "a source with a credential and a directory: $line, $(cat "$TMPDIR/source-program/out")"
+              failed=1
+            }
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: m: ''
+                cp ${program} "$TMPDIR/source-${name}.py"
+                chmod +w "$TMPDIR/source-${name}.py"
+                ${mutate "source-${name}.py" m}
+                from_source ${name} "$TMPDIR/source-${name}.py"
+                jq -e ${lib.escapeShellArg m.ends} <<<"$line" >/dev/null || {
+                  echo "source mutant ${name} is not told apart: $line"
+                  failed=1
+                }
+              '') sourceMutants
+            )}
+            kill "$private"
+
+            # The release check. main is m1, m2, m3 with an allowed-signers
+            # file that lists the key `other`; the configuration lists `signer`.
+            gate=$TMPDIR/gate
+            mkdir -p "$gate"
+            for key in signer other; do ssh-keygen -q -t ed25519 -N "" -C "" -f "$gate/$key"; done
+            listed() { echo "fixture namespaces=\"git\" $(cat "$gate/$1.pub")"; }
+            listed signer >"$gate/allowed-signers"
+            git init --quiet -b main "$gate/work"
+            gate_git() { git -C "$gate/work" -c user.name=fixture -c user.email=fixture@localhost "$@"; }
+            mkdir -p "$gate/work/sops/machines/alpha"
+            cp ${machineKeyRule.files}/held/key.json "$gate/work/sops/machines/alpha/key.json"
+            echo ${deployedClosure} >"$gate/work/closure"
+            listed other >"$gate/work/allowed-signers"
+            gate_git add .
+            for name in m1 m2 m3; do
+              gate_git commit --quiet --allow-empty -m "$name"
+              declare "$name=$(gate_git rev-parse HEAD)"
+            done
+            side=$(gate_git commit-tree "$m1^{tree}" -p "$m1" -m side)
+            # The two set $release to a head for `deploy`: one that carries a
+            # commit, signed when a key is named, and a signed one that names none.
+            release() {
+              release=$(gate_git -c gpg.format=ssh -c user.signingkey="$gate/''${2:-}" \
+                commit-tree ''${2:+-S} "$1^{tree}" -p "$1" -m "deploy: main $1" -m "Main: $1")
+            }
+            nameless() {
+              release=$(gate_git -c gpg.format=ssh -c user.signingkey="$gate/signer" commit-tree -S "$m1^{tree}" -p "$m1" -m nameless)
+            }
+            # gate_case <name> <program> <requireRelease> <request> <head...>
+            gate_case() {
+              c=$TMPDIR/gate-$1
+              t=$c/state/target
+              mkdir -p "$t"
+              ${target { host = "alpha"; }}
+              release=
+              "''${@:5}"
+              git clone --quiet --bare "$gate/work" "$c/forge.git"
+              [ -z "$release" ] || {
+                git -C "$gate/work" push --quiet "$c/forge.git" "$release:refs/heads/deploy"
+              }
+              ssh=$(jq -r .sshCommand "$TMPDIR/deploy-config.json")
+              printf '#!%s\ntouch %s\nexec %s "$@"\n' ${pkgs.runtimeShell} "$c/contacted" "$ssh" >"$c/ssh"
+              chmod +x "$c/ssh"
+              jq --arg c "$c" --argjson require "$3" --arg signers "$gate/allowed-signers" '
+                .stateDir = $c + "/state" | .runDir = $c + "/run" | .source.address = $c + "/forge.git"
+                | .sshCommand = $c + "/ssh" | .resolveCommand = "${resolveInTree}"
+                | .requireRelease = $require | .allowedSigners = $signers
+              ' "$TMPDIR/deploy-config.json" >"$c/config.json"
+              FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="''${4% }" "$2" op >"$c/out" 2>&1 || true
+              line=$(tail -n 1 "$c/state/requests.jsonl")
+            }
+            ${lib.concatStrings (lib.mapAttrsToList releaseCase releaseCases)}
+            ${lib.concatMapStrings (name: ''
+              releaseCase_${name} ${name} ${program} || {
+                echo "release check, ${name}: $line, $(cat "$c/out")"
+                failed=1
+              }
+            '') (lib.attrNames releaseCases)}
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: m: ''
+                cp ${program} "$TMPDIR/gate-${name}.py"
+                chmod +w "$TMPDIR/gate-${name}.py"
+                ${mutate "gate-${name}.py" m}
+                if releaseCase_${m.case} mutant-${name} "$TMPDIR/gate-${name}.py"; then
+                  echo "release mutant ${name} is not told apart on ${m.case}: $line"
+                  failed=1
+                elif ! jq -e '.outcome == "deployed" or .outcome == "refused"' <<<"$line" >/dev/null; then
+                  echo "release mutant ${name} failed for another reason: $line, $(cat "$c/out")"
+                  failed=1
+                fi
+              '') gateMutants
+            )}
+
             ${together "program" null 1}
             ${together "reads-first" readsFirst 2}
 
@@ -1802,7 +2065,7 @@
 
             mkdir "$TMPDIR/asleep-state"
             jq --arg tmp "$TMPDIR" \
-              '.stateDir = $tmp + "/asleep-state" | .runDir = $tmp + "/asleep-run" | .forge = $tmp + "/forge"' \
+              '.stateDir = $tmp + "/asleep-state" | .runDir = $tmp + "/asleep-run" | .requireRelease = false | .source = {address: ($tmp + "/forge"), directory: ".", environment: {}}' \
               ${unreachableConfig} >"$TMPDIR/asleep-config.json"
             set +e
             FLEET_DEPLOY_CONFIG=$TMPDIR/asleep-config.json SSH_ORIGINAL_COMMAND="deploy alpha" \

@@ -1,4 +1,4 @@
-# --from-main fetches origin's main and runs that commit's clan-update-ask, so
+# --from-main fetches the source's main and runs that commit's clan-update-ask, so
 # `just host update-ask`, which can only start the program of the local
 # origin/main, deploys with the current one. A program from before the option
 # refuses it.
@@ -38,12 +38,14 @@ on_exit() {
 }
 trap on_exit EXIT
 git clone -q --shared --no-checkout "$repo" "$clone"
-# $rev is main as origin has it now. The repository's own origin/main can be
+# $rev is main as the source setting's repository has it now, read with the
+# person's own git credentials. The checkout's origin/main can be
 # days old, and its commit would upload an earlier machine key over the
 # installed one. The fetch runs in the clone, so it writes no ref, FETCH_HEAD
 # or object into a repository that jj sessions share.
-if ! url=$(git -C "$repo" remote get-url origin) || ! git -C "$clone" fetch -q --no-tags "$url" refs/heads/main; then
-  echo "clan-update-ask: could not fetch main from origin, and the local origin/main may be older than it, so it is not deployed instead; $host not activated" >&2
+url=$CLAN_UPDATE_ASK_ADDRESS
+if ! git -C "$clone" fetch -q --no-tags "$url" refs/heads/main; then
+  echo "clan-update-ask: could not fetch main from $url, and the local origin/main may be older than it, so it is not deployed instead; $host not activated" >&2
   exit 1
 fi
 rev=$(git -C "$clone" rev-parse FETCH_HEAD)
@@ -51,36 +53,38 @@ rev=$(git -C "$clone" rev-parse FETCH_HEAD)
 # from the clone, so an old commit cannot bring an older floor.
 floor=$CLAN_UPDATE_ASK_FLOOR
 if ! git -C "$clone" merge-base --is-ancestor "$floor" "$rev"; then
-  echo "clan-update-ask: origin's main is $rev, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for $host may be one that was replaced since; $host not activated" >&2
+  echo "clan-update-ask: main is $rev, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for $host may be one that was replaced since; $host not activated" >&2
   exit 1
 fi
 git -C "$clone" checkout -q --detach "$rev"
+flake=$clone
+[[ $CLAN_UPDATE_ASK_DIRECTORY == . ]] || flake=$clone/$CLAN_UPDATE_ASK_DIRECTORY
 if [[ -n $from_main ]]; then
-  echo "clan-update-ask: running clan-update-ask of ${rev:0:12}, origin's main as just fetched"
-  nix --accept-flake-config run "$clone#clan-update-ask" -- "$host"
+  echo "clan-update-ask: running clan-update-ask of ${rev:0:12}, main as just fetched"
+  nix --accept-flake-config run "$flake#clan-update-ask" -- "$host"
   exit
 fi
 export CLAN_NO_COMMIT=1
 
-deploy=$(nix eval --json "$clone#lib.hosts.$host" --apply 'h: { inherit (h) deployUser fqdn class; }')
+deploy=$(nix eval --json "$flake#lib.hosts.$host" --apply 'h: { inherit (h) deployUser fqdn class; }')
 user=$(jq -r .deployUser <<<"$deploy")
 fqdn=$(jq -r .fqdn <<<"$deploy")
 class=$(jq -r .class <<<"$deploy")
 # The deployer's bounds on reading a target and on waiting for its comin.
-bounds=$(nix eval --json "$clone#lib.fleetDeployer.requestConfig" --apply 'c: { inherit (c) cominWait probeTimeout; }')
+bounds=$(nix eval --json "$flake#lib.fleetDeployer.requestConfig" --apply 'c: { inherit (c) cominWait probeTimeout; }')
 probe=$(jq -r .probeTimeout <<<"$bounds")
-echo "clan-update-ask: $host from ${rev:0:12}, origin's main as just fetched"
+echo "clan-update-ask: $host from ${rev:0:12}, main as just fetched"
 
 # The hold names the person, as the registry's personOf maps this account
 # (crs58 -> cameron).
 account=$(id -un)
-if [[ ! $account =~ ^[a-z_][a-z0-9_-]*$ ]] || ! person=$(nix eval --raw "$clone#lib.personOf" --apply "f: f \"$account\""); then
+if [[ ! $account =~ ^[a-z_][a-z0-9_-]*$ ]] || ! person=$(nix eval --raw "$flake#lib.personOf" --apply "f: f \"$account\""); then
   echo "clan-update-ask: $account is no person of the fleet (flake.lib.personOf), whom the hold on $host would name; $host not activated" >&2
   exit 1
 fi
 
-if ! clan vars check "$host" --flake "$clone"; then
-  echo "clan-update-ask: $host's vars are incomplete at ${rev:0:12}, origin's main as fetched; generate and publish them first" >&2
+if ! clan vars check "$host" --flake "$flake"; then
+  echo "clan-update-ask: $host's vars are incomplete at ${rev:0:12}, main as fetched; generate and publish them first" >&2
   exit 1
 fi
 
@@ -100,7 +104,7 @@ sudo=
 # The same chain running `launchctl managername` names the session the load
 # would reach: Aqua is a desktop session, Background is none.
 if [[ $class == darwin ]]; then
-  launchd=$(nix eval --json "$clone#darwinConfigurations.\"$host\".config" \
+  launchd=$(nix eval --json "$flake#darwinConfigurations.\"$host\".config" \
     --apply 'c: { primary = c.system.primaryUser; agents = c.launchd.user.agents != { }; }')
   if [[ $(jq -r .agents <<<"$launchd") == true ]]; then
     primary=$(jq -r .primary <<<"$launchd")
@@ -122,7 +126,7 @@ if [[ $class == darwin ]]; then
 fi
 
 if [[ -n $here ]]; then
-  new=$(clan machines build "$host" --flake "$clone" --no-link | tail -n 1)
+  new=$(clan machines build "$host" --flake "$flake" --no-link | tail -n 1)
   [[ $new == /nix/store/* ]] || {
     echo "clan-update-ask: no system path from clan machines build: $new" >&2
     exit 1
@@ -130,9 +134,9 @@ if [[ -n $here ]]; then
   dix diff "$(readlink -f /run/current-system)" "$new"
   update=(--target-host "$target" --build-host localhost)
 else
-  drv=$(nix eval --raw "$clone#${class}Configurations.\"$host\".config.system.build.toplevel.drvPath")
+  drv=$(nix eval --raw "$flake#${class}Configurations.\"$host\".config.system.build.toplevel.drvPath")
   new=$(nix build --no-link --print-out-paths --eval-store auto --store "ssh-ng://$target" "$drv^*")
-  dixdrv=$(nix eval --raw "$clone#${class}Configurations.\"$host\".pkgs.dix.drvPath")
+  dixdrv=$(nix eval --raw "$flake#${class}Configurations.\"$host\".pkgs.dix.drvPath")
   dix=$(nix build --no-link --print-out-paths --eval-store auto --store "ssh-ng://$target" "$dixdrv^out")
   # Both store paths expand here on purpose; the target runs dix by its store path.
   # shellcheck disable=SC2029
@@ -274,8 +278,8 @@ if [[ -n $hold ]]; then
     stop 1 "hold $hold was released or expired on $host while this run waited"
   fi
 fi
-cmd=(with-root-key --alone clan machines update "$host" --flake "$clone" "${update[@]}")
-echo "clan-update-ask: updating $host to $rev, origin's main as fetched, with the root key: ${cmd[*]}"
+cmd=(with-root-key --alone clan machines update "$host" --flake "$flake" "${update[@]}")
+echo "clan-update-ask: updating $host to $rev, main as fetched, with the root key: ${cmd[*]}"
 echo "clan-update-ask: expect one PIN prompt and one touch, to open $host's stored machine key for the upload, since only the two YubiKey root keys and the recovery key open it; a second request is a reason to stop with Ctrl-C, not to touch"
 echo "clan-update-ask: this installs the machine key ${rev:0:12} stores for $host over the one $host holds; do not run it for a host whose replaced key is not on main yet"
 "${cmd[@]}" || status=$?

@@ -13,11 +13,26 @@
 # allowed-signers file, with nothing in the script restarting comin. One
 # release names a machine key the target gets only later, and one carries a
 # secret the target cannot decrypt although it holds the key the release names.
+# Last, deployer and target move to a source that refuses an anonymous read and
+# holds the flake in a directory, whose top names another machine key.
 # Only the remote, poller period, signer, windows, settle, probes and the
 # recording ntfy-send are the test's; the gate's timer is off, so every
 # judgement comes from comin's post-build command or a case starting it. Two
 # cases hold one call of a program back by a bind mount over it.
-{ self, ... }:
+{
+  config,
+  self,
+  lib,
+  withSystem,
+  ...
+}:
+let
+  moved = import ../checks/_moved-source.nix {
+    inherit config lib withSystem;
+    address = "http://deployer:8177/forge.git";
+    credential = "/var/lib/source-token";
+  };
+in
 {
   perSystem =
     {
@@ -44,6 +59,7 @@
             inherit text;
           }
         );
+      privateForge = import ../checks/_private-forge.nix { inherit pkgs; };
       recordingNtfySend = pkgs.writeShellApplication {
         name = "ntfy-send";
         text = ''
@@ -75,15 +91,22 @@
       '';
       # This flake's source, which the fixture flake takes as its one input,
       # locked at its narHash, so the target evaluates exactly what the host
-      # evaluated.
-      source = builtins.unsafeDiscardStringContext self.outPath;
+      # evaluated: the whole copied tree, and the directory in it that holds
+      # the flake, "" at its top.
+      source = builtins.unsafeDiscardStringContext self.sourceInfo.outPath;
+      sourceDir = lib.removePrefix "/" (
+        lib.removePrefix source (builtins.unsafeDiscardStringContext self.outPath)
+      );
+      inDir = lib.optionalAttrs (sourceDir != "") { dir = sourceDir; };
       # The fixture flake every commit carries: the target's toplevel is the
       # test target's specialisation system.json names, with the attribute
       # `fleetConvergenceFixture` set to its mark, evaluated from this
       # flake's source as the host evaluates it; comin.machineId is unset.
       fixtureFlake = pkgs.writeText "flake.nix" ''
         {
-          inputs.vanixiets.url = "path:${source}";
+          inputs.vanixiets.url = "path:${source}${
+            lib.optionalString (sourceDir != "") "?dir=${sourceDir}"
+          }";
           outputs = { vanixiets, ... }:
             let
               s = builtins.fromJSON (builtins.readFile ./system.json);
@@ -123,11 +146,13 @@
                       type = "path";
                       path = source;
                       narHash = "@narHash@";
-                    };
+                    }
+                    // inDir;
                     original = {
                       type = "path";
                       path = source;
-                    };
+                    }
+                    // inDir;
                   };
                 };
                 root = "root";
@@ -137,12 +162,12 @@
           }
           ''
             substitute "$template" "$out" \
-              --replace-fail @narHash@ "$(nix-hash --type sha256 --sri ${self})"
+              --replace-fail @narHash@ "$(nix-hash --type sha256 --sri ${self.sourceInfo})"
           '';
       # Every locked input's source, registered in the target's store so
       # its evaluation finds each at its narHash and fetches nothing.
       inputSources = [
-        self.outPath
+        self.sourceInfo.outPath
       ]
       ++ map (e: e.key) (
         builtins.genericClosure {
@@ -180,12 +205,12 @@
           '';
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # Large: twenty-one in-guest flake evaluations of a NixOS system, which is
+      # Large: twenty-two in-guest flake evaluations of a NixOS system, which is
       # what comin does on a host; split in two, each half would sit at
       # medium's limit and repeat the boot and the first evaluation.
       testSizes.vmTests.fleet-convergence = {
         class = "large";
-        reason = "twenty-one in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and three restarts";
+        reason = "twenty-two in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and three restarts";
       };
       vmTests.fleet-convergence = pkgs.testers.runNixOSTest (
         { nodes, ... }:
@@ -204,6 +229,8 @@
             broken = "broken";
             restart = "addsSigner";
             lockedOut = "lockedOut";
+            moved = "moved";
+            movedNext = "moved";
           };
           variants = lib.mapAttrs (mark: base: variant base mark) marks;
           # What the test script names; the outputs without their context,
@@ -223,6 +250,45 @@
           signer = keys.snakeOilEd25519PublicKey;
           addedSigner = keys.snakeOilPublicKey;
           signersFile = fleetConvergence.allowedSignersText;
+          # The deployer's configuration for the source the last case moves to.
+          movedConfig = pkgs.writeText "fleet-deploy-moved.json" (
+            builtins.toJSON (
+              nodes.deployer.services.fleet-deployer.requestConfig
+              // {
+                inherit (fleetConvergence.gateConfigOf "target" "") startUpTimeout startUpGrace;
+                agePackage = "${nodePkgs.age}";
+                inherit (moved.deployer.requestConfig) source;
+                resolveCommand = stub "resolve" ''
+                  ${worktreeOf}
+                  jq -n --arg c "$(cat "$tree/''${1##*&dir=}/closure")" '{closure: $c, targetHost: "root@target"}'
+                '';
+              }
+            )
+          );
+          gateConfigText =
+            convergence: keyFile:
+            builtins.toJSON (
+              convergence.gateConfigOf "target" keyFile
+              // {
+                activationWait = 120;
+                # The health check's verdict comes about 10 s after the
+                # activation; one case waits this window out.
+                confirmWindow = 30;
+              }
+            );
+          healthConfigText =
+            forge:
+            builtins.toJSON (
+              fleetConvergence.healthConfigOf "target" "nixos"
+              // {
+                settle = 8;
+                probeInterval = 1;
+                probes = {
+                  inherit forge;
+                  cache = probe;
+                };
+              }
+            );
           # No route out: qemu's user-mode NIC (eth0) would get a default
           # route by DHCP and router advertisements.
           offline = {
@@ -264,7 +330,12 @@
                 machines = [ "target" ];
                 requesters.op = [ "target" ];
                 cacheStore = "file:///var/lib/test-cache";
-                forge = "/srv/forge.git";
+                requireRelease = false;
+                source = {
+                  address = "/srv/forge.git";
+                  directory = ".";
+                  environment = { };
+                };
                 stateDir = "/var/lib/fleet-deployer";
                 runDir = "/run/fleet-deployer";
                 lockWait = 20;
@@ -310,6 +381,7 @@
             virtualisation.additionalPaths = lib.attrValues variants;
             networking.firewall.allowedTCPPorts = [
               5000
+              8177
               9418
             ];
             environment.systemPackages = [
@@ -349,29 +421,12 @@
                 }
               ];
               environment.etc.${fleetConvergence.gateConfigEtc}.text = lib.mkForce (
-                builtins.toJSON (
-                  fleetConvergence.gateConfigOf "target" config.sops.age.keyFile
-                  // {
-                    activationWait = 120;
-                    # The health check's verdict comes about 10 s after the
-                    # activation; one case waits this window out.
-                    confirmWindow = 30;
-                  }
-                )
+                gateConfigText fleetConvergence config.sops.age.keyFile
               );
-              environment.etc.${fleetConvergence.healthConfigEtc}.text = lib.mkForce (
-                builtins.toJSON (
-                  fleetConvergence.healthConfigOf "target" "nixos"
-                  // {
-                    settle = 8;
-                    probeInterval = 1;
-                    probes = {
-                      forge = probe;
-                      cache = probe;
-                    };
-                  }
-                )
-              );
+              environment.etc.${fleetConvergence.healthConfigEtc}.text = lib.mkForce (healthConfigText {
+                address = "git://deployer/forge.git";
+                environment = { };
+              });
               # Every judgement in the test comes from comin's post-build
               # command or from a case starting the gate's unit.
               systemd.timers.fleet-converge-gate.wantedBy = lib.mkForce [ ];
@@ -436,6 +491,34 @@
                   script = "exit 1";
                 };
                 lockedOut.configuration.services.openssh.settings.DenyUsers = [ "*" ];
+                moved.configuration = {
+                  services.comin = {
+                    repositorySubdir = lib.mkForce moved.source.directory;
+                    remotes = lib.mkOverride 40 [
+                      {
+                        name = "origin";
+                        url = moved.source.address;
+                        auth = moved.convergence.cominAuth;
+                        branches = {
+                          main = {
+                            name = "deploy";
+                            inherit (fleetConvergence) operation;
+                          };
+                          testing.name = "";
+                        };
+                        poller.period = 1;
+                      }
+                    ];
+                  };
+                  environment.etc = {
+                    ${fleetConvergence.gateConfigEtc}.text = lib.mkOverride 40 (
+                      gateConfigText moved.convergence config.sops.age.keyFile
+                    );
+                    ${fleetConvergence.healthConfigEtc}.text = lib.mkOverride 40 (
+                      healthConfigText (moved.convergence.healthConfigOf "target" "nixos").probes.forge
+                    );
+                  };
+                };
                 # One system for two cases, since each costs an evaluation:
                 # it accepts a second signer, which changes comin's own unit,
                 # and installs a secret, which fails with the other key.
@@ -500,13 +583,16 @@
             INSTALLED = target.succeed("readlink -f /run/current-system").strip()
             target.succeed(f"nix-env -p /nix/var/nix/profiles/system --set {INSTALLED}")
 
+            # The directory of the work tree that holds the flake.
+            flake_dir = "/srv/work"
+
             def main_commit(name, system, key=None):
                 """A commit of main naming `system`: system.json for the
                 fixture flake, closure for the deployer's stand-ins, and with
                 `key` another machine key for the target from here on."""
                 spec = {"spec": system["spec"], "mark": system["mark"]}
                 deployer.succeed(
-                    f"cd /srv/work && printf %s {shlex.quote(json.dumps(spec))} > system.json"
+                    f"cd {flake_dir} && printf %s {shlex.quote(json.dumps(spec))} > system.json"
                     f" && printf %s {system['out']} > closure"
                     + (f" && cp ${machineKeys}/{key}.json sops/machines/target/key.json" if key else "")
                     + f" && git add -A && git commit -q -m {name} && git push -q origin HEAD:main"
@@ -1063,6 +1149,44 @@
                 # The head refused above, which the hold keeps from deploying.
                 await_comin_logged(f"a generation is evaluating for commit {unlisted}")
                 assert current() == adds_signer["out"]
+
+            with subtest("a source that refuses an anonymous read and holds the flake in a directory"):
+                forge = "${moved.source.address}"
+                flake_dir = "/srv/work/${moved.source.directory}"
+                deployer.succeed(
+                    "mkdir /srv/moved && git clone -q --bare /srv/forge.git /srv/moved/forge.git"
+                    f" && cd /srv/work && git remote set-url origin /srv/moved/forge.git && mkdir -p {flake_dir}"
+                    f" && git mv flake.nix flake.lock system.json closure sops {flake_dir}/"
+                    # A reader of the top finds another key there, and no flake.
+                    " && mkdir -p sops/machines/target && cp ${machineKeys}/other.json sops/machines/target/key.json"
+                )
+                deployer.succeed(
+                    "systemd-run --unit=private-forge ${lib.getExe privateForge} 8177 /srv/moved fixture-token"
+                )
+                deployer.wait_for_open_port(8177)
+                deployer.fail(f"GIT_TERMINAL_PROMPT=0 git ls-remote {forge}")
+                for machine, owner in ((deployer, "fleet-deployer"), (target, "root")):
+                    machine.succeed(
+                        f"install -m 600 -o {owner} /dev/null ${moved.source.credential}"
+                        " && echo fixture-token > ${moved.source.credential}"
+                    )
+
+                def moved_request(command):
+                    print(deployer.succeed(
+                        f"SSH_ORIGINAL_COMMAND={shlex.quote(command)} FLEET_DEPLOY_CONFIG=${movedConfig}"
+                        " runuser -m -u fleet-deployer -- ${nodePkgs.fleet-deploy-request}/bin/fleet-deploy-request op 2>&1"
+                    ))
+
+                first, following = systems["moved"], systems["movedNext"]
+                deployer.succeed(f"touch /var/lib/test-cache/$(basename {first['out']})")
+                main_commit("moved", first)
+                moved_request("deploy target --session a")
+                assert current() == first["out"]
+                moved_request("release target --session a")
+                mn = main_commit("moved-next", following)
+                advance(mn)
+                await_converged(mn)
+                assert current() == following["out"] and starts_from() == following["out"]
           '';
         }
       );

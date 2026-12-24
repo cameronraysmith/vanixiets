@@ -267,7 +267,7 @@ in
       # nothing was built) in the 30 whole UTC days before today.
       sizeRuns =
         inList:
-        "SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d FROM ci_attribute WHERE ${inList} AND project = 'cameronraysmith/vanixiets' AND status = 'succeeded' AND NOT cached AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now()) AND finished_at - started_at >= INTERVAL '1 second'";
+        "SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d FROM ci_attribute WHERE ${inList} AND project = '${sourceSlug}' AND status = 'succeeded' AND NOT cached AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now()) AND finished_at - started_at >= INTERVAL '1 second'";
       # The class a median falls in, by flake.lib.testSizeLimits.
       classOf =
         column:
@@ -336,7 +336,8 @@ in
       };
       # A stored time as a person reads it in a post.
       utcMinute = column: "to_char(${column}, '%Y-%m-%d %H:%M UTC')";
-      repositoryUrl = lib.removeSuffix ".git" config.flake.lib.fleetConvergence.remote;
+      inherit (config.flake.lib.fleetConvergence) sourceSlug;
+      repositoryUrl = lib.removeSuffix ".git" config.flake.lib.fleetConvergence.source.address;
       # Appended to HostMemoryPressure and HostOOMKill messages (ADR-009 item
       # 5); the evaluator substitutes the firing host for <host>.
       memoryAttribution = [
@@ -1030,7 +1031,7 @@ in
           language = "sql";
           expr = lib.concatStringsSep " " [
             "WITH h AS (SELECT host, attr, holding_s, laptop FROM (VALUES ${convergenceHosts.values}) AS v (host, attr, holding_s, laptop, converging) WHERE converging),"
-            "landed AS (SELECT build_id FROM ci_build WHERE project = 'cameronraysmith/vanixiets' AND (branch = 'main' OR branch LIKE 'gitea-mq/batch/%') AND pr_number IS NULL AND status = 'succeeded' AND finished_at >= now() - INTERVAL '30 days'),"
+            "landed AS (SELECT build_id FROM ci_build WHERE project = '${sourceSlug}' AND (branch = 'main' OR branch LIKE 'gitea-mq/batch/%') AND pr_number IS NULL AND status = 'succeeded' AND finished_at >= now() - INTERVAL '30 days'),"
             "builds AS (SELECT c.attr, c.commit_sha, c.outputs_out, c.built FROM (SELECT build_id, CAST(attr AS STRING) AS attr, commit_sha, outputs_out, to_unixtime(finished_at) AS built FROM ci_attribute WHERE ${convergenceHosts.attrs} AND outputs_out IS NOT NULL AND finished_at >= now() - INTERVAL '30 days') AS c JOIN landed AS l ON l.build_id = c.build_id JOIN h ON h.attr = c.attr),"
             "reported AS (SELECT host, attr, m FROM (SELECT host, attr, m, holding_s, row_number() OVER (PARTITION BY host ORDER BY m DESC) AS rn FROM (SELECT DISTINCT r.host, h.attr, h.holding_s, r.m FROM (SELECT CAST(host_name AS STRING) AS host, to_unixtime(date_trunc('minute', greptime_timestamp)) AS m FROM fleet.system_memory_usage_bytes WHERE ${convergenceHosts.laptops} AND greptime_timestamp >= now() - INTERVAL '30 days') AS r JOIN h ON h.host = r.host WHERE h.laptop) AS minutes) AS ranked WHERE rn * 60 = holding_s),"
             "cutoff AS (SELECT host, attr, to_unixtime(now()) - holding_s AS cut FROM h WHERE NOT laptop UNION ALL SELECT host, attr, m AS cut FROM reported),"
@@ -1078,7 +1079,7 @@ in
           severity = "info";
           topic = config.flake.lib.fleetConvergence.topic;
           window = convergenceMorning;
-          annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown, or earlier with `ssh fleet-deployer release <server>`. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
+          annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown. To end it earlier, the session that set it runs `ssh fleet-deployer release <server> --session <id>`; to end it yourself with a security key, follow the runbook releasing.md, under End a hold. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
         }
         # A wait for a machine key, from a converging host's newest waiting
         # line until a later converged line; no hold, activation or push

@@ -1,15 +1,19 @@
 # advance-deploy-effect: the advance-deploy effect's program, an App token
-# narrowed to contents write and then pkgs/by-name/advance-deploy.
-# No effect in ./effects.nix runs it. Declaring it needs the rulesets on
-# deploy, deploy-wave-* and deploy-proposed in place, a main trigger with the
-# arguments `<owner>/<repo> propose`, a schedule trigger with
-# `<owner>/<repo> move`, whose runs may overlap (./registry.nix). It holds
-# the App's two secrets and no signing key. With no signers every scheduled
-# run refuses.
+# narrowed to contents write and then pkgs/by-name/advance-deploy. No effect
+# in ./effects.nix runs it. Declaring it needs the rulesets on deploy,
+# deploy-wave-* and deploy-proposed in place, a main trigger with the
+# argument `propose`, a schedule trigger with `move`, whose runs may overlap
+# (./registry.nix). It holds the App's two secrets and no signing key. With
+# no signers every scheduled run refuses.
 { config, lib, ... }:
 let
   identity = config.flake.lib.flakeUpdaterIdentity;
-  inherit (config.flake.lib.fleetConvergence) signers allowedSignersText;
+  inherit (config.flake.lib.fleetConvergence)
+    signers
+    allowedSignersText
+    source
+    sourceSlug
+    ;
 in
 {
   perSystem =
@@ -43,6 +47,8 @@ in
                 export GIT_AUTHOR_EMAIL=${lib.escapeShellArg identity.email}
                 export GIT_COMMITTER_NAME=${lib.escapeShellArg identity.name}
                 export GIT_COMMITTER_EMAIL=${lib.escapeShellArg identity.email}
+                remote=${lib.escapeShellArg source.address}
+                slug=${lib.escapeShellArg sourceSlug}
                 allowed_signers=${allowedSigners}
                 ${builtins.readFile ./github-app-token.sh}
                 ${builtins.readFile ./advance-deploy.sh}

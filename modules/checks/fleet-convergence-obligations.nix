@@ -6,6 +6,7 @@
 # Per-host facts are read from each configuration by the machine checks
 # (modules/checks/machines.nix); no fleet host is evaluated here.
 {
+  config,
   self,
   lib,
   inputs,
@@ -13,6 +14,25 @@
   ...
 }:
 let
+  moved = import ./_moved-source.nix { inherit config lib withSystem; };
+  movedFacts =
+    moved.convergence.factsOf "pyrite"
+      (import ./_converging-host.nix {
+        inherit
+          self
+          inputs
+          withSystem
+          signers
+          ;
+        module =
+          (import ../system/fleet-convergence.nix {
+            inherit (moved) config;
+            inherit inputs lib self;
+          }).flake.modules.nixos.fleet-convergence;
+      }).config
+    // {
+      activationFiles = [ ];
+    };
   steeringKey = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tFixtureSteering fixture steering";
   signers = [
     steeringKey
@@ -79,9 +99,44 @@ let
 in
 {
   perSystem =
-    { pkgs, system, ... }:
+    {
+      pkgs,
+      self',
+      system,
+      ...
+    }:
     let
       d = self.lib.fleetConvergence;
+      # The text of the program an app module's app runs, rendered with the
+      # changed source.
+      programOf =
+        module: app:
+        (
+          (import module {
+            inherit (moved) config;
+            inherit lib;
+          }).perSystem
+            {
+              inherit system;
+              config = self';
+              pkgs = pkgs // {
+                writeShellApplication = args: {
+                  type = "derivation";
+                  outPath = args.text;
+                  meta.mainProgram = args.name;
+                };
+              };
+            }
+        ).apps.${app}.program;
+      movedReaders = {
+        "the health check" = builtins.toJSON (moved.convergence.healthConfigOf "pyrite" "nixos").probes;
+        "the deployer" = builtins.toJSON moved.deployer.requestConfig.source;
+        "the release command" = programOf ../apps/release-deploy.nix "release-deploy";
+        "the advance-deploy effect" =
+          programOf ../effects/vanixiets/advance-deploy.nix "advance-deploy-effect";
+        "the advance-waves effect" =
+          programOf ../effects/vanixiets/advance-waves.nix "advance-waves-effect";
+      };
       other = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tFixtureOther other steering";
       software = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureSoftwareKeyFixtureSoftwareKeyF software";
       signersRestart = "/nix/store/33333333333333333333333333333333-fleet-converge-signers/bin/fleet-converge-signers";
@@ -104,7 +159,22 @@ in
         observeOnly = hosts;
         inherit signers;
         steeringKeys = signers;
+        inherit (d) source;
+        sourceFile = d.source;
       };
+      # The setting and its file both with a credential, at an address.
+      credentialTo =
+        address:
+        let
+          source = d.source // {
+            inherit address;
+            credential = "/run/token";
+          };
+        in
+        {
+          inherit source;
+          sourceFile = source;
+        };
       planCase = names: overrides: {
         inherit names;
         problems = if names == null then 0 else 1;
@@ -116,13 +186,14 @@ in
         {
           remotes = [
             {
-              url = d.remote;
-              credential = false;
+              url = d.source.address;
+              credentials = [ ];
               branch = d.branchOf wave;
               operation = if class == "nixos" then "test" else "switch";
               testing = "";
             }
           ];
+          directory = ".";
           confirmer = "manual";
           inherit (d) exporter grpcSocket;
           gpgKeys = [ ];
@@ -262,6 +333,17 @@ in
 
       cases = {
         plan-accepted = planCase null { };
+        plan-source-differs-from-file = planCase "_fleet-source.nix" {
+          source = d.source // {
+            directory = "elsewhere";
+          };
+        };
+        plan-credential-https = planCase null (credentialTo "https://forge.example/o/r.git");
+        plan-credential-ssh = planCase null (credentialTo "git@forge.example:o/r.git");
+        plan-credential-ssh-url = planCase null (credentialTo "ssh://git@forge.example/o/r.git");
+        plan-credential-in-clear = planCase "http://forge.example/o/r.git" (
+          credentialTo "http://forge.example/o/r.git"
+        );
         plan-magnetite-not-alone-last = planCase "magnetite" {
           waves = [
             [
@@ -457,7 +539,13 @@ in
           comin = c: c // { remotes = c.remotes ++ c.remotes; };
         };
         remote-credential = hostCase "pyrite" "pyrite" {
-          comin = c: c // { remotes = map (r: r // { credential = true; }) c.remotes; };
+          comin = c: c // { remotes = map (r: r // { credentials = [ "/run/other-token" ]; }) c.remotes; };
+        };
+        remote-address = hostCase "pyrite" "pyrite" {
+          comin = c: c // { remotes = map (r: r // { url = "https://forge.example/other.git"; }) c.remotes; };
+        };
+        repository-directory = hostCase "pyrite" "pyrite" {
+          comin = setComin { directory = "elsewhere"; };
         };
         wrong-branch = hostCase "rosegold" "rosegold" {
           comin = c: c // { remotes = map (r: r // { branch = "deploy"; }) c.remotes; };
@@ -506,13 +594,23 @@ in
         built-pyrite = builtCase "pyrite" built.pyrite [ ];
         built-argentum = builtCase "argentum" built.argentum [ ];
         built-remote-agent-socket = builtCase "pyrite" agentSocketFacts [
-          "pyrite's comin remote carries a credential"
+          "pyrite's comin remote carries the credential /run/fixture-agent.sock, which is not the source's"
+        ];
+        # The source setting changed in one place: the host module, built with
+        # it, satisfies its judge, and a host of today's source does not.
+        moved-pyrite = movedCase movedFacts [ ];
+        moved-source-old-host = movedCase built.pyrite [
+          "pyrite's comin remote is ${d.source.address}, not ${moved.source.address}"
+          "pyrite's comin remote lacks the source's credential ${moved.source.credential}"
+          "pyrite's comin evaluates the repository's directory ., not ${moved.source.directory}"
         ];
       };
+      movedCase = facts: expected: builtCaseBy moved.convergence "pyrite" facts expected;
       # A built host judged as the machine checks judge an enrolled host,
       # with the fixture signers in place of flake.lib.fleetConvergence.signers.
-      builtCase =
-        name: facts: expected:
+      builtCase = builtCaseBy d;
+      builtCaseBy =
+        convergence: name: facts: expected:
         let
           packages = withSystem self.lib.machineSystems.${name} ({ config, ... }: config.packages);
         in
@@ -521,7 +619,7 @@ in
           problems = lib.length expected;
           judge =
             _:
-            d.hostProblems {
+            convergence.hostProblems {
               inherit name;
               inherit facts signers;
               isEnrolled = true;
@@ -564,6 +662,28 @@ in
               message = "the gate's key file is not the one the host's configuration gives sops-nix";
             }
           ]
+          # The source tree is told apart in a string's context when the flake
+          # lies in a directory of it too.
+          ++ [
+            {
+              assertion =
+                (import ../lib/source-context-obligations.nix {
+                  inherit lib;
+                  self = {
+                    inherit (self) sourceInfo;
+                    outPath = "${self.sourceInfo.outPath}/fleet/flake";
+                  };
+                }).flake.lib.sourceContextObligations.failures
+                  ""
+                  { sops.defaultSopsFile = "${self.sourceInfo.outPath}/fleet/flake/secrets.yaml"; } != [ ];
+              message = "a flake in a directory: a file named through the source tree is not found";
+            }
+          ]
+          # Every other reader of the source setting, rendered with the changed one.
+          ++ lib.mapAttrsToList (reader: said: {
+            assertion = lib.hasInfix moved.source.address said && !lib.hasInfix d.source.address said;
+            message = "${reader} does not take the repository's address from the source setting: ${said}";
+          }) movedReaders
           ++ map (
             name:
             let

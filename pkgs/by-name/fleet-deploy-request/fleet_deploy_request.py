@@ -73,6 +73,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import posixpath
 import re
 import shlex
 import subprocess
@@ -82,6 +83,8 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from deploy_branch import DEPLOY, Refusal, released_main, require_verified
 
 STATUS = {
     "deployed": 0,
@@ -454,17 +457,44 @@ class Deployer:
         return command if self.config["targets"][machine]["deployUser"] == "root" else f"sudo {command}"
 
     # -- the commit gate ---------------------------------------------------
-    def fetch(self) -> str:
+    def fetch(self) -> tuple[str, str | None]:
+        """The heads of the source's main and, while a release is required,
+        of its deploy branch: None when it has none."""
         if not (self.mirror / "HEAD").exists():
             run(["git", "init", "--quiet", "--bare", str(self.mirror)], check=True)
-        run(["git", "-C", str(self.mirror), "fetch", "--quiet", "--no-tags", self.config["forge"],
-             "+refs/heads/main:refs/heads/main"], check=True)
-        return output(["git", "-C", str(self.mirror), "rev-parse", "refs/heads/main"])
+        address = self.config["source"]["address"]
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **self.config["source"]["environment"]}
+        branches = ["main"]
+        # A listing that fails ends the request; only an answer without the
+        # branch says that it is missing.
+        if self.config["requireRelease"] and output(["git", "ls-remote", "--heads", address, f"refs/heads/{DEPLOY}"], env=env):
+            branches.append(DEPLOY)
+        run(["git", "-C", str(self.mirror), "fetch", "--quiet", "--no-tags", address,
+             *(f"+refs/heads/{b}:refs/heads/{b}" for b in branches)], check=True, env=env)
+        heads = [output(["git", "-C", str(self.mirror), "rev-parse", f"refs/heads/{b}"]) for b in branches]
+        return heads[0], heads[1] if len(heads) == 2 else None
+
+    def released(self, head: str | None) -> str:
+        """The Main: commit of the newest release, the head of deploy signed
+        by a signer of the configuration this program runs under."""
+        if head is None:
+            raise Outcome("refused", f"there is no release to deploy from: the source has no branch {DEPLOY}")
+        # deploy_branch's git commands find their repository by GIT_DIR, which
+        # would misdirect every later git and nix command.
+        os.environ["GIT_DIR"] = str(self.mirror)
+        try:
+            require_verified(head, self.config["allowedSigners"], f"the head {head[:12]} of {DEPLOY} is not a signed release")
+            return released_main(head)
+        except Refusal as refusal:
+            raise Outcome("refused", str(refusal))
+        finally:
+            del os.environ["GIT_DIR"]
 
     def gate(self, commit: str | None) -> str:
-        head = self.fetch()
+        head, deploy = self.fetch()
+        release = self.released(deploy) if self.config["requireRelease"] else None
         if commit is None:
-            return head
+            commit = release or head
         try:
             full = output(["git", "-C", str(self.mirror), "rev-parse", "--verify", "--quiet",
                            f"{commit}^{{commit}}"])
@@ -472,6 +502,9 @@ class Deployer:
             raise Outcome("refused", f"{commit} is not a commit of main")
         if run(["git", "-C", str(self.mirror), "merge-base", "--is-ancestor", full, head]).returncode != 0:
             raise Outcome("refused", f"{commit} is not merged into main")
+        if release and run(["git", "-C", str(self.mirror), "merge-base", "--is-ancestor", full, release]).returncode != 0:
+            raise Outcome("refused", f"{commit} is not released: the newest release {deploy[:12]} carries main {release[:12]}. "
+                                     "`just release`, by a person with a steering key, releases a newer commit")
         return full
 
     # -- locks -------------------------------------------------------------
@@ -546,15 +579,19 @@ class Deployer:
         return (f"{{ grep -q '\"hold\":\"{self.id}\"' {RECORD} && ! grep -q '\"release\":\"{self.id}\"' {RECORD} "
                 f"&& [ \"$(date +%s)\" -lt {self.until} ]; }}")
 
+    def key_json(self, machine: str) -> str:
+        """The file that names a machine's keys, from the repository's top."""
+        return posixpath.normpath(posixpath.join(self.config["source"]["directory"], "sops/machines", machine, "key.json"))
+
     def expected_keys(self, tree: str, machine: str) -> set[str]:
-        path = Path(tree) / "sops" / "machines" / machine / "key.json"
+        path = self.key_json(machine)
         try:
-            keys = {entry["publickey"] for entry in json.loads(path.read_text())}
+            keys = {entry["publickey"] for entry in json.loads((Path(tree) / path).read_text())}
         except (OSError, ValueError, KeyError, TypeError):
             raise Outcome("refused", f"the commit names no readable machine key for {machine} "
-                                     f"(sops/machines/{machine}/key.json)")
+                                     f"({path})")
         if not keys:
-            raise Outcome("refused", f"sops/machines/{machine}/key.json names no key")
+            raise Outcome("refused", f"{path} names no key")
         return keys
 
     def source_path(self, ref: str) -> str:
@@ -612,7 +649,7 @@ class Deployer:
             def short(keys):
                 return ", ".join(sorted(k[:16] + "…" for k in keys))
             raise Outcome("refused", f"{target} holds {short(holds) or 'no readable key'} in /var/lib/sops-nix/key.txt, "
-                                     f"not a key sops/machines/{machine}/key.json names ({short(expected)}); "
+                                     f"not a key {self.key_json(machine)} names ({short(expected)}); "
                                      "its secrets could not be installed, so it is not activated; "
                                      "install its machine key with a root key first")
         return source
@@ -947,7 +984,7 @@ class Deployer:
         run(["git", "-C", str(self.mirror), "worktree", "add", "--quiet", "--detach", tree, commit], check=True)
         # One reference for every step, so the resolve, the cache check, clan's
         # vars check, the deploy and the running-system check see one closure.
-        ref = flake_ref(tree, commit)
+        ref = flake_ref(tree, commit, self.config["source"]["directory"])
         try:
             # Evaluation and the deploy each hold one of the slots, which bound
             # cinnabar's memory; the target is probed before its lock is taken.
@@ -1079,17 +1116,18 @@ def private_environment(state: Path) -> None:
     )
 
 
-def flake_ref(tree: str, commit: str) -> str:
-    """The flake reference of a deploy: the worktree's git tree at the commit.
+def flake_ref(tree: str, commit: str, directory: str) -> str:
+    """The flake reference of a deploy: the flake in the directory of the
+    worktree's git tree at the commit.
 
     A git reference takes only tracked files, so it yields the source, and the
     closures, that nixbot builds and the deployer deploys. A path: reference
     would also copy the worktree's .git file, giving every NixOS closure a
     hash that CI never built. clan vars check reads the vars tree from
     the worktree it names (clan_lib/flake/flake.py takes the path from the
-    reference's file:// URL).
+    reference's file:// URL, without the directory).
     """
-    return f"git+file://{tree}?rev={commit}"
+    return f"git+file://{tree}?rev={commit}" + ("" if directory == "." else f"&dir={directory}")
 
 
 def resolve_closure(ref: str, cls: str, machine: str) -> dict:
@@ -1106,11 +1144,11 @@ def resolve_closure(ref: str, cls: str, machine: str) -> dict:
 
 
 def main() -> int:
-    if len(sys.argv) == 5 and sys.argv[1] == "--resolve":
-        # The fixture check: resolve <class> <machine> in the worktree <tree> at its HEAD.
-        tree, cls, machine = sys.argv[2:]
+    if len(sys.argv) == 6 and sys.argv[1] == "--resolve":
+        # The fixture check: resolve <class> <machine> of the flake in <directory> of the worktree <tree> at its HEAD.
+        tree, directory, cls, machine = sys.argv[2:]
         commit = output(["git", "-C", tree, "rev-parse", "HEAD"])
-        print(json.dumps(resolve_closure(flake_ref(tree, commit), cls, machine)))
+        print(json.dumps(resolve_closure(flake_ref(tree, commit, directory), cls, machine)))
         return 0
     config = json.loads(Path(os.environ["FLEET_DEPLOY_CONFIG"]).read_text())
     command = os.environ.get("SSH_ORIGINAL_COMMAND", "")

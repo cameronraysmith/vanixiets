@@ -1,6 +1,6 @@
 # clan-update-ask
 
-`just host update-ask <host>` deploys origin's `main`, as fetched when the command runs, to one host by hand under a root key, and uploads the host's stored machine key.
+`just host update-ask <host>` deploys the `main` of the source setting's repository (`modules/lib/_fleet-source.nix`), as fetched when the command runs, to one host by hand under a root key, and uploads the host's stored machine key.
 [Deploy delegation](../../../packages/docs/src/content/docs/development/operations/deploy-delegation.md) describes the hold it writes.
 
 The hold lasts while the command runs: it is written before the wait below and released when the update ends, whether that activated or not.
