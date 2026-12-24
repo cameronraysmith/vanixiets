@@ -21,7 +21,7 @@ ompSubagentRules:
 ## Making changes in jj-managed or colocated repos
 
 The working copy is the integrated surface of every active chain.
-All of them are merged into it continuously, so two chains that stop being compatible conflict here, at the keyboard, on the day it happens rather than at integration time.
+All of them are merged into it continuously, so two chains that stop being compatible conflict here on the day it happens rather than at integration time.
 That is what the rule below protects, and every other rule follows from it, including for verbs not listed here.
 
 The working copy pointer `@` never moves.
@@ -31,7 +31,7 @@ Both squash flags are load-bearing: `-u` reuses the destination's description in
 Path-scoped squash is not exempt when the paths exhaust the source.
 
 Because edits land in the integrated surface unattributed, accumulated change is routed down to the chain it belongs to rather than committed in place: path-scoped `jj squash` for what you can name, `jj absorb --into 'trunk()..<your-chain>' <paths>` for what blame can route, `jj split` for a change spanning boundaries.
-Splice into a chain with `jj new --no-edit -B <tip>`; descendants rebase automatically and a downstream merge keeps every edge, so the join stays intact without being touched.
+Splice into a chain with `jj new --no-edit -B <tip>`; descendants rebase automatically and a downstream merge keeps every edge, so the join stays intact.
 
 Other top-level sessions may share this working copy and its join, each owning chains you did not create.
 Change the join's parents only with a destination derived from its current parents and the trunk, `jj rebase -s <join> -d 'heads((parents(<join>) ~ ::trunk()) | trunk() | <new-chain>)'`, never an explicit parent list, which silently drops the chains you did not name; `| trunk()` keeps what has landed in the join when every remaining chain is based on an older trunk, and `heads()` drops it again when another parent already contains it.
@@ -51,9 +51,9 @@ Strays, the join's description, hooks on your own paths and message templates ar
 
 When more than one agent or session works in one jj working copy, serialize every jj command that mutates the repository or snapshots the working copy, which is every command without `--ignore-working-copy`, through one lock file for that checkout: `flock <lock> jj …`.
 jj does not serialize operations itself: each command commits against the operation it started from, and concurrent rewrites of the join or of `@` are merged into divergent copies of both.
-The first session to dispatch concurrent agents names the lock and announces its path to the other sessions; by convention it is a path under `/tmp` named for the repository, such as `/tmp/vanixiets-jj.lock`.
-Every subagent brief carries that path, and a long-running script takes the lock around each jj command rather than holding it for the whole run.
+The first session to dispatch concurrent agents names the lock and announces its path to the other sessions; by convention it is `/tmp/<repository>-jj.lock`.
+Every subagent brief carries that path, and a long-running script takes the lock around each jj command rather than for the whole run.
 
 Read-only inspection takes the global `--ignore-working-copy` so it does not snapshot and race a concurrent session.
-To take an operation back in a shared checkout, use `jj op revert <id>`, never `jj undo` or `jj op restore`; the `jj-version-control` skill has the rest.
-See the `jj-version-control` skill for the diamond workflow.
+To take an operation back in a shared checkout, use `jj op revert <id>`, never `jj undo` or `jj op restore`; the `jj-version-control` skill has the rest, and the diamond workflow.
+`jj op revert` does not take back a change to `@` itself, such as `jj describe`, once a later edit has been recorded: it reports success and the change stays, so check with `jj --ignore-working-copy log -r @` and set it back by hand.
