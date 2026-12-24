@@ -123,7 +123,9 @@ Before it arms the rollback watcher, `fleet-deploy-request` SHALL compare the pu
 
 On a NixOS target `fleet-deploy-request` SHALL make the deployed system the target's start-up system only after `fleet-deploy-watch --confirm <id>` on the target accepted its confirmation and the health check passed: it then runs `nix-env -p /nix/var/nix/profiles/system --set <toplevel>` and `<toplevel>/bin/switch-to-configuration boot`. After a refused confirmation or an unhealthy result it SHALL run neither. When either fails, the request SHALL NOT end deployed, and its reason names the step.
 
-**Not built**: decided on 2026-12-23 by reading, with the same rule for a release a host takes by itself (`converge-fleet-to-main-by-pull`, `A release becomes the system a host starts from only after it is confirmed`). Task 8.5.
+**Built**: on 2026-12-23, in the commit `feat(fleet-deployer): start only from a deploy that proved healthy`, with the same rule for a release a host takes by itself (`converge-fleet-to-main-by-pull`, `A release becomes the system a host starts from only after it is confirmed`). Task 8.5; not yet deployed to cinnabar.
+
+**Bounds**: the start-up step has the bound and the grace of the convergence health check's, from one setting: told to stop after 120 s, killed 60 s later. The deployer's ssh gives up on a target that stays silent after about 70 s.
 
 **Default**: the start-up step follows the health check, so an unhealthy system keeps running, is not the start-up system, and a restart returns the target to the system it ran before; the outcome message says so. The operator can overrule this order.
 
@@ -155,7 +157,9 @@ On a NixOS target `fleet-deploy-request` SHALL make the deployed system the targ
 
 **Reason**: a hold counts as finished once its closure is activated, but the deployer still confirms, reads health and sets the start-up system after that. A hand deploy may run and finish in between, and may already have released its hold, so looking for an active hold is not enough; the deployer would set the start-up system back to its own, older one.
 
-**Not built**: task 8.5.
+**Kept strict on purpose**: a later hold line, released or not, costs an older deploy its start-up step even when the later deploy looks finished.
+
+**Built**: in the same commit; task 8.5.
 
 #### Scenario: a hand deploy finished in between
 - **WHEN** `checks.x86_64-linux.fleet-deploy-request` reaches its start-up step on a fixture target whose record holds, after the request's hold, a later hold and its release, and which runs the later deploy's closure
@@ -254,6 +258,16 @@ The watcher SHALL wait up to `activationWait` seconds for `/run/current-system` 
 #### Scenario: a return on a host that runs one system and starts from another
 - **WHEN** the same check arms a watcher with running system U and start-up system P, a third system is activated, and no confirmation arrives
 - **THEN** the fixture runs U again and still starts from P; a mutant that sets the start-up system to U fails the case
+
+### Requirement: The deployer arms and switches only while no other activation runs
+
+On a NixOS target `fleet-deploy-request` SHALL try the lock that `switch-to-configuration` holds for its whole run, `/run/nixos/switch-to-configuration.lock`, just before it arms the watcher and again right before its own switch, dropping it at once. When another process holds it, the request SHALL end busy, with nothing armed or activated.
+
+**Reason**: a watcher armed beside another activation would return the target from that activation's system. The lock is dropped at once, and tried last in each command, because an activation that starts while it is held dies.
+
+#### Scenario: another activation runs on the target
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target where another process holds the switch lock at the arming, and again where it is taken between the arming and the switch
+- **THEN** the first request arms nothing and exits 4, and the second activates nothing; a mutant that does not try the lock arms and activates
 
 ### Requirement: The deployer activates only under its own running watcher and its own active hold
 
