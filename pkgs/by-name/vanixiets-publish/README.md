@@ -26,6 +26,7 @@ Run `jj git fetch` first when `origin/main` may be stale.
    It stops, with nothing pushed, when the change resolves to another commit by then (another session squashed into it), or when an existing remote branch is not an ancestor of the commit.
 6. It opens the pull request against `main` when the branch has none, with a body generated from the commits: one commit gives its body, several give each subject as a `###` heading over its body, and each body is reflowed to one line per paragraph and list item, with code, tables and trailers kept and `Change-Id` dropped.
    The lead file, when given, is reflowed into the first paragraph.
+   Commit bodies therefore stay wrapped at 72 columns.
 7. It enqueues with `gh pr merge <PR> --auto --rebase --match-head-commit <sha>` and prints `PR=<number> <url>` and `ENQUEUED`; `--hold` opens the pull request without enqueueing, and `--wait` then polls once a minute until it is `MERGED` (exit 0), `CLOSED` (exit 1), or a required check (`gh pr checks --required`) has failed or been cancelled, when it prints `CHECK_FAILED <name> <url>` for each, disables auto-merge with `gh pr merge --disable-auto` so the queue does not take it later, and exits 1; skipped and neutral checks are not failures, and it gives up after three hours.
 
 A stop prints its reason (`CONFLICT`, `SIGN_FAILED`, `FOREIGN_REFERENCE`, `COMMENT_GATE_BLOCKED`, `COMMENT_GATE_FAILED`, `CHANGED`, `NOT_FAST_FORWARD`, `PUSH_MISMATCH`, `CHECK_FAILED`) on standard error and exits 1.

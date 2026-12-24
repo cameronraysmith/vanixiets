@@ -124,6 +124,7 @@ The Agent Skills discovery index at `/.well-known/agent-skills/` (`index.json`, 
 ## Code quality
 
 From the repository root, `just docs check` and `just docs lint` only report; `just docs check-fix` and `just docs format` rewrite files in place, so in a checkout shared with other sessions they also rewrite those sessions' unrouted files.
+Documentation has its own lane, the `docs` module: `just docs lint`, `just docs check`, and `just docs test` with its `test-unit`, `test-e2e` and `test-coverage` siblings.
 The bun scripts they run, from this directory:
 
 ```bash
@@ -163,6 +164,10 @@ Each pull request gets the Cloudflare Preview `pr-<number>`, reported as a `docs
 See `src/content/docs/about/contributing/ci-cd-setup.md`.
 
 ## Documentation structure
+
+This repository's documentation lives in two places.
+`packages/docs/` is the published site; its architecture decision records are in `src/content/docs/development/architecture/adrs/`.
+`docs/` at the repository root holds the working notes and reference material that feed it, including `docs/notes/development/kubernetes/` for the Kubernetes platform design and its own ADR series.
 
 This site follows the [Diataxis](https://diataxis.fr/) framework for user-facing documentation and AMDiRE methodology for development documentation.
 
