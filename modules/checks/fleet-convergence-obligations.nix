@@ -663,19 +663,17 @@ in
             }
           ]
           # The source tree is told apart in a string's context when the flake
-          # lies in a directory of it too.
+          # lies in a directory of it too, and from self.outPath alone: a flake
+          # that another one composes has no self.sourceInfo.
           ++ [
             {
               assertion =
                 (import ../lib/source-context-obligations.nix {
                   inherit lib;
-                  self = {
-                    inherit (self) sourceInfo;
-                    outPath = "${self.sourceInfo.outPath}/fleet/flake";
-                  };
+                  self.outPath = "${self.lib.sourceTree}/fleet/flake";
                 }).flake.lib.sourceContextObligations.failures
                   ""
-                  { sops.defaultSopsFile = "${self.sourceInfo.outPath}/fleet/flake/secrets.yaml"; } != [ ];
+                  { sops.defaultSopsFile = "${self.lib.sourceTree}/fleet/flake/secrets.yaml"; } != [ ];
               message = "a flake in a directory: a file named through the source tree is not found";
             }
           ]

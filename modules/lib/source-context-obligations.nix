@@ -21,16 +21,25 @@
 # drvPaths is the end-to-end evidence.
 { self, lib, ... }:
 let
-  # The whole copied tree, which every path of the flake names in its string
-  # context; self.outPath is a directory in it when the flake is in one.
-  source = builtins.unsafeDiscardStringContext self.sourceInfo.outPath;
+  # The store path self.outPath is or lies in: the whole copied tree, which
+  # every path of the flake names in its string context. Read from outPath
+  # alone, because a flake that another one composes has no self.sourceInfo and
+  # may have a path as its outPath, which toString, unlike interpolation, does
+  # not copy. Null for a flake evaluated outside the store, which no string
+  # context can name.
+  source = lib.mapNullable lib.head (
+    builtins.match "(${builtins.storeDir}/[^/]+).*" (
+      builtins.unsafeDiscardStringContext (toString self.outPath)
+    )
+  );
 
   carriesSource =
     value:
     let
       forced = builtins.tryEval value;
     in
-    forced.success
+    source != null
+    && forced.success
     && builtins.isString forced.value
     && builtins.hasContext forced.value
     && builtins.getContext forced.value ? ${source};
@@ -93,6 +102,12 @@ let
     };
 in
 {
+  # The whole source tree as a string that carries it as context, as
+  # self.sourceInfo.outPath does.
+  flake.lib.sourceTree =
+    lib.throwIf (source == null)
+      "flake.lib.sourceTree: the flake's source, ${toString self.outPath}, is not in the store"
+      (builtins.appendContext source { ${source}.path = true; });
   flake.lib.sourceContextObligations = {
     inherit failures homeModule;
   };

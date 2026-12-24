@@ -93,9 +93,9 @@ in
       # locked at its narHash, so the target evaluates exactly what the host
       # evaluated: the whole copied tree, and the directory in it that holds
       # the flake, "" at its top.
-      source = builtins.unsafeDiscardStringContext self.sourceInfo.outPath;
+      source = builtins.unsafeDiscardStringContext self.lib.sourceTree;
       sourceDir = lib.removePrefix "/" (
-        lib.removePrefix source (builtins.unsafeDiscardStringContext self.outPath)
+        lib.removePrefix source (builtins.unsafeDiscardStringContext (toString self.outPath))
       );
       inDir = lib.optionalAttrs (sourceDir != "") { dir = sourceDir; };
       # The fixture flake every commit carries: the target's toplevel is the
@@ -162,12 +162,12 @@ in
           }
           ''
             substitute "$template" "$out" \
-              --replace-fail @narHash@ "$(nix-hash --type sha256 --sri ${self.sourceInfo})"
+              --replace-fail @narHash@ "$(nix-hash --type sha256 --sri ${self.lib.sourceTree})"
           '';
       # Every locked input's source, registered in the target's store so
       # its evaluation finds each at its narHash and fetches nothing.
       inputSources = [
-        self.sourceInfo.outPath
+        self.lib.sourceTree
       ]
       ++ map (e: e.key) (
         builtins.genericClosure {
